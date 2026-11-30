@@ -11,17 +11,23 @@
 //!   the diagram (labels) passes through as written.
 //! - **A command** can draw a diagram language instead (`[editor.markdown-diagrams]`): it gets the
 //!   block on its standard input and the width in `COLUMNS`, and prints text, mapped the same way.
-//!   Local commands only, run without a shell, killed after [`COMMAND_TIMEOUT`].
+//!   Local commands only, run without a shell, killed after [`COMMAND_TIMEOUT`]. It runs on a
+//!   thread of its own, never in the way of the editor: until its drawing arrives, [`command`]
+//!   says it is [`DRAWING`], and once it has, [`generation`] counts one more and a redraw is
+//!   asked for, so that a page lays itself out again.
 //! - What can't be drawn is an `Err`: the caller shows the source.
 //!
 //! Drawings are kept in memory by source and width (a few), so laying a page out again doesn't
 //! draw them again; nothing is saved.
 
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     io::{Read, Write},
     process::{Command, Stdio},
-    sync::{Mutex, OnceLock},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex, OnceLock,
+    },
     time::{Duration, Instant},
 };
 
@@ -179,16 +185,46 @@ pub fn mermaid(source: &str, width: usize, styles: &Styles) -> Result<Vec<Line>,
     Ok(styled(&text, styles))
 }
 
+/// What [`command`] says while its drawing is on its way.
+pub const DRAWING: &str = "drawing";
+
+/// How many drawings of commands have arrived: a page laid out with an older count has a diagram
+/// to draw again.
+pub fn generation() -> usize {
+    GENERATION.load(Ordering::Relaxed)
+}
+
+static GENERATION: AtomicUsize = AtomicUsize::new(0);
+
+fn pending() -> &'static Mutex<HashSet<Key>> {
+    static PENDING: OnceLock<Mutex<HashSet<Key>>> = OnceLock::new();
+    PENDING.get_or_init(Default::default)
+}
+
 /// `source` drawn by `command` (a command line, split like a shell's words, run without a shell):
-/// the block on its standard input, the width in `COLUMNS`, its output as the drawing.
+/// the block on its standard input, the width in `COLUMNS`, its output as the drawing. The first
+/// time, it starts the command on a thread of its own and says [`DRAWING`].
 pub fn command(
     command: &str,
     source: &str,
     width: usize,
     styles: &Styles,
 ) -> Result<Vec<Line>, String> {
-    let text = cached((command, source, width), || run(command, source, width))?;
-    Ok(styled(&text, styles))
+    let key = (command.to_string(), source.to_string(), width);
+    if let Some(drawn) = cache().lock().unwrap().0.get(&key) {
+        return drawn.clone().map(|text| styled(&text, styles));
+    }
+    if pending().lock().unwrap().insert(key.clone()) {
+        std::thread::spawn(move || {
+            let (command, source, width) = &key;
+            let drawn = run(command, source, *width);
+            let _ = cached((command, source, *width), || drawn);
+            pending().lock().unwrap().remove(&key);
+            GENERATION.fetch_add(1, Ordering::Relaxed);
+            vortex_event::request_redraw();
+        });
+    }
+    Err(DRAWING.to_string())
 }
 
 fn run(command: &str, source: &str, width: usize) -> Result<String, String> {
@@ -431,14 +467,34 @@ mod tests {
         );
     }
 
+    /// `command`, once its drawing has arrived.
+    pub fn drawn(line: &str, source: &str, width: usize) -> Result<Vec<Line>, String> {
+        let started = Instant::now();
+        loop {
+            match command(line, source, width, &Styles::default()) {
+                Err(err) if err == DRAWING && started.elapsed() < Duration::from_secs(10) => {
+                    std::thread::sleep(Duration::from_millis(5))
+                }
+                drawn => return drawn,
+            }
+        }
+    }
+
     #[test]
     fn a_command_draws_and_its_output_is_mapped() {
-        let lines = command("tr a-z A-Z", "a ▸ b\n", 80, &Styles::default()).unwrap();
+        let before = generation();
+        assert_eq!(
+            command("tr a-z A-Z", "a ▸ b\n", 81, &Styles::default()),
+            Err(DRAWING.to_string()),
+            "on its own thread"
+        );
+        let lines = drawn("tr a-z A-Z", "a ▸ b\n", 81).unwrap();
         assert_eq!(text(&lines), "A > B");
-        let lines = command("sh -c 'echo $COLUMNS'", "", 42, &Styles::default()).unwrap();
+        assert!(generation() > before);
+        let lines = drawn("sh -c 'echo $COLUMNS'", "", 42).unwrap();
         assert_eq!(text(&lines), "42");
-        assert!(command("false", "x", 80, &Styles::default()).is_err());
-        assert!(command("vx-no-such-command", "x", 80, &Styles::default()).is_err());
+        assert!(drawn("false", "x", 80).is_err());
+        assert!(drawn("vx-no-such-command", "x", 80).is_err());
     }
 
     #[test]

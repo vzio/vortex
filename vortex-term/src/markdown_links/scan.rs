@@ -386,6 +386,66 @@ mod tests {
         );
     }
 
+    /// The time of a backlinks scan and of a broken links scan of a work tree of `NOTES`
+    /// Markdown files (about 3 KB of prose each, in 30 folders, every tenth linking to the
+    /// target), with the files in the page cache. Run it in release:
+    /// `cargo test --release -p vortex-term --lib -- --ignored scan_time --nocapture`.
+    #[test]
+    #[ignore]
+    fn scan_time() {
+        const NOTES: usize = 3000;
+        let dir = tempfile::tempdir().unwrap();
+        let root = vortex_stdx::path::canonicalize(dir.path());
+        std::fs::create_dir(root.join(".git")).unwrap();
+        let prose = "Notes are written in plain Markdown, with **some** emphasis, `code` and \
+                     a [link to the web](https://example.com/page) now and then.\n\n"
+            .repeat(20);
+        for i in 0..NOTES {
+            let folder = root.join(format!("area-{}", i % 30));
+            std::fs::create_dir_all(&folder).unwrap();
+            let mut text = format!(
+                "# Note {i}\n\n{prose}See [[note-{}]] and [the next](note-{}.md).\n",
+                (i + 7) % NOTES,
+                (i + 1) % NOTES
+            );
+            if i % 10 == 0 {
+                text.push_str("\nBack to [[target]] and [the target](../target.md#usage).\n");
+            }
+            std::fs::write(folder.join(format!("note-{i}.md")), text).unwrap();
+        }
+        std::fs::write(root.join("target.md"), "# Target\n\n## Usage\n").unwrap();
+        let target = root.join("target.md");
+        let open = Open::new();
+        // once to warm the page cache, then measured
+        backlinks(&root, &target, &open, |_| true);
+        let mut times = Vec::new();
+        let mut found = 0;
+        for _ in 0..5 {
+            let started = std::time::Instant::now();
+            found = 0;
+            let read = backlinks(&root, &target, &open, |_| {
+                found += 1;
+                true
+            });
+            assert_eq!(read, NOTES);
+            times.push(started.elapsed());
+        }
+        times.sort();
+        let started = std::time::Instant::now();
+        let mut broken = 0;
+        broken_links(&root, &open, |_| {
+            broken += 1;
+            true
+        });
+        let broken_time = started.elapsed();
+        println!(
+            "backlinks of {NOTES} notes: {found} links, median {:?} (min {:?}, max {:?}); \
+             broken links: {broken} in {broken_time:?}",
+            times[2], times[0], times[4]
+        );
+        assert_eq!(found, NOTES / 10 * 2);
+    }
+
     #[test]
     fn an_open_buffer_is_scanned_as_it_is() {
         let (_dir, root) = tree(&[("a.md", "nothing\n"), ("b.md", "# B\n")]);

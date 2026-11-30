@@ -65,6 +65,10 @@ pub fn base(file: Option<&Path>) -> (PathBuf, PathBuf) {
 
 // The names of a work tree
 
+/// The most files a walk lists: a work tree bigger than this (the home folder, when `vx` runs
+/// there outside a repository) is listed only this far.
+pub const MOST_FILES: usize = 200_000;
+
 /// The files of a work tree, by name: what wiki links and completion look up.
 #[derive(Debug)]
 pub struct Names {
@@ -78,7 +82,8 @@ pub struct Names {
 }
 
 impl Names {
-    /// Lists the files of `root`, skipping what git ignores and hidden files (`.git`...).
+    /// Lists the files of `root`, skipping what git ignores and hidden files (`.git`...), up to
+    /// [`MOST_FILES`].
     pub fn build(root: &Path) -> Self {
         let mut files = Vec::new();
         let walk = ignore::WalkBuilder::new(root)
@@ -92,6 +97,10 @@ impl Names {
         for entry in walk.flatten() {
             if entry.file_type().is_some_and(|kind| kind.is_file()) {
                 files.push(entry.into_path());
+                if files.len() == MOST_FILES {
+                    log::info!("listed the first {MOST_FILES} files of {}", root.display());
+                    break;
+                }
             }
         }
         Self::from_files(root, files)

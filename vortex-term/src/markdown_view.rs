@@ -118,6 +118,8 @@ struct Laid {
     version: i32,
     widths: page::Widths,
     theme: String,
+    /// The drawings of diagram commands that had arrived (see [`crate::diagram::generation`]).
+    diagrams: usize,
 }
 
 /// Where the page goes in the area drawn.
@@ -280,8 +282,12 @@ impl MarkdownView {
         };
         let version = doc.version();
         let theme = editor.theme.name().to_string();
+        let diagrams = crate::diagram::generation();
         if self.laid.as_ref().is_some_and(|laid| {
-            laid.version == version && laid.widths == widths && laid.theme == theme
+            laid.version == version
+                && laid.widths == widths
+                && laid.theme == theme
+                && laid.diagrams == diagrams
         }) {
             return;
         }
@@ -310,6 +316,7 @@ impl MarkdownView {
             version,
             widths,
             theme,
+            diagrams,
         });
         if let Some((top, reading)) = kept {
             let page = &self.laid.as_ref().unwrap().page;

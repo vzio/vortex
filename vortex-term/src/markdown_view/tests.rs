@@ -934,14 +934,31 @@ fn a_wide_diagram_is_a_code_block_that_scrolls() {
 fn a_command_draws_its_language() {
     let mut commands = std::collections::BTreeMap::new();
     commands.insert("shout".to_string(), "tr a-z A-Z".to_string());
-    let page = Page::with_diagrams(
-        "```shout\nhello ▸ there\n```\n",
-        Widths::uniform(40),
-        &Theme::default(),
-        &loader(),
-        &commands,
+    let source = "```shout\nhello ▸ there\n```\n";
+    let page = || {
+        Page::with_diagrams(
+            source,
+            Widths::uniform(40),
+            &Theme::default(),
+            &loader(),
+            &commands,
+        )
+    };
+    // the command runs on its own thread: the source shows until its drawing arrives
+    let first: Vec<String> = page().lines.iter().map(|line| line.text()).collect();
+    assert!(
+        first.iter().any(|line| line.contains("hello ▸ there")),
+        "{first:#?}"
     );
-    let text: Vec<String> = page.lines.iter().map(|line| line.text()).collect();
+    let started = std::time::Instant::now();
+    let mut text: Vec<String> = Vec::new();
+    while started.elapsed() < std::time::Duration::from_secs(10) {
+        text = page().lines.iter().map(|line| line.text()).collect();
+        if text.iter().any(|line| line.contains("HELLO")) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     assert!(
         text.iter().any(|line| line.contains("HELLO > THERE")),
         "{text:#?}"
