@@ -133,8 +133,25 @@ pub struct Page {
 impl Page {
     /// Parses and lays out `source` at `widths`.
     pub fn new(source: &str, widths: Widths, theme: &Theme, loader: &syntax::Loader) -> Self {
+        Self::with_diagrams(source, widths, theme, loader, &Default::default())
+    }
+
+    /// The page, its diagrams drawn by `commands` for their languages (Mermaid built in, see
+    /// [`crate::diagram`]), as wide as the window lets code blocks be.
+    pub fn with_diagrams(
+        source: &str,
+        widths: Widths,
+        theme: &Theme,
+        loader: &syntax::Loader,
+        commands: &std::collections::BTreeMap<String, String>,
+    ) -> Self {
         let styles = Styles::new(theme);
-        let parsed = parse::parse(source, &styles, theme, loader);
+        let diagrams = parse::Diagrams {
+            // a code block's own margins: a cell on each side
+            width: widths.wide.max(widths.prose).saturating_sub(2).max(1),
+            commands,
+        };
+        let parsed = parse::parse(source, &styles, theme, loader, &diagrams);
         Self::lay_out(source, parsed, widths, &styles)
     }
 
@@ -207,7 +224,9 @@ impl Page {
                         .is_some_and(|link| self.links[link] == Target::Footnote(label.clone()))
                 })
             }),
-            Target::Url(url) => url.strip_prefix('#').and_then(|anchor| self.anchor(anchor)),
+            Target::Url(url) | Target::Wiki(url) => {
+                url.strip_prefix('#').and_then(|anchor| self.anchor(anchor))
+            }
         }
     }
 
@@ -455,8 +474,12 @@ impl Layout<'_> {
                     text: text.split_whitespace().collect::<Vec<_>>().join(" "),
                     anchor: anchor.clone(),
                 });
+                // the band covers the heading's own characters, line by line, not the page's width
                 for line in wrap::wrap(atoms, self.available()) {
-                    self.emit(line.pieces, band, line.source.unwrap_or(node.source));
+                    let source = self.line_of(line.source.unwrap_or(node.source));
+                    let width: usize = line.pieces.iter().map(Piece::width).sum();
+                    let end = self.prefix_width() + width;
+                    self.emit_filled(line.pieces, band.map(|style| (end, style)), source);
                 }
             }
             Block::Code { lines, first } => {

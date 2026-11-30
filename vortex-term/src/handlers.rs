@@ -53,6 +53,8 @@ pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
     let word_index = word_index::Handler::spawn();
     let pull_diagnostics = PullDiagnosticsHandler::default().spawn();
     let pull_all_documents_diagnostics = PullAllDocumentsDiagnosticHandler::default().spawn();
+    // broken links of Markdown buffers (this fork)
+    let markdown_links = crate::markdown_links::check::Checker::default().spawn();
 
     let handlers = Handlers {
         completions: vortex_view::handlers::completion::CompletionHandler::new(event_tx),
@@ -78,6 +80,7 @@ pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
     document_colors::register_hooks(&handlers);
     document_links::register_hooks(&handlers);
     line_select::register_hooks(&handlers);
+    crate::markdown_links::check::register_hooks(markdown_links);
     blame::register_hooks(&handlers);
     disk::register_hooks(&handlers);
     conflicts::register_hooks(&handlers);

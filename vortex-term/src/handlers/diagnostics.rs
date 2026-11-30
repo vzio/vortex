@@ -238,7 +238,11 @@ fn request_document_diagnostics_for_language_servers(
                     }
                 }
                 // only language servers are asked for diagnostics
-                Some(Some((Err(_), DiagnosticProvider::Conflict, _))) => {}
+                Some(Some((
+                    Err(_),
+                    DiagnosticProvider::Conflict | DiagnosticProvider::Links,
+                    _,
+                ))) => {}
                 Some(None) => break,
                 // The request was cancelled.
                 None => return,

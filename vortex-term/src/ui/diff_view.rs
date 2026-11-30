@@ -24,7 +24,6 @@ use vortex_vcs::staging::{self, HunkState, LineHunk};
 use vortex_vcs::FileChange;
 use vortex_view::editor::Action;
 use vortex_view::graphics::{Color, CursorKind, Modifier, Rect, Style};
-use vortex_view::history::Step;
 use vortex_view::input::{Event, KeyEvent, MouseEventKind};
 use vortex_view::keyboard::{KeyCode, KeyModifiers};
 use vortex_view::screen::{Placement, Screen, ScreenKind};
@@ -1220,7 +1219,7 @@ impl DiffView {
 
         if let Some(prefix) = self.pending.take() {
             match (prefix, key.code) {
-                ('g', KeyCode::Char('a')) => return history_step(Step::Back),
+                ('g', KeyCode::Char('a')) => return history_step(),
                 ('g', KeyCode::Char('A')) => return history_picker(),
                 (']' | '[', KeyCode::Char('c')) => return self.step_hunk(prefix == ']', editor),
                 ('g', KeyCode::Char('g')) => self.scroll_to(0),
@@ -1455,10 +1454,10 @@ fn history_picker() -> EventResult {
 
 /// Takes a history step from the diff (this fork): `ga` shows what the window held, the diff
 /// kept in its history.
-fn history_step(step: Step) -> EventResult {
+fn history_step() -> EventResult {
     EventResult::Consumed(Some(Box::new(
         move |compositor: &mut Compositor, cx: &mut Context| {
-            crate::history::step(compositor, cx.editor, step, 1, None);
+            crate::history::step(compositor, cx.editor, 1);
         },
     )))
 }

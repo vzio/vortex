@@ -564,8 +564,8 @@ impl MappableCommand {
         select_prev_sibling, "Select previous sibling the in syntax tree",
         select_all_siblings, "Select all siblings of the current node",
         select_all_children, "Select all children of the current node",
-        history_back, "Go one jump back in history",
-        history_forward, "Go one jump forward in history, after going back",
+        history_toggle, "Go to the last place in history, and back",
+        backlinks_picker, "Open the files that link to this one",
         history_picker, "Open the history picker: the jumps, newest first",
         markdown_view, "Toggle the Markdown render mode: the buffer rendered, read-only",
         markdown_view_vsplit, "The buffer rendered as a Markdown page, in a split beside it",
@@ -2631,7 +2631,7 @@ fn search_selection_impl(cx: &mut Context, detect_word_boundaries: bool) {
         .collect::<Vec<_>>()
         .join("|");
 
-    let msg = format!("register '{}' set to '{}'", register, &regex);
+    let msg = format!("register '{}' set to '{}'", register, regex);
     match cx.editor.registers.push(register, regex) {
         Ok(_) => {
             cx.editor.registers.last_search_register = register;
@@ -2671,7 +2671,7 @@ fn make_search_word_bounded(cx: &mut Context) {
         new_regex.push_str("\\b");
     }
 
-    let msg = format!("register '{}' set to '{}'", register, &new_regex);
+    let msg = format!("register '{}' set to '{}'", register, new_regex);
     match cx.editor.registers.push(register, new_regex) {
         Ok(_) => {
             cx.editor.registers.last_search_register = register;
@@ -6248,12 +6248,12 @@ fn markdown_view_vsplit(cx: &mut Context) {
     crate::markdown_view::open(cx.editor, crate::markdown_view::Start::Source);
 }
 
-fn history_back(cx: &mut Context) {
-    crate::history::back(cx);
+fn history_toggle(cx: &mut Context) {
+    crate::history::toggle(cx);
 }
 
-fn history_forward(cx: &mut Context) {
-    crate::history::forward(cx);
+fn backlinks_picker(cx: &mut Context) {
+    crate::markdown_links::scan::backlinks_picker(cx);
 }
 
 fn history_picker(cx: &mut Context) {

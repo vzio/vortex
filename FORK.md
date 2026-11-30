@@ -74,6 +74,21 @@ git log --format='%H %s' -- FILE | grep -vFf <(grep -oE '^[0-9a-f]{40}' .git-bla
 git blame FILE
 ```
 
+## Toolchain
+
+Vortex builds with Rust **1.100.1** (`rust-toolchain.toml`; `rust-version = "1.100"` in
+`Cargo.toml`, the CI's `MSRV`), the stable release when it was bumped from 1.90, on edition 2021.
+The Nix flake builds with the same toolchain, from rust-overlay, rather than nixpkgs' `rustc`,
+which can be older than `rust-version`. Notable in the bump:
+
+- rustup's rust-analyzer follows the toolchain, so the pinned one answers path queries (see the
+  [API browser](#what-each-server-gives)).
+- The crates of [Mermaid diagrams](#mermaid-diagrams) need Rust 1.92 and edition 2024 (a crate's
+  edition is its own: Vortex's crates stay on 2021, which nothing here needs to leave).
+- New clippy lints were fixed rather than allowed, but one: `result_large_err` on a closure in
+  `vortex-vcs/src/git/blame.rs`, whose large error is gix's own.
+- `homepage` is gone from the manifests (cargo now warns that it repeats `repository`).
+
 ## Contents
 
 - [The status line](#the-status-line)
@@ -96,6 +111,7 @@ git blame FILE
 - [Soft wrap for Markdown](#soft-wrap-for-markdown)
 - [Selective soft wrap](#selective-soft-wrap)
 - [Markdown render mode](#markdown-render-mode)
+- [Markdown links](#markdown-links)
 - [`gw` with case](#gw-with-case)
 - [Yank `file:lines`](#yank-filelines)
 - [Terminals](#terminals)
@@ -123,7 +139,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | The mode bar | `vortex-term/src/modes.rs` (which mode is on, leaving it, `restore_editing`, the mode's screen), `vortex-term/tests/test/modes.rs`, `vortex-term/src/ui/modebar.rs` (segments, the layout and its truncation, badges, the mouse), `Layer`, `Keymaps::layer_get` and `layer_reverse_map` in `vortex-term/src/keymap.rs`, `layers()` in `vortex-term/src/keymap/default.rs`, `RawKeys` in `vortex-term/src/config.rs` (`[keys.watch]`, `[keys.debug]`), debug mode's bar in `vortex-term/src/debug/bar.rs` |
 | Menus and key help | the `["group"]` form of `keymap!` in `vortex-term/src/keymap/macros.rs`, `KeyTrieNode::groups` and `grouped_infobox` in `vortex-term/src/keymap.rs`, `Info::grouped` in `vortex-view/src/info.rs`, `vortex-term/src/ui/keyhelp.rs` (the `?` overlay), `with_help`, `key_help`, `without_header` and `with_info` in `vortex-term/src/ui/picker.rs`, `vortex-term/tests/test/menus.rs` |
 | The command palette's recent commands | `Editor::recent_commands` and `remember_command` in `vortex-view/src/editor.rs`, `with_tie_rank` and `with_after_close` in `vortex-term/src/ui/picker.rs`, `palette_key` and `command_palette` in `vortex-term/src/commands.rs`, `vortex-term/tests/test/palette.rs` |
-| Screens | `vortex-view/src/screen.rs` (`Screen`, `ScreenKind`, the `Screens` store, `Placement`, opening, showing, hiding and closing a screen's window), `vortex-view/src/tree.rs` (`Content::Screen`, `ScreenView`, covers: `cover`, parking and unparking, `text_focus`, `windows`), `vortex-term/src/screens.rs` (what each kind draws and takes, the `allows` gate of commands, `close`, `leave` and `reopen`), `vortex-term/src/history.rs` (`step`: `ga` on and to a screen), `[editor.debugger.panel]` in `vortex-view/src/debug/config.rs` |
+| Screens | `vortex-view/src/screen.rs` (`Screen`, `ScreenKind`, the `Screens` store, `Placement`, opening, showing, hiding and closing a screen's window), `vortex-view/src/tree.rs` (`Content::Screen`, `ScreenView`, covers: `cover`, parking and unparking, `text_focus`, `windows`), `vortex-term/src/screens.rs` (what each kind draws and takes, the `allows` gate of commands, `close`, `leave` and `reopen`), `vortex-term/src/history.rs` (`step`: `ga`, the toggle, and screens), `[editor.debugger.panel]` in `vortex-view/src/debug/config.rs` |
 | Diff view | `vortex-term/src/ui/diff_view.rs` (the screen, the side by side and stacked layouts, `t`), `vortex-term/src/commands/diff_view.rs`, `[editor.diff]` in `vortex-view/src/editor.rs` |
 | Hunk actions, `n`/`N` across files | `vortex-term/src/commands/hunks.rs` (stage, unstage, revert), `vortex-vcs/src/staging.rs` (the texts of the index and of the working tree after an action), `vortex-vcs/src/git/stage.rs` (reading and writing one entry of the index), the `Actions` and `FileNav` of the diff view, `base` of `:practice` exercises, `vortex-term/tests/test/hunks.rs` |
 | Commit log | `vortex-term/src/commands/git_log.rs` (also the background reading of a commit's changes), `vortex-vcs/src/commit.rs`, `vortex-vcs/src/git/log.rs`, `range_changes` and `for_each_range_file` in `vortex-vcs/src/git.rs` (the files of a commit or range, read with one repository open) |
@@ -140,7 +156,8 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Yank `file:lines` | `vortex-term/src/yank_place.rs` (the places and the clipboard); the commands in `vortex-term/src/commands.rs`, `Space :` in `keymap/default.rs`; `C-y` in the lists of changes (`commands/changes.rs`), the line history (`commands/git_log.rs`, `LineRow::places` in `commands/line_history.rs`), the bookmark and history pickers (`vortex-term/src/history.rs`) and the file tree (`ui/explorer.rs`); tests in `vortex-term/tests/test/yank_place.rs` |
 | Soft wrap for Markdown | the markdown entry of `languages.toml`, `vortex-term/tests/test/soft_wrap.rs` |
 | Selective soft wrap | `vortex-core/src/selective_wrap.rs` (the unwrapped lines, found in the syntax tree; `LineOffsets`), `TextFormat::{wraps, col_offset, is_selective}` and the formatter's `wraps` in `vortex-core/src/doc_formatter.rs` (tests in `doc_formatter/test.rs`), `char_idx_at_screen_offset` in `vortex-core/src/position.rs`, `vortex-term/src/ui/text_decorations/rulers.rs` (rulers per line), `vortex-term/src/ui/document/drawing_cost.rs` (the measurement), `vortex-term/tests/test/selective_wrap.rs` |
-| Markdown render mode | `vortex-term/src/markdown_view.rs` (the view: when it is up, the reading line, the keys and the commands it takes over, links, search, the outline, code blocks scrolled sideways, going back to the source, the drawing), `vortex-term/src/markdown_view/` (`parse.rs` Markdown to styled blocks, `page.rs` the layout of the page and its headings, links and code blocks, `wrap.rs` wrapping styled text, `table.rs` the tables' columns and cells, `tests.rs` and `snapshots/` the rendering tests), `vortex-term/tests/test/markdown_view.rs` |
+| Markdown render mode | `vortex-term/src/markdown_view.rs` (the view: when it is up, the reading line, the keys and the commands it takes over, links, search, the outline, code blocks scrolled sideways, going back to the source, the drawing), `vortex-term/src/markdown_view/` (`parse.rs` Markdown to styled blocks, `page.rs` the layout of the page and its headings, links and code blocks, `wrap.rs` wrapping styled text, `table.rs` the tables' columns and cells, `tests.rs` and `snapshots/` the rendering tests, with `snapshots/mermaid-*.txt` for the diagrams), `vortex-term/tests/test/markdown_view.rs`, `vortex-term/src/diagram.rs` (diagrams as text: Mermaid by the `mermaid-text` crate, the glyph mapping, the `[editor.markdown-diagrams]` commands, the cache of drawings; `markdown_diagrams` in `vortex-view/src/editor.rs`, `fn diagram` in `markdown_view/parse.rs`) |
+| Markdown links | `vortex-term/src/markdown_links.rs` and `vortex-term/src/markdown_links/` (`parse.rs` the links and headings of a text, `resolve.rs` the resolver and the names of the work tree, `goto.rs` `gd` and `Enter` on a link, `complete.rs` the completion of notes, paths and headings, `check.rs` the broken links as diagnostics, `scan.rs` the backlinks picker and the scan of broken links), `vortex-term/tests/test/markdown_links.rs` |
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the keys of the three modes, view mode, prompts; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
 | API browser (in progress) | `vortex-term/src/api/` (`mod.rs` the browser: the tree, its tasks and their cancellation; `load.rs` the providers; `node.rs` the nodes; `temp.rs` temporary documents; `tags.rs` the tree-sitter skeleton; `picker.rs` `:api-browse`), `Client::cancellable_call` and `Client::set_config_overlay` in `vortex-lsp/src/client.rs`, `HiddenDocuments` in `vortex-lsp/src/lib.rs`, `vortex-term/tests/fake_lsp/main.rs` (a scripted fake language server), `vortex-term/tests/test/fake_lsp.rs`, `vortex-term/tests/test/api_browser.rs`, `vortex-term/tests/test/api_report.rs` (the measurements against real servers) |
@@ -148,7 +165,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
 | Watch mode | `vortex-view/src/watch.rs` (the session: the baseline, the files and hunks numbered in the order they changed, following, `n`/`N`, the new count), `vortex-term/src/watch.rs` (`:watch` and the other commands, the keys of the mode, reading the changed files on the watcher's thread, following, the flash, which commands are held, the mode bar's rows, the statusline element and its blinking, catching up, review (`watch_accept`, `watch_reject`, `watch_yank`), the `:watch-changes` picker), `RepoWatch::start_tapped` in `vortex-term/src/live.rs`, the session's gutter markers and review marks (`reviews`) in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/watch.rs` |
-| History and bookmarks | `vortex-view/src/history.rs` (what records a jump, `Editor::record_jump`, the places of a view, walking), `vortex-view/src/bookmarks.rs` (the bookmarks of a buffer, mapped through its changes; the closed files' bookmarks; the ring), `vortex-term/src/history.rs` (`ga`, the forward step, the history picker, showing a screen again, the bookmark commands and picker), the `bookmarks` gutter in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/history.rs` |
+| History and bookmarks | `vortex-view/src/history.rs` (what records a jump, `Editor::record_jump`, the places of a view, the toggle), `vortex-view/src/bookmarks.rs` (the bookmarks of a buffer, mapped through its changes; the closed files' bookmarks; the ring), `vortex-term/src/history.rs` (`ga`, the toggle, the history picker, showing a screen again, the bookmark commands and picker), the `bookmarks` gutter in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/history.rs` |
 | The vortex theme | `theme.toml` (the theme), `helix_theme.toml` (upstream's default theme), the built-in themes in `vortex-view/src/theme.rs` |
 | Theme effects | `vortex-view/src/effects.rs` (the `[effects]` table: parsing, validation, inheritance), `vortex-term/src/ui/glitch.rs` (the glitch and its wake-ups), `vortex-term/src/dashboard/charset.rs` (blocks or the measured ASCII ramp), `vortex-term/src/terminal/phosphor.rs` (the phosphor filter), the glitch over error diagnostics in `vortex-term/src/ui/text_decorations/diagnostics.rs` (where the ghost text of errors is) and `glitch_diagnostics` in `vortex-term/src/ui/editor.rs` |
 | The Matrix theme | `matrix_theme.toml` (the theme and its effects), built in by `vortex-view/src/theme.rs`, `vortex-view/src/contrast_tests.rs` (the contrast test) |
@@ -356,7 +373,7 @@ History and bookmarks change core files: the jumplist in `vortex-view/src/view.r
 (`debug/panel.rs`) and the debugger's stops not recording (`handlers/dap.rs`); the opening of each
 diff (`commands/diff_view.rs`); the keys in `keymap/default.rs`; `ui.gutter.bookmark` in both
 themes. With watch mode: its command lists (`vortex-term/src/watch.rs`) know the new commands
-(`history_back`, `history_forward`, `history_picker`), and
+(`history_toggle`, `history_picker`), and
 its following and `n`/`N` run without recording.
 
 The mode bar changes core files: `EditorView::render` takes its rows from the bottom of the editor's
@@ -397,6 +414,16 @@ the tests' way to the page); the file tree's `open_selected`
 (`ui/explorer.rs`); `markdown_view` in `commands.rs` and `V` in `keymap/default.rs`;
 `:markdown-view` in `typed.rs`; `ui::markdown` made public for `highlighted_code_block`; the
 Markdown scopes and `ui.markdown.*` in `theme.toml` and `matrix_theme.toml`.
+
+Markdown links change core files: `goto_definition` in `vortex-term/src/commands/lsp.rs` (the
+resolver first, the language servers when the cursor isn't on a link), and in the same file the
+diagnostics pickers' own rows (`doc_own_rows` for `DiagnosticProvider::Links`) and
+`backlinks_picker` and the workspace scan of `workspace_diagnostics_picker`; the completion handlers
+(`vortex-term/src/handlers/completion.rs`, `completion/request.rs`) for the link source;
+`DiagnosticProvider::Links` in `vortex-core/src/diagnostic.rs` and `CompletionProvider::Link` in
+`vortex-core/src/completion.rs`; `handlers.rs` (the checker's task and hooks); `Target::Wiki` in
+the render mode's parser (`markdown_view/parse.rs`), followed in `markdown_view.rs`; `space m` in
+`keymap/default.rs`.
 
 Selective soft wrap changes core files: `TextFormat` (the `unwrapped` lines, `wraps`,
 `col_offset`, `is_selective`) and the formatter's `wraps` in `vortex-core/src/doc_formatter.rs`;
@@ -619,14 +646,16 @@ buffers only.
   covered. A terminal keeps its own rules (`Esc` in its normal mode goes to the program); the
   scratch terminal and the debug panel are only hidden, and come back where they were.
 - **`ga`** from a screen that covers a window does what `Esc` does and goes on from there: the
-  window shows what it held, and history keeps the screen, so `ga` again (or the forward step)
-  shows it again, a diff or a page as it was. On a page reached by following a link from another
-  page, `ga` goes back to the page you left. A screen in a window of its own (a terminal, the
-  debug panel) has no history: `A screen's window has no history`.
+  window shows what it held, and history keeps the screen, so `ga` again shows it again, a diff or
+  a page as it was, and so on: the screen and what it covers toggle. On a page reached by
+  following a link from another page, `ga` goes to the page you left and `ga` again comes back to
+  the linked page. A screen in a window of its own (a terminal, the debug panel) has no history:
+  `A screen's window has no history`.
 - Closing a diff, a page or a hex view that covered a window records it in that window's history
   (see [History and bookmarks](#history-and-bookmarks)); a terminal or the debug panel never.
 - **`gA`** (the history picker) on a screen that covers a window lists the screen as the present
-  row, and the covered place as the row under it; picking that row closes the screen.
+  row (marked), then what it covers, then the places; picking a place leaves the screen as `ga`
+  does.
 - Closing a screen (`:q`, `C-w q`) that covers the **last** text window, when the other windows are
   all screens, hides that text window instead of leaving the editor without one: its buffer,
   cursor and view come back in the next window a document opens in.
@@ -1812,8 +1841,10 @@ The page is a [screen](#screens): a window of its own kind, in the window you op
 
 CommonMark and GitHub's extensions, with `pulldown-cmark`:
 
-- **Headings** in the theme's style for their level, levels 1 to 3 on a band across the page; the
-  `#` markers hidden.
+- **Headings** in the theme's style for their level, levels 1 to 3 on a band behind the heading's
+  own characters, line by line (not across the page: that looked bad); the `#` markers hidden.
+  The editing view matches: Markdown's highlight query gives the level's style to the heading's
+  text, not to its line ending, which banded one cell past the text.
 - **Emphasis, strong, strikethrough, inline code**, their markers hidden.
 - **Paragraphs** wrapped to the reading width.
 - **Lists**, nested, with bullets (`-`, `*`, `+` by depth) or right-aligned numbers and hanging
@@ -1834,8 +1865,8 @@ CommonMark and GitHub's extensions, with `pulldown-cmark`:
 - **Footnotes** as `[1]` where they are referenced, numbered in the order of the references, and
   listed at the end of the page under a short rule.
 - What a terminal can't show stays readable, dimmed: images as `[image: alt]`, HTML as it is, math
-  (`$x$`, `$$...$$`) as code, diagrams (```` ```mermaid ````) as their code blocks, front matter as a
-  YAML block.
+  (`$x$`, `$$...$$`) as code, front matter as a YAML block. Diagrams are drawn as text, see
+  [Mermaid diagrams](#mermaid-diagrams).
 
 **The reading width**: prose (paragraphs, lists, quotes, headings) takes the window less a cell on
 each side, capped at `markdown-width` (100 by default) and centered on wider windows. Tables and code
@@ -1847,6 +1878,41 @@ is too narrow. `markdown-width = 0` fills the window with everything.
 plus the box-drawing and block characters the fork already draws (tables' borders, rules, the quote
 bar), which every terminal font has. The document's own text passes through as it is, emoji
 included; shortcodes like `:sob:` stay as written.
+
+### Mermaid diagrams
+
+A ```` ```mermaid ```` code block is drawn as text, with the
+[`mermaid-text`](https://crates.io/crates/mermaid-text) crate (MIT, pure Rust, no browser):
+flowcharts, sequence, state, class, ER and gantt diagrams, pie charts and more.
+
+- **Characters.** The crate's box-drawing output is kept: its ASCII mode reads worse. Its other
+  glyphs are mapped to ASCII or to what the fork already draws: arrow tips to `>` `<` `^` `v`,
+  rounded corners to square ones, a diamond's sides to `/` and `\`, dotted vertical lines to `:`,
+  markers to `*` `o` `#` `x`. Labels pass through as written.
+- **Styles.** The lines are styled like table borders, the arrow tips like bullets.
+- **A diagram is a code block.** It is never wrapped; a diagram wider than the window scrolls
+  sideways like the other code blocks (`h`/`l`...).
+- **What can't be drawn** shows its source, dimmed. It is never an error.
+- The editing view shows the source.
+- **Drawings are kept in memory**, by source and width (the last 64), so laying the page out again
+  doesn't draw them again. A diagram is drawn only when a page that has one is shown.
+
+**Another renderer.** `markdown-diagrams` under `[editor]` maps the language of a code block to a
+command, for diagrams that `mermaid-text` doesn't draw well, or other languages:
+
+```toml
+[editor.markdown-diagrams]
+mermaid = "mermaid-ascii"
+dot = "graph-easy --as=boxart"
+```
+
+The command gets the block on its standard input and the width in `COLUMNS`, and prints text: ANSI
+escapes are stripped, and the glyphs are mapped the same way. The line is split like shell words
+but run without a shell, and killed after 3 s. A failure shows the source, dimmed. It is empty by
+default: Mermaid is drawn built in.
+
+The renderer can be reused: `vortex_term::diagram::mermaid(source, width, styles)` returns lines of
+styled runs (Codex will use it for its maps).
 
 ### Keys
 
@@ -1892,8 +1958,8 @@ source.
 - **Each code block remembers how far it is scrolled** while the page is up; going to the source and
   back starts at 0 again. Nothing is saved.
 - **History** (`ga`): from the page, `ga` closes it, as `Esc` does, and the window shows what it
-  held; history keeps the page, so `ga` again (or the forward step) shows it again. A page reached
-  by following a link from another page: `ga` goes back to the page you left.
+  held; history keeps the page, so `ga` again shows it again. A page reached by following a link
+  from another page: `ga` goes to the page you left, and `ga` again comes back to the linked page.
 - The mouse: the wheel scrolls the page (sideways over a code block that scrolls), a click puts the
   reading line there and selects the link under it.
 
@@ -1914,6 +1980,8 @@ source.
 [editor]
 markdown-view = "browse"   # "always", "never"
 markdown-width = 100       # the prose's widest; 0: the window's width
+
+[editor.markdown-diagrams]  # a command per code block language; empty by default
 ```
 
 ### Limitations
@@ -1927,6 +1995,124 @@ markdown-width = 100       # the prose's widest; 0: the window's width
   selected another. Following a link to a folder is an error.
 - The page is laid out again on each change of the buffer, the width or the theme; a very long
   document takes a moment then (the parser is fast, the code blocks' highlighting less so).
+
+## Markdown links
+
+Notes link to each other, and you want to jump along the links and to see which notes link here.
+Both are built in: Markdown is in every repository and needs no language server.
+
+```
+ gd             on a link: open what it goes to (the heading, for an anchor)
+ space m        backlinks: the files that link to this one
+ [[  ](  #      completion of note names, paths and headings, as you type a link
+```
+
+Broken links are also hints on the link itself, in the gutter and in `]d`/`[d`; `space D` lists them.
+
+### The resolver
+
+One resolver serves `gd`, `Enter` in the render mode, completion, the broken links and the
+backlinks:
+
+- **Normal links** (`[text](docs/setup.md#install)`) are relative to the linking file. One that
+  starts with `/` is relative to the work tree, as on GitHub. `#install` alone is a heading of the
+  same file.
+- **Wiki links** name a file: `[[setup]]`, `[[setup|alias]]`, `[[setup#install]]`. The name is
+  looked up in the whole work tree, by file name: `setup.md` or a file named `setup`, without regard
+  to case. `[[docs/setup]]` narrows it to a folder. Files of the same name are sorted by their
+  distance from the linking file, the closest first; **several matches are always offered in a
+  picker**, never a silent guess.
+- **Anchors** match a heading by GitHub's slug rules: lowercase, punctuation dropped, spaces to `-`,
+  repeats numbered `-1`, `-2`, and a `{#id}` attribute is the heading's own anchor. A wiki link may
+  also name a heading by its text (`[[setup#Install steps]]`). The anchors of other files
+  (`main.rs#L12`) aren't checked.
+- **Parsing** is pulldown-cmark's, so a link in a code block or in inline code never counts.
+- **The work tree** is the git work tree of the linking file, skipping what git ignores and hidden
+  files; outside a repository, the current directory.
+- **The file names** of the work tree are listed once, when a wiki link or `[[` completion first
+  needs them, and kept in memory. They are listed again only for a name that isn't found: at most
+  every 5 s for the diagnostics, every 1 s when following a link. Nothing is saved to disk.
+
+### Following links
+
+`gd` on a link in a Markdown buffer (the editing view) opens the target as text: at the heading's
+line for an anchor, at the line for `#L12`. The jump is recorded, so `ga` comes back.
+
+- A missing file is the error `No file ...` (`No file named ...` for a wiki link).
+- A missing heading opens the file at its top, with `No heading #x in ...`.
+- A link to a folder is an error (`... is a folder`).
+- A web link is yanked to the clipboard, never opened (no network).
+- `Enter` on the [render mode's](#keys) page follows wiki links like the others: a Markdown file
+  opens rendered, at its heading.
+
+**Decision:** the built-in resolver goes first on a link, and `gd` asks the language servers only
+when the cursor isn't on a link. A Markdown language server such as marksman would give the same
+file, but the built-in one also knows the case of several files, and needs no server.
+
+### Completion
+
+A built-in completion source next to paths and words, in Markdown buffers only, through the usual
+completion menu. Inside a link it replaces the path and word sources.
+
+- `[[` offers the notes by name, the closest to the file first. A name that several files share is
+  offered as its path in the work tree (`docs/setup`).
+- `](` offers the files and folders of the folder typed so far, relative to the file. Folders end
+  with `/`, to go on.
+- After a `#` in either, the target's headings, as slugs. `](#` offers the buffer's own.
+
+### Backlinks
+
+`space m` (`backlinks_picker`) lists the files that link to the current one: normal and wiki links,
+with any anchor. A wiki link whose name several files share counts for each of them.
+
+- **A fresh scan each time it opens.** It runs on a background thread, the results streaming in as
+  they are found, and stops when the picker closes. Files that don't mention the current file's name
+  are skipped before they are parsed.
+- **Modal**, like the fork's other lists: the rows are `file:line` and the line's text, the preview
+  is at the line, `Enter` opens it and `?` lists the keys. The prompt row says `links to <file>`.
+
+### Broken links
+
+A link whose file or heading doesn't exist is a diagnostic: a hint (the least severity), source
+`markdown`, on the link itself. It comes from the editor, like
+[conflict diagnostics](#conflict-diagnostics), so it shows in the gutter, in `]d`/`[d`, in
+`space d` and in `space D`.
+
+- **When**: for an open Markdown buffer on open, 250 ms after an edit stops, and again for every
+  open Markdown buffer after switching buffers.
+- **How**: on a background thread, resolving only the buffer's links; the repository isn't
+  rescanned. A heading of another file comes from its open buffer, or from the file, read again
+  only when its modification time or size changed. Web links are never checked.
+- A link to a file that appears is fixed at the next check.
+- `space D` also lists the broken links of every Markdown file of the work tree: a fresh scan when
+  it opens, streamed into the picker on a background thread and stopped when the picker closes. The
+  open buffers are read as they are in the editor. Its rows are hints like the others: `HINT`,
+  `markdown`, the problem, and the file; `Enter` selects the link.
+
+### Cost when unused
+
+- Buffers that aren't Markdown pay nothing: no hook does anything for them.
+- Nothing scans the repository until a picker opens: `space m`, or `space D`, which now also lists
+  the broken links of the work tree's Markdown files (a walk of the work tree and a read of its
+  Markdown files, on a background thread, even in a repository without any).
+- A Markdown buffer without wiki links never lists the work tree.
+- The diagnostics resolve again only on a change.
+
+The backlinks scan of a work tree of 3,000 Markdown files (about 3 KB of prose each, in 30
+folders, every tenth linking to the current file) takes about 22 ms, the files in the page cache
+(release build; the median of five runs, `scan_time` in `markdown_links/scan.rs`). The broken links
+of the same tree, every link of every file resolved, take about 100 ms.
+
+### Limitations
+
+- Only Markdown files are scanned for backlinks: links from other file types aren't found.
+- An image `![](x.png)` counts as a link, so a missing image is a broken link.
+- A reference-style link counts where it is used, not at its definition.
+- HTML `<a href>` links aren't links.
+- A wiki link with an alias is completed only up to the `|`.
+- The names are listed again only on a miss, so a deleted file that a wiki link named is noticed
+  through its path, which is checked on every resolve.
+- Anchors of non-Markdown files aren't checked, so a `#L12` past the end of a file isn't broken.
 
 ## `gw` with case
 
@@ -3392,8 +3578,8 @@ clangd = { command = "clangd", api-params = { limit = 0 } }   # added to its sym
 
 Measured on small projects (see the PR's report for the numbers):
 
-- **rust-analyzer** (1.97; path queries arrived in rust-analyzer in January 2026, 1.90 has none and
-  its Packages and Std say so): path queries for Packages (every crate of the graph, `::`) and Std
+- **rust-analyzer** (1.97, and the pinned [toolchain](#toolchain)'s; path queries arrived in
+  rust-analyzer in January 2026, 1.90's has none and its Packages and Std say so): path queries for Packages (every crate of the graph, `::`) and Std
   (`std::`, `std::collections::`); a type's members by definition and document symbols (a re-export
   like `std::collections::HashMap` takes three requests); docs by hover. No temporary documents (a
   file outside the crate's module tree is not analyzed).
@@ -4240,35 +4426,35 @@ with `Ctrl-s`. It records so much that `Ctrl-o` can't be trusted. This fork spli
 
 ### History
 
-`ga` goes one place back each time you press it, and a count goes further (`3ga`): `ga ga ga`
-visits the last three places jumped from, newest to oldest. There is no toggle: to get back where
-you were, go forward again. `gA` opens the history picker.
+`ga` toggles, like alt-tab: it goes to the last place of the focused window's history and records
+where you were in its stead, so the two most recent places swap, and `ga` again comes back. Pressed
+repeatedly it alternates between the two; it never walks deeper. A count goes deeper: `3ga` goes to
+the third most recent place, and the place left becomes the newest (like alt-tab pressed three
+times). With places (newest first) 20, 10, 4 and you on 30, `2ga` goes to 10 and the list becomes
+30, 20, 4. A count past the oldest goes to the oldest. After a new jump, `ga` toggles between the
+new place and where the jump came from. `gA` opens the history picker.
 
 | Key | Does |
 | --- | --- |
-| `ga` | One place back in the history; a count goes that many back. At the oldest place it says so |
-| `history_forward` (no key) | One place forward after `ga`; the last step forward is where the walk started. In the command palette (`Space ?`); bind it to a key in `config.toml` if you want one |
-| `gA` | The history picker: the places of this view, newest first |
+| `ga` | Toggle with the last place; a count goes to that place of the history, and the place left becomes the newest. With no place yet it says `No jumps to go back to` |
+| `gA` | The history picker: the present, then the places of this view, newest first |
 
-**The history picker** lists the focused view's places, newest first, in three columns: a mark,
-`file:line` (the path relative to the working directory) and the text of the line. A screen is
-listed by name (a diff's, a page's: `README.md, rendered`). When you are not
-walking, the first row is the present, where you are, marked `●`; when you are, the row where the
-walk is, is marked `●` (the walk's start is the newest row). The preview shows the place's file
-at its line. It is modal like the fork's other lists: it opens in normal mode on the marked row,
-`j`/`k` move, `s` filters, `?` lists the keys. `Enter` goes to the place, `Esc` closes it. `Enter`
-on the present does nothing. Opened over a diff (`gA` there), `Enter` leaves the diff, as `ga`
-does. With no places yet, `gA` says `No jumps yet` and opens nothing. The hex view's `ga` and `gA`
-do the same as the editor's.
+**The history picker** lists the focused view's places in three columns: a mark, `file:line` (the
+path relative to the working directory) and the text of the line. The first row is always the
+present, where you are, marked `●`; then the places, newest first. A screen is listed by name (a
+diff's, a page's: `README.md, rendered`). The preview shows the place's file at its line. It is
+modal like the fork's other lists: it opens in normal mode on the first place, `j`/`k` move, `s`
+filters, `?` lists the keys. `Enter` goes to the place, `Esc` closes it. `Enter` on the present
+does nothing. With no places yet, `gA` says `No jumps yet` and opens nothing. The hex view's `ga`
+and `gA` do the same as the editor's.
 
-Going to a place from the picker moves the history's position there, as walking back to it with
-`ga` would, and records no new jump: `ga` goes on from there, and the forward step returns toward
-the present. Walking back records where the walk starts, the present, so the forward step and
-the picker can return to it; making a new jump from somewhere in the middle of a walk drops the
-places ahead, as an edit drops the redo history. Each split has its own history, as each had
-its own jumplist (a new split of the same buffer starts with a copy): the places in one window
-are what that window went through. A history keeps 30 places, the oldest go first; the place
-of a closed buffer goes with it.
+`Enter` on a place goes there as `ga` with a count would: the place is taken out of the list, the
+place left becomes the newest, and no new jump is recorded. Opened over a screen that covers a
+window (`gA` there), the screen is the present (first row, marked), then what it covers, then the
+places; `Enter` on a place leaves the screen as `ga` does. Each split has its own history, as each
+had its own jumplist (a new split of the same buffer starts with a copy): the places in one window
+are what that window went through. A history keeps 30 places, the oldest go first; the place of a
+closed buffer goes with it.
 
 **What records a jump**: only teleports, through one function (`Editor::record_jump`, with the
 rule in `vortex_view::history::records`):
@@ -4306,13 +4492,18 @@ and line as the last one recorded replaces it rather than adding a second one.
 
 **Screens that cover a window are places.** A diff or a page opened over a window covers it, and
 closing it (`Esc`, `q`, or `ga`) puts it in that window's history, as it was (its scroll, its hunk;
-a diff is read again in case the file changed). `ga` from the screen closes it and shows what the
-window held; `ga` again shows the screen again. `ga` from a file opened from a diff (`Enter`) comes
-back to the diff the same way. On a page reached by following a link from another page, `ga` goes
-back to the page you left. A screen in a window of its own, a terminal or the debug panel, has no
-history: `A screen's window has no history`. The dashboard is an overlay and no place. Pickers are
-not places either: the result picked is the jump, and a picker, its query and its scroll are never
-brought back: leaving a diff by history drops the pickers it was opened from.
+a diff is read again in case the file changed). The screen and what it covers toggle: `ga` from the
+screen closes it and shows what the window held (the screen kept in history), `ga` again shows the
+screen again, and so on. A screen shown again over the buffer it covers doesn't record that buffer:
+the screen covers it, and it comes back when the screen closes. A page reached by following a link
+from another page, or a screen `ga` brings back from another screen or from another buffer (a page
+of another file), swaps with the place it came from instead: `ga` on the page reached by a link
+goes to the page left, and `ga` again comes back to the linked page. `ga` from a file opened from a
+diff (`Enter`) comes back to the diff the same way. `Esc` still shows a page's source. A screen in
+a window of its own, a terminal or the debug panel, has no history: `A screen's window has no
+history`. The dashboard is an overlay and no place. Pickers are not places either: the result
+picked is the jump, and a picker, its query and its scroll are never brought back: leaving a diff
+by history drops the pickers it was opened from.
 
 The hex view takes `ga` and `gA` from its own `g` keys, and they do what the editor's do.
 
@@ -4367,20 +4558,18 @@ screen" is this: screens are places.
 
 ### Decisions
 
+- **`ga` toggles; there is no walk.** `ga ga ga` used to walk all the way to the start of the
+  history, and getting back meant going forward again (`history_forward`, which had no key). The
+  toggle replaced the walk, as alt-tab does for windows: `ga` swaps the two most recent places, a
+  count goes deeper, and the command is `history_toggle` (formerly `history_back`);
+  `history_forward` is gone.
 - **The picker's `Enter` records no jump.** Going to a place of the history is history's own step,
-  like `ga`: it moves the position in the walk (the present is recorded as where the walk
-  started, once) and leaves the places as they are. The picker itself doesn't record the pick as
-  other pickers do (`without_jumps`, as the command palette).
-- **The present is a row of its own** while you are not walking, first and marked, so that the
-  list shows where you are against the places you left; `Enter` on it does nothing, as there is
-  nowhere to go. While walking, the mark is on the walk's row instead and there is no present
-  row: the walk's start is the newest place.
+  like `ga` with a count: the place is taken out and the place left becomes the newest. The picker
+  itself doesn't record the pick as other pickers do (`without_jumps`, as the command palette).
+- **The present is always the first row**, marked, so that the list shows where you are against
+  the places you left; `Enter` on it does nothing, as there is nowhere to go.
 - **Screens are listed by name** (a diff's or a page's title), with no line text and no
   preview, as they have no line to show.
-- **`history_forward` has no key**: going forward is rare next to `ga` and the picker (which
-  reaches any place). It is a command of the palette, which now runs the callbacks a command
-  leaves for the compositor once it has closed (`Picker::with_after_close`): before, commands
-  that open or step through something did nothing from it.
 - **The recording rule is a kind per call site** (`Jump::Goto`, `Search`, `FileEdge`...), and
   `records` decides which kinds record: the call sites of the old `push_jump` stayed where they
   were, each now says what it is, and the motions that used to record (`]f`, `gw`, `g|`) say so
@@ -4398,7 +4587,7 @@ screen" is this: screens are places.
 - **A bookmark is a line**, stored as the start of the line: text typed at the very start of the
   line, or a line opened above it, leaves it on its line. Of two bookmarks joined onto one line
   (`J`), the older stays.
-- **In watch mode**, `ga`, `gA`, `history_forward`, `C-i`, `C-o` and `space j` do nothing until
+- **In watch mode**, `ga`, `gA`, `C-i`, `C-o` and `space j` do nothing until
   `Esc` leaves watch mode, as opening a file yourself does (also from the keys that bypass the
   keymap: the hex view, a diff on top); `C-s` changes nothing.
 - **`Ctrl-x` removes a bookmark** in the picker: no picker or prompt key uses it.
@@ -4414,7 +4603,8 @@ screen" is this: screens are places.
   its cursor is now, not to the offset before a `G` or a search.
 - A diff left by history is kept lightened, without its watch of the working tree, and read again
   when it comes back.
-- A walk's places of a closed buffer are dropped; if it was where the walk started, `ga` says so.
+- The place of a closed buffer is dropped from the history; with no place left, `ga` says
+  `No jumps to go back to`.
 
 ## The vortex theme
 

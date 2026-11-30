@@ -339,8 +339,9 @@ fn a_level_one_heading_has_the_band_of_the_theme() {
         assert!(heading.bg.is_some(), "{name} has a band on level 1");
         let page = themed("# Title\n\nBody\n", 40, name);
         let line = &page.lines[0];
-        let (column, _, fill) = line.fill.expect("the band");
-        assert_eq!(column, 0);
+        let (column, end, fill) = line.fill.expect("the band");
+        // over the heading's characters only, not across the page
+        assert_eq!((column, end), (0, "Title".len()), "{name}");
         assert_eq!(fill.bg, heading.bg, "{name}");
         for piece in &line.pieces {
             assert_eq!(piece.style.fg, heading.fg, "{name}: {piece:?}");
@@ -855,4 +856,135 @@ Done ✅ with :sob: and :smile: shortcodes, café, 日本語 and `:sob:` in code
     // not turned into anything else
     assert!(!text.contains("😢"));
     assert!(text.matches(":sob:").count() >= 3);
+}
+
+// Diagrams (Mermaid drawn as text, see `crate::diagram`)
+
+const FLOWCHART: &str = "# Deploy\n\n```mermaid\nflowchart LR\n  A[Build] --> B{Tests pass?}\n  B -->|yes| C([Deploy])\n  B -.->|no| D[Fix]\n  D --> A\n```\n";
+
+const SEQUENCE: &str = "```mermaid\nsequenceDiagram\n  participant U as User\n  participant S as Server\n  U->>S: GET /notes\n  S-->>U: 200 OK\n```\n";
+
+#[test]
+fn a_flowchart_is_drawn() {
+    snapshot("mermaid-flowchart", FLOWCHART, 80);
+}
+
+#[test]
+fn a_sequence_diagram_is_drawn() {
+    snapshot("mermaid-sequence", SEQUENCE, 80);
+}
+
+#[test]
+fn diagrams_keep_to_the_forks_characters() {
+    for source in [FLOWCHART, SEQUENCE] {
+        for line in render(source, 80) {
+            let bad: Vec<char> = line
+                .chars()
+                .filter(|&c| {
+                    !c.is_ascii()
+                        && !"─│┌┐└┘├┤┬┴┼━┃┏┓┗┛┣┫┳┻╋═║╔╗╚╝┄╏╱╸╹╺╻▀▄█░▒▓▁▂▃▅▇▌▐▎▕".contains(c)
+                })
+                .collect();
+            assert!(bad.is_empty(), "{bad:?} in {line:?}");
+        }
+    }
+}
+
+#[test]
+fn a_diagram_that_cant_be_drawn_shows_its_source_dimmed() {
+    let source = "```mermaid\nnot a diagram {{{\n```\n";
+    let lines = render(source, 60);
+    assert!(
+        lines.iter().any(|line| line.contains("not a diagram {{{")),
+        "{lines:#?}"
+    );
+    let page = themed(source, 60, "vortex");
+    let theme = theme_named("vortex");
+    let dim = theme.get_or("ui.markdown.dim", "ui.virtual");
+    let piece = page
+        .lines
+        .iter()
+        .flat_map(|line| line.pieces.iter())
+        .find(|piece| piece.text.contains("not a diagram"))
+        .unwrap();
+    assert_eq!(piece.style.fg, dim.fg, "dimmed");
+}
+
+#[test]
+fn a_wide_diagram_is_a_code_block_that_scrolls() {
+    let chain: String = (0..12)
+        .map(|i| {
+            format!(
+                "  N{i}[Step number {i}] --> N{}[Step number {}]\n",
+                i + 1,
+                i + 1
+            )
+        })
+        .collect();
+    let source = format!("```mermaid\nflowchart LR\n{chain}```\n");
+    let page = Page::new(&source, Widths::uniform(40), &Theme::default(), &loader());
+    assert_eq!(page.code_blocks.len(), 1);
+    assert!(
+        page.code_blocks[0].max_offset() > 0,
+        "wider than the window"
+    );
+}
+
+#[test]
+fn a_command_draws_its_language() {
+    let mut commands = std::collections::BTreeMap::new();
+    commands.insert("shout".to_string(), "tr a-z A-Z".to_string());
+    let source = "```shout\nhello ▸ there\n```\n";
+    let page = || {
+        Page::with_diagrams(
+            source,
+            Widths::uniform(40),
+            &Theme::default(),
+            &loader(),
+            &commands,
+        )
+    };
+    // the command runs on its own thread: the source shows until its drawing arrives
+    let first: Vec<String> = page().lines.iter().map(|line| line.text()).collect();
+    assert!(
+        first.iter().any(|line| line.contains("hello ▸ there")),
+        "{first:#?}"
+    );
+    let started = std::time::Instant::now();
+    let mut text: Vec<String> = Vec::new();
+    while started.elapsed() < std::time::Duration::from_secs(10) {
+        text = page().lines.iter().map(|line| line.text()).collect();
+        if text.iter().any(|line| line.contains("HELLO")) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(
+        text.iter().any(|line| line.contains("HELLO > THERE")),
+        "{text:#?}"
+    );
+}
+
+#[test]
+fn a_heading_band_covers_its_words_on_each_line() {
+    let theme = theme_named("vortex");
+    let page = themed(
+        "## Moving between notes by their links, and back again\n",
+        24,
+        "vortex",
+    );
+    let heading = theme.get("markup.heading.2");
+    let banded: Vec<(String, usize, usize)> = page
+        .lines
+        .iter()
+        .filter_map(|line| {
+            let (start, end, style) = line.fill?;
+            assert_eq!(style.bg, heading.bg);
+            Some((line.text().trim_end().to_string(), start, end))
+        })
+        .collect();
+    assert!(banded.len() > 1, "{banded:?}");
+    for (text, start, end) in banded {
+        assert_eq!(end - start, text.chars().count(), "{text:?}");
+    }
 }

@@ -70,9 +70,8 @@ edition = "2021"
 authors = ["Blaž Hrastnik <blaz@mxxn.io>"]
 categories = ["editor"]
 repository = "https://github.com/vzio/vortex"
-homepage = "https://github.com/vzio/vortex"
 license = "MPL-2.0"
-rust-version = "1.90"
+rust-version = "1.100"
 
 # Blame walks the whole history of a file. Unoptimized, that takes ~70x longer (minutes for
 # a big file), so the crates doing the heavy lifting are optimized even in debug builds.

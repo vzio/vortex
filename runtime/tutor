@@ -84,7 +84,7 @@
   :new           a new empty buffer
 
  Try it: :o README.md (or any file), then ga twice: ga goes back
- to where you came from, and back again (section 6).
+ to where you came from, and again to where you were (section 6).
 
 
 
@@ -173,11 +173,27 @@
  c... do there what they do in normal mode. V or Esc go back to
  the source at the same place, and ga does too: it shows the
  window's last place, and ga again brings the page back. After
- following a link to another page, ga goes back to the page
- you left. :w on a page writes its source.
+ following a link to another page, ga goes to the page you
+ left, and ga again comes back. :w on a page writes its source.
 
  Set markdown-view = "always" or "never" under [editor] to
  change when Markdown opens rendered.
+
+ Mermaid diagrams (a code block of the language mermaid) are
+ drawn on the page as text: flowcharts, sequences, states. The
+ source shows them as the code they are.
+
+ Links work in the source too. A link is [text](file.md#heading)
+ or a wiki link [[note]], [[note#heading]]:
+
+  gd             on a link: open its file, at the heading (on a
+                 web link, yank the address)
+  space m        backlinks: the files that link to this one
+
+ A link to a missing file or heading is a hint on the link, in
+ the gutter, with ]d and [d, and in space d; space D lists
+ those of every note. Typing [[ lists the notes by name, ]( the
+ files, and # the headings.
 
  In the source, prose wraps to the window but tables and code
  blocks don't: their lines stay one above the other and run
@@ -198,28 +214,24 @@
  window. Moving through the text around the cursor (hjkl w b f } % gt...) never
  counts, so history stays short enough to trust.
 
-  ga             back to where the last jump left; again, one
-                 jump further back each time (3ga goes back
-                 three)
-  gA             the history picker: your jumps in a list, the
-                 newest first, the present marked with a dot
-                 (j and k move, s filters, ? lists the keys);
-                 Enter goes there, Esc closes it
+  ga             toggle with the last place, like alt-tab: again,
+                 and you are back (3ga goes to the third place)
+  gA             the history picker: the present marked with a
+                 dot, then your jumps, newest first (j and k
+                 move, s filters, ? lists the keys); Enter
+                 goes there, Esc closes it
 
- A screen that covers a window (a diff, a rendered page): ga
- closes it and shows what the window held, and ga again shows
- the screen again. A terminal or the debug panel has a window
+ A screen that covers a window (a diff, a rendered page) toggles
+ too: ga closes it and shows what the window held, and ga again
+ shows the screen again. A terminal or the debug panel has a window
  of its own, and no history.
 
- Going forward again after ga is the history_forward command: it
- has no key, find it in the command palette (space ?). The last
- step forward is where the walk started. Jumping somewhere new
- from the middle of a walk forgets the steps ahead of it, like
- an edit after u forgets the redo. Going somewhere from gA is
- not a new jump: it only moves your place in the history.
+ ga never walks deeper: pressing it again comes back. A jump
+ to somewhere new makes ga toggle between it and where you
+ came from. Going somewhere from gA is not a new jump.
 
  Try it: in code with a language server, gd twice into other
- files (or :o two files of your own), then ga ga, and gA to
+ files (or :o two files of your own), then ga ga (back and forth), and gA to
  pick a place from the list.
 
  Bookmarks are places you set yourself and keep coming back to:

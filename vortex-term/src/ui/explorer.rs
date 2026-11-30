@@ -659,9 +659,11 @@ impl ExplorerPicker {
             self.cut = None;
         }
         self.refresh(editor);
-        let closed = documents.into_iter().fold(true, |closed, id| {
-            editor.close_document(id, true).is_ok() && closed
-        });
+        // Close every buffer even when one fails (no short-circuiting).
+        let mut closed = true;
+        for id in documents {
+            closed &= editor.close_document(id, true).is_ok();
+        }
         if !closed {
             bail!("deleted, but couldn't close its buffers");
         }

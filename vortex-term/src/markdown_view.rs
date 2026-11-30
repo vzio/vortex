@@ -118,6 +118,8 @@ struct Laid {
     version: i32,
     widths: page::Widths,
     theme: String,
+    /// The drawings of diagram commands that had arrived (see [`crate::diagram::generation`]).
+    diagrams: usize,
 }
 
 /// Where the page goes in the area drawn.
@@ -280,8 +282,12 @@ impl MarkdownView {
         };
         let version = doc.version();
         let theme = editor.theme.name().to_string();
+        let diagrams = crate::diagram::generation();
         if self.laid.as_ref().is_some_and(|laid| {
-            laid.version == version && laid.widths == widths && laid.theme == theme
+            laid.version == version
+                && laid.widths == widths
+                && laid.theme == theme
+                && laid.diagrams == diagrams
         }) {
             return;
         }
@@ -292,7 +298,8 @@ impl MarkdownView {
         });
         let text = doc.text().to_string();
         let loader = editor.syn_loader.load();
-        let page = Page::new(&text, widths, &editor.theme, &loader);
+        let commands = editor.config().markdown_diagrams.clone();
+        let page = Page::with_diagrams(&text, widths, &editor.theme, &loader, &commands);
         if self
             .laid
             .as_ref()
@@ -309,6 +316,7 @@ impl MarkdownView {
             version,
             widths,
             theme,
+            diagrams,
         });
         if let Some((top, reading)) = kept {
             let page = &self.laid.as_ref().unwrap().page;
@@ -746,32 +754,29 @@ impl MarkdownView {
             self.go_to_line(line);
             return;
         }
-        let Target::Url(url) = target else {
+        let (wiki, dest) = match target {
+            Target::Url(url) => (false, url),
+            Target::Wiki(dest) => (true, dest),
+            Target::Footnote(_) | Target::FootnoteBack(_) => return,
+        };
+        if dest.starts_with('#') {
+            cx.editor.set_error(format!("No heading {dest}"));
+            return;
+        }
+        let Some(link) = crate::markdown_links::parse::Link::of(wiki, &dest) else {
             return;
         };
-        if url.starts_with('#') {
-            cx.editor.set_error(format!("No heading {url}"));
-            return;
-        }
-        if is_web(&url) {
-            // never opened: no network
-            crate::yank_place::yank(cx.editor, vec![url]);
-            return;
-        }
-        let base = cx
+        // the one resolver of every link (see `markdown_links::resolve`); a web link is yanked
+        let from = cx
             .editor
             .document(self.doc)
-            .and_then(|doc| doc.path())
-            .and_then(|path| path.parent().map(Path::to_path_buf))
-            .unwrap_or_else(vortex_stdx::env::current_working_dir);
-        let (path, fragment) = local_target(&url, &base);
-        if !path.is_file() {
-            cx.editor.set_error(format!("No file {}", path.display()));
-            return;
-        }
-        cx.callback.push(Box::new(move |compositor, cx| {
-            open_link(compositor, cx.editor, path, fragment);
-        }));
+            .and_then(|doc| doc.path().map(Path::to_path_buf));
+        crate::markdown_links::goto::follow(
+            cx,
+            link,
+            from,
+            crate::markdown_links::goto::Opener::Page,
+        );
     }
 
     /// `/`: a search of the page's text (a regex, case-insensitive unless it has capitals).
@@ -1200,7 +1205,7 @@ fn compile(query: &str) -> Result<Regex, vortex_core::regex::Error> {
 }
 
 /// Whether a link goes to the web (or anywhere with a scheme but `file:`): yanked, never opened.
-fn is_web(url: &str) -> bool {
+pub(crate) fn is_web(url: &str) -> bool {
     let Some((scheme, _)) = url.split_once(':') else {
         return false;
     };
@@ -1212,31 +1217,15 @@ fn is_web(url: &str) -> bool {
         && !scheme.eq_ignore_ascii_case("file")
 }
 
-/// A local link's file (relative to `base`, the page's folder) and its `#fragment`.
-fn local_target(url: &str, base: &Path) -> (PathBuf, Option<String>) {
-    let url = url.strip_prefix("file://").unwrap_or(url);
-    let (path, fragment) = match url.split_once('#') {
-        Some((path, fragment)) => (path, Some(fragment.to_string())),
-        None => (url, None),
-    };
-    let path = PathBuf::from(page::percent_decode(path));
-    let path = if path.is_absolute() {
-        path
-    } else {
-        base.join(path)
-    };
-    (vortex_stdx::path::normalize(path), fragment)
-}
-
 /// The line a GitHub-style `#L12` or `#L12-L20` fragment points to (from 1).
-fn fragment_line(fragment: &str) -> Option<usize> {
+pub(crate) fn fragment_line(fragment: &str) -> Option<usize> {
     let first = fragment.split('-').next()?;
     first.strip_prefix('L')?.parse().ok().filter(|&n| n > 0)
 }
 
 /// Opens a local link's file: a Markdown file rendered (at its `#heading`), any other file in
 /// the editor (at its `#L12` line). The page it leaves is a place history comes back to.
-fn open_link(
+pub(crate) fn open_link(
     _compositor: &mut Compositor,
     editor: &mut Editor,
     path: PathBuf,

@@ -349,7 +349,8 @@ async fn covers_the_current_window(kind: Kind) {
     );
 }
 
-/// `ga` from the screen: the window shows what it showed, at the same cursor.
+/// `ga` from the screen: the window shows what it showed, at the same cursor; `ga` again, the
+/// screen.
 async fn ga_goes_back_to_the_covered_buffer(kind: Kind) {
     let mut session = session_on(kind.file(), 100).await;
     let line = kind.line() + 4;
@@ -365,6 +366,22 @@ async fn ga_goes_back_to_the_covered_buffer(kind: Kind) {
     assert_eq!(doc_name(&session), kind.file());
     assert_eq!(cursor_line(&session), line, "{kind:?}");
     assert!(kind.text(&rows_in(&session, area)), "{:#?}", session.rows());
+
+    // like alt-tab: `ga` again shows the screen again, and the two keep swapping
+    for _ in 0..2 {
+        session.keys("ga").await;
+        session
+            .wait_for_screen("the screen again", |rows| {
+                !matches!(kind, Kind::Diff) || on_screen(rows, "hunk ")
+            })
+            .await;
+        assert_eq!(focused_kind(&session), Some(kind.screen()), "{kind:?}");
+        assert_eq!(windows(&session).len(), 1);
+        session.keys("ga").await;
+        assert_eq!(focused_kind(&session), None, "{kind:?}");
+        assert_eq!(doc_name(&session), kind.file());
+        assert_eq!(cursor_line(&session), line, "{kind:?}");
+    }
 }
 
 /// A modal layer of the screen takes `Esc` before the window is given back.

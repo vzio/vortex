@@ -64,7 +64,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "n" => goto_next_buffer,
             "p" => goto_previous_buffer,
             ["history"]
-            "a" => history_back,
+            "a" => history_toggle,
             "A" => history_picker,
             "." => goto_last_modification,
         },
@@ -262,6 +262,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "S" => lsp_or_syntax_workspace_symbol_picker,
             "d" => diagnostics_picker,
             "D" => workspace_diagnostics_picker,
+            "m" => backlinks_picker,
             ["git"]
             "g" => changed_file_picker,
             "l" => commit_picker,

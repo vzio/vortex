@@ -153,6 +153,8 @@ pub struct Footnote {
 pub enum Target {
     /// As written: a web address, a path, a `#heading`.
     Url(String),
+    /// A wiki link's destination as written: `setup`, `setup#install`, `#install`.
+    Wiki(String),
     /// The footnote of this label.
     Footnote(String),
     /// Back from a footnote to its first reference.
@@ -175,6 +177,7 @@ pub fn options() -> Options {
         | Options::ENABLE_MATH
         | Options::ENABLE_GFM
         | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
+        | Options::ENABLE_WIKILINKS
 }
 
 /// GitHub's anchor of a heading: lowercase, letters, digits, `-` and `_` kept, spaces made `-`,
@@ -229,6 +232,7 @@ struct Table {
 }
 
 struct Builder<'a> {
+    diagrams: &'a Diagrams<'a>,
     styles: &'a Styles,
     theme: &'a Theme,
     loader: &'a syntax::Loader,
@@ -251,8 +255,22 @@ struct Builder<'a> {
 }
 
 /// Parses `source` into blocks, styled with `styles`, code highlighted with `theme` and `loader`.
-pub fn parse(source: &str, styles: &Styles, theme: &Theme, loader: &syntax::Loader) -> Parsed {
+/// How the page's diagrams are drawn: for this width, by these commands of their languages
+/// (Mermaid built in).
+pub struct Diagrams<'a> {
+    pub width: usize,
+    pub commands: &'a std::collections::BTreeMap<String, String>,
+}
+
+pub fn parse(
+    source: &str,
+    styles: &Styles,
+    theme: &Theme,
+    loader: &syntax::Loader,
+    diagrams: &Diagrams,
+) -> Parsed {
     let mut builder = Builder {
+        diagrams,
         styles,
         theme,
         loader,
@@ -566,10 +584,18 @@ impl Builder<'_> {
                 ..
             } => {
                 let index = self.links.len();
-                self.links.push(Target::Url(dest_url.to_string()));
-                // an autolink shows its address already; a link to a heading of the page needs none
-                let shown = !matches!(link_type, LinkType::Autolink | LinkType::Email)
-                    && !dest_url.starts_with('#');
+                let wiki = matches!(link_type, LinkType::WikiLink { .. });
+                self.links.push(if wiki {
+                    Target::Wiki(dest_url.to_string())
+                } else {
+                    Target::Url(dest_url.to_string())
+                });
+                // an autolink shows its address already; a link to a heading of the page needs
+                // none, nor a wiki link, which is the name of a note
+                let shown = !matches!(
+                    link_type,
+                    LinkType::Autolink | LinkType::Email | LinkType::WikiLink { .. }
+                ) && !dest_url.starts_with('#');
                 self.open_links.push((index, dest_url.to_string(), shown));
                 self.spans.push(self.styles.link_text);
             }
@@ -753,7 +779,9 @@ impl Builder<'_> {
         let first = first.unwrap_or(start);
         let text = text.strip_suffix('\n').unwrap_or(&text);
         let base = self.styles.code_block;
-        let lines = if language.is_empty() {
+        let lines = if let Some(lines) = self.diagram(&language, text) {
+            lines
+        } else if language.is_empty() {
             text.lines()
                 .map(|line| vec![(line.replace('\t', "    "), base)])
                 .collect()
@@ -781,6 +809,33 @@ impl Builder<'_> {
             block: Block::Code { lines, first },
             source: start,
         });
+    }
+
+    /// A diagram's code block drawn as text (Mermaid built in, or a configured command of its
+    /// language); its source dimmed when it can't be drawn. `None` for other code blocks.
+    fn diagram(&self, language: &str, text: &str) -> Option<Vec<Vec<(String, Style)>>> {
+        let command = self.diagrams.commands.get(language);
+        if command.is_none() && !language.eq_ignore_ascii_case("mermaid") {
+            return None;
+        }
+        let base = self.styles.code_block;
+        let styles = crate::diagram::Styles {
+            text: base,
+            lines: base.patch(self.styles.border),
+            arrows: base.patch(self.styles.bullet),
+        };
+        let width = self.diagrams.width;
+        let drawn = match command {
+            Some(command) => crate::diagram::command(command, text, width, &styles),
+            None => crate::diagram::mermaid(text, width, &styles),
+        };
+        Some(drawn.unwrap_or_else(|_| {
+            // never an error: the source, dimmed
+            let dim = base.patch(self.styles.dim);
+            text.lines()
+                .map(|line| vec![(line.replace('\t', "    "), dim)])
+                .collect()
+        }))
     }
 
     fn finish(mut self) -> Parsed {

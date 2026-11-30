@@ -593,7 +593,8 @@ impl Client {
         };
         async move {
             let result = future.await;
-            guard.id = None;
+            // disarm: the request finished, so Drop must not send a cancel
+            guard.id.take();
             result
         }
     }

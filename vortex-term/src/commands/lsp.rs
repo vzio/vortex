@@ -128,6 +128,18 @@ fn conflict_row(
     end: lsp::Position,
     message: String,
 ) -> PickerDiagnostic {
+    own_row(uri, start, end, message, "git", Severity::Conflict)
+}
+
+/// A diagnostic of the editor's own (this fork: a conflict block, a broken link) as a picker row.
+fn own_row(
+    uri: Uri,
+    start: lsp::Position,
+    end: lsp::Position,
+    message: String,
+    source: &str,
+    severity: Severity,
+) -> PickerDiagnostic {
     let range = lsp::Range { start, end };
     PickerDiagnostic {
         location: Location {
@@ -137,28 +149,47 @@ fn conflict_row(
         },
         diag: lsp::Diagnostic {
             range,
-            source: Some("git".to_string()),
+            source: Some(source.to_string()),
             message,
             ..Default::default()
         },
-        severity: Some(Severity::Conflict),
+        severity: Some(severity),
     }
 }
 
-/// The conflict blocks of a document, as they are now.
-fn doc_conflict_rows(doc: &Document) -> Vec<PickerDiagnostic> {
+/// The diagnostics of `provider` (the editor's own) in a document, as they are now.
+fn doc_own_rows(doc: &Document, provider: DiagnosticProvider) -> Vec<PickerDiagnostic> {
     let Some(uri) = doc.uri() else {
         return Vec::new();
     };
     doc.diagnostics()
         .iter()
-        .filter(|diag| diag.provider == DiagnosticProvider::Conflict)
+        .filter(|diag| diag.provider == provider)
         .map(|diag| {
             let range = vortex_core::Range::new(diag.range.start, diag.range.end);
             let range = range_to_lsp_range(doc.text(), range, OffsetEncoding::Utf32);
-            conflict_row(uri.clone(), range.start, range.end, diag.message.clone())
+            own_row(
+                uri.clone(),
+                range.start,
+                range.end,
+                diag.message.clone(),
+                diag.source.as_deref().unwrap_or_default(),
+                diag.severity(),
+            )
         })
         .collect()
+}
+
+/// The conflict blocks of a document, as they are now.
+fn doc_conflict_rows(doc: &Document) -> Vec<PickerDiagnostic> {
+    doc_own_rows(doc, DiagnosticProvider::Conflict)
+}
+
+/// The editor's own diagnostics of a document: its conflicts and broken links.
+fn doc_editor_rows(doc: &Document) -> Vec<PickerDiagnostic> {
+    let mut rows = doc_conflict_rows(doc);
+    rows.extend(doc_own_rows(doc, DiagnosticProvider::Links));
+    rows
 }
 
 /// The conflict blocks of all the unmerged files: as the document is now for an open file, as
@@ -177,6 +208,10 @@ fn workspace_conflict_rows(editor: &Editor) -> Vec<PickerDiagnostic> {
             let end = lsp::Position::new(*block.lines.end() as u32, u32::MAX);
             conflict_row(uri.clone(), start, end, block.message())
         }));
+    }
+    // the broken links of the open Markdown buffers
+    for doc in editor.documents() {
+        rows.extend(doc_own_rows(doc, DiagnosticProvider::Links));
     }
     rows
 }
@@ -660,7 +695,7 @@ pub fn diagnostics_picker(cx: &mut Context) {
     let doc = doc!(cx.editor);
     if let Some(uri) = doc.uri() {
         let diagnostics = cx.editor.diagnostics.get(&uri).cloned().unwrap_or_default();
-        let conflicts = doc_conflict_rows(doc);
+        let conflicts = doc_editor_rows(doc);
         let picker = diag_picker(
             cx,
             [(uri, diagnostics)],
@@ -669,6 +704,38 @@ pub fn diagnostics_picker(cx: &mut Context) {
         );
         cx.push_layer(Box::new(overlaid(picker)));
     }
+}
+
+/// The broken links of the work tree's Markdown files that aren't open (this fork: the open ones
+/// are diagnostics of their buffers already), as hints, streamed into `space D` from a fresh scan
+/// on a background thread that stops when the picker closes.
+fn stream_broken_links(
+    editor: &Editor,
+    injector: ui::picker::Injector<PickerDiagnostic, DiagnosticStyles>,
+) {
+    use crate::markdown_links::{resolve, scan};
+    let file = doc!(editor).path().map(std::path::Path::to_path_buf);
+    let (_, root) = resolve::base(file.as_deref());
+    let open = scan::open_texts(editor);
+    tokio::task::spawn_blocking(move || {
+        scan::broken_links(&root, &open, |row| {
+            if open.contains_key(&row.file) {
+                return true;
+            }
+            let start = lsp::Position::new(row.line as u32, row.columns.0 as u32);
+            let end = lsp::Position::new(row.line as u32, row.columns.1 as u32);
+            let message = row.problem.unwrap_or_default();
+            let item = own_row(
+                Uri::from(row.file),
+                start,
+                end,
+                message,
+                crate::markdown_links::check::SOURCE,
+                Severity::Hint,
+            );
+            injector.push(item).is_ok()
+        });
+    });
 }
 
 pub fn workspace_diagnostics_picker(cx: &mut Context) {
@@ -683,6 +750,7 @@ pub fn workspace_diagnostics_picker(cx: &mut Context) {
         conflicts,
         DiagnosticsFormat::ShowSourcePath,
     );
+    stream_broken_links(cx.editor, picker.injector());
     cx.push_layer(Box::new(overlaid(picker)));
 }
 
@@ -793,8 +861,9 @@ pub(crate) fn code_actions_for_range(
                     .diagnostics()
                     .iter()
                     .filter(|&diag| {
-                        // conflicts (this fork) are the editor's own, no server knows them
-                        diag.provider != DiagnosticProvider::Conflict
+                        // conflicts and broken links (this fork) are the editor's own, no
+                        // server knows them
+                        diag.provider.language_server_id().is_some()
                             && range.overlaps(&vortex_core::Range::new(
                                 diag.range.start,
                                 diag.range.end,
@@ -1121,6 +1190,10 @@ pub fn goto_declaration(cx: &mut Context) {
 }
 
 pub fn goto_definition(cx: &mut Context) {
+    // a link of a Markdown buffer (this fork): the built-in resolver first
+    if crate::markdown_links::goto::goto_definition(cx) {
+        return;
+    }
     goto_single_impl(
         cx,
         LanguageServerFeature::GotoDefinition,

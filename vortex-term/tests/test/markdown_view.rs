@@ -1293,6 +1293,52 @@ async fn ga_after_v_goes_back_to_the_source() {
     session.keys("<esc>").await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn ga_toggles_the_page_and_the_source_it_covers() {
+    let fixture = fixture();
+    let mut session = source(&fixture.guide).await;
+    session.keys("5j").await;
+    session.keys("V").await;
+    assert!(up(&mut session));
+    for _ in 0..3 {
+        session.keys("ga").await;
+        assert!(!up(&mut session), "{:#?}", session.rows());
+        assert_eq!(path_of(&session), fixture.guide);
+        assert_eq!(cursor_line(&session), 5);
+        session.keys("ga").await;
+        assert!(up(&mut session), "{:#?}", session.rows());
+        assert_eq!(path_of(&session), fixture.guide);
+    }
+    // the source isn't a place of its own: the page covers it
+    let history = &session
+        .app
+        .editor
+        .tree
+        .get(session.app.editor.tree.text_focus())
+        .history;
+    assert_eq!(history.len(), 0, "{history:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ga_toggles_a_page_reached_by_a_link_and_the_page_left() {
+    let fixture = fixture();
+    let mut session = rendered(&fixture.guide).await;
+    session.keys("<tab><tab><ret>").await;
+    assert_eq!(path_of(&session), fixture.changes);
+    for _ in 0..3 {
+        session.keys("ga").await;
+        assert_eq!(path_of(&session), fixture.guide);
+        assert!(up(&mut session), "{:#?}", session.rows());
+        session.keys("ga").await;
+        assert_eq!(path_of(&session), fixture.changes);
+        assert!(up(&mut session), "{:#?}", session.rows());
+    }
+    // Esc on the page still shows its source
+    session.keys("<esc>").await;
+    assert!(!up(&mut session));
+    assert_eq!(path_of(&session), fixture.changes);
+}
+
 // the themes
 
 #[test]
@@ -1338,4 +1384,47 @@ fn the_themes_have_what_the_page_needs() {
 fn unused(session: &mut Session) {
     let _ = screen_rows(&session.app);
     let _ = doc_mut!(session.app.editor);
+}
+
+/// The editing view bands a heading like the page does: its characters only, never the rest of
+/// the line.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_editing_view_bands_only_the_headings_characters() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bands.md");
+    std::fs::write(&path, "# Title here\n\nBody text\n").unwrap();
+    let mut session = source(&path).await;
+    session
+        .app
+        .editor
+        .set_theme(Loader::new(&[]).load("vortex").unwrap())
+        .unwrap();
+    session.settle().await;
+    let band = session.app.editor.theme.get("markup.heading.1").bg;
+    assert!(band.is_some());
+    let screen = session.app.screen();
+    let row = (0..screen.area.height)
+        .find(|&y| {
+            (0..screen.area.width)
+                .map(|x| screen.get(x, y).map_or(" ", |cell| cell.symbol.as_str()))
+                .collect::<String>()
+                .contains("# Title here")
+        })
+        .expect("the heading on the screen");
+    let line: String = (0..screen.area.width)
+        .map(|x| screen.get(x, row).map_or(" ", |cell| cell.symbol.as_str()))
+        .collect();
+    let start = line.find("# Title here").unwrap() as u16;
+    let end = start + "# Title here".len() as u16;
+    let bg = |x: u16| screen.get(x, row).and_then(|cell| Some(cell.bg)).unwrap();
+    for x in start + 2..end {
+        assert_eq!(Some(bg(x)), band, "column {x} of {line:?}");
+    }
+    for x in end..screen.area.width {
+        assert_ne!(
+            Some(bg(x)),
+            band,
+            "column {x} of {line:?}: past the heading"
+        );
+    }
 }

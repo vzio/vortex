@@ -676,6 +676,10 @@ pub struct Config {
     /// The widest the render mode's page gets, centered on wider windows (fork feature); `0` for
     /// the window's width. Defaults to `100`.
     pub markdown_width: u16,
+    /// Commands that draw the render mode's diagrams of a language as text (fork feature), by the
+    /// language of the code block: `mermaid = "mermaid-ascii"`. The command gets the block on its
+    /// standard input and the width in `COLUMNS`. Empty by default: Mermaid is drawn built in.
+    pub markdown_diagrams: std::collections::BTreeMap<String, String>,
     /// The animated vortex behind the dashboard (fork feature): `on` (spins while the dashboard
     /// is up), `load` (spins while it loads, then slows down to a stop), `static` (one still
     /// frame) or `off`. Defaults to `on`.
@@ -1562,6 +1566,7 @@ impl Default for Config {
             dashboard: DashboardStartup::Auto,
             markdown_view: MarkdownViewStartup::Browse,
             markdown_width: 100,
+            markdown_diagrams: std::collections::BTreeMap::new(),
             dashboard_background: DashboardBackground::default(),
             dashboard_title: true,
             inline_blame: InlineBlameConfig::default(),
