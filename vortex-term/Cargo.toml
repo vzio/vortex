@@ -94,6 +94,8 @@ grep-searcher = "0.1"
 grep-matcher = "0.1"
 # markdown doc rendering
 pulldown-cmark = { version = "0.13", default-features = false }
+# Mermaid diagrams drawn as text in the render mode (pure Rust, no browser)
+mermaid-text = "0.58"
 thiserror.workspace = true
 
 # opening URLs

@@ -262,6 +262,8 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "S" => lsp_or_syntax_workspace_symbol_picker,
             "d" => diagnostics_picker,
             "D" => workspace_diagnostics_picker,
+            "m" => backlinks_picker,
+            "M" => broken_links_picker,
             ["git"]
             "g" => changed_file_picker,
             "l" => commit_picker,

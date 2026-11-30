@@ -240,18 +240,28 @@ fn request_completions(
             savepoint.clone(),
         ));
     }
-    if let Some(path_completion_request) = path_completion(
+    // in a Markdown link (this fork), the link's own completion: notes, paths, headings
+    if let Some(link_completion_request) = crate::markdown_links::complete::completion(
         doc.selection(view.id).clone(),
         doc,
         handle.clone(),
         savepoint.clone(),
     ) {
-        requests.spawn_blocking(path_completion_request);
-    }
-    if let Some(word_completion_request) =
-        word::completion(editor, trigger, handle.clone(), savepoint)
-    {
-        requests.spawn_blocking(word_completion_request);
+        requests.spawn_blocking(link_completion_request);
+    } else {
+        if let Some(path_completion_request) = path_completion(
+            doc.selection(view.id).clone(),
+            doc,
+            handle.clone(),
+            savepoint.clone(),
+        ) {
+            requests.spawn_blocking(path_completion_request);
+        }
+        if let Some(word_completion_request) =
+            word::completion(editor, trigger, handle.clone(), savepoint)
+        {
+            requests.spawn_blocking(word_completion_request);
+        }
     }
 
     let ui = compositor.find::<ui::EditorView>().unwrap();

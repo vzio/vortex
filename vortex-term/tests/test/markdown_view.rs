@@ -1385,3 +1385,46 @@ fn unused(session: &mut Session) {
     let _ = screen_rows(&session.app);
     let _ = doc_mut!(session.app.editor);
 }
+
+/// The editing view bands a heading like the page does: its characters only, never the rest of
+/// the line.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_editing_view_bands_only_the_headings_characters() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bands.md");
+    std::fs::write(&path, "# Title here\n\nBody text\n").unwrap();
+    let mut session = source(&path).await;
+    session
+        .app
+        .editor
+        .set_theme(Loader::new(&[]).load("vortex").unwrap())
+        .unwrap();
+    session.settle().await;
+    let band = session.app.editor.theme.get("markup.heading.1").bg;
+    assert!(band.is_some());
+    let screen = session.app.screen();
+    let row = (0..screen.area.height)
+        .find(|&y| {
+            (0..screen.area.width)
+                .map(|x| screen.get(x, y).map_or(" ", |cell| cell.symbol.as_str()))
+                .collect::<String>()
+                .contains("# Title here")
+        })
+        .expect("the heading on the screen");
+    let line: String = (0..screen.area.width)
+        .map(|x| screen.get(x, row).map_or(" ", |cell| cell.symbol.as_str()))
+        .collect();
+    let start = line.find("# Title here").unwrap() as u16;
+    let end = start + "# Title here".len() as u16;
+    let bg = |x: u16| screen.get(x, row).and_then(|cell| Some(cell.bg)).unwrap();
+    for x in start + 2..end {
+        assert_eq!(Some(bg(x)), band, "column {x} of {line:?}");
+    }
+    for x in end..screen.area.width {
+        assert_ne!(
+            Some(bg(x)),
+            band,
+            "column {x} of {line:?}: past the heading"
+        );
+    }
+}

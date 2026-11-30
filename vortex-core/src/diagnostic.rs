@@ -71,13 +71,16 @@ pub enum DiagnosticProvider {
     /// A git merge conflict block (this fork), found by the editor itself, see
     /// `vortex_vcs::conflict`.
     Conflict,
+    /// A broken link of a Markdown buffer (this fork), found by the editor itself, see
+    /// `vortex_term::markdown_links::check`.
+    Links,
 }
 
 impl DiagnosticProvider {
     pub fn language_server_id(&self) -> Option<LanguageServerId> {
         match self {
             Self::Lsp { server_id, .. } => Some(*server_id),
-            Self::Conflict => None,
+            Self::Conflict | Self::Links => None,
         }
     }
 }

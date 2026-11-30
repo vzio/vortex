@@ -565,6 +565,8 @@ impl MappableCommand {
         select_all_siblings, "Select all siblings of the current node",
         select_all_children, "Select all children of the current node",
         history_toggle, "Go to the last place in history, and back",
+        backlinks_picker, "Open the files that link to this one",
+        broken_links_picker, "Open the broken links of the Markdown files",
         history_picker, "Open the history picker: the jumps, newest first",
         markdown_view, "Toggle the Markdown render mode: the buffer rendered, read-only",
         markdown_view_vsplit, "The buffer rendered as a Markdown page, in a split beside it",
@@ -6249,6 +6251,14 @@ fn markdown_view_vsplit(cx: &mut Context) {
 
 fn history_toggle(cx: &mut Context) {
     crate::history::toggle(cx);
+}
+
+fn backlinks_picker(cx: &mut Context) {
+    crate::markdown_links::scan::backlinks_picker(cx);
+}
+
+fn broken_links_picker(cx: &mut Context) {
+    crate::markdown_links::scan::broken_links_picker(cx);
 }
 
 fn history_picker(cx: &mut Context) {

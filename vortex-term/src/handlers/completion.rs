@@ -146,7 +146,12 @@ pub fn trigger_auto_completion(editor: &Editor, trigger_char_only: bool) {
     let is_path_completion_trigger = matches!(cursor_char, Some(b'/'));
 
     let handler = &editor.handlers.completions;
-    if is_trigger_char || (is_path_completion_trigger && doc.path_completion_enabled()) {
+    // `[[`, `](`, the `#` of a link in Markdown (this fork)
+    let is_link_trigger = crate::markdown_links::complete::triggers(doc, cursor);
+    if is_trigger_char
+        || is_link_trigger
+        || (is_path_completion_trigger && doc.path_completion_enabled())
+    {
         handler.event(CompletionEvent::TriggerChar {
             cursor,
             doc: doc.id(),

@@ -17,6 +17,8 @@ pub enum CompletionProvider {
     Lsp(LanguageServerId),
     Path,
     Word,
+    /// Markdown links (this fork): note names, paths and headings.
+    Link,
 }
 
 impl From<LanguageServerId> for CompletionProvider {

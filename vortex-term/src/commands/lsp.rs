@@ -128,6 +128,18 @@ fn conflict_row(
     end: lsp::Position,
     message: String,
 ) -> PickerDiagnostic {
+    own_row(uri, start, end, message, "git", Severity::Conflict)
+}
+
+/// A diagnostic of the editor's own (this fork: a conflict block, a broken link) as a picker row.
+fn own_row(
+    uri: Uri,
+    start: lsp::Position,
+    end: lsp::Position,
+    message: String,
+    source: &str,
+    severity: Severity,
+) -> PickerDiagnostic {
     let range = lsp::Range { start, end };
     PickerDiagnostic {
         location: Location {
@@ -137,28 +149,47 @@ fn conflict_row(
         },
         diag: lsp::Diagnostic {
             range,
-            source: Some("git".to_string()),
+            source: Some(source.to_string()),
             message,
             ..Default::default()
         },
-        severity: Some(Severity::Conflict),
+        severity: Some(severity),
     }
 }
 
-/// The conflict blocks of a document, as they are now.
-fn doc_conflict_rows(doc: &Document) -> Vec<PickerDiagnostic> {
+/// The diagnostics of `provider` (the editor's own) in a document, as they are now.
+fn doc_own_rows(doc: &Document, provider: DiagnosticProvider) -> Vec<PickerDiagnostic> {
     let Some(uri) = doc.uri() else {
         return Vec::new();
     };
     doc.diagnostics()
         .iter()
-        .filter(|diag| diag.provider == DiagnosticProvider::Conflict)
+        .filter(|diag| diag.provider == provider)
         .map(|diag| {
             let range = vortex_core::Range::new(diag.range.start, diag.range.end);
             let range = range_to_lsp_range(doc.text(), range, OffsetEncoding::Utf32);
-            conflict_row(uri.clone(), range.start, range.end, diag.message.clone())
+            own_row(
+                uri.clone(),
+                range.start,
+                range.end,
+                diag.message.clone(),
+                diag.source.as_deref().unwrap_or_default(),
+                diag.severity(),
+            )
         })
         .collect()
+}
+
+/// The conflict blocks of a document, as they are now.
+fn doc_conflict_rows(doc: &Document) -> Vec<PickerDiagnostic> {
+    doc_own_rows(doc, DiagnosticProvider::Conflict)
+}
+
+/// The editor's own diagnostics of a document: its conflicts and broken links.
+fn doc_editor_rows(doc: &Document) -> Vec<PickerDiagnostic> {
+    let mut rows = doc_conflict_rows(doc);
+    rows.extend(doc_own_rows(doc, DiagnosticProvider::Links));
+    rows
 }
 
 /// The conflict blocks of all the unmerged files: as the document is now for an open file, as
@@ -177,6 +208,10 @@ fn workspace_conflict_rows(editor: &Editor) -> Vec<PickerDiagnostic> {
             let end = lsp::Position::new(*block.lines.end() as u32, u32::MAX);
             conflict_row(uri.clone(), start, end, block.message())
         }));
+    }
+    // the broken links of the open Markdown buffers
+    for doc in editor.documents() {
+        rows.extend(doc_own_rows(doc, DiagnosticProvider::Links));
     }
     rows
 }
@@ -660,7 +695,7 @@ pub fn diagnostics_picker(cx: &mut Context) {
     let doc = doc!(cx.editor);
     if let Some(uri) = doc.uri() {
         let diagnostics = cx.editor.diagnostics.get(&uri).cloned().unwrap_or_default();
-        let conflicts = doc_conflict_rows(doc);
+        let conflicts = doc_editor_rows(doc);
         let picker = diag_picker(
             cx,
             [(uri, diagnostics)],
@@ -793,8 +828,9 @@ pub(crate) fn code_actions_for_range(
                     .diagnostics()
                     .iter()
                     .filter(|&diag| {
-                        // conflicts (this fork) are the editor's own, no server knows them
-                        diag.provider != DiagnosticProvider::Conflict
+                        // conflicts and broken links (this fork) are the editor's own, no
+                        // server knows them
+                        diag.provider.language_server_id().is_some()
                             && range.overlaps(&vortex_core::Range::new(
                                 diag.range.start,
                                 diag.range.end,
@@ -1121,6 +1157,10 @@ pub fn goto_declaration(cx: &mut Context) {
 }
 
 pub fn goto_definition(cx: &mut Context) {
+    // a link of a Markdown buffer (this fork): the built-in resolver first
+    if crate::markdown_links::goto::goto_definition(cx) {
+        return;
+    }
     goto_single_impl(
         cx,
         LanguageServerFeature::GotoDefinition,
