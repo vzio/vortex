@@ -111,6 +111,7 @@ which can be older than `rust-version`. Notable in the bump:
 - [Soft wrap for Markdown](#soft-wrap-for-markdown)
 - [Selective soft wrap](#selective-soft-wrap)
 - [Markdown render mode](#markdown-render-mode)
+- [Markdown links](#markdown-links)
 - [`gw` with case](#gw-with-case)
 - [Yank `file:lines`](#yank-filelines)
 - [Terminals](#terminals)
@@ -155,7 +156,8 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Yank `file:lines` | `vortex-term/src/yank_place.rs` (the places and the clipboard); the commands in `vortex-term/src/commands.rs`, `Space :` in `keymap/default.rs`; `C-y` in the lists of changes (`commands/changes.rs`), the line history (`commands/git_log.rs`, `LineRow::places` in `commands/line_history.rs`), the bookmark and history pickers (`vortex-term/src/history.rs`) and the file tree (`ui/explorer.rs`); tests in `vortex-term/tests/test/yank_place.rs` |
 | Soft wrap for Markdown | the markdown entry of `languages.toml`, `vortex-term/tests/test/soft_wrap.rs` |
 | Selective soft wrap | `vortex-core/src/selective_wrap.rs` (the unwrapped lines, found in the syntax tree; `LineOffsets`), `TextFormat::{wraps, col_offset, is_selective}` and the formatter's `wraps` in `vortex-core/src/doc_formatter.rs` (tests in `doc_formatter/test.rs`), `char_idx_at_screen_offset` in `vortex-core/src/position.rs`, `vortex-term/src/ui/text_decorations/rulers.rs` (rulers per line), `vortex-term/src/ui/document/drawing_cost.rs` (the measurement), `vortex-term/tests/test/selective_wrap.rs` |
-| Markdown render mode | `vortex-term/src/markdown_view.rs` (the view: when it is up, the reading line, the keys and the commands it takes over, links, search, the outline, code blocks scrolled sideways, going back to the source, the drawing), `vortex-term/src/markdown_view/` (`parse.rs` Markdown to styled blocks, `page.rs` the layout of the page and its headings, links and code blocks, `wrap.rs` wrapping styled text, `table.rs` the tables' columns and cells, `tests.rs` and `snapshots/` the rendering tests), `vortex-term/tests/test/markdown_view.rs` |
+| Markdown render mode | `vortex-term/src/markdown_view.rs` (the view: when it is up, the reading line, the keys and the commands it takes over, links, search, the outline, code blocks scrolled sideways, going back to the source, the drawing), `vortex-term/src/markdown_view/` (`parse.rs` Markdown to styled blocks, `page.rs` the layout of the page and its headings, links and code blocks, `wrap.rs` wrapping styled text, `table.rs` the tables' columns and cells, `tests.rs` and `snapshots/` the rendering tests, with `snapshots/mermaid-*.txt` for the diagrams), `vortex-term/tests/test/markdown_view.rs`, `vortex-term/src/diagram.rs` (diagrams as text: Mermaid by the `mermaid-text` crate, the glyph mapping, the `[editor.markdown-diagrams]` commands, the cache of drawings; `markdown_diagrams` in `vortex-view/src/editor.rs`, `fn diagram` in `markdown_view/parse.rs`) |
+| Markdown links | `vortex-term/src/markdown_links.rs` and `vortex-term/src/markdown_links/` (`parse.rs` the links and headings of a text, `resolve.rs` the resolver and the names of the work tree, `goto.rs` `gd` and `Enter` on a link, `complete.rs` the completion of notes, paths and headings, `check.rs` the broken links as diagnostics, `scan.rs` the backlinks picker and the scan of broken links), `vortex-term/tests/test/markdown_links.rs` |
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the keys of the three modes, view mode, prompts; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
 | API browser (in progress) | `vortex-term/src/api/` (`mod.rs` the browser: the tree, its tasks and their cancellation; `load.rs` the providers; `node.rs` the nodes; `temp.rs` temporary documents; `tags.rs` the tree-sitter skeleton; `picker.rs` `:api-browse`), `Client::cancellable_call` and `Client::set_config_overlay` in `vortex-lsp/src/client.rs`, `HiddenDocuments` in `vortex-lsp/src/lib.rs`, `vortex-term/tests/fake_lsp/main.rs` (a scripted fake language server), `vortex-term/tests/test/fake_lsp.rs`, `vortex-term/tests/test/api_browser.rs`, `vortex-term/tests/test/api_report.rs` (the measurements against real servers) |
@@ -412,6 +414,16 @@ the tests' way to the page); the file tree's `open_selected`
 (`ui/explorer.rs`); `markdown_view` in `commands.rs` and `V` in `keymap/default.rs`;
 `:markdown-view` in `typed.rs`; `ui::markdown` made public for `highlighted_code_block`; the
 Markdown scopes and `ui.markdown.*` in `theme.toml` and `matrix_theme.toml`.
+
+Markdown links change core files: `goto_definition` in `vortex-term/src/commands/lsp.rs` (the
+resolver first, the language servers when the cursor isn't on a link), and in the same file the
+diagnostics pickers' own rows (`doc_own_rows` for `DiagnosticProvider::Links`) and
+`backlinks_picker` and the workspace scan of `workspace_diagnostics_picker`; the completion handlers
+(`vortex-term/src/handlers/completion.rs`, `completion/request.rs`) for the link source;
+`DiagnosticProvider::Links` in `vortex-core/src/diagnostic.rs` and `CompletionProvider::Link` in
+`vortex-core/src/completion.rs`; `handlers.rs` (the checker's task and hooks); `Target::Wiki` in
+the render mode's parser (`markdown_view/parse.rs`), followed in `markdown_view.rs`; `space m` in
+`keymap/default.rs`.
 
 Selective soft wrap changes core files: `TextFormat` (the `unwrapped` lines, `wraps`,
 `col_offset`, `is_selective`) and the formatter's `wraps` in `vortex-core/src/doc_formatter.rs`;
@@ -1829,8 +1841,10 @@ The page is a [screen](#screens): a window of its own kind, in the window you op
 
 CommonMark and GitHub's extensions, with `pulldown-cmark`:
 
-- **Headings** in the theme's style for their level, levels 1 to 3 on a band across the page; the
-  `#` markers hidden.
+- **Headings** in the theme's style for their level, levels 1 to 3 on a band behind the heading's
+  own characters, line by line (not across the page: that looked bad); the `#` markers hidden.
+  The editing view matches: Markdown's highlight query gives the level's style to the heading's
+  text, not to its line ending, which banded one cell past the text.
 - **Emphasis, strong, strikethrough, inline code**, their markers hidden.
 - **Paragraphs** wrapped to the reading width.
 - **Lists**, nested, with bullets (`-`, `*`, `+` by depth) or right-aligned numbers and hanging
@@ -1851,8 +1865,8 @@ CommonMark and GitHub's extensions, with `pulldown-cmark`:
 - **Footnotes** as `[1]` where they are referenced, numbered in the order of the references, and
   listed at the end of the page under a short rule.
 - What a terminal can't show stays readable, dimmed: images as `[image: alt]`, HTML as it is, math
-  (`$x$`, `$$...$$`) as code, diagrams (```` ```mermaid ````) as their code blocks, front matter as a
-  YAML block.
+  (`$x$`, `$$...$$`) as code, front matter as a YAML block. Diagrams are drawn as text, see
+  [Mermaid diagrams](#mermaid-diagrams).
 
 **The reading width**: prose (paragraphs, lists, quotes, headings) takes the window less a cell on
 each side, capped at `markdown-width` (100 by default) and centered on wider windows. Tables and code
@@ -1864,6 +1878,41 @@ is too narrow. `markdown-width = 0` fills the window with everything.
 plus the box-drawing and block characters the fork already draws (tables' borders, rules, the quote
 bar), which every terminal font has. The document's own text passes through as it is, emoji
 included; shortcodes like `:sob:` stay as written.
+
+### Mermaid diagrams
+
+A ```` ```mermaid ```` code block is drawn as text, with the
+[`mermaid-text`](https://crates.io/crates/mermaid-text) crate (MIT, pure Rust, no browser):
+flowcharts, sequence, state, class, ER and gantt diagrams, pie charts and more.
+
+- **Characters.** The crate's box-drawing output is kept: its ASCII mode reads worse. Its other
+  glyphs are mapped to ASCII or to what the fork already draws: arrow tips to `>` `<` `^` `v`,
+  rounded corners to square ones, a diamond's sides to `/` and `\`, dotted vertical lines to `:`,
+  markers to `*` `o` `#` `x`. Labels pass through as written.
+- **Styles.** The lines are styled like table borders, the arrow tips like bullets.
+- **A diagram is a code block.** It is never wrapped; a diagram wider than the window scrolls
+  sideways like the other code blocks (`h`/`l`...).
+- **What can't be drawn** shows its source, dimmed. It is never an error.
+- The editing view shows the source.
+- **Drawings are kept in memory**, by source and width (the last 64), so laying the page out again
+  doesn't draw them again. A diagram is drawn only when a page that has one is shown.
+
+**Another renderer.** `markdown-diagrams` under `[editor]` maps the language of a code block to a
+command, for diagrams that `mermaid-text` doesn't draw well, or other languages:
+
+```toml
+[editor.markdown-diagrams]
+mermaid = "mermaid-ascii"
+dot = "graph-easy --as=boxart"
+```
+
+The command gets the block on its standard input and the width in `COLUMNS`, and prints text: ANSI
+escapes are stripped, and the glyphs are mapped the same way. The line is split like shell words
+but run without a shell, and killed after 3 s. A failure shows the source, dimmed. It is empty by
+default: Mermaid is drawn built in.
+
+The renderer can be reused: `vortex_term::diagram::mermaid(source, width, styles)` returns lines of
+styled runs (Codex will use it for its maps).
 
 ### Keys
 
@@ -1931,6 +1980,8 @@ source.
 [editor]
 markdown-view = "browse"   # "always", "never"
 markdown-width = 100       # the prose's widest; 0: the window's width
+
+[editor.markdown-diagrams]  # a command per code block language; empty by default
 ```
 
 ### Limitations
@@ -1944,6 +1995,121 @@ markdown-width = 100       # the prose's widest; 0: the window's width
   selected another. Following a link to a folder is an error.
 - The page is laid out again on each change of the buffer, the width or the theme; a very long
   document takes a moment then (the parser is fast, the code blocks' highlighting less so).
+
+## Markdown links
+
+Notes link to each other, and you want to jump along the links and to see which notes link here.
+Both are built in: Markdown is in every repository and needs no language server.
+
+```
+ gd             on a link: open what it goes to (the heading, for an anchor)
+ space m        backlinks: the files that link to this one
+ [[  ](  #      completion of note names, paths and headings, as you type a link
+```
+
+Broken links are also hints on the link itself, in the gutter and in `]d`/`[d`; `space D` lists them.
+
+### The resolver
+
+One resolver serves `gd`, `Enter` in the render mode, completion, the broken links and the
+backlinks:
+
+- **Normal links** (`[text](docs/setup.md#install)`) are relative to the linking file. One that
+  starts with `/` is relative to the work tree, as on GitHub. `#install` alone is a heading of the
+  same file.
+- **Wiki links** name a file: `[[setup]]`, `[[setup|alias]]`, `[[setup#install]]`. The name is
+  looked up in the whole work tree, by file name: `setup.md` or a file named `setup`, without regard
+  to case. `[[docs/setup]]` narrows it to a folder. Files of the same name are sorted by their
+  distance from the linking file, the closest first; **several matches are always offered in a
+  picker**, never a silent guess.
+- **Anchors** match a heading by GitHub's slug rules: lowercase, punctuation dropped, spaces to `-`,
+  repeats numbered `-1`, `-2`, and a `{#id}` attribute is the heading's own anchor. A wiki link may
+  also name a heading by its text (`[[setup#Install steps]]`). The anchors of other files
+  (`main.rs#L12`) aren't checked.
+- **Parsing** is pulldown-cmark's, so a link in a code block or in inline code never counts.
+- **The work tree** is the git work tree of the linking file, skipping what git ignores and hidden
+  files; outside a repository, the current directory.
+- **The file names** of the work tree are listed once, when a wiki link or `[[` completion first
+  needs them, and kept in memory. They are listed again only for a name that isn't found: at most
+  every 5 s for the diagnostics, every 1 s when following a link. Nothing is saved to disk.
+
+### Following links
+
+`gd` on a link in a Markdown buffer (the editing view) opens the target as text: at the heading's
+line for an anchor, at the line for `#L12`. The jump is recorded, so `ga` comes back.
+
+- A missing file is the error `No file ...` (`No file named ...` for a wiki link).
+- A missing heading opens the file at its top, with `No heading #x in ...`.
+- A link to a folder is an error (`... is a folder`).
+- A web link is yanked to the clipboard, never opened (no network).
+- `Enter` on the [render mode's](#keys) page follows wiki links like the others: a Markdown file
+  opens rendered, at its heading.
+
+**Decision:** the built-in resolver goes first on a link, and `gd` asks the language servers only
+when the cursor isn't on a link. A Markdown language server such as marksman would give the same
+file, but the built-in one also knows the case of several files, and needs no server.
+
+### Completion
+
+A built-in completion source next to paths and words, in Markdown buffers only, through the usual
+completion menu. Inside a link it replaces the path and word sources.
+
+- `[[` offers the notes by name, the closest to the file first. A name that several files share is
+  offered as its path in the work tree (`docs/setup`).
+- `](` offers the files and folders of the folder typed so far, relative to the file. Folders end
+  with `/`, to go on.
+- After a `#` in either, the target's headings, as slugs. `](#` offers the buffer's own.
+
+### Backlinks
+
+`space m` (`backlinks_picker`) lists the files that link to the current one: normal and wiki links,
+with any anchor. A wiki link whose name several files share counts for each of them.
+
+- **A fresh scan each time it opens.** It runs on a background thread, the results streaming in as
+  they are found, and stops when the picker closes. Files that don't mention the current file's name
+  are skipped before they are parsed.
+- **Modal**, like the fork's other lists: the rows are `file:line` and the line's text, the preview
+  is at the line, `Enter` opens it and `?` lists the keys. The prompt row says `links to <file>`.
+
+### Broken links
+
+A link whose file or heading doesn't exist is a diagnostic: a hint (the least severity), source
+`markdown`, on the link itself. It comes from the editor, like
+[conflict diagnostics](#conflict-diagnostics), so it shows in the gutter, in `]d`/`[d`, in
+`space d` and in `space D`.
+
+- **When**: for an open Markdown buffer on open, 250 ms after an edit stops, and again for every
+  open Markdown buffer after switching buffers.
+- **How**: on a background thread, resolving only the buffer's links; the repository isn't
+  rescanned. A heading of another file comes from its open buffer, or from the file, read again
+  only when its modification time or size changed. Web links are never checked.
+- A link to a file that appears is fixed at the next check.
+- `space D` also lists the broken links of every Markdown file of the work tree: a fresh scan when
+  it opens, streamed into the picker on a background thread and stopped when the picker closes. The
+  open buffers are read as they are in the editor. Its rows are hints like the others: `HINT`,
+  `markdown`, the problem, and the file; `Enter` selects the link.
+
+### Cost when unused
+
+- Buffers that aren't Markdown pay nothing: no hook does anything for them.
+- Nothing scans the repository until a picker opens: `space m`, or `space D`, which now also lists
+  the broken links of the work tree's Markdown files (a walk of the work tree and a read of its
+  Markdown files, on a background thread, even in a repository without any).
+- A Markdown buffer without wiki links never lists the work tree.
+- The diagnostics resolve again only on a change.
+
+The backlinks scan of a work tree of TODO Markdown files takes about TODO.
+
+### Limitations
+
+- Only Markdown files are scanned for backlinks: links from other file types aren't found.
+- An image `![](x.png)` counts as a link, so a missing image is a broken link.
+- A reference-style link counts where it is used, not at its definition.
+- HTML `<a href>` links aren't links.
+- A wiki link with an alias is completed only up to the `|`.
+- The names are listed again only on a miss, so a deleted file that a wiki link named is noticed
+  through its path, which is checked on every resolve.
+- Anchors of non-Markdown files aren't checked, so a `#L12` past the end of a file isn't broken.
 
 ## `gw` with case
 

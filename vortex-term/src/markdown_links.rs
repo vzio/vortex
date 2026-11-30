@@ -6,7 +6,8 @@
 //! - [`goto`]: `gd` on a link, `Enter` in the render mode.
 //! - [`complete`]: the completion of note names, paths and headings.
 //! - [`check`]: broken links as diagnostics of the open Markdown buffers.
-//! - [`scan`]: the backlinks and broken links pickers, a fresh scan of the work tree each time.
+//! - [`scan`]: the backlinks picker and the broken links `space D` lists, a fresh scan of the
+//!   work tree each time.
 //!
 //! Stateless: nothing is saved. The names of a work tree's files are kept in memory once listed
 //! (for wiki links); nothing is listed or scanned for a buffer that isn't Markdown, and the files'

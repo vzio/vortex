@@ -179,6 +179,22 @@
  Set markdown-view = "always" or "never" under [editor] to
  change when Markdown opens rendered.
 
+ Mermaid diagrams (a code block of the language mermaid) are
+ drawn on the page as text: flowcharts, sequences, states. The
+ source shows them as the code they are.
+
+ Links work in the source too. A link is [text](file.md#heading)
+ or a wiki link [[note]], [[note#heading]]:
+
+  gd             on a link: open its file, at the heading (on a
+                 web link, yank the address)
+  space m        backlinks: the files that link to this one
+
+ A link to a missing file or heading is a hint on the link, in
+ the gutter, with ]d and [d, and in space d; space D lists
+ those of every note. Typing [[ lists the notes by name, ]( the
+ files, and # the headings.
+
  In the source, prose wraps to the window but tables and code
  blocks don't: their lines stay one above the other and run
  past the right edge. Moving along a wide row scrolls them all

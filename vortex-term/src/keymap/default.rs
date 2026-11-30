@@ -263,7 +263,6 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "d" => diagnostics_picker,
             "D" => workspace_diagnostics_picker,
             "m" => backlinks_picker,
-            "M" => broken_links_picker,
             ["git"]
             "g" => changed_file_picker,
             "l" => commit_picker,

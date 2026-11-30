@@ -1,5 +1,5 @@
-//! The backlinks and broken links pickers (this fork): a fresh scan of the work tree's Markdown
-//! files each time one opens, nothing kept (no index, no cache on disk).
+//! The backlinks picker and the broken links of `space D` (this fork): a fresh scan of the work
+//! tree's Markdown files each time one opens, nothing kept (no index, no cache on disk).
 //!
 //! The scan runs on a background thread and streams its rows into the picker as they are found,
 //! so a big repository never freezes the editor; it stops as soon as the picker closes. It walks
@@ -31,9 +31,11 @@ pub struct Row {
     pub file: PathBuf,
     /// The link's line, from 0.
     pub line: usize,
+    /// The link's first and last columns in its line, in characters.
+    pub columns: (usize, usize),
     /// The line's text, trimmed.
     pub text: String,
-    /// What is wrong with the link (the broken links picker).
+    /// What is wrong with the link (the broken links of `space D`).
     pub problem: Option<String>,
 }
 
@@ -84,9 +86,11 @@ fn rows_of(
             let problem = keep(link)?;
             let line = starts.partition_point(|&start| start <= link.span.start) - 1;
             let end = starts.get(line + 1).map_or(text.len(), |&next| next);
+            let column = |byte: usize| text[starts[line]..byte.min(end)].chars().count();
             Some(Row {
                 file: file.to_path_buf(),
                 line,
+                columns: (column(link.span.start), column(link.span.end)),
                 text: text[starts[line]..end].trim().to_string(),
                 problem,
             })
@@ -199,6 +203,11 @@ fn open_row(editor: &mut Editor, row: &Row, action: vortex_view::editor::Action)
     }
 }
 
+/// The text of the open buffers, for a scan from outside this module.
+pub fn open_texts(editor: &Editor) -> Open {
+    open_buffers(editor)
+}
+
 /// `space m`: the files that link to the current one, a fresh scan of the work tree.
 pub fn backlinks_picker(cx: &mut Context) {
     let Some(target) = vortex_view::doc!(cx.editor).path().map(Path::to_path_buf) else {
@@ -231,41 +240,6 @@ pub fn backlinks_picker(cx: &mut Context) {
     let open = open_buffers(cx.editor);
     tokio::task::spawn_blocking(move || {
         backlinks(&root, &target, &open, |row| injector.push(row).is_ok());
-    });
-    cx.push_layer(Box::new(overlaid(picker)));
-}
-
-/// `space M`: every broken link of the work tree's Markdown files, a fresh scan.
-pub fn broken_links_picker(cx: &mut Context) {
-    let file = vortex_view::doc!(cx.editor).path().map(Path::to_path_buf);
-    let (_, root) = resolve::base(file.as_deref());
-    let columns = [
-        PickerColumn::new("file", |row: &Row, _| row.place().into()),
-        PickerColumn::new("problem", |row: &Row, _| {
-            row.problem.as_deref().unwrap_or_default().into()
-        }),
-        PickerColumn::new("line", |row: &Row, _| row.text.as_str().into()),
-    ];
-    let picker = Picker::new(columns, 0, Vec::new(), (), |cx, row: &Row, action| {
-        open_row(cx.editor, row, action)
-    })
-    .with_modes()
-    .without_header()
-    .with_info(format!("broken links in {}", super::goto::relative(&root)))
-    .with_help(
-        "Broken links",
-        vec![(
-            "broken links",
-            vec![("Enter", "open the link"), ("Esc", "close")],
-        )],
-    )
-    .with_preview(|_editor, row: &Row| {
-        Some((row.file.as_path().into(), Some((row.line, row.line))))
-    });
-    let injector = picker.injector();
-    let open = open_buffers(cx.editor);
-    tokio::task::spawn_blocking(move || {
-        broken_links(&root, &open, |row| injector.push(row).is_ok());
     });
     cx.push_layer(Box::new(overlaid(picker)));
 }

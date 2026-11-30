@@ -706,6 +706,38 @@ pub fn diagnostics_picker(cx: &mut Context) {
     }
 }
 
+/// The broken links of the work tree's Markdown files that aren't open (this fork: the open ones
+/// are diagnostics of their buffers already), as hints, streamed into `space D` from a fresh scan
+/// on a background thread that stops when the picker closes.
+fn stream_broken_links(
+    editor: &Editor,
+    injector: ui::picker::Injector<PickerDiagnostic, DiagnosticStyles>,
+) {
+    use crate::markdown_links::{resolve, scan};
+    let file = doc!(editor).path().map(std::path::Path::to_path_buf);
+    let (_, root) = resolve::base(file.as_deref());
+    let open = scan::open_texts(editor);
+    tokio::task::spawn_blocking(move || {
+        scan::broken_links(&root, &open, |row| {
+            if open.contains_key(&row.file) {
+                return true;
+            }
+            let start = lsp::Position::new(row.line as u32, row.columns.0 as u32);
+            let end = lsp::Position::new(row.line as u32, row.columns.1 as u32);
+            let message = row.problem.unwrap_or_default();
+            let item = own_row(
+                Uri::from(row.file),
+                start,
+                end,
+                message,
+                crate::markdown_links::check::SOURCE,
+                Severity::Hint,
+            );
+            injector.push(item).is_ok()
+        });
+    });
+}
+
 pub fn workspace_diagnostics_picker(cx: &mut Context) {
     // TODO not yet filtered by LanguageServerFeature, need to do something similar as Document::shown_diagnostics here for all open documents
     let diagnostics = cx.editor.diagnostics.clone();
@@ -718,6 +750,7 @@ pub fn workspace_diagnostics_picker(cx: &mut Context) {
         conflicts,
         DiagnosticsFormat::ShowSourcePath,
     );
+    stream_broken_links(cx.editor, picker.injector());
     cx.push_layer(Box::new(overlaid(picker)));
 }
 
