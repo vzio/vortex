@@ -2098,7 +2098,10 @@ A link whose file or heading doesn't exist is a diagnostic: a hint (the least se
 - A Markdown buffer without wiki links never lists the work tree.
 - The diagnostics resolve again only on a change.
 
-The backlinks scan of a work tree of TODO Markdown files takes about TODO.
+The backlinks scan of a work tree of 3,000 Markdown files (about 3 KB of prose each, in 30
+folders, every tenth linking to the current file) takes about 22 ms, the files in the page cache
+(release build; the median of five runs, `scan_time` in `markdown_links/scan.rs`). The broken links
+of the same tree, every link of every file resolved, take about 100 ms.
 
 ### Limitations
 
