@@ -1,4 +1,4 @@
-//! History (`ga`, the forward step, the history picker `gA`) and bookmarks (`C-s`, `C-i`, `C-o`, `space j`), end to
+//! History (`ga`, the history picker `gA`) and bookmarks (`C-s`, `C-i`, `C-o`, `space j`), end to
 //! end through the key events of the application, with real files where several buffers matter.
 
 use std::{
@@ -154,27 +154,6 @@ impl H {
             .collect()
     }
 
-    fn walking(&self) -> bool {
-        let editor = &self.app.editor;
-        editor.tree.get(editor.tree.focus).history.is_walking()
-    }
-
-    /// The position of the walk in the focused view's history (`len()` when not walking).
-    fn current(&self) -> usize {
-        let editor = &self.app.editor;
-        editor.tree.get(editor.tree.focus).history.current()
-    }
-
-    fn len(&self) -> usize {
-        let editor = &self.app.editor;
-        editor.tree.get(editor.tree.focus).history.len()
-    }
-
-    /// Runs `history_forward`, which has no default key, from the command palette.
-    async fn forward(&mut self) -> &mut Self {
-        self.pick("<space>?", "history_forward").await
-    }
-
     /// The rows of the history picker as it would open now, `(mark, place, text)`.
     fn picker(&self) -> Vec<(bool, String, String)> {
         let editor = &self.app.editor;
@@ -266,8 +245,8 @@ async fn file_edges_and_searches_record_and_ga_returns() -> anyhow::Result<()> {
     h.keys("ga").await;
     assert_eq!(h.line(), 5);
     h.keys("ga").await;
-    assert_eq!(h.line(), 5, "ga again has nothing older");
-    assert_eq!(h.status(), "At the oldest jump");
+    assert_eq!(h.line(), end, "ga again comes back");
+    assert_eq!(h.history(), [5]);
 
     // gg from the end, a search, n
     h.keys("gg").await;
@@ -417,12 +396,10 @@ async fn a_pick_in_the_buffer_picker_records() -> anyhow::Result<()> {
     assert_eq!(h.name(), "beta.txt");
     h.keys("ga").await;
     assert_eq!(h.name(), "alpha.txt");
-    assert!(h.walking(), "ga started a walk: beta is ahead");
     h.pick("<space>b", "beta").await;
     assert_eq!(h.name(), "beta.txt", "the picker went to beta");
-    // the pick is a new jump: it replaces what was ahead of the walk
-    assert_eq!(h.history(), [0]);
-    assert!(!h.walking());
+    // the pick is a new jump from alpha, recorded as the newest
+    assert_eq!(h.history(), [0, 0]);
     h.keys("ga").await;
     assert_eq!(h.name(), "alpha.txt", "ga returns to where the pick left");
     h.finish().await
@@ -482,116 +459,107 @@ async fn a_view_remembers_thirty_places() -> anyhow::Result<()> {
 // ga, gA
 
 #[tokio::test(flavor = "multi_thread")]
-async fn ga_goes_back_one_place_and_stops_at_the_oldest() -> anyhow::Result<()> {
+async fn ga_toggles_between_the_last_two_places() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
     h.keys("4j/line 20<ret>").await;
     assert_eq!(h.line(), 19);
+    for _ in 0..3 {
+        h.keys("ga").await;
+        assert_eq!(h.line(), 4);
+        assert_eq!(h.history(), [19], "the place left takes its stead");
+        h.keys("ga").await;
+        assert_eq!(h.line(), 19);
+        assert_eq!(h.history(), [4]);
+    }
+    assert_eq!(h.status(), "");
+    h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ga_with_no_places_says_so() -> anyhow::Result<()> {
+    let (_dir, mut h) = forty()?;
+    h.keys("3j").await;
     h.keys("ga").await;
-    assert_eq!(h.line(), 4);
-    h.keys("ga").await;
-    assert_eq!(
-        h.line(),
-        4,
-        "there is no toggle: ga again has nothing older"
-    );
-    assert_eq!(h.status(), "At the oldest jump");
+    assert_eq!(h.line(), 3);
+    assert_eq!(h.status(), "No jumps to go back to");
     h.finish().await
 }
 
 /// Jumps from lines 3, 9, 19 to 29.
-async fn walkable(h: &mut H) {
+async fn three_jumps(h: &mut H) {
     h.keys("3j/line 10<ret>/line 20<ret>/line 30<ret>").await;
     assert_eq!(h.line(), 29);
     assert_eq!(h.history(), [3, 9, 19]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn ga_repeated_visits_the_places_from_the_newest_to_the_oldest() -> anyhow::Result<()> {
+async fn ga_never_goes_deeper_than_the_last_place() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
-    for line in [19, 9, 3] {
+    three_jumps(&mut h).await;
+    for _ in 0..3 {
         h.keys("ga").await;
-        assert_eq!(h.line(), line);
-        assert!(h.walking());
+        assert_eq!(h.line(), 19);
+        h.keys("ga").await;
+        assert_eq!(h.line(), 29);
     }
-    h.keys("ga").await;
-    assert_eq!(h.line(), 3);
-    assert_eq!(h.status(), "At the oldest jump");
-    // the present was recorded when the walk started
-    assert_eq!(h.history(), [3, 9, 19, 29]);
+    assert_eq!(h.history(), [3, 9, 19], "deeper history stays as it was");
     h.finish().await
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_count_goes_back_that_many_places() -> anyhow::Result<()> {
+async fn after_a_new_jump_ga_toggles_it_with_where_it_came_from() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
+    three_jumps(&mut h).await;
+    h.keys("ga").await;
+    assert_eq!(h.line(), 19);
+    // a new jump from line 20 to line 36
+    h.keys("/line 36<ret>").await;
+    assert_eq!(h.line(), 35);
+    assert_eq!(h.history(), [3, 9, 29, 19]);
+    for _ in 0..2 {
+        h.keys("ga").await;
+        assert_eq!(h.line(), 19);
+        h.keys("ga").await;
+        assert_eq!(h.line(), 35);
+    }
+    h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_count_goes_deeper_and_the_place_left_becomes_the_last() -> anyhow::Result<()> {
+    let (_dir, mut h) = forty()?;
+    three_jumps(&mut h).await;
     h.keys("2ga").await;
     assert_eq!(h.line(), 9);
-    h.keys("ga").await;
-    assert_eq!(h.line(), 3);
-    h.finish().await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_count_of_three_visits_the_oldest_place() -> anyhow::Result<()> {
-    let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
-    h.keys("3ga").await;
-    assert_eq!(h.line(), 3);
-    h.finish().await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_forward_command_walks_forward_and_ends_where_the_walk_started() -> anyhow::Result<()> {
-    let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
-    // there is no walk to go forward in
-    h.forward().await;
-    assert_eq!(h.line(), 29);
-    assert_eq!(h.status(), "At the newest jump");
-
-    h.keys("3ga").await;
-    assert_eq!(h.line(), 3);
-    h.forward().await;
-    assert_eq!(h.line(), 9);
-    h.forward().await;
-    assert_eq!(h.line(), 19);
-    assert!(h.walking());
-    h.forward().await;
-    assert_eq!(h.line(), 29, "the last step is where the walk started");
-    assert!(!h.walking());
     assert_eq!(
         h.history(),
-        [3, 9, 19],
-        "the walk's start is not kept as a place"
+        [3, 19, 29],
+        "like alt-tab: the place left is the newest"
     );
-    h.forward().await;
-    assert_eq!(h.status(), "At the newest jump");
+    h.keys("ga").await;
     assert_eq!(h.line(), 29);
+    h.keys("3ga").await;
+    assert_eq!(h.line(), 3);
+    // a count past the oldest goes to the oldest
+    h.keys("9ga").await;
+    assert_eq!(h.line(), 19);
     h.finish().await
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn history_forward_has_no_key() -> anyhow::Result<()> {
+async fn ga_is_history_toggle_and_the_walking_commands_are_gone() -> anyhow::Result<()> {
     let keymap = vortex_term::keymap::default();
-    for mode in [Mode::Normal, Mode::Select, Mode::Insert] {
-        let bound = keymap[&mode].reverse_map();
-        assert!(!bound.contains_key("history_forward"), "bound in {mode:?}");
-    }
-    assert!(keymap[&Mode::Normal]
-        .reverse_map()
-        .contains_key("history_back"));
+    assert_eq!(
+        keymap[&Mode::Normal].reverse_map().get("history_toggle"),
+        Some(&vec![vec![
+            vortex_view::input::parse_macro("g").unwrap()[0],
+            vortex_view::input::parse_macro("a").unwrap()[0]
+        ]])
+    );
     assert!(keymap[&Mode::Normal]
         .reverse_map()
         .contains_key("history_picker"));
-    assert!(
-        vortex_term::commands::MappableCommand::STATIC_COMMAND_LIST
-            .iter()
-            .any(|command| command.name() == "history_forward"),
-        "but it is a command of the palette"
-    );
-    for name in ["history_toggle", "history_menu"] {
+    for name in ["history_back", "history_forward", "history_menu"] {
         assert!(
             vortex_term::commands::MappableCommand::STATIC_COMMAND_LIST
                 .iter()
@@ -605,7 +573,7 @@ async fn history_forward_has_no_key() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_old_sticky_keys_are_gone() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
+    three_jumps(&mut h).await;
     h.keys("ga").await;
     assert_eq!(h.line(), 19);
     assert!(
@@ -620,40 +588,12 @@ async fn the_old_sticky_keys_are_gone() -> anyhow::Result<()> {
     h.keys("x<esc>").await;
     assert!(h.text().contains("line 20x\n"), "{}", h.text());
     h.keys("ga").await;
-    assert_eq!(h.line(), 9);
+    assert_eq!(h.line(), 29);
     h.keys("a").await;
     assert_eq!(h.app.editor.mode(), Mode::Insert);
     h.keys("y<esc>").await;
-    assert!(h.text().contains("line 10y\n"), "{}", h.text());
+    assert!(h.text().contains("line 30y\n"), "{}", h.text());
     assert!(h.infobox().is_none());
-    h.finish().await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_new_jump_while_walking_drops_the_places_ahead() -> anyhow::Result<()> {
-    let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
-    h.keys("gaga").await;
-    assert_eq!(h.line(), 9);
-    h.keys("/line 35<ret>").await;
-    assert_eq!(h.line(), 34);
-    assert_eq!(h.history(), [3, 9], "the places ahead (19 and 29) are gone");
-    assert!(!h.walking());
-    // and there is nothing ahead to walk to
-    h.forward().await;
-    assert_eq!(h.line(), 34);
-    assert_eq!(h.status(), "At the newest jump");
-    h.finish().await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn walking_back_records_the_present_once() -> anyhow::Result<()> {
-    let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
-    h.keys("ga").await;
-    assert_eq!(h.history(), [3, 9, 19, 29]);
-    h.keys("ga").await;
-    assert_eq!(h.history(), [3, 9, 19, 29]);
     h.finish().await
 }
 
@@ -677,7 +617,7 @@ fn picker_is_open(h: &H) -> bool {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_picker_lists_the_places_newest_first_with_the_present_marked() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
+    three_jumps(&mut h).await;
     let rows = h.picker();
     let shown: Vec<(bool, &str)> = rows
         .iter()
@@ -716,32 +656,24 @@ async fn the_picker_lists_the_places_newest_first_with_the_present_marked() -> a
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn after_walking_back_the_mark_is_where_the_walk_is() -> anyhow::Result<()> {
+async fn after_ga_the_picker_lists_the_place_left_first() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
-    h.keys("gaga").await;
-    assert_eq!(h.line(), 9);
-    let rows = h.picker();
-    // no present row: the walk's start (line 30) is the newest place
-    let shown: Vec<(bool, &str)> = rows
-        .iter()
-        .map(|(mark, _, text)| (*mark, text.as_str()))
+    three_jumps(&mut h).await;
+    h.keys("ga").await;
+    assert_eq!(h.line(), 19);
+    let shown: Vec<(bool, String)> = h
+        .picker()
+        .into_iter()
+        .map(|(mark, _, text)| (mark, text))
         .collect();
     assert_eq!(
         shown,
         [
-            (false, "line 30"),
-            (false, "line 20"),
-            (true, "line 10"),
-            (false, "line 4")
+            (true, "line 20".to_string()),
+            (false, "line 30".to_string()),
+            (false, "line 10".to_string()),
+            (false, "line 4".to_string())
         ]
-    );
-    open_picker(&mut h).await;
-    let rows = screen_rows(&h.app);
-    assert!(
-        rows.iter()
-            .any(|row| row.contains("●") && row.contains("forty.txt:10")),
-        "{rows:#?}"
     );
     h.finish().await
 }
@@ -756,21 +688,21 @@ async fn the_picker_shows_the_line_of_the_place_in_its_preview() -> anyhow::Resu
     h.keys("/line 120<ret>/line 250<ret>").await;
     assert_eq!(h.line(), 249);
     open_picker(&mut h).await;
-    // the cursor is on the present, line 250: the preview shows the file around it
-    assert!(on_screen(&h.app, "line 255"), "{:#?}", screen_rows(&h.app));
-    assert!(!on_screen(&h.app, "line 125"));
-    // `j` moves to the place of line 120
-    h.keys("j").await;
-    h.settle(Duration::from_millis(300)).await;
+    // the cursor is on the newest place, line 120: the preview shows the file around it
     assert!(on_screen(&h.app, "line 125"), "{:#?}", screen_rows(&h.app));
     assert!(!on_screen(&h.app, "line 255"));
+    // `k` moves to the present, line 250
+    h.keys("k").await;
+    h.settle(Duration::from_millis(300)).await;
+    assert!(on_screen(&h.app, "line 255"), "{:#?}", screen_rows(&h.app));
+    assert!(!on_screen(&h.app, "line 125"));
     h.finish().await
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_picker_is_modal_s_filters_and_question_mark_shows_its_keys() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
+    three_jumps(&mut h).await;
     open_picker(&mut h).await;
     // modal: `j` moves, it is not typed; the status line stays clear
     h.keys("jj").await;
@@ -810,60 +742,40 @@ async fn the_picker_is_modal_s_filters_and_question_mark_shows_its_keys() -> any
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn enter_goes_there_and_moves_the_position_without_recording_a_jump() -> anyhow::Result<()> {
+async fn enter_goes_there_like_ga_without_recording_a_jump() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
-    assert_eq!((h.len(), h.current()), (3, 3));
+    three_jumps(&mut h).await;
     open_picker(&mut h).await;
-    // the present, line 20, line 10
-    h.keys("jj<ret>").await;
+    // it opens on line 20, under the present; then line 10
+    h.keys("j<ret>").await;
     h.settle(Duration::from_millis(100)).await;
     assert!(!picker_is_open(&h));
     assert_eq!(h.line(), 9, "line 10");
-    // what walking back to it would do: the present is recorded as where the walk started,
-    // and nothing else is
-    assert_eq!(h.history(), [3, 9, 19, 29]);
-    assert_eq!((h.len(), h.current()), (4, 1));
-    assert!(h.walking());
-
-    // the picker opens on the mark; from the middle of a walk to the oldest place
-    open_picker(&mut h).await;
-    h.keys("j<ret>").await;
-    h.settle(Duration::from_millis(100)).await;
-    assert_eq!(h.line(), 3);
-    assert_eq!((h.len(), h.current()), (4, 0));
-    // and to the newest, where the walk started, which ends it
-    open_picker(&mut h).await;
-    h.keys("gg<ret>").await;
-    h.settle(Duration::from_millis(100)).await;
-    assert_eq!(h.line(), 29);
-    assert!(!h.walking());
-    assert_eq!(h.history(), [3, 9, 19], "no jump was recorded by any of it");
-    // ga and the forward step carry on from where Enter left the position
+    // like `2ga`: the place left is the newest, and nothing else is recorded
+    assert_eq!(h.history(), [3, 19, 29]);
+    // and `ga` comes back
     h.keys("ga").await;
-    assert_eq!(h.line(), 19);
+    assert_eq!(h.line(), 29);
+    assert_eq!(h.history(), [3, 19, 9]);
     h.finish().await
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn enter_on_the_present_and_esc_do_nothing() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
+    three_jumps(&mut h).await;
     let before = (h.line(), h.col(), h.history());
     open_picker(&mut h).await;
-    h.keys("<ret>").await;
+    h.keys("k<ret>").await;
     h.settle(Duration::from_millis(100)).await;
     assert!(!picker_is_open(&h), "Enter closes it");
     assert_eq!((h.line(), h.col(), h.history()), before);
-    assert!(!h.walking());
-    assert_eq!((h.len(), h.current()), (3, 3));
 
     open_picker(&mut h).await;
     h.keys("jj<esc>").await;
     h.settle(Duration::from_millis(100)).await;
     assert!(!picker_is_open(&h), "Esc closes it");
     assert_eq!((h.line(), h.col(), h.history()), before);
-    assert!(!h.walking());
     h.finish().await
 }
 
@@ -889,7 +801,7 @@ async fn a_screen_is_listed_by_name_and_enter_shows_it_again() -> anyhow::Result
         "{:#?}",
         screen_rows(&h.app)
     );
-    h.keys("j<ret>").await;
+    h.keys("<ret>").await;
     h.settle(Duration::from_millis(300)).await;
     assert!(!picker_is_open(&h));
     let focused = h.app.editor.focused_screen().map(|screen| screen.kind);
@@ -909,7 +821,7 @@ async fn the_picker_goes_to_a_place_in_another_file() -> anyhow::Result<()> {
     assert_eq!(rows.len(), 2);
     assert!(rows[0].1.ends_with("beta.txt:1"));
     assert!(rows[1].1.ends_with("alpha.txt:4"));
-    h.keys("j<ret>").await;
+    h.keys("<ret>").await;
     h.settle(Duration::from_millis(300)).await;
     assert_eq!(h.at(), "alpha.txt:4");
     h.finish().await
@@ -969,7 +881,7 @@ async fn the_picker_from_the_diff_view_opens_the_picker_and_enter_leaves_the_dif
     assert_eq!(status(&session.app), "");
 
     // `Enter` on the place leaves the diff, as `ga` does
-    session.keys("j<ret>").await;
+    session.keys("<ret>").await;
     session
         .wait_for_screen("the diff to be left", |rows| {
             !rows_have(rows, "hunk 1/1") && !rows_have(rows, "●")
@@ -999,7 +911,7 @@ async fn switching_files_records() -> anyhow::Result<()> {
     assert_eq!(h.at(), "beta.txt:1");
     h.keys("ga").await;
     assert_eq!(h.at(), "alpha.txt:4", "back to the first file at its line");
-    h.forward().await;
+    h.keys("ga").await;
     assert_eq!(h.at(), "beta.txt:1");
     h.finish().await
 }
@@ -1211,7 +1123,7 @@ async fn going_to_a_bookmark_records_a_history_jump() -> anyhow::Result<()> {
     assert_eq!(h.history(), [0]);
     h.keys("ga").await;
     assert_eq!(h.line(), 0, "ga returns");
-    h.forward().await;
+    h.keys("ga").await;
     assert_eq!(h.line(), 10);
     h.finish().await
 }
@@ -1798,16 +1710,15 @@ async fn the_bookmark_picker_is_modal_has_no_header_and_question_mark_shows_its_
 #[tokio::test(flavor = "multi_thread")]
 async fn the_palette_runs_commands_that_ask_the_compositor_for_something() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
-    walkable(&mut h).await;
-    // `history_picker` opens a picker, `history_forward` and `history_back` step through history:
-    // all of them leave a callback for the compositor, which the palette runs once it has closed
+    three_jumps(&mut h).await;
+    // `history_picker` opens a picker, `history_toggle` goes through history: both leave a
+    // callback for the compositor, which the palette runs once it has closed
     h.pick("<space>?", "history_picker").await;
     assert!(picker_is_open(&h), "{:#?}", screen_rows(&h.app));
     h.keys("<esc>").await;
-    h.pick("<space>?", "history_back").await;
+    h.pick("<space>?", "history_toggle").await;
     assert_eq!(h.line(), 19);
-    h.forward().await;
+    h.pick("<space>?", "history_toggle").await;
     assert_eq!(h.line(), 29);
-    assert!(!h.walking());
     h.finish().await
 }

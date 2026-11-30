@@ -6,9 +6,9 @@
 //! the text around the cursor never does. Every recording goes through [`Editor::record_jump`],
 //! so that rule lives here only.
 //!
-//! Walking back (`gA`) first records where the walk starts, the present, so that walking forward
-//! (`a`) or toggling (`ga`) can return to it; jumping somewhere new while walking drops the
-//! places ahead, as an edit drops the redo history.
+//! `ga` toggles like alt-tab: it goes to the newest place and records the place it leaves in
+//! its stead, so the two most recent places swap; `ga` again comes back. A count, or the history
+//! picker (`gA`), goes deeper, and records the place left as the newest the same way.
 //!
 //! A place is a position in a buffer, or a screen that covered the window (a diff, a Markdown
 //! page, the hex view) and was closed: history keeps the screen itself, which the terminal UI
@@ -98,6 +98,14 @@ impl Screen {
         self.stash.borrow().is_none()
     }
 
+    /// The buffer the screen shows (a page's source), if it has one and is still kept.
+    pub fn source(&self) -> Option<DocumentId> {
+        self.stash
+            .borrow()
+            .as_ref()
+            .and_then(|screen| screen.source)
+    }
+
     fn same(&self, other: &Screen) -> bool {
         Rc::ptr_eq(&self.stash, &other.stash)
     }
@@ -123,13 +131,12 @@ pub enum Place {
     Screen(Screen),
 }
 
-/// The places a view jumped away from, oldest first, and where a walk through them is.
+/// The places a view jumped away from, oldest first: the newest is where `ga` goes. Like
+/// alt-tab, going to a place takes it out and puts the place left in its stead, so the two most
+/// recent places swap.
 #[derive(Debug, Clone, Default)]
 pub struct History {
     places: VecDeque<Place>,
-    /// The place a walk is at; `places.len()` when not walking (at the present). While walking,
-    /// the last place is where the walk started.
-    current: usize,
 }
 
 impl History {
@@ -145,47 +152,30 @@ impl History {
         self.places.is_empty()
     }
 
-    /// The index of the place a walk is at, `len()` when not walking.
-    pub fn current(&self) -> usize {
-        self.current
-    }
-
-    pub fn is_walking(&self) -> bool {
-        self.current < self.places.len()
-    }
-
-    /// Records `place`, dropping the places ahead of a walk; it replaces the last place when it is
-    /// the same one (`same_as_last`).
+    /// Records `place` as the newest; it replaces the newest when it is the same one
+    /// (`same_as_last`).
     pub(crate) fn push(&mut self, place: Place, same_as_last: bool) {
-        self.places.truncate(self.current);
-        if same_as_last {
-            self.places.pop_back();
+        self.insert(self.places.len(), place, same_as_last);
+    }
+
+    /// Records `place` at `index` (the newest at `len()`); it replaces the place before it when it
+    /// is the same one (`same_as_previous`).
+    fn insert(&mut self, index: usize, place: Place, same_as_previous: bool) {
+        let mut index = index.min(self.places.len());
+        if same_as_previous && index > 0 {
+            index -= 1;
+            self.places.remove(index);
         }
-        self.places.push_back(place);
+        self.places.insert(index, place);
         while self.places.len() > CAPACITY {
             self.places.pop_front();
         }
-        self.current = self.places.len();
-    }
-
-    /// The place a new jump would come after: the one before a walk's position.
-    fn last_kept(&self) -> Option<&Place> {
-        self.current
-            .checked_sub(1)
-            .and_then(|index| self.places.get(index))
     }
 
     /// Forgets the places in `doc` (closed).
     pub fn remove(&mut self, doc: &DocumentId) {
-        let before = self
-            .places
-            .iter()
-            .take(self.current)
-            .filter(|place| matches!(place, Place::Text { doc: id, .. } if id == doc))
-            .count();
         self.places
             .retain(|place| !matches!(place, Place::Text { doc: id, .. } if id == doc));
-        self.current = self.current.saturating_sub(before).min(self.places.len());
     }
 
     /// Maps the places in `doc` through its changes, so they stay on their text.
@@ -202,15 +192,6 @@ impl History {
             }
         }
     }
-}
-
-/// Which way a step through history goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Step {
-    /// `ga`: one place back.
-    Back,
-    /// `history_forward` (no default key): one place forward; the last one ends the walk.
-    Forward,
 }
 
 impl Editor {
@@ -278,24 +259,31 @@ impl Editor {
             }
         }
         let view_id = self.tree.text_focus();
-        let same_as_last = self
-            .tree
-            .get(view_id)
-            .history
-            .last_kept()
-            .is_some_and(|last| {
-                let last = last.clone();
-                self.same_place(&last, &from)
+        let len = self.tree.get(view_id).history.len();
+        self.record_place(len, from);
+    }
+
+    /// Records `place` in the focused view's history at `index` (`len()` for the newest),
+    /// replacing the place before it when it is the same one.
+    fn record_place(&mut self, index: usize, place: Place) {
+        let view_id = self.tree.text_focus();
+        let history = &self.tree.get(view_id).history;
+        let same_as_previous = index
+            .checked_sub(1)
+            .and_then(|previous| history.places.get(previous))
+            .is_some_and(|previous| {
+                let previous = previous.clone();
+                self.same_place(&previous, &place)
             });
         let view = self.tree.get_mut(view_id);
         // the place's selection is valid at its document's current revision: the view must be
         // too, or its next sync would map it through changes it has already seen
-        if let Place::Text { doc, .. } = &from {
+        if let Place::Text { doc, .. } = &place {
             if let Some(doc) = self.documents.get_mut(doc) {
                 view.sync_changes(doc);
             }
         }
-        view.history.push(from, same_as_last);
+        view.history.insert(index, place, same_as_previous);
     }
 
     /// Runs `move_to`, recording the place it leaves as a jump of kind `jump`.
@@ -327,124 +315,51 @@ impl Editor {
         }
     }
 
-    /// Takes a step through the focused view's history from `here` (the place the cursor or the
-    /// screen on top is at) and returns the place to show, which the caller shows (with
-    /// [`Editor::show_place`] for a place in a buffer). `count` repeats `Back` and `Forward`.
-    pub fn history_step(
-        &mut self,
-        step: Step,
+    /// The index in the focused view's history of the place `ga` goes to from `here`: the
+    /// newest place it can reach, past the `skip` newest ones; with a `count`, the count-th
+    /// (or the oldest, when there are fewer).
+    pub fn history_target(
+        &self,
         count: usize,
-        here: Place,
+        skip: usize,
+        here: &Place,
+    ) -> Result<usize, &'static str> {
+        let history = &self.tree.get(self.tree.text_focus()).history;
+        let mut found = None;
+        let mut left = count.max(1);
+        for (index, place) in history.places.iter().enumerate().rev().skip(skip) {
+            if left == 0 {
+                break;
+            }
+            if self.reachable(place, here) {
+                found = Some(index);
+                left -= 1;
+            }
+        }
+        found.ok_or("No jumps to go back to")
+    }
+
+    /// Goes to the place at `index` of the focused view's history (`ga`, the history picker's
+    /// `Enter`), without recording a jump: takes it out and, like alt-tab, records `here`, the
+    /// place left, in its stead, newest but for the `skip` newest places. `None` records
+    /// nothing: the place left comes back by itself (what a screen covers, once it closes).
+    /// Returns the place, which the caller shows.
+    pub fn history_go_to(
+        &mut self,
+        index: usize,
+        skip: usize,
+        here: Option<Place>,
     ) -> Result<Place, &'static str> {
         let view_id = self.tree.text_focus();
-        let count = count.max(1);
-        match step {
-            Step::Back => {
-                if !self.tree.get(view_id).history.is_walking() {
-                    self.start_walk(&here)?;
-                }
-                let history = &self.tree.get(view_id).history;
-                let mut index = history.current;
-                let mut found = None;
-                let mut left = count;
-                while index > 0 && left > 0 {
-                    index -= 1;
-                    if self.reachable(&history.places[index], &here) {
-                        found = Some(index);
-                        left -= 1;
-                    }
-                }
-                let Some(index) = found else {
-                    return Err("At the oldest jump");
-                };
-                let place = history.places[index].clone();
-                self.tree.get_mut(view_id).history.current = index;
-                Ok(place)
-            }
-            Step::Forward => {
-                let history = &self.tree.get(view_id).history;
-                if !history.is_walking() {
-                    return Err("At the newest jump");
-                }
-                let last = history.places.len() - 1;
-                let mut index = history.current;
-                let mut found = None;
-                let mut left = count;
-                while index < last && left > 0 {
-                    index += 1;
-                    if index == last || self.reachable(&history.places[index], &here) {
-                        found = Some(index);
-                        left -= 1;
-                    }
-                }
-                let Some(index) = found else {
-                    return Err("At the newest jump");
-                };
-                Ok(self.walk_to(index))
-            }
-        }
-    }
-
-    /// Goes to the place at `index` of the focused view's history (the history picker's `Enter`)
-    /// from `here`, moving the walk's position there without recording a jump, and returns the
-    /// place to show. The last place of a walk is where it started: going there ends the walk.
-    pub fn history_go_to(&mut self, index: usize, here: Place) -> Result<Place, &'static str> {
-        let view_id = self.tree.text_focus();
-        let history = &self.tree.get(view_id).history;
-        let Some(place) = history.places.get(index) else {
+        let history = &mut self.tree.get_mut(view_id).history;
+        let Some(place) = history.places.remove(index) else {
             return Err("That place is gone");
         };
-        let ends_walk = history.is_walking() && index == history.places.len() - 1;
-        if !ends_walk && !self.reachable(place, &here) {
-            if self.same_place(place, &here) {
-                return Err("Already there");
-            }
-            return Err("That place is gone");
+        if let Some(here) = here {
+            let at = history.places.len().saturating_sub(skip);
+            self.record_place(at, here);
         }
-        if !self.tree.get(view_id).history.is_walking() {
-            self.start_walk(&here)?;
-        }
-        Ok(self.walk_to(index))
-    }
-
-    /// Records the present, `here`, as where a walk starts, so the walk can come back to it.
-    fn start_walk(&mut self, here: &Place) -> Result<(), &'static str> {
-        let view_id = self.tree.text_focus();
-        let history = &self.tree.get(view_id).history;
-        let last = history.places.back().cloned();
-        let usable = history
-            .places
-            .iter()
-            .any(|place| self.reachable(place, here));
-        if !usable {
-            return Err("No jumps to go back to");
-        }
-        let same_as_last = last.is_some_and(|last| self.same_place(&last, here));
-        if let Place::Text { doc, .. } = here {
-            let doc = self.documents.get_mut(doc).expect("the focused buffer");
-            self.tree.get_mut(view_id).sync_changes(doc);
-        }
-        let history = &mut self.tree.get_mut(view_id).history;
-        history.push(here.clone(), same_as_last);
-        history.current = history.places.len() - 1;
-        Ok(())
-    }
-
-    /// Moves the walk of the focused view to `index` and returns its place; the last place, where
-    /// the walk started, ends the walk (the present again).
-    fn walk_to(&mut self, index: usize) -> Place {
-        let view_id = self.tree.text_focus();
-        let history = &mut self.tree.get_mut(view_id).history;
-        if index + 1 == history.places.len() {
-            let start = history
-                .places
-                .pop_back()
-                .expect("a walk records where it starts");
-            history.current = history.places.len();
-            return start;
-        }
-        history.current = index;
-        history.places[index].clone()
+        Ok(place)
     }
 
     /// Shows a place in a buffer in the focused view, centered, without recording a jump.
@@ -510,78 +425,73 @@ mod tests {
         )))
     }
 
-    #[test]
-    fn push_drops_the_places_ahead_and_replaces_the_same_one() {
-        let mut history = History::default();
-        history.push(screen(ScreenKind::Hex), false);
-        history.push(screen(ScreenKind::Diff), false);
-        history.push(screen(ScreenKind::Markdown), false);
-        assert_eq!(history.current(), 3);
-        history.current = 1;
-        assert!(history.is_walking());
-        history.push(screen(ScreenKind::Markdown), false);
-        let kinds: Vec<_> = history
+    fn kinds(history: &History) -> Vec<ScreenKind> {
+        history
             .places()
             .map(|place| match place {
                 Place::Screen(screen) => screen.kind,
                 Place::Text { .. } => unreachable!(),
             })
-            .collect();
-        assert_eq!(kinds, [ScreenKind::Hex, ScreenKind::Markdown]);
-        assert!(!history.is_walking());
-        history.push(screen(ScreenKind::Diff), true);
-        assert_eq!(history.len(), 2);
+            .collect()
     }
 
-    /// `remove` drops the places of a closed buffer and keeps `current` on the same place (or the
-    /// present), so a walk goes on from where it was.
     #[test]
-    fn remove_keeps_the_walk_where_it_was() {
+    fn push_adds_the_newest_and_replaces_the_same_one() {
+        let mut history = History::default();
+        history.push(screen(ScreenKind::Hex), false);
+        history.push(screen(ScreenKind::Diff), false);
+        history.push(screen(ScreenKind::Markdown), false);
+        assert_eq!(
+            kinds(&history),
+            [ScreenKind::Hex, ScreenKind::Diff, ScreenKind::Markdown]
+        );
+        history.push(screen(ScreenKind::Diff), true);
+        assert_eq!(
+            kinds(&history),
+            [ScreenKind::Hex, ScreenKind::Diff, ScreenKind::Diff]
+        );
+        // in the middle, the same as the one before replaces it
+        history.insert(1, screen(ScreenKind::Markdown), true);
+        assert_eq!(
+            kinds(&history),
+            [ScreenKind::Markdown, ScreenKind::Diff, ScreenKind::Diff]
+        );
+        history.insert(1, screen(ScreenKind::Hex), false);
+        assert_eq!(
+            kinds(&history),
+            [
+                ScreenKind::Markdown,
+                ScreenKind::Hex,
+                ScreenKind::Diff,
+                ScreenKind::Diff
+            ]
+        );
+    }
+
+    #[test]
+    fn remove_drops_the_places_of_a_closed_buffer() {
         let (a, b) = (DocumentId::new(1), DocumentId::new(2));
-        let make = |current: usize| {
-            let mut history = History::default();
-            for (i, doc) in [a, b, a, b, a].into_iter().enumerate() {
-                history.places.push_back(Place::Text {
+        let mut history = History::default();
+        for (i, doc) in [a, b, a, b, a].into_iter().enumerate() {
+            history.push(
+                Place::Text {
                     doc,
                     selection: Selection::point(i),
-                });
-            }
-            history.current = current;
-            history
-        };
-        let docs = |history: &History| -> Vec<DocumentId> {
-            history
-                .places()
-                .map(|place| match place {
-                    Place::Text { doc, .. } => *doc,
-                    Place::Screen(_) => unreachable!(),
-                })
-                .collect()
-        };
-
-        let mut history = make(3);
+                },
+                false,
+            );
+        }
         history.remove(&a);
-        assert_eq!(docs(&history), [b, b]);
-        assert_eq!(history.current(), 1);
-        assert!(matches!(
-            history.places().nth(1),
-            Some(Place::Text { selection, .. }) if *selection == Selection::point(3)
-        ));
-
-        let mut history = make(5);
-        history.remove(&a);
-        assert_eq!(history.current(), 2);
-        assert!(!history.is_walking());
-
-        let mut history = make(3);
-        history.remove(&a);
+        let kept: Vec<_> = history
+            .places()
+            .map(|place| match place {
+                Place::Text { doc, selection } => (*doc, selection.primary().head),
+                Place::Screen(_) => unreachable!(),
+            })
+            .collect();
+        assert_eq!(kept, [(b, 1), (b, 3)]);
         history.remove(&b);
         assert!(history.is_empty());
-        assert_eq!(history.current(), 0);
-
-        let mut history = make(0);
-        history.remove(&a);
-        assert_eq!(history.current(), 0);
     }
 
     #[test]
@@ -591,7 +501,6 @@ mod tests {
             history.push(screen(ScreenKind::Diff), false);
         }
         assert_eq!(history.len(), CAPACITY);
-        assert_eq!(history.current(), CAPACITY);
     }
 
     #[test]

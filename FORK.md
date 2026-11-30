@@ -138,7 +138,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | The mode bar | `vortex-term/src/modes.rs` (which mode is on, leaving it, `restore_editing`, the mode's screen), `vortex-term/tests/test/modes.rs`, `vortex-term/src/ui/modebar.rs` (segments, the layout and its truncation, badges, the mouse), `Layer`, `Keymaps::layer_get` and `layer_reverse_map` in `vortex-term/src/keymap.rs`, `layers()` in `vortex-term/src/keymap/default.rs`, `RawKeys` in `vortex-term/src/config.rs` (`[keys.watch]`, `[keys.debug]`), debug mode's bar in `vortex-term/src/debug/bar.rs` |
 | Menus and key help | the `["group"]` form of `keymap!` in `vortex-term/src/keymap/macros.rs`, `KeyTrieNode::groups` and `grouped_infobox` in `vortex-term/src/keymap.rs`, `Info::grouped` in `vortex-view/src/info.rs`, `vortex-term/src/ui/keyhelp.rs` (the `?` overlay), `with_help`, `key_help`, `without_header` and `with_info` in `vortex-term/src/ui/picker.rs`, `vortex-term/tests/test/menus.rs` |
 | The command palette's recent commands | `Editor::recent_commands` and `remember_command` in `vortex-view/src/editor.rs`, `with_tie_rank` and `with_after_close` in `vortex-term/src/ui/picker.rs`, `palette_key` and `command_palette` in `vortex-term/src/commands.rs`, `vortex-term/tests/test/palette.rs` |
-| Screens | `vortex-view/src/screen.rs` (`Screen`, `ScreenKind`, the `Screens` store, `Placement`, opening, showing, hiding and closing a screen's window), `vortex-view/src/tree.rs` (`Content::Screen`, `ScreenView`, covers: `cover`, parking and unparking, `text_focus`, `windows`), `vortex-term/src/screens.rs` (what each kind draws and takes, the `allows` gate of commands, `close`, `leave` and `reopen`), `vortex-term/src/history.rs` (`step`: `ga` on and to a screen), `[editor.debugger.panel]` in `vortex-view/src/debug/config.rs` |
+| Screens | `vortex-view/src/screen.rs` (`Screen`, `ScreenKind`, the `Screens` store, `Placement`, opening, showing, hiding and closing a screen's window), `vortex-view/src/tree.rs` (`Content::Screen`, `ScreenView`, covers: `cover`, parking and unparking, `text_focus`, `windows`), `vortex-term/src/screens.rs` (what each kind draws and takes, the `allows` gate of commands, `close`, `leave` and `reopen`), `vortex-term/src/history.rs` (`step`: `ga`, the toggle, and screens), `[editor.debugger.panel]` in `vortex-view/src/debug/config.rs` |
 | Diff view | `vortex-term/src/ui/diff_view.rs` (the screen, the side by side and stacked layouts, `t`), `vortex-term/src/commands/diff_view.rs`, `[editor.diff]` in `vortex-view/src/editor.rs` |
 | Hunk actions, `n`/`N` across files | `vortex-term/src/commands/hunks.rs` (stage, unstage, revert), `vortex-vcs/src/staging.rs` (the texts of the index and of the working tree after an action), `vortex-vcs/src/git/stage.rs` (reading and writing one entry of the index), the `Actions` and `FileNav` of the diff view, `base` of `:practice` exercises, `vortex-term/tests/test/hunks.rs` |
 | Commit log | `vortex-term/src/commands/git_log.rs` (also the background reading of a commit's changes), `vortex-vcs/src/commit.rs`, `vortex-vcs/src/git/log.rs`, `range_changes` and `for_each_range_file` in `vortex-vcs/src/git.rs` (the files of a commit or range, read with one repository open) |
@@ -163,7 +163,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
 | Watch mode | `vortex-view/src/watch.rs` (the session: the baseline, the files and hunks numbered in the order they changed, following, `n`/`N`, the new count), `vortex-term/src/watch.rs` (`:watch` and the other commands, the keys of the mode, reading the changed files on the watcher's thread, following, the flash, which commands are held, the mode bar's rows, the statusline element and its blinking, catching up, review (`watch_accept`, `watch_reject`, `watch_yank`), the `:watch-changes` picker), `RepoWatch::start_tapped` in `vortex-term/src/live.rs`, the session's gutter markers and review marks (`reviews`) in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/watch.rs` |
-| History and bookmarks | `vortex-view/src/history.rs` (what records a jump, `Editor::record_jump`, the places of a view, walking), `vortex-view/src/bookmarks.rs` (the bookmarks of a buffer, mapped through its changes; the closed files' bookmarks; the ring), `vortex-term/src/history.rs` (`ga`, the forward step, the history picker, showing a screen again, the bookmark commands and picker), the `bookmarks` gutter in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/history.rs` |
+| History and bookmarks | `vortex-view/src/history.rs` (what records a jump, `Editor::record_jump`, the places of a view, the toggle), `vortex-view/src/bookmarks.rs` (the bookmarks of a buffer, mapped through its changes; the closed files' bookmarks; the ring), `vortex-term/src/history.rs` (`ga`, the toggle, the history picker, showing a screen again, the bookmark commands and picker), the `bookmarks` gutter in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/history.rs` |
 | The vortex theme | `theme.toml` (the theme), `helix_theme.toml` (upstream's default theme), the built-in themes in `vortex-view/src/theme.rs` |
 | Theme effects | `vortex-view/src/effects.rs` (the `[effects]` table: parsing, validation, inheritance), `vortex-term/src/ui/glitch.rs` (the glitch and its wake-ups), `vortex-term/src/dashboard/charset.rs` (blocks or the measured ASCII ramp), `vortex-term/src/terminal/phosphor.rs` (the phosphor filter), the glitch over error diagnostics in `vortex-term/src/ui/text_decorations/diagnostics.rs` (where the ghost text of errors is) and `glitch_diagnostics` in `vortex-term/src/ui/editor.rs` |
 | The Matrix theme | `matrix_theme.toml` (the theme and its effects), built in by `vortex-view/src/theme.rs`, `vortex-view/src/contrast_tests.rs` (the contrast test) |
@@ -371,7 +371,7 @@ History and bookmarks change core files: the jumplist in `vortex-view/src/view.r
 (`debug/panel.rs`) and the debugger's stops not recording (`handlers/dap.rs`); the opening of each
 diff (`commands/diff_view.rs`); the keys in `keymap/default.rs`; `ui.gutter.bookmark` in both
 themes. With watch mode: its command lists (`vortex-term/src/watch.rs`) know the new commands
-(`history_back`, `history_forward`, `history_picker`), and
+(`history_toggle`, `history_picker`), and
 its following and `n`/`N` run without recording.
 
 The mode bar changes core files: `EditorView::render` takes its rows from the bottom of the editor's
@@ -634,14 +634,16 @@ buffers only.
   covered. A terminal keeps its own rules (`Esc` in its normal mode goes to the program); the
   scratch terminal and the debug panel are only hidden, and come back where they were.
 - **`ga`** from a screen that covers a window does what `Esc` does and goes on from there: the
-  window shows what it held, and history keeps the screen, so `ga` again (or the forward step)
-  shows it again, a diff or a page as it was. On a page reached by following a link from another
-  page, `ga` goes back to the page you left. A screen in a window of its own (a terminal, the
-  debug panel) has no history: `A screen's window has no history`.
+  window shows what it held, and history keeps the screen, so `ga` again shows it again, a diff or
+  a page as it was, and so on: the screen and what it covers toggle. On a page reached by
+  following a link from another page, `ga` goes to the page you left and `ga` again comes back to
+  the linked page. A screen in a window of its own (a terminal, the debug panel) has no history:
+  `A screen's window has no history`.
 - Closing a diff, a page or a hex view that covered a window records it in that window's history
   (see [History and bookmarks](#history-and-bookmarks)); a terminal or the debug panel never.
 - **`gA`** (the history picker) on a screen that covers a window lists the screen as the present
-  row, and the covered place as the row under it; picking that row closes the screen.
+  row (marked), then what it covers, then the places; picking a place leaves the screen as `ga`
+  does.
 - Closing a screen (`:q`, `C-w q`) that covers the **last** text window, when the other windows are
   all screens, hides that text window instead of leaving the editor without one: its buffer,
   cursor and view come back in the next window a document opens in.
@@ -1907,8 +1909,8 @@ source.
 - **Each code block remembers how far it is scrolled** while the page is up; going to the source and
   back starts at 0 again. Nothing is saved.
 - **History** (`ga`): from the page, `ga` closes it, as `Esc` does, and the window shows what it
-  held; history keeps the page, so `ga` again (or the forward step) shows it again. A page reached
-  by following a link from another page: `ga` goes back to the page you left.
+  held; history keeps the page, so `ga` again shows it again. A page reached by following a link
+  from another page: `ga` goes to the page you left, and `ga` again comes back to the linked page.
 - The mouse: the wheel scrolls the page (sideways over a code block that scrolls), a click puts the
   reading line there and selects the link under it.
 
@@ -4255,35 +4257,35 @@ with `Ctrl-s`. It records so much that `Ctrl-o` can't be trusted. This fork spli
 
 ### History
 
-`ga` goes one place back each time you press it, and a count goes further (`3ga`): `ga ga ga`
-visits the last three places jumped from, newest to oldest. There is no toggle: to get back where
-you were, go forward again. `gA` opens the history picker.
+`ga` toggles, like alt-tab: it goes to the last place of the focused window's history and records
+where you were in its stead, so the two most recent places swap, and `ga` again comes back. Pressed
+repeatedly it alternates between the two; it never walks deeper. A count goes deeper: `3ga` goes to
+the third most recent place, and the place left becomes the newest (like alt-tab pressed three
+times). With places (newest first) 20, 10, 4 and you on 30, `2ga` goes to 10 and the list becomes
+30, 20, 4. A count past the oldest goes to the oldest. After a new jump, `ga` toggles between the
+new place and where the jump came from. `gA` opens the history picker.
 
 | Key | Does |
 | --- | --- |
-| `ga` | One place back in the history; a count goes that many back. At the oldest place it says so |
-| `history_forward` (no key) | One place forward after `ga`; the last step forward is where the walk started. In the command palette (`Space ?`); bind it to a key in `config.toml` if you want one |
-| `gA` | The history picker: the places of this view, newest first |
+| `ga` | Toggle with the last place; a count goes to that place of the history, and the place left becomes the newest. With no place yet it says `No jumps to go back to` |
+| `gA` | The history picker: the present, then the places of this view, newest first |
 
-**The history picker** lists the focused view's places, newest first, in three columns: a mark,
-`file:line` (the path relative to the working directory) and the text of the line. A screen is
-listed by name (a diff's, a page's: `README.md, rendered`). When you are not
-walking, the first row is the present, where you are, marked `●`; when you are, the row where the
-walk is, is marked `●` (the walk's start is the newest row). The preview shows the place's file
-at its line. It is modal like the fork's other lists: it opens in normal mode on the marked row,
-`j`/`k` move, `s` filters, `?` lists the keys. `Enter` goes to the place, `Esc` closes it. `Enter`
-on the present does nothing. Opened over a diff (`gA` there), `Enter` leaves the diff, as `ga`
-does. With no places yet, `gA` says `No jumps yet` and opens nothing. The hex view's `ga` and `gA`
-do the same as the editor's.
+**The history picker** lists the focused view's places in three columns: a mark, `file:line` (the
+path relative to the working directory) and the text of the line. The first row is always the
+present, where you are, marked `●`; then the places, newest first. A screen is listed by name (a
+diff's, a page's: `README.md, rendered`). The preview shows the place's file at its line. It is
+modal like the fork's other lists: it opens in normal mode on the first place, `j`/`k` move, `s`
+filters, `?` lists the keys. `Enter` goes to the place, `Esc` closes it. `Enter` on the present
+does nothing. With no places yet, `gA` says `No jumps yet` and opens nothing. The hex view's `ga`
+and `gA` do the same as the editor's.
 
-Going to a place from the picker moves the history's position there, as walking back to it with
-`ga` would, and records no new jump: `ga` goes on from there, and the forward step returns toward
-the present. Walking back records where the walk starts, the present, so the forward step and
-the picker can return to it; making a new jump from somewhere in the middle of a walk drops the
-places ahead, as an edit drops the redo history. Each split has its own history, as each had
-its own jumplist (a new split of the same buffer starts with a copy): the places in one window
-are what that window went through. A history keeps 30 places, the oldest go first; the place
-of a closed buffer goes with it.
+`Enter` on a place goes there as `ga` with a count would: the place is taken out of the list, the
+place left becomes the newest, and no new jump is recorded. Opened over a screen that covers a
+window (`gA` there), the screen is the present (first row, marked), then what it covers, then the
+places; `Enter` on a place leaves the screen as `ga` does. Each split has its own history, as each
+had its own jumplist (a new split of the same buffer starts with a copy): the places in one window
+are what that window went through. A history keeps 30 places, the oldest go first; the place of a
+closed buffer goes with it.
 
 **What records a jump**: only teleports, through one function (`Editor::record_jump`, with the
 rule in `vortex_view::history::records`):
@@ -4321,13 +4323,18 @@ and line as the last one recorded replaces it rather than adding a second one.
 
 **Screens that cover a window are places.** A diff or a page opened over a window covers it, and
 closing it (`Esc`, `q`, or `ga`) puts it in that window's history, as it was (its scroll, its hunk;
-a diff is read again in case the file changed). `ga` from the screen closes it and shows what the
-window held; `ga` again shows the screen again. `ga` from a file opened from a diff (`Enter`) comes
-back to the diff the same way. On a page reached by following a link from another page, `ga` goes
-back to the page you left. A screen in a window of its own, a terminal or the debug panel, has no
-history: `A screen's window has no history`. The dashboard is an overlay and no place. Pickers are
-not places either: the result picked is the jump, and a picker, its query and its scroll are never
-brought back: leaving a diff by history drops the pickers it was opened from.
+a diff is read again in case the file changed). The screen and what it covers toggle: `ga` from the
+screen closes it and shows what the window held (the screen kept in history), `ga` again shows the
+screen again, and so on. A screen shown again over the buffer it covers doesn't record that buffer:
+the screen covers it, and it comes back when the screen closes. A page reached by following a link
+from another page, or a screen `ga` brings back from another screen or from another buffer (a page
+of another file), swaps with the place it came from instead: `ga` on the page reached by a link
+goes to the page left, and `ga` again comes back to the linked page. `ga` from a file opened from a
+diff (`Enter`) comes back to the diff the same way. `Esc` still shows a page's source. A screen in
+a window of its own, a terminal or the debug panel, has no history: `A screen's window has no
+history`. The dashboard is an overlay and no place. Pickers are not places either: the result
+picked is the jump, and a picker, its query and its scroll are never brought back: leaving a diff
+by history drops the pickers it was opened from.
 
 The hex view takes `ga` and `gA` from its own `g` keys, and they do what the editor's do.
 
@@ -4382,20 +4389,18 @@ screen" is this: screens are places.
 
 ### Decisions
 
+- **`ga` toggles; there is no walk.** `ga ga ga` used to walk all the way to the start of the
+  history, and getting back meant going forward again (`history_forward`, which had no key). The
+  toggle replaced the walk, as alt-tab does for windows: `ga` swaps the two most recent places, a
+  count goes deeper, and the command is `history_toggle` (formerly `history_back`);
+  `history_forward` is gone.
 - **The picker's `Enter` records no jump.** Going to a place of the history is history's own step,
-  like `ga`: it moves the position in the walk (the present is recorded as where the walk
-  started, once) and leaves the places as they are. The picker itself doesn't record the pick as
-  other pickers do (`without_jumps`, as the command palette).
-- **The present is a row of its own** while you are not walking, first and marked, so that the
-  list shows where you are against the places you left; `Enter` on it does nothing, as there is
-  nowhere to go. While walking, the mark is on the walk's row instead and there is no present
-  row: the walk's start is the newest place.
+  like `ga` with a count: the place is taken out and the place left becomes the newest. The picker
+  itself doesn't record the pick as other pickers do (`without_jumps`, as the command palette).
+- **The present is always the first row**, marked, so that the list shows where you are against
+  the places you left; `Enter` on it does nothing, as there is nowhere to go.
 - **Screens are listed by name** (a diff's or a page's title), with no line text and no
   preview, as they have no line to show.
-- **`history_forward` has no key**: going forward is rare next to `ga` and the picker (which
-  reaches any place). It is a command of the palette, which now runs the callbacks a command
-  leaves for the compositor once it has closed (`Picker::with_after_close`): before, commands
-  that open or step through something did nothing from it.
 - **The recording rule is a kind per call site** (`Jump::Goto`, `Search`, `FileEdge`...), and
   `records` decides which kinds record: the call sites of the old `push_jump` stayed where they
   were, each now says what it is, and the motions that used to record (`]f`, `gw`, `g|`) say so
@@ -4413,7 +4418,7 @@ screen" is this: screens are places.
 - **A bookmark is a line**, stored as the start of the line: text typed at the very start of the
   line, or a line opened above it, leaves it on its line. Of two bookmarks joined onto one line
   (`J`), the older stays.
-- **In watch mode**, `ga`, `gA`, `history_forward`, `C-i`, `C-o` and `space j` do nothing until
+- **In watch mode**, `ga`, `gA`, `C-i`, `C-o` and `space j` do nothing until
   `Esc` leaves watch mode, as opening a file yourself does (also from the keys that bypass the
   keymap: the hex view, a diff on top); `C-s` changes nothing.
 - **`Ctrl-x` removes a bookmark** in the picker: no picker or prompt key uses it.
@@ -4429,7 +4434,8 @@ screen" is this: screens are places.
   its cursor is now, not to the offset before a `G` or a search.
 - A diff left by history is kept lightened, without its watch of the working tree, and read again
   when it comes back.
-- A walk's places of a closed buffer are dropped; if it was where the walk started, `ga` says so.
+- The place of a closed buffer is dropped from the history; with no place left, `ga` says
+  `No jumps to go back to`.
 
 ## The vortex theme
 

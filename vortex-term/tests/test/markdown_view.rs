@@ -1293,6 +1293,52 @@ async fn ga_after_v_goes_back_to_the_source() {
     session.keys("<esc>").await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn ga_toggles_the_page_and_the_source_it_covers() {
+    let fixture = fixture();
+    let mut session = source(&fixture.guide).await;
+    session.keys("5j").await;
+    session.keys("V").await;
+    assert!(up(&mut session));
+    for _ in 0..3 {
+        session.keys("ga").await;
+        assert!(!up(&mut session), "{:#?}", session.rows());
+        assert_eq!(path_of(&session), fixture.guide);
+        assert_eq!(cursor_line(&session), 5);
+        session.keys("ga").await;
+        assert!(up(&mut session), "{:#?}", session.rows());
+        assert_eq!(path_of(&session), fixture.guide);
+    }
+    // the source isn't a place of its own: the page covers it
+    let history = &session
+        .app
+        .editor
+        .tree
+        .get(session.app.editor.tree.text_focus())
+        .history;
+    assert_eq!(history.len(), 0, "{history:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ga_toggles_a_page_reached_by_a_link_and_the_page_left() {
+    let fixture = fixture();
+    let mut session = rendered(&fixture.guide).await;
+    session.keys("<tab><tab><ret>").await;
+    assert_eq!(path_of(&session), fixture.changes);
+    for _ in 0..3 {
+        session.keys("ga").await;
+        assert_eq!(path_of(&session), fixture.guide);
+        assert!(up(&mut session), "{:#?}", session.rows());
+        session.keys("ga").await;
+        assert_eq!(path_of(&session), fixture.changes);
+        assert!(up(&mut session), "{:#?}", session.rows());
+    }
+    // Esc on the page still shows its source
+    session.keys("<esc>").await;
+    assert!(!up(&mut session));
+    assert_eq!(path_of(&session), fixture.changes);
+}
+
 // the themes
 
 #[test]

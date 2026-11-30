@@ -564,8 +564,7 @@ impl MappableCommand {
         select_prev_sibling, "Select previous sibling the in syntax tree",
         select_all_siblings, "Select all siblings of the current node",
         select_all_children, "Select all children of the current node",
-        history_back, "Go one jump back in history",
-        history_forward, "Go one jump forward in history, after going back",
+        history_toggle, "Go to the last place in history, and back",
         history_picker, "Open the history picker: the jumps, newest first",
         markdown_view, "Toggle the Markdown render mode: the buffer rendered, read-only",
         markdown_view_vsplit, "The buffer rendered as a Markdown page, in a split beside it",
@@ -6248,12 +6247,8 @@ fn markdown_view_vsplit(cx: &mut Context) {
     crate::markdown_view::open(cx.editor, crate::markdown_view::Start::Source);
 }
 
-fn history_back(cx: &mut Context) {
-    crate::history::back(cx);
-}
-
-fn history_forward(cx: &mut Context) {
-    crate::history::forward(cx);
+fn history_toggle(cx: &mut Context) {
+    crate::history::toggle(cx);
 }
 
 fn history_picker(cx: &mut Context) {

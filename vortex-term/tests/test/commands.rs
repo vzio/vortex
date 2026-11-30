@@ -282,12 +282,12 @@ async fn test_undo_redo() -> anyhow::Result<()> {
     // * ge          Go to the last line. The place on line 3 is recorded in the history.
     // * u           Undo the two newlines. The recorded place is now on line 1.
     // * 3G          Go to "three", away from the place.
-    // * ga          Step back in the history. This would panic if the history places were not
-    //               being updated correctly.
-    // * gAk<ret>    Forward again: the history picker, the row above (newer), Enter.
+    // * ga          Go to the last place in the history. This would panic if the history
+    //               places were not being updated correctly.
+    // * gA<ret>     Back again: the history picker opens on the newest place, Enter.
     test((
         "#[o|]#ne\ntwo\nthree\n",
-        "2[<space>geu3GgagAk<ret>",
+        "2[<space>geu3GgagA<ret>",
         "one\ntwo\n#[t|]#hree\n",
         LineFeedHandling::AsIs,
     ))
@@ -300,9 +300,9 @@ async fn test_undo_redo() -> anyhow::Result<()> {
     // * gg          Go to the first line, the blank one. The place on the last line is recorded.
     // * d           Delete the newline of line 1. The recorded places should be adjusted.
     // * uU          Undo and redo the `d` edit.
-    // * gaga        Step back in the history, twice. This would panic if the history places
-    //               were not being updated correctly.
-    // * gAgg<ret>   The history picker's newest row: back where the walk started.
+    // * gaga        Toggle with the last place, and back. This would panic if the history
+    //               places were not being updated correctly.
+    // * gAgg<ret>   The history picker's first row, the present: nothing moves.
     test((
         "#[o|]#ne\ntwo\nthree\n",
         "[<space>geggduUgagagAgg<ret>",
