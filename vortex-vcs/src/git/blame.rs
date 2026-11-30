@@ -153,6 +153,8 @@ impl FileBlame {
         let rel_path: BString = gix::path::try_into_bstr(rel_path)
             .context("path is not valid")?
             .into_owned();
+        // The error type is gix's own; the closure is local and its result is matched right away.
+        #[allow(clippy::result_large_err)]
         let mut blame = |commit: gix::ObjectId, path: &BString| {
             gix::blame::file(
                 &repo.objects,

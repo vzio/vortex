@@ -3811,7 +3811,6 @@ dependencies = [
  "vortex-core",
  "vortex-loader",
  "vortex-stdx",
- "vortex-term",
  "vortex-view",
 ]
 

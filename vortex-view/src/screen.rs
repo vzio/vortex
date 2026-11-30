@@ -705,10 +705,10 @@ impl Editor {
                 self.mode = crate::document::Mode::Insert;
             }
             Some(terminal) => terminal.focus_in(),
-            None if left.is_some() || from.is_none() || on_screen => {
-                if self.mode != crate::document::Mode::Normal {
-                    self.mode = crate::document::Mode::Normal;
-                }
+            None if (left.is_some() || from.is_none() || on_screen)
+                && self.mode != crate::document::Mode::Normal =>
+            {
+                self.mode = crate::document::Mode::Normal;
             }
             None => {}
         }

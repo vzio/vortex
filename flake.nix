@@ -22,13 +22,22 @@
         localSystem.system = system;
         overlays = [(import rust-overlay) self.overlays.vortex];
       });
+    # The toolchain of rust-toolchain.toml (`rust-version` in Cargo.toml asks for it), from
+    # rust-overlay: nixpkgs' own rustc may be older.
+    toolchainPlatform = pkgs: let
+      toolchain = pkgs.pkgsBuildHost.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+    in
+      pkgs.makeRustPlatform {
+        cargo = toolchain;
+        rustc = toolchain;
+      };
     gitRev = self.rev or self.dirtyRev or null;
   in {
     packages = eachSystem (system: {
       inherit (pkgsFor.${system}) vortex;
       /*
-      The default Vortex build. Uses the latest stable Rust toolchain, and unstable
-      nixpkgs.
+      The default Vortex build. Uses the Rust toolchain of rust-toolchain.toml (from
+      rust-overlay), and unstable nixpkgs.
 
       The build inputs can be overridden with the following:
 
@@ -41,17 +50,8 @@
       default = self.packages.${system}.vortex;
     });
     checks =
-      lib.mapAttrs (system: pkgs: let
-        # Get Vortex's MSRV toolchain to build with by default.
-        msrvToolchain = pkgs.pkgsBuildHost.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
-        msrvPlatform = pkgs.makeRustPlatform {
-          cargo = msrvToolchain;
-          rustc = msrvToolchain;
-        };
-      in {
-        vortex = self.packages.${system}.vortex.override {
-          rustPlatform = msrvPlatform;
-        };
+      lib.mapAttrs (system: pkgs: {
+        vortex = self.packages.${system}.vortex;
       })
       pkgsFor;
 
@@ -86,7 +86,9 @@
 
     overlays = {
       vortex = final: prev: {
-        vortex = final.callPackage ./default.nix {inherit gitRev;};
+        vortex = final.callPackage ./default.nix ({inherit gitRev;}
+          # with rust-overlay applied, the pinned toolchain
+          // lib.optionalAttrs (final ? rust-bin) {rustPlatform = toolchainPlatform final;});
       };
 
       default = self.overlays.vortex;

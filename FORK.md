@@ -74,6 +74,21 @@ git log --format='%H %s' -- FILE | grep -vFf <(grep -oE '^[0-9a-f]{40}' .git-bla
 git blame FILE
 ```
 
+## Toolchain
+
+Vortex builds with Rust **1.100.1** (`rust-toolchain.toml`; `rust-version = "1.100"` in
+`Cargo.toml`, the CI's `MSRV`), the stable release when it was bumped from 1.90, on edition 2021.
+The Nix flake builds with the same toolchain, from rust-overlay, rather than nixpkgs' `rustc`,
+which can be older than `rust-version`. Notable in the bump:
+
+- rustup's rust-analyzer follows the toolchain, so the pinned one answers path queries (see the
+  [API browser](#what-each-server-gives)).
+- The crates of [Mermaid diagrams](#mermaid-diagrams) need Rust 1.92 and edition 2024 (a crate's
+  edition is its own: Vortex's crates stay on 2021, which nothing here needs to leave).
+- New clippy lints were fixed rather than allowed, but one: `result_large_err` on a closure in
+  `vortex-vcs/src/git/blame.rs`, whose large error is gix's own.
+- `homepage` is gone from the manifests (cargo now warns that it repeats `repository`).
+
 ## Contents
 
 - [The status line](#the-status-line)
@@ -3392,8 +3407,8 @@ clangd = { command = "clangd", api-params = { limit = 0 } }   # added to its sym
 
 Measured on small projects (see the PR's report for the numbers):
 
-- **rust-analyzer** (1.97; path queries arrived in rust-analyzer in January 2026, 1.90 has none and
-  its Packages and Std say so): path queries for Packages (every crate of the graph, `::`) and Std
+- **rust-analyzer** (1.97, and the pinned [toolchain](#toolchain)'s; path queries arrived in
+  rust-analyzer in January 2026, 1.90's has none and its Packages and Std say so): path queries for Packages (every crate of the graph, `::`) and Std
   (`std::`, `std::collections::`); a type's members by definition and document symbols (a re-export
   like `std::collections::HashMap` takes three requests); docs by hover. No temporary documents (a
   file outside the crate's module tree is not analyzed).

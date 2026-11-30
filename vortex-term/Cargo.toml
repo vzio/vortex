@@ -10,7 +10,6 @@ license.workspace = true
 rust-version.workspace = true
 categories.workspace = true
 repository.workspace = true
-homepage.workspace = true
 # tests/fake_lsp/main.rs is a binary, not a test: the test targets are listed below.
 autotests = false
 
