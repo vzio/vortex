@@ -2420,7 +2420,7 @@ document.
 - **`Esc` snaps back to insert too**, from normal and from select mode. A pending key, count or
   register is cancelled first, as in a buffer. The rule: `Esc` always drops a window back to its
   default mode, normal in a buffer, insert in a terminal.
-- **Keys that change text** (`d`, `c`, `x`, `p`, `u`, `o`, `r`, `>`...) do nothing and say
+- **Keys that change text** (`d`, `c`, `p`, `u`, `o`, `r`, `>`...) do nothing and say
   `a terminal has no text to edit` as an error. The mode and the lines stay.
 - Files opened from a terminal's normal mode (a picker, `gf`) open in the window for documents,
   never over the terminal.

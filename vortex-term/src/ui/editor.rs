@@ -1232,12 +1232,13 @@ impl EditorView {
             match keyresult {
                 KeymapResult::NotFound => {
                     if !self.on_next_key(OnKeyCallbackKind::Fallback, cx, event) {
-                        if let Some(ch) = event.char() {
-                            commands::insert::insert_char(cx, ch)
-                        } else if self.keymaps.is_terminal_mod(event) {
-                            // the terminal's mod (this fork) from a text window's insert mode,
-                            // as from its normal mode, unless the insert keymap binds the key
+                        // the terminal's mod (this fork) from a text window's insert mode, as
+                        // from its normal mode, unless the insert keymap binds the key; only a
+                        // key with a modifier is looked up (`C-space` would type a space)
+                        if !event.modifiers.is_empty() && self.keymaps.is_terminal_mod(event) {
                             commands::MappableCommand::toggle_terminal.execute(cx);
+                        } else if let Some(ch) = event.char() {
+                            commands::insert::insert_char(cx, ch)
                         }
                     }
                 }

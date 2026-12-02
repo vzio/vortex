@@ -144,7 +144,7 @@ pub fn before_command(editor: &mut Editor, name: &str) -> Gate {
     }
     if matches!(
         name,
-        "insert_mode" | "append_mode" | "insert_at_line_start" | "append_at_line_end"
+        "insert_mode" | "append_mode" | "insert_at_line_start" | "insert_at_line_end"
     ) {
         snap_back(editor, screen);
         return Gate::Done;
@@ -203,7 +203,7 @@ pub fn takes(name: &str) -> bool {
     name.starts_with("terminal_")
         || matches!(
             name,
-            "insert_mode" | "append_mode" | "insert_at_line_start" | "append_at_line_end"
+            "insert_mode" | "append_mode" | "insert_at_line_start" | "insert_at_line_end"
         )
         || walks_lines(name)
 }
