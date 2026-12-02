@@ -201,6 +201,22 @@
  sideways together while the prose stays put; back on prose,
  they start at the left edge again.
 
+ Writing Markdown is easier too, in files whose language is
+ markdown. Enter, o and O continue the list item you are on:
+ bullets, numbers, tasks (- [ ]) and quotes (>). Enter on an
+ empty item ends the list, and the numbers after a new item
+ follow. Enter in the middle of an item splits it in two.
+
+  space a        code actions, now also Vortex's own:
+                 Toggle task flips [ ] and [x] on the lines
+                 of the cursors; with text selected and an
+                 address yanked, Make a link turns the
+                 selection into [text](address)
+
+ Saving formats the file with prettier when it is installed;
+ without it, the tables are aligned instead. :w --no-format
+ skips both.
+
 
 
 =================================================================
