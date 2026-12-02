@@ -114,6 +114,61 @@ impl History {
         self.current
     }
 
+    /// The number of revisions, the root included: with [`Self::current_revision`], where a
+    /// later [`Self::squash`] starts.
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.revisions.len()
+    }
+
+    /// Never true: the root revision is always there.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.revisions.is_empty()
+    }
+
+    /// Folds everything committed since a moment into one revision (this fork: a played macro
+    /// is one undo step): `base` was the current revision and `len` the number of revisions at
+    /// that moment, and `original` the state at `base`. The revisions committed since are
+    /// dropped, undos and redos between them included, and one revision goes from `base`
+    /// straight to the current state, with `selection` restored by redo. Returns whether the
+    /// history changed. Nothing changes when nothing was committed since.
+    pub fn squash(
+        &mut self,
+        base: usize,
+        len: usize,
+        original: &State,
+        selection: Option<Selection>,
+    ) -> bool {
+        if self.revisions.len() <= len && self.current == base {
+            return false;
+        }
+        let timestamp = self.revisions[self.current].timestamp;
+        let changes = self.changes_since(base);
+
+        // drop the revisions committed since, and the links to them
+        self.revisions.truncate(len);
+        let mut last_children = vec![None; len];
+        for (index, revision) in self.revisions.iter().enumerate().skip(1) {
+            last_children[revision.parent] = NonZeroUsize::new(index);
+        }
+        for (revision, last_child) in self.revisions.iter_mut().zip(last_children) {
+            if revision.last_child.is_some_and(|child| child.get() >= len) {
+                revision.last_child = last_child;
+            }
+        }
+        self.current = base;
+
+        if let Some(changes) = changes.filter(|changes| !changes.changes().is_empty()) {
+            let changes = match selection {
+                Some(selection) => changes.with_selection(selection),
+                None => changes,
+            };
+            self.commit_revision_at_timestamp(&changes, original, timestamp);
+        }
+        true
+    }
+
     #[inline]
     pub const fn at_root(&self) -> bool {
         self.current == 0
@@ -440,6 +495,107 @@ mod test {
         // undo at root is a no-op
         undo(&mut history, &mut state);
         assert_eq!("hello", state.doc);
+    }
+
+    /// Commits `change` (from, to, text) on `state` and applies it.
+    fn edit(history: &mut History, state: &mut State, change: (usize, usize, &str)) {
+        let (from, to, text) = change;
+        let transaction =
+            Transaction::change(&state.doc, [(from, to, Some(text.into()))].into_iter());
+        history.commit_revision(&transaction, state);
+        transaction.apply(&mut state.doc);
+    }
+
+    fn undo_once(history: &mut History, state: &mut State) {
+        if let Some(transaction) = history.undo() {
+            transaction.apply(&mut state.doc);
+        }
+    }
+
+    fn redo_once(history: &mut History, state: &mut State) {
+        if let Some(transaction) = history.redo() {
+            transaction.apply(&mut state.doc);
+        }
+    }
+
+    #[test]
+    fn squash_folds_the_revisions_since_a_moment_into_one() {
+        let mut history = History::default();
+        let mut state = State {
+            doc: Rope::from("a"),
+            selection: Selection::point(0),
+        };
+        edit(&mut history, &mut state, (1, 1, "b"));
+        let (base, len, original) = (history.current_revision(), history.len(), state.clone());
+
+        edit(&mut history, &mut state, (2, 2, "c"));
+        edit(&mut history, &mut state, (3, 3, "d"));
+        // an undo inside the folded part: a branch that goes too
+        undo_once(&mut history, &mut state);
+        edit(&mut history, &mut state, (3, 3, "e"));
+        assert_eq!(state.doc, "abce");
+
+        assert!(history.squash(base, len, &original, None));
+        assert_eq!(history.len(), len + 1);
+
+        undo_once(&mut history, &mut state);
+        assert_eq!(state.doc, "ab");
+        redo_once(&mut history, &mut state);
+        assert_eq!(state.doc, "abce");
+        undo_once(&mut history, &mut state);
+        undo_once(&mut history, &mut state);
+        assert_eq!(state.doc, "a");
+        // the revision before `base` leads to `base` again, not to a dropped one
+        redo_once(&mut history, &mut state);
+        assert_eq!(state.doc, "ab");
+    }
+
+    #[test]
+    fn squash_without_new_revisions_changes_nothing() {
+        let mut history = History::default();
+        let mut state = State {
+            doc: Rope::from("a"),
+            selection: Selection::point(0),
+        };
+        edit(&mut history, &mut state, (1, 1, "b"));
+        let (base, len, original) = (history.current_revision(), history.len(), state.clone());
+        assert!(!history.squash(base, len, &original, None));
+        assert_eq!(history.len(), 2);
+    }
+
+    #[test]
+    fn squash_that_ends_where_it_began_leaves_no_revision() {
+        let mut history = History::default();
+        let mut state = State {
+            doc: Rope::from("a"),
+            selection: Selection::point(0),
+        };
+        let (base, len, original) = (history.current_revision(), history.len(), state.clone());
+        edit(&mut history, &mut state, (1, 1, "b"));
+        undo_once(&mut history, &mut state);
+        assert!(history.squash(base, len, &original, None));
+        assert_eq!(history.len(), 1);
+        assert!(history.at_root());
+        // nothing to redo: the dropped revision is gone
+        redo_once(&mut history, &mut state);
+        assert_eq!(state.doc, "a");
+    }
+
+    #[test]
+    fn squash_after_undoing_past_the_moment_is_one_step_back_to_it() {
+        let mut history = History::default();
+        let mut state = State {
+            doc: Rope::from("a"),
+            selection: Selection::point(0),
+        };
+        edit(&mut history, &mut state, (1, 1, "b"));
+        let (base, len, original) = (history.current_revision(), history.len(), state.clone());
+        undo_once(&mut history, &mut state);
+        edit(&mut history, &mut state, (0, 0, "x"));
+        assert_eq!(state.doc, "xa");
+        assert!(history.squash(base, len, &original, None));
+        undo_once(&mut history, &mut state);
+        assert_eq!(state.doc, "ab");
     }
 
     #[test]

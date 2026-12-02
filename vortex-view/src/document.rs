@@ -2028,6 +2028,51 @@ impl Document {
     }
 
     /// Save modifications to history, and so [`Self::is_modified`] will return false.
+    /// Where the history stands now, to fold what follows into one revision with
+    /// [`Self::squash_history`] (this fork: a macro is one undo step).
+    pub fn undo_base(&self, view: Option<ViewId>) -> crate::key_macro::UndoBase {
+        let history = self.history.take();
+        let (revision, len) = (history.current_revision(), history.len());
+        self.history.set(history);
+        let selection = view
+            .and_then(|view| self.selections.get(&view))
+            .or_else(|| self.selections.values().next())
+            .cloned()
+            .unwrap_or_else(|| Selection::point(0));
+        crate::key_macro::UndoBase {
+            doc: self.id,
+            revision,
+            len,
+            original: State {
+                doc: self.text.clone(),
+                selection,
+            },
+        }
+    }
+
+    /// Folds the revisions committed since `base` into one (see
+    /// [`vortex_core::history::History::squash`]): changes not yet committed must be committed
+    /// first. Returns whether the history changed.
+    pub fn squash_history(
+        &mut self,
+        base: &crate::key_macro::UndoBase,
+        selection: Option<Selection>,
+    ) -> bool {
+        let mut history = self.history.take();
+        let saved_current = self.last_saved_revision == history.current_revision();
+        let squashed = history.squash(base.revision, base.len, &base.original, selection);
+        if squashed {
+            if saved_current {
+                self.last_saved_revision = history.current_revision();
+            } else if self.last_saved_revision >= base.len {
+                // saved in between: neither the start nor the end is what is on disk
+                self.last_saved_revision = usize::MAX;
+            }
+        }
+        self.history.set(history);
+        squashed
+    }
+
     pub fn reset_modified(&mut self) {
         let history = self.history.take();
         let current_revision = history.current_revision();

@@ -457,6 +457,13 @@ pub fn after_event(editor: &mut Editor, compositor: &mut Compositor) {
     check_solved(editor);
 }
 
+/// A macro finished playing one step at a time (this fork): its last step may solve the
+/// exercise, as an instant macro does on the key that played it.
+pub fn after_playback(editor: &mut Editor) {
+    sync(editor);
+    check_solved(editor);
+}
+
 /// Whether the buffer holds the goal while in normal mode.
 fn check_solved(editor: &mut Editor) {
     let Some(attempt) = attempt().filter(|attempt| attempt.solved_at.is_none()) else {

@@ -810,7 +810,7 @@ pub fn code_action(cx: &mut Context) {
 
     if futures.is_empty() && builtin.is_empty() {
         cx.editor
-            .set_error("No configured language server supports code actions");
+            .set_error("No actions here: no language server offers any, nor Vortex");
         return;
     }
 
@@ -831,7 +831,7 @@ pub fn code_action(cx: &mut Context) {
 
         let call = move |editor: &mut Editor, compositor: &mut Compositor| {
             if actions.is_empty() {
-                editor.set_error("No code actions available");
+                editor.set_error("No actions available");
                 return;
             }
             let mut picker = ui::Menu::new(actions, source_style, move |editor, action, event| {

@@ -1815,6 +1815,13 @@ impl Component for EditorView {
                     && self.on_next_key.is_none()
                     && cx.editor.count.is_none()
                     && cx.editor.selected_register.is_none();
+                // a command begins with this key: a paste from the literal register (this
+                // fork) replaces the keys recorded since with its text
+                if idle && cx.editor.macro_replaying.is_empty() {
+                    if let Some(recording) = &mut cx.editor.macro_recording {
+                        recording.command_starts();
+                    }
+                }
                 // watch mode's and debug mode's keys come before the hex view's and a page's own
                 // (stepping while looking at memory); a terminal, the diff and the debug panel
                 // keep theirs
@@ -2138,8 +2145,8 @@ impl Component for EditorView {
                     style,
                 );
             }
-            if let Some((reg, _)) = cx.editor.macro_recording {
-                let disp = format!("[{}]", reg);
+            if let Some(recording) = &cx.editor.macro_recording {
+                let disp = format!("[{}]", recording.register);
                 let style = style
                     .fg(vortex_view::graphics::Color::Yellow)
                     .add_modifier(Modifier::BOLD);

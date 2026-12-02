@@ -19,6 +19,7 @@ pub mod hex;
 pub mod history;
 pub mod info;
 pub mod input;
+pub mod key_macro;
 pub mod keyboard;
 pub mod language_theme;
 pub mod register;

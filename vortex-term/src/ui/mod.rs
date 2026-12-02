@@ -472,6 +472,15 @@ pub mod completers {
             .collect()
     }
 
+    /// The saved macros `:delete-macro` can delete (this fork): the current language's first.
+    pub fn saved_macro(editor: &Editor, input: &str) -> Vec<Completion> {
+        let names = crate::macros::saved::names(editor);
+        fuzzy_match(input, names, false)
+            .into_iter()
+            .map(|(name, _)| ((0..), name.into()))
+            .collect()
+    }
+
     pub fn theme(_editor: &Editor, input: &str) -> Vec<Completion> {
         let mut names = theme::Loader::read_names(&vortex_loader::config_dir().join("themes"));
         for rt_dir in vortex_loader::runtime_dirs() {

@@ -7,7 +7,7 @@ use super::{is_markdown, lists};
 use crate::builtin_actions::{PRIORITY, SOURCE};
 
 /// The Markdown actions that apply where the cursors are (the provider of `builtin_actions`).
-pub fn actions(editor: &Editor) -> Vec<Action> {
+pub fn actions(editor: &mut Editor) -> Vec<Action> {
     let (view, doc) = vortex_view::current_ref!(editor);
     if !is_markdown(doc) {
         return Vec::new();

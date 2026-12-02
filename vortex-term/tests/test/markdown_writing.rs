@@ -590,7 +590,7 @@ async fn no_server_and_no_built_in_action_is_the_old_error() -> anyhow::Result<(
     ed.keys("<space>a").await?;
     assert_eq!(
         ed.status().as_deref(),
-        Some("No configured language server supports code actions")
+        Some("No actions here: no language server offers any, nor Vortex")
     );
     assert!(!ed.menu_is_open().await);
     ed.finish().await
@@ -654,7 +654,7 @@ async fn toggle_task_is_not_offered_without_a_task_line() -> anyhow::Result<()> 
     ed.keys("<space>a").await?;
     assert_eq!(
         ed.status().as_deref(),
-        Some("No configured language server supports code actions")
+        Some("No actions here: no language server offers any, nor Vortex")
     );
     assert!(!ed.menu_is_open().await);
     // with the cursor on the task line it is
@@ -669,7 +669,7 @@ async fn toggle_task_is_not_offered_in_a_code_block() -> anyhow::Result<()> {
     ed.keys("j<space>a").await?;
     assert_eq!(
         ed.status().as_deref(),
-        Some("No configured language server supports code actions")
+        Some("No actions here: no language server offers any, nor Vortex")
     );
     ed.finish().await
 }
@@ -688,7 +688,7 @@ async fn toggle_task_is_not_offered_in_other_buffers() -> anyhow::Result<()> {
             .get_status()
             .map(|(message, _)| message.to_string())
             .as_deref(),
-        Some("No configured language server supports code actions")
+        Some("No actions here: no language server offers any, nor Vortex")
     );
     harness.finish().await
 }
@@ -763,7 +763,7 @@ async fn make_a_link_needs_a_selection_and_a_url() -> anyhow::Result<()> {
     ed.keys("<space>a").await?;
     assert_eq!(
         ed.status().as_deref(),
-        Some("No configured language server supports code actions")
+        Some("No actions here: no language server offers any, nor Vortex")
     );
     assert!(!ed.menu_is_open().await);
     ed.finish().await?;
@@ -775,7 +775,7 @@ async fn make_a_link_needs_a_selection_and_a_url() -> anyhow::Result<()> {
         ed.keys("e<space>a").await?;
         assert_eq!(
             ed.status().as_deref(),
-            Some("No configured language server supports code actions"),
+            Some("No actions here: no language server offers any, nor Vortex"),
             "{value:?}"
         );
         assert!(!ed.menu_is_open().await, "{value:?}");
