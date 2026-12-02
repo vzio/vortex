@@ -2331,7 +2331,7 @@ scratch terminal, `:sh`) lands in insert mode, whatever mode it was left in.
 | `Ctrl-w T v`, `space w T v` | The same, a vertical split (`vsplit_terminal`; `C-v` too) |
 | `:terminal`, `:term` | A new terminal in a horizontal split |
 | `:vterminal`, `:vterm` | A new terminal in a vertical split |
-| `Ctrl-w s`, `Ctrl-w v` in a terminal | The same as the two commands above: a new terminal, not a copy of the window |
+| `Ctrl-w s`, `Ctrl-w v`, `:hsplit`, `:vsplit` in a terminal | The same as the two commands above: a new terminal, not a copy of the window |
 
 The mod doesn't hide these. Close one with `:q`, `Ctrl-w q` or `exit`; its shell is killed.
 
@@ -2423,7 +2423,11 @@ document.
 - **Keys that change text** (`d`, `c`, `p`, `u`, `o`, `r`, `>`...) do nothing and say
   `a terminal has no text to edit` as an error. The mode and the lines stay.
 - Files opened from a terminal's normal mode (a picker, `gf`) open in the window for documents,
-  never over the terminal.
+  never over the terminal. A split with a file (`:vsplit file`, `:vnew`) splits the terminal's
+  window, its lines gone.
+- The typed commands treat the lines as the terminal: `:w` says `a terminal's lines aren't a
+  file: they can't be written`, `:bc` and `:q` close the terminal (hide the scratch one), `:bco`
+  keeps the buffer of the last text window.
 
 #### The terminal commands
 

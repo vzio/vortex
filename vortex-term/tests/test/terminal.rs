@@ -2589,3 +2589,32 @@ async fn rerun_refuses_a_command_over_several_lines() -> anyhow::Result<()> {
     assert!(scratch_view(&h.app).is_none(), "no strip");
     h.finish().await
 }
+
+/// `:q` and `:bc` in the scratch terminal's normal mode act on the terminal, not on its lines as a
+/// buffer: they hide it, and its shell keeps running.
+#[tokio::test(flavor = "multi_thread")]
+async fn q_and_bc_in_the_scratch_terminals_normal_mode_hide_it() -> anyhow::Result<()> {
+    let mut h = Harness::sh()?;
+    open_panel(&mut h).await?;
+    let pid = scratch(&h.app).unwrap().shell.pid();
+    for command in [":q", ":bc"] {
+        h.keys(&format!("<C-space>{command}<ret>")).await?;
+        assert!(scratch_view(&h.app).is_none(), "{command} hides it");
+        assert!(in_editor(&h.app), "{command}: back in the editor");
+        assert_eq!(h.app.editor.mode(), Mode::Normal);
+        assert_eq!(scratch(&h.app).unwrap().shell.pid(), pid, "{command}: the shell runs");
+        // shown again live, in insert mode
+        h.keys("<C-space>").await?;
+        assert!(scratch_view(&h.app).is_some(), "{command}: shown again");
+        assert_eq!(h.app.editor.mode(), Mode::Insert);
+        assert!(!viewing(&h.app));
+        h.keys("echo again-ok<ret>").await?;
+        h.until("typing at the prompt", |app| {
+            screen(app).lines().any(|line| line.trim() == "again-ok")
+        })
+        .await;
+        h.keys("clear<ret>").await?;
+        h.until("cleared", |app| !screen_contains(app, "again-ok")).await;
+    }
+    h.finish().await
+}
