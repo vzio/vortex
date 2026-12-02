@@ -160,7 +160,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Markdown render mode | `vortex-term/src/markdown_view.rs` (the view: when it is up, the reading line, the keys and the commands it takes over, links, search, the outline, code blocks scrolled sideways, going back to the source, the drawing), `vortex-term/src/markdown_view/` (`parse.rs` Markdown to styled blocks, `page.rs` the layout of the page and its headings, links and code blocks, `wrap.rs` wrapping styled text, `table.rs` the tables' columns and cells, `tests.rs` and `snapshots/` the rendering tests, with `snapshots/mermaid-*.txt` for the diagrams), `vortex-term/tests/test/markdown_view.rs`, `vortex-term/src/diagram.rs` (diagrams as text: Mermaid by the `mermaid-text` crate, the glyph mapping, the `[editor.markdown-diagrams]` commands, the cache of drawings; `markdown_diagrams` in `vortex-view/src/editor.rs`, `fn diagram` in `markdown_view/parse.rs`) |
 | Markdown links | `vortex-term/src/markdown_links.rs` and `vortex-term/src/markdown_links/` (`parse.rs` the links and headings of a text, `resolve.rs` the resolver and the names of the work tree, `goto.rs` `gd` and `Enter` on a link, `complete.rs` the completion of notes, paths and headings, `check.rs` the broken links as diagnostics, `scan.rs` the backlinks picker and the scan of broken links), `vortex-term/tests/test/markdown_links.rs` |
 | Markdown writing helpers | `vortex-term/src/markdown_writing.rs` and `vortex-term/src/markdown_writing/` (`lists.rs` list continuation and renumbering, `actions.rs` the Markdown actions, `format.rs` format on save and its fallback, `tables.rs` the table alignment), `vortex-term/src/builtin_actions.rs` (the built-in actions of `space a`), `vortex-term/tests/test/markdown_writing.rs` |
-| Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the keys of the three modes, view mode, prompts; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
+| Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
 | API browser (in progress) | `vortex-term/src/api/` (`mod.rs` the browser: the tree, its tasks and their cancellation; `load.rs` the providers; `node.rs` the nodes; `temp.rs` temporary documents; `tags.rs` the tree-sitter skeleton; `picker.rs` `:api-browse`), `Client::cancellable_call` and `Client::set_config_overlay` in `vortex-lsp/src/client.rs`, `HiddenDocuments` in `vortex-lsp/src/lib.rs`, `vortex-term/tests/fake_lsp/main.rs` (a scripted fake language server), `vortex-term/tests/test/fake_lsp.rs`, `vortex-term/tests/test/api_browser.rs`, `vortex-term/tests/test/api_report.rs` (the measurements against real servers) |
 | Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
@@ -199,7 +199,7 @@ the text windows, `Node::under` parks the window a screen covers, and `Tree::get
 `try_get` give text windows only while `text_focus` is the window text commands act on
 (`vortex-view/src/tree.rs`, `screen.rs`, `editor.rs`: `switch`, `focus`, `close`, `close_window`,
 `close_document`, `_refresh`, `[editor.diff]`); `current!`, `doc!` and `view!` go through
-`text_focus` (`vortex-view/src/macros.rs`); a screen's lines for view mode and the refused
+`text_focus` (`vortex-view/src/macros.rs`); a screen's lines for a terminal's normal mode and the refused
 transactions in `vortex-view/src/document.rs`; places that hold a closed screen in
 `vortex-view/src/history.rs`; the panel as a screen in `vortex-view/src/debug/mod.rs` and
 `terminal.rs`, `[editor.debugger.panel]` in `vortex-view/src/debug/config.rs`;
@@ -222,8 +222,7 @@ transactions and no soft wrap, in `vortex-view/src/document.rs`; `View::gutter_o
 in `vortex-view/src/handlers/dap.rs`. In `vortex-term`: `EditorView`'s render, keys, paste, mouse,
 cursor, `layer_key` and mode background in `ui/editor.rs`; `toggle_terminal`, `rerun_last_command`,
 `hsplit`/`vsplit`, `goto_buffer`, the new commands and the `before_command` hook in `commands.rs`; `:terminal`,
-`:vterminal`, `:sh`, `:w` and `:q` of the command line buffer in `typed.rs`; `Layer::Terminal` and
-`Layer::TerminalView` in `keymap.rs`, `config.rs` and `keymap/default.rs`; the disk check on leaving
+`:vterminal`, `:sh`, `:w` and `:q` of the command line buffer in `typed.rs`; `C-space` for `toggle_terminal`, `]$`, `[$` and `mo` in `keymap/default.rs`, and `[keys.terminal]`/`[keys.terminal-view]` ignored in `config.rs`; the disk check on leaving
 a terminal in `handlers/disk.rs`; completion skipping screens in `handlers/completion.rs`; the
 `shell` element and the mode in `ui/statusline.rs`;
 watch's `go_to` and its command lists, and debug's `camera`; the client mode at the top of
@@ -624,7 +623,7 @@ screens: they stay overlays.
 | The same, `C-w =` | In a vertical split of the current window | as above, or `C-w q` |
 | Hex view (a binary file opened from anywhere, `:hex`) | In the current window, covering it | `Esc`, `ga`, `:hex` again |
 | Memory view (`M` in the panel, `m` in debug mode, `:debug-memory`) | In the window for documents, covering it (in the current window when that shows text) | `Esc`, `ga` |
-| Terminal | In a split or along an edge, per `[editor.terminal]` | `:q`, `C-w q`, `exit`; `C-t` hides the scratch one |
+| Terminal | In a split or along an edge, per `[editor.terminal]` | `:q`, `C-w q`, `exit`; the mod hides the scratch one |
 | Debug panel (`space G`, a session starting, `P`) | Along an edge, per `[editor.debugger.panel]` | `Esc`, `q` or `P` hide it |
 
 A screen **covers** a window when it opens in it: the window stays in the tree, parked, and comes
@@ -637,7 +636,7 @@ none. A screen is shown in one window at a time: opening it again focuses its wi
 
 ### The keys on a screen
 
-On a focused screen only the screen's own keys and the **window and editor commands** run:
+On a focused screen only the screen's own keys and the **window and editor commands** run (a terminal's insert mode sends every key to the program, the mod apart):
 `C-w` and `space w`, the window motions (`C-w h j k l`, `C-w w`), splits, `C-w q`, `C-w o`, the
 pickers (`space f`, `space b`, `space g`...), `space e`, `:` and the command palette, `ga`/`gA`,
 `gn`/`gp`, the debugger's and watch mode's commands, `V` and `C-w V`, `space =` and `C-w =`. The
@@ -654,7 +653,7 @@ buffers only.
 
 - **`Esc`** is the screen's own first: its modal layers (a search, a prompt, a filter, the keys
   help) take it before the screen closes. Then it closes the screen, and the window shows what it
-  covered. A terminal keeps its own rules (`Esc` in its normal mode goes to the program); the
+  covered. A terminal keeps its own rules (`Esc` in its insert mode goes to the program); the
   scratch terminal and the debug panel are only hidden, and come back where they were.
 - **`ga`** from a screen that covers a window does what `Esc` does and goes on from there: the
   window shows what it held, and history keeps the screen, so `ga` again shows it again, a diff or
@@ -681,8 +680,9 @@ mode and kept the screen.
 
 The modes' keys go **before** the keys of a focused page, hex view and memory view (so `n`, `s`,
 `c`... step the debugger while the memory view is focused), except while the hex view is in a modal
-state (a key pending, overwriting after `i`, a selection with `v`): then its keys go first. A
-terminal, the diff and the debug panel keep their own keys first.
+state (a key pending, overwriting after `i`, a selection with `v`): then its keys go first. The
+diff and the debug panel keep their own keys first. A terminal's insert mode takes every key (the
+mod apart); in its normal mode the modes' keys come before the normal keymap.
 
 `Esc` in a text window no longer hides an unfocused debug panel (it used to): `Esc` or `q` in the
 focused panel hides it, and `C-g` goes back to the documents.
@@ -1325,7 +1325,7 @@ Open buffers are compared with their file when it matters, without a background 
 - after switching to another buffer (`ga`, the buffer picker, `:bn`, a jump, a split that shows
   another buffer...);
 - when the terminal regains focus, and when going back to the editor from the
-  [terminal](#terminals) (`Ctrl-t`, a click, `vx`);
+  [terminal](#terminals) (the mod, a click, `vx`);
 - right before writing (`:w`, `:wq`, `:x`, `:wa`, auto-save);
 - while the [uncommitted changes](#uncommitted-changes-live) are watched, on every change of a
   file.
@@ -2303,24 +2303,25 @@ in a chat, an issue, a terminal (`vx src/main.rs:42` opens it there).
 ## Terminals
 
 Shells in windows. A terminal is a window of the tree like any other, so splits, window motions
-and the mouse work on it. The first one is the scratch terminal, which `Ctrl-t` shows and hides;
+and the mouse work on it. The first one is the scratch terminal, which the mod (`Ctrl-Space`) shows and hides;
 a statusline indicator tells what its shell is doing while it is hidden.
 
 ### Usage
 
 | Key or command | What it does |
 | --- | --- |
-| `Ctrl-t` | Shows the scratch terminal (starting a shell when none runs) at `position`, `size`% of the editor, and focuses it in insert mode. Again, from its normal mode or from any other window: hides it, the shell keeps running. Alone in the tree, it first opens a scratch buffer split. While the strip of a rerun shows: grows it to the full size and focuses it. Not in a terminal's insert mode, where it goes to the program |
+| `Ctrl-Space` (the mod) | From the editor: shows the scratch terminal (starting a shell when none runs) at `position`, `size`% of the editor, and focuses it in insert mode; pressed again from another window while it shows: hides it, the shell keeps running. Alone in the tree, it first opens a scratch buffer split. While the strip of a rerun shows: grows it to the full size and focuses it. In a terminal's insert mode and normal mode it has its own uses ([below](#the-mod)) |
 | `Ctrl-Shift-t` | Reruns the scratch terminal's last command ([below](#rerunning-the-last-command)). In normal mode and in the insert mode of text windows; in a terminal's insert mode it goes to the program |
 | `:sh cmd`, `:run-shell-command cmd` | Shows and focuses the scratch terminal and runs `cmd` in its shell, as if typed and Enter pressed |
 | `:sh` | Shows and focuses the scratch terminal, starting a shell only if none runs |
 | `:! cmd`, `:shell-popup cmd` | Runs `cmd` on its own and shows its output in a popup. `:!cmd` without a space works too |
 | `:q`, `Ctrl-w q` | On the scratch terminal: hides it (as usual when it is the last window). On another terminal: closes it and kills its shell |
-| `exit`, `Ctrl-d` in the shell | Closes the terminal's window and document. The next `Ctrl-t` or `:sh` starts a fresh shell |
+| `exit`, `Ctrl-d` in the shell | Closes the terminal's window and document. The next `Ctrl-Space` or `:sh` starts a fresh shell |
 
 Window motions (`Ctrl-w h/j/k/l`, `Ctrl-w w`, a click) go to and from a terminal like any window.
 A hidden scratch terminal comes back where it was, in the same place of the tree with the same
-share. Entering a terminal's window by any means lands in insert mode; leaving it gives normal mode.
+share. Entering a terminal's window by any means (focus, a click, a window motion, showing the
+scratch terminal, `:sh`) lands in insert mode, whatever mode it was left in.
 
 #### More terminals
 
@@ -2332,7 +2333,7 @@ share. Entering a terminal's window by any means lands in insert mode; leaving i
 | `:vterminal`, `:vterm` | A new terminal in a vertical split |
 | `Ctrl-w s`, `Ctrl-w v` in a terminal | The same as the two commands above: a new terminal, not a copy of the window |
 
-`Ctrl-t` doesn't touch these. Close one with `:q`, `Ctrl-w q` or `exit`; its shell is killed.
+The mod doesn't hide these. Close one with `:q`, `Ctrl-w q` or `exit`; its shell is killed.
 
 ### Rerunning the last command
 
@@ -2354,8 +2355,9 @@ failure (`cargo check ✗ exit 101`). A shell that gives no exit code: the comma
 mark.
 
 The strip never hides itself, after a success or a failure. It stays until hidden: `:q`,
-`Ctrl-w q` on it, or `Ctrl-t` twice. `Ctrl-t` while it shows grows it to the scratch terminal's
-usual size and focuses it in insert mode; the next `Ctrl-t` hides it, as always.
+`Ctrl-w q` on it, or the mod twice. The mod pressed from the editor while the strip shows grows it
+to the scratch terminal's usual size and focuses it in insert mode; pressed again from the
+terminal's normal mode it hides it, as always.
 
 Refusals, as an error in the statusline:
 
@@ -2373,37 +2375,77 @@ looked at only while one is pending.
 
 ### The modes
 
-A terminal window has three modes, shown in the statusline as `INS`, `NOR` and `VIEW` (`SEL` while
-extending in view mode); the cursor follows.
+A terminal window has two modes: **insert** (`INS` in the statusline) and **normal** (`NOR`, and
+`SEL` while selecting); the cursor follows. There is no separate view mode: normal mode is it.
 
-| Mode | Keys | `Esc` |
-| --- | --- | --- |
-| Insert | Every key goes to the shell, encoded as xterm does, `Ctrl-w`, `Ctrl-t` and `Ctrl-c` included. Pastes go to the shell | Normal mode |
-| Normal | Vortex's keys, nothing is typed; window commands, `:` and the space menus work, edits do nothing (the document is read-only). `i`, `a` and every key that enters insert mode type again. A key that moves, selects, scrolls, searches or yanks (`j`, `k`, `w`, `gg`, `ge`, `/`, `?`, `n`, `Ctrl-u`...) starts view mode and does it there. `v` starts view mode | Sent to the program, every time, with the mode unchanged, when nothing is pending (no key, count or register) |
-| View | The terminal's lines, walked with Vortex's movement and search keys (below). `i` and `a` type again | Stops extending, then back to normal mode (the live screen, at the bottom) |
+**Insert is the default.** Every key goes to the program, encoded as xterm does, `Esc`, `Ctrl-w`,
+`Ctrl-t`, `Ctrl-Shift-t` and `Ctrl-c` included, every time. Pastes go to the program. The only key
+Vortex takes is the mod. Entering a terminal's window always lands in insert mode, whatever mode it
+was left in. Leaving a terminal in normal mode drops its lines, so the next entry is live.
 
-In normal mode the cursor is Vortex's normal cursor, drawn on the program's cursor cell.
+#### The mod
 
-#### View mode
+The mod is `Ctrl-Space`. One key, three uses:
 
-View mode makes the terminal's lines the document: the scrollback and the screen as they were when
-it started, with colors. Output that arrives meanwhile shows after leaving. The mouse acts as in a
+| Where | What it does |
+| --- | --- |
+| The editor (normal mode, or a text window's insert mode unless `[keys.insert]` binds the key) | Shows the scratch terminal and focuses it in insert mode. Pressed from another window while it shows: hides it. While the rerun strip shows: grows it and focuses it |
+| A terminal's insert mode | Enters the terminal's normal mode |
+| A terminal's normal mode | Hides the scratch terminal (the shell keeps running). Another terminal loses the focus to the last text window |
+
+It is one setting: the key bound to `toggle_terminal` at the top level of the normal keymap.
+`[keys.normal] "C-o" = "toggle_terminal"` moves all three uses to `Ctrl-o`. When no single key is
+bound to it, `Ctrl-Space` stays the mod in a terminal's insert mode, so you can always get out.
+Programs never receive the mod key. `Ctrl-t` has no default binding any more (it used to toggle the
+scratch terminal).
+
+If your terminal emulator can't send `Ctrl-Space` (some macOS setups take it for switching input
+sources, some input methods too), remap `toggle_terminal`. Check with `cat -v` in a shell outside
+Vortex: pressing `Ctrl-Space` should print `^@`. If nothing prints, the key doesn't get through.
+
+#### Normal mode
+
+The mod in insert shows the terminal's lines as a read-only text document in a text window over the
+terminal's: the scrollback and the screen as they were at that moment, with colors, the cursor
+where the program's cursor was. They are frozen while normal mode lasts. The mouse acts as in a
 document.
 
-| Key | What it does |
-| --- | --- |
-| `Enter` | Starts and stops extending (select mode) |
-| `y` | Yanks the selection |
-| `]`, `[` | The next, the previous prompt (with a count; they extend the selection in select mode) |
-| `o` | Selects the whole output of the command under the cursor: the lines after its prompt and command lines, up to the next prompt, trailing blank lines dropped, with the last newline. On the last prompt, the previous command's output |
+- **Keys are read with the normal keymap**, as in a buffer: movement, words, `/`, `n`, `gg`, `ge`,
+  `Ctrl-w` window motions, the space menu, `:`, the pickers, and every remap of `[keys.normal]`.
+  There is no terminal keymap.
+- **`v` starts selecting straight away** (select mode, as in a buffer). Motions extend, `y` yanks
+  and ends selecting.
+- **`i`, `a`, `I` and `A` snap back to insert**: the lines go, the live screen shows at its bottom,
+  and typing goes to the shell's prompt, wherever the cursor roamed.
+- **`Esc` snaps back to insert too**, from normal and from select mode. A pending key, count or
+  register is cancelled first, as in a buffer. The rule: `Esc` always drops a window back to its
+  default mode, normal in a buffer, insert in a terminal.
+- **Keys that change text** (`d`, `c`, `x`, `p`, `u`, `o`, `r`, `>`...) do nothing and say
+  `a terminal has no text to edit` as an error. The mode and the lines stay.
+- Files opened from a terminal's normal mode (a picker, `gf`) open in the window for documents,
+  never over the terminal.
 
-The prompt keys need OSC 133 markers (see limitations).
+#### The terminal commands
+
+They are commands, not keys of a layer, so they don't shadow any normal key. They work in a
+terminal's normal mode, on its lines; in a buffer they say `not a terminal`. From insert mode they
+aren't reachable: insert types.
+
+| Static command | Typed command | Key | What it does |
+| --- | --- | --- | --- |
+| `terminal_next_prompt` | `:terminal-next-prompt [count]` | `]$` | The next prompt (that many with a count). Extends the selection in select mode |
+| `terminal_prev_prompt` | `:terminal-prev-prompt [count]` | `[$` | The previous prompt |
+| `terminal_select_output` | `:terminal-select-output` | `mo` | Selects the whole output of the command under the cursor: the lines after its prompt and command lines, up to the next prompt, trailing blank lines dropped, with the last newline. On the last prompt, the previous command's output |
+| `terminal_edit_command` | `:terminal-edit-command` | none | Opens the command being typed at the prompt in a buffer ([below](#editing-the-command)) |
+
+The prompt commands need OSC 133 markers (see limitations). The old keys of the terminal layer
+(`e`, `v`, `Enter`, `]`, `[`, `o`) are gone.
 
 #### Editing the command
 
-`e` in a terminal's normal mode, at a prompt, opens the command being typed in a buffer in a split
-below the terminal (30% of it), in the shell's language (bash; fish and nu for those shells), with
-the cursor at its end, in normal mode.
+`:terminal-edit-command` in a terminal's normal mode, at a prompt, opens the command being typed in
+a buffer in a split below the terminal (30% of it), in the shell's language (bash; fish and nu for
+those shells), with the cursor at its end, in normal mode.
 
 | Command | What it does |
 | --- | --- |
@@ -2411,8 +2453,8 @@ the cursor at its end, in normal mode.
 | `:wq`, `:x` | Sends it and closes the buffer |
 | `:q`, `:q!` | Close the buffer and leave the line as it was |
 
-Closing the buffer focuses the terminal, in insert mode. While a program runs, `e` says "a program
-runs: there is no command line to edit".
+Closing the buffer focuses the terminal, in insert mode. While a program runs, the command says
+"a program runs: there is no command line to edit".
 
 ### `vx` in a terminal
 
@@ -2421,7 +2463,7 @@ The shell gets a `vx` first on its `PATH` (the only program a terminal adds), an
 Vortex. It is the `vx` binary itself in a client mode, talking to this editor over a private Unix
 socket (`VORTEX_TERMINAL_SOCKET`); each terminal has its own socket:
 
-- `vx` alone focuses the window for documents (the terminal stays shown, in normal mode).
+- `vx` alone focuses the window for documents (the terminal stays shown).
 - `vx file[:line[:col]] ...` opens the files in the window for documents and focuses it.
 - As `$EDITOR` (`git commit`, `git rebase -i`, `crontab -e`...) it opens the file and waits until
   that buffer is closed. `:wq`, `:q` or `:q!` on it closes the buffer (not the window, nor the
@@ -2449,7 +2491,7 @@ pointing to a script that sources your `~/.bashrc` and then adds its hooks (`PS0
 trap before bash 4.4, and the front of `PROMPT_COMMAND`, keeping `$?` for your own prompt); zsh
 runs with a `ZDOTDIR` whose startup files source yours and then add `precmd`/`preexec` hooks, and
 restore your `ZDOTDIR`. The integration also reports the working directory (OSC 7) at each prompt,
-and binds two private sequences to read and clear the command line, which `e` and the rerun use.
+and binds two private sequences to read and clear the command line, which `:terminal-edit-command` and the rerun use.
 Each prompt ends with the `B` marker (bash: put back at the end of `PS1` before each prompt when a
 `PROMPT_COMMAND` set `PS1` anew; zsh: at the end of the right prompt when there is one, else the
 left one). Shells that send OSC 133 themselves work too. For other shells, a command is running
@@ -2459,11 +2501,10 @@ indicator goes back to idle.
 ### Watch mode and debug mode
 
 A terminal's insert mode takes every key, so the keys of [watch mode](#watch-mode) and
-[debug mode](#debug-mode) don't apply there. In a terminal's normal mode the terminal's own keys
-come first (`i`, `a`, `v`, `e`; in view mode `Enter`, `]`, `[`, `o`), then the mode's keys (watch's
-`n`, `N`, `x`, `y`, `c`; debug's playback keys...), then the editor's. `Esc` stays the terminal's
-(to the program, or leaving view mode), so leave a mode from an editor window or with its commands
-(`:watch-stop`...).
+[debug mode](#debug-mode) never reach it. In a terminal's normal mode the modes' keys come before
+the normal keymap, as their bars say (watch's `n`, `N`, `a`, `x`, `y`, `c`; debug's playback
+keys...). `Esc` stays the terminal's: back to insert. Leave a mode from an editor window or with
+its commands (`:watch-stop`...).
 
 Watch's following and catch-up, `n`/`N`, and the debugger's stops and playback act in the window
 for documents and never take the focus from the terminal: you keep typing to an agent while the
@@ -2486,8 +2527,6 @@ scrollback = 10000       # lines
 [editor.statusline]
 right = ["diagnostics", "shell", "selections", "register", "position", "file-encoding"]
 
-[keys.terminal]          # a terminal's normal mode, over the editor's
-[keys.terminal-view]     # a terminal's view mode, over the editor's normal and select modes
 ```
 
 `height` is the old name of `size` and still works for a while; when both are set, `size` wins.
@@ -2495,10 +2534,8 @@ The default size was 30 percent of the height and is 33 now. The `[editor.termin
 the debugger's: `command` and `args` are its external terminal. The debug panel has its own
 `[editor.debugger.panel]` table (see [Screens](#configuration)).
 
-The defaults of the two layers: `i` (`insert_mode`), `a` (`append_mode`), `v` (`terminal_view`) and
-`e` (`terminal_edit_command`) in `[keys.terminal]`; `Enter` (`terminal_select`), `]`
-(`terminal_next_prompt`), `[` (`terminal_prev_prompt`) and `o` (`terminal_select_output`) in
-`[keys.terminal-view]`.
+`[keys.terminal]` and `[keys.terminal-view]` are ignored now (a log warning says so): a terminal's
+normal mode reads the normal keymap, so remaps go in `[keys.normal]`, `]$`, `[$` and `mo` included.
 
 The terminals' colors are `ui.terminal` (background and default text; falls back to
 `ui.background`). A theme can draw every terminal in one color at each color's own brightness,
@@ -2527,16 +2564,17 @@ A terminal shows live output that isn't text of a file, yet it is a window of th
 its commands. It is a [screen](#screens): a type of its own, not a document, drawn and driven by
 the terminal UI by its kind. The window motions, splits, resizing, `:q`, focus, the mouse and
 the window menu all work on it, and on a focused terminal only the window and editor commands and
-the terminal's own keys run (see [the keys on a screen](#the-keys-on-a-screen)).
+the mod and the normal keymap in normal mode run (see [the keys on a screen](#the-keys-on-a-screen)).
 
 - A terminal opens in a split or along an edge per `[editor.terminal]` (the scratch one at
   `position` and `size`), not over a window: it never covers one, and a terminal's window can't
   be covered by another screen (a file or a diff opened from a terminal goes to the window for
   documents).
-- `Esc` keeps the rules above: in normal mode it goes to the program. The scratch terminal is
-  hidden by `Ctrl-t`; the others close with `:q`, `Ctrl-w q` or `exit`.
+- `Esc` always reaches the program in insert mode, and drops the window back to insert from
+  normal mode. The scratch terminal is hidden by the mod from its normal mode; the others close
+  with `:q`, `Ctrl-w q` or `exit`.
 - A screen's window has no history: `ga` in a terminal says so.
-- View mode shows the terminal's lines in a read-only text window that covers the terminal's
+- Normal mode shows the terminal's lines in a read-only text window that covers the terminal's
   window until it ends.
 
 ### Practice
@@ -2548,22 +2586,24 @@ with the POSIX tools the exercises may use no short text makes them beat typing 
 
 ### Limitations
 
-- View mode is a frozen snapshot: output that arrives while it is on shows after leaving it.
+- Normal mode is a frozen snapshot: output that arrives while it lasts shows after going back to
+  insert.
 - A terminal shows in one window at a time.
-- A long line the program wrapped is several lines in view mode, and so when yanked.
-- The prompt keys (`]`, `[`, `o`) need OSC 133 markers. Editing the command (`e`) needs Vortex's
+- A long line the program wrapped is several lines in normal mode, and so when yanked.
+- The prompt commands (`]$`, `[$`, `mo`) need OSC 133 markers. Editing the command (`:terminal-edit-command`) needs Vortex's
   integration (bash and zsh). Shells with markers of their own (fish...) get prompts and output but
   not editing ("editing the command line needs Vortex's shell integration (bash, zsh)"). Without
-  markers (`sh`, or `shell-integration = false`) there are windows, modes and view mode only, and
-  the keys say "no prompts: the shell sends no OSC 133 markers".
-- In a terminal's normal mode, watch mode's `a` and the debugger's `i`, `v`, `e` are the terminal's.
+  markers (`sh`, or `shell-integration = false`) there are windows and modes only, and
+  the commands say "no prompts: the shell sends no OSC 133 markers".
+- In a terminal's normal mode the keys of watch mode and debug mode win over the normal keymap;
+  debug mode's `i` shadows snapping back to insert while the mode is on (`Esc` still snaps back).
 - `Esc` stays the terminal's, so modes are left from an editor window or by their commands.
 - The debugger's `runInTerminal` still uses the external terminal, not a terminal window.
 - `vx` in a shell started in a terminal over `ssh` or in a container doesn't reach this editor.
 - A command typed with `:sh` while a full screen program runs goes to that program.
 - `Ctrl-Shift-t` needs a terminal with the enhanced keyboard protocol (kitty keyboard protocol) to
-  be told apart from `Ctrl-t`; elsewhere it arrives as `Ctrl-t` and does what that does. There is
-  no fallback key.
+  be told apart from `Ctrl-t`; elsewhere it arrives as `Ctrl-t`, which has no default binding
+  now. There is no fallback key.
 - A command typed over several lines isn't rerun.
 - The strip of a rerun is only lines tall at a top or bottom edge; at the left or right it has the
   usual width.
@@ -3049,7 +3089,7 @@ with the panel focused:
 | `*` | Mark a variable: fast forward stops when it changes |
 | `{` `}` | Rewind ten stops back or forward |
 | `M` | The [memory](#memory) of the value under the cursor (`▦` after it), in the hex view |
-| `:`, `Ctrl-t` | The command line; the scratch terminal |
+| `:`, `Ctrl-Space` | The command line; the scratch terminal |
 | `q`, `Esc` | Hide the panel's window |
 | `Ctrl-g` | Back to the editor (the panel stays) |
 
@@ -4321,7 +4361,7 @@ work as usual, and `/`, `?`, `*` search (but `n`/`N` stay the changes'). Keys th
 open something else (insert mode, `d`, `o`, a paste, a picker, `gf`, `gd`, a buffer switch,
 [history](#history-and-bookmarks)'s `ga`/`gA`, the bookmarks' `C-i`/`C-o`/`space j`, a split) do
 nothing in either state: the bar says that `Esc` leaves watch mode first. The command line (`:`),
-the palette, the [terminals](#terminals) (`C-t`: an agent can run in one while
+the palette, the [terminals](#terminals) (`C-space`: an agent can run in one while
 its changes are followed in the window next to it), moving the focus between windows
 (`Ctrl-w h/j/k/l`, `Ctrl-w w`) and setting a bookmark (`C-s`) work in both. A typed command
 is meant: `:goto` looks around, the watch commands keep watch mode, any other command (`:w`,

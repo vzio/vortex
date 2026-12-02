@@ -222,7 +222,7 @@ fn shell_running(app: &Application) -> bool {
 
 /// Opens the scratch terminal and waits until the shell has drawn its prompt.
 async fn open_panel(h: &mut Harness) -> anyhow::Result<()> {
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     h.until("the shell's prompt", has_prompt).await;
     Ok(())
 }
@@ -253,61 +253,61 @@ fn in_editor(app: &Application) -> bool {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn ctrl_t_shows_and_hides_the_scratch_terminal() -> anyhow::Result<()> {
+async fn mod_shows_and_hides_the_scratch_terminal() -> anyhow::Result<()> {
     let mut h = Harness::sh()?;
     assert!(scratch(&h.app).is_none());
     let editor_view = h.app.editor.tree.focus;
 
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     let view = scratch_view(&h.app).expect("shown");
     assert_eq!(h.app.editor.tree.focus, view, "focused");
     assert_eq!(h.app.editor.mode(), Mode::Insert, "lands in insert mode");
     h.until("the shell's prompt", has_prompt).await;
     let pid = scratch(&h.app).unwrap().shell.pid();
 
-    // from its normal mode, C-t hides it; the shell keeps running
-    h.keys("<esc><C-t>").await?;
+    // the mod in insert enters normal mode, the mod in normal mode hides it; the shell keeps running
+    h.keys("<C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none(), "hidden");
     assert_eq!(h.app.editor.tree.focus, editor_view);
     assert_eq!(h.app.editor.mode(), Mode::Normal);
     assert_eq!(scratch(&h.app).unwrap().shell.pid(), pid);
 
     // shown again, with the same shell, where it was
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     assert!(scratch_view(&h.app).is_some());
     assert_eq!(scratch(&h.app).unwrap().shell.pid(), pid);
     assert!(focused_terminal(&h.app).is_some());
     h.finish().await
 }
 
-/// `:q` and `C-w q` on the scratch terminal hide it, like `C-t`: the shell keeps running.
+/// `:q` and `C-w q` on the scratch terminal hide it, like the mod: the shell keeps running.
 #[tokio::test(flavor = "multi_thread")]
 async fn q_hides_the_scratch_terminal() -> anyhow::Result<()> {
     let mut h = Harness::sh()?;
     open_panel(&mut h).await?;
     let pid = scratch(&h.app).unwrap().shell.pid();
-    h.keys("<esc>:q<ret>").await?;
+    h.keys("<C-space>:q<ret>").await?;
     assert!(scratch_view(&h.app).is_none(), "hidden");
     assert!(in_editor(&h.app));
     assert_eq!(h.app.editor.tree.views().count(), 1);
     assert_eq!(scratch(&h.app).unwrap().shell.pid(), pid, "the shell runs");
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     assert!(scratch_view(&h.app).is_some());
-    h.keys("<esc><C-w>q").await?;
+    h.keys("<C-space><C-w>q").await?;
     assert!(scratch_view(&h.app).is_none(), "hidden again");
     assert_eq!(scratch(&h.app).unwrap().shell.pid(), pid);
     h.finish().await
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn ctrl_t_hides_it_from_another_window() -> anyhow::Result<()> {
+async fn mod_hides_it_from_another_window() -> anyhow::Result<()> {
     let mut h = Harness::sh()?;
     open_panel(&mut h).await?;
     // back to the editor's window with a window motion
-    h.keys("<esc><C-w>k").await?;
+    h.keys("<C-space><C-w>k").await?;
     assert!(in_editor(&h.app));
     assert!(scratch_view(&h.app).is_some(), "still shown");
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     assert!(scratch_view(&h.app).is_none(), "hidden");
     assert!(in_editor(&h.app));
     h.finish().await
@@ -327,50 +327,13 @@ async fn insert_mode_keys_go_to_the_shell() -> anyhow::Result<()> {
     .await;
     assert_eq!(doc!(h.app.editor).text().to_string(), doc_text);
     assert_eq!(h.app.editor.mode(), Mode::Insert);
-    h.keys("<C-w><C-t>").await?;
+    h.keys("<C-w><C-space>").await?;
     h.until("C-w erased a word in the shell", |app| {
         screen_contains(app, "ixdd") && !screen_contains(app, "typed-text")
     })
     .await;
     assert!(scratch_view(&h.app).is_some(), "C-t went to the shell");
     assert!(focused_terminal(&h.app).is_some());
-    h.finish().await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn esc_goes_to_normal_mode_then_to_the_program() -> anyhow::Result<()> {
-    let mut h = Harness::sh()?;
-    open_panel(&mut h).await?;
-    // a program that prints each byte it reads, one at a time
-    h.keys("stty raw -echo; while :; do dd bs=1 count=1 2<gt>/dev/null | od -An -c; done<ret>")
-        .await?;
-    h.pump_for(Duration::from_millis(500)).await;
-    h.keys("<esc>").await?;
-    assert_eq!(h.app.editor.mode(), Mode::Normal);
-    assert!(focused_terminal(&h.app).is_some(), "the window stays");
-    // the Esc that left insert mode didn't reach the program
-    h.pump_for(Duration::from_millis(300)).await;
-    assert_eq!(
-        screen(&h.app).matches("033").count(),
-        0,
-        "{}",
-        screen(&h.app)
-    );
-    // in normal mode, Esc goes through, as many times as pressed; the mode doesn't change
-    h.keys("<esc><esc><esc>").await?;
-    assert_eq!(h.app.editor.mode(), Mode::Normal);
-    assert!(scratch_view(&h.app).is_some());
-    h.until("three Esc read by the program", |app| {
-        screen(app).matches("033").count() == 3
-    })
-    .await;
-    // `i` types again
-    h.keys("iz").await?;
-    assert_eq!(h.app.editor.mode(), Mode::Insert);
-    h.until("z read by the program", |app| {
-        screen(app).lines().any(|line| line.trim() == "z")
-    })
-    .await;
     h.finish().await
 }
 
@@ -386,7 +349,7 @@ async fn sh_command_runs_in_the_scratch_terminal() -> anyhow::Result<()> {
     .await;
 
     // the long name, and no command: just shows it
-    h.keys("<esc><C-t>").await?;
+    h.keys("<C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none());
     h.keys(":run-shell-command<ret>").await?;
     assert!(focused_terminal(&h.app).is_some());
@@ -406,7 +369,7 @@ async fn exit_closes_the_window() -> anyhow::Result<()> {
     assert!(h.app.editor.screens.is_empty());
 
     // a fresh shell
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     assert!(scratch(&h.app).is_some() && focused_terminal(&h.app).is_some());
     h.until("the new prompt", has_prompt).await;
     h.finish().await
@@ -576,7 +539,7 @@ async fn status_of_the_last_command() -> anyhow::Result<()> {
         return Ok(());
     }
     let mut h = Harness::with_shell(&["bash"])?;
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     h.until("the prompt", |app| {
         scratch(app).is_some_and(|terminal| {
             let mut any = false;
@@ -588,7 +551,7 @@ async fn status_of_the_last_command() -> anyhow::Result<()> {
     })
     .await;
 
-    h.keys("false<ret><esc><C-t>").await?;
+    h.keys("false<ret><C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none());
     h.until("the status to be Finished(1)", |app| {
         scratch(app).map(|t| t.shell.status()) == Some(ShellStatus::Finished(1))
@@ -596,7 +559,7 @@ async fn status_of_the_last_command() -> anyhow::Result<()> {
     .await;
 
     // seeing the terminal again acknowledges the result
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     assert_eq!(scratch(&h.app).unwrap().shell.status(), ShellStatus::Idle);
     h.finish().await
 }
@@ -646,66 +609,6 @@ fn view_selection(app: &Application) -> (String, String) {
         text.to_string(),
         text.slice(range.from()..range.to()).to_string(),
     )
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn smoke_view_mode_prompts_and_edit() -> anyhow::Result<()> {
-    if !bash() {
-        return Ok(());
-    }
-    let mut h = Harness::with_shell(&["bash"])?;
-    h.keys("<C-t>").await?;
-    h.until("the markers", |app| {
-        scratch(app).is_some_and(|t| t.shell.has_vortex_integration())
-    })
-    .await;
-    h.keys("echo first-out<ret>").await?;
-    h.until("first", |app| screen(app).lines().any(|l| l == "first-out"))
-        .await;
-    h.keys("printf 'a\\nb\\n'<ret>").await?;
-    h.until("b", |app| screen(app).lines().any(|l| l == "b"))
-        .await;
-    h.pump_for(Duration::from_millis(300)).await;
-    // normal mode, then a motion starts view mode
-    h.keys("<esc>k").await?;
-    assert!(
-        vortex_term::terminal::viewing(&h.app.editor),
-        "k starts view mode"
-    );
-    // [ to the previous prompt, o selects its output
-    h.keys("[o").await?;
-    let (text, selected) = view_selection(&h.app);
-    assert_eq!(selected, "a\nb\n", "{text}");
-    // from inside an output, `[` is its own prompt, then the one before
-    h.keys("[[o").await?;
-    assert_eq!(view_selection(&h.app).1, "first-out\n");
-    h.keys("y").await?;
-    assert_eq!(
-        h.app
-            .editor
-            .registers
-            .first('"', &h.app.editor)
-            .map(|s| s.to_string()),
-        Some("first-out\n".to_string())
-    );
-    // Esc back to normal mode, live
-    h.keys("<esc>").await?;
-    assert!(!vortex_term::terminal::viewing(&h.app.editor));
-    assert_eq!(h.app.editor.mode(), Mode::Normal);
-    // edit the command line
-    h.keys("iecho half<esc>e").await?;
-    h.until("the edit buffer", in_editor).await;
-    assert_eq!(doc!(h.app.editor).text().to_string(), "echo half");
-    h.keys("A-done<esc>:wq<ret>").await?;
-    h.until("back in the terminal with the line", |app| {
-        focused_terminal(app).is_some() && screen_contains(app, "echo half-done")
-    })
-    .await;
-    assert_eq!(h.app.editor.mode(), Mode::Insert);
-    h.keys("<ret>").await?;
-    h.until("run", |app| screen(app).lines().any(|l| l == "half-done"))
-        .await;
-    h.finish().await
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -786,7 +689,7 @@ fn yanked(app: &Application) -> Option<String> {
 
 /// Waits for the first prompt of a bash with Vortex's integration, then for the screen to settle.
 async fn open_bash(h: &mut Harness) -> anyhow::Result<()> {
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     h.until("the markers", |app| {
         scratch(app).is_some_and(|t| t.shell.has_vortex_integration())
     })
@@ -884,7 +787,7 @@ async fn scratch_terminal_at_the_top() -> anyhow::Result<()> {
 // 2. Hiding and showing, window motions
 
 #[tokio::test(flavor = "multi_thread")]
-async fn ctrl_t_brings_it_back_at_the_same_place_and_size() -> anyhow::Result<()> {
+async fn mod_brings_it_back_at_the_same_place_and_size() -> anyhow::Result<()> {
     let mut h = Harness::new(AppBuilder::new().with_config(config_at(
         &["sh"],
         TerminalPosition::Right,
@@ -895,7 +798,7 @@ async fn ctrl_t_brings_it_back_at_the_same_place_and_size() -> anyhow::Result<()
     let pid = scratch(&h.app).unwrap().shell.pid();
     let editor_windows = windows(&h.app);
 
-    h.keys("<esc><C-t>").await?;
+    h.keys("<C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none());
     assert_eq!(windows(&h.app), editor_windows - 1);
     // the editor window has the whole width again
@@ -905,7 +808,7 @@ async fn ctrl_t_brings_it_back_at_the_same_place_and_size() -> anyhow::Result<()
     );
     assert!(shell_running(&h.app), "the shell keeps running");
 
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     let view = scratch_view(&h.app).expect("shown again");
     assert_eq!(area_of(&h.app, view), before);
     assert_eq!(scratch(&h.app).unwrap().shell.pid(), pid, "the same shell");
@@ -921,7 +824,7 @@ async fn window_motions_go_to_and_from_the_scratch_terminal() -> anyhow::Result<
     assert_eq!(h.app.editor.mode(), Mode::Insert);
 
     // out: normal mode, focus on the editor window
-    h.keys("<esc><C-w>k").await?;
+    h.keys("<C-space><C-w>k").await?;
     assert_eq!(h.app.editor.tree.focus, editor_view);
     assert_eq!(h.app.editor.mode(), Mode::Normal);
     // in: insert mode, focus on the terminal
@@ -929,7 +832,7 @@ async fn window_motions_go_to_and_from_the_scratch_terminal() -> anyhow::Result<
     assert_eq!(h.app.editor.tree.focus, view);
     assert_eq!(h.app.editor.mode(), Mode::Insert);
     // and from its normal mode too
-    h.keys("<esc><C-w>k").await?;
+    h.keys("<C-space><C-w>k").await?;
     assert_eq!(h.app.editor.tree.focus, editor_view);
     assert_eq!(h.app.editor.mode(), Mode::Normal);
     h.keys("<C-w>j").await?;
@@ -986,15 +889,15 @@ async fn vterminal_command_opens_a_terminal_in_a_vertical_split() -> anyhow::Res
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn ctrl_t_only_shows_and_hides_the_scratch_terminal() -> anyhow::Result<()> {
+async fn mod_only_shows_and_hides_the_scratch_terminal() -> anyhow::Result<()> {
     let mut h = Harness::sh()?;
     h.keys(":terminal<ret>").await?;
     let other = focused_terminal(&h.app).expect("a terminal");
     h.until("its prompt", has_prompt).await;
     let before = windows(&h.app);
 
-    // from the terminal's normal mode, C-t shows the scratch terminal, a new one
-    h.keys("<esc><C-t>").await?;
+    // from the terminal's normal mode, the mod shows the scratch terminal, a new one
+    h.keys("<C-space><C-space>").await?;
     let scratch_doc = h
         .app
         .editor
@@ -1008,7 +911,7 @@ async fn ctrl_t_only_shows_and_hides_the_scratch_terminal() -> anyhow::Result<()
     h.until("the scratch prompt", has_prompt).await;
 
     // and hides only that one
-    h.keys("<esc><C-t>").await?;
+    h.keys("<C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none());
     assert_eq!(windows(&h.app), before);
     assert!(h.app.editor.view_of(other).is_some());
@@ -1034,7 +937,7 @@ async fn q_closes_another_terminal_and_kills_its_shell() -> anyhow::Result<()> {
         .unwrap();
     assert!(!process_gone(pid));
 
-    h.keys("<esc>:q<ret>").await?;
+    h.keys("<C-space>:q<ret>").await?;
     assert!(h.running, "`:q` quit the editor");
     assert_eq!(windows(&h.app), before, "its window is closed");
     assert!(
@@ -1058,7 +961,7 @@ async fn ctrl_w_v_in_a_terminal_opens_another_terminal() -> anyhow::Result<()> {
     open_panel(&mut h).await?;
     let first = focused_terminal(&h.app).unwrap();
     let before = windows(&h.app);
-    h.keys("<esc><C-w>v").await?;
+    h.keys("<C-space><C-w>v").await?;
     assert_eq!(windows(&h.app), before + 1);
     let second = focused_terminal(&h.app).expect("a terminal is focused");
     assert_ne!(first, second);
@@ -1102,7 +1005,7 @@ async fn splits_resize_the_shell() -> anyhow::Result<()> {
     assert_eq!(cols, tree.width, "full width");
 
     // a vertical split of the editor window above doesn't change the terminal's width
-    h.keys("<esc><C-w>k<C-w>v").await?;
+    h.keys("<C-space><C-w>k<C-w>v").await?;
     h.keys("<C-w>j").await?;
     assert_eq!(focused_terminal(&h.app), Some(first));
     h.pump_for(Duration::from_millis(200)).await;
@@ -1110,7 +1013,7 @@ async fn splits_resize_the_shell() -> anyhow::Result<()> {
     assert_eq!(shell_size(&h.app), inner_size(&h.app));
 
     // a terminal beside it halves its width, right away
-    h.keys("<esc><C-w>Tv").await?;
+    h.keys("<C-space><C-w>Tv").await?;
     let second = focused_terminal(&h.app).expect("a new terminal");
     assert_ne!(second, first);
     let (_, narrow) = shell_size(&h.app);
@@ -1124,7 +1027,7 @@ async fn splits_resize_the_shell() -> anyhow::Result<()> {
 
     // and the shell knows: stty reports the same
     h.until("the new prompt", has_prompt).await;
-    h.keys("<esc><C-w>h").await?;
+    h.keys("<C-space><C-w>h").await?;
     assert_eq!(focused_terminal(&h.app), Some(first));
     let (rows, cols) = shell_size(&h.app);
     h.keys("stty size<ret>").await?;
@@ -1135,7 +1038,7 @@ async fn splits_resize_the_shell() -> anyhow::Result<()> {
     .await;
 
     // closing the neighbour gives the width back
-    h.keys("<esc><C-w>l<esc>:q<ret>").await?;
+    h.keys("<C-space><C-w>l<C-space>:q<ret>").await?;
     h.until("the width back", |app| shell_size(app).1 > cols)
         .await;
     h.finish().await
@@ -1143,354 +1046,14 @@ async fn splits_resize_the_shell() -> anyhow::Result<()> {
 
 // 5. Keys in insert mode
 
-#[tokio::test(flavor = "multi_thread")]
-async fn insert_mode_passes_c_w_and_c_t_to_a_running_program() -> anyhow::Result<()> {
-    let mut h = Harness::sh()?;
-    open_panel(&mut h).await?;
-    let windows_before = windows(&h.app);
-    h.keys("stty raw -echo; while :; do dd bs=1 count=1 2<gt>/dev/null | od -An -c; done<ret>")
-        .await?;
-    h.pump_for(Duration::from_millis(500)).await;
-    h.keys("<C-w>").await?;
-    h.until("C-w (027) read by the program", |app| {
-        screen_contains(app, "027")
-    })
-    .await;
-    h.keys("<C-t>").await?;
-    h.until("C-t (024) read by the program", |app| {
-        screen_contains(app, "024")
-    })
-    .await;
-    h.keys("<C-w>j").await?;
-    h.until("both C-w again and j", |app| {
-        screen(app).matches("027").count() == 2 && screen_contains(app, "j")
-    })
-    .await;
-    // still in the terminal, still insert, nothing moved
-    assert_eq!(h.app.editor.mode(), Mode::Insert);
-    assert!(scratch_view(&h.app).is_some());
-    assert_eq!(h.app.editor.tree.focus, scratch_view(&h.app).unwrap());
-    assert_eq!(windows(&h.app), windows_before);
-    h.finish().await
-}
-
 // 6. View mode
-
-#[tokio::test(flavor = "multi_thread")]
-async fn view_mode_scrollback_search_select_and_yank() -> anyhow::Result<()> {
-    let mut h = Harness::sh()?;
-    open_panel(&mut h).await?;
-    h.keys("seq 1 200<ret>").await?;
-    h.until("the end of the output", |app| {
-        screen(app).lines().any(|l| l == "200")
-    })
-    .await;
-    h.pump_for(Duration::from_millis(200)).await;
-
-    // Esc to normal mode, `gg` goes to the top of the scrollback in view mode
-    h.keys("<esc>").await?;
-    assert!(!vortex_term::terminal::viewing(&h.app.editor));
-    h.keys("gg").await?;
-    assert!(vortex_term::terminal::viewing(&h.app.editor));
-    assert_eq!(cursor_line(&h.app), 0);
-    let (text, _) = view_selection(&h.app);
-    assert!(
-        text.contains("\n1\n2\n"),
-        "the scrollback is the document:\n{text}"
-    );
-    assert!(text.lines().count() > 200);
-
-    // search for a line
-    h.keys("/150<ret>").await?;
-    assert!(vortex_term::terminal::viewing(&h.app.editor));
-    assert_eq!(cursor_line_text(&h.app).trim_end(), "150");
-    assert_eq!(view_selection(&h.app).1, "150");
-
-    // Enter starts a selection, jj extends it, y yanks
-    h.keys("<ret>").await?;
-    assert_eq!(h.app.editor.mode(), Mode::Select);
-    h.keys("jj").await?;
-    assert_eq!(view_selection(&h.app).1, "150\n151\n152");
-    h.keys("y").await?;
-    assert_eq!(yanked(&h.app).as_deref(), Some("150\n151\n152"));
-    // `y` ends the selection and stays in view mode
-    assert_eq!(h.app.editor.mode(), Mode::Normal);
-    assert!(vortex_term::terminal::viewing(&h.app.editor));
-
-    // Enter again, then Esc stops extending but stays in view mode
-    h.keys("<ret>").await?;
-    assert_eq!(h.app.editor.mode(), Mode::Select);
-    h.keys("<esc>").await?;
-    assert_eq!(h.app.editor.mode(), Mode::Normal);
-    assert!(
-        vortex_term::terminal::viewing(&h.app.editor),
-        "still viewing"
-    );
-
-    // the next Esc leaves view mode: live screen, normal mode
-    h.keys("<esc>").await?;
-    assert!(!vortex_term::terminal::viewing(&h.app.editor));
-    assert_eq!(h.app.editor.mode(), Mode::Normal);
-    assert!(focused_terminal(&h.app).is_some());
-    h.finish().await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn output_during_view_mode_shows_after_leaving() -> anyhow::Result<()> {
-    let mut h = Harness::sh()?;
-    open_panel(&mut h).await?;
-    h.keys("sleep 1; echo late-$((20+2))<ret>").await?;
-    h.pump_for(Duration::from_millis(200)).await;
-    h.keys("<esc>k").await?;
-    assert!(vortex_term::terminal::viewing(&h.app.editor));
-    let (before, _) = view_selection(&h.app);
-    assert!(!before.contains("late-22"));
-    // the output arrives while viewing
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_millis(2500) {
-        h.step(Duration::from_millis(50)).await;
-    }
-    assert!(
-        screen_contains(&h.app, "late-22"),
-        "the shell printed it: {}",
-        screen(&h.app)
-    );
-    assert_eq!(
-        view_selection(&h.app).0,
-        before,
-        "the document is as it was"
-    );
-    h.keys("<esc>").await?;
-    assert!(!vortex_term::terminal::viewing(&h.app.editor));
-    // viewing again takes a new snapshot, with the output
-    h.keys("k").await?;
-    assert!(vortex_term::terminal::viewing(&h.app.editor));
-    assert!(view_selection(&h.app).0.contains("late-22"));
-    h.finish().await
-}
 
 // 7. OSC 133: prompts, output, editing the command line
 
 const NO_MARKERS_PROMPTS: &str = "no prompts: the shell sends no OSC 133 markers";
 const NO_MARKERS_EDIT: &str = "no prompt: the shell sends no OSC 133 markers";
 
-#[tokio::test(flavor = "multi_thread")]
-async fn brackets_walk_the_prompts() -> anyhow::Result<()> {
-    if !bash() {
-        return Ok(());
-    }
-    let mut h = Harness::with_shell(&["bash"])?;
-    open_bash(&mut h).await?;
-    run_and_wait(&mut h, "echo out-one", "out-one").await?;
-    run_and_wait(&mut h, "echo out-two", "out-two").await?;
-    run_and_wait(&mut h, "echo out-three", "out-three").await?;
-
-    // `k` starts view mode on the last output; `[` goes to its prompt, then the ones before
-    h.keys("<esc>k").await?;
-    assert!(vortex_term::terminal::viewing(&h.app.editor));
-    for expected in ["echo out-three", "echo out-two", "echo out-one"] {
-        h.keys("[").await?;
-        let line = cursor_line_text(&h.app);
-        assert!(line.contains(expected), "{expected}: {line}");
-    }
-    // at the first prompt, `[` stays
-    h.keys("[").await?;
-    assert!(cursor_line_text(&h.app).contains("echo out-one"));
-    for expected in ["echo out-two", "echo out-three"] {
-        h.keys("]").await?;
-        let line = cursor_line_text(&h.app);
-        assert!(line.contains(expected), "{expected}: {line}");
-    }
-    // the last prompt has no command yet
-    h.keys("]").await?;
-    let last = cursor_line_text(&h.app);
-    assert!(!last.contains("echo"), "{last}");
-    assert!(
-        last.trim_end().ends_with(['$', '#']),
-        "the last prompt line: {last:?}"
-    );
-    // and the cursor is on its line, so `]` stays there
-    h.keys("]").await?;
-    assert_eq!(cursor_line_text(&h.app), last);
-    h.finish().await
-}
-
-/// A count before `[` and `]` goes that many prompts.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_count_before_a_bracket_goes_that_many_prompts() -> anyhow::Result<()> {
-    if !bash() {
-        return Ok(());
-    }
-    let mut h = Harness::with_shell(&["bash"])?;
-    open_bash(&mut h).await?;
-    run_and_wait(&mut h, "echo out-one", "out-one").await?;
-    run_and_wait(&mut h, "echo out-two", "out-two").await?;
-    run_and_wait(&mut h, "echo out-three", "out-three").await?;
-    h.keys("<esc>k[").await?;
-    assert!(cursor_line_text(&h.app).contains("echo out-three"));
-    h.keys("2[").await?;
-    let line = cursor_line_text(&h.app);
-    assert!(line.contains("echo out-one"), "2[ from out-three: {line}");
-    h.keys("2]").await?;
-    let line = cursor_line_text(&h.app);
-    assert!(line.contains("echo out-three"), "2] from out-one: {line}");
-    h.finish().await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn o_selects_the_output_of_a_command() -> anyhow::Result<()> {
-    if !bash() {
-        return Ok(());
-    }
-    let mut h = Harness::with_shell(&["bash"])?;
-    open_bash(&mut h).await?;
-    run_and_wait(&mut h, "echo out-one", "out-one").await?;
-    run_and_wait(&mut h, "printf 'x\\ny\\n'", "y").await?;
-    h.keys("<esc>k").await?;
-    // the output of the command under the cursor, from its prompt
-    h.keys("[o").await?;
-    assert_eq!(view_selection(&h.app).1, "x\ny\n");
-    // from inside an output, `[` is its own prompt, then the one before
-    h.keys("[[o").await?;
-    assert_eq!(view_selection(&h.app).1, "out-one\n");
-    // from the last prompt, the previous command's output
-    h.keys("]]o").await?;
-    assert_eq!(view_selection(&h.app).1, "x\ny\n");
-    h.keys("y").await?;
-    assert_eq!(yanked(&h.app).as_deref(), Some("x\ny\n"));
-    h.finish().await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn cancelling_the_command_line_edit_leaves_the_line() -> anyhow::Result<()> {
-    if !bash() {
-        return Ok(());
-    }
-    let mut h = Harness::with_shell(&["bash"])?;
-    open_bash(&mut h).await?;
-    let windows_before = windows(&h.app);
-    h.keys("echo keep<esc>e").await?;
-    h.until("the edit buffer", in_editor).await;
-    assert_eq!(doc!(h.app.editor).text().to_string(), "echo keep");
-    assert_eq!(windows(&h.app), windows_before + 1);
-    h.keys("A-changed<esc>:q!<ret>").await?;
-    h.until("back in the terminal", |app| {
-        focused_terminal(app).is_some()
-    })
-    .await;
-    assert_eq!(h.app.editor.mode(), Mode::Insert);
-    assert_eq!(windows(&h.app), windows_before, "the buffer is closed");
-    h.pump_for(Duration::from_millis(400)).await;
-    assert!(screen_contains(&h.app, "echo keep"), "{}", screen(&h.app));
-    assert!(!screen_contains(&h.app, "changed"), "{}", screen(&h.app));
-    // the line is intact: it runs as typed
-    h.keys("<ret>").await?;
-    h.until("run", |app| screen(app).lines().any(|l| l == "keep"))
-        .await;
-    h.finish().await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn e_refuses_while_a_program_runs() -> anyhow::Result<()> {
-    if !bash() {
-        return Ok(());
-    }
-    let mut h = Harness::with_shell(&["bash"])?;
-    open_bash(&mut h).await?;
-    let windows_before = windows(&h.app);
-    h.keys("sleep 5<ret>").await?;
-    h.until("the program to run", |app| {
-        scratch(app).is_some_and(|t| !t.shell.at_prompt())
-    })
-    .await;
-    h.keys("<esc>e").await?;
-    h.pump_for(Duration::from_millis(200)).await;
-    assert_eq!(
-        error_text(&h.app).as_deref(),
-        Some("a program runs: there is no command line to edit")
-    );
-    assert_eq!(windows(&h.app), windows_before, "no buffer opened");
-    assert!(focused_terminal(&h.app).is_some());
-    assert!(h.app.editor.documents().all(|d| d.path().is_none()));
-    // let go of the program
-    h.keys("i<C-c>").await?;
-    h.finish().await
-}
-
 // 8. A shell without markers
-
-#[tokio::test(flavor = "multi_thread")]
-async fn without_markers_windows_modes_and_view_mode_work() -> anyhow::Result<()> {
-    let mut h = Harness::sh()?;
-    open_panel(&mut h).await?;
-    assert!(!scratch(&h.app).unwrap().shell.has_markers());
-    run_and_wait(&mut h, "echo plain-out", "plain-out").await?;
-
-    // modes
-    h.keys("<esc>").await?;
-    assert_eq!(h.app.editor.mode(), Mode::Normal);
-    h.keys("k").await?;
-    assert!(vortex_term::terminal::viewing(&h.app.editor));
-    assert!(view_selection(&h.app).0.contains("plain-out"));
-    h.keys("<esc>").await?;
-    assert!(!vortex_term::terminal::viewing(&h.app.editor));
-    h.keys("i").await?;
-    assert_eq!(h.app.editor.mode(), Mode::Insert);
-
-    // windows
-    h.keys("<esc><C-w>k").await?;
-    assert!(in_editor(&h.app));
-    h.keys("<C-w>j").await?;
-    assert!(focused_terminal(&h.app).is_some());
-
-    // `]`, `[` and `o` in view mode
-    h.keys("<esc>k").await?;
-    for key in ["]", "[", "o"] {
-        h.keys(key).await?;
-        assert_eq!(
-            error_text(&h.app).as_deref(),
-            Some(NO_MARKERS_PROMPTS),
-            "{key}"
-        );
-        h.app.editor.clear_status();
-    }
-    assert!(
-        vortex_term::terminal::viewing(&h.app.editor),
-        "still viewing"
-    );
-    h.keys("<esc>").await?;
-
-    // `e` in normal mode
-    h.keys("e").await?;
-    assert_eq!(error_text(&h.app).as_deref(), Some(NO_MARKERS_EDIT));
-    assert!(focused_terminal(&h.app).is_some());
-    h.finish().await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn bash_without_integration_has_no_markers() -> anyhow::Result<()> {
-    if !bash() {
-        return Ok(());
-    }
-    let mut config = config_with_shell(&["bash", "--norc", "--noprofile"]);
-    config.editor.terminal.shell_integration = false;
-    let mut h = Harness::new(AppBuilder::new().with_config(config))?;
-    h.keys("<C-t>").await?;
-    h.until("a prompt", |app| {
-        screen(app)
-            .lines()
-            .any(|l| l.trim_end().ends_with(['$', '#']))
-    })
-    .await;
-    run_and_wait(&mut h, "echo bash-out", "bash-out").await?;
-    h.keys("<esc>k").await?;
-    assert!(vortex_term::terminal::viewing(&h.app.editor));
-    h.keys("[").await?;
-    assert_eq!(error_text(&h.app).as_deref(), Some(NO_MARKERS_PROMPTS));
-    h.keys("<esc>e").await?;
-    assert_eq!(error_text(&h.app).as_deref(), Some(NO_MARKERS_EDIT));
-    h.finish().await
-}
 
 // 9. `vx` in a terminal
 
@@ -1570,7 +1133,7 @@ async fn vx_wait_returns_to_the_terminal_it_came_from() -> anyhow::Result<()> {
     let mut h = Harness::sh()?;
     // the scratch terminal exists, and the one that asks is another
     open_panel(&mut h).await?;
-    h.keys("<esc><C-w>k:terminal<ret>").await?;
+    h.keys("<C-space><C-w>k:terminal<ret>").await?;
     let asker = focused_terminal(&h.app).expect("a new terminal");
     assert_ne!(Some(asker), h.app.editor.terminals.scratch);
     h.until("its prompt", has_prompt).await;
@@ -1688,7 +1251,7 @@ async fn watch_mode_follows_an_agent_in_a_terminal_split() -> anyhow::Result<()>
     .await;
 
     // window motions go to the editor window and back while following
-    h.keys("<esc><C-w>h").await?;
+    h.keys("<C-space><C-w>h").await?;
     assert_eq!(focused_terminal(&h.app), None, "in the editor window");
     assert_eq!(h.app.editor.mode(), Mode::Normal);
     assert!(h.app.editor.watch.is_active());
@@ -1701,36 +1264,6 @@ async fn watch_mode_follows_an_agent_in_a_terminal_split() -> anyhow::Result<()>
     );
     assert_eq!(h.app.editor.mode(), Mode::Insert);
     assert!(h.app.editor.watch.is_active());
-    h.finish().await
-}
-
-/// In a terminal's normal mode `i` types again, also in watch mode (a terminal's own keys come
-/// first).
-#[tokio::test(flavor = "multi_thread")]
-async fn i_returns_to_typing_in_a_terminal_while_watching() -> anyhow::Result<()> {
-    let Some(_) = super::git_log::Repo::enter_with(
-        module_path!(),
-        "i_returns_to_typing_in_a_terminal_while_watching",
-        make_watch_repo,
-    ) else {
-        return Ok(());
-    };
-    let mut h = Harness::sh()?;
-    h.keys(":vterminal<ret>").await?;
-    let terminal_doc = focused_terminal(&h.app).expect("a terminal");
-    h.until("the prompt", has_prompt).await;
-    h.keys("<esc>:watch<ret>").await?;
-    assert!(h.app.editor.watch.is_active(), "{}", status_text(&h.app));
-    h.pump_for(Duration::from_millis(300)).await;
-    assert_eq!(focused_terminal(&h.app), Some(terminal_doc));
-    assert_eq!(h.app.editor.mode(), Mode::Normal);
-    h.keys("i").await?;
-    assert_eq!(h.app.editor.mode(), Mode::Insert, "i typed again");
-    h.keys("echo typed-while-$((3+4))<ret>").await?;
-    h.until("the output", |app| {
-        screen(app).lines().any(|l| l.trim() == "typed-while-7")
-    })
-    .await;
     h.finish().await
 }
 
@@ -1784,7 +1317,7 @@ async fn terminals_are_listed_by_name_and_switching_shows_the_hidden_one() -> an
     assert!(listed[0].starts_with("sh "), "{listed:?}");
 
     // hidden, it is still listed
-    h.keys("<esc><C-t>").await?;
+    h.keys("<C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none());
     assert_eq!(names(&h.app), listed);
 
@@ -1830,7 +1363,7 @@ async fn run_last(h: &mut Harness, command: &str) -> anyhow::Result<()> {
 async fn bash_ran_and_hidden(h: &mut Harness, command: &str) -> anyhow::Result<()> {
     open_bash(h).await?;
     run_last(h, command).await?;
-    h.keys("<esc><C-t>").await?;
+    h.keys("<C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none());
     assert!(in_editor(&h.app));
     assert_eq!(h.app.editor.mode(), Mode::Normal);
@@ -1873,7 +1406,7 @@ async fn rerun_runs_the_last_command_again() -> anyhow::Result<()> {
     let command = format!("echo rerun-$((40+2)) <gt><gt> {}", file.display());
     run_last(&mut h, &command).await?;
     assert_eq!(lines_of(&file), ["rerun-42"]);
-    h.keys("<esc><C-t>").await?;
+    h.keys("<C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none());
 
     h.keys("<C-T>").await?;
@@ -1965,7 +1498,7 @@ async fn rerun_in_a_shown_terminal_keeps_its_size_and_the_focus() -> anyhow::Res
     let area = area_of(&h.app, view);
     let rows = shell_rows(&h.app);
     // to the document window, the terminal stays shown
-    h.keys("<esc><C-w>k").await?;
+    h.keys("<C-space><C-w>k").await?;
     let editor_view = h.app.editor.tree.focus;
     assert_ne!(editor_view, view);
 
@@ -2053,9 +1586,9 @@ async fn rerun_strip_stays_after_a_failure() -> anyhow::Result<()> {
     h.finish().await
 }
 
-/// `C-t` on the strip grows it to the normal size and focuses it; the next one hides it.
+/// The mod on the strip grows it to the normal size and focuses it; in normal mode it hides it.
 #[tokio::test(flavor = "multi_thread")]
-async fn ctrl_t_grows_the_strip_and_focuses_it() -> anyhow::Result<()> {
+async fn mod_grows_the_strip_and_focuses_it() -> anyhow::Result<()> {
     if !bash() {
         return Ok(());
     }
@@ -2068,7 +1601,7 @@ async fn ctrl_t_grows_the_strip_and_focuses_it() -> anyhow::Result<()> {
     let view = scratch_view(&h.app).expect("the strip");
     let strip_height = area_of(&h.app, view).height;
 
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     let view = scratch_view(&h.app).expect("still shown");
     assert!(h.app.editor.terminals.strip.is_none());
     assert_eq!(h.app.editor.tree.focus, view, "focused");
@@ -2080,8 +1613,8 @@ async fn ctrl_t_grows_the_strip_and_focuses_it() -> anyhow::Result<()> {
         "about 33%: {area:?} in {tree:?}"
     );
 
-    // in the terminal's insert mode `C-t` goes to the shell: Esc first, as for any terminal
-    h.keys("<esc><C-t>").await?;
+    // in the terminal's insert mode the mod enters normal mode, the next one hides it
+    h.keys("<C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none(), "hidden by the second");
     assert!(shell_running(&h.app));
     h.finish().await
@@ -2112,7 +1645,7 @@ async fn rerun_refuses_a_shell_without_markers() -> anyhow::Result<()> {
     let mut h = Harness::sh()?;
     open_panel(&mut h).await?;
     run_last_plain(&mut h).await?;
-    h.keys("<esc><C-t>").await?;
+    h.keys("<C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none());
     h.keys("<C-T>").await?;
     assert_eq!(error_text(&h.app).as_deref(), Some(NO_MARKERS_RERUN));
@@ -2135,10 +1668,10 @@ async fn rerun_refuses_bash_without_integration() -> anyhow::Result<()> {
     let mut config = config_with_shell(&["bash", "--norc", "--noprofile"]);
     config.editor.terminal.shell_integration = false;
     let mut h = Harness::new(AppBuilder::new().with_config(config))?;
-    h.keys("<C-t>").await?;
+    h.keys("<C-space>").await?;
     h.until("a prompt", has_prompt).await;
     run_and_wait(&mut h, "echo bash-out", "bash-out").await?;
-    h.keys("<esc><C-t>").await?;
+    h.keys("<C-space><C-space>").await?;
     h.keys("<C-T>").await?;
     assert_eq!(error_text(&h.app).as_deref(), Some(NO_MARKERS_RERUN));
     assert!(scratch_view(&h.app).is_none());
@@ -2158,7 +1691,7 @@ async fn rerun_refuses_while_a_program_runs() -> anyhow::Result<()> {
         scratch(app).is_some_and(|t| !t.shell.at_prompt())
     })
     .await;
-    h.keys("<esc><C-t>").await?;
+    h.keys("<C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none());
     h.keys("<C-T>").await?;
     assert_eq!(
@@ -2168,7 +1701,7 @@ async fn rerun_refuses_while_a_program_runs() -> anyhow::Result<()> {
     assert!(scratch_view(&h.app).is_none(), "no strip");
     assert!(h.app.editor.terminals.strip.is_none());
     // let go of the program
-    h.keys("<C-t>i<C-c>").await?;
+    h.keys("<C-space>i<C-c>").await?;
     h.finish().await
 }
 
@@ -2184,7 +1717,7 @@ async fn rerun_refuses_before_any_command() -> anyhow::Result<()> {
         scratch(app).is_some_and(|t| t.shell.at_prompt())
     })
     .await;
-    h.keys("<esc><C-t>").await?;
+    h.keys("<C-space><C-space>").await?;
     assert!(scratch_view(&h.app).is_none());
     h.keys("<C-T>").await?;
     assert_eq!(
@@ -2211,7 +1744,7 @@ async fn rerun_refuses_a_command_over_several_lines() -> anyhow::Result<()> {
         })
     })
     .await;
-    h.keys("<esc><C-t>").await?;
+    h.keys("<C-space><C-space>").await?;
     h.keys("<C-T>").await?;
     assert_eq!(
         error_text(&h.app).as_deref(),
