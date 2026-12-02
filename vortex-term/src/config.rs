@@ -13,8 +13,7 @@ use vortex_view::{document::Mode, theme};
 pub struct Config {
     pub theme: Option<theme::Config>,
     pub keys: HashMap<Mode, KeyTrie>,
-    /// The keys of the fork's modes (`[keys.watch]`, `[keys.debug]`) and of a terminal's normal
-    /// and view modes (`[keys.terminal]`, `[keys.terminal-view]`).
+    /// The keys of the fork's modes (`[keys.watch]`, `[keys.debug]`).
     pub layers: HashMap<Layer, KeyTrie>,
     pub editor: vortex_view::editor::Config,
 }
@@ -24,9 +23,11 @@ pub struct Config {
 pub struct RawKeys {
     watch: Option<KeyTrie>,
     debug: Option<KeyTrie>,
-    terminal: Option<KeyTrie>,
+    /// The old layers of a terminal's normal and view modes, gone: a terminal's normal mode
+    /// reads the normal keymap. Accepted and ignored, so an old configuration still loads.
+    terminal: Option<toml::Value>,
     #[serde(rename = "terminal-view")]
-    terminal_view: Option<KeyTrie>,
+    terminal_view: Option<toml::Value>,
     #[serde(flatten)]
     modes: HashMap<Mode, KeyTrie>,
 }
@@ -41,13 +42,10 @@ impl RawKeys {
         if let Some(debug) = self.debug {
             merge_layers(layers, HashMap::from([(Layer::Debug, debug)]));
         }
-        if let Some(terminal) = self.terminal {
-            merge_layers(layers, HashMap::from([(Layer::Terminal, terminal)]));
-        }
-        if let Some(terminal_view) = self.terminal_view {
-            merge_layers(
-                layers,
-                HashMap::from([(Layer::TerminalView, terminal_view)]),
+        if self.terminal.is_some() || self.terminal_view.is_some() {
+            log::warn!(
+                "[keys.terminal] and [keys.terminal-view] are ignored: a terminal's normal mode \
+                 reads the normal keymap"
             );
         }
     }

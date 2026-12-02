@@ -334,30 +334,25 @@ pub type ReverseKeymap = HashMap<String, Vec<Vec<KeyEvent>>>;
 pub enum Layer {
     Watch,
     Debug,
-    /// A terminal's normal mode (its own keys, before the editor's normal mode).
-    Terminal,
-    /// A terminal's view mode.
-    TerminalView,
 }
 
 impl Layer {
-    pub const ALL: [Layer; 4] = [
-        Layer::Watch,
-        Layer::Debug,
-        Layer::Terminal,
-        Layer::TerminalView,
-    ];
+    pub const ALL: [Layer; 2] = [Layer::Watch, Layer::Debug];
 
     /// The name of its table under `[keys]`.
     pub fn name(self) -> &'static str {
         match self {
             Layer::Watch => "watch",
             Layer::Debug => "debug",
-            Layer::Terminal => "terminal",
-            Layer::TerminalView => "terminal-view",
         }
     }
 }
+
+/// The terminal's mod by default (`C-space`): see [`Keymaps::is_terminal_mod`].
+pub const TERMINAL_MOD: KeyEvent = KeyEvent {
+    code: vortex_view::keyboard::KeyCode::Char(' '),
+    modifiers: vortex_view::keyboard::KeyModifiers::CONTROL,
+};
 
 pub struct Keymaps {
     pub map: Box<dyn DynAccess<HashMap<Mode, KeyTrie>>>,
@@ -440,6 +435,25 @@ impl Keymaps {
             .search(self.pending())
             .and_then(KeyTrie::node)
             .is_some_and(|node| node.contains_key(&key))
+    }
+
+    /// Whether `key` is the terminal's mod (this fork): the key bound to `toggle_terminal` at
+    /// the top of the normal keymap, one key, so that remapping the toggle moves the mod. With no
+    /// such key (the toggle unbound, or bound to a sequence), `C-space` is the mod, so a
+    /// terminal's insert mode can always be left. One lookup per key; the whole top level is
+    /// read only for `C-space`.
+    pub fn is_terminal_mod(&self, key: KeyEvent) -> bool {
+        let keymaps = &*self.map();
+        let Some(normal) = keymaps.get(&Mode::Normal).and_then(KeyTrie::node) else {
+            return false;
+        };
+        let is_toggle = |trie: &KeyTrie| {
+            matches!(trie, KeyTrie::MappableCommand(command) if command.name() == "toggle_terminal")
+        };
+        if normal.get(&key).is_some_and(is_toggle) {
+            return true;
+        }
+        key == TERMINAL_MOD && !normal.values().any(is_toggle)
     }
 
     /// Lookup `key` in the keymap to try and find a command to execute. Escape

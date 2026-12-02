@@ -664,9 +664,7 @@ const NONE: &[&str] = &[
     // the terminals (this fork): a window of their own, and their own lines
     "hsplit_terminal",
     "vsplit_terminal",
-    "terminal_view",
     "terminal_edit_command",
-    "terminal_select",
     "terminal_next_prompt",
     "terminal_prev_prompt",
     "terminal_select_output",

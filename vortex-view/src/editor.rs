@@ -706,7 +706,7 @@ pub struct Config {
     #[serde(default)]
     pub search: SearchConfig,
     pub lsp: LspConfig,
-    /// The terminal panel, opened with `C-t` and `:sh` (fork feature), and the external
+    /// The terminal panel, opened with the mod (`C-space`) and `:sh` (fork feature), and the external
     /// terminal the debugger runs programs in.
     pub terminal: crate::terminal::TerminalConfig,
     /// `[editor.diff]`: the side by side diff's layout (this fork).
@@ -2495,6 +2495,19 @@ impl Editor {
     /// edits, watch), or from a text window. Leaves the focus on the text window the document
     /// opens in.
     pub(crate) fn leave_screen_for_text(&mut self, action: &mut Action) {
+        // a terminal's lines (its normal mode, this fork) are the terminal's, as its window is
+        let on_lines = self
+            .tree
+            .try_get(self.tree.focus)
+            .and_then(|view| self.documents.get(&view.doc))
+            .is_some_and(|doc| doc.lines_of().is_some());
+        if matches!(*action, Action::Replace) && on_lines {
+            match self.document_view() {
+                Some(view) => self.focus(view),
+                None => *action = Action::VerticalSplit,
+            }
+            return;
+        }
         if matches!(*action, Action::Replace) && self.is_screen_view(self.tree.focus) {
             let focus = self.tree.focus;
             match self.document_view() {
@@ -2768,7 +2781,10 @@ impl Editor {
         });
         if let Some((window, screen)) = kept {
             if self.tree.windows().count() > 1 {
-                // the covers over it (a terminal's lines in view mode) close
+                // a terminal's lines (its normal mode) go, so it shows live when it comes back
+                self.drop_terminal_lines(screen);
+                // the covers over it close
+                let window = self.view_of(screen).unwrap_or(window);
                 while self.tree.top_of(window) != window {
                     let top = self.tree.top_of(window);
                     let Some(shown) = self.tree.uncover(top) else {

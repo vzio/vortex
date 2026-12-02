@@ -3089,6 +3089,70 @@ fn new_vterminal(
     Ok(())
 }
 
+/// `:terminal-next-prompt [count]`, `:terminal-prev-prompt [count]` (this fork): the next or
+/// previous prompt in a terminal's lines, in its normal mode.
+fn terminal_prompt(cx: &mut compositor::Context, args: Args, forward: bool) -> anyhow::Result<()> {
+    let count = match args.first() {
+        Some(count) => count
+            .parse::<usize>()
+            .ok()
+            .filter(|&count| count > 0)
+            .ok_or_else(|| anyhow!("not a count: {count}"))?,
+        None => 1,
+    };
+    crate::terminal::modes::goto_prompt(cx.editor, forward, count);
+    Ok(())
+}
+
+fn terminal_next_prompt(
+    cx: &mut compositor::Context,
+    args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    terminal_prompt(cx, args, true)
+}
+
+fn terminal_prev_prompt(
+    cx: &mut compositor::Context,
+    args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    terminal_prompt(cx, args, false)
+}
+
+/// `:terminal-select-output` (this fork): selects the output of the command under the cursor in a
+/// terminal's lines.
+fn terminal_select_output(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::terminal::modes::select_output(cx.editor);
+    Ok(())
+}
+
+/// `:terminal-edit-command` (this fork): edits a terminal's command line in a buffer.
+fn terminal_edit_command(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::terminal::edit::request(cx.editor);
+    Ok(())
+}
+
 /// `:sh`: types the command in the scratch terminal's shell and focuses it.
 fn run_shell_command(
     cx: &mut compositor::Context,
@@ -4559,6 +4623,50 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         aliases: &["vterm"],
         doc: "Open a new terminal in a vertical split.",
         fun: new_vterminal,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "terminal-next-prompt",
+        aliases: &[],
+        doc: "In a terminal's normal mode: the next prompt (with a count, that many).",
+        fun: terminal_next_prompt,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(1)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "terminal-prev-prompt",
+        aliases: &[],
+        doc: "In a terminal's normal mode: the previous prompt (with a count, that many).",
+        fun: terminal_prev_prompt,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(1)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "terminal-select-output",
+        aliases: &[],
+        doc: "In a terminal's normal mode: select the output of the command under the cursor.",
+        fun: terminal_select_output,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "terminal-edit-command",
+        aliases: &[],
+        doc: "In a terminal: edit the command line at the prompt in a buffer below it.",
+        fun: terminal_edit_command,
         completer: CommandCompleter::none(),
         signature: Signature {
             positionals: (0, Some(0)),

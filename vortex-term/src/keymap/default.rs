@@ -114,6 +114,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "d" => surround_delete,
             "a" => select_textobject_around,
             "i" => select_textobject_inner,
+            "o" => terminal_select_output,
         },
         "[" => { "Left bracket"
             ["diagnostics and changes"]
@@ -130,6 +131,8 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "T" => goto_prev_test,
             "p" => goto_prev_paragraph,
             "x" => goto_prev_xml_element,
+            ["terminal"]
+            "$" => terminal_prev_prompt,
             ["lines"]
             "space" => add_newline_above,
         },
@@ -148,6 +151,8 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "T" => goto_next_test,
             "p" => goto_next_paragraph,
             "x" => goto_next_xml_element,
+            ["terminal"]
+            "$" => terminal_next_prompt,
             ["lines"]
             "space" => add_newline_below,
         },
@@ -373,7 +378,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
         "A-!" => shell_append_output,
         "$" => shell_keep_pipe,
         "C-z" => suspend,
-        "C-t" => toggle_terminal,
+        "C-space" => toggle_terminal,
         "C-T" => rerun_last_command,
         "C-g" => debug_panel_focus,
 
@@ -423,7 +428,6 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
         "esc" => normal_mode,
 
         "C-s" => commit_undo_checkpoint,
-        "C-t" => toggle_terminal,
         "C-T" => rerun_last_command,
         "C-x" => completion,
         "C-r" => insert_register,
@@ -516,24 +520,8 @@ pub fn layers() -> HashMap<Layer, KeyTrie> {
         "?" => debug_help,
         "esc" => debug_leave,
     });
-    // a terminal's normal mode (this fork): the rest is the editor's normal mode
-    let terminal = keymap!({ "Terminal"
-        "i" => insert_mode,
-        "a" => append_mode,
-        "v" => terminal_view,
-        "e" => terminal_edit_command,
-    });
-    // a terminal's view mode: the rest is the editor's normal and select modes
-    let terminal_view = keymap!({ "Terminal view"
-        "ret" => terminal_select,
-        "]" => terminal_next_prompt,
-        "[" => terminal_prev_prompt,
-        "o" => terminal_select_output,
-    });
     hashmap!(
         Layer::Watch => watch,
         Layer::Debug => debug,
-        Layer::Terminal => terminal,
-        Layer::TerminalView => terminal_view,
     )
 }

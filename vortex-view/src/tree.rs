@@ -40,7 +40,7 @@ pub struct Node {
 }
 
 /// Where a node was in the tree (this fork), to put a window back there after it left the tree
-/// (the scratch terminal hidden with `C-t`).
+/// (the scratch terminal hidden with the mod).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Place {
     /// The container it was in.
