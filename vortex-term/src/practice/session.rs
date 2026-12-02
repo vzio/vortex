@@ -100,6 +100,16 @@ pub fn set_exercises(exercises: Vec<Exercise>) {
     with(|session| session.exercises = Some(exercises.into()));
 }
 
+/// Whether `doc` is the buffer of the running attempt.
+pub fn is_exercise(doc: DocumentId) -> bool {
+    with(|session| {
+        session
+            .attempt
+            .as_ref()
+            .is_some_and(|attempt| attempt.doc == doc)
+    })
+}
+
 /// The running attempt, if there is one.
 pub fn attempt() -> Option<Attempt> {
     with(|session| session.attempt.clone())

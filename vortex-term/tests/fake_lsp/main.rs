@@ -18,6 +18,7 @@
 //!                "before": "let x", "result": "markdown text" } ],
 //!   "definition": [ { "uri_suffix": "..", "uri_contains": "..", "line": 3, "character": 4,
 //!                     "before": "..", "result": { "uri": "file:///a.rs", "range": { ... } } } ],
+//!   "code_actions": [ { "uri_suffix": "..", "uri_contains": "..", "result": [ { "title": "Fix it" } ] } ],
 //!   "diagnostics_on_open": false,
 //!   "delays_ms": { "workspace/symbol": 500 },
 //!   "pull_configuration": false,
@@ -53,6 +54,9 @@
 //!   `{"contents": {"kind": "markdown", "value": <result>}}`; no match: `null`.
 //! * `textDocument/definition`: the first `definition` entry that matches answers its `result`
 //!   verbatim (a Location, or an array); no match: `null`.
+//! * `textDocument/codeAction`: the first `code_actions` entry whose `uri_suffix` / `uri_contains`
+//!   (when given) match the request's uri answers its `result` verbatim (an array of `Command`
+//!   or `CodeAction` objects); no match: `[]`.
 //! * Matching of `hover`/`definition` entries: every given field must hold. `uri_suffix` /
 //!   `uri_contains`: the request's uri ends with / contains it. `line` / `character`: equal to
 //!   the request's position. `before`: the line text (see completion) ends with it; this needs
@@ -425,6 +429,11 @@ fn handle_request(
             .into_iter()
             .find(|e| entry_matches(e, uri, line, character, before.as_deref()))
             .map_or(Value::Null, |e| e["result"].clone())),
+        "textDocument/codeAction" => Ok(server
+            .list("code_actions")
+            .into_iter()
+            .find(|e| entry_matches(e, uri, line, character, before.as_deref()))
+            .map_or(json!([]), |e| e["result"].clone())),
         _ => Err((-32601, "method not found")),
     };
 

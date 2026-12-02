@@ -687,7 +687,7 @@ impl Application {
         // `HEAD` changed)
         crate::handlers::blame::request(&mut self.editor, doc_save_event.doc_id);
         // TODO: fix being overwritten by lsp
-        let message = self
+        let mut message = self
             .editor
             .save_messages
             .remove(&doc_save_event.doc_id)
@@ -695,6 +695,9 @@ impl Application {
                 let name = get_relative_path(&doc_save_event.path);
                 format!("'{}' written, {lines}L {size}", name.to_string_lossy())
             });
+        if let Some(note) = self.editor.save_notes.remove(&doc_save_event.doc_id) {
+            message = format!("{message} ({note})");
+        }
         self.editor.set_status(message);
     }
 

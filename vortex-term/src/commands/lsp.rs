@@ -1,6 +1,9 @@
 use futures_util::{stream::FuturesUnordered, FutureExt};
 use tokio_stream::StreamExt;
-use tui::{text::Span, widgets::Row};
+use tui::{
+    text::Span,
+    widgets::{Cell, Row},
+};
 use vortex_lsp::{
     block_on,
     lsp::{
@@ -755,13 +758,20 @@ pub fn workspace_diagnostics_picker(cx: &mut Context) {
 }
 
 impl ui::menu::Item for CodeActionItem {
-    type Data = ();
-    fn format(&self, _data: &Self::Data) -> Row<'_> {
-        self.title().into()
+    /// The style of the source column.
+    type Data = Style;
+    fn format(&self, source: &Self::Data) -> Row<'_> {
+        Row::new([
+            Cell::from(self.title()),
+            Cell::from(Span::styled(self.source().unwrap_or_default(), *source)),
+        ])
     }
 }
 
 pub fn code_action(cx: &mut Context) {
+    // the editor's own actions (this fork), merged with the language servers'
+    let builtin = crate::builtin_actions::actions(cx.editor);
+    let source_style = cx.editor.theme.get("ui.text.inactive");
     let (view, doc) = current!(cx.editor);
 
     let selection_range = doc.selection(view.id).primary();
@@ -769,7 +779,15 @@ pub fn code_action(cx: &mut Context) {
     let mut futures: FuturesUnordered<_> =
         code_actions_for_range(doc, selection_range, None, CodeActionTriggerKind::INVOKED)
             .into_iter()
-            .map(|(request, ls_id)| async move {
+            .map(|(request, ls_id)| {
+                let name = doc
+                    .language_servers()
+                    .find(|server| server.id() == ls_id)
+                    .map(|server| server.name().to_string())
+                    .unwrap_or_default();
+                (request, ls_id, name)
+            })
+            .map(|(request, ls_id, name)| async move {
                 let Some(mut actions) = request.await? else {
                     return anyhow::Ok(Vec::new());
                 };
@@ -785,19 +803,20 @@ pub fn code_action(cx: &mut Context) {
 
                 Ok(actions
                     .into_iter()
-                    .map(|lsp_item| CodeActionItem::lsp(ls_id, lsp_item))
+                    .map(|lsp_item| CodeActionItem::lsp(ls_id, lsp_item).with_source(name.clone()))
                     .collect())
             })
             .collect();
 
-    if futures.is_empty() {
+    if futures.is_empty() && builtin.is_empty() {
         cx.editor
             .set_error("No configured language server supports code actions");
         return;
     }
 
     cx.jobs.callback(async move {
-        let mut actions = Vec::new();
+        // the built-in actions first among equals: the sort below is stable
+        let mut actions = builtin;
 
         while let Some(output) = futures.next().await {
             match output {
@@ -815,7 +834,7 @@ pub fn code_action(cx: &mut Context) {
                 editor.set_error("No code actions available");
                 return;
             }
-            let mut picker = ui::Menu::new(actions, (), move |editor, action, event| {
+            let mut picker = ui::Menu::new(actions, source_style, move |editor, action, event| {
                 if event != PromptEvent::Validate {
                     return;
                 }

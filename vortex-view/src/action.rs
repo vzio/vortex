@@ -11,6 +11,9 @@ use crate::Editor;
 /// same menu without the menu knowing where they came from.
 pub struct Action {
     title: Cow<'static, str>,
+    /// Where the action comes from, shown next to its title: a language server's name, or for
+    /// Vortex's own actions what offers them (see `builtin_actions` in `vortex-term`).
+    source: Option<Cow<'static, str>>,
     /// Sort key; higher priority actions are shown first. See `lsp_code_action_priority`.
     pub priority: u8,
     action: Box<dyn Fn(&mut Editor) + Send + Sync + 'static>,
@@ -20,6 +23,7 @@ impl fmt::Debug for Action {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Action")
             .field("title", &self.title)
+            .field("source", &self.source)
             .field("priority", &self.priority)
             .finish_non_exhaustive()
     }
@@ -33,13 +37,24 @@ impl Action {
     ) -> Self {
         Self {
             title: title.into(),
+            source: None,
             priority,
             action: Box::new(action),
         }
     }
 
+    /// The action, shown as coming from `source`.
+    pub fn with_source(mut self, source: impl Into<Cow<'static, str>>) -> Self {
+        self.source = Some(source.into());
+        self
+    }
+
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    pub fn source(&self) -> Option<&str> {
+        self.source.as_deref()
     }
 
     pub fn execute(&self, editor: &mut Editor) {

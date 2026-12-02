@@ -112,6 +112,7 @@ which can be older than `rust-version`. Notable in the bump:
 - [Selective soft wrap](#selective-soft-wrap)
 - [Markdown render mode](#markdown-render-mode)
 - [Markdown links](#markdown-links)
+- [Markdown writing helpers](#markdown-writing-helpers)
 - [`gw` with case](#gw-with-case)
 - [Yank `file:lines`](#yank-filelines)
 - [Terminals](#terminals)
@@ -158,6 +159,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Selective soft wrap | `vortex-core/src/selective_wrap.rs` (the unwrapped lines, found in the syntax tree; `LineOffsets`), `TextFormat::{wraps, col_offset, is_selective}` and the formatter's `wraps` in `vortex-core/src/doc_formatter.rs` (tests in `doc_formatter/test.rs`), `char_idx_at_screen_offset` in `vortex-core/src/position.rs`, `vortex-term/src/ui/text_decorations/rulers.rs` (rulers per line), `vortex-term/src/ui/document/drawing_cost.rs` (the measurement), `vortex-term/tests/test/selective_wrap.rs` |
 | Markdown render mode | `vortex-term/src/markdown_view.rs` (the view: when it is up, the reading line, the keys and the commands it takes over, links, search, the outline, code blocks scrolled sideways, going back to the source, the drawing), `vortex-term/src/markdown_view/` (`parse.rs` Markdown to styled blocks, `page.rs` the layout of the page and its headings, links and code blocks, `wrap.rs` wrapping styled text, `table.rs` the tables' columns and cells, `tests.rs` and `snapshots/` the rendering tests, with `snapshots/mermaid-*.txt` for the diagrams), `vortex-term/tests/test/markdown_view.rs`, `vortex-term/src/diagram.rs` (diagrams as text: Mermaid by the `mermaid-text` crate, the glyph mapping, the `[editor.markdown-diagrams]` commands, the cache of drawings; `markdown_diagrams` in `vortex-view/src/editor.rs`, `fn diagram` in `markdown_view/parse.rs`) |
 | Markdown links | `vortex-term/src/markdown_links.rs` and `vortex-term/src/markdown_links/` (`parse.rs` the links and headings of a text, `resolve.rs` the resolver and the names of the work tree, `goto.rs` `gd` and `Enter` on a link, `complete.rs` the completion of notes, paths and headings, `check.rs` the broken links as diagnostics, `scan.rs` the backlinks picker and the scan of broken links), `vortex-term/tests/test/markdown_links.rs` |
+| Markdown writing helpers | `vortex-term/src/markdown_writing.rs` and `vortex-term/src/markdown_writing/` (`lists.rs` list continuation and renumbering, `actions.rs` the Markdown actions, `format.rs` format on save and its fallback, `tables.rs` the table alignment), `vortex-term/src/builtin_actions.rs` (the built-in actions of `space a`), `vortex-term/tests/test/markdown_writing.rs` |
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the keys of the three modes, view mode, prompts; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
 | API browser (in progress) | `vortex-term/src/api/` (`mod.rs` the browser: the tree, its tasks and their cancellation; `load.rs` the providers; `node.rs` the nodes; `temp.rs` temporary documents; `tags.rs` the tree-sitter skeleton; `picker.rs` `:api-browse`), `Client::cancellable_call` and `Client::set_config_overlay` in `vortex-lsp/src/client.rs`, `HiddenDocuments` in `vortex-lsp/src/lib.rs`, `vortex-term/tests/fake_lsp/main.rs` (a scripted fake language server), `vortex-term/tests/test/fake_lsp.rs`, `vortex-term/tests/test/api_browser.rs`, `vortex-term/tests/test/api_report.rs` (the measurements against real servers) |
@@ -424,6 +426,15 @@ diagnostics pickers' own rows (`doc_own_rows` for `DiagnosticProvider::Links`) a
 `vortex-core/src/completion.rs`; `handlers.rs` (the checker's task and hooks); `Target::Wiki` in
 the render mode's parser (`markdown_view/parse.rs`), followed in `markdown_view.rs`; `space m` in
 `keymap/default.rs`.
+
+Markdown writing helpers change core files: `insert_newline` and `open` in
+`vortex-term/src/commands.rs` (list continuation, and the renumbering composed into the same
+transaction), `make_format_callback` there (the fallback when the formatter fails), `code_action`
+in `vortex-term/src/commands/lsp.rs` (the built-in actions merged, the source column),
+`format_and_save` (the on-save tail shared by `:write` and `:write-all`, with the fallback) and
+`:format` in `vortex-term/src/commands/typed.rs`, `vortex-view/src/action.rs` (an action's source),
+`save_notes` in `vortex-view/src/editor.rs` and the `written` message in
+`vortex-term/src/application.rs`, and Markdown's `formatter` and `auto-format` in `languages.toml`.
 
 Selective soft wrap changes core files: `TextFormat` (the `unwrapped` lines, `wraps`,
 `col_offset`, `is_selective`) and the formatter's `wraps` in `vortex-core/src/doc_formatter.rs`;
@@ -2113,6 +2124,132 @@ of the same tree, every link of every file resolved, take about 100 ms.
 - The names are listed again only on a miss, so a deleted file that a wiki link named is noticed
   through its path, which is checked on every resolve.
 - Anchors of non-Markdown files aren't checked, so a `#L12` past the end of a file isn't broken.
+
+## Markdown writing helpers
+
+Markdown links made notes easy to move around in; this makes them easy to write. It is built in for
+buffers whose language is `markdown` (by the language configuration, never the file extension),
+except the formatter, which is a connector (prettier, installed by the user).
+
+```
+ Enter  o  O    continue the list item, task or quote under the cursor
+ space a        code actions: the language servers' and Vortex's own (Toggle task, Make a link)
+ :w             formats the file: prettier, or else the tables aligned
+```
+
+### List continuation
+
+- In insert mode `Enter`, and `o`/`O` in normal mode, continue the list item under the cursor:
+  bullets (`- `, `* `, `+ `), ordered items (`1. `, `1) `) and tasks (`- [ ] `; `- [x] ` continues
+  as `- [ ] `), keeping the indentation, the nesting and the spaces after the marker. Block quotes
+  continue too (`> `, `> > `).
+- **An empty item ends the list**: `Enter` on an item with nothing after its marker removes the
+  marker and leaves a plain line (as GitHub, Obsidian and VS Code do). Only the innermost marker
+  goes: `> - ` becomes `> `, then `> ` becomes an empty line; a nested `  - ` keeps its indentation
+  (the line continues the parent item's text).
+- **Ordered lists renumber** the items after the new one, down that list, at that level only
+  (nested items and other lists keep their numbers). A list whose items all share a number (`1.`
+  `1.` `1.`, which Markdown numbers by itself) keeps it: the new item gets the same number and
+  nothing is renumbered.
+- `Enter` in the middle of an item's text splits it into two items (the spaces at the split are
+  dropped). `Enter` with the cursor in the leader (before the text, e.g. at the start of the line)
+  is a plain newline: it moves the item down.
+- `o`/`O`: the new line is the next item (`O` takes this item's number and renumbers it and the
+  ones after); with a count, `3o` opens three numbered items.
+- Inside code blocks (fenced and indented) and front matter (`---`/`+++` at the top), nothing
+  happens: `Enter` is a plain newline there. The syntax tree says where they are; without the
+  Markdown grammar, the fences above the line are counted.
+- With several cursors, each continues its own item. One undo step per `Enter`, as before: the
+  renumbering is in the same change.
+- It follows `continue-comments` (under `[editor]`, on by default): turning that off turns list
+  continuation off too, as it continues comment leaders the same way. **Decision:** this gives an
+  off switch without a new setting.
+
+### Built-in actions in `space a`
+
+`space a` (code actions) now also lists Vortex's own actions, merged into the same menu as the
+language servers' actions, and works with no language server at all. Each row shows its source in a
+second, dim column: a server's name for its actions, `built-in` for Vortex's. Built-in actions are
+offered only where they apply, rank with a server's quick fixes, and are listed before them.
+
+Two Markdown actions:
+
+- **Toggle task**: `[ ]` and `[x]` swap on the task items on the lines of the cursors and
+  selections, each line flipped on its own. Offered when one of those lines is a task item (not in
+  code blocks).
+- **Make a link**: with text selected (more than one character) and a URL in the clipboard (the
+  default yank register, or else the system clipboard register `+`), turns the selection into
+  `[text](url)` (spaces around the selected text stay outside the link), for each selection.
+  Offered only when both are true. A URL is `scheme://...` or `mailto:...` with no spaces. Pasting
+  never turns into a link by itself.
+
+**The mechanism** (for contributors) is `vortex-term/src/builtin_actions.rs`. A feature offers
+actions with a provider, a `fn(&Editor) -> Vec<Action>` listed in `PROVIDERS`; each
+`vortex_view::action::Action` is labelled with `with_source`. Providers run only when `space a`
+opens, before the menu appears, from what is in memory. The next PR (saved macros) adds its macros
+to the menu as one more provider with its own source; other languages can get built-in actions the
+same way.
+
+### Format on save, with a fallback
+
+- `languages.toml` makes prettier Markdown's formatter
+  (`formatter = { command = "prettier", args = ["--parser", "markdown"] }`) with
+  `auto-format = true`. prettier also realigns tables.
+- When prettier isn't installed (and no language server formats Markdown), or it fails, a built-in
+  **table alignment** runs instead: pipe tables are realigned (columns padded to their widest cell,
+  at least 3 wide, alignment colons kept, cells aligned as the colons say, outer pipes added, wide
+  characters measured as the terminal shows them), nothing else touched. A table it can't read with
+  certainty (a row with more cells than the header, rows with different block quote or indentation
+  prefixes) is left as it is. Tables in code blocks are not tables.
+- It never blocks a save: the file is still written, and the `written` message ends with a short
+  note: `'notes.md' written, 12L 340B (prettier not found: tables aligned)` or
+  `(prettier failed: tables aligned)`.
+- `:w --no-format` (an existing flag, reused) skips both prettier and the fallback; so do
+  `auto-format = false` for Markdown and the editor's `auto-format = false`.
+- `:format` in a Markdown buffer without prettier aligns the tables too (status:
+  `prettier not found: tables aligned`).
+- The fallback is only for Markdown; other languages keep their behaviour. When prettier is
+  missing but a language server formats Markdown, the server formats (the usual order) and the
+  fallback doesn't run.
+
+### Cost when unused
+
+- Non-Markdown buffers: a language-name comparison per `Enter`/`o`/`O`, nothing else; no hooks, no
+  allocations.
+- List continuation: in a Markdown buffer, per `Enter`, the cursor's line is read; the syntax tree
+  is asked only on a line with a list marker or quote; renumbering walks the list's lines below
+  only after a new ordered item.
+- Built-in actions: computed only when `space a` opens (reading the lines under the selections, and
+  the two registers for Make a link; reading `+` asks the system clipboard).
+- The fallback runs only on save (or `:format`) of a Markdown buffer whose formatter is missing or
+  failed: one parse of the text with pulldown-cmark to find the tables.
+- No new crates; nothing saved to disk; no network.
+
+### Limitations
+
+- A continuation line of an item (its text on a following line, indented) doesn't continue the
+  list; only lines that start with a marker or `>` do.
+- Lazy lines (an item's text continued on an unindented line) end the renumbering there.
+- Markdown injected in other languages (doc comments) gets no list continuation: only buffers whose
+  language is `markdown`.
+- Toggle task only flips existing task boxes: it doesn't turn a plain item into a task.
+- The table alignment pads to display width; it doesn't reflow cells or fix rows with too many
+  cells.
+- `Enter` between auto-pairs on a list item (`- foo(|)`) continues the item rather than opening the
+  pair.
+
+### Practice
+
+These helpers have no `:practice` exercise: they aren't keybinding katas, and an exercise's buffer
+never gets them, even when the exercise is Markdown for its highlighting (some are): its keys are
+counted as plain editing, so `o` on a list item opens a plain line there, as the exercises expect.
+Exercise buffers have no file either, so nothing formats them. The helpers are in the tutor, in
+section 5 (Reading Markdown).
+
+### Keys
+
+No key changes: `Enter`, `o`, `O` and `space a` keep their keys; only their behaviour in Markdown
+buffers changes.
 
 ## `gw` with case
 
