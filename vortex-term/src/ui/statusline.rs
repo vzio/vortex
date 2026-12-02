@@ -203,10 +203,10 @@ where
     let config = context.editor.config();
     let modenames = &config.statusline.mode;
     let mode_str = context.mode_label.unwrap_or(match context.editor.mode() {
-            Mode::Insert => &modenames.insert,
-            Mode::Select => &modenames.select,
-            Mode::Normal => &modenames.normal,
-        });
+        Mode::Insert => &modenames.insert,
+        Mode::Select => &modenames.select,
+        Mode::Normal => &modenames.normal,
+    });
     let content = if visible {
         format!(" {mode_str} ")
     } else {

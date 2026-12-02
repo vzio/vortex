@@ -611,4 +611,3 @@ pub fn after_key(editor: &mut Editor) {
         crate::terminal::modes::after_key(editor)
     }
 }
-

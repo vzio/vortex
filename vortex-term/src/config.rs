@@ -239,6 +239,38 @@ mod tests {
         );
     }
 
+    /// `[keys.terminal]` and `[keys.terminal-view]`, the old layers of a terminal's modes, are
+    /// accepted and ignored: an old configuration still loads, and the rest of it applies.
+    #[test]
+    fn the_old_terminal_key_tables_still_load_and_are_ignored() {
+        let with_old_tables = Config::load_test(
+            r#"
+            [keys.terminal]
+            e = "no_op"
+
+            [keys.terminal-view]
+            o = "no_op"
+            "<ret>" = "no_op"
+
+            [keys.normal]
+            A-F12 = "move_next_word_end"
+        "#,
+        );
+        let without = Config::load_test(
+            r#"
+            [keys.normal]
+            A-F12 = "move_next_word_end"
+        "#,
+        );
+        assert_eq!(with_old_tables, without);
+
+        // alone, they change nothing
+        let only_old = Config::load_test(
+            "[keys.terminal]\ne = \"no_op\"\n[keys.terminal-view]\no = \"no_op\"\n",
+        );
+        assert_eq!(only_old, Config::default());
+    }
+
     /// `[keys.watch]` remaps watch mode's keys; the other modes' tables still work beside it.
     #[test]
     fn watch_keys_in_their_own_table() {

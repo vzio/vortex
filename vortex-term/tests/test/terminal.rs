@@ -1,5 +1,9 @@
-//! The terminals as windows (`C-t`, `:sh`, the window menu, the modes, view mode, the `vx`
-//! shim), against a real shell on a pty.
+//! The terminals as windows (the mod, `:sh`, the window menu, the two modes, the terminal
+//! commands, the `vx` shim), against a real shell on a pty.
+//!
+//! A terminal window is in insert mode (every key goes to the program, `Esc` included; only the
+//! mod, `C-space` by default, is the editor's: it enters normal mode) or in normal mode (the
+//! normal keymap over the terminal's lines). Entering a terminal's window always lands in insert.
 //!
 //! The shell is `sh` so rc files don't matter. The shell's work happens on other threads and
 //! reaches the editor through the job queue, so the tests pump the event loop until a condition
@@ -252,6 +256,36 @@ fn in_editor(app: &Application) -> bool {
     focused_terminal(app).is_none()
 }
 
+/// Whether the focused window shows a terminal's lines (a terminal's normal mode).
+fn viewing(app: &Application) -> bool {
+    vortex_term::terminal::viewing(&app.editor)
+}
+
+/// Starts a program in the focused terminal that prints each byte it reads, one at a time (`od
+/// -c`: `033` is Esc, `027` is `C-w`, `024` is `C-t`, `\0` is NUL), and waits until it runs.
+async fn raw_loop(h: &mut Harness) -> anyhow::Result<()> {
+    h.keys(concat!(
+        "stty raw -echo; echo raw-ready; ",
+        "while :; do dd bs=1 count=1 2<gt>/dev/null | od -An -c; done<ret>"
+    ))
+    .await?;
+    h.until("the byte reader to run", |app| {
+        screen(app).lines().any(|l| l.trim() == "raw-ready")
+    })
+    .await;
+    Ok(())
+}
+
+/// How many times `needle` is on the focused terminal's screen.
+fn count_on_screen(app: &Application, needle: &str) -> usize {
+    screen(app).matches(needle).count()
+}
+
+/// How many lines of the screen are exactly `line` (once trimmed).
+fn count_lines(app: &Application, line: &str) -> usize {
+    screen(app).lines().filter(|l| l.trim() == line).count()
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn mod_shows_and_hides_the_scratch_terminal() -> anyhow::Result<()> {
     let mut h = Harness::sh()?;
@@ -262,12 +296,21 @@ async fn mod_shows_and_hides_the_scratch_terminal() -> anyhow::Result<()> {
     let view = scratch_view(&h.app).expect("shown");
     assert_eq!(h.app.editor.tree.focus, view, "focused");
     assert_eq!(h.app.editor.mode(), Mode::Insert, "lands in insert mode");
+    assert!(!viewing(&h.app));
     h.until("the shell's prompt", has_prompt).await;
     let pid = scratch(&h.app).unwrap().shell.pid();
 
-    // the mod in insert enters normal mode, the mod in normal mode hides it; the shell keeps running
-    h.keys("<C-space><C-space>").await?;
+    // in insert mode the mod enters normal mode: the lines show, the terminal stays
+    h.keys("<C-space>").await?;
+    assert_eq!(h.app.editor.mode(), Mode::Normal);
+    assert!(viewing(&h.app));
+    assert!(focused_terminal(&h.app).is_some());
+    assert!(scratch_view(&h.app).is_some(), "still shown");
+
+    // in normal mode it hides the terminal; the shell keeps running
+    h.keys("<C-space>").await?;
     assert!(scratch_view(&h.app).is_none(), "hidden");
+    assert!(!viewing(&h.app));
     assert_eq!(h.app.editor.tree.focus, editor_view);
     assert_eq!(h.app.editor.mode(), Mode::Normal);
     assert_eq!(scratch(&h.app).unwrap().shell.pid(), pid);
@@ -319,7 +362,7 @@ async fn insert_mode_keys_go_to_the_shell() -> anyhow::Result<()> {
     open_panel(&mut h).await?;
     let doc_text = doc!(h.app.editor).text().to_string();
 
-    // `i`, `dd` and `x` would change a document; C-w and C-t are the shell's too
+    // `i`, `dd` and `x` would change a document; `C-w` is the shell's too
     h.keys("ixdd typed-text").await?;
     h.until("the typed text on the screen", |app| {
         screen_contains(app, "ixdd typed-text")
@@ -327,13 +370,104 @@ async fn insert_mode_keys_go_to_the_shell() -> anyhow::Result<()> {
     .await;
     assert_eq!(doc!(h.app.editor).text().to_string(), doc_text);
     assert_eq!(h.app.editor.mode(), Mode::Insert);
-    h.keys("<C-w><C-space>").await?;
+    h.keys("<C-w>").await?;
     h.until("C-w erased a word in the shell", |app| {
         screen_contains(app, "ixdd") && !screen_contains(app, "typed-text")
     })
     .await;
-    assert!(scratch_view(&h.app).is_some(), "C-t went to the shell");
+    assert!(scratch_view(&h.app).is_some(), "C-w went to the shell");
     assert!(focused_terminal(&h.app).is_some());
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
+    h.finish().await
+}
+
+/// The mod enters normal mode and is not sent to the program.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_mod_in_insert_mode_does_not_reach_the_program() -> anyhow::Result<()> {
+    let mut h = Harness::sh()?;
+    open_panel(&mut h).await?;
+    raw_loop(&mut h).await?;
+    h.keys("<C-space>").await?;
+    assert_eq!(h.app.editor.mode(), Mode::Normal);
+    assert!(viewing(&h.app));
+    h.pump_for(Duration::from_millis(300)).await;
+    assert_eq!(count_lines(&h.app, "\\0"), 0, "{}", screen(&h.app));
+    // the program is alive: `i` back to insert, and a key reaches it
+    h.keys("iz").await?;
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
+    h.until("z read by the program", |app| count_lines(app, "z") == 1)
+        .await;
+    assert_eq!(count_lines(&h.app, "\\0"), 0, "{}", screen(&h.app));
+    h.finish().await
+}
+
+/// In insert mode `Esc` goes to the program, as often as it is pressed, and the mode stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn esc_in_insert_mode_goes_to_the_program_every_time() -> anyhow::Result<()> {
+    let mut h = Harness::sh()?;
+    open_panel(&mut h).await?;
+    let view = scratch_view(&h.app).unwrap();
+    let windows_before = windows(&h.app);
+    raw_loop(&mut h).await?;
+    for n in 1..=3 {
+        h.keys("<esc>").await?;
+        h.until("the Esc read by the program", |app| {
+            count_on_screen(app, "033") == n
+        })
+        .await;
+        assert_eq!(h.app.editor.mode(), Mode::Insert);
+        assert!(!viewing(&h.app));
+        assert_eq!(h.app.editor.tree.focus, view);
+    }
+    h.keys("<esc><esc>").await?;
+    h.until("five Esc read by the program", |app| {
+        count_on_screen(app, "033") == 5
+    })
+    .await;
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
+    assert_eq!(windows(&h.app), windows_before);
+    assert_eq!(scratch_view(&h.app), Some(view));
+    h.finish().await
+}
+
+/// `C-w`, `C-t` and `C-S-t` are the program's in insert mode: nothing moves, nothing is rerun.
+/// (`C-S-t` is the same byte as `C-t`: a terminal has no `C-T`.)
+#[tokio::test(flavor = "multi_thread")]
+async fn ctrl_w_ctrl_t_and_ctrl_shift_t_in_insert_mode_go_to_the_program() -> anyhow::Result<()> {
+    let mut h = Harness::sh()?;
+    open_panel(&mut h).await?;
+    let view = scratch_view(&h.app).unwrap();
+    let windows_before = windows(&h.app);
+    raw_loop(&mut h).await?;
+
+    h.keys("<C-w>").await?;
+    h.until("C-w (027) read by the program", |app| {
+        count_on_screen(app, "027") == 1
+    })
+    .await;
+    h.keys("<C-t>").await?;
+    h.until("C-t (024) read by the program", |app| {
+        count_on_screen(app, "024") == 1
+    })
+    .await;
+    h.keys("<C-T>").await?;
+    h.until("C-S-t (024) read by the program", |app| {
+        count_on_screen(app, "024") == 2
+    })
+    .await;
+    // `C-w j` is two bytes for the program, not a window motion
+    h.keys("<C-w>j").await?;
+    h.until("C-w again and j", |app| {
+        count_on_screen(app, "027") == 2 && count_lines(app, "j") == 1
+    })
+    .await;
+
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
+    assert!(!viewing(&h.app));
+    assert_eq!(h.app.editor.tree.focus, view);
+    assert_eq!(scratch_view(&h.app), Some(view));
+    assert_eq!(windows(&h.app), windows_before);
+    assert!(h.app.editor.terminals.strip.is_none());
     h.finish().await
 }
 
@@ -823,21 +957,78 @@ async fn window_motions_go_to_and_from_the_scratch_terminal() -> anyhow::Result<
     let view = scratch_view(&h.app).unwrap();
     assert_eq!(h.app.editor.mode(), Mode::Insert);
 
-    // out: normal mode, focus on the editor window
-    h.keys("<C-space><C-w>k").await?;
+    // out: the mod, then a window motion of the normal keymap: focus on the editor window
+    h.keys("<C-space>").await?;
+    assert!(viewing(&h.app));
+    h.keys("<C-w>k").await?;
     assert_eq!(h.app.editor.tree.focus, editor_view);
     assert_eq!(h.app.editor.mode(), Mode::Normal);
     // in: insert mode, focus on the terminal
     h.keys("<C-w>j").await?;
     assert_eq!(h.app.editor.tree.focus, view);
     assert_eq!(h.app.editor.mode(), Mode::Insert);
-    // and from its normal mode too
+    // and again
     h.keys("<C-space><C-w>k").await?;
     assert_eq!(h.app.editor.tree.focus, editor_view);
     assert_eq!(h.app.editor.mode(), Mode::Normal);
     h.keys("<C-w>j").await?;
     assert_eq!(h.app.editor.tree.focus, view);
     assert_eq!(h.app.editor.mode(), Mode::Insert);
+    h.finish().await
+}
+
+/// Entering a terminal's window lands in insert mode and shows the live screen, whatever mode it
+/// was left in.
+#[tokio::test(flavor = "multi_thread")]
+async fn entering_a_terminal_lands_in_insert_whatever_mode_it_was_left_in() -> anyhow::Result<()> {
+    let mut h = Harness::sh()?;
+    let editor_view = h.app.editor.tree.focus;
+    open_panel(&mut h).await?;
+    let view = scratch_view(&h.app).unwrap();
+
+    // left in normal mode (the mod, then a window motion), entered by a window motion
+    h.keys("<C-space>").await?;
+    assert!(viewing(&h.app));
+    h.keys("<C-w>k").await?;
+    assert_eq!(h.app.editor.tree.focus, editor_view);
+    h.keys("<C-w>j").await?;
+    assert_eq!(h.app.editor.tree.focus, view);
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
+    assert!(!viewing(&h.app));
+    h.keys("echo live-$((1+2))<ret>").await?;
+    h.until("the shell is live", |app| count_lines(app, "live-3") == 1)
+        .await;
+
+    // left after roaming in normal mode
+    h.keys("<C-space>gg").await?;
+    assert!(viewing(&h.app));
+    assert_eq!(cursor_line(&h.app), 0);
+    h.keys("<C-w>k<C-w>j").await?;
+    assert_eq!(h.app.editor.tree.focus, view);
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
+    assert!(!viewing(&h.app));
+    h.keys("echo live-$((2+3))<ret>").await?;
+    h.until("the shell is live again", |app| {
+        count_lines(app, "live-5") == 1
+    })
+    .await;
+
+    // hidden from normal mode, shown again with the mod
+    h.keys("<C-space>k").await?;
+    assert!(viewing(&h.app));
+    h.keys("<C-space>").await?;
+    assert!(scratch_view(&h.app).is_none(), "hidden");
+    assert_eq!(h.app.editor.tree.focus, editor_view);
+    h.keys("<C-space>").await?;
+    assert_eq!(scratch_view(&h.app), Some(view));
+    assert_eq!(h.app.editor.tree.focus, view);
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
+    assert!(!viewing(&h.app));
+    h.keys("echo live-$((3+4))<ret>").await?;
+    h.until("the shell is live after the mod", |app| {
+        count_lines(app, "live-7") == 1
+    })
+    .await;
     h.finish().await
 }
 
@@ -888,6 +1079,8 @@ async fn vterminal_command_opens_a_terminal_in_a_vertical_split() -> anyhow::Res
     new_terminal_with(":vterminal<ret>", true).await
 }
 
+/// The mod only shows and hides the scratch terminal: in another terminal's normal mode it
+/// leaves that terminal (the focus goes to the window for documents, the terminal stays shown).
 #[tokio::test(flavor = "multi_thread")]
 async fn mod_only_shows_and_hides_the_scratch_terminal() -> anyhow::Result<()> {
     let mut h = Harness::sh()?;
@@ -896,8 +1089,19 @@ async fn mod_only_shows_and_hides_the_scratch_terminal() -> anyhow::Result<()> {
     h.until("its prompt", has_prompt).await;
     let before = windows(&h.app);
 
-    // from the terminal's normal mode, the mod shows the scratch terminal, a new one
-    h.keys("<C-space><C-space>").await?;
+    // from the terminal's normal mode the mod leaves it: the focus goes to the editor window
+    h.keys("<C-space>").await?;
+    assert!(viewing(&h.app));
+    h.keys("<C-space>").await?;
+    assert!(in_editor(&h.app));
+    assert!(!viewing(&h.app));
+    assert_eq!(h.app.editor.mode(), Mode::Normal);
+    assert!(h.app.editor.view_of(other).is_some(), "the terminal stays");
+    assert!(h.app.editor.terminals.scratch.is_none(), "no scratch one");
+    assert_eq!(windows(&h.app), before);
+
+    // from the editor it shows the scratch terminal, a new one
+    h.keys("<C-space>").await?;
     let scratch_doc = h
         .app
         .editor
@@ -908,6 +1112,7 @@ async fn mod_only_shows_and_hides_the_scratch_terminal() -> anyhow::Result<()> {
     assert_eq!(windows(&h.app), before + 1);
     assert!(h.app.editor.view_of(other).is_some(), "the other stays");
     assert_eq!(focused_terminal(&h.app), Some(scratch_doc));
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
     h.until("the scratch prompt", has_prompt).await;
 
     // and hides only that one
@@ -916,6 +1121,72 @@ async fn mod_only_shows_and_hides_the_scratch_terminal() -> anyhow::Result<()> {
     assert_eq!(windows(&h.app), before);
     assert!(h.app.editor.view_of(other).is_some());
     assert_eq!(h.app.editor.terminals.list.len(), 2);
+    h.finish().await
+}
+
+/// From a text window's insert mode the mod shows the scratch terminal too (unless
+/// `[keys.insert]` binds it).
+#[tokio::test(flavor = "multi_thread")]
+async fn mod_in_a_documents_insert_mode_shows_the_scratch_terminal() -> anyhow::Result<()> {
+    let mut h = Harness::sh()?;
+    let editor_view = h.app.editor.tree.focus;
+    h.keys("i").await?;
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
+    assert!(in_editor(&h.app));
+
+    h.keys("<C-space>").await?;
+    let view = scratch_view(&h.app).expect("shown");
+    assert_ne!(view, editor_view);
+    assert_eq!(h.app.editor.tree.focus, view);
+    assert!(focused_terminal(&h.app).is_some());
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
+    assert!(!viewing(&h.app));
+    h.until("the shell's prompt", has_prompt).await;
+    h.finish().await
+}
+
+/// Remapping `toggle_terminal` moves all three uses of the mod, and the old key is the
+/// program's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_remapped_toggle_moves_the_mod() -> anyhow::Result<()> {
+    let toml = "[keys.normal]\nC-o = \"toggle_terminal\"\nC-space = \"no_op\"\n";
+    let loaded = vortex_term::config::Config::load(
+        Ok(&toml.to_string()),
+        Err(vortex_term::config::ConfigLoadError::default()),
+    )?;
+    let mut config = config_with_shell(&["sh"]);
+    config.keys = loaded.keys;
+    let mut h = Harness::new(AppBuilder::new().with_config(config))?;
+    let editor_view = h.app.editor.tree.focus;
+
+    // from the editor: shows the scratch terminal, and the old key does nothing there
+    h.keys("<C-space>").await?;
+    assert!(scratch_view(&h.app).is_none());
+    h.keys("<C-o>").await?;
+    let view = scratch_view(&h.app).expect("shown by C-o");
+    assert_eq!(h.app.editor.tree.focus, view);
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
+    h.until("the shell's prompt", has_prompt).await;
+    raw_loop(&mut h).await?;
+
+    // in insert mode the old mod is the program's (NUL) and C-o enters normal mode
+    h.keys("<C-space>").await?;
+    h.until("NUL read by the program", |app| count_lines(app, "\\0") == 1)
+        .await;
+    assert_eq!(h.app.editor.mode(), Mode::Insert);
+    assert!(!viewing(&h.app));
+    h.keys("<C-o>").await?;
+    assert_eq!(h.app.editor.mode(), Mode::Normal);
+    assert!(viewing(&h.app));
+    h.pump_for(Duration::from_millis(200)).await;
+    assert_eq!(count_lines(&h.app, "\\0"), 1, "C-o didn't reach it");
+
+    // in normal mode C-o hides the terminal
+    h.keys("<C-o>").await?;
+    assert!(scratch_view(&h.app).is_none(), "hidden by C-o");
+    assert_eq!(h.app.editor.tree.focus, editor_view);
+    assert_eq!(h.app.editor.mode(), Mode::Normal);
+    assert!(shell_running(&h.app));
     h.finish().await
 }
 
