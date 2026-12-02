@@ -198,6 +198,9 @@ Keys: `Q` `q`
 macro is any edit you can describe once and repeat on text that isn't regular enough for
 multiple selections.
 
+This fork's literal register `=` (`"=y`, then `"=P` in a recording) keeps a text for the macro
+to paste, whatever the default register holds when it replays.
+
 Assumes: chapters 1-10.
 
 ## 12. Shell and commands

@@ -207,8 +207,8 @@
  empty item ends the list, and the numbers after a new item
  follow. Enter in the middle of an item splits it in two.
 
-  space a        code actions, now also Vortex's own:
-                 Toggle task flips [ ] and [x] on the lines
+  space a        actions: the language servers' code actions,
+                 and now also Vortex's own: Toggle task flips [ ] and [x] on the lines
                  of the cursors; with text selected and an
                  address yanked, Make a link turns the
                  selection into [text](address)
@@ -406,7 +406,7 @@
   space k        documentation of the name under the cursor
   space r        rename it everywhere
   space h        select its references in this file
-  space a        code actions (fixes, imports, ...)
+  space a        actions (the servers' fixes, imports, ...)
   space s  S     pick a symbol of the file, of the workspace
   space d  D     pick a diagnostic of the file, of the workspace
   ]d  [d         next and previous diagnostic
@@ -812,6 +812,49 @@
   C-j            a new line, like Enter
   Home  End      the start, the end of the line
   PageUp         scroll a page up; PageDown, a page down
+
+
+
+=================================================================
+=                    21 SAVED MACROS (FORK)                     =
+=================================================================
+
+ :practice teaches recording (Q) and replaying (q). Vortex can
+ also keep a macro, and show it working.
+
+  :save-macro NAME        save the recorded macro for this
+                          file's language
+  :save-macro --all NAME  save it for every language
+  :delete-macro NAME      remove it
+  space a                 lists them as "macro - NAME", after
+                          the other actions, picked with Enter
+
+ "x:save-macro NAME saves the macro of register x. Saving a
+ name again replaces it. The macros are in ~/.config/vortex/
+ macros/, one file per language (rust.toml) and all.toml; with
+ [editor] macros = "repo" in config.toml they are in
+ .vortex/macros/ of the repository instead, read only in a
+ trusted workspace. The files are plain text: edit them freely.
+
+ The register = holds text for macros. "=y yanks into it, and
+ "=p or "=P pastes from it. In a recording, such a paste is
+ kept as the text itself, so the macro pastes the same words
+ even after other yanks and deletes have changed the default
+ register. The macro text shows it as <paste_after "text">.
+ It doesn't work in a prompt (C-r in : or /).
+
+ A macro plays one step at a time, so you can see it work.
+ The mode bar shows MACRO, the step and an Esc badge; Esc
+ stops it, and other keys are ignored meanwhile. However it
+ ends, the whole macro is one undo step.
+
+  :macro-watch [N]    play the macro (N times) at the speed
+                      of macro-speed, or 20 steps a second
+                      if that is 0; "x:macro-watch plays
+                      register x. "macro - NAME (watch)" in
+                      space a does the same
+  :set macro-speed N  steps per second for q (20 by default;
+                      0 plays at once)
 
 
 

@@ -113,6 +113,7 @@ which can be older than `rust-version`. Notable in the bump:
 - [Markdown render mode](#markdown-render-mode)
 - [Markdown links](#markdown-links)
 - [Markdown writing helpers](#markdown-writing-helpers)
+- [Saved macros](#saved-macros)
 - [`gw` with case](#gw-with-case)
 - [Yank `file:lines`](#yank-filelines)
 - [Terminals](#terminals)
@@ -172,6 +173,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Theme effects | `vortex-view/src/effects.rs` (the `[effects]` table: parsing, validation, inheritance), `vortex-term/src/ui/glitch.rs` (the glitch and its wake-ups), `vortex-term/src/dashboard/charset.rs` (blocks or the measured ASCII ramp), `vortex-term/src/terminal/phosphor.rs` (the phosphor filter), the glitch over error diagnostics in `vortex-term/src/ui/text_decorations/diagnostics.rs` (where the ghost text of errors is) and `glitch_diagnostics` in `vortex-term/src/ui/editor.rs` |
 | The Matrix theme | `matrix_theme.toml` (the theme and its effects), built in by `vortex-view/src/theme.rs`, `vortex-view/src/contrast_tests.rs` (the contrast test) |
 | A theme per language | `vortex-view/src/language_theme.rs` (which theme to show, the themes loaded, the toggle); `theme` on `LanguageConfiguration` in `vortex-core/src/syntax/config.rs`; `language_themes` and `theme_swapped` in `vortex-view/src/editor.rs`; the call before each frame in `Application::render` (`vortex-term/src/application.rs`, with `EditorView::has_dashboard`); `:theme` and `:language-themes` in `commands/typed.rs`; tests in `vortex-term/tests/test/language_theme.rs` |
+| Saved macros, the literal register, playback | `vortex-view/src/key_macro.rs` (the recording with its literal steps, the macro text and its parsing, `Playback`, `UndoBase`), `vortex-term/src/macros/` (`mod.rs`; `saved.rs` the TOML files, `:save-macro` and `:delete-macro`, trust, `.git/info/exclude`; `actions.rs` the provider of `space a`; `literal.rs` the literal paste; `play.rs` stepping, the timer, `Esc`, the mode bar's row, `frames` for tests), `History::squash` in `vortex-core/src/history.rs`, `vortex-term/tests/test/macros.rs`, `runtime/practice/macros/05-the-fixed-word.toml` |
 | Practice | `vortex-term/src/practice.rs`, `vortex-term/src/practice/`, `runtime/practice/`, `vortex-term/tests/test/practice.rs` |
 
 Hooks into core files: commands and keys in `vortex-term/src/commands.rs`,
@@ -189,6 +191,7 @@ The move mode label (`MOV`) is a generic `mode="..."` option of sticky nodes in 
 (`mode_label` on `KeyTrieNode`, `vortex-term/src/keymap.rs` and `keymap/macros.rs`), which
 `render_view` passes to the statusline's mode element (`RenderContext::mode_label` in
 `vortex-term/src/ui/statusline.rs`).
+Saved macros change core files: `record_macro`, `replay_macro` and the paste commands (`paste_after`, `paste_before`, `replace_with_yanked`, `insert_register`) in `vortex-term/src/commands.rs`, `:save-macro`, `:delete-macro` and `:macro-watch` in `vortex-term/src/commands/typed.rs`, recording in `vortex-term/src/compositor.rs`, the start of each command in `vortex-term/src/ui/editor.rs`, the timer branch of the event loop and the interception of keys while a macro plays in `vortex-term/src/application.rs`, the macro fields, `macro-speed`, `macros` and `squash_undo` in `vortex-view/src/editor.rs`, `undo_base` and `squash_history` in `vortex-view/src/document.rs`, a view's revision in `vortex-view/src/view.rs`, `History::squash` in `vortex-core/src/history.rs`, the macro's row in `vortex-term/src/ui/modebar.rs`, `Provider` taking `&mut Editor` in `vortex-term/src/builtin_actions.rs`, and `after_playback` in `vortex-term/src/practice/session.rs`.
 `:practice` counts keys from two calls around the dispatch of terminal events in
 `Application::handle_terminal_events`, draws its panel from one call in `EditorView::render`, has
 one entry in `typed.rs`, and opens its buffers with `Editor::new_file_from_document`, made public.
@@ -475,7 +478,7 @@ in isn't seen by it: the rule in [CLAUDE.md](CLAUDE.md) covers those.
 
 A bar of one to three rows above the message area, shown only while a mode that uses it is on, and
 costing nothing otherwise: no row is taken, nothing is laid out. [Watch mode](#watch-mode) uses two
-rows; [debug mode](#debug-mode) uses three.
+rows; [debug mode](#debug-mode) uses three; a [playing macro](#playback) uses one.
 
 ```text
  WATCH ● following      src/main.rs · 3/12 changes · 2 files      followed src/main.rs:30
@@ -2133,7 +2136,7 @@ except the formatter, which is a connector (prettier, installed by the user).
 
 ```
  Enter  o  O    continue the list item, task or quote under the cursor
- space a        code actions: the language servers' and Vortex's own (Toggle task, Make a link)
+ space a        actions: the language servers' code actions and Vortex's own (Toggle task, Make a link)
  :w             formats the file: prettier, or else the tables aligned
 ```
 
@@ -2167,7 +2170,7 @@ except the formatter, which is a connector (prettier, installed by the user).
 
 ### Built-in actions in `space a`
 
-`space a` (code actions) now also lists Vortex's own actions, merged into the same menu as the
+`space a` (the actions) now also lists Vortex's own actions, merged into the same menu as the
 language servers' actions, and works with no language server at all. Each row shows its source in a
 second, dim column: a server's name for its actions, `built-in` for Vortex's. Built-in actions are
 offered only where they apply, rank with a server's quick fixes, and are listed before them.
@@ -2184,11 +2187,11 @@ Two Markdown actions:
   never turns into a link by itself.
 
 **The mechanism** (for contributors) is `vortex-term/src/builtin_actions.rs`. A feature offers
-actions with a provider, a `fn(&Editor) -> Vec<Action>` listed in `PROVIDERS`; each
+actions with a provider, a `fn(&mut Editor) -> Vec<Action>` listed in `PROVIDERS`; each
 `vortex_view::action::Action` is labelled with `with_source`. Providers run only when `space a`
-opens, before the menu appears, from what is in memory. The next PR (saved macros) adds its macros
-to the menu as one more provider with its own source; other languages can get built-in actions the
-same way.
+opens, before the menu appears, from what is in memory or a few small files. [Saved macros](#saved-macros)
+add their macros to the menu as one more provider with its own source (`macro`); other languages can
+get built-in actions the same way.
 
 ### Format on save, with a fallback
 
@@ -2250,6 +2253,147 @@ section 5 (Reading Markdown).
 
 No key changes: `Enter`, `o`, `O` and `space a` keep their keys; only their behaviour in Markdown
 buffers changes.
+
+## Saved macros
+
+Three additions around macros: saving a recorded macro under a name and finding it in `space a`, a
+register that keeps a text for macros (`=`), and playing a macro one step at a time so you can watch
+it. Recording (`Q`) and replaying (`q`) are unchanged otherwise.
+
+`space a` is now called **actions**: it holds the language servers' code actions, Vortex's own
+actions and your saved macros. The `code_action` command keeps its name (keys map it). LSP terms stay
+as the protocol has them: `lsp_code_action_priority`, `code-action-hint`, `code-actions-on-save`,
+`:w --no-code-actions`.
+
+### Saving and deleting
+
+- `:save-macro <name>` saves the macro of the macro register (`@`) for the current file's language
+  (`text` for a file with none). `"a:save-macro <name>` saves the macro of register `a`. The name is
+  the rest of the line, spaces included.
+- `:save-macro --all <name>` saves it for every language.
+- Saving a name that already exists in that file replaces it: `Replaced macro 'x' for rust`.
+  Otherwise `Saved macro 'x' for rust` (or `... for every language`).
+- `:delete-macro <name>` removes it, from the current language's file first, else from `all.toml`:
+  `Deleted macro 'x' for rust`, or `No saved macro 'x' here`. `Tab` completes the saved names, the
+  current language's first.
+- Errors: `Register [@] empty: record a macro first`, `Invalid macro: ...` (keys that don't parse),
+  and a broken file (below), which is never written over.
+
+### The files
+
+One TOML file per language, `<language>.toml`, and `all.toml` for the macros of every language, in
+a folder chosen by `[editor] macros`:
+
+| `macros` | Folder |
+| --- | --- |
+| `"user"` (default) | `~/.config/vortex/macros/` (the config folder is `vortex`) |
+| `"repo"` | `.vortex/macros/` in the repository's root (found from the file's folder) |
+
+```toml
+# Vortex's saved macros (see FORK.md, "Saved macros").
+
+[[macro]]
+name = 'wrap in Some'
+description = 'Wraps the selection in Some(...)'
+keys = 'cSome(<C-r>")<esc>'
+```
+
+- `keys` is the register's text: keys in keymap notation, plus literal insertions (see
+  [the literal register](#the-literal-register)). `description` is optional, written by hand, and
+  kept when a macro is saved again. The file is meant to be edited: `:save-macro` and
+  `:delete-macro` change one `[[macro]]` table as text; comments right above a table go with it, and
+  the rest of the file stays as written.
+- For `repo`, the first write creates `.vortex/` and adds `.vortex/` to `.git/info/exclude` (never
+  `.gitignore`), unless it is listed already. A worktree uses the common git directory's file.
+- **Repo macros are read and written only in a trusted workspace**: a macro can run shell commands
+  (`|`). In an untrusted one, `:save-macro` and `:delete-macro` fail with `macros in .vortex/ are
+  read only in a trusted workspace` and `space a` shows none. A write to a workspace you trusted
+  explicitly keeps it trusted (its trust hash is updated).
+- The files are read when `space a` opens and when a macro command (or its completion) runs, and
+  never cached: an edit shows up the next time.
+- A broken file is reported as `<file>:<line>: <what>` (the path with `~`). Nothing crashes: `space
+  a` shows no macros and its other actions still show.
+
+### In `space a`
+
+For the file's language, then `all.toml`, each macro is two rows: `macro - <name>` and
+`macro - <name> (watch)`, with `macro` in the source column. They come after the servers' and
+built-in actions, and only the macros of the file's language and of `all` are offered. Picking a row
+plays the macro; `(watch)` plays it at the `:macro-watch` speed.
+
+### The literal register
+
+`=` is a register like the others when you aren't recording: `"=y` yanks into it, `"=p` pastes from
+it. It matters while recording (`Q`): a paste from it, with `p`, `P`, `R` (`replace_with_yanked`) or
+`C-r =` in insert mode, is recorded as the text pasted instead of the keys. The macro then inserts
+that text whatever any register holds when it replays. That is the point: `d`, `y` and `c` inside a
+macro overwrite the default register, so a text yanked before recording would be gone.
+
+- In the macro text a literal is `<paste_after "text">`, and `<paste_before ...>`,
+  `<replace_with_yanked ...>`, `<insert_register ...>` for the other three. Values escape `\\`,
+  `\"`, `\n`, `\t` and `\r`.
+- One value per cursor, in order: with three cursors it is `<paste_after "a" "b" "c">`, and each
+  cursor gets its own on replay (extra cursors get the last, as pastes do). A count repeats each
+  value.
+- The count and the register prefix of the recorded command go into the literal.
+- Replaying inserts the text as the paste would: no auto-pairs, no auto-indent, no completion, since
+  it isn't typed.
+- Outside recording `=` is a plain register. A paste with `C-r` in a prompt (`:` or `/`) is not
+  turned into a literal (see Limitations).
+
+### Playback
+
+- `[editor] macro-speed` is the number of steps per second (default `20`). A step is one key or one
+  literal insertion. `0` plays the whole macro at once, as before. The first step runs at once and
+  the others every 1/speed second, on a clock that starts with the macro. Each step is drawn.
+- `q` (and `3q`) plays at that speed. `:macro-watch [count]` plays the macro register (`"a:macro-watch`
+  for register `a`) at `macro-speed`, or at 20 steps a second when `macro-speed` is `0`.
+- While a macro plays step by step, the [mode bar](#the-mode-bar) shows one row: `▶ MACRO [@]` (the
+  saved name for a saved macro), `step N of M` and an `Esc stop` badge.
+- `Esc` stops it: an `Esc` is fed to the editor, so insert mode ends or a prompt closes, and the
+  macro finishes there. Every other key, mouse event and paste is dropped, not queued.
+- The whole macro, count repeats included, is **one undo step**, whether it finished or was
+  stopped, at any speed (also `macro-speed = 0`). `History::squash` folds the revisions committed
+  since it began into one (`Editor::squash_undo` does it for every document).
+- A count (`3q`) repeats the macro, with the clock running through all of them. A macro played from
+  inside a macro (a `q`, or another register) plays inside it, its steps first. A macro that plays
+  its own register is refused, as before.
+- Macros bound to keys in a config (`"@..."`) play at once, unchanged.
+- `:practice` checks "solved" when a macro that plays step by step finishes.
+
+### Cost when unused
+
+- No macro playing: the event loop asks for a deadline (an `Option` check) per iteration, key
+  interception is one `Option` check per key, and no timer is armed.
+- Not recording: a paste checks `register == '='` and returns; `EditorView` sets the start of a
+  command only while recording.
+- Saved macros: nothing is read from disk until `space a` opens or `:save-macro`, `:delete-macro` or
+  their completion runs; then two small files.
+
+### Limitations
+
+- A paste from `=` in a prompt (`C-r =` in `:` or `/`) is recorded as keys, not as a literal.
+- A macro played step by step blocks other input until it ends or you press `Esc`; keys are dropped,
+  not queued.
+- A repo macro in an untrusted workspace is invisible rather than offered and refused.
+
+### Practice
+
+The literal register has an exercise, "The word that stays" (`runtime/practice/macros/`), a
+challenge of the Macros chapter: a macro deletes a placeholder, which fills the default register, and
+must paste an address yanked before recording, with `"=y` and `"=P`. Saving and the playback speed
+change no text, so they are in the [tutor](#tutor), section 21.
+
+### Keys
+
+| Key or command | What |
+| --- | --- |
+| `Q`, `q` | record, replay (unchanged), now at `macro-speed` |
+| `"=` then `y`, `p`, `P`, `R` | the literal register; in insert mode `C-r =` |
+| `space a` | the actions, with the saved macros |
+| `:save-macro [--all] <name>`, `:delete-macro <name>` | save, remove a macro |
+| `:macro-watch [count]` | play the macro at a watchable speed |
+| `Esc` | stop a macro that is playing |
 
 ## `gw` with case
 
@@ -4859,7 +5003,7 @@ one. Solve it again (`:practice reset`) to beat your best.
 
 ### Chapters
 
-86 exercises in 12 chapters, from the first keystroke to shell commands, described in
+89 exercises in 12 chapters, from the first keystroke to shell commands, described in
 [runtime/practice/CURRICULUM.md](runtime/practice/CURRICULUM.md):
 
 | # | Chapter | Exercises |
@@ -4869,12 +5013,12 @@ one. Solve it again (`:practice reset`) to beat your best.
 | 3 | Words, lines and counts | 10 |
 | 4 | Yank, paste and move | 9 |
 | 5 | Undo, redo and repeat | 6 |
-| 6 | Search and jump | 8 |
-| 7 | Many selections | 13 |
+| 6 | Search and jump | 10 |
+| 7 | Many selections | 14 |
 | 8 | Text objects | 6 |
 | 9 | The syntax tree | 5 |
 | 10 | Surround | 4 |
-| 11 | Macros | 4 |
+| 11 | Macros | 5 |
 | 12 | Shell and commands | 4 |
 
 Each chapter introduces some keys, and an exercise only uses the keys of its chapter and of the
