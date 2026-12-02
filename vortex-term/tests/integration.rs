@@ -40,6 +40,7 @@ mod test {
     mod line_history;
     mod markdown_links;
     mod markdown_view;
+    mod markdown_writing;
     mod menus;
     mod modes;
     mod move_lines;

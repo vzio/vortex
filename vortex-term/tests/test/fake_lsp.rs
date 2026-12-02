@@ -19,6 +19,7 @@ pub struct Script {
     resolve: Vec<Value>,
     hover: Vec<Value>,
     definition: Vec<Value>,
+    code_actions: Vec<Value>,
     diagnostics_on_open: bool,
     delays_ms: Map<String, Value>,
     pull_configuration: bool,
@@ -93,6 +94,13 @@ impl Script {
         self
     }
 
+    /// A `textDocument/codeAction` entry; `matcher` holds the matching fields (`uri_suffix`,
+    /// `uri_contains`), `actions` the array answered (`Command`s or `CodeAction`s).
+    pub fn code_action(mut self, matcher: Value, actions: Value) -> Self {
+        self.code_actions.push(entry(matcher, actions));
+        self
+    }
+
     pub fn diagnostics_on_open(mut self, on: bool) -> Self {
         self.diagnostics_on_open = on;
         self
@@ -126,6 +134,7 @@ impl Script {
             "resolve": self.resolve,
             "hover": self.hover,
             "definition": self.definition,
+            "code_actions": self.code_actions,
             "diagnostics_on_open": self.diagnostics_on_open,
             "delays_ms": self.delays_ms,
             "pull_configuration": self.pull_configuration,
