@@ -350,9 +350,19 @@ fn buffer_gather_others_impl(editor: &mut Editor, skip_visible: bool) -> Vec<Doc
             .filter(|doc_id| !visible_document_ids.contains(doc_id))
             .collect()
     } else {
-        let current_document = &doc!(editor).id();
+        // on a terminal's lines (its normal mode, this fork), the buffer of the last text window
+        // stays, as on the terminal's own window
+        let current = doc!(editor);
+        let current_document = &match current.lines_of() {
+            Some(_) => editor
+                .document_view()
+                .map(|view| editor.tree.get(view).doc)
+                .unwrap_or(current.id()),
+            None => current.id(),
+        };
         editor
             .documents()
+            .filter(|doc| doc.lines_of().is_none())
             .map(|doc| doc.id())
             .filter(|doc_id| doc_id != current_document)
             .collect()
@@ -455,6 +465,10 @@ fn write_impl(
             bail!("the hex view writes its own file only, in place");
         }
         return super::hex::write(cx.editor, options.force);
+    }
+    // a terminal's lines (its normal mode, this fork) aren't a file
+    if doc!(cx.editor).lines_of().is_some() {
+        bail!("a terminal's lines aren't a file: they can't be written");
     }
     // a terminal's command line (this fork) isn't a file: `:w` sends it back to the shell's line
     if cx
@@ -2247,7 +2261,10 @@ fn vsplit(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyho
         return Ok(());
     }
 
-    if args.is_empty() {
+    if args.is_empty() && crate::terminal::focused(cx.editor).is_some() {
+        // a terminal's window (this fork) splits into a new terminal, as `C-w` does
+        crate::terminal::window::open_new(cx.editor, vortex_view::tree::Layout::Vertical);
+    } else if args.is_empty() {
         split(cx.editor, Action::VerticalSplit);
     } else {
         open_impl(cx, args, Action::VerticalSplit)?;
@@ -2261,7 +2278,10 @@ fn hsplit(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyho
         return Ok(());
     }
 
-    if args.is_empty() {
+    if args.is_empty() && crate::terminal::focused(cx.editor).is_some() {
+        // a terminal's window (this fork) splits into a new terminal, as `C-w` does
+        crate::terminal::window::open_new(cx.editor, vortex_view::tree::Layout::Horizontal);
+    } else if args.is_empty() {
         split(cx.editor, Action::HorizontalSplit);
     } else {
         open_impl(cx, args, Action::HorizontalSplit)?;

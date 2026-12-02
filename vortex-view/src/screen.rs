@@ -462,7 +462,10 @@ impl Editor {
     ) -> (DocumentId, ViewId) {
         let doc = self.new_document(doc);
         let view = View::new(doc, self.config().gutters.clone());
+        // the window of the lines isn't one for documents: the last one stays what it was
+        let last_text = self.tree.last_text();
         let id = self.tree.cover(covered, Leaf::Text(view));
+        self.tree.restore_last_text(last_text);
         if let Some(document) = self.documents.get_mut(&doc) {
             document.ensure_view_init(id);
         }

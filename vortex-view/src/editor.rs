@@ -2508,6 +2508,19 @@ impl Editor {
             }
             return;
         }
+        if on_lines && matches!(*action, Action::HorizontalSplit | Action::VerticalSplit) {
+            // a split splits the terminal's own window, its lines gone first: they are only ever
+            // in the one window over it
+            let screen = self
+                .tree
+                .try_get(self.tree.focus)
+                .and_then(|view| self.documents.get(&view.doc))
+                .and_then(|doc| doc.lines_of());
+            if let Some(screen) = screen {
+                self.drop_terminal_lines(screen);
+            }
+            return;
+        }
         if matches!(*action, Action::Replace) && self.is_screen_view(self.tree.focus) {
             let focus = self.tree.focus;
             match self.document_view() {
@@ -2941,7 +2954,10 @@ impl Editor {
             }
         }
 
-        let doc = self.documents.remove(&doc_id).unwrap();
+        // closing a window above may have closed the document already (a screen's lines)
+        let Some(doc) = self.documents.remove(&doc_id) else {
+            return Ok(());
+        };
 
         // the last text window, kept parked while screens are shown (this fork), shows another
         // buffer, or a new one

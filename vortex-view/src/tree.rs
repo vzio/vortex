@@ -275,6 +275,12 @@ impl Tree {
         self.last_text.filter(|&id| self.try_get(id).is_some())
     }
 
+    /// Puts back the last text window noted before (this fork): a terminal's lines, a text
+    /// window over the terminal's, aren't one for documents.
+    pub(crate) fn restore_last_text(&mut self, id: Option<ViewId>) {
+        self.last_text = id;
+    }
+
     /// Notes the focused window as the last text window to have it, if it is one (this fork):
     /// called by whoever sets `focus`, see [`Self::text_focus`].
     pub fn note_focus(&mut self) {
