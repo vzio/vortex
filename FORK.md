@@ -2240,9 +2240,11 @@ same way.
 
 ### Practice
 
-These helpers have no `:practice` exercise: practice buffers aren't Markdown files (no language, so
-no list continuation, actions or formatting there), and they aren't keybinding katas. They are in
-the tutor, in section 5 (Reading Markdown).
+These helpers have no `:practice` exercise: they aren't keybinding katas, and an exercise's buffer
+never gets them, even when the exercise is Markdown for its highlighting (some are): its keys are
+counted as plain editing, so `o` on a list item opens a plain line there, as the exercises expect.
+Exercise buffers have no file either, so nothing formats them. The helpers are in the tutor, in
+section 5 (Reading Markdown).
 
 ### Keys
 

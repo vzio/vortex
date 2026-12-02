@@ -14,9 +14,10 @@ use vortex_view::Document;
 /// file's extension.
 pub const LANGUAGE: &str = "markdown";
 
-/// Whether `doc` is a Markdown buffer.
+/// Whether `doc` gets these helpers: a Markdown buffer, but not a `:practice` exercise's, whose
+/// keys are counted as plain editing (an exercise may be Markdown, for its highlighting).
 pub fn is_markdown(doc: &Document) -> bool {
-    doc.language_name() == Some(LANGUAGE)
+    doc.language_name() == Some(LANGUAGE) && !crate::practice::session::is_exercise(doc.id())
 }
 
 /// `transaction` (on `text`) with the renumbering of the ordered lists its new items are in, as
