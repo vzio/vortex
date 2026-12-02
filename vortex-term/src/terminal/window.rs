@@ -1,4 +1,4 @@
-//! Starting a terminal in a window, the scratch terminal that `C-t` shows and hides, more
+//! Starting a terminal in a window, the scratch terminal that the mod shows and hides, more
 //! terminals, `:sh`, the `vx` in a terminal, and a shell's exit.
 
 use tokio::sync::mpsc::unbounded_channel;
@@ -110,8 +110,9 @@ fn rename(editor: &mut Editor, screen: ScreenId) {
     }
 }
 
-/// The shell exited (`exit`, `Ctrl-d`): its window closes (view mode's lines with it). The
-/// scratch terminal's next `C-t` starts a fresh shell. The last window shows a text window again.
+/// The shell exited (`exit`, `Ctrl-d`): its window closes (normal mode's lines with it). The
+/// scratch terminal's next mod (`C-space`) starts a fresh shell. The last window shows a text
+/// window again.
 fn exited(editor: &mut Editor, screen: ScreenId) {
     if !editor.terminals.is_terminal(screen) {
         return;
@@ -149,10 +150,19 @@ fn ensure_scratch(editor: &mut Editor) -> Option<ScreenId> {
     }
 }
 
-/// `C-t`: shows the scratch terminal (starting its shell when none runs) and focuses it, or hides
-/// it when it is shown, wherever the focus is. Hidden, its shell keeps running. The rerun strip
-/// grows to the usual size instead, and is focused.
+/// The mod (`C-space`): shows the scratch terminal (starting its shell when none runs) and
+/// focuses it, or hides it when it is shown, wherever the focus is. Hidden, its shell keeps
+/// running. The rerun strip grows to the usual size instead, and is focused. In the normal mode
+/// of another terminal, the focus goes back to the last text window instead.
 pub fn toggle_scratch(editor: &mut Editor) {
+    if let Some((screen, _)) = super::modes::focused(editor) {
+        if editor.terminals.scratch != Some(screen) {
+            // its lines go first, so a new window for documents never splits them
+            editor.drop_terminal_lines(screen);
+            focus_documents(editor);
+            return;
+        }
+    }
     let shown = editor.terminals.scratch.and_then(|doc| editor.view_of(doc));
     match shown {
         Some(view) if editor.terminals.strip.is_some() => {
@@ -254,7 +264,7 @@ fn seconds(took: std::time::Duration) -> String {
     }
 }
 
-/// A new terminal in a split of the focused window (`layout`): an ordinary window, which `C-t`
+/// A new terminal in a split of the focused window (`layout`): an ordinary window, which the mod
 /// doesn't touch and closing kills.
 pub fn open_new(editor: &mut Editor, layout: Layout) {
     match spawn(editor) {

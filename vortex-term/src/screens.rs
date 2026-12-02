@@ -17,7 +17,7 @@ use vortex_view::{
     input::{KeyEvent, MouseButton, MouseEvent, MouseEventKind},
     screen::{Closed, Placement, Screen, ScreenId, ScreenKind},
     tree::ScreenView,
-    Document, Editor, ViewId,
+    Editor, ViewId,
 };
 
 use crate::commands;
@@ -310,14 +310,16 @@ pub fn cursor(editor: &Editor) -> Option<(Option<Position>, CursorKind)> {
 }
 
 /// An event for the focused screen (or a terminal's lines), before the keymap. `idle`: nothing
-/// is pending (keys, a count, a register). `None` when the screen leaves it to the keymap.
+/// is pending (keys, a count, a register). `is_mod`: the key is the terminal's mod (see
+/// [`crate::keymap::Keymaps::is_terminal_mod`]). `None` when the screen leaves it to the keymap.
 pub fn handle_event(
     event: &compositor::Event,
     cx: &mut compositor::Context,
     idle: bool,
+    is_mod: bool,
 ) -> Option<EventResult> {
     match event {
-        compositor::Event::Key(key) => handle_key(cx, *key, idle),
+        compositor::Event::Key(key) => handle_key(cx, *key, idle, is_mod),
         compositor::Event::Paste(text) => {
             handle_paste(cx.editor, text).then_some(EventResult::Consumed(None))
         }
@@ -325,9 +327,14 @@ pub fn handle_event(
     }
 }
 
-fn handle_key(cx: &mut compositor::Context, key: KeyEvent, idle: bool) -> Option<EventResult> {
+fn handle_key(
+    cx: &mut compositor::Context,
+    key: KeyEvent,
+    idle: bool,
+    is_mod: bool,
+) -> Option<EventResult> {
     if crate::terminal::focused(cx.editor).is_some() {
-        let handled = crate::terminal::modes::handle_key(cx.editor, key, idle)
+        let handled = crate::terminal::modes::handle_key(cx.editor, key, idle, is_mod)
             == crate::terminal::modes::Handled::Yes;
         return handled.then_some(EventResult::Consumed(None));
     }
@@ -530,7 +537,7 @@ pub fn allows(editor: &Editor, name: &str) -> bool {
 
 /// The static commands about windows and the editor, not about the text in a window: they run
 /// on a screen's window (a file picked opens in the window for documents).
-fn acts_on_windows(name: &str) -> bool {
+pub(crate) fn acts_on_windows(name: &str) -> bool {
     const PREFIXES: &[&str] = &[
         "jump_view_",
         "swap_view_",
@@ -587,13 +594,15 @@ fn acts_on_windows(name: &str) -> bool {
     PREFIXES.iter().any(|prefix| name.starts_with(prefix)) || NAMES.contains(&name)
 }
 
+pub use crate::terminal::modes::Gate;
+
 /// Before a static command runs: whether it acts on the focused screen itself (then the fork's
-/// modes don't hold it).
-pub fn before_command(editor: &mut Editor, name: &str) -> bool {
+/// modes don't hold it), is done or refused there, or is left to the rest.
+pub fn before_command(editor: &mut Editor, name: &str) -> Gate {
     if crate::terminal::focused(editor).is_some() {
         return crate::terminal::modes::before_command(editor, name);
     }
-    false
+    Gate::Pass
 }
 
 /// After a key went through the keymap with a screen focused.
@@ -601,22 +610,4 @@ pub fn after_key(editor: &mut Editor) {
     if crate::terminal::focused(editor).is_some() {
         crate::terminal::modes::after_key(editor)
     }
-}
-
-/// The mode a text window of a screen's lines shows in the statusline instead of the editor's
-/// (a terminal's in view mode: `VIEW`).
-pub fn mode_label(editor: &Editor, doc: &Document) -> Option<&'static str> {
-    let screen = doc.lines_of()?;
-    let terminal = editor.terminals.get(screen)?;
-    (terminal.viewing() && editor.mode() == Mode::Normal).then_some("VIEW")
-}
-
-/// The layer of keys of the focused screen, looked up before the fork's modes' layers.
-pub fn layer(editor: &Editor) -> Option<crate::keymap::Layer> {
-    crate::terminal::focused(editor)?;
-    Some(if crate::terminal::viewing(editor) {
-        crate::keymap::Layer::TerminalView
-    } else {
-        crate::keymap::Layer::Terminal
-    })
 }

@@ -282,6 +282,17 @@ impl Rig {
         };
         match editor.view_of(id) {
             Some(view) if editor.tree.is_visible(view) => State::Shown,
+            // a terminal's normal mode: its lines in a text window over its own, which is the
+            // terminal shown
+            Some(view)
+                if editor.tree.is_visible(editor.tree.top_of(view))
+                    && editor
+                        .terminals
+                        .get(id)
+                        .is_some_and(|terminal| terminal.lines.is_some()) =>
+            {
+                State::Shown
+            }
             _ => State::Hidden,
         }
     }
@@ -475,8 +486,7 @@ impl Rig {
         self.refocus().await;
     }
 
-    /// A terminal in view mode (after a search or a move in its normal mode): back to its own
-    /// window.
+    /// A terminal in normal mode (its lines over its window): back to its live window.
     async fn leave_view(&mut self) {
         for _ in 0..2 {
             if self.kind == Kind::Terminal
@@ -603,8 +613,8 @@ fn say(line: &str) {
 
 /// The state of the screen after the command `label`, which is `Shown` unless the command is the
 /// screen's own way out (its own keys: `q` and `Enter` of the diff, `Esc` after a `gw` the hex
-/// view doesn't know...), makes the text window take over (the page's edit keys, a terminal's
-/// view mode) or hides it.
+/// view doesn't know...), makes the text window take over (the page's edit keys) or hides it. A
+/// terminal in normal mode shows its lines over its window: that is the terminal shown.
 fn after(kind: Kind, focused: bool, label: &str) -> State {
     match (kind, focused, label) {
         // `/` is the diff's own too, and its `Enter` opens the file; `q` closes it
@@ -612,9 +622,6 @@ fn after(kind: Kind, focused: bool, label: &str) -> State {
         (Kind::Hex, true, "gw") => State::Gone,
         // the edit keys run on the source, and the page goes
         (Kind::Markdown, true, "\"ap" | "U") => State::Gone,
-        // a key that moves or searches starts the terminal's view mode: a text window of its
-        // lines over the terminal's own window
-        (Kind::Terminal, true, "/a" | "n" | "*" | "macro" | "\"ay") => State::Hidden,
         // `Esc` and `q` hide the panel
         (Kind::DebugPanel, true, "gA" | "gw" | "macro") => State::Hidden,
         _ => State::Shown,
@@ -639,7 +646,13 @@ fn messages(kind: Kind, focused: bool) -> (Vec<&'static str>, Vec<&'static str>)
         ],
         // (the page has a language server for the Markdown file: no error)
         (Kind::Markdown, true) => vec![theme, "No matches"],
-        (Kind::Terminal, true) => vec![lsp, theme, "Register [@] empty"],
+        // in a terminal's normal mode the commands act on its lines: `:w` and the edits refuse
+        (Kind::Terminal, true) => vec![
+            lsp,
+            theme,
+            "'write': a terminal's lines aren't a file: they can't be written",
+            "a terminal has no text to edit",
+        ],
         (Kind::DebugPanel, true) => vec![
             lsp,
             theme,

@@ -13,8 +13,7 @@ use vortex_view::{document::Mode, theme};
 pub struct Config {
     pub theme: Option<theme::Config>,
     pub keys: HashMap<Mode, KeyTrie>,
-    /// The keys of the fork's modes (`[keys.watch]`, `[keys.debug]`) and of a terminal's normal
-    /// and view modes (`[keys.terminal]`, `[keys.terminal-view]`).
+    /// The keys of the fork's modes (`[keys.watch]`, `[keys.debug]`).
     pub layers: HashMap<Layer, KeyTrie>,
     pub editor: vortex_view::editor::Config,
 }
@@ -24,9 +23,11 @@ pub struct Config {
 pub struct RawKeys {
     watch: Option<KeyTrie>,
     debug: Option<KeyTrie>,
-    terminal: Option<KeyTrie>,
+    /// The old layers of a terminal's normal and view modes, gone: a terminal's normal mode
+    /// reads the normal keymap. Accepted and ignored, so an old configuration still loads.
+    terminal: Option<toml::Value>,
     #[serde(rename = "terminal-view")]
-    terminal_view: Option<KeyTrie>,
+    terminal_view: Option<toml::Value>,
     #[serde(flatten)]
     modes: HashMap<Mode, KeyTrie>,
 }
@@ -41,13 +42,10 @@ impl RawKeys {
         if let Some(debug) = self.debug {
             merge_layers(layers, HashMap::from([(Layer::Debug, debug)]));
         }
-        if let Some(terminal) = self.terminal {
-            merge_layers(layers, HashMap::from([(Layer::Terminal, terminal)]));
-        }
-        if let Some(terminal_view) = self.terminal_view {
-            merge_layers(
-                layers,
-                HashMap::from([(Layer::TerminalView, terminal_view)]),
+        if self.terminal.is_some() || self.terminal_view.is_some() {
+            log::warn!(
+                "[keys.terminal] and [keys.terminal-view] are ignored: a terminal's normal mode \
+                 reads the normal keymap"
             );
         }
     }
@@ -239,6 +237,38 @@ mod tests {
                 ..Default::default()
             }
         );
+    }
+
+    /// `[keys.terminal]` and `[keys.terminal-view]`, the old layers of a terminal's modes, are
+    /// accepted and ignored: an old configuration still loads, and the rest of it applies.
+    #[test]
+    fn the_old_terminal_key_tables_still_load_and_are_ignored() {
+        let with_old_tables = Config::load_test(
+            r#"
+            [keys.terminal]
+            e = "no_op"
+
+            [keys.terminal-view]
+            o = "no_op"
+            "<ret>" = "no_op"
+
+            [keys.normal]
+            A-F12 = "move_next_word_end"
+        "#,
+        );
+        let without = Config::load_test(
+            r#"
+            [keys.normal]
+            A-F12 = "move_next_word_end"
+        "#,
+        );
+        assert_eq!(with_old_tables, without);
+
+        // alone, they change nothing
+        let only_old = Config::load_test(
+            "[keys.terminal]\ne = \"no_op\"\n[keys.terminal-view]\no = \"no_op\"\n",
+        );
+        assert_eq!(only_old, Config::default());
     }
 
     /// `[keys.watch]` remaps watch mode's keys; the other modes' tables still work beside it.

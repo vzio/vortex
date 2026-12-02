@@ -462,7 +462,10 @@ impl Editor {
     ) -> (DocumentId, ViewId) {
         let doc = self.new_document(doc);
         let view = View::new(doc, self.config().gutters.clone());
+        // the window of the lines isn't one for documents: the last one stays what it was
+        let last_text = self.tree.last_text();
         let id = self.tree.cover(covered, Leaf::Text(view));
+        self.tree.restore_last_text(last_text);
         if let Some(document) = self.documents.get_mut(&doc) {
             document.ensure_view_init(id);
         }
@@ -487,6 +490,23 @@ impl Editor {
         }
         let _ = self.close_document(doc, true);
         self._refresh();
+    }
+
+    /// The terminal `screen`'s lines (its normal mode, this fork) go: the text window over its
+    /// window closes, and its live screen shows again, at its bottom.
+    pub fn drop_terminal_lines(&mut self, screen: ScreenId) {
+        let Some(terminal) = self.terminals.get_mut(screen) else {
+            return;
+        };
+        terminal.snapshot = None;
+        let Some(doc) = terminal.lines.take() else {
+            return;
+        };
+        // the live screen, at its bottom
+        terminal.shell.scroll(-(i32::MAX / 2));
+        if self.documents.contains_key(&doc) {
+            self.uncover_document(doc);
+        }
     }
 
     /// Shows the screen `screen`: focuses its window (the window over it, if it is covered), or
@@ -686,8 +706,13 @@ impl Editor {
         if left.is_some() && left == entered {
             return;
         }
-        if let Some(terminal) = left.and_then(|screen| self.terminals.get_mut(screen)) {
-            terminal.focus_out();
+        if let Some(screen) = left {
+            if let Some(terminal) = self.terminals.get_mut(screen) {
+                terminal.focus_out();
+            }
+            // a terminal left in normal mode shows its live screen again: entering it next lands
+            // in insert mode, whatever mode it was left in
+            self.drop_terminal_lines(screen);
         }
         if let Some(Content::Screen(screen)) = from {
             if self.screens.get(screen).is_some() {

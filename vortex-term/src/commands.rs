@@ -285,13 +285,19 @@ impl MappableCommand {
                 }
                 // in watch mode and debug mode, moving waits until you look around, and editing
                 // until you leave it; a command that walks a terminal's lines (this fork) is the
-                // terminal's, not theirs; moving the focus between windows is neither's, since
-                // they follow and play in the window for documents
-                if crate::screens::before_command(cx.editor, name)
-                    || moves_focus(name)
-                    || crate::watch::before_command(cx.editor, name)
-                        && crate::debug::mode::before_command(cx.editor, name)
-                {
+                // terminal's, not theirs, and one that changes text does nothing there; moving
+                // the focus between windows is neither mode's, since they follow and play in the
+                // window for documents
+                let run = match crate::screens::before_command(cx.editor, name) {
+                    crate::screens::Gate::Run => true,
+                    crate::screens::Gate::Done => false,
+                    crate::screens::Gate::Pass => {
+                        moves_focus(name)
+                            || crate::watch::before_command(cx.editor, name)
+                                && crate::debug::mode::before_command(cx.editor, name)
+                    }
+                };
+                if run {
                     (fun)(cx)
                 }
             }
@@ -581,16 +587,14 @@ impl MappableCommand {
         swap_view_up, "Swap with split above",
         swap_view_down, "Swap with split below",
         transpose_view, "Transpose splits",
-        toggle_terminal, "Show and focus the scratch terminal, or hide it (its shell keeps running)",
+        toggle_terminal, "Show and focus the scratch terminal, or hide it (its shell keeps running); in a terminal's normal mode, leave it",
         rerun_last_command, "Rerun the scratch terminal's last command, the focus staying where it is",
         hsplit_terminal, "New terminal in a horizontal split",
         vsplit_terminal, "New terminal in a vertical split",
-        terminal_view, "Terminal: view mode, walking its lines and scrollback",
         terminal_edit_command, "Terminal: edit the command line at the prompt in a buffer",
-        terminal_select, "Terminal view mode: start (or stop) extending the selection",
-        terminal_next_prompt, "Terminal view mode: the next prompt",
-        terminal_prev_prompt, "Terminal view mode: the previous prompt",
-        terminal_select_output, "Terminal view mode: select the output of the command under the cursor",
+        terminal_next_prompt, "Terminal: the next prompt",
+        terminal_prev_prompt, "Terminal: the previous prompt",
+        terminal_select_output, "Terminal: select the output of the command under the cursor",
         watch_look, "Watch mode: look around, or follow the changes again",
         watch_next_change, "Watch mode: the next change (the newest follows again)",
         watch_prev_change, "Watch mode: the previous change",
@@ -6443,20 +6447,8 @@ fn vsplit_terminal(cx: &mut Context) {
     crate::terminal::window::open_new(cx.editor, tree::Layout::Vertical);
 }
 
-fn terminal_view(cx: &mut Context) {
-    crate::terminal::modes::view(cx.editor);
-}
-
 fn terminal_edit_command(cx: &mut Context) {
     crate::terminal::edit::request(cx.editor);
-}
-
-fn terminal_select(cx: &mut Context) {
-    if cx.editor.mode() == Mode::Select {
-        exit_select_mode(cx);
-    } else {
-        select_mode(cx);
-    }
 }
 
 /// The commands that only move the focus to another window (`C-w h/j/k/l`, `C-w w`).

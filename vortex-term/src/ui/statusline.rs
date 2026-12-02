@@ -202,15 +202,11 @@ where
     let visible = context.focused;
     let config = context.editor.config();
     let modenames = &config.statusline.mode;
-    // a screen's lines (this fork): a terminal's view mode
-    let screen_label = crate::screens::mode_label(context.editor, context.doc);
-    let mode_str = screen_label
-        .or(context.mode_label)
-        .unwrap_or(match context.editor.mode() {
-            Mode::Insert => &modenames.insert,
-            Mode::Select => &modenames.select,
-            Mode::Normal => &modenames.normal,
-        });
+    let mode_str = context.mode_label.unwrap_or(match context.editor.mode() {
+        Mode::Insert => &modenames.insert,
+        Mode::Select => &modenames.select,
+        Mode::Normal => &modenames.normal,
+    });
     let content = if visible {
         format!(" {mode_str} ")
     } else {

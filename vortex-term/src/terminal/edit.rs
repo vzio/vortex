@@ -1,5 +1,5 @@
 //! Editing a terminal's command line in a Vortex buffer (the reverse of zsh's
-//! `edit-command-line`): from normal mode, `e` asks the shell for the line it is editing
+//! `edit-command-line`): `:terminal-edit-command` asks the shell for the line it is editing
 //! (Vortex's integration answers with OSC 6973), which opens in a buffer split below the
 //! terminal, in the shell's language; `:w` (`:wq`, `:x`) sends the buffer back to the shell's
 //! line, replacing what was there, without running it; `:q` (`:q!` once changed) leaves the line
@@ -11,9 +11,11 @@ use vortex_view::{document::Mode, editor::Action, screen::ScreenId, Document, Ed
 /// The share of the terminal's window the buffer takes.
 const SHARE: u16 = 30;
 
-/// `e` in a terminal's normal mode: asks the shell for its command line. Says why when it can't.
+/// `:terminal-edit-command` in a terminal: asks the shell for its command line. Says why when it
+/// can't.
 pub fn request(editor: &mut Editor) {
     let Some((doc, _)) = super::modes::focused(editor) else {
+        editor.set_error("not a terminal");
         return;
     };
     let Some(terminal) = editor.terminals.get_mut(doc) else {

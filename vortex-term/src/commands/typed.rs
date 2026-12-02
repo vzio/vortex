@@ -350,9 +350,19 @@ fn buffer_gather_others_impl(editor: &mut Editor, skip_visible: bool) -> Vec<Doc
             .filter(|doc_id| !visible_document_ids.contains(doc_id))
             .collect()
     } else {
-        let current_document = &doc!(editor).id();
+        // on a terminal's lines (its normal mode, this fork), the buffer of the last text window
+        // stays, as on the terminal's own window
+        let current = doc!(editor);
+        let current_document = &match current.lines_of() {
+            Some(_) => editor
+                .document_view()
+                .map(|view| editor.tree.get(view).doc)
+                .unwrap_or(current.id()),
+            None => current.id(),
+        };
         editor
             .documents()
+            .filter(|doc| doc.lines_of().is_none())
             .map(|doc| doc.id())
             .filter(|doc_id| doc_id != current_document)
             .collect()
@@ -455,6 +465,10 @@ fn write_impl(
             bail!("the hex view writes its own file only, in place");
         }
         return super::hex::write(cx.editor, options.force);
+    }
+    // a terminal's lines (its normal mode, this fork) aren't a file
+    if doc!(cx.editor).lines_of().is_some() {
+        bail!("a terminal's lines aren't a file: they can't be written");
     }
     // a terminal's command line (this fork) isn't a file: `:w` sends it back to the shell's line
     if cx
@@ -2247,7 +2261,10 @@ fn vsplit(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyho
         return Ok(());
     }
 
-    if args.is_empty() {
+    if args.is_empty() && crate::terminal::focused(cx.editor).is_some() {
+        // a terminal's window (this fork) splits into a new terminal, as `C-w` does
+        crate::terminal::window::open_new(cx.editor, vortex_view::tree::Layout::Vertical);
+    } else if args.is_empty() {
         split(cx.editor, Action::VerticalSplit);
     } else {
         open_impl(cx, args, Action::VerticalSplit)?;
@@ -2261,7 +2278,10 @@ fn hsplit(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyho
         return Ok(());
     }
 
-    if args.is_empty() {
+    if args.is_empty() && crate::terminal::focused(cx.editor).is_some() {
+        // a terminal's window (this fork) splits into a new terminal, as `C-w` does
+        crate::terminal::window::open_new(cx.editor, vortex_view::tree::Layout::Horizontal);
+    } else if args.is_empty() {
         split(cx.editor, Action::HorizontalSplit);
     } else {
         open_impl(cx, args, Action::HorizontalSplit)?;
@@ -3086,6 +3106,70 @@ fn new_vterminal(
         return Ok(());
     }
     crate::terminal::window::open_new(cx.editor, vortex_view::tree::Layout::Vertical);
+    Ok(())
+}
+
+/// `:terminal-next-prompt [count]`, `:terminal-prev-prompt [count]` (this fork): the next or
+/// previous prompt in a terminal's lines, in its normal mode.
+fn terminal_prompt(cx: &mut compositor::Context, args: Args, forward: bool) -> anyhow::Result<()> {
+    let count = match args.first() {
+        Some(count) => count
+            .parse::<usize>()
+            .ok()
+            .filter(|&count| count > 0)
+            .ok_or_else(|| anyhow!("not a count: {count}"))?,
+        None => 1,
+    };
+    crate::terminal::modes::goto_prompt(cx.editor, forward, count);
+    Ok(())
+}
+
+fn terminal_next_prompt(
+    cx: &mut compositor::Context,
+    args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    terminal_prompt(cx, args, true)
+}
+
+fn terminal_prev_prompt(
+    cx: &mut compositor::Context,
+    args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    terminal_prompt(cx, args, false)
+}
+
+/// `:terminal-select-output` (this fork): selects the output of the command under the cursor in a
+/// terminal's lines.
+fn terminal_select_output(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::terminal::modes::select_output(cx.editor);
+    Ok(())
+}
+
+/// `:terminal-edit-command` (this fork): edits a terminal's command line in a buffer.
+fn terminal_edit_command(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::terminal::edit::request(cx.editor);
     Ok(())
 }
 
@@ -4559,6 +4643,50 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         aliases: &["vterm"],
         doc: "Open a new terminal in a vertical split.",
         fun: new_vterminal,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "terminal-next-prompt",
+        aliases: &[],
+        doc: "In a terminal's normal mode: the next prompt (with a count, that many).",
+        fun: terminal_next_prompt,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(1)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "terminal-prev-prompt",
+        aliases: &[],
+        doc: "In a terminal's normal mode: the previous prompt (with a count, that many).",
+        fun: terminal_prev_prompt,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(1)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "terminal-select-output",
+        aliases: &[],
+        doc: "In a terminal's normal mode: select the output of the command under the cursor.",
+        fun: terminal_select_output,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "terminal-edit-command",
+        aliases: &[],
+        doc: "In a terminal: edit the command line at the prompt in a buffer below it.",
+        fun: terminal_edit_command,
         completer: CommandCompleter::none(),
         signature: Signature {
             positionals: (0, Some(0)),

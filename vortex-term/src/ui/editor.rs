@@ -155,13 +155,6 @@ impl EditorView {
     /// the keymap: `None` when it isn't one of the layer's. A focused screen (a terminal, the
     /// debug panel) took its own keys before.
     fn layer_key(&mut self, key: KeyEvent, cx: &mut commands::Context) -> Option<()> {
-        // a screen's own keys (a terminal's normal and view modes) before the modes'
-        if let Some(layer) = crate::screens::layer(cx.editor) {
-            // a count goes to the screen's command (`2[`: two prompts back)
-            if self.run_layer_key(layer, key, cx, true).is_some() {
-                return Some(());
-            }
-        }
         self.mode_layer_key(key, cx)
     }
 
@@ -1239,7 +1232,12 @@ impl EditorView {
             match keyresult {
                 KeymapResult::NotFound => {
                     if !self.on_next_key(OnKeyCallbackKind::Fallback, cx, event) {
-                        if let Some(ch) = event.char() {
+                        // the terminal's mod (this fork) from a text window's insert mode, as
+                        // from its normal mode, unless the insert keymap binds the key; only a
+                        // key with a modifier is looked up (`C-space` would type a space)
+                        if !event.modifiers.is_empty() && self.keymaps.is_terminal_mod(event) {
+                            commands::MappableCommand::toggle_terminal.execute(cx);
+                        } else if let Some(ch) = event.char() {
                             commands::insert::insert_char(cx, ch)
                         }
                     }
@@ -1775,7 +1773,7 @@ impl Component for EditorView {
                     jobs: cx.jobs,
                     scroll: None,
                 };
-                crate::screens::handle_event(event, &mut ccx, true)
+                crate::screens::handle_event(event, &mut ccx, true, false)
                     .unwrap_or(EventResult::Consumed(None))
             }
             Event::Paste(contents) => {
@@ -1810,7 +1808,7 @@ impl Component for EditorView {
                 cx.editor.status_msg = None;
 
                 // a screen (this fork: a terminal) takes its keys first: in insert mode all of
-                // them, in normal mode Esc
+                // them (the mod enters normal mode), in normal mode Esc (back to insert)
                 let idle = self.keymaps.pending().is_empty()
                     && self.keymaps.sticky().is_none()
                     && self.pseudo_pending.is_empty()
@@ -1828,8 +1826,11 @@ impl Component for EditorView {
                         jobs: cx.jobs,
                         scroll: None,
                     };
+                    // the terminal's mod is read only with a terminal focused
+                    let is_mod = crate::terminal::focused(ccx.editor).is_some()
+                        && self.keymaps.is_terminal_mod(key);
                     if let Some(result) =
-                        crate::screens::handle_event(&Event::Key(key), &mut ccx, idle)
+                        crate::screens::handle_event(&Event::Key(key), &mut ccx, idle, is_mod)
                     {
                         return result;
                     }

@@ -1,5 +1,5 @@
 //! The terminals (this fork): each one a shell in a window of its own, a screen (see
-//! [`crate::screen`]). Here are their shells, the scratch terminal that `C-t` shows and hides,
+//! [`crate::screen`]). Here are their shells, the scratch terminal that the mod (`C-space`) shows and hides,
 //! the place its window had while hidden, and the buffers a `vx` in a terminal waits on.
 //! `vortex-term` draws them and sends them keys. In view mode a terminal's lines are a read-only
 //! text document ([`crate::Document::screen_lines`]) in a text window over the terminal's.
@@ -150,13 +150,13 @@ pub struct Waiter {
     pub done: Box<dyn FnOnce() + Send>,
 }
 
-/// One terminal: the shell in it, and view mode's lines while it is on.
+/// One terminal: the shell in it, and its lines while it is in normal mode.
 pub struct Terminal {
     pub shell: Shell,
-    /// View mode: the lines as they were when it started, which the text of `lines` is made of.
-    /// `None`: the window shows the live screen.
+    /// Normal mode (this fork): the lines as they were when it started, which the text of
+    /// `lines` is made of. `None`: the window shows the live screen (insert mode).
     pub snapshot: Option<Snapshot>,
-    /// View mode's text document, in the text window over the terminal's.
+    /// Normal mode's text document, in the text window over the terminal's.
     pub lines: Option<DocumentId>,
     /// The edit command key asked the shell for its command line, which opens in a buffer when
     /// it comes.
@@ -176,7 +176,7 @@ impl Terminal {
         }
     }
 
-    /// Whether view mode is on.
+    /// Whether the terminal shows its lines (normal mode) rather than its live screen.
     pub fn viewing(&self) -> bool {
         self.snapshot.is_some()
     }
@@ -275,7 +275,7 @@ pub struct Strip {
 pub struct Terminals {
     /// The terminals, by their screen.
     pub list: HashMap<ScreenId, Terminal>,
-    /// The scratch terminal (`C-t`, `:sh`): the one that is hidden instead of closed.
+    /// The scratch terminal (the mod, `:sh`): the one that is hidden instead of closed.
     pub scratch: Option<ScreenId>,
     /// Where the scratch terminal's window was when it was hidden, to show it there again.
     pub scratch_place: Option<Place>,

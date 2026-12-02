@@ -686,36 +686,42 @@
  shell does: yellow while a command runs, then green or red for
  how it ended, until you look at the terminal again.
 
-  C-t            show the scratch terminal and type in it; C-t
-                 again hides it, from its normal mode or from
-                 any other window
+ A terminal is in insert mode by default: every key goes to the
+ shell, Esc and C-w included, and entering one always lands in
+ insert mode. The one key Vortex takes there is the mod,
+ C-space, the key of toggle_terminal. It has three uses:
+
+  C-space        from a text window: show the scratch terminal
+                 and type in it; from another window while it
+                 shows: hide it
+  C-space        in a terminal's insert mode: normal mode
+  C-space        in a terminal's normal mode: hide the scratch
+                 terminal, or leave another one for the editor
   C-S-t          rerun the scratch terminal's last command
   :sh CMD        run CMD in the scratch terminal, as if typed
   :! CMD         run CMD and show its output in a popup
 
- A terminal has three modes. In insert mode every key goes to
- the shell, C-w and C-t too, except Esc. Esc goes to normal
- mode, where nothing is typed. There Esc goes to the program,
- so a full screen program still gets it; i or a type again. A
- key that moves, searches, scrolls or yanks (j, w, /, C-u...)
- starts view mode: the lines of the terminal as they are now,
- scrollback too, which you walk like a document. Esc leaves
- view mode, then back to normal mode.
+ Normal mode makes the terminal's lines, scrollback too, a
+ read-only buffer with your normal keys: v selects at once, y
+ yanks, / and n search, gg and ge jump. Keys that change text
+ say so and do nothing. i, a, I, A and Esc go back to typing, at
+ the prompt. Esc always drops a window back to its default
+ mode: normal in a buffer, insert in a terminal. If your
+ terminal can't send C-space, run cat -v in a shell outside
+ Vortex: it should print ^@. Otherwise bind toggle_terminal to
+ another key in [keys.normal].
 
-  v              start view mode
-  Enter          start and stop selecting, as v does in text
-  y              yank the selection
-  ]  [           the next, the previous prompt
-  o              select the output of the command under the
+ In normal mode, these keys use the prompts of the shell:
+
+  ]$  [$         the next, the previous prompt
+  mo             select the output of the command under the
                  cursor
 
- ] and [ take a count, and o picks the output of the command
- before when the cursor is on the last prompt.
-
-  e              edit the command line in a buffer under the
-                 terminal, in normal mode; :wq sends it back to
-                 the shell (not run) and closes it, :q! leaves
-                 the line as it was
+ ]$ and [$ take a count, and mo picks the output of the command
+ before when the cursor is on the last prompt. The command
+ :terminal-edit-command opens the command line in a buffer under
+ the terminal; :wq sends it back to the shell (not run) and
+ closes it, :q! leaves the line as it was.
 
  More terminals open in a split of the window you are in:
 
@@ -730,9 +736,9 @@
  for the scratch terminal C-w q only hides it. The buffer
  picker lists terminals, and gn and gp skip them.
 
- The prompt keys, e and SH need the shell to send OSC 133
+ The prompt commands and SH need the shell to send OSC 133
  markers, which bash and zsh do under Vortex; without them you
- still get windows, modes and view mode.
+ still get windows and normal mode.
 
  In a terminal, vx FILE opens the file in a window for text
  instead of starting another Vortex, and git commit edits its

@@ -1,19 +1,18 @@
-//! A terminal window's modes, with Vortex keys:
+//! A terminal window's two modes, the editor's insert and normal modes:
 //!
-//! - **insert** (the editor's insert mode): every key goes to the shell, translated as xterm
-//!   would, except `Esc`, which goes to normal mode. Entering a terminal's window lands here.
-//! - **normal** (normal mode): Vortex keys, nothing typed. `Esc` goes through to the program, as
-//!   many times as pressed, and the mode doesn't change. A key that moves or searches starts view
-//!   mode and moves there; one that enters insert mode (`i`, `a`, `c`...) types again.
-//! - **view** (normal or select mode, with [`Terminal::snapshot`]): the lines of the terminal,
-//!   scrollback included, as they were when it started, are a read-only text document in a text
-//!   window over the terminal's ([`vortex_view::Document::screen_lines`]), walked with Vortex's
-//!   movement and search keys; `Enter` starts a selection, `y` yanks; `]`/`[` go from prompt to
-//!   prompt and `o` selects a command's output (with OSC 133 markers). `Esc` stops selecting,
-//!   then goes back to normal mode, the terminal's window shown again.
+//! - **insert**, the window's default: every key goes to the program, translated as xterm would,
+//!   `Esc` included, every time. Only the mod (the key of `toggle_terminal` in the normal keymap,
+//!   `C-space` by default) is Vortex's: it enters normal mode. Entering a terminal's window by any
+//!   means lands here.
+//! - **normal** (and select, extending in it): the terminal's lines, scrollback included, as they
+//!   were when it started, are a read-only text document in a text window over the terminal's
+//!   ([`vortex_view::Document::screen_lines`]), and keys are read with the normal keymap, as in a
+//!   buffer: movement, search, `v` selecting, `y` yanking, `C-w`, `space`, `:`, and every remap of
+//!   the normal keymap. Keys that change text do nothing, with a message. `i`, `a`, `I`, `A` and
+//!   `Esc` go back to insert, the cursor where the shell has it; the mod hides the terminal (the
+//!   scratch one) or leaves it (another).
 //!
-//! The keys of view and normal mode that are the terminal's own are the layers
-//! `[keys.terminal]` and `[keys.terminal-view]`.
+//! `Esc` always drops a window back to its default mode: normal in a buffer, insert in a terminal.
 
 use vortex_core::{Range, Rope, Selection};
 use vortex_view::{
@@ -29,7 +28,7 @@ use vortex_view::{
 use super::input::{encode_key, encode_paste};
 
 /// The focused window's terminal, with the focused window: the terminal's own, or the text
-/// window of its lines in view mode.
+/// window of its lines in normal mode.
 pub fn focused(editor: &Editor) -> Option<(ScreenId, ViewId)> {
     let focus = editor.tree.focus;
     if let Some(screen) = editor.tree.focused_screen() {
@@ -51,7 +50,7 @@ fn terminal(editor: &Editor) -> Option<&Terminal> {
     editor.terminals.get(screen)
 }
 
-/// Whether the focused window is a terminal in view mode.
+/// Whether the focused window is a terminal showing its lines (normal mode).
 pub fn viewing(editor: &Editor) -> bool {
     terminal(editor).is_some_and(Terminal::viewing)
 }
@@ -59,61 +58,61 @@ pub fn viewing(editor: &Editor) -> bool {
 /// What a key did to the focused terminal.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Handled {
-    /// It isn't the terminal's: the keymap (with the terminal's layers first) has it.
+    /// It isn't the terminal's: the keymap (the normal keymap, in normal mode) has it.
     No,
     Yes,
 }
 
 /// A key for the focused terminal, before the keymap. `idle`: no key, count or register is
-/// pending, so that `Esc` is free.
-pub fn handle_key(editor: &mut Editor, key: KeyEvent, idle: bool) -> Handled {
-    let Some((screen, _)) = focused(editor) else {
-        return Handled::No;
-    };
-    let mode = editor.mode();
-    let Some(terminal) = editor.terminals.get(screen) else {
+/// pending, so that `Esc` is free. `is_mod`: the key is the terminal's mod.
+pub fn handle_key(editor: &mut Editor, key: KeyEvent, idle: bool, is_mod: bool) -> Handled {
+    let Some((screen, view)) = focused(editor) else {
         return Handled::No;
     };
     let esc = key.code == KeyCode::Esc && key.modifiers.is_empty();
-    match mode {
-        Mode::Insert if esc => {
-            editor.mode = Mode::Normal;
-            Handled::Yes
-        }
-        Mode::Insert => {
-            if let Some(bytes) = encode_key(key, &terminal.shell.input_modes()) {
-                terminal.shell.write(&bytes);
-            }
-            Handled::Yes
-        }
-        _ if !esc || !idle => Handled::No,
-        Mode::Select => {
-            // stops selecting; the selection stays
-            editor.mode = Mode::Normal;
-            if !terminal.viewing() {
-                leave_view(editor, screen);
-            }
-            Handled::Yes
-        }
-        Mode::Normal if terminal.viewing() => {
+    if editor.mode() == Mode::Insert {
+        if viewing(editor) {
+            // a command left insert mode on with the lines shown: typing is on the live screen
             leave_view(editor, screen);
-            Handled::Yes
+            editor.mode = Mode::Insert;
         }
-        Mode::Normal => {
+        if is_mod {
+            enter_view(editor, screen, view);
+            return Handled::Yes;
+        }
+        if let Some(terminal) = editor.terminals.get(screen) {
             if let Some(bytes) = encode_key(key, &terminal.shell.input_modes()) {
                 terminal.shell.write(&bytes);
             }
-            Handled::Yes
         }
+        return Handled::Yes;
     }
+    if !viewing(editor) {
+        // normal mode on the live screen (a mode set from elsewhere): normal mode shows the lines
+        enter_view(editor, screen, view);
+    }
+    if esc && idle {
+        // `Esc` drops the window back to its default mode, from selecting too
+        snap_back(editor, screen);
+        return Handled::Yes;
+    }
+    Handled::No
 }
 
-/// A paste in the focused terminal: it goes to the shell, but in view mode.
+/// Back to insert mode on the live screen, the cursor where the shell has it, wherever the
+/// normal cursor went.
+fn snap_back(editor: &mut Editor, screen: ScreenId) {
+    leave_view(editor, screen);
+    editor.mode = Mode::Insert;
+}
+
+/// A paste in the focused terminal: it goes to the program in insert mode, and nowhere in normal
+/// mode (the lines can't change).
 pub fn handle_paste(editor: &mut Editor, text: &str) -> bool {
     let Some(terminal) = terminal(editor) else {
         return false;
     };
-    if !terminal.viewing() {
+    if editor.mode() == Mode::Insert && !terminal.viewing() {
         terminal
             .shell
             .write(&encode_paste(text, &terminal.shell.input_modes()));
@@ -121,39 +120,47 @@ pub fn handle_paste(editor: &mut Editor, text: &str) -> bool {
     true
 }
 
-/// Before a static command runs with a terminal focused: a command that moves, selects, scrolls
-/// or searches acts on the terminal's lines, starting view mode from normal mode. Returns whether
-/// it does (then the fork's modes don't hold it: it isn't about their files).
-pub fn before_command(editor: &mut Editor, name: &str) -> bool {
+/// What a terminal's normal mode does with a static command, before it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gate {
+    /// It isn't about the terminal: the rest decides (the fork's modes may hold it).
+    Pass,
+    /// It is the terminal's (its own commands, the ones that walk its lines): it runs, and the
+    /// fork's modes don't hold it.
+    Run,
+    /// Done here (snapping back to insert) or refused (it would change text): it doesn't run.
+    Done,
+}
+
+/// Before a static command runs with a terminal focused in normal mode: the commands that walk
+/// the lines are the terminal's, `i`/`a`/`I`/`A` snap back to insert, the commands about windows
+/// and the editor pass, and the ones that change text are refused with a message.
+pub fn before_command(editor: &mut Editor, name: &str) -> Gate {
     let Some((screen, view)) = focused(editor) else {
-        return false;
+        return Gate::Pass;
     };
     if editor.mode() == Mode::Insert {
-        return false;
+        return Gate::Pass;
     }
-    // the terminal's own commands (its layers' defaults: typing again, view mode, prompts, the
-    // command line) aren't held by watch or debug mode
-    if is_terminal_command(name) {
-        return true;
+    if matches!(
+        name,
+        "insert_mode" | "append_mode" | "insert_at_line_start" | "insert_at_line_end"
+    ) {
+        snap_back(editor, screen);
+        return Gate::Done;
     }
-    if !walks_lines(name) {
-        return false;
+    if name.starts_with("terminal_") {
+        return Gate::Run;
     }
-    if !viewing(editor) {
-        enter_view(editor, screen, view);
+    let walks = walks_lines(name);
+    if walks || passes(name) {
+        if !viewing(editor) {
+            enter_view(editor, screen, view);
+        }
+        return if walks { Gate::Run } else { Gate::Pass };
     }
-    true
-}
-
-/// Whether a terminal's window takes the static command `name` (while not typing): its own, or
-/// one that walks its lines (which starts view mode).
-pub fn takes(name: &str) -> bool {
-    is_terminal_command(name) || walks_lines(name)
-}
-
-/// The commands of a terminal's key layers.
-fn is_terminal_command(name: &str) -> bool {
-    matches!(name, "insert_mode" | "append_mode") || name.starts_with("terminal_")
+    editor.set_error("a terminal has no text to edit");
+    Gate::Done
 }
 
 /// The commands that walk a terminal's lines: moving, selecting, scrolling, searching, yanking,
@@ -171,28 +178,48 @@ fn walks_lines(name: &str) -> bool {
         || matches!(crate::watch::effect_of(name), Effect::Move | Effect::Search)
 }
 
-/// After a key with a terminal focused: a command that entered insert mode (`i`, `a`, `c`...)
-/// types in the shell again, on its live screen.
+/// The commands that change no text and run in a terminal's normal mode as anywhere: the ones
+/// about windows and the editor (pickers, `:`, the window commands, the fork's modes), `gf` (a
+/// path in the output opens in the window for documents), and a few that only replay or record
+/// keys.
+fn passes(name: &str) -> bool {
+    crate::screens::acts_on_windows(name)
+        || crate::watch::effect_of(name) == crate::watch::Effect::None
+        || matches!(
+            name,
+            "goto_file"
+                | "record_macro"
+                | "replay_macro"
+                | "command_mode"
+                | "command_palette"
+                | "select_register"
+                | "toggle_bookmark"
+        )
+}
+
+/// Whether a terminal's live window (in insert mode, or a mouse click on it) takes the static
+/// command `name`: its own, or one that walks its lines (which shows them, in normal mode).
+pub fn takes(name: &str) -> bool {
+    name.starts_with("terminal_")
+        || matches!(
+            name,
+            "insert_mode" | "append_mode" | "insert_at_line_start" | "insert_at_line_end"
+        )
+        || walks_lines(name)
+}
+
+/// After a key with a terminal focused: a command that entered insert mode types in the shell
+/// again, on its live screen.
 pub fn after_key(editor: &mut Editor) {
     let Some((screen, _)) = focused(editor) else {
         return;
     };
     if editor.mode() == Mode::Insert && viewing(editor) {
-        leave_view(editor, screen);
-        editor.mode = Mode::Insert;
+        snap_back(editor, screen);
     }
 }
 
-/// `v` in a terminal's normal mode: starts view mode.
-pub fn view(editor: &mut Editor) {
-    if let Some((screen, view)) = focused(editor) {
-        if !viewing(editor) {
-            enter_view(editor, screen, view);
-        }
-    }
-}
-
-/// Starts view mode in the terminal's window `view`: the terminal's lines as they are become a
+/// Normal mode in the terminal's window `view`: the terminal's lines as they are become a
 /// read-only text document in a text window over it, the cursor where the program's is (or at
 /// the bottom of what was shown), the view where it was.
 pub fn enter_view(editor: &mut Editor, screen: ScreenId, view: ViewId) {
@@ -252,22 +279,13 @@ pub fn enter_view(editor: &mut Editor, screen: ScreenId, view: ViewId) {
     }
 }
 
-/// Back to the live screen, in normal mode: the window of its lines goes, and the terminal's is
-/// shown again.
+/// Back to the live screen: the window of its lines goes, and the terminal's is shown again, at
+/// its bottom. The caller sets the mode.
 pub fn leave_view(editor: &mut Editor, screen: ScreenId) {
-    let Some(terminal) = editor.terminals.get_mut(screen) else {
-        return;
-    };
-    terminal.snapshot = None;
-    // the live screen, at its bottom
-    terminal.shell.scroll(-(i32::MAX / 2));
-    if let Some(doc) = terminal.lines.take() {
-        editor.uncover_document(doc);
-    }
-    editor.mode = Mode::Normal;
+    editor.drop_terminal_lines(screen);
 }
 
-/// The lines of view mode, in the focused window: their document's id.
+/// The lines of normal mode, in the focused window: their document's id.
 fn lines(editor: &Editor) -> Option<vortex_view::DocumentId> {
     let (screen, _) = focused(editor)?;
     editor.terminals.get(screen)?.lines
@@ -292,15 +310,28 @@ fn without_markers(editor: &mut Editor) -> bool {
     !markers
 }
 
-/// `]` (`forward`) or `[` in view mode: the cursor to the start of the next or previous prompt,
-/// `count` times; in select mode the selection extends to it.
-pub fn goto_prompt(editor: &mut Editor, forward: bool, count: usize) {
+/// The focused terminal for a command on its prompts, its lines shown (normal mode): says why
+/// when there is none (another window, or a shell without markers).
+fn prompts_here(editor: &mut Editor) -> Option<(ScreenId, ViewId)> {
     let Some((screen, view)) = focused(editor) else {
+        editor.set_error("not a terminal");
+        return None;
+    };
+    if without_markers(editor) {
+        return None;
+    }
+    if !viewing(editor) {
+        enter_view(editor, screen, view);
+    }
+    focused(editor)
+}
+
+/// `]$` (`forward`) or `[$` in a terminal's normal mode: the cursor to the start of the next or
+/// previous prompt, `count` times; in select mode the selection extends to it.
+pub fn goto_prompt(editor: &mut Editor, forward: bool, count: usize) {
+    let Some((screen, view)) = prompts_here(editor) else {
         return;
     };
-    if !viewing(editor) || without_markers(editor) {
-        return;
-    }
     let Some(doc) = lines(editor) else {
         return;
     };
@@ -343,16 +374,13 @@ pub fn goto_prompt(editor: &mut Editor, forward: bool, count: usize) {
     document.set_selection(view, Selection::single(range.anchor, range.head));
 }
 
-/// `o` in view mode: selects the whole output of the command under the cursor (from the line
+/// `mo` in a terminal's normal mode: selects the whole output of the command under the cursor (from the line
 /// after its prompt and command to the line before the next prompt), or of the last command's
 /// when the cursor is on the last prompt.
 pub fn select_output(editor: &mut Editor) {
-    let Some((screen, view)) = focused(editor) else {
+    let Some((screen, view)) = prompts_here(editor) else {
         return;
     };
-    if !viewing(editor) || without_markers(editor) {
-        return;
-    }
     let Some(doc) = lines(editor) else {
         return;
     };
