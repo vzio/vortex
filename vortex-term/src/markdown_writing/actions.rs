@@ -20,8 +20,10 @@ pub fn actions(editor: &Editor) -> Vec<Action> {
     if link_text(doc.text(), &selection.primary()).is_some() {
         if let Some(url) = clipboard_url(editor) {
             actions.push(
-                Action::new("Make a link", PRIORITY, move |editor| make_link(editor, &url))
-                    .with_source(SOURCE),
+                Action::new("Make a link", PRIORITY, move |editor| {
+                    make_link(editor, &url)
+                })
+                .with_source(SOURCE),
             );
         }
     }
@@ -128,7 +130,10 @@ fn make_link(editor: &mut Editor, url: &str) {
         offset += 3 + url.chars().count() + 1;
         Range::new(start, to + offset)
     });
-    let selection = Selection::new(ranges.collect(), selection.primary_index().min(spans.len() - 1));
+    let selection = Selection::new(
+        ranges.collect(),
+        selection.primary_index().min(spans.len() - 1),
+    );
     doc.apply(&transaction.with_selection(selection), view.id);
     doc.append_changes_to_history(view);
 }
@@ -139,10 +144,21 @@ mod tests {
 
     #[test]
     fn urls() {
-        for url in ["https://example.com/a?b=c#d", "mailto:a@b.c", "ftp://host/file"] {
+        for url in [
+            "https://example.com/a?b=c#d",
+            "mailto:a@b.c",
+            "ftp://host/file",
+        ] {
             assert!(is_url(url), "{url}");
         }
-        for text in ["example.com", "see https://a.b", "notes.md", "c:/x", "", "a:b"] {
+        for text in [
+            "example.com",
+            "see https://a.b",
+            "notes.md",
+            "c:/x",
+            "",
+            "a:b",
+        ] {
             assert!(!is_url(text), "{text}");
         }
     }

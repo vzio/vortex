@@ -24,7 +24,10 @@ pub fn falls_back(doc: &Document) -> bool {
 /// Whether saving `doc` formats it, so that a missing formatter means the fallback (`auto-format`
 /// of its language; `:w --no-format` and the editor's `auto-format` are checked by the caller).
 pub fn formats_on_save(doc: &Document) -> bool {
-    falls_back(doc) && doc.language_config().is_some_and(|config| config.auto_format)
+    falls_back(doc)
+        && doc
+            .language_config()
+            .is_some_and(|config| config.auto_format)
 }
 
 /// The short note saying why the fallback ran: `prettier not found: tables aligned`.

@@ -60,7 +60,10 @@ impl Leader {
             Some(item) => {
                 match item.marker {
                     Marker::Bullet(bullet) => next.push(bullet),
-                    Marker::Ordered { number: n, delimiter } => {
+                    Marker::Ordered {
+                        number: n,
+                        delimiter,
+                    } => {
                         next.push_str(&number.unwrap_or(n).to_string());
                         next.push(delimiter);
                     }
@@ -516,7 +519,15 @@ mod tests {
         assert_eq!(leader("-   wide").next(None), "-   ");
         assert_eq!(leader("-").next(None), "- ");
 
-        for plain in ["- - -", "* * *", "---", "**bold**", "-x", "1.5 litres", "plain"] {
+        for plain in [
+            "- - -",
+            "* * *",
+            "---",
+            "**bold**",
+            "-x",
+            "1.5 litres",
+            "plain",
+        ] {
             assert!(!leader(plain).continues(), "{plain}");
         }
     }
@@ -549,9 +560,6 @@ mod tests {
     fn fences_without_a_tree() {
         let text = Rope::from("---\ntitle: x\n---\n- a\n```\n- b\n```\n- c\n");
         let inside: Vec<_> = (0..8).map(|n| in_fence(text.slice(..), n)).collect();
-        assert_eq!(
-            inside,
-            [true, true, true, false, true, true, true, false]
-        );
+        assert_eq!(inside, [true, true, true, false, true, true, true, false]);
     }
 }

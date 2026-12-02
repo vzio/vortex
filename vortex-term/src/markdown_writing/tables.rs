@@ -45,9 +45,7 @@ fn aligned(source: &str) -> Vec<(usize, usize, String)> {
         };
         let start = source[..span.start].rfind('\n').map_or(0, |i| i + 1);
         let last = source[..span.end].trim_end_matches(['\n', '\r']).len();
-        let end = source[last..]
-            .find('\n')
-            .map_or(source.len(), |i| last + i);
+        let end = source[last..].find('\n').map_or(source.len(), |i| last + i);
         let end = if source[..end].ends_with('\r') {
             end - 1
         } else {
@@ -90,7 +88,10 @@ fn align_lines(lines: &[&str]) -> Option<Vec<String>> {
         .iter()
         .map(|line| cells(line[prefix.len()..].trim_end()))
         .collect();
-    let aligns: Vec<Align> = rows[1].iter().map(|cell| delimiter(cell)).collect::<Option<_>>()?;
+    let aligns: Vec<Align> = rows[1]
+        .iter()
+        .map(|cell| delimiter(cell))
+        .collect::<Option<_>>()?;
     let columns = aligns.len();
     if rows.iter().any(|row| row.len() > columns) || rows[0].len() != columns {
         return None;
@@ -123,10 +124,7 @@ fn align_lines(lines: &[&str]) -> Option<Vec<String>> {
                     };
                     format!("{}{cell}{}", " ".repeat(left), " ".repeat(right))
                 });
-                format!(
-                    "{prefix}| {} |",
-                    cells.collect::<Vec<_>>().join(" | ")
-                )
+                format!("{prefix}| {} |", cells.collect::<Vec<_>>().join(" | "))
             })
             .collect(),
     )

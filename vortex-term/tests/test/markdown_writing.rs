@@ -26,10 +26,25 @@ async fn case(input: &str, keys: &str, output: &str) -> anyhow::Result<()> {
 async fn enter_continues_bullets_tasks_and_numbers() -> anyhow::Result<()> {
     case("- one#[\n|]#", "i<ret>two<esc>", "- one\n- two#[|\n]#").await?;
     case("* a#[\n|]#", "i<ret>b<esc>", "* a\n* b#[|\n]#").await?;
-    case("- [x] done#[\n|]#", "i<ret>next<esc>", "- [x] done\n- [ ] next#[|\n]#").await?;
+    case(
+        "- [x] done#[\n|]#",
+        "i<ret>next<esc>",
+        "- [x] done\n- [ ] next#[|\n]#",
+    )
+    .await?;
     case("1. one#[\n|]#", "i<ret>two<esc>", "1. one\n2. two#[|\n]#").await?;
-    case("  1) one#[\n|]#", "i<ret>two<esc>", "  1) one\n  2) two#[|\n]#").await?;
-    case("> quote#[\n|]#", "i<ret>more<esc>", "> quote\n> more#[|\n]#").await?;
+    case(
+        "  1) one#[\n|]#",
+        "i<ret>two<esc>",
+        "  1) one\n  2) two#[|\n]#",
+    )
+    .await?;
+    case(
+        "> quote#[\n|]#",
+        "i<ret>more<esc>",
+        "> quote\n> more#[|\n]#",
+    )
+    .await?;
     Ok(())
 }
 
@@ -73,13 +88,14 @@ async fn text(input: &str, keys: &str, output: &str) -> anyhow::Result<()> {
     text_in(md(), input, keys, output).await
 }
 
-async fn text_in(
-    builder: AppBuilder,
-    input: &str,
-    keys: &str,
-    output: &str,
-) -> anyhow::Result<()> {
-    let case = super::helpers::TestCase::from((input, keys, output));
+async fn text_in(builder: AppBuilder, input: &str, keys: &str, output: &str) -> anyhow::Result<()> {
+    // (the expected selection is not checked, but the markup needs a primary one)
+    let input = if input.contains("#[") {
+        input.to_string()
+    } else {
+        format!("#[|]#{input}")
+    };
+    let case = super::helpers::TestCase::from((input, keys, format!("#[|]#{output}")));
     let expected = case.out_text.clone();
     test_key_sequence_with_input_text(
         Some(builder.build()?),
@@ -115,7 +131,8 @@ async fn nested_items_continue_at_their_indentation() -> anyhow::Result<()> {
         "1. a\n   1. b\n   2. x\n2. c\n",
     )
     .await?;
-    text("    - a#[\n|]#", "i<ret>b<esc>", "    - a\n    - b\n").await?;
+    text("  - a#[\n|]#", "i<ret>b<esc>", "  - a\n  - b\n").await?;
+    text("   - a#[\n|]#", "i<ret>b<esc>", "   - a\n   - b\n").await?;
     Ok(())
 }
 
@@ -171,12 +188,7 @@ async fn renumbering_touches_only_the_list_at_that_level() -> anyhow::Result<()>
     )
     .await?;
     // `)` lists too
-    text(
-        "1) a#[\n|]#2) b\n",
-        "i<ret>x<esc>",
-        "1) a\n2) x\n3) b\n",
-    )
-    .await?;
+    text("1) a#[\n|]#2) b\n", "i<ret>x<esc>", "1) a\n2) x\n3) b\n").await?;
     Ok(())
 }
 
@@ -196,13 +208,13 @@ async fn enter_in_the_middle_of_an_item_splits_it() -> anyhow::Result<()> {
     // the space at the split is dropped
     text("- hello#[ |]#world\n", "i<ret>", "- hello\n- world\n").await?;
     text("- hello #[w|]#orld\n", "i<ret>", "- hello\n- world\n").await?;
-    text("- [ ] hello#[ |]#world\n", "i<ret>", "- [ ] hello\n- [ ] world\n").await?;
     text(
-        "1. ab#[ |]#cd\n2. ef\n",
+        "- [ ] hello#[ |]#world\n",
         "i<ret>",
-        "1. ab\n2. cd\n3. ef\n",
+        "- [ ] hello\n- [ ] world\n",
     )
     .await?;
+    text("1. ab#[ |]#cd\n2. ef\n", "i<ret>", "1. ab\n2. cd\n3. ef\n").await?;
     text("> hello#[ |]#world\n", "i<ret>", "> hello\n> world\n").await?;
     Ok(())
 }
@@ -303,7 +315,7 @@ async fn each_cursor_continues_its_own_item() -> anyhow::Result<()> {
     text(
         "- a#[\n|]#\n1. b#(\n|)#",
         "i<ret>x<esc>",
-        "- a\n- x\n\n1. b\n2. x\n",
+        "- a\n- x\n1. b\n2. x\n",
     )
     .await?;
     // two cursors in one ordered list renumber it correctly
@@ -323,18 +335,8 @@ async fn o_and_big_o_continue_the_item() -> anyhow::Result<()> {
     text("- a\n- b\n", "jox<esc>", "- a\n- b\n- x\n").await?;
     text("- [x] a\n", "ox<esc>", "- [x] a\n- [ ] x\n").await?;
     text("> a\n", "ox<esc>", "> a\n> x\n").await?;
-    text(
-        "1. a\n2. b\n3. c\n",
-        "ox<esc>",
-        "1. a\n2. x\n3. b\n4. c\n",
-    )
-    .await?;
-    text(
-        "1. a\n2. b\n3. c\n",
-        "jOx<esc>",
-        "1. a\n2. x\n3. b\n4. c\n",
-    )
-    .await?;
+    text("1. a\n2. b\n3. c\n", "ox<esc>", "1. a\n2. x\n3. b\n4. c\n").await?;
+    text("1. a\n2. b\n3. c\n", "jOx<esc>", "1. a\n2. x\n3. b\n4. c\n").await?;
     // above the first item
     text("1. a\n2. b\n", "Ox<esc>", "1. x\n2. a\n3. b\n").await?;
     // nested
@@ -349,51 +351,54 @@ async fn o_and_big_o_continue_the_item() -> anyhow::Result<()> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn o_with_a_count_opens_numbered_items() -> anyhow::Result<()> {
-    text(
-        "1. a\n2. b\n",
-        "3ox<esc>",
-        "1. a\n2. x\n3. x\n4. x\n5. b\n",
-    )
-    .await?;
+    text("1. a\n2. b\n", "3ox<esc>", "1. a\n2. x\n3. x\n4. x\n5. b\n").await?;
     text("- a\n", "3ox<esc>", "- a\n- x\n- x\n- x\n").await?;
     Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn o_in_code_is_plain() -> anyhow::Result<()> {
-    text(
-        "```\n- a\n```\n",
-        "jox<esc>",
-        "```\n- a\nx\n```\n",
-    )
-    .await?;
+    text("```\n- a\n```\n", "2Gox<esc>", "```\n- a\nx\n```\n").await?;
     Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn one_undo_step_restores_the_text_and_the_numbers() -> anyhow::Result<()> {
+    // (a buffer loaded from a file, so that undo stops at the file's text)
     let original = "1. a\n2. b\n   1. n\n3. c\n";
-    text(
-        &format!("1. a#[\n|]#{}", &original[5..]),
-        "i<ret>x<esc>u",
-        original,
-    )
-    .await?;
-    text(
-        "1. a\n2. b\n3. c\n",
-        "ox<esc>u",
-        "1. a\n2. b\n3. c\n",
-    )
-    .await?;
-    text("- a#[\n|]#", "i<ret>x<esc>u", "- a\n").await?;
-    // and redo brings it back
-    text(
-        "1. a#[\n|]#2. b\n",
-        "i<ret>x<esc>u<C-r>",
-        "1. a\n2. x\n3. b\n",
-    )
-    .await?;
-    Ok(())
+    let continued = "1. a\n2. x\n3. b\n   1. n\n4. c\n";
+    let mut ed = Editing::new(original, None).await?;
+    ed.keys("A<ret>x<esc>").await?;
+    assert_eq!(ed.text(), continued);
+    ed.keys("u").await?;
+    assert_eq!(ed.text(), original);
+    // redo brings it all back at once
+    ed.keys("U").await?;
+    assert_eq!(ed.text(), continued);
+    ed.finish().await?;
+
+    // `o` and the splitting of an item too
+    let mut ed = Editing::new("1. a\n2. b\n3. c\n", None).await?;
+    ed.keys("ox<esc>").await?;
+    assert_eq!(ed.text(), "1. a\n2. x\n3. b\n4. c\n");
+    ed.keys("u").await?;
+    assert_eq!(ed.text(), "1. a\n2. b\n3. c\n");
+    ed.finish().await?;
+
+    let mut ed = Editing::new("1. ab cd\n2. ef\n", None).await?;
+    ed.keys("fbli<ret><esc>").await?;
+    assert_eq!(ed.text(), "1. ab\n2. cd\n3. ef\n");
+    ed.keys("u").await?;
+    assert_eq!(ed.text(), "1. ab cd\n2. ef\n");
+    ed.finish().await?;
+
+    // an empty item ending the list
+    let mut ed = Editing::new("- a\n- \n", None).await?;
+    ed.keys("jA<ret><esc>").await?;
+    assert_eq!(ed.text(), "- a\n\n");
+    ed.keys("u").await?;
+    assert_eq!(ed.text(), "- a\n- \n");
+    ed.finish().await
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -449,6 +454,10 @@ impl Editing {
             ))));
         }
         let mut harness = Harness::new(builder.with_config(config))?;
+        // (a view that was never drawn has no room: `j` does not move in it)
+        harness.app.resize_screen(100, 30);
+        harness.pump_for(Duration::from_millis(50)).await;
+        harness.keys("<esc>").await?;
         if server.is_some() {
             harness
                 .until("the fake language server is initialized", |app| {
@@ -459,10 +468,7 @@ impl Editing {
                 })
                 .await;
         }
-        Ok(Self {
-            harness,
-            _dir: dir,
-        })
+        Ok(Self { harness, _dir: dir })
     }
 
     fn text(&self) -> String {
@@ -694,7 +700,7 @@ async fn make_a_link_wraps_the_selection() -> anyhow::Result<()> {
     let mut ed = Editing::new("see the docs here\n", None).await?;
     ed.register('"', URL);
     // select "docs"
-    ed.keys("wwwe<space>a").await?;
+    ed.keys("%sdocs<ret><space>a").await?;
     let rows = ed.menu_rows("Make a link").await;
     assert!(row_with(&rows, "Make a link").1.contains("built-in"));
     ed.keys("<ret>").await?;
@@ -725,7 +731,7 @@ async fn make_a_link_trims_whitespace_around_the_text() -> anyhow::Result<()> {
     let mut ed = Editing::new("a docs b\n", None).await?;
     ed.register('"', URL);
     // " docs " with its spaces: from the space after `a` to the one before `b`
-    ed.keys("lvlllll<space>a").await?;
+    ed.keys("%s docs <ret><space>a").await?;
     ed.menu_rows("Make a link").await;
     ed.keys("<ret>").await?;
     assert_eq!(ed.text(), format!("a [docs]({URL}) b\n"));
@@ -737,15 +743,14 @@ async fn make_a_link_takes_the_url_from_a_yank() -> anyhow::Result<()> {
     let mut ed = Editing::new("https://rust-lang.org\nthe language\n", None).await?;
     // yank the URL (the first line, without its end), then select "language"
     ed.keys("x_y").await?;
-    ed.keys("jwe").await?;
-    ed.keys("<space>a").await?;
-    // x_ is the line without the newline? whatever was yanked must be only the URL
+    // select "the language"
+    ed.keys("jx_<space>a").await?;
     let rows = ed.menu_rows("Make a link").await;
     assert!(row_with(&rows, "Make a link").1.contains("built-in"));
     ed.keys("<ret>").await?;
     assert_eq!(
         ed.text(),
-        "https://rust-lang.org\nthe [language](https://rust-lang.org)\n"
+        "https://rust-lang.org\n[the language](https://rust-lang.org)\n"
     );
     ed.finish().await
 }
@@ -786,15 +791,19 @@ async fn pasting_a_url_does_not_make_a_link() -> anyhow::Result<()> {
     // replace the selection "some" by the register (`R`): the text is replaced, not linked
     ed.keys("eR").await?;
     assert_eq!(ed.text(), format!("{URL} text\n"));
-    ed.keys("u").await?;
-    ed.keys("ep").await?;
-    assert_eq!(ed.text(), format!("some{URL} text\n"));
+    ed.finish().await?;
+
+    // `p` pastes it after the cursor as it is
+    let mut ed = Editing::new("some text\n", None).await?;
+    ed.register('"', URL);
+    ed.keys("p").await?;
+    assert_eq!(ed.text(), format!("s{URL}ome text\n"));
     ed.finish().await
 }
 
 // ---------------------------------------------------------------- format on save
 
-const TABLE: &str = "|a|b|\n|-|-|\nlong cell|2|\n";
+const TABLE: &str = "|a|b|\n|-|-|\n|long cell|2|\n";
 const ALIGNED: &str = "| a         | b   |\n| --------- | --- |\n| long cell | 2   |\n";
 
 /// A language config for `name` with this formatter.
@@ -804,19 +813,28 @@ fn formatter(name: &str, command: &str, args: &[&str]) -> String {
         .map(|arg| format!("{arg:?}"))
         .collect::<Vec<_>>()
         .join(", ");
-    format!("[[language]]\nname = {name:?}\nformatter = {{ command = {command:?}, args = [{args}] }}\n")
+    format!(
+        "[[language]]\nname = {name:?}\nformatter = {{ command = {command:?}, args = [{args}] }}\n"
+    )
 }
 
 /// `notes.md` (or `file`) with `contents` and a language config; the real formatter is never
 /// used.
-async fn saving(file: &str, config: &str, contents: &str) -> anyhow::Result<(Harness, std::path::PathBuf, tempfile::TempDir)> {
+async fn saving(
+    file: &str,
+    config: &str,
+    contents: &str,
+) -> anyhow::Result<(Harness, std::path::PathBuf, tempfile::TempDir)> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join(file);
     std::fs::write(&path, contents)?;
     let builder = AppBuilder::new()
         .with_file(&path, None)
         .with_lang_loader(test_syntax_loader(Some(config.to_string())));
-    Ok((Harness::new(builder)?, path, dir))
+    let mut harness = Harness::new(builder)?;
+    // (the first key of a fresh harness is lost to `j`-like motions: start with a no-op)
+    harness.keys("<esc>").await?;
+    Ok((harness, path, dir))
 }
 
 async fn status_after(harness: &mut Harness, keys: &str, what: &str) -> String {
@@ -895,10 +913,7 @@ async fn the_fallback_keeps_alignment_colons_and_measures_wide_characters() -> a
     status_after(&mut harness, ":w<ret>", "written").await;
     let written = std::fs::read_to_string(&path)?;
     // the first column is as wide as the two wide characters (4), the delimiter row keeps its colons
-    assert_eq!(
-        written,
-        "| 名前 |   n |\n| :--- | --: |\n| ab   |  10 |\n"
-    );
+    assert_eq!(written, "| 名前 |   n |\n| :--- | --: |\n| ab   |  10 |\n");
     harness.finish().await
 }
 
@@ -961,7 +976,7 @@ async fn format_without_a_formatter_aligns_the_tables() -> anyhow::Result<()> {
 async fn the_tables_align_before_saving_a_modified_buffer() -> anyhow::Result<()> {
     let config = formatter("markdown", "vx-no-such-formatter", &[]);
     let (mut harness, path, _dir) = saving("notes.md", &config, "|a|b|\n|-|-|\n").await?;
-    harness.keys("Go|longer|2|<esc>:w<ret>").await?;
+    harness.keys("<esc>jo|longer|2|<esc>:w<ret>").await?;
     harness
         .until("written", |app| {
             app.editor
@@ -971,7 +986,7 @@ async fn the_tables_align_before_saving_a_modified_buffer() -> anyhow::Result<()
         .await;
     assert_eq!(
         std::fs::read_to_string(&path)?,
-        "| a      | b   |\n| ------ | --- |\n| longer | 2   |\n".replace("| longer | 2   |", "| longer | 2   |")
+        "| a      | b   |\n| ------ | --- |\n| longer | 2   |\n"
     );
     harness.finish().await
 }

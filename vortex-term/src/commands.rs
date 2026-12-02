@@ -4864,10 +4864,19 @@ pub mod insert {
             let mut chars_deleted = 0;
             let pos = range.cursor(text);
 
-            let next = cursors.get(ranges.len() + 1).copied().unwrap_or(text.len_chars());
+            let next = cursors
+                .get(ranges.len() + 1)
+                .copied()
+                .unwrap_or(text.len_chars());
             if let Some(newline) = markdown
                 .then(|| {
-                    crate::markdown_writing::lists::enter(doc.syntax(), text, pos, line_ending, next)
+                    crate::markdown_writing::lists::enter(
+                        doc.syntax(),
+                        text,
+                        pos,
+                        line_ending,
+                        next,
+                    )
                 })
                 .flatten()
             {
