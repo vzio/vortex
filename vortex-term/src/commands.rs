@@ -4073,17 +4073,31 @@ async fn make_format_callback(
                 }
             }
             Err(err) => {
-                if write.is_none() {
-                    editor.set_error(err.to_string());
-                    return;
-                }
                 log::info!("failed to format '{}': {err}", doc.display_name());
+                // Markdown (this fork): the built-in table alignment instead
+                let id = doc.id();
+                let why = crate::markdown_writing::format::Why::Failed;
+                match crate::markdown_writing::format::fall_back(editor, id, view_id, why) {
+                    Some(note) if write.is_some() => {
+                        editor.save_notes.insert(id, note);
+                    }
+                    Some(note) => {
+                        editor.set_error(format!("{note} ({err})"));
+                        return;
+                    }
+                    None if write.is_none() => {
+                        editor.set_error(err.to_string());
+                        return;
+                    }
+                    None => {}
+                }
             }
         }
 
         if let Some((path, force)) = write {
-            let id = doc.id();
+            let id = doc_id;
             if let Err(err) = editor.save(id, path, force) {
+                editor.save_notes.remove(&id);
                 editor.set_error(format!("Error saving: {}", err));
             }
         }
@@ -4140,6 +4154,11 @@ fn open(cx: &mut Context, open: Open, comment_continuation: CommentContinuation)
     let mut offs = 0;
 
     let mut ranges = SmallVec::with_capacity(selection.len());
+    // Markdown (this fork): `o` and `O` continue list items and block quotes
+    let markdown = comment_continuation == CommentContinuation::Enabled
+        && config.continue_comments
+        && crate::markdown_writing::is_markdown(doc);
+    let mut new_items = Vec::new();
 
     let mut transaction = Transaction::change_by_selection(contents, selection, |range| {
         // the line number, where the cursor is currently
@@ -4155,6 +4174,48 @@ fn open(cx: &mut Context, open: Open, comment_continuation: CommentContinuation)
         };
 
         let above_next_new_line_num = next_new_line_num.saturating_sub(1);
+
+        let list = markdown
+            .then(|| {
+                crate::markdown_writing::lists::open(
+                    doc.syntax(),
+                    text,
+                    curr_line_num,
+                    open == Open::Above,
+                    count,
+                )
+            })
+            .flatten();
+        if let Some((leaders, renumber)) = list {
+            let (at, width) = if next_new_line_num == 0 {
+                (0, 0)
+            } else {
+                (
+                    line_end_char_index(&text, above_next_new_line_num),
+                    doc.line_ending.len_chars(),
+                )
+            };
+            let line_ending = doc.line_ending.as_str();
+            let mut inserted = String::new();
+            let mut line_start = offs + at + width;
+            for leader in &leaders {
+                if next_new_line_num == 0 {
+                    inserted.push_str(leader);
+                    inserted.push_str(line_ending);
+                } else {
+                    inserted.push_str(line_ending);
+                    inserted.push_str(leader);
+                }
+                let len = leader.chars().count();
+                if renumber {
+                    new_items.push(ranges.len());
+                }
+                ranges.push(Range::point(line_start + len));
+                line_start += len + doc.line_ending.len_chars();
+            }
+            offs += inserted.chars().count();
+            return (at, at, Some(inserted.into()));
+        }
 
         // Continue the comment leader using the comment tokens of the layer at the current line.
         let continue_comment_token =
@@ -4245,6 +4306,7 @@ fn open(cx: &mut Context, open: Open, comment_continuation: CommentContinuation)
     });
 
     transaction = transaction.with_selection(Selection::new(ranges, selection.primary_index()));
+    let transaction = crate::markdown_writing::with_renumbering(contents, transaction, &new_items);
 
     doc.apply(&transaction, view.id);
 }
@@ -4789,10 +4851,48 @@ pub mod insert {
         let mut new_text = String::new();
 
         let mut last_pos = 0;
+        // Markdown (this fork): `Enter` continues list items and block quotes
+        let markdown = config.continue_comments && crate::markdown_writing::is_markdown(doc);
+        let cursors: Vec<usize> = if markdown {
+            selection.iter().map(|range| range.cursor(text)).collect()
+        } else {
+            Vec::new()
+        };
+        let mut new_items = Vec::new();
         let mut transaction = Transaction::change_by_selection(contents, selection, |range| {
             // Tracks the number of trailing whitespace characters deleted by this selection.
             let mut chars_deleted = 0;
             let pos = range.cursor(text);
+
+            let next = cursors.get(ranges.len() + 1).copied().unwrap_or(text.len_chars());
+            if let Some(newline) = markdown
+                .then(|| {
+                    crate::markdown_writing::lists::enter(doc.syntax(), text, pos, line_ending, next)
+                })
+                .flatten()
+            {
+                let from = newline.from.max(last_pos);
+                last_pos = newline.to.max(from);
+                let len = newline.text.chars().count();
+                let local_offs = (from + len) as isize - pos as isize;
+                let new_range = if range.cursor(text) > range.anchor {
+                    Range::new(
+                        (range.anchor.min(from) as isize + global_offs) as usize,
+                        (range.head as isize + local_offs + global_offs) as usize,
+                    )
+                } else {
+                    Range::new(
+                        (range.anchor as isize + local_offs + global_offs) as usize,
+                        (range.head as isize + local_offs + global_offs) as usize,
+                    )
+                };
+                if newline.renumber {
+                    new_items.push(ranges.len());
+                }
+                ranges.push(new_range);
+                global_offs += len as isize - (last_pos - from) as isize;
+                return (from, last_pos, Some(newline.text.into()));
+            }
 
             let prev = if pos == 0 {
                 ' '
@@ -4923,6 +5023,8 @@ pub mod insert {
         });
 
         transaction = transaction.with_selection(Selection::new(ranges, selection.primary_index()));
+        let transaction =
+            crate::markdown_writing::with_renumbering(contents, transaction, &new_items);
 
         let (view, doc) = current!(cx.editor);
         doc.apply(&transaction, view.id);

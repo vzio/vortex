@@ -510,30 +510,7 @@ fn write_impl(
     let tail = (auto_format || run_code_actions).then(|| {
         let path = path.clone();
         let callback = Callback::Followup(Box::new(move |editor| {
-            // The document could have been closed mid-chain
-            if !editor.documents.contains_key(&doc_id) {
-                return None;
-            }
-            let doc = doc!(editor, &doc_id);
-            let fmt_job = auto_format
-                .then(|| doc.auto_format(editor))
-                .flatten()
-                .map(|fmt| {
-                    let call = make_format_callback(
-                        doc_id,
-                        doc.version(),
-                        view_id,
-                        fmt,
-                        Some((path.clone(), force)),
-                    );
-                    Job::with_callback(call).wait_before_exiting()
-                });
-            if fmt_job.is_none() {
-                if let Err(err) = editor.save(doc_id, path, force) {
-                    editor.set_error(format!("Error saving: {}", err));
-                }
-            }
-            fmt_job
+            format_and_save(editor, doc_id, view_id, path, force, auto_format)
         }));
         Job::with_callback(async { Ok(callback) }).wait_before_exiting()
     });
@@ -551,6 +528,47 @@ fn write_impl(
     }
 
     Ok(())
+}
+
+/// The tail of the on-save chain: re-builds the auto-format job against the latest document (so
+/// it formats after any code-action edits), or saves directly when there's no formatter. For
+/// Markdown (this fork), no formatter to run means the built-in table alignment first.
+fn format_and_save(
+    editor: &mut Editor,
+    doc_id: DocumentId,
+    view_id: ViewId,
+    path: Option<PathBuf>,
+    force: bool,
+    auto_format: bool,
+) -> Option<Job> {
+    // The document could have been closed mid-chain
+    if !editor.documents.contains_key(&doc_id) {
+        return None;
+    }
+    let doc = doc!(editor, &doc_id);
+    let fmt_job = auto_format
+        .then(|| doc.auto_format(editor))
+        .flatten()
+        .map(|fmt| {
+            let call = make_format_callback(
+                doc_id,
+                doc.version(),
+                view_id,
+                fmt,
+                Some((path.clone(), force)),
+            );
+            Job::with_callback(call).wait_before_exiting()
+        });
+    if fmt_job.is_none() {
+        if auto_format {
+            crate::markdown_writing::format::before_save(editor, doc_id, view_id);
+        }
+        if let Err(err) = editor.save(doc_id, path, force) {
+            editor.save_notes.remove(&doc_id);
+            editor.set_error(format!("Error saving: {}", err));
+        }
+    }
+    fmt_job
 }
 
 /// Trim all whitespace preceding line-endings in a document.
@@ -713,9 +731,21 @@ fn format(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyh
     }
 
     let (view, doc) = current_ref!(cx.editor);
-    let format = doc.format(cx.editor).context(
-        "A formatter isn't available, and no language server provides formatting capabilities",
-    )?;
+    let Some(format) = doc.format(cx.editor) else {
+        // Markdown (this fork): the built-in table alignment
+        let (doc_id, view_id) = (doc.id(), view.id);
+        let note = crate::markdown_writing::format::fall_back(
+            cx.editor,
+            doc_id,
+            view_id,
+            crate::markdown_writing::format::Why::Missing,
+        )
+        .context(
+            "A formatter isn't available, and no language server provides formatting capabilities",
+        )?;
+        cx.editor.set_status(note);
+        return Ok(());
+    };
     let callback = make_format_callback(doc.id(), doc.version(), view.id, format, None);
     cx.jobs.callback(callback);
 
@@ -1029,30 +1059,7 @@ pub fn write_all_impl(
         // built when there is pre-save work; otherwise a synchronous save below.
         let tail = (auto_format || run_code_actions).then(|| {
             let callback: job::Callback = Callback::Followup(Box::new(move |editor| {
-                // The document could have been closed mid-chain
-                if !editor.documents.contains_key(&doc_id) {
-                    return None;
-                }
-                let doc = doc!(editor, &doc_id);
-                let fmt_job = auto_format
-                    .then(|| doc.auto_format(editor))
-                    .flatten()
-                    .map(|fmt| {
-                        let call = make_format_callback(
-                            doc_id,
-                            doc.version(),
-                            target_view,
-                            fmt,
-                            Some((None, force)),
-                        );
-                        Job::with_callback(call).wait_before_exiting()
-                    });
-                if fmt_job.is_none() {
-                    if let Err(err) = editor.save::<PathBuf>(doc_id, None, force) {
-                        editor.set_error(format!("Error saving: {}", err));
-                    }
-                }
-                fmt_job
+                format_and_save(editor, doc_id, target_view, None, force, auto_format)
             }));
             Job::with_callback(async { Ok(callback) }).wait_before_exiting()
         });

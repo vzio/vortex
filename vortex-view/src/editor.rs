@@ -1747,6 +1747,9 @@ pub struct Editor {
     /// Messages shown instead of `'file' written` when the save of these documents completes
     /// (fork feature: a hunk revert says how to undo it).
     pub save_messages: HashMap<DocumentId, String>,
+    /// A note said after the message of a document's next save, in parentheses (this fork: the
+    /// Markdown formatter's fallback, `prettier not found: tables aligned`).
+    pub save_notes: HashMap<DocumentId, String>,
     /// The commands run from the command palette or the command line this session, the most
     /// recent first (this fork): the palette lists them first. In memory only.
     pub recent_commands: Vec<String>,
@@ -1918,6 +1921,7 @@ impl Editor {
                 debug
             },
             save_messages: HashMap::new(),
+            save_notes: HashMap::new(),
             recent_commands: Vec::new(),
             tree: Tree::new(area),
             next_document_id: DocumentId::default(),
