@@ -20,6 +20,7 @@
 use std::time::Instant;
 
 use vortex_view::{
+    document::Mode,
     input::{Event, KeyEvent},
     key_macro::{Playback, Queued, Step},
     keyboard::KeyCode,
@@ -28,7 +29,7 @@ use vortex_view::{
 
 use crate::{
     compositor::{self, Compositor},
-    ui::modebar,
+    ui::{modebar, EditorView},
 };
 
 /// The speed of `:macro-watch` while `macro-speed` is `0`.
@@ -98,7 +99,13 @@ pub fn begin(
         playback.push_front(register, steps, times);
         return false;
     }
-    let speed = speed.unwrap_or(editor.config().macro_speed);
+    // inside a key's macro of the keymap (`"@..."`), which plays its keys at once, at once too:
+    // its next keys come right after
+    let speed = if editor.macro_replaying.len() > 1 {
+        0
+    } else {
+        speed.unwrap_or(editor.config().macro_speed)
+    };
     editor.macro_playbacks += 1;
     let mut playback = Playback {
         queue: Default::default(),
@@ -201,12 +208,24 @@ pub fn stop(compositor: &mut Compositor, cx: &mut compositor::Context) {
         return;
     };
     playback.queue.clear();
-    // still marked as playing, so that a recording doesn't keep the `Esc`
-    let esc = KeyEvent {
-        code: KeyCode::Esc,
-        modifiers: vortex_view::keyboard::KeyModifiers::NONE,
-    };
-    compositor.handle_event(&Event::Key(esc), cx);
+    // an `Esc` only where it leaves something half done: in normal mode with nothing open or
+    // pending it would leave watch mode, or go back on a screen
+    let pending = compositor
+        .find::<EditorView>()
+        .is_some_and(|view| !view.keymaps.pending().is_empty() || view.awaits_char());
+    let half_done = cx.editor.mode != Mode::Normal
+        || compositor.layer_count() > 1
+        || pending
+        || cx.editor.count.is_some()
+        || cx.editor.selected_register.is_some();
+    if half_done {
+        // still marked as playing, so that a recording doesn't keep the `Esc`
+        let esc = KeyEvent {
+            code: KeyCode::Esc,
+            modifiers: vortex_view::keyboard::KeyModifiers::NONE,
+        };
+        compositor.handle_event(&Event::Key(esc), cx);
+    }
     finish(cx.editor);
 }
 
