@@ -182,7 +182,7 @@ impl Session {
                 let loader = loader.clone();
                 tokio::task::spawn_blocking(move || {
                     let model = vortex_codex::scan::scan(&root, &loader);
-                    let _ = sender.send(Message::Scanned(model));
+                    let _ = sender.send(Message::Scanned(Box::new(model)));
                     vortex_event::request_redraw();
                 });
             }
@@ -262,7 +262,7 @@ impl Session {
         while let Ok(message) = self.messages.try_recv() {
             match message {
                 Message::Scanned(model) => {
-                    self.model = Some(model);
+                    self.model = Some(*model);
                     self.dirty_nodes = true;
                 }
                 Message::Changes(changes) => {

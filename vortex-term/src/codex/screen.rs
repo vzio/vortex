@@ -733,7 +733,11 @@ fn ranked(graph: &Graph, query: &str) -> Vec<GraphId> {
         .nodes()
         .filter_map(|(id, node)| {
             let name = node.name.to_lowercase();
-            let rank = if name == query {
+            // `render` is exactly `render.rs` too
+            let stem = name
+                .rsplit_once('.')
+                .map_or(name.as_str(), |(stem, _)| stem);
+            let rank = if name == query || stem == query {
                 0
             } else if name.starts_with(query) {
                 1

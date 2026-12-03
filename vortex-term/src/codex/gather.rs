@@ -83,7 +83,7 @@ impl PartialEq for Plan {
 /// What the session's tasks send it.
 pub enum Message {
     /// The repository, scanned (the first time Codex opens on it).
-    Scanned(vortex_codex::model::Model),
+    Scanned(Box<vortex_codex::model::Model>),
     /// What changed on disk since the model was made (each time Codex opens again).
     Changes(
         Vec<(

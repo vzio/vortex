@@ -3032,7 +3032,7 @@ fn codex(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow
         return Ok(());
     }
     let target = match args.first() {
-        Some(path) => crate::codex::Target::Path(PathBuf::from(&*path)),
+        Some(path) => crate::codex::Target::Path(path.into()),
         None => crate::codex::Target::Repo,
     };
     crate::codex::open(cx.editor, target)
