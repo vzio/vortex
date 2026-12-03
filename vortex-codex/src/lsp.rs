@@ -1,0 +1,504 @@
+//! What Codex asks a language server, by what the server advertises (never by its name), and
+//! how answers become the model's [`Symbol`]s and [`Found`] edges. Shared by the map and the
+//! measurement harness, so the harness measures the map's own requests.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::Result;
+use vortex_core::syntax::config::RootMarkers;
+use vortex_lsp::{lsp, Client};
+
+use crate::model::{Found, Incomplete, Span, Symbol, Target};
+use crate::syntax::Site;
+
+/// The requests Codex uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ask {
+    DocumentSymbols,
+    Definition,
+    CallHierarchy,
+    References,
+    TypeHierarchy,
+}
+
+/// Whether the server advertises `ask`.
+pub fn supports(client: &Client, ask: Ask) -> bool {
+    let capabilities = client.capabilities();
+    fn advertised<T>(provider: Option<&lsp::OneOf<bool, T>>) -> bool {
+        matches!(
+            provider,
+            Some(lsp::OneOf::Left(true) | lsp::OneOf::Right(_))
+        )
+    }
+    match ask {
+        Ask::DocumentSymbols => advertised(capabilities.document_symbol_provider.as_ref()),
+        Ask::Definition => advertised(capabilities.definition_provider.as_ref()),
+        Ask::References => advertised(capabilities.references_provider.as_ref()),
+        Ask::CallHierarchy => matches!(
+            capabilities.call_hierarchy_provider,
+            Some(
+                lsp::CallHierarchyServerCapability::Simple(true)
+                    | lsp::CallHierarchyServerCapability::Options(_)
+            )
+        ),
+        Ask::TypeHierarchy => !matches!(
+            capabilities.type_hierarchy_provider,
+            None | Some(lsp::TypeHierarchyServerCapability::Simple(false))
+        ),
+    }
+}
+
+fn document(uri: &lsp::Url) -> lsp::TextDocumentIdentifier {
+    lsp::TextDocumentIdentifier { uri: uri.clone() }
+}
+
+fn position(at: (u32, u32)) -> lsp::Position {
+    lsp::Position {
+        line: at.0,
+        character: at.1,
+    }
+}
+
+fn span(range: lsp::Range) -> Span {
+    Span {
+        start: (range.start.line, range.start.character),
+        end: (range.end.line, range.end.character),
+    }
+}
+
+fn container(kind: lsp::SymbolKind) -> bool {
+    matches!(
+        kind,
+        lsp::SymbolKind::CLASS
+            | lsp::SymbolKind::STRUCT
+            | lsp::SymbolKind::INTERFACE
+            | lsp::SymbolKind::ENUM
+            | lsp::SymbolKind::MODULE
+            | lsp::SymbolKind::NAMESPACE
+            | lsp::SymbolKind::OBJECT
+    )
+}
+
+fn callable(kind: lsp::SymbolKind) -> bool {
+    matches!(
+        kind,
+        lsp::SymbolKind::FUNCTION | lsp::SymbolKind::METHOD | lsp::SymbolKind::CONSTRUCTOR
+    )
+}
+
+/// A file's symbols, nested. Servers that answer flat lists get them nested by ranges.
+pub async fn document_symbols(client: &Client, uri: &lsp::Url) -> Result<Vec<Symbol>> {
+    let answer = client
+        .cancellable_call::<lsp::request::DocumentSymbolRequest>(&lsp::DocumentSymbolParams {
+            text_document: document(uri),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await?;
+    fn nested(symbol: lsp::DocumentSymbol) -> Symbol {
+        let children: Vec<Symbol> = symbol
+            .children
+            .unwrap_or_default()
+            .into_iter()
+            .map(nested)
+            .collect();
+        Symbol {
+            name: symbol.name,
+            // an impl block is an OBJECT or a NAMESPACE in some servers: anything with members
+            container: container(symbol.kind) || !children.is_empty(),
+            callable: callable(symbol.kind),
+            span: span(symbol.range),
+            name_at: (
+                symbol.selection_range.start.line,
+                symbol.selection_range.start.character,
+            ),
+            detail: symbol.detail.filter(|detail| !detail.is_empty()),
+            children,
+        }
+    }
+    Ok(match answer {
+        None => Vec::new(),
+        Some(lsp::DocumentSymbolResponse::Nested(symbols)) => {
+            symbols.into_iter().map(nested).collect()
+        }
+        Some(lsp::DocumentSymbolResponse::Flat(symbols)) => {
+            let mut flat: Vec<Symbol> = symbols
+                .into_iter()
+                .filter(|symbol| symbol.location.uri == *uri)
+                .map(|symbol| Symbol {
+                    container: container(symbol.kind),
+                    callable: callable(symbol.kind),
+                    span: span(symbol.location.range),
+                    name_at: (
+                        symbol.location.range.start.line,
+                        symbol.location.range.start.character,
+                    ),
+                    name: symbol.name,
+                    detail: None,
+                    children: Vec::new(),
+                })
+                .collect();
+            flat.sort_by_key(|symbol| (symbol.span.start, std::cmp::Reverse(symbol.span.end)));
+            nest_flat(flat)
+        }
+    })
+}
+
+/// Nests symbols sorted by start (outer first) by their spans.
+fn nest_flat(flat: Vec<Symbol>) -> Vec<Symbol> {
+    fn take(
+        iter: &mut std::iter::Peekable<std::vec::IntoIter<Symbol>>,
+        end: Option<(u32, u32)>,
+    ) -> Vec<Symbol> {
+        let mut out = Vec::new();
+        while let Some(mut symbol) = iter.next_if(|next| end.is_none_or(|end| next.span.end <= end))
+        {
+            symbol.children = take(iter, Some(symbol.span.end));
+            symbol.container |= !symbol.children.is_empty();
+            out.push(symbol);
+        }
+        out
+    }
+    take(&mut flat.into_iter().peekable(), None)
+}
+
+/// Where the definition of what is at `at` is.
+pub async fn definition(
+    client: &Client,
+    uri: &lsp::Url,
+    at: (u32, u32),
+) -> Result<Vec<lsp::Location>> {
+    let answer = client
+        .cancellable_call::<lsp::request::GotoDefinition>(&lsp::GotoDefinitionParams {
+            text_document_position_params: lsp::TextDocumentPositionParams {
+                text_document: document(uri),
+                position: position(at),
+            },
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await?;
+    Ok(match answer {
+        None => Vec::new(),
+        Some(lsp::GotoDefinitionResponse::Scalar(location)) => vec![location],
+        Some(lsp::GotoDefinitionResponse::Array(locations)) => locations,
+        Some(lsp::GotoDefinitionResponse::Link(links)) => links
+            .into_iter()
+            .map(|link| lsp::Location {
+                uri: link.target_uri,
+                range: link.target_selection_range,
+            })
+            .collect(),
+    })
+}
+
+/// The calls made by the function at `at`: each callee's place, and how many call sites.
+pub async fn outgoing_calls(
+    client: &Client,
+    uri: &lsp::Url,
+    at: (u32, u32),
+) -> Result<Vec<(lsp::Location, u32)>> {
+    let items = client
+        .cancellable_call::<lsp::request::CallHierarchyPrepare>(&lsp::CallHierarchyPrepareParams {
+            text_document_position_params: lsp::TextDocumentPositionParams {
+                text_document: document(uri),
+                position: position(at),
+            },
+            work_done_progress_params: Default::default(),
+        })
+        .await?
+        .unwrap_or_default();
+    let mut calls = Vec::new();
+    for item in items {
+        let outgoing = client
+            .cancellable_call::<lsp::request::CallHierarchyOutgoingCalls>(
+                &lsp::CallHierarchyOutgoingCallsParams {
+                    item,
+                    work_done_progress_params: Default::default(),
+                    partial_result_params: Default::default(),
+                },
+            )
+            .await?
+            .unwrap_or_default();
+        for call in outgoing {
+            calls.push((
+                lsp::Location {
+                    uri: call.to.uri,
+                    range: call.to.selection_range,
+                },
+                call.from_ranges.len().max(1) as u32,
+            ));
+        }
+    }
+    Ok(calls)
+}
+
+/// The places that refer to what is at `at` (its declaration left out).
+pub async fn references(
+    client: &Client,
+    uri: &lsp::Url,
+    at: (u32, u32),
+) -> Result<Vec<lsp::Location>> {
+    Ok(client
+        .cancellable_call::<lsp::request::References>(&lsp::ReferenceParams {
+            text_document_position: lsp::TextDocumentPositionParams {
+                text_document: document(uri),
+                position: position(at),
+            },
+            context: lsp::ReferenceContext {
+                include_declaration: false,
+            },
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await?
+        .unwrap_or_default())
+}
+
+/// The supertypes and subtypes of the type at `at`, `None` when the server has no item there.
+pub async fn type_hierarchy(
+    client: &Client,
+    uri: &lsp::Url,
+    at: (u32, u32),
+) -> Result<Option<(Vec<lsp::Location>, Vec<lsp::Location>)>> {
+    let items = client
+        .cancellable_call::<lsp::request::TypeHierarchyPrepare>(&lsp::TypeHierarchyPrepareParams {
+            text_document_position_params: lsp::TextDocumentPositionParams {
+                text_document: document(uri),
+                position: position(at),
+            },
+            work_done_progress_params: Default::default(),
+        })
+        .await?
+        .unwrap_or_default();
+    let Some(item) = items.into_iter().next() else {
+        return Ok(None);
+    };
+    let place = |item: lsp::TypeHierarchyItem| lsp::Location {
+        uri: item.uri,
+        range: item.selection_range,
+    };
+    let supertypes = client
+        .cancellable_call::<lsp::request::TypeHierarchySupertypes>(
+            &lsp::TypeHierarchySupertypesParams {
+                item: item.clone(),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            },
+        )
+        .await?
+        .unwrap_or_default();
+    let subtypes = client
+        .cancellable_call::<lsp::request::TypeHierarchySubtypes>(
+            &lsp::TypeHierarchySubtypesParams {
+                item,
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            },
+        )
+        .await?
+        .unwrap_or_default();
+    Ok(Some((
+        supertypes.into_iter().map(place).collect(),
+        subtypes.into_iter().map(place).collect(),
+    )))
+}
+
+/// Where a location is for the map: a file of the repository at `root`, or a package outside
+/// it, named after the nearest folder holding one of `roots` (the language's root markers,
+/// `Cargo.toml`, `package.json`, from `languages.toml`), else its folder.
+pub fn target(root: &Path, location: &lsp::Location, roots: &RootMarkers) -> Option<Target> {
+    let path = location.uri.to_file_path().ok()?;
+    if path.starts_with(root) {
+        return Some(Target::File {
+            path,
+            at: Some((location.range.start.line, location.range.start.character)),
+        });
+    }
+    Some(Target::Dependency(dependency_name(&path, roots)))
+}
+
+fn dependency_name(path: &Path, roots: &RootMarkers) -> String {
+    thread_local! {
+        /// Folders found to hold a root marker or not: a package's files share them.
+        static MARKED: std::cell::RefCell<std::collections::HashMap<(usize, PathBuf), bool>> =
+            Default::default();
+    }
+    // per set of markers (a language's), by its address
+    let set = roots as *const RootMarkers as usize;
+    let marked = |dir: &Path| {
+        MARKED.with(|marked| {
+            *marked
+                .borrow_mut()
+                .entry((set, dir.to_path_buf()))
+                .or_insert_with(|| {
+                    std::fs::read_dir(dir)
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .any(|entry| roots.is_match(entry.file_name()))
+                })
+        })
+    };
+    let package = path
+        .ancestors()
+        .skip(1)
+        .find(|dir| marked(dir))
+        .or_else(|| path.parent());
+    package
+        .and_then(|dir| dir.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
+}
+
+/// A file's imports resolved, one request per import site: the files (or packages) they lead
+/// to, counted. Sites the server resolves to nothing make the result possibly incomplete.
+pub async fn imports(
+    client: &Client,
+    root: &Path,
+    uri: &lsp::Url,
+    sites: &[Site],
+    roots: &RootMarkers,
+) -> Result<Vec<Found>> {
+    let mut found: Vec<Found> = Vec::new();
+    let mut unresolved = 0;
+    for site in sites {
+        let locations = definition(client, uri, site.at).await?;
+        let own = uri.to_file_path().ok();
+        let Some(to) = locations
+            .iter()
+            .filter(|location| location.uri.to_file_path().ok() != own)
+            .find_map(|location| target(root, location, roots))
+        else {
+            unresolved += 1;
+            continue;
+        };
+        // an import of a file counts once per name, whatever the symbol
+        let to = match to {
+            Target::File { path, .. } => Target::File { path, at: None },
+            other => other,
+        };
+        match found.iter_mut().find(|edge| edge.to == to) {
+            Some(edge) => edge.count += 1,
+            None => found.push(Found {
+                from: None,
+                to,
+                count: 1,
+                incomplete: None,
+            }),
+        }
+    }
+    if unresolved > 0 {
+        for edge in &mut found {
+            edge.incomplete = Some(Incomplete::Unresolved { sites: unresolved });
+        }
+    }
+    Ok(found)
+}
+
+/// The calls of every function of a file (by its symbols), with the call sites tree-sitter saw
+/// in each function that the server resolved to nothing marking its calls possibly incomplete.
+pub async fn calls(
+    client: &Client,
+    root: &Path,
+    uri: &lsp::Url,
+    symbols: &[Symbol],
+    call_sites: &[Site],
+    roots: &RootMarkers,
+) -> Result<Vec<Found>> {
+    let mut functions = Vec::new();
+    collect_callables(symbols, &mut functions);
+    let mut found = Vec::new();
+    for function in functions {
+        let calls = outgoing_calls(client, uri, function.name_at).await?;
+        let resolved: u32 = calls.iter().map(|(_, count)| count).sum();
+        let sites = call_sites
+            .iter()
+            .filter(|site| function.span.contains(site.at.0, site.at.1))
+            .count() as u32;
+        let incomplete = (sites > resolved).then_some(Incomplete::Unresolved {
+            sites: sites - resolved,
+        });
+        for (location, count) in calls {
+            let Some(to) = target(root, &location, roots) else {
+                continue;
+            };
+            found.push(Found {
+                from: Some(function.name_at),
+                to,
+                count,
+                incomplete,
+            });
+        }
+    }
+    Ok(found)
+}
+
+pub(crate) fn collect_callables<'a>(symbols: &'a [Symbol], out: &mut Vec<&'a Symbol>) {
+    for symbol in symbols {
+        if symbol.callable {
+            out.push(symbol);
+        }
+        collect_callables(&symbol.children, out);
+    }
+}
+
+/// The path of a `file://` uri, or the uri as text.
+pub fn path_of(uri: &lsp::Url) -> PathBuf {
+    uri.to_file_path()
+        .unwrap_or_else(|_| PathBuf::from(uri.as_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn symbol(name: &str, start: u32, end: u32) -> Symbol {
+        Symbol {
+            name: name.to_string(),
+            container: false,
+            callable: true,
+            span: Span {
+                start: (start, 0),
+                end: (end, 0),
+            },
+            name_at: (start, 0),
+            detail: None,
+            children: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn flat_symbols_nest_by_their_spans() {
+        let nested = nest_flat(vec![
+            symbol("Type", 0, 20),
+            symbol("a", 1, 5),
+            symbol("b", 6, 10),
+            symbol("free", 21, 30),
+        ]);
+        assert_eq!(nested.len(), 2);
+        assert_eq!(nested[0].children.len(), 2);
+        assert!(nested[0].container);
+        assert!(!nested[1].container);
+    }
+
+    #[test]
+    fn a_dependency_is_named_after_its_package_folder() {
+        let dir = std::env::temp_dir().join(format!("codex-dep-{}", std::process::id()));
+        let file = dir.join("serde-1.0.0/src/de/mod.rs");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(dir.join("serde-1.0.0/Cargo.toml"), "").unwrap();
+        let markers = |globs: &[&str]| -> RootMarkers {
+            serde_json::from_value(serde_json::json!(globs)).unwrap()
+        };
+        assert_eq!(
+            dependency_name(&file, &markers(&["Cargo.toml"])),
+            "serde-1.0.0"
+        );
+        assert_eq!(
+            dependency_name(&file.with_file_name("x.rs"), &markers(&[])),
+            "de"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

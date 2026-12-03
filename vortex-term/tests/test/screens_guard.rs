@@ -51,6 +51,7 @@ enum Kind {
     Diff,
     Markdown,
     DebugPanel,
+    Codex,
 }
 
 impl Kind {
@@ -61,6 +62,7 @@ impl Kind {
             Kind::Diff => ScreenKind::Diff,
             Kind::Markdown => ScreenKind::Markdown,
             Kind::DebugPanel => ScreenKind::DebugPanel,
+            Kind::Codex => ScreenKind::Codex,
         }
     }
 
@@ -74,7 +76,7 @@ impl Kind {
 
     /// Whether the screen covers `b` (else it has a window of its own).
     fn covers(self) -> bool {
-        matches!(self, Kind::Hex | Kind::Diff | Kind::Markdown)
+        matches!(self, Kind::Hex | Kind::Diff | Kind::Markdown | Kind::Codex)
     }
 }
 
@@ -209,6 +211,7 @@ impl Rig {
             Kind::Hex => self.send(":hex<ret>").await,
             Kind::Diff => self.send("<space>=").await,
             Kind::Markdown => self.send("V").await,
+            Kind::Codex => self.send(":codex-spike<ret>").await,
             Kind::DebugPanel => {
                 self.app.editor.show_debug_panel(true);
                 self.pump(Duration::from_millis(50)).await;
@@ -622,6 +625,8 @@ fn after(kind: Kind, focused: bool, label: &str) -> State {
         (Kind::Hex, true, "gw") => State::Gone,
         // the edit keys run on the source, and the page goes
         (Kind::Markdown, true, "\"ap" | "U") => State::Gone,
+        // `Esc` and `q` close Codex's spike
+        (Kind::Codex, true, "gw" | "macro") => State::Gone,
         // `Esc` and `q` hide the panel
         (Kind::DebugPanel, true, "gA" | "gw" | "macro") => State::Hidden,
         _ => State::Shown,
@@ -895,6 +900,18 @@ async fn commands_with_a_markdown_page_focused() {
 async fn commands_with_a_markdown_page_unfocused() {
     let (_dir, path) = plain_dir();
     run(Kind::Markdown, false, &path).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn commands_with_codex_spike_focused() {
+    let (_dir, path) = plain_dir();
+    run(Kind::Codex, true, &path).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn commands_with_codex_spike_unfocused() {
+    let (_dir, path) = plain_dir();
+    run(Kind::Codex, false, &path).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

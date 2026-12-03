@@ -1,0 +1,14 @@
+[package]
+name = "vortex-codex-layout"
+description = "Codex's map: a graph of a repository in, character cells out (pure, deterministic)"
+include = ["src/**/*", "README.md"]
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+categories.workspace = true
+repository.workspace = true
+
+# No dependencies, on purpose: the map is a pure function of the graph, testable alone.
+[dependencies]

@@ -34,3 +34,6 @@
   name: (type_identifier) @name) @definition.type
 
 (type_identifier) @name @reference.type
+
+; Codex (this fork): imported packages, to resolve to files.
+(import_spec path: (interpreted_string_literal) @import)

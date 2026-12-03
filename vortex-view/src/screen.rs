@@ -57,6 +57,8 @@ pub enum ScreenKind {
     Markdown,
     /// The debug panel (`crate::debug`): variables, watch, call stack, breakpoints, console.
     DebugPanel,
+    /// Codex's spike (`crate::codex_spike`, hidden): the prototype map around a file.
+    Codex,
 }
 
 impl ScreenKind {
@@ -68,6 +70,7 @@ impl ScreenKind {
             ScreenKind::Diff => "diff",
             ScreenKind::Markdown => "page",
             ScreenKind::DebugPanel => "debug",
+            ScreenKind::Codex => "codex",
         }
     }
 
@@ -78,7 +81,7 @@ impl ScreenKind {
     pub fn can_be_covered(self) -> bool {
         matches!(
             self,
-            ScreenKind::Hex | ScreenKind::Diff | ScreenKind::Markdown
+            ScreenKind::Hex | ScreenKind::Diff | ScreenKind::Markdown | ScreenKind::Codex
         )
     }
 }
@@ -520,7 +523,9 @@ impl Editor {
         let placement = match self.screens.kind(screen)? {
             ScreenKind::Terminal => self.terminal_placement(screen),
             ScreenKind::DebugPanel => self.debug_panel_placement(),
-            ScreenKind::Hex | ScreenKind::Diff | ScreenKind::Markdown => Placement::Cover,
+            ScreenKind::Hex | ScreenKind::Diff | ScreenKind::Markdown | ScreenKind::Codex => {
+                Placement::Cover
+            }
         };
         Some(self.open_screen(screen, placement))
     }

@@ -21,3 +21,15 @@
 
 (new_expression
   constructor: (identifier) @name) @reference.class
+
+; Codex (this fork): imported modules, to resolve to files; call sites, to count the calls a
+; server's call hierarchy didn't resolve.
+
+(import_statement source: (string (string_fragment) @import))
+(export_statement source: (string (string_fragment) @import))
+
+(call_expression
+  function: [
+    (identifier) @name
+    (member_expression property: (property_identifier) @name)
+  ]) @reference.call

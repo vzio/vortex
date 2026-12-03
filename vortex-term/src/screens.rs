@@ -77,6 +77,13 @@ pub fn render(
         ScreenKind::DebugPanel => crate::debug::render(editor, area, surface),
         ScreenKind::Hex => crate::ui::hex_view::render_screen(editor, view, surface, focused),
         ScreenKind::Diff => {}
+        ScreenKind::Codex => {
+            with_state::<crate::codex_spike::CodexSpike, _>(
+                editor,
+                view.screen,
+                |codex, editor| codex.render(editor, area, surface),
+            );
+        }
     }
     if !own_status_row(kind) {
         render_statusline(editor, view, surface, focused);
@@ -138,7 +145,8 @@ fn kept_by_history(screen: &mut Screen) -> bool {
         ScreenKind::Hex => !screen
             .state::<vortex_view::hex::HexView>()
             .is_some_and(|hex| hex.is_modified()),
-        ScreenKind::Terminal | ScreenKind::DebugPanel => false,
+        // its gathering ends with it: nothing is kept
+        ScreenKind::Terminal | ScreenKind::DebugPanel | ScreenKind::Codex => false,
     }
 }
 
@@ -176,7 +184,7 @@ pub fn reopen(editor: &mut Editor, screen: Screen) -> bool {
                 diff.returned(editor)
             });
         }
-        ScreenKind::Hex | ScreenKind::Terminal | ScreenKind::DebugPanel => {}
+        ScreenKind::Hex | ScreenKind::Terminal | ScreenKind::DebugPanel | ScreenKind::Codex => {}
     }
     let view = editor.open_screen(id, Placement::Cover);
     if kind == ScreenKind::Hex {
@@ -292,6 +300,11 @@ fn mode_of(editor: &Editor, screen: ScreenId) -> (&'static str, &'static str) {
 fn status_of(editor: &Editor, screen: ScreenId) -> String {
     match editor.screens.kind(screen) {
         Some(ScreenKind::Hex) => crate::ui::hex_view::status(editor, screen),
+        Some(ScreenKind::Codex) => editor
+            .screens
+            .state::<crate::codex_spike::CodexSpike>(screen)
+            .map(|codex| codex.status())
+            .unwrap_or_default(),
         _ => String::new(),
     }
 }
@@ -303,9 +316,11 @@ pub fn cursor(editor: &Editor) -> Option<(Option<Position>, CursorKind)> {
     }
     match focused_kind(editor)? {
         ScreenKind::Terminal => None,
-        ScreenKind::Hex | ScreenKind::Diff | ScreenKind::Markdown | ScreenKind::DebugPanel => {
-            Some((None, CursorKind::Hidden))
-        }
+        ScreenKind::Hex
+        | ScreenKind::Diff
+        | ScreenKind::Markdown
+        | ScreenKind::DebugPanel
+        | ScreenKind::Codex => Some((None, CursorKind::Hidden)),
     }
 }
 
@@ -398,6 +413,21 @@ fn handle_key(
                     ))))
                 }
             }
+        }
+        ScreenKind::Codex => {
+            // its own keys, with nothing pending; `Esc` and `q` close it
+            if !idle {
+                return None;
+            }
+            use vortex_view::keyboard::KeyCode;
+            if matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) && key.modifiers.is_empty() {
+                close(cx.editor, view);
+                return Some(EventResult::Consumed(None));
+            }
+            with_state::<crate::codex_spike::CodexSpike, _>(cx.editor, screen, |codex, _| {
+                codex.handle_key(key)
+            })?
+            .then_some(EventResult::Consumed(None))
         }
         ScreenKind::Hex => {
             // its own keys; not while keys are pending (a register for `y` is not pending)
@@ -514,7 +544,10 @@ fn handle_mouse(editor: &mut Editor, mouse: &MouseEvent) -> bool {
         Some(ScreenKind::Hex) => {
             commands::hex::handle_mouse(editor, mouse);
         }
-        Some(ScreenKind::Diff | ScreenKind::DebugPanel | ScreenKind::Terminal) | None => {}
+        Some(
+            ScreenKind::Diff | ScreenKind::DebugPanel | ScreenKind::Terminal | ScreenKind::Codex,
+        )
+        | None => {}
     }
     true
 }

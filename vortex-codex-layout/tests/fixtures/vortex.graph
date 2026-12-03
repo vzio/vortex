@@ -1,0 +1,1677 @@
+repo	vortex
+file	.cargo/config.toml	0
+file	.envrc	0
+file	.git-blame-ignore-revs	0
+file	.gitattributes	0
+file	.github/ISSUE_TEMPLATE/bug_report.yaml	0
+file	.github/ISSUE_TEMPLATE/enhancement.md	0
+file	.github/actions/rust-setup/action.yml	0
+file	.github/dependabot.yml	0
+file	.github/workflows/build.yml	0
+file	.github/workflows/release.yml	0
+file	.gitignore	0
+file	AGENTS.md	0
+file	CHANGELOG.md	0
+file	CLAUDE.md	0
+file	Cargo.lock	0
+file	Cargo.toml	0
+file	FORK.md	0
+file	LICENSE	0
+file	MORNING.md	0
+file	README.md	0
+file	base16_theme.toml	0
+file	default.nix	0
+file	flake.lock	0
+file	flake.nix	0
+file	grammars.nix	0
+file	helix_theme.toml	0
+file	languages.toml	0
+file	logo_dark.svg	0
+file	logo_light.svg	0
+file	matrix_theme.toml	0
+file	rust-toolchain.toml	0
+file	rustfmt.toml	0
+file	screenshot.png	0
+file	shell.nix	0
+file	tests/indent/bash.sh	0
+file	tests/indent/c-sharp.cs	0
+file	tests/indent/c.c	0
+file	tests/indent/cairo.cairo	0
+file	tests/indent/clojure.clj	0
+file	tests/indent/cmake.cmake	0
+file	tests/indent/cpon.cpon	0
+file	tests/indent/cpp.cpp	0
+file	tests/indent/crystal.cr	0
+file	tests/indent/css.css	0
+file	tests/indent/cython.pyx	0
+file	tests/indent/d.d	0
+file	tests/indent/dart.dart	0
+file	tests/indent/elixir.ex	0
+file	tests/indent/erlang.erl	0
+file	tests/indent/fish.fish	0
+file	tests/indent/fortran.f90	0
+file	tests/indent/gdscript.gd	0
+file	tests/indent/glsl.glsl	0
+file	tests/indent/go.go	0
+file	tests/indent/hcl.hcl	0
+file	tests/indent/hocon.conf	0
+file	tests/indent/html.html	0
+file	tests/indent/java.java	0
+file	tests/indent/javascript.js	0
+file	tests/indent/json.json	0
+file	tests/indent/json5.json5	0
+file	tests/indent/jsonc.jsonc	0
+file	tests/indent/jsx.jsx	0
+file	tests/indent/julia.jl	0
+file	tests/indent/just.just	0
+file	tests/indent/kotlin.kt	0
+file	tests/indent/latex.tex	0
+file	tests/indent/less.less	0
+file	tests/indent/lua.lua	0
+file	tests/indent/luau.luau	0
+file	tests/indent/make.mk	0
+file	tests/indent/matlab.m	0
+file	tests/indent/meson.meson	0
+file	tests/indent/move.move	0
+file	tests/indent/nickel.ncl	0
+file	tests/indent/nim.nim	0
+file	tests/indent/nix.nix	0
+file	tests/indent/nu.nu	0
+file	tests/indent/ocaml.ml	0
+file	tests/indent/odin.odin	0
+file	tests/indent/perl.pl	0
+file	tests/indent/php.php	0
+file	tests/indent/pkl.pkl	0
+file	tests/indent/protobuf.proto	0
+file	tests/indent/python.py	0
+file	tests/indent/qml.qml	0
+file	tests/indent/r.r	0
+file	tests/indent/ron.ron	0
+file	tests/indent/ruby.rb	0
+file	tests/indent/rust.rs	249
+file	tests/indent/scala.scala	0
+file	tests/indent/scheme.scm	0
+file	tests/indent/scss.scss	0
+file	tests/indent/slint.slint	0
+file	tests/indent/svelte.svelte	0
+file	tests/indent/sway.sw	0
+file	tests/indent/swift.swift	0
+file	tests/indent/tact.tact	0
+file	tests/indent/tcl.tcl	0
+file	tests/indent/textproto.textproto	0
+file	tests/indent/toml.toml	0
+file	tests/indent/tsx.tsx	0
+file	tests/indent/typescript.ts	0
+file	tests/indent/unison.u	0
+file	tests/indent/v.v	0
+file	tests/indent/vue.vue	0
+file	tests/indent/wgsl.wgsl	0
+file	tests/indent/xml.xml	0
+file	tests/indent/yaml.yaml	0
+file	tests/indent/zig.zig	0
+file	tests/query/highlights/bash/calls.sh	0
+file	tests/query/highlights/bicep/members.bicep	0
+file	tests/query/highlights/c-sharp/calls.cs	0
+file	tests/query/highlights/c-sharp/constructs.cs	0
+file	tests/query/highlights/c-sharp/edge.cs	0
+file	tests/query/highlights/c-sharp/members.cs	0
+file	tests/query/highlights/c/constructs.c	0
+file	tests/query/highlights/c/enums.c	0
+file	tests/query/highlights/c3/calls.c3	0
+file	tests/query/highlights/cairo/calls.cairo	0
+file	tests/query/highlights/clojure/calls.clj	0
+file	tests/query/highlights/clojure/forms.clj	0
+file	tests/query/highlights/cpp/calls.cpp	0
+file	tests/query/highlights/cpp/constructs.cpp	0
+file	tests/query/highlights/cpp/qualified.cpp	0
+file	tests/query/highlights/crystal/calls.cr	0
+file	tests/query/highlights/cue/calls.cue	0
+file	tests/query/highlights/cython/members.pyx	0
+file	tests/query/highlights/d/calls.d	0
+file	tests/query/highlights/d/members.d	0
+file	tests/query/highlights/dart/calls.dart	0
+file	tests/query/highlights/elixir/calls.ex	0
+file	tests/query/highlights/elixir/constructs.ex	0
+file	tests/query/highlights/elixir/structs.ex	0
+file	tests/query/highlights/elm/constructors.elm	0
+file	tests/query/highlights/erlang/calls.erl	0
+file	tests/query/highlights/erlang/constructs.erl	0
+file	tests/query/highlights/freebasic/calls.bas	0
+file	tests/query/highlights/fsharp/calls.fs	0
+file	tests/query/highlights/go/calls.go	0
+file	tests/query/highlights/go/constructs.go	0
+file	tests/query/highlights/go/generics.go	0
+file	tests/query/highlights/gren/members.gren	0
+file	tests/query/highlights/groovy/calls.groovy	0
+file	tests/query/highlights/groovy/members.groovy	0
+file	tests/query/highlights/haskell/calls.hs	0
+file	tests/query/highlights/haxe/members.hx	0
+file	tests/query/highlights/hcl/members.hcl	0
+file	tests/query/highlights/java/constructs.java	0
+file	tests/query/highlights/java/members.java	0
+file	tests/query/highlights/java/methods.java	0
+file	tests/query/highlights/javascript/constructs.js	0
+file	tests/query/highlights/jsx/components.jsx	0
+file	tests/query/highlights/jsx/elements.jsx	0
+file	tests/query/highlights/julia/calls.jl	0
+file	tests/query/highlights/kotlin/calls.kt	0
+file	tests/query/highlights/kotlin/constructs.kt	0
+file	tests/query/highlights/kotlin/edge.kt	0
+file	tests/query/highlights/koto/params.koto	0
+file	tests/query/highlights/lua/calls.lua	0
+file	tests/query/highlights/luau/calls.luau	0
+file	tests/query/highlights/meson/members.meson	0
+file	tests/query/highlights/mojo/calls.mojo	0
+file	tests/query/highlights/move/members.move	0
+file	tests/query/highlights/nickel/members.ncl	0
+file	tests/query/highlights/nim/calls.nim	0
+file	tests/query/highlights/nim/members.nim	0
+file	tests/query/highlights/nix/calls.nix	0
+file	tests/query/highlights/nix/constructs.nix	0
+file	tests/query/highlights/nu/calls.nu	0
+file	tests/query/highlights/ocaml/calls.ml	0
+file	tests/query/highlights/ocaml/constructs.ml	0
+file	tests/query/highlights/p/locals.p	0
+file	tests/query/highlights/perl/calls.pl	0
+file	tests/query/highlights/php/calls.php	0
+file	tests/query/highlights/php/constructs.php	0
+file	tests/query/highlights/php/edge.php	0
+file	tests/query/highlights/pkl/members.pkl	0
+file	tests/query/highlights/python/calls.py	0
+file	tests/query/highlights/python/constructs.py	0
+file	tests/query/highlights/python/edge.py	0
+file	tests/query/highlights/r/calls.r	0
+file	tests/query/highlights/r/members.r	0
+file	tests/query/highlights/rescript/calls.res	0
+file	tests/query/highlights/ripple/calls.ripple	0
+file	tests/query/highlights/ruby/calls.rb	0
+file	tests/query/highlights/ruby/constructs.rb	0
+file	tests/query/highlights/ruby/edge.rb	0
+file	tests/query/highlights/rust/calls.rs	6
+file	tests/query/highlights/rust/chains.rs	7
+file	tests/query/highlights/rust/constructs.rs	13
+file	tests/query/highlights/rust/edge.rs	10
+file	tests/query/highlights/rust/match_patterns.rs	15
+file	tests/query/highlights/rust/parameters.rs	5
+file	tests/query/highlights/scala/edge.scala	0
+file	tests/query/highlights/scala/methods.scala	0
+file	tests/query/highlights/scheme/calls.scm	0
+file	tests/query/highlights/scheme/forms.scm	0
+file	tests/query/highlights/solidity/calls.sol	0
+file	tests/query/highlights/sourcepawn/calls.sp	0
+file	tests/query/highlights/sql/calls.sql	0
+file	tests/query/highlights/sway/calls.sw	0
+file	tests/query/highlights/swift/methods.swift	0
+file	tests/query/highlights/tsx/components.tsx	0
+file	tests/query/highlights/tsx/elements.tsx	0
+file	tests/query/highlights/typescript/calls.ts	0
+file	tests/query/highlights/typescript/constructs.ts	0
+file	tests/query/highlights/typescript/edge.ts	0
+file	tests/query/highlights/v/members.v	0
+file	tests/query/highlights/vala/members.vala	0
+file	tests/query/highlights/vim/members.vim	0
+file	tests/query/highlights/vue/template.vue	0
+file	tests/query/highlights/wesl/calls.wesl	0
+file	tests/query/highlights/wgsl/members.wgsl	0
+file	tests/query/highlights/zig/calls.zig	0
+file	tests/query/highlights/zig/locals.zig	0
+file	theme.toml	0
+file	vortex-core/.gitignore	0
+file	vortex-core/Cargo.toml	0
+file	vortex-core/src/auto_pairs.rs	340
+file	vortex-core/src/case_conversion.rs	115
+file	vortex-core/src/chars.rs	121
+file	vortex-core/src/command_line.rs	1144
+file	vortex-core/src/comment.rs	421
+file	vortex-core/src/completion.rs	24
+file	vortex-core/src/config.rs	58
+file	vortex-core/src/diagnostic.rs	97
+file	vortex-core/src/diff.rs	188
+file	vortex-core/src/doc_formatter.rs	463
+file	vortex-core/src/doc_formatter/test.rs	301
+file	vortex-core/src/editor_config.rs	356
+file	vortex-core/src/fuzzy.rs	43
+file	vortex-core/src/graphemes.rs	305
+file	vortex-core/src/history.rs	550
+file	vortex-core/src/increment/date_time.rs	298
+file	vortex-core/src/increment/integer.rs	211
+file	vortex-core/src/increment/mod.rs	8
+file	vortex-core/src/indent.rs	1412
+file	vortex-core/src/lib.rs	65
+file	vortex-core/src/line_ending.rs	299
+file	vortex-core/src/macros.rs	16
+file	vortex-core/src/match_brackets.rs	314
+file	vortex-core/src/movement.rs	2050
+file	vortex-core/src/object.rs	113
+file	vortex-core/src/position.rs	902
+file	vortex-core/src/rope_reader.rs	32
+file	vortex-core/src/search.rs	76
+file	vortex-core/src/selection.rs	1275
+file	vortex-core/src/selective_wrap.rs	232
+file	vortex-core/src/snippets.rs	11
+file	vortex-core/src/snippets/active.rs	248
+file	vortex-core/src/snippets/elaborate.rs	357
+file	vortex-core/src/snippets/parser.rs	891
+file	vortex-core/src/snippets/render.rs	326
+file	vortex-core/src/surround.rs	423
+file	vortex-core/src/syntax.rs	1221
+file	vortex-core/src/syntax/config.rs	798
+file	vortex-core/src/test.rs	354
+file	vortex-core/src/text_annotations.rs	392
+file	vortex-core/src/textobject.rs	554
+file	vortex-core/src/transaction.rs	1039
+file	vortex-core/src/uri.rs	114
+file	vortex-core/src/wrap.rs	10
+file	vortex-core/tests/data/indent/languages.toml	0
+file	vortex-core/tests/indent.rs	193
+file	vortex-dap-types/Cargo.toml	0
+file	vortex-dap-types/src/lib.rs	1236
+file	vortex-dap/Cargo.toml	0
+file	vortex-dap/src/client.rs	552
+file	vortex-dap/src/hits.rs	113
+file	vortex-dap/src/lib.rs	154
+file	vortex-dap/src/registry.rs	271
+file	vortex-dap/src/requester.rs	716
+file	vortex-dap/src/transport.rs	306
+file	vortex-event/Cargo.toml	0
+file	vortex-event/src/cancel.rs	258
+file	vortex-event/src/debounce.rs	63
+file	vortex-event/src/hook.rs	80
+file	vortex-event/src/lib.rs	196
+file	vortex-event/src/redraw.rs	50
+file	vortex-event/src/registry.rs	117
+file	vortex-event/src/runtime.rs	80
+file	vortex-event/src/status.rs	58
+file	vortex-event/src/test.rs	84
+file	vortex-loader/Cargo.toml	0
+file	vortex-loader/build.rs	62
+file	vortex-loader/src/config.rs	34
+file	vortex-loader/src/grammar.rs	595
+file	vortex-loader/src/lib.rs	319
+file	vortex-loader/src/main.rs	8
+file	vortex-loader/src/upstream.rs	76
+file	vortex-loader/src/workspace_trust.rs	742
+file	vortex-lsp-types/Cargo.toml	0
+file	vortex-lsp-types/LICENSE	0
+file	vortex-lsp-types/README.md	0
+file	vortex-lsp-types/src/call_hierarchy.rs	100
+file	vortex-lsp-types/src/code_action.rs	340
+file	vortex-lsp-types/src/code_lens.rs	56
+file	vortex-lsp-types/src/color.rs	101
+file	vortex-lsp-types/src/completion.rs	540
+file	vortex-lsp-types/src/document_diagnostic.rs	257
+file	vortex-lsp-types/src/document_highlight.rs	41
+file	vortex-lsp-types/src/document_link.rs	56
+file	vortex-lsp-types/src/document_symbols.rs	115
+file	vortex-lsp-types/src/error_codes.rs	46
+file	vortex-lsp-types/src/file_operations.rs	185
+file	vortex-lsp-types/src/folding_range.rs	124
+file	vortex-lsp-types/src/formatting.rs	125
+file	vortex-lsp-types/src/hover.rs	73
+file	vortex-lsp-types/src/inlay_hint.rs	244
+file	vortex-lsp-types/src/inline_completion.rs	147
+file	vortex-lsp-types/src/inline_value.rs	190
+file	vortex-lsp-types/src/lib.rs	2447
+file	vortex-lsp-types/src/linked_editing.rs	50
+file	vortex-lsp-types/src/lsif.rs	300
+file	vortex-lsp-types/src/moniker.rs	77
+file	vortex-lsp-types/src/notification.rs	305
+file	vortex-lsp-types/src/progress.rs	109
+file	vortex-lsp-types/src/references.rs	25
+file	vortex-lsp-types/src/rename.rs	77
+file	vortex-lsp-types/src/request.rs	918
+file	vortex-lsp-types/src/selection_range.rs	72
+file	vortex-lsp-types/src/semantic_tokens.rs	642
+file	vortex-lsp-types/src/signature_help.rs	177
+file	vortex-lsp-types/src/trace.rs	69
+file	vortex-lsp-types/src/type_hierarchy.rs	73
+file	vortex-lsp-types/src/window.rs	146
+file	vortex-lsp-types/src/workspace_diagnostic.rs	126
+file	vortex-lsp-types/src/workspace_folders.rs	41
+file	vortex-lsp-types/src/workspace_symbols.rs	88
+file	vortex-lsp/Cargo.toml	0
+file	vortex-lsp/src/client.rs	1739
+file	vortex-lsp/src/file_event.rs	174
+file	vortex-lsp/src/file_operations.rs	101
+file	vortex-lsp/src/jsonrpc.rs	401
+file	vortex-lsp/src/lib.rs	1180
+file	vortex-lsp/src/transport.rs	456
+file	vortex-parsec/Cargo.toml	0
+file	vortex-parsec/src/lib.rs	533
+file	vortex-stdx/Cargo.toml	0
+file	vortex-stdx/src/env.rs	196
+file	vortex-stdx/src/faccess.rs	94
+file	vortex-stdx/src/lib.rs	11
+file	vortex-stdx/src/path.rs	342
+file	vortex-stdx/src/range.rs	99
+file	vortex-stdx/src/rope.rs	801
+file	vortex-stdx/src/time.rs	156
+file	vortex-stdx/src/uri.rs	246
+file	vortex-term/.gitignore	0
+file	vortex-term/Cargo.toml	0
+file	vortex-term/benches/explorer.rs	135
+file	vortex-term/build.rs	9
+file	vortex-term/explorer-test-SVa87M/.gitignore	0
+file	vortex-term/explorer-test-SVa87M/a/x.txt	0
+file	vortex-term/explorer-test-SVa87M/a/y.txt	0
+file	vortex-term/explorer-test-etE8Dp/.gitignore	0
+file	vortex-term/explorer-test-etE8Dp/a/b/z.txt	0
+file	vortex-term/explorer-test-etE8Dp/a/new.txt	0
+file	vortex-term/explorer-test-etE8Dp/a/y.txt	0
+file	vortex-term/explorer-test-qYMepO/.gitignore	0
+file	vortex-term/explorer-test-qYMepO/a/x.txt	0
+file	vortex-term/explorer-test-qYMepO/a/y.txt	0
+file	vortex-term/explorer-test-w8r7vp/.gitignore	0
+file	vortex-term/explorer-test-w8r7vp/a/x.txt	0
+file	vortex-term/explorer-test-w8r7vp/a/y.txt	0
+file	vortex-term/src/api/load.rs	1187
+file	vortex-term/src/api/mod.rs	525
+file	vortex-term/src/api/node.rs	355
+file	vortex-term/src/api/picker.rs	461
+file	vortex-term/src/api/tags.rs	123
+file	vortex-term/src/api/temp.rs	58
+file	vortex-term/src/application.rs	1298
+file	vortex-term/src/args.rs	319
+file	vortex-term/src/builtin_actions.rs	27
+file	vortex-term/src/commands.rs	6908
+file	vortex-term/src/commands/blame.rs	77
+file	vortex-term/src/commands/changes.rs	1005
+file	vortex-term/src/commands/dap.rs	832
+file	vortex-term/src/commands/diff_view.rs	398
+file	vortex-term/src/commands/git_log.rs	1001
+file	vortex-term/src/commands/hex.rs	872
+file	vortex-term/src/commands/hunks.rs	245
+file	vortex-term/src/commands/line_history.rs	466
+file	vortex-term/src/commands/lsp.rs	1567
+file	vortex-term/src/commands/move_lines.rs	584
+file	vortex-term/src/commands/syntax.rs	447
+file	vortex-term/src/commands/typed.rs	4954
+file	vortex-term/src/commands/uncommitted.rs	704
+file	vortex-term/src/commands/worktrees.rs	381
+file	vortex-term/src/compositor.rs	276
+file	vortex-term/src/config.rs	299
+file	vortex-term/src/dashboard.rs	392
+file	vortex-term/src/dashboard/charset.rs	98
+file	vortex-term/src/dashboard/languages.rs	470
+file	vortex-term/src/dashboard/render.rs	2154
+file	vortex-term/src/dashboard/snapshots/ascii-static-160.txt	0
+file	vortex-term/src/dashboard/snapshots/classic-160.txt	0
+file	vortex-term/src/dashboard/snapshots/folder-100.txt	0
+file	vortex-term/src/dashboard/snapshots/folder-160.txt	0
+file	vortex-term/src/dashboard/snapshots/loading-100.txt	0
+file	vortex-term/src/dashboard/snapshots/loading-160.txt	0
+file	vortex-term/src/dashboard/snapshots/narrow-40x12.txt	0
+file	vortex-term/src/dashboard/snapshots/narrow-60x24.txt	0
+file	vortex-term/src/dashboard/snapshots/no-title-100.txt	0
+file	vortex-term/src/dashboard/snapshots/off-100.txt	0
+file	vortex-term/src/dashboard/snapshots/off-160.txt	0
+file	vortex-term/src/dashboard/snapshots/runes-160.txt	0
+file	vortex-term/src/dashboard/snapshots/static-100.txt	0
+file	vortex-term/src/dashboard/snapshots/static-160.txt	0
+file	vortex-term/src/dashboard/snapshots/title-opening.txt	0
+file	vortex-term/src/dashboard/snapshots/title-vortex.txt	0
+file	vortex-term/src/dashboard/snapshots/title-vx.txt	0
+file	vortex-term/src/dashboard/snapshots/wrapped-100.txt	0
+file	vortex-term/src/dashboard/snapshots/wrapped-160.txt	0
+file	vortex-term/src/dashboard/stats.rs	276
+file	vortex-term/src/dashboard/timeline.rs	521
+file	vortex-term/src/dashboard/title.rs	385
+file	vortex-term/src/dashboard/vortex.rs	629
+file	vortex-term/src/dashboard/wrap.rs	392
+file	vortex-term/src/debug/bar.rs	915
+file	vortex-term/src/debug/breakpoints.rs	382
+file	vortex-term/src/debug/cpu.rs	123
+file	vortex-term/src/debug/engine.rs	1533
+file	vortex-term/src/debug/launch.rs	387
+file	vortex-term/src/debug/load.rs	496
+file	vortex-term/src/debug/memory.rs	754
+file	vortex-term/src/debug/mod.rs	32
+file	vortex-term/src/debug/mode.rs	365
+file	vortex-term/src/debug/panel.rs	841
+file	vortex-term/src/debug/playback.rs	832
+file	vortex-term/src/debug/record.rs	404
+file	vortex-term/src/debug/render.rs	490
+file	vortex-term/src/debug/rewind.rs	82
+file	vortex-term/src/debug/session.rs	679
+file	vortex-term/src/debug/threads.rs	331
+file	vortex-term/src/diagram.rs	474
+file	vortex-term/src/events.rs	28
+file	vortex-term/src/handlers.rs	82
+file	vortex-term/src/handlers/auto_save.rs	111
+file	vortex-term/src/handlers/blame.rs	299
+file	vortex-term/src/handlers/code_action_hint.rs	236
+file	vortex-term/src/handlers/completion.rs	254
+file	vortex-term/src/handlers/completion/item.rs	113
+file	vortex-term/src/handlers/completion/path.rs	168
+file	vortex-term/src/handlers/completion/request.rs	364
+file	vortex-term/src/handlers/completion/resolve.rs	161
+file	vortex-term/src/handlers/completion/word.rs	121
+file	vortex-term/src/handlers/conflicts.rs	152
+file	vortex-term/src/handlers/diagnostics.rs	297
+file	vortex-term/src/handlers/disk.rs	158
+file	vortex-term/src/handlers/document_colors.rs	177
+file	vortex-term/src/handlers/document_highlight.rs	181
+file	vortex-term/src/handlers/document_links.rs	144
+file	vortex-term/src/handlers/line_select.rs	70
+file	vortex-term/src/handlers/prompt.rs	20
+file	vortex-term/src/handlers/signature_help.rs	329
+file	vortex-term/src/handlers/snippet.rs	27
+file	vortex-term/src/handlers/workspace_trust.rs	113
+file	vortex-term/src/health.rs	388
+file	vortex-term/src/history.rs	592
+file	vortex-term/src/job.rs	166
+file	vortex-term/src/keymap.rs	841
+file	vortex-term/src/keymap/default.rs	484
+file	vortex-term/src/keymap/macros.rs	151
+file	vortex-term/src/lib.rs	107
+file	vortex-term/src/live.rs	158
+file	vortex-term/src/logging.rs	108
+file	vortex-term/src/main.rs	144
+file	vortex-term/src/markdown_links.rs	21
+file	vortex-term/src/markdown_links/check.rs	218
+file	vortex-term/src/markdown_links/complete.rs	398
+file	vortex-term/src/markdown_links/goto.rs	202
+file	vortex-term/src/markdown_links/parse.rs	305
+file	vortex-term/src/markdown_links/resolve.rs	540
+file	vortex-term/src/markdown_links/scan.rs	414
+file	vortex-term/src/markdown_view.rs	1354
+file	vortex-term/src/markdown_view/page.rs	611
+file	vortex-term/src/markdown_view/parse.rs	833
+file	vortex-term/src/markdown_view/snapshots/alert.txt	0
+file	vortex-term/src/markdown_view/snapshots/code.txt	0
+file	vortex-term/src/markdown_view/snapshots/footnotes.txt	0
+file	vortex-term/src/markdown_view/snapshots/heading-wrapped.txt	0
+file	vortex-term/src/markdown_view/snapshots/headings.txt	0
+file	vortex-term/src/markdown_view/snapshots/image-html.txt	0
+file	vortex-term/src/markdown_view/snapshots/inline.txt	0
+file	vortex-term/src/markdown_view/snapshots/links.txt	0
+file	vortex-term/src/markdown_view/snapshots/list-bullets.txt	0
+file	vortex-term/src/markdown_view/snapshots/list-loose.txt	0
+file	vortex-term/src/markdown_view/snapshots/list-ordered.txt	0
+file	vortex-term/src/markdown_view/snapshots/list-tasks.txt	0
+file	vortex-term/src/markdown_view/snapshots/mermaid-flowchart.txt	0
+file	vortex-term/src/markdown_view/snapshots/mermaid-sequence.txt	0
+file	vortex-term/src/markdown_view/snapshots/quote.txt	0
+file	vortex-term/src/markdown_view/snapshots/rule.txt	0
+file	vortex-term/src/markdown_view/snapshots/table-narrow-30.txt	0
+file	vortex-term/src/markdown_view/snapshots/table-narrow.txt	0
+file	vortex-term/src/markdown_view/snapshots/table-wide.txt	0
+file	vortex-term/src/markdown_view/snapshots/width-40.txt	0
+file	vortex-term/src/markdown_view/snapshots/width-80.txt	0
+file	vortex-term/src/markdown_view/snapshots/widths-40-100.txt	0
+file	vortex-term/src/markdown_view/snapshots/widths-uniform-40.txt	0
+file	vortex-term/src/markdown_view/table.rs	217
+file	vortex-term/src/markdown_view/tests.rs	878
+file	vortex-term/src/markdown_view/wrap.rs	270
+file	vortex-term/src/markdown_writing.rs	53
+file	vortex-term/src/markdown_writing/actions.rs	162
+file	vortex-term/src/markdown_writing/format.rs	65
+file	vortex-term/src/markdown_writing/lists.rs	537
+file	vortex-term/src/markdown_writing/tables.rs	234
+file	vortex-term/src/modes.rs	133
+file	vortex-term/src/practice.rs	21
+file	vortex-term/src/practice/command.rs	283
+file	vortex-term/src/practice/coverage.rs	248
+file	vortex-term/src/practice/exercise.rs	1301
+file	vortex-term/src/practice/panel.rs	1041
+file	vortex-term/src/practice/progress.rs	160
+file	vortex-term/src/practice/session.rs	523
+file	vortex-term/src/screens.rs	587
+file	vortex-term/src/terminal/edit.rs	97
+file	vortex-term/src/terminal/input.rs	801
+file	vortex-term/src/terminal/mod.rs	17
+file	vortex-term/src/terminal/modes.rs	407
+file	vortex-term/src/terminal/mouse.rs	56
+file	vortex-term/src/terminal/phosphor.rs	238
+file	vortex-term/src/terminal/render.rs	283
+file	vortex-term/src/terminal/shim.rs	451
+file	vortex-term/src/terminal/window.rs	343
+file	vortex-term/src/ui/completion.rs	609
+file	vortex-term/src/ui/diff_view.rs	1800
+file	vortex-term/src/ui/document.rs	576
+file	vortex-term/src/ui/document/drawing_cost.rs	162
+file	vortex-term/src/ui/editor.rs	2169
+file	vortex-term/src/ui/explorer.rs	1035
+file	vortex-term/src/ui/explorer/filter.rs	222
+file	vortex-term/src/ui/explorer/git_status.rs	191
+file	vortex-term/src/ui/explorer/gitignore.rs	100
+file	vortex-term/src/ui/explorer/row.rs	126
+file	vortex-term/src/ui/explorer/tree.rs	501
+file	vortex-term/src/ui/glitch.rs	675
+file	vortex-term/src/ui/hex_view.rs	525
+file	vortex-term/src/ui/info.rs	51
+file	vortex-term/src/ui/keyhelp.rs	153
+file	vortex-term/src/ui/lsp.rs	2
+file	vortex-term/src/ui/lsp/hover.rs	158
+file	vortex-term/src/ui/lsp/signature_help.rs	179
+file	vortex-term/src/ui/markdown.rs	345
+file	vortex-term/src/ui/menu.rs	359
+file	vortex-term/src/ui/mod.rs	740
+file	vortex-term/src/ui/modebar.rs	859
+file	vortex-term/src/ui/overlay.rs	72
+file	vortex-term/src/ui/picker.rs	1955
+file	vortex-term/src/ui/picker/handlers.rs	180
+file	vortex-term/src/ui/picker/query.rs	346
+file	vortex-term/src/ui/picker/tests.rs	384
+file	vortex-term/src/ui/popup.rs	344
+file	vortex-term/src/ui/prompt.rs	695
+file	vortex-term/src/ui/select.rs	89
+file	vortex-term/src/ui/spinner.rs	62
+file	vortex-term/src/ui/statusline.rs	690
+file	vortex-term/src/ui/text.rs	58
+file	vortex-term/src/ui/text_decorations.rs	168
+file	vortex-term/src/ui/text_decorations/blame.rs	348
+file	vortex-term/src/ui/text_decorations/diagnostics.rs	328
+file	vortex-term/src/ui/text_decorations/rulers.rs	75
+file	vortex-term/src/ui/text_decorations/step_times.rs	78
+file	vortex-term/src/watch.rs	1487
+file	vortex-term/src/yank_place.rs	133
+file	vortex-term/tests/fake_lsp/main.rs	449
+file	vortex-term/tests/integration.rs	60
+file	vortex-term/tests/name_guard.rs	145
+file	vortex-term/tests/status_line_guard.rs	158
+file	vortex-term/tests/test/api_browser.rs	1691
+file	vortex-term/tests/test/api_report.rs	219
+file	vortex-term/tests/test/auto_pairs.rs	1279
+file	vortex-term/tests/test/change_lists.rs	609
+file	vortex-term/tests/test/change_lists_live.rs	410
+file	vortex-term/tests/test/command_line.rs	141
+file	vortex-term/tests/test/commands.rs	850
+file	vortex-term/tests/test/commands/insert.rs	631
+file	vortex-term/tests/test/commands/movement.rs	921
+file	vortex-term/tests/test/commands/reverse_selection_contents.rs	43
+file	vortex-term/tests/test/commands/rotate_selection_contents.rs	59
+file	vortex-term/tests/test/commands/write.rs	843
+file	vortex-term/tests/test/conflicts.rs	526
+file	vortex-term/tests/test/dashboard.rs	928
+file	vortex-term/tests/test/debug/engine.rs	1188
+file	vortex-term/tests/test/debug/fake_adapter.rs	3004
+file	vortex-term/tests/test/debug/harness.rs	136
+file	vortex-term/tests/test/debug/memory.rs	1331
+file	vortex-term/tests/test/debug/mod.rs	8
+file	vortex-term/tests/test/debug/mode.rs	2073
+file	vortex-term/tests/test/debug/panel.rs	960
+file	vortex-term/tests/test/debug/recording.rs	795
+file	vortex-term/tests/test/debug/spectator.rs	1121
+file	vortex-term/tests/test/diff_layout.rs	360
+file	vortex-term/tests/test/editing_cost.rs	191
+file	vortex-term/tests/test/explorer.rs	779
+file	vortex-term/tests/test/fake_lsp.rs	263
+file	vortex-term/tests/test/git_log.rs	1541
+file	vortex-term/tests/test/goto_word.rs	133
+file	vortex-term/tests/test/helpers.rs	404
+file	vortex-term/tests/test/hex_view.rs	1263
+file	vortex-term/tests/test/history.rs	1596
+file	vortex-term/tests/test/hunks.rs	586
+file	vortex-term/tests/test/inline_blame.rs	1152
+file	vortex-term/tests/test/language_theme.rs	186
+file	vortex-term/tests/test/line_history.rs	774
+file	vortex-term/tests/test/markdown_links.rs	789
+file	vortex-term/tests/test/markdown_view.rs	1300
+file	vortex-term/tests/test/markdown_writing.rs	912
+file	vortex-term/tests/test/menus.rs	144
+file	vortex-term/tests/test/modes.rs	487
+file	vortex-term/tests/test/move_lines.rs	917
+file	vortex-term/tests/test/movement.rs	759
+file	vortex-term/tests/test/palette.rs	82
+file	vortex-term/tests/test/picker_modes.rs	53
+file	vortex-term/tests/test/practice.rs	1158
+file	vortex-term/tests/test/practice_panel.rs	580
+file	vortex-term/tests/test/repo_gen.rs	198
+file	vortex-term/tests/test/screen_windows.rs	1351
+file	vortex-term/tests/test/screens_guard.rs	919
+file	vortex-term/tests/test/selective_wrap.rs	1091
+file	vortex-term/tests/test/soft_wrap.rs	54
+file	vortex-term/tests/test/splits.rs	230
+file	vortex-term/tests/test/stale_buffers.rs	215
+file	vortex-term/tests/test/terminal.rs	2406
+file	vortex-term/tests/test/uncommitted.rs	852
+file	vortex-term/tests/test/watch.rs	3477
+file	vortex-term/tests/test/worktrees.rs	552
+file	vortex-term/tests/test/x_empty_line.rs	151
+file	vortex-term/tests/test/yank_place.rs	742
+file	vortex-terminal/Cargo.toml	0
+file	vortex-terminal/src/integration/bashrc	0
+file	vortex-terminal/src/integration/zlogin	0
+file	vortex-terminal/src/integration/zprofile	0
+file	vortex-terminal/src/integration/zshenv	0
+file	vortex-terminal/src/integration/zshrc	0
+file	vortex-terminal/src/lib.rs	208
+file	vortex-terminal/src/osc133.rs	354
+file	vortex-terminal/src/shell.rs	951
+file	vortex-terminal/src/tests.rs	450
+file	vortex-tui/.gitignore	0
+file	vortex-tui/Cargo.toml	0
+file	vortex-tui/README.md	0
+file	vortex-tui/src/backend/mod.rs	47
+file	vortex-tui/src/backend/termina.rs	655
+file	vortex-tui/src/backend/test.rs	159
+file	vortex-tui/src/buffer.rs	1175
+file	vortex-tui/src/layout.rs	351
+file	vortex-tui/src/lib.rs	8
+file	vortex-tui/src/symbols.rs	208
+file	vortex-tui/src/terminal.rs	228
+file	vortex-tui/src/text.rs	467
+file	vortex-tui/src/widgets/block.rs	470
+file	vortex-tui/src/widgets/list.rs	224
+file	vortex-tui/src/widgets/mod.rs	44
+file	vortex-tui/src/widgets/paragraph.rs	212
+file	vortex-tui/src/widgets/reflow.rs	494
+file	vortex-tui/src/widgets/table.rs	479
+file	vortex-tui/tests/terminal.rs	33
+file	vortex-tui/tests/text.rs	115
+file	vortex-tui/tests/widgets_block.rs	210
+file	vortex-tui/tests/widgets_list.rs	84
+file	vortex-tui/tests/widgets_paragraph.rs	207
+file	vortex-tui/tests/widgets_table.rs	678
+file	vortex-vcs/Cargo.toml	0
+file	vortex-vcs/benches/blame.rs	54
+file	vortex-vcs/src/blame_stub.rs	90
+file	vortex-vcs/src/commit.rs	31
+file	vortex-vcs/src/conflict.rs	250
+file	vortex-vcs/src/diff.rs	284
+file	vortex-vcs/src/diff/line_cache.rs	124
+file	vortex-vcs/src/diff/worker.rs	191
+file	vortex-vcs/src/diff/worker/test.rs	135
+file	vortex-vcs/src/git.rs	515
+file	vortex-vcs/src/git/blame.rs	1188
+file	vortex-vcs/src/git/blame/ignore_revs.rs	184
+file	vortex-vcs/src/git/line_history.rs	374
+file	vortex-vcs/src/git/line_history_test.rs	499
+file	vortex-vcs/src/git/log.rs	209
+file	vortex-vcs/src/git/log_test.rs	601
+file	vortex-vcs/src/git/stage.rs	382
+file	vortex-vcs/src/git/summary.rs	619
+file	vortex-vcs/src/git/summary_test.rs	964
+file	vortex-vcs/src/git/test.rs	359
+file	vortex-vcs/src/lib.rs	478
+file	vortex-vcs/src/line_history.rs	414
+file	vortex-vcs/src/staging.rs	249
+file	vortex-vcs/src/status.rs	32
+file	vortex-vcs/src/summary_stub.rs	198
+file	vortex-view/Cargo.toml	0
+file	vortex-view/benches/texts/LICENSE	0
+file	vortex-view/benches/texts/README	0
+file	vortex-view/benches/texts/arabic.txt	0
+file	vortex-view/benches/texts/english.txt	0
+file	vortex-view/benches/texts/hindi.txt	0
+file	vortex-view/benches/texts/japanese.txt	0
+file	vortex-view/benches/texts/korean.txt	0
+file	vortex-view/benches/texts/mandarin.txt	0
+file	vortex-view/benches/texts/russian.txt	0
+file	vortex-view/benches/texts/source_code.txt	0
+file	vortex-view/benches/word_index.rs	53
+file	vortex-view/src/action.rs	154
+file	vortex-view/src/annotations.rs	1
+file	vortex-view/src/annotations/diagnostics.rs	290
+file	vortex-view/src/blame.rs	467
+file	vortex-view/src/bookmarks.rs	401
+file	vortex-view/src/clipboard.rs	390
+file	vortex-view/src/contrast_tests.rs	400
+file	vortex-view/src/debug/config.rs	193
+file	vortex-view/src/debug/engine.rs	586
+file	vortex-view/src/debug/history.rs	728
+file	vortex-view/src/debug/lineline.rs	660
+file	vortex-view/src/debug/mod.rs	1474
+file	vortex-view/src/debug/spectator.rs	578
+file	vortex-view/src/debug/timing.rs	282
+file	vortex-view/src/document.rs	2804
+file	vortex-view/src/editor.rs	3155
+file	vortex-view/src/effects.rs	306
+file	vortex-view/src/events.rs	42
+file	vortex-view/src/expansion.rs	283
+file	vortex-view/src/graphics.rs	809
+file	vortex-view/src/gutter.rs	536
+file	vortex-view/src/handlers.rs	66
+file	vortex-view/src/handlers/completion.rs	56
+file	vortex-view/src/handlers/dap.rs	95
+file	vortex-view/src/handlers/diagnostics.rs	119
+file	vortex-view/src/handlers/lsp.rs	393
+file	vortex-view/src/handlers/word_index.rs	878
+file	vortex-view/src/hex/memory.rs	371
+file	vortex-view/src/hex/mod.rs	1074
+file	vortex-view/src/hex/view.rs	273
+file	vortex-view/src/history.rs	475
+file	vortex-view/src/info.rs	125
+file	vortex-view/src/input.rs	916
+file	vortex-view/src/keyboard.rs	329
+file	vortex-view/src/language_theme.rs	114
+file	vortex-view/src/lib.rs	87
+file	vortex-view/src/macros.rs	73
+file	vortex-view/src/register.rs	300
+file	vortex-view/src/screen.rs	688
+file	vortex-view/src/terminal.rs	453
+file	vortex-view/src/theme.rs	984
+file	vortex-view/src/tree.rs	1543
+file	vortex-view/src/view.rs	985
+file	vortex-view/src/watch.rs	1012
+file	vortex-view/src/watcher.rs	941
+file	vortex-view/tests/encoding/LICENSE-WHATWG	0
+file	vortex-view/tests/encoding/big5_in.txt	0
+file	vortex-view/tests/encoding/big5_in_ref.txt	0
+file	vortex-view/tests/encoding/big5_out.txt	0
+file	vortex-view/tests/encoding/big5_out_ref.txt	0
+file	vortex-view/tests/encoding/euc_kr_in.txt	0
+file	vortex-view/tests/encoding/euc_kr_in_ref.txt	0
+file	vortex-view/tests/encoding/euc_kr_out.txt	0
+file	vortex-view/tests/encoding/euc_kr_out_ref.txt	0
+file	vortex-view/tests/encoding/gb18030_in.txt	0
+file	vortex-view/tests/encoding/gb18030_in_ref.txt	0
+file	vortex-view/tests/encoding/gb18030_out.txt	0
+file	vortex-view/tests/encoding/gb18030_out_ref.txt	0
+file	vortex-view/tests/encoding/iso_2022_jp_in.txt	0
+file	vortex-view/tests/encoding/iso_2022_jp_in_ref.txt	0
+file	vortex-view/tests/encoding/iso_2022_jp_out.txt	0
+file	vortex-view/tests/encoding/iso_2022_jp_out_ref.txt	0
+file	vortex-view/tests/encoding/jis0208_in.txt	0
+file	vortex-view/tests/encoding/jis0208_in_ref.txt	0
+file	vortex-view/tests/encoding/jis0208_out.txt	0
+file	vortex-view/tests/encoding/jis0208_out_ref.txt	0
+file	vortex-view/tests/encoding/jis0212_in.txt	0
+file	vortex-view/tests/encoding/jis0212_in_ref.txt	0
+file	vortex-view/tests/encoding/shift_jis_in.txt	0
+file	vortex-view/tests/encoding/shift_jis_in_ref.txt	0
+file	vortex-view/tests/encoding/shift_jis_out.txt	0
+file	vortex-view/tests/encoding/shift_jis_out_ref.txt	0
+file	xtask/Cargo.toml	0
+file	xtask/src/main.rs	524
+file	xtask/src/path.rs	25
+member	vortex-term/src/api/load.rs > with_params	20
+member	vortex-term/src/api/load.rs > capabilities	20
+member	vortex-term/src/api/load.rs > supports_document_symbols	20
+member	vortex-term/src/api/load.rs > supports_workspace_symbols	20
+member	vortex-term/src/api/load.rs > supports_completion	20
+member	vortex-term/src/api/load.rs > supports_resolve	20
+member	vortex-term/src/api/load.rs > supports_hover	20
+member	vortex-term/src/api/load.rs > supports_definition	20
+member	vortex-term/src/api/load.rs > context	20
+member	vortex-term/src/api/load.rs > completion	20
+member	vortex-term/src/api/load.rs > workspace_symbols	20
+member	vortex-term/src/api/load.rs > document_symbols	20
+member	vortex-term/src/api/load.rs > definition	20
+member	vortex-term/src/api/load.rs > hover	20
+member	vortex-term/src/api/load.rs > open_real	20
+member	vortex-term/src/api/load.rs > open_probe	20
+member	vortex-term/src/api/load.rs > parsed	20
+member	vortex-term/src/api/load.rs > probe_completion	20
+member	vortex-term/src/api/load.rs > probe_definition	20
+member	vortex-term/src/api/load.rs > probe_hover	20
+member	vortex-term/src/api/load.rs > template	20
+member	vortex-term/src/api/load.rs > member_template	20
+member	vortex-term/src/api/load.rs > marked_string	20
+member	vortex-term/src/api/load.rs > children	20
+member	vortex-term/src/api/load.rs > roots	20
+member	vortex-term/src/api/load.rs > directory	20
+member	vortex-term/src/api/load.rs > scope	20
+member	vortex-term/src/api/load.rs > detect_path_queries	20
+member	vortex-term/src/api/load.rs > packages	20
+member	vortex-term/src/api/load.rs > std_roots	20
+member	vortex-term/src/api/load.rs > path_query	20
+member	vortex-term/src/api/load.rs > file_symbols	20
+member	vortex-term/src/api/load.rs > probe_packages	20
+member	vortex-term/src/api/load.rs > members	20
+member	vortex-term/src/api/load.rs > type_members	20
+member	vortex-term/src/api/load.rs > docs	20
+member	vortex-term/src/api/load.rs > locate	20
+member	vortex-term/src/api/load.rs > symbol_node	20
+member	vortex-term/src/api/load.rs > completion_node	20
+member	vortex-term/src/api/load.rs > nested	20
+member	vortex-term/src/api/load.rs > document_symbol_nodes	20
+member	vortex-term/src/api/load.rs > members_to_nodes	20
+member	vortex-term/src/api/load.rs > members_to_nodes_with	20
+member	vortex-term/src/api/load.rs > members_of	20
+member	vortex-term/src/api/load.rs > flatten	20
+member	vortex-term/src/api/load.rs > names_word	20
+member	vortex-term/src/api/load.rs > sort_nodes	20
+member	vortex-term/src/api/load.rs > symbol	20
+member	vortex-term/src/api/load.rs > a_types_members_come_from_its_impl_blocks_and_methods	20
+member	vortex-term/src/api/load.rs > whole_words_only	20
+member	vortex-term/src/api/load.rs > api_params_are_merged_into_the_request	20
+edge	calls	vortex-term/src/api/load.rs > supports_document_symbols	vortex-term/src/api/load.rs > capabilities	1
+edge	calls	vortex-term/src/api/load.rs > supports_workspace_symbols	vortex-term/src/api/load.rs > capabilities	1
+edge	calls	vortex-term/src/api/load.rs > supports_completion	vortex-term/src/api/load.rs > capabilities	1
+edge	calls	vortex-term/src/api/load.rs > supports_resolve	vortex-term/src/api/load.rs > capabilities	1
+edge	calls	vortex-term/src/api/load.rs > supports_hover	vortex-term/src/api/load.rs > capabilities	1
+edge	calls	vortex-term/src/api/load.rs > supports_definition	vortex-term/src/api/load.rs > capabilities	1
+edge	calls	vortex-term/src/api/load.rs > context	vortex-term/src/api/load.rs > capabilities	1
+edge	calls	vortex-term/src/api/load.rs > completion	vortex-term/src/api/load.rs > with_params	1
+edge	calls	vortex-term/src/api/load.rs > workspace_symbols	vortex-term/src/api/load.rs > with_params	1
+edge	calls	vortex-term/src/api/load.rs > hover	vortex-term/src/api/load.rs > marked_string	1
+edge	calls	vortex-term/src/api/load.rs > probe_completion	vortex-term/src/api/load.rs > context	1
+edge	calls	vortex-term/src/api/load.rs > probe_completion	vortex-term/src/api/load.rs > parsed	2
+edge	calls	vortex-term/src/api/load.rs > probe_completion	vortex-term/src/api/load.rs > completion	1
+edge	calls	vortex-term/src/api/load.rs > probe_definition	vortex-term/src/api/load.rs > definition	2
+edge	calls	vortex-term/src/api/load.rs > probe_definition	vortex-term/src/api/load.rs > parsed	1
+edge	calls	vortex-term/src/api/load.rs > probe_hover	vortex-term/src/api/load.rs > hover	2
+edge	calls	vortex-term/src/api/load.rs > probe_hover	vortex-term/src/api/load.rs > parsed	1
+edge	calls	vortex-term/src/api/load.rs > member_template	vortex-term/src/api/load.rs > template	1
+edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > type_members	1
+edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > packages	2
+edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > file_symbols	1
+edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > probe_packages	1
+edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > members	2
+edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > path_query	1
+edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > scope	1
+edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > std_roots	1
+edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > directory	2
+edge	calls	vortex-term/src/api/load.rs > directory	vortex-term/src/api/load.rs > flatten	1
+edge	calls	vortex-term/src/api/load.rs > scope	vortex-term/src/api/load.rs > context	1
+edge	calls	vortex-term/src/api/load.rs > scope	vortex-term/src/api/load.rs > completion_node	1
+edge	calls	vortex-term/src/api/load.rs > scope	vortex-term/src/api/load.rs > supports_completion	1
+edge	calls	vortex-term/src/api/load.rs > scope	vortex-term/src/api/load.rs > completion	2
+edge	calls	vortex-term/src/api/load.rs > detect_path_queries	vortex-term/src/api/load.rs > supports_workspace_symbols	1
+edge	calls	vortex-term/src/api/load.rs > detect_path_queries	vortex-term/src/api/load.rs > workspace_symbols	2
+edge	calls	vortex-term/src/api/load.rs > packages	vortex-term/src/api/load.rs > detect_path_queries	1
+edge	calls	vortex-term/src/api/load.rs > packages	vortex-term/src/api/load.rs > symbol_node	1
+edge	calls	vortex-term/src/api/load.rs > packages	vortex-term/src/api/load.rs > workspace_symbols	1
+edge	calls	vortex-term/src/api/load.rs > packages	vortex-term/src/api/load.rs > probe_packages	1
+edge	calls	vortex-term/src/api/load.rs > std_roots	vortex-term/src/api/load.rs > detect_path_queries	1
+edge	calls	vortex-term/src/api/load.rs > std_roots	vortex-term/src/api/load.rs > template	1
+edge	calls	vortex-term/src/api/load.rs > path_query	vortex-term/src/api/load.rs > symbol_node	1
+edge	calls	vortex-term/src/api/load.rs > path_query	vortex-term/src/api/load.rs > workspace_symbols	1
+edge	calls	vortex-term/src/api/load.rs > path_query	vortex-term/src/api/load.rs > sort_nodes	1
+edge	calls	vortex-term/src/api/load.rs > file_symbols	vortex-term/src/api/load.rs > document_symbols	2
+edge	calls	vortex-term/src/api/load.rs > file_symbols	vortex-term/src/api/load.rs > document_symbol_nodes	1
+edge	calls	vortex-term/src/api/load.rs > file_symbols	vortex-term/src/api/load.rs > open_real	1
+edge	calls	vortex-term/src/api/load.rs > file_symbols	vortex-term/src/api/load.rs > supports_document_symbols	1
+edge	calls	vortex-term/src/api/load.rs > probe_packages	vortex-term/src/api/load.rs > supports_completion	1
+edge	calls	vortex-term/src/api/load.rs > probe_packages	vortex-term/src/api/load.rs > probe_completion	1
+edge	calls	vortex-term/src/api/load.rs > probe_packages	vortex-term/src/api/load.rs > open_probe	1
+edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > open_probe	1
+edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > open_real	1
+edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > completion_node	1
+edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > probe_completion	1
+edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > member_template	1
+edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > sort_nodes	1
+edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > document_symbols	1
+edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > document_symbol_nodes	1
+edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > probe_definition	1
+edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > members_of	2
+edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > open_real	3
+edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > locate	1
+edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > nested	2
+edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > members_to_nodes	2
+edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > document_symbols	2
+edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > definition	2
+edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > supports_definition	1
+edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > probe_hover	1
+edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > open_probe	1
+edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > hover	3
+edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > member_template	1
+edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > supports_resolve	1
+edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > open_real	1
+edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > supports_hover	1
+edge	calls	vortex-term/src/api/load.rs > definition	vortex-term/src/api/load.rs > locate	1
+edge	calls	vortex-term/src/api/load.rs > locate	vortex-term/src/api/load.rs > member_template	1
+edge	calls	vortex-term/src/api/load.rs > locate	vortex-term/src/api/load.rs > supports_definition	1
+edge	calls	vortex-term/src/api/load.rs > locate	vortex-term/src/api/load.rs > probe_definition	1
+edge	calls	vortex-term/src/api/load.rs > locate	vortex-term/src/api/load.rs > open_probe	1
+edge	calls	vortex-term/src/api/load.rs > document_symbol_nodes	vortex-term/src/api/load.rs > nested	1
+edge	calls	vortex-term/src/api/load.rs > document_symbol_nodes	vortex-term/src/api/load.rs > members_to_nodes_with	1
+edge	calls	vortex-term/src/api/load.rs > members_to_nodes	vortex-term/src/api/load.rs > members_to_nodes_with	1
+edge	calls	vortex-term/src/api/load.rs > flatten	vortex-term/src/api/load.rs > names_word	1
+edge	calls	vortex-term/src/api/load.rs > a_types_members_come_from_its_impl_blocks_and_methods	vortex-term/src/api/load.rs > members_of	2
+edge	calls	vortex-term/src/api/load.rs > a_types_members_come_from_its_impl_blocks_and_methods	vortex-term/src/api/load.rs > symbol	6
+edge	calls	vortex-term/src/api/load.rs > whole_words_only	vortex-term/src/api/load.rs > names_word	4
+edge	calls	vortex-term/src/api/load.rs > api_params_are_merged_into_the_request	vortex-term/src/api/load.rs > with_params	1
+edge	imports	vortex-core/src/case_conversion.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/chars.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/comment.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-core/src/config.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-core/src/config.rs	vortex-loader/src/workspace_trust.rs	1
+edge	imports	vortex-core/src/diagnostic.rs	vortex-stdx/src/range.rs	1
+edge	imports	vortex-core/src/doc_formatter.rs	vortex-core/src/graphemes.rs	1
+edge	imports	vortex-core/src/doc_formatter.rs	vortex-core/src/selective_wrap.rs	1
+edge	imports	vortex-core/src/doc_formatter.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-core/src/doc_formatter.rs	vortex-core/src/text_annotations.rs	1
+edge	imports	vortex-core/src/doc_formatter.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-core/src/doc_formatter/test.rs	vortex-core/src/doc_formatter.rs	1
+edge	imports	vortex-core/src/doc_formatter/test.rs	vortex-core/src/text_annotations.rs	1
+edge	imports	vortex-core/src/graphemes.rs	vortex-core/src/chars.rs	1
+edge	imports	vortex-core/src/graphemes.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/history.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/indent.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/indent.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-core/src/lib.rs	vortex-loader/src/lib.rs	1
+edge	imports	vortex-core/src/match_brackets.rs	vortex-core/src/lib.rs	2
+edge	imports	vortex-core/src/match_brackets.rs	vortex-core/src/movement.rs	1
+edge	imports	vortex-core/src/position.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/position.rs	vortex-core/src/text_annotations.rs	1
+edge	imports	vortex-core/src/position.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-core/src/search.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/search.rs	vortex-core/src/movement.rs	2
+edge	imports	vortex-core/src/selection.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/selection.rs	vortex-stdx/src/range.rs	1
+edge	imports	vortex-core/src/selection.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-core/src/snippets/active.rs	vortex-core/src/movement.rs	1
+edge	imports	vortex-core/src/snippets/active.rs	vortex-core/src/snippets.rs	3
+edge	imports	vortex-core/src/snippets/active.rs	vortex-stdx/src/lib.rs	1
+edge	imports	vortex-core/src/snippets/active.rs	vortex-stdx/src/range.rs	1
+edge	imports	vortex-core/src/snippets/elaborate.rs	vortex-core/src/case_conversion.rs	3
+edge	imports	vortex-core/src/snippets/elaborate.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/snippets/elaborate.rs	vortex-core/src/snippets.rs	2
+edge	imports	vortex-core/src/snippets/elaborate.rs	vortex-stdx/src/lib.rs	1
+edge	imports	vortex-core/src/snippets/elaborate.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-core/src/snippets/parser.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/snippets/parser.rs	vortex-core/src/snippets.rs	1
+edge	imports	vortex-core/src/snippets/render.rs	vortex-core/src/indent.rs	1
+edge	imports	vortex-core/src/snippets/render.rs	vortex-core/src/movement.rs	1
+edge	imports	vortex-core/src/snippets/render.rs	vortex-core/src/snippets.rs	5
+edge	imports	vortex-core/src/snippets/render.rs	vortex-stdx/src/lib.rs	2
+edge	imports	vortex-core/src/surround.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/syntax.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-core/src/syntax.rs	vortex-loader/src/grammar.rs	1
+edge	imports	vortex-core/src/syntax.rs	vortex-stdx/src/rope.rs	2
+edge	imports	vortex-core/src/syntax/config.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-core/src/text_annotations.rs	vortex-core/src/doc_formatter.rs	1
+edge	imports	vortex-core/src/text_annotations.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-core/src/textobject.rs	vortex-core/src/chars.rs	1
+edge	imports	vortex-core/src/textobject.rs	vortex-core/src/graphemes.rs	1
+edge	imports	vortex-core/src/textobject.rs	vortex-core/src/lib.rs	2
+edge	imports	vortex-core/src/textobject.rs	vortex-core/src/line_ending.rs	1
+edge	imports	vortex-core/src/textobject.rs	vortex-core/src/movement.rs	1
+edge	imports	vortex-core/src/textobject.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-core/src/transaction.rs	vortex-core/src/history.rs	1
+edge	imports	vortex-core/src/uri.rs	vortex-stdx/src/lib.rs	1
+edge	imports	vortex-core/tests/indent.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-dap/src/client.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-dap/src/lib.rs	vortex-dap-types/src/lib.rs	1
+edge	imports	vortex-dap/src/registry.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-dap/src/requester.rs	vortex-dap/src/lib.rs	1
+edge	imports	vortex-event/src/hook.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-event/src/redraw.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-event/src/registry.rs	vortex-event/src/hook.rs	1
+edge	imports	vortex-event/src/registry.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-loader/src/config.rs	vortex-loader/src/workspace_trust.rs	1
+edge	imports	vortex-loader/src/main.rs	vortex-loader/src/grammar.rs	1
+edge	imports	vortex-lsp-types/src/code_action.rs	vortex-lsp-types/src/lib.rs	1
+edge	imports	vortex-lsp-types/src/completion.rs	vortex-lsp-types/src/lib.rs	2
+edge	imports	vortex-lsp-types/src/formatting.rs	vortex-lsp-types/src/lib.rs	1
+edge	imports	vortex-lsp-types/src/inline_value.rs	vortex-lsp-types/src/lib.rs	2
+edge	imports	vortex-lsp-types/src/lib.rs	vortex-stdx/src/lib.rs	1
+edge	imports	vortex-lsp-types/src/progress.rs	vortex-lsp-types/src/lib.rs	1
+edge	imports	vortex-lsp-types/src/semantic_tokens.rs	vortex-lsp-types/src/lib.rs	1
+edge	imports	vortex-lsp-types/src/trace.rs	vortex-lsp-types/src/lib.rs	1
+edge	imports	vortex-lsp/src/client.rs	vortex-core/src/lib.rs	2
+edge	imports	vortex-lsp/src/client.rs	vortex-loader/src/lib.rs	1
+edge	imports	vortex-lsp/src/client.rs	vortex-lsp/src/lib.rs	2
+edge	imports	vortex-lsp/src/client.rs	vortex-stdx/src/path.rs	1
+edge	imports	vortex-lsp/src/file_operations.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-lsp/src/lib.rs	vortex-core/src/diagnostic.rs	2
+edge	imports	vortex-lsp/src/lib.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-lsp/src/lib.rs	vortex-core/src/line_ending.rs	1
+edge	imports	vortex-lsp/src/lib.rs	vortex-core/src/snippets.rs	1
+edge	imports	vortex-lsp/src/lib.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-lsp/src/lib.rs	vortex-stdx/src/path.rs	1
+edge	imports	vortex-stdx/src/path.rs	vortex-stdx/src/env.rs	1
+edge	imports	vortex-term/benches/explorer.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/build.rs	vortex-loader/src/grammar.rs	1
+edge	imports	vortex-term/src/api/load.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/api/load.rs	vortex-core/src/syntax.rs	2
+edge	imports	vortex-term/src/api/picker.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/ui/mod.rs	4
+edge	imports	vortex-term/src/api/picker.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/api/picker.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/api/picker.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/api/picker.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/api/tags.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/application.rs	vortex-stdx/src/path.rs	1
+edge	imports	vortex-term/src/application.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/application.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/args.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/args.rs	vortex-view/src/tree.rs	1
+edge	imports	vortex-term/src/commands.rs	vortex-core/src/auto_pairs.rs	1
+edge	imports	vortex-term/src/commands.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/commands.rs	vortex-core/src/movement.rs	1
+edge	imports	vortex-term/src/commands.rs	vortex-event/src/status.rs	1
+edge	imports	vortex-term/src/commands.rs	vortex-stdx/src/lib.rs	1
+edge	imports	vortex-term/src/commands.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/commands.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/commands/blame.rs	vortex-term/src/handlers.rs	1
+edge	imports	vortex-term/src/commands/changes.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/commands/changes.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/commands/changes.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-term/src/commands/changes.rs	vortex-vcs/src/staging.rs	1
+edge	imports	vortex-term/src/commands/dap.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/commands/dap.rs	vortex-view/src/debug/mod.rs	1
+edge	imports	vortex-term/src/commands/diff_view.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/commands/diff_view.rs	vortex-term/src/live.rs	1
+edge	imports	vortex-term/src/commands/diff_view.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/commands/git_log.rs	vortex-event/src/status.rs	1
+edge	imports	vortex-term/src/commands/git_log.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/commands/git_log.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/commands/git_log.rs	vortex-term/src/live.rs	1
+edge	imports	vortex-term/src/commands/git_log.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/commands/git_log.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-term/src/commands/hex.rs	vortex-core/src/movement.rs	1
+edge	imports	vortex-term/src/commands/hunks.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/commands/hunks.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/commands/hunks.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-term/src/commands/hunks.rs	vortex-vcs/src/staging.rs	1
+edge	imports	vortex-term/src/commands/hunks.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/commands/line_history.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/commands/line_history.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/commands/line_history.rs	vortex-vcs/src/line_history.rs	1
+edge	imports	vortex-term/src/commands/line_history.rs	vortex-vcs/src/staging.rs	1
+edge	imports	vortex-term/src/commands/lsp.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/commands/lsp.rs	vortex-core/src/textobject.rs	1
+edge	imports	vortex-term/src/commands/lsp.rs	vortex-stdx/src/path.rs	1
+edge	imports	vortex-term/src/commands/lsp.rs	vortex-term/src/markdown_links.rs	1
+edge	imports	vortex-term/src/commands/lsp.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/commands/move_lines.rs	vortex-core/src/test.rs	1
+edge	imports	vortex-term/src/commands/move_lines.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/commands/typed.rs	vortex-core/src/command_line.rs	1
+edge	imports	vortex-term/src/commands/typed.rs	vortex-core/src/fuzzy.rs	1
+edge	imports	vortex-term/src/commands/typed.rs	vortex-core/src/indent.rs	1
+edge	imports	vortex-term/src/commands/typed.rs	vortex-core/src/line_ending.rs	1
+edge	imports	vortex-term/src/commands/typed.rs	vortex-stdx/src/path.rs	1
+edge	imports	vortex-term/src/commands/typed.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/commands/typed.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/commands/typed.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/commands/typed.rs	vortex-view/src/expansion.rs	1
+edge	imports	vortex-term/src/commands/uncommitted.rs	vortex-term/src/commands.rs	1
+edge	imports	vortex-term/src/commands/uncommitted.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/commands/uncommitted.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/commands/uncommitted.rs	vortex-term/src/live.rs	1
+edge	imports	vortex-term/src/commands/uncommitted.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/commands/uncommitted.rs	vortex-vcs/src/staging.rs	1
+edge	imports	vortex-term/src/commands/worktrees.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/commands/worktrees.rs	vortex-term/src/dashboard.rs	1
+edge	imports	vortex-term/src/commands/worktrees.rs	vortex-term/src/lib.rs	1
+edge	imports	vortex-term/src/commands/worktrees.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/commands/worktrees.rs	vortex-vcs/src/lib.rs	2
+edge	imports	vortex-term/src/commands/worktrees.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/compositor.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/compositor.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/compositor.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/compositor.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/compositor.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/compositor.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/config.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/config.rs	vortex-loader/src/lib.rs	1
+edge	imports	vortex-term/src/config.rs	vortex-term/src/keymap.rs	4
+edge	imports	vortex-term/src/config.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/dashboard.rs	vortex-loader/src/workspace_trust.rs	1
+edge	imports	vortex-term/src/dashboard.rs	vortex-term/src/commands.rs	1
+edge	imports	vortex-term/src/dashboard.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/dashboard.rs	vortex-term/src/keymap.rs	1
+edge	imports	vortex-term/src/dashboard.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/dashboard.rs	vortex-view/src/editor.rs	2
+edge	imports	vortex-term/src/dashboard.rs	vortex-view/src/graphics.rs	2
+edge	imports	vortex-term/src/dashboard.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/dashboard.rs	vortex-view/src/keyboard.rs	1
+edge	imports	vortex-term/src/dashboard/charset.rs	vortex-view/src/theme.rs	1
+edge	imports	vortex-term/src/dashboard/languages.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/dashboard/render.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/dashboard/render.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/dashboard/render.rs	vortex-vcs/src/lib.rs	2
+edge	imports	vortex-term/src/dashboard/render.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/dashboard/render.rs	vortex-view/src/graphics.rs	2
+edge	imports	vortex-term/src/dashboard/render.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/dashboard/stats.rs	vortex-vcs/src/lib.rs	2
+edge	imports	vortex-term/src/dashboard/timeline.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-term/src/dashboard/timeline.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/dashboard/title.rs	vortex-view/src/theme.rs	1
+edge	imports	vortex-term/src/dashboard/vortex.rs	vortex-term/src/dashboard.rs	2
+edge	imports	vortex-term/src/dashboard/vortex.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/dashboard/vortex.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/dashboard/vortex.rs	vortex-view/src/theme.rs	1
+edge	imports	vortex-term/src/dashboard/wrap.rs	vortex-core/src/lib.rs	2
+edge	imports	vortex-term/src/dashboard/wrap.rs	vortex-view/src/graphics.rs	2
+edge	imports	vortex-term/src/debug/bar.rs	vortex-dap/src/registry.rs	1
+edge	imports	vortex-term/src/debug/bar.rs	vortex-term/src/keymap.rs	1
+edge	imports	vortex-term/src/debug/bar.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/debug/bar.rs	vortex-view/src/debug/mod.rs	1
+edge	imports	vortex-term/src/debug/breakpoints.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/debug/engine.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/debug/launch.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/debug/launch.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/debug/launch.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/debug/load.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/debug/mod.rs	vortex-view/src/debug/mod.rs	1
+edge	imports	vortex-term/src/debug/mode.rs	vortex-dap/src/lib.rs	1
+edge	imports	vortex-term/src/debug/mode.rs	vortex-view/src/debug/mod.rs	1
+edge	imports	vortex-term/src/debug/playback.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/debug/record.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/debug/rewind.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/debug/session.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/debug/session.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/debug/threads.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/diagram.rs	vortex-view/src/graphics.rs	2
+edge	imports	vortex-term/src/events.rs	vortex-term/src/commands.rs	1
+edge	imports	vortex-term/src/events.rs	vortex-term/src/keymap.rs	1
+edge	imports	vortex-term/src/events.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/events.rs	vortex-view/src/events.rs	1
+edge	imports	vortex-term/src/handlers.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/handlers.rs	vortex-term/src/config.rs	1
+edge	imports	vortex-term/src/handlers.rs	vortex-term/src/events.rs	1
+edge	imports	vortex-term/src/handlers.rs	vortex-view/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/blame.rs	vortex-loader/src/workspace_trust.rs	1
+edge	imports	vortex-term/src/handlers/blame.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/handlers/code_action_hint.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-core/src/chars.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-core/src/completion.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-term/src/commands.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-term/src/events.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-term/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-term/src/keymap.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-term/src/ui/mod.rs	2
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-view/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/completion.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/completion/item.rs	vortex-core/src/completion.rs	1
+edge	imports	vortex-term/src/handlers/completion/item.rs	vortex-view/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/completion/path.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/completion/path.rs	vortex-stdx/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/completion/path.rs	vortex-stdx/src/path.rs	1
+edge	imports	vortex-term/src/handlers/completion/path.rs	vortex-term/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/completion/request.rs	vortex-core/src/completion.rs	1
+edge	imports	vortex-term/src/handlers/completion/request.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/handlers/completion/request.rs	vortex-lsp/src/lib.rs	3
+edge	imports	vortex-term/src/handlers/completion/request.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-term/src/handlers/completion/request.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/handlers/completion/request.rs	vortex-term/src/config.rs	1
+edge	imports	vortex-term/src/handlers/completion/request.rs	vortex-term/src/handlers.rs	3
+edge	imports	vortex-term/src/handlers/completion/request.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/handlers/completion/request.rs	vortex-term/src/ui/mod.rs	2
+edge	imports	vortex-term/src/handlers/completion/request.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/handlers/completion/request.rs	vortex-view/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/completion/resolve.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/completion/resolve.rs	vortex-term/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/completion/resolve.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/handlers/completion/resolve.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/completion/word.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/completion/word.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-term/src/handlers/conflicts.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/conflicts.rs	vortex-loader/src/workspace_trust.rs	1
+edge	imports	vortex-term/src/handlers/conflicts.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/handlers/conflicts.rs	vortex-vcs/src/conflict.rs	1
+edge	imports	vortex-term/src/handlers/conflicts.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/conflicts.rs	vortex-view/src/events.rs	1
+edge	imports	vortex-term/src/handlers/conflicts.rs	vortex-view/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/conflicts.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/diagnostics.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-term/src/handlers/diagnostics.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/diagnostics.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/handlers/diagnostics.rs	vortex-term/src/events.rs	1
+edge	imports	vortex-term/src/handlers/diagnostics.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/handlers/diagnostics.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/handlers/diagnostics.rs	vortex-view/src/events.rs	1
+edge	imports	vortex-term/src/handlers/diagnostics.rs	vortex-view/src/handlers.rs	3
+edge	imports	vortex-term/src/handlers/disk.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/disk.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/handlers/document_colors.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/document_colors.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/handlers/document_highlight.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/handlers/document_highlight.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/handlers/document_links.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/handlers/line_select.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/line_select.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/line_select.rs	vortex-view/src/events.rs	1
+edge	imports	vortex-term/src/handlers/line_select.rs	vortex-view/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/prompt.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/prompt.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/handlers/prompt.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/handlers/prompt.rs	vortex-view/src/events.rs	1
+edge	imports	vortex-term/src/handlers/prompt.rs	vortex-view/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-term/src/commands.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-term/src/events.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-term/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-term/src/ui/mod.rs	2
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-view/src/events.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-view/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/signature_help.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/snippet.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/snippet.rs	vortex-view/src/events.rs	1
+edge	imports	vortex-term/src/handlers/snippet.rs	vortex-view/src/handlers.rs	1
+edge	imports	vortex-term/src/handlers/workspace_trust.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/handlers/workspace_trust.rs	vortex-loader/src/workspace_trust.rs	1
+edge	imports	vortex-term/src/health.rs	vortex-core/src/config.rs	1
+edge	imports	vortex-term/src/health.rs	vortex-loader/src/grammar.rs	1
+edge	imports	vortex-term/src/health.rs	vortex-term/src/config.rs	1
+edge	imports	vortex-term/src/history.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/job.rs	vortex-event/src/status.rs	1
+edge	imports	vortex-term/src/job.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/job.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/keymap.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/keymap.rs	vortex-term/src/commands.rs	2
+edge	imports	vortex-term/src/keymap.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/keymap/default.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/lib.rs	vortex-stdx/src/lib.rs	1
+edge	imports	vortex-term/src/live.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/live.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/live.rs	vortex-view/src/watcher.rs	1
+edge	imports	vortex-term/src/main.rs	vortex-loader/src/lib.rs	1
+edge	imports	vortex-term/src/main.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/src/main.rs	vortex-term/src/args.rs	1
+edge	imports	vortex-term/src/main.rs	vortex-term/src/config.rs	1
+edge	imports	vortex-term/src/markdown_links/complete.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/markdown_links/goto.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/markdown_links/parse.rs	vortex-term/src/markdown_view.rs	1
+edge	imports	vortex-term/src/markdown_links/resolve.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/markdown_links/scan.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/markdown_view.rs	vortex-core/src/lib.rs	4
+edge	imports	vortex-term/src/markdown_view.rs	vortex-term/src/commands.rs	1
+edge	imports	vortex-term/src/markdown_view.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/markdown_view.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/markdown_view.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/markdown_view.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/markdown_view.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/markdown_view.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/markdown_view.rs	vortex-view/src/keyboard.rs	1
+edge	imports	vortex-term/src/markdown_view.rs	vortex-view/src/screen.rs	1
+edge	imports	vortex-term/src/markdown_view.rs	vortex-view/src/view.rs	1
+edge	imports	vortex-term/src/markdown_view/page.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/markdown_view/page.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/markdown_view/parse.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/markdown_view/table.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/markdown_view/tests.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/markdown_view/tests.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/markdown_view/tests.rs	vortex-view/src/theme.rs	1
+edge	imports	vortex-term/src/markdown_view/wrap.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/markdown_view/wrap.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/markdown_writing.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/markdown_writing/actions.rs	vortex-term/src/builtin_actions.rs	1
+edge	imports	vortex-term/src/markdown_writing/lists.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/markdown_writing/lists.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-term/src/modes.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/practice/command.rs	vortex-core/src/command_line.rs	1
+edge	imports	vortex-term/src/practice/command.rs	vortex-core/src/fuzzy.rs	1
+edge	imports	vortex-term/src/practice/command.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/practice/command.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/practice/command.rs	vortex-term/src/ui/mod.rs	2
+edge	imports	vortex-term/src/practice/command.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/practice/coverage.rs	vortex-term/src/keymap.rs	1
+edge	imports	vortex-term/src/practice/exercise.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/practice/panel.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/practice/panel.rs	vortex-view/src/graphics.rs	2
+edge	imports	vortex-term/src/practice/session.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/practice/session.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/practice/session.rs	vortex-term/src/ui/mod.rs	2
+edge	imports	vortex-term/src/practice/session.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/practice/session.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/practice/session.rs	vortex-view/src/input.rs	2
+edge	imports	vortex-term/src/practice/session.rs	vortex-view/src/keyboard.rs	2
+edge	imports	vortex-term/src/screens.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/screens.rs	vortex-term/src/commands.rs	1
+edge	imports	vortex-term/src/screens.rs	vortex-term/src/compositor.rs	4
+edge	imports	vortex-term/src/screens.rs	vortex-term/src/markdown_view.rs	1
+edge	imports	vortex-term/src/screens.rs	vortex-term/src/terminal/mod.rs	1
+edge	imports	vortex-term/src/terminal/modes.rs	vortex-term/src/watch.rs	1
+edge	imports	vortex-term/src/terminal/phosphor.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/terminal/render.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/terminal/window.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/ui/completion.rs	vortex-core/src/snippets.rs	1
+edge	imports	vortex-term/src/ui/completion.rs	vortex-term/src/handlers.rs	1
+edge	imports	vortex-term/src/ui/completion.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-term/src/commands.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-term/src/live.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-vcs/src/staging.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-view/src/keyboard.rs	1
+edge	imports	vortex-term/src/ui/diff_view.rs	vortex-view/src/screen.rs	1
+edge	imports	vortex-term/src/ui/document.rs	vortex-core/src/doc_formatter.rs	1
+edge	imports	vortex-term/src/ui/document.rs	vortex-core/src/graphemes.rs	1
+edge	imports	vortex-term/src/ui/document.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/document.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/ui/document.rs	vortex-core/src/text_annotations.rs	1
+edge	imports	vortex-term/src/ui/document.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-term/src/ui/document.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/ui/document.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/ui/document.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/document.rs	vortex-view/src/theme.rs	1
+edge	imports	vortex-term/src/ui/document.rs	vortex-view/src/view.rs	1
+edge	imports	vortex-term/src/ui/document/drawing_cost.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/ui/document/drawing_cost.rs	vortex-core/src/text_annotations.rs	1
+edge	imports	vortex-term/src/ui/document/drawing_cost.rs	vortex-term/src/ui/mod.rs	3
+edge	imports	vortex-term/src/ui/document/drawing_cost.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/ui/document/drawing_cost.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/document/drawing_cost.rs	vortex-view/src/view.rs	1
+edge	imports	vortex-term/src/ui/editor.rs	vortex-core/src/diagnostic.rs	2
+edge	imports	vortex-term/src/ui/editor.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/editor.rs	vortex-view/src/editor.rs	2
+edge	imports	vortex-term/src/ui/explorer.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/explorer.rs	vortex-core/src/movement.rs	1
+edge	imports	vortex-term/src/ui/explorer.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/explorer.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/ui/explorer.rs	vortex-term/src/ui/mod.rs	6
+edge	imports	vortex-term/src/ui/explorer.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/ui/explorer.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/explorer.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/ui/explorer.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/ui/explorer/git_status.rs	vortex-loader/src/workspace_trust.rs	1
+edge	imports	vortex-term/src/ui/explorer/git_status.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-term/src/ui/explorer/git_status.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/explorer/row.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/explorer/row.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/ui/glitch.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/glitch.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/hex_view.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/hex_view.rs	vortex-view/src/hex/mod.rs	1
+edge	imports	vortex-term/src/ui/info.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/info.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/info.rs	vortex-view/src/info.rs	1
+edge	imports	vortex-term/src/ui/keyhelp.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/keyhelp.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/keyhelp.rs	vortex-view/src/info.rs	1
+edge	imports	vortex-term/src/ui/lsp/hover.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/ui/lsp/hover.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-term/src/ui/lsp/hover.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/lsp/hover.rs	vortex-term/src/lib.rs	1
+edge	imports	vortex-term/src/ui/lsp/hover.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/ui/lsp/hover.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/lsp/hover.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/ui/lsp/signature_help.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/ui/lsp/signature_help.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/lsp/signature_help.rs	vortex-term/src/lib.rs	1
+edge	imports	vortex-term/src/ui/lsp/signature_help.rs	vortex-term/src/ui/mod.rs	2
+edge	imports	vortex-term/src/ui/lsp/signature_help.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/lsp/signature_help.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/ui/markdown.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/mod.rs	vortex-core/src/command_line.rs	1
+edge	imports	vortex-term/src/ui/mod.rs	vortex-core/src/fuzzy.rs	1
+edge	imports	vortex-term/src/ui/mod.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/ui/mod.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-term/src/ui/mod.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/mod.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/ui/mod.rs	vortex-term/src/lib.rs	1
+edge	imports	vortex-term/src/ui/mod.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/ui/mod.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/src/ui/mod.rs	vortex-view/src/theme.rs	2
+edge	imports	vortex-term/src/ui/modebar.rs	vortex-core/src/lib.rs	2
+edge	imports	vortex-term/src/ui/modebar.rs	vortex-term/src/commands.rs	1
+edge	imports	vortex-term/src/ui/modebar.rs	vortex-term/src/keymap.rs	3
+edge	imports	vortex-term/src/ui/overlay.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/overlay.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/picker.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/picker.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/ui/picker.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/ui/picker/handlers.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/ui/picker/query.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/popup.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/prompt.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/ui/prompt.rs	vortex-core/src/textobject.rs	1
+edge	imports	vortex-term/src/ui/prompt.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/prompt.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/ui/prompt.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/ui/prompt.rs	vortex-view/src/keyboard.rs	1
+edge	imports	vortex-term/src/ui/select.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/spinner.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-term/src/ui/statusline.rs	vortex-core/src/diagnostic.rs	2
+edge	imports	vortex-term/src/ui/statusline.rs	vortex-core/src/indent.rs	1
+edge	imports	vortex-term/src/ui/statusline.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/statusline.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-term/src/ui/statusline.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/ui/statusline.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/src/ui/statusline.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/ui/text.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/ui/text.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/text_decorations.rs	vortex-core/src/doc_formatter.rs	1
+edge	imports	vortex-term/src/ui/text_decorations.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/text_decorations.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/ui/text_decorations.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/blame.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/blame.rs	vortex-term/src/ui/mod.rs	4
+edge	imports	vortex-term/src/ui/text_decorations/blame.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/diagnostics.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/diagnostics.rs	vortex-core/src/doc_formatter.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/diagnostics.rs	vortex-core/src/graphemes.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/diagnostics.rs	vortex-core/src/text_annotations.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/diagnostics.rs	vortex-term/src/ui/mod.rs	2
+edge	imports	vortex-term/src/ui/text_decorations/diagnostics.rs	vortex-view/src/annotations.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/diagnostics.rs	vortex-view/src/theme.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/rulers.rs	vortex-term/src/ui/mod.rs	2
+edge	imports	vortex-term/src/ui/text_decorations/rulers.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/rulers.rs	vortex-view/src/theme.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/step_times.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/ui/text_decorations/step_times.rs	vortex-term/src/ui/mod.rs	2
+edge	imports	vortex-term/src/watch.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/src/watch.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-term/src/watch.rs	vortex-term/src/commands.rs	1
+edge	imports	vortex-term/src/watch.rs	vortex-term/src/compositor.rs	1
+edge	imports	vortex-term/src/watch.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/watch.rs	vortex-term/src/keymap.rs	1
+edge	imports	vortex-term/src/watch.rs	vortex-term/src/live.rs	1
+edge	imports	vortex-term/src/watch.rs	vortex-term/src/ui/mod.rs	1
+edge	imports	vortex-term/src/watch.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-term/src/watch.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/src/yank_place.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/tests/integration.rs	vortex-term/src/config.rs	1
+edge	imports	vortex-term/tests/test/api_browser.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/tests/test/api_browser.rs	vortex-term/src/api/mod.rs	1
+edge	imports	vortex-term/tests/test/api_browser.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/api_browser.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/tests/test/api_report.rs	vortex-term/src/api/mod.rs	1
+edge	imports	vortex-term/tests/test/command_line.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-term/tests/test/commands.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/commands/insert.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/tests/test/commands/insert.rs	vortex-term/src/keymap.rs	1
+edge	imports	vortex-term/tests/test/commands/insert.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/tests/test/commands/write.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-term/tests/test/commands/write.rs	vortex-stdx/src/path.rs	1
+edge	imports	vortex-term/tests/test/commands/write.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/tests/test/conflicts.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-term/tests/test/conflicts.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/dashboard.rs	vortex-loader/src/workspace_trust.rs	1
+edge	imports	vortex-term/tests/test/dashboard.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/tests/test/debug/engine.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/tests/test/debug/engine.rs	vortex-dap/src/lib.rs	1
+edge	imports	vortex-term/tests/test/debug/engine.rs	vortex-term/src/lib.rs	1
+edge	imports	vortex-term/tests/test/debug/engine.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/tests/test/debug/harness.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-term/tests/test/debug/harness.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/debug/harness.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/tests/test/debug/memory.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/tests/test/debug/memory.rs	vortex-term/src/lib.rs	1
+edge	imports	vortex-term/tests/test/debug/mode.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/tests/test/debug/mode.rs	vortex-term/src/lib.rs	1
+edge	imports	vortex-term/tests/test/debug/panel.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/tests/test/debug/panel.rs	vortex-term/src/lib.rs	1
+edge	imports	vortex-term/tests/test/debug/recording.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/tests/test/debug/recording.rs	vortex-term/src/lib.rs	1
+edge	imports	vortex-term/tests/test/debug/spectator.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/tests/test/debug/spectator.rs	vortex-term/src/lib.rs	1
+edge	imports	vortex-term/tests/test/diff_layout.rs	vortex-term/src/config.rs	1
+edge	imports	vortex-term/tests/test/editing_cost.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/editing_cost.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/tests/test/explorer.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/explorer.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/tests/test/explorer.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/tests/test/fake_lsp.rs	vortex-term/src/config.rs	1
+edge	imports	vortex-term/tests/test/fake_lsp.rs	vortex-term/src/lib.rs	1
+edge	imports	vortex-term/tests/test/git_log.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/git_log.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/tests/test/git_log.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/tests/test/helpers.rs	vortex-loader/src/workspace_trust.rs	1
+edge	imports	vortex-term/tests/test/hex_view.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/history.rs	vortex-core/src/diagnostic.rs	3
+edge	imports	vortex-term/tests/test/history.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/tests/test/history.rs	vortex-view/src/debug/mod.rs	1
+edge	imports	vortex-term/tests/test/history.rs	vortex-view/src/history.rs	1
+edge	imports	vortex-term/tests/test/inline_blame.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-term/tests/test/line_history.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-term/tests/test/line_history.rs	vortex-term/src/commands.rs	1
+edge	imports	vortex-term/tests/test/line_history.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/tests/test/markdown_links.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-term/tests/test/markdown_links.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/tests/test/markdown_links.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/tests/test/markdown_view.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-term/tests/test/markdown_view.rs	vortex-term/src/config.rs	1
+edge	imports	vortex-term/tests/test/markdown_view.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/tests/test/markdown_view.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/tests/test/markdown_view.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/tests/test/markdown_view.rs	vortex-view/src/history.rs	1
+edge	imports	vortex-term/tests/test/markdown_view.rs	vortex-view/src/theme.rs	1
+edge	imports	vortex-term/tests/test/markdown_writing.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/tests/test/menus.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/tests/test/move_lines.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/move_lines.rs	vortex-term/src/keymap.rs	1
+edge	imports	vortex-term/tests/test/picker_modes.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/tests/test/picker_modes.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/tests/test/practice.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/practice.rs	vortex-term/src/practice.rs	1
+edge	imports	vortex-term/tests/test/practice.rs	vortex-view/src/input.rs	1
+edge	imports	vortex-term/tests/test/practice_panel.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/practice_panel.rs	vortex-term/src/practice.rs	1
+edge	imports	vortex-term/tests/test/practice_panel.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/tests/test/screen_windows.rs	vortex-term/src/modes.rs	1
+edge	imports	vortex-term/tests/test/selective_wrap.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-term/tests/test/selective_wrap.rs	vortex-core/src/text_annotations.rs	1
+edge	imports	vortex-term/tests/test/selective_wrap.rs	vortex-term/src/config.rs	1
+edge	imports	vortex-term/tests/test/selective_wrap.rs	vortex-view/src/annotations.rs	1
+edge	imports	vortex-term/tests/test/selective_wrap.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-term/tests/test/selective_wrap.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/tests/test/selective_wrap.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-term/tests/test/soft_wrap.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/soft_wrap.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-term/tests/test/splits.rs	vortex-stdx/src/path.rs	1
+edge	imports	vortex-term/tests/test/stale_buffers.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-term/tests/test/yank_place.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-term/tests/test/yank_place.rs	vortex-term/src/application.rs	1
+edge	imports	vortex-terminal/src/shell.rs	vortex-terminal/src/osc133.rs	1
+edge	imports	vortex-terminal/src/tests.rs	vortex-terminal/src/lib.rs	1
+edge	imports	vortex-tui/src/backend/test.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-tui/src/backend/test.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-tui/src/buffer.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-tui/src/buffer.rs	vortex-tui/src/text.rs	1
+edge	imports	vortex-tui/src/buffer.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-tui/src/layout.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-tui/src/terminal.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-tui/src/terminal.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-tui/src/text.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-tui/src/text.rs	vortex-core/src/line_ending.rs	1
+edge	imports	vortex-tui/src/text.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-tui/src/widgets/block.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-tui/src/widgets/mod.rs	vortex-tui/src/buffer.rs	1
+edge	imports	vortex-tui/src/widgets/mod.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-tui/src/widgets/paragraph.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-tui/src/widgets/paragraph.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-tui/src/widgets/reflow.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-tui/src/widgets/reflow.rs	vortex-core/src/line_ending.rs	1
+edge	imports	vortex-tui/src/widgets/reflow.rs	vortex-tui/src/text.rs	1
+edge	imports	vortex-tui/src/widgets/table.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-tui/src/widgets/table.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-tui/tests/text.rs	vortex-tui/src/text.rs	1
+edge	imports	vortex-tui/tests/text.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-vcs/src/diff.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-vcs/src/diff.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-vcs/src/diff/worker.rs	vortex-vcs/src/diff.rs	1
+edge	imports	vortex-vcs/src/diff/worker/test.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-vcs/src/diff/worker/test.rs	vortex-vcs/src/diff.rs	1
+edge	imports	vortex-vcs/src/git/blame.rs	vortex-vcs/src/git.rs	1
+edge	imports	vortex-vcs/src/git/blame/ignore_revs.rs	vortex-vcs/src/staging.rs	1
+edge	imports	vortex-vcs/src/git/line_history.rs	vortex-vcs/src/line_history.rs	1
+edge	imports	vortex-vcs/src/git/line_history.rs	vortex-vcs/src/staging.rs	1
+edge	imports	vortex-vcs/src/git/line_history_test.rs	vortex-vcs/src/line_history.rs	1
+edge	imports	vortex-vcs/src/git/log.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-vcs/src/git/stage.rs	vortex-vcs/src/git.rs	1
+edge	imports	vortex-vcs/src/git/test.rs	vortex-vcs/src/git.rs	1
+edge	imports	vortex-vcs/src/git/test.rs	vortex-vcs/src/lib.rs	2
+edge	imports	vortex-vcs/src/line_history.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-vcs/src/line_history.rs	vortex-vcs/src/staging.rs	2
+edge	imports	vortex-view/benches/word_index.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-view/benches/word_index.rs	vortex-view/src/handlers.rs	1
+edge	imports	vortex-view/src/action.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-view/src/annotations/diagnostics.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-view/src/annotations/diagnostics.rs	vortex-core/src/doc_formatter.rs	1
+edge	imports	vortex-view/src/annotations/diagnostics.rs	vortex-core/src/selective_wrap.rs	1
+edge	imports	vortex-view/src/annotations/diagnostics.rs	vortex-core/src/text_annotations.rs	1
+edge	imports	vortex-view/src/annotations/diagnostics.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-view/src/blame.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-view/src/bookmarks.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-view/src/clipboard.rs	vortex-stdx/src/env.rs	2
+edge	imports	vortex-view/src/debug/engine.rs	vortex-dap/src/lib.rs	1
+edge	imports	vortex-view/src/debug/engine.rs	vortex-dap/src/registry.rs	1
+edge	imports	vortex-view/src/debug/engine.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-view/src/debug/history.rs	vortex-dap/src/lib.rs	1
+edge	imports	vortex-view/src/debug/lineline.rs	vortex-dap/src/registry.rs	1
+edge	imports	vortex-view/src/debug/mod.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-view/src/debug/mod.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-view/src/debug/spectator.rs	vortex-dap/src/lib.rs	1
+edge	imports	vortex-view/src/document.rs	vortex-core/src/auto_pairs.rs	1
+edge	imports	vortex-view/src/document.rs	vortex-core/src/chars.rs	1
+edge	imports	vortex-view/src/document.rs	vortex-core/src/command_line.rs	1
+edge	imports	vortex-view/src/document.rs	vortex-core/src/diagnostic.rs	3
+edge	imports	vortex-view/src/document.rs	vortex-core/src/doc_formatter.rs	1
+edge	imports	vortex-view/src/document.rs	vortex-core/src/lib.rs	2
+edge	imports	vortex-view/src/document.rs	vortex-core/src/snippets.rs	1
+edge	imports	vortex-view/src/document.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-view/src/document.rs	vortex-core/src/text_annotations.rs	1
+edge	imports	vortex-view/src/document.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-view/src/document.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-view/src/document.rs	vortex-stdx/src/faccess.rs	1
+edge	imports	vortex-view/src/document.rs	vortex-stdx/src/lib.rs	1
+edge	imports	vortex-view/src/editor.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-view/src/editor.rs	vortex-core/src/graphemes.rs	1
+edge	imports	vortex-view/src/editor.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-view/src/editor.rs	vortex-loader/src/workspace_trust.rs	1
+edge	imports	vortex-view/src/editor.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-view/src/editor.rs	vortex-stdx/src/env.rs	1
+edge	imports	vortex-view/src/editor.rs	vortex-stdx/src/path.rs	1
+edge	imports	vortex-view/src/editor.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-view/src/editor.rs	vortex-view/src/tree.rs	1
+edge	imports	vortex-view/src/effects.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-view/src/events.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-view/src/events.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-view/src/expansion.rs	vortex-core/src/command_line.rs	1
+edge	imports	vortex-view/src/expansion.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-view/src/gutter.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-view/src/gutter.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-view/src/gutter.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-view/src/gutter.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-view/src/gutter.rs	vortex-view/src/graphics.rs	1
+edge	imports	vortex-view/src/gutter.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-view/src/handlers.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-view/src/handlers/completion.rs	vortex-core/src/completion.rs	1
+edge	imports	vortex-view/src/handlers/dap.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-view/src/handlers/dap.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-view/src/handlers/lsp.rs	vortex-core/src/diagnostic.rs	1
+edge	imports	vortex-view/src/handlers/lsp.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-view/src/handlers/lsp.rs	vortex-event/src/lib.rs	1
+edge	imports	vortex-view/src/handlers/lsp.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-view/src/handlers/lsp.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-view/src/handlers/lsp.rs	vortex-view/src/events.rs	1
+edge	imports	vortex-view/src/handlers/word_index.rs	vortex-core/src/lib.rs	2
+edge	imports	vortex-view/src/handlers/word_index.rs	vortex-stdx/src/rope.rs	1
+edge	imports	vortex-view/src/hex/memory.rs	vortex-dap/src/registry.rs	1
+edge	imports	vortex-view/src/hex/mod.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-view/src/hex/view.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-view/src/info.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-view/src/info.rs	vortex-view/src/register.rs	1
+edge	imports	vortex-view/src/input.rs	vortex-core/src/lib.rs	2
+edge	imports	vortex-view/src/input.rs	vortex-view/src/keyboard.rs	1
+edge	imports	vortex-view/src/lib.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-view/src/register.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-view/src/theme.rs	vortex-core/src/lib.rs	1
+edge	imports	vortex-view/src/theme.rs	vortex-loader/src/lib.rs	1
+edge	imports	vortex-view/src/theme.rs	vortex-view/src/effects.rs	1
+edge	imports	vortex-view/src/theme.rs	vortex-view/src/graphics.rs	2
+edge	imports	vortex-view/src/tree.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-view/src/tree.rs	vortex-view/src/lib.rs	1
+edge	imports	vortex-view/src/view.rs	vortex-view/src/document.rs	1
+edge	imports	vortex-view/src/view.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-view/src/watch.rs	vortex-vcs/src/lib.rs	1
+edge	imports	vortex-view/src/watch.rs	vortex-view/src/lib.rs	1
+edge	imports	xtask/src/main.rs	vortex-core/src/lib.rs	1
+edge	imports	xtask/src/main.rs	vortex-core/src/syntax.rs	2
+edge	imports	xtask/src/main.rs	vortex-stdx/src/rope.rs	1
+edge	imports	xtask/src/main.rs	vortex-view/src/theme.rs	1

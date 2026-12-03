@@ -15,3 +15,17 @@
     ])
   (expression_list
     value: (function_definition))) @definition.function
+
+; Codex (this fork): required modules, to resolve to files; call sites, to count the calls a
+; server's call hierarchy didn't resolve.
+(function_call
+  name: (identifier) @_require
+  arguments: (arguments (string content: (string_content) @import))
+  (#eq? @_require "require"))
+
+(function_call
+  name: [
+    (identifier) @name
+    (dot_index_expression field: (identifier) @name)
+    (method_index_expression method: (identifier) @name)
+  ]) @reference.call
