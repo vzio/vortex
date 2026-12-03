@@ -635,39 +635,42 @@ async fn space_a_does_not_list_the_macros_of_another_language() -> anyhow::Resul
     harness.finish().await
 }
 
+/// `file` has a macro of its own language and one for all: both show, its own first.
+async fn own_then_all(file: &str, language_file: &str) -> anyhow::Result<()> {
+    let repo = Repo::new(file);
+    repo.write_macros(
+        "all.toml",
+        "[[macro]]\nname = 'everywhere'\nkeys = 'ieverywhere<esc>'\n",
+    );
+    repo.write_macros(
+        language_file,
+        "[[macro]]\nname = 'own'\nkeys = 'iown<esc>'\n",
+    );
+    let mut harness = actions_harness(&repo, 0).await?;
+    harness.keys("<space>a").await?;
+    harness.pump_for(Duration::from_millis(200)).await;
+    assert_eq!(
+        macro_titles(&harness),
+        vec![
+            "macro - own",
+            "macro - own (watch)",
+            "macro - everywhere",
+            "macro - everywhere (watch)"
+        ],
+        "{file}\n{}",
+        harness.rows().join("\n")
+    );
+    harness.finish().await
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn an_all_macro_shows_in_every_language_after_the_languages_own() -> anyhow::Result<()> {
-    for file in ["main.rs", "script.py"] {
-        let repo = Repo::new(file);
-        repo.write_macros(
-            "all.toml",
-            "[[macro]]\nname = 'everywhere'\nkeys = 'ieverywhere<esc>'\n",
-        );
-        repo.write_macros(
-            if file == "main.rs" {
-                "rust.toml"
-            } else {
-                "python.toml"
-            },
-            "[[macro]]\nname = 'own'\nkeys = 'iown<esc>'\n",
-        );
-        let mut harness = actions_harness(&repo, 0).await?;
-        harness.keys("<space>a").await?;
-        harness.pump_for(Duration::from_millis(200)).await;
-        assert_eq!(
-            macro_titles(&harness),
-            vec![
-                "macro - own",
-                "macro - own (watch)",
-                "macro - everywhere",
-                "macro - everywhere (watch)"
-            ],
-            "{file}\n{}",
-            harness.rows().join("\n")
-        );
-        harness.finish().await?;
-    }
-    Ok(())
+async fn an_all_macro_shows_in_a_rust_file_after_the_rust_ones() -> anyhow::Result<()> {
+    own_then_all("main.rs", "rust.toml").await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_all_macro_shows_in_a_python_file_after_the_python_ones() -> anyhow::Result<()> {
+    own_then_all("script.py", "python.toml").await
 }
 
 #[tokio::test(flavor = "multi_thread")]
