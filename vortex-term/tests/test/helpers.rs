@@ -320,6 +320,9 @@ pub fn test_editor_config() -> vortex_view::editor::Config {
         // ... and when they do, without the vortex behind it, which asks for frames for as long
         // as it is up: the tests of the vortex turn it on.
         dashboard_background: vortex_view::editor::DashboardBackground::Off,
+        // Macros (this fork) play at once, as they did before `macro-speed`: the tests of
+        // playback set a speed.
+        macro_speed: 0,
         // Trust everything implicitly so tests don't hit popups.
         workspace_trust: WorkspaceTrustConfig {
             level: ImplicitTrustLevelConfig::Insecure,

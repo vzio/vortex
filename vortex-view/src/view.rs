@@ -581,6 +581,14 @@ impl View {
             .insert(doc.id(), doc.get_current_revision());
     }
 
+    /// The view is up to date with `doc` at `revision` (this fork: after
+    /// [`Document::squash_history`], which renumbers the revisions).
+    pub(crate) fn set_doc_revision(&mut self, doc: DocumentId, revision: usize) {
+        if let Some(synced) = self.doc_revisions.get_mut(&doc) {
+            *synced = revision;
+        }
+    }
+
     pub fn sync_changes(&mut self, doc: &mut Document) {
         if let Some(transaction) = self.changes_to_sync(doc) {
             self.apply(&transaction, doc);

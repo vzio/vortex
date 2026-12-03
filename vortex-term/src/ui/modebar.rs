@@ -212,7 +212,9 @@ pub fn key_label(key: &KeyEvent) -> String {
 
 /// The rows the bar takes now: 0 while no mode uses it. Cheap: no layout.
 pub fn height(editor: &Editor) -> u16 {
-    if editor.watch.is_active() {
+    if crate::macros::play::shows_bar(editor) {
+        crate::macros::play::BAR_ROWS
+    } else if editor.watch.is_active() {
         crate::watch::BAR_ROWS
     } else if editor.debug.mode_on() {
         crate::debug::bar::BAR_ROWS
@@ -223,6 +225,10 @@ pub fn height(editor: &Editor) -> u16 {
 
 /// The bar of the mode that is on, if one uses it, for a bar `width` columns wide.
 pub fn current(editor: &Editor, keymaps: &Keymaps, width: u16) -> Option<Bar> {
+    // a playing macro (this fork) is short-lived, and its `Esc` comes before every mode's
+    if crate::macros::play::shows_bar(editor) {
+        return crate::macros::play::bar(editor);
+    }
     if editor.watch.is_active() {
         let keys = keymaps.layer_reverse_map(Layer::Watch);
         return crate::watch::bar(editor, &keys);

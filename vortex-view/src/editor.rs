@@ -8,7 +8,6 @@ use crate::{
     graphics::{CursorKind, Rect},
     handlers::Handlers,
     info::Info,
-    input::KeyEvent,
     register::Registers,
     theme::{self, Theme},
     tree::{self, Tree},
@@ -485,6 +484,17 @@ mod dashboard_startup_tests {
     }
 }
 
+/// Where the saved macros live (fork feature).
+#[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MacroLocation {
+    /// The config folder's `macros/`: yours, in every project.
+    #[default]
+    User,
+    /// The repository's `.vortex/macros/`: the project's, shared with it if you commit them.
+    Repo,
+}
+
 /// The background of the dashboard (fork feature).
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -694,6 +704,12 @@ pub struct Config {
     /// Watch mode (fork feature): the seconds per change when entering watch mode again follows
     /// the changes made meanwhile one after another; `0` jumps straight to the newest.
     pub watch_catch_up: CatchUpPace,
+    /// How fast a macro plays (fork feature), in steps per second: a step is a key, or a
+    /// literal insertion. `0` plays it all at once. Defaults to 20.
+    pub macro_speed: u32,
+    /// Where `:save-macro` keeps the saved macros (fork feature): `user` (the config folder's
+    /// `macros/`) or `repo` (the repository's `.vortex/macros/`). Defaults to `user`.
+    pub macros: MacroLocation,
     /// Configuration of the statusline elements
     pub statusline: StatusLineConfig,
     /// Shape for cursor in each mode
@@ -1572,6 +1588,8 @@ impl Default for Config {
             inline_blame: InlineBlameConfig::default(),
             changes: ChangesConfig::default(),
             watch_catch_up: CatchUpPace::default(),
+            macro_speed: 20,
+            macros: MacroLocation::default(),
             statusline: StatusLineConfig::default(),
             cursor_shape: CursorShapeConfig::default(),
             true_color: false,
@@ -1766,8 +1784,13 @@ pub struct Editor {
     pub count: Option<std::num::NonZeroUsize>,
     pub selected_register: Option<char>,
     pub registers: Registers,
-    pub macro_recording: Option<(char, Vec<KeyEvent>)>,
+    /// The macro being recorded: keys, and literal insertions (this fork).
+    pub macro_recording: Option<crate::key_macro::Recording>,
     pub macro_replaying: Vec<char>,
+    /// The macro playing one step at a time (this fork: `macro-speed`), or all at once.
+    pub macro_playback: Option<crate::key_macro::Playback>,
+    /// The playbacks started so far: the token of the next.
+    pub macro_playbacks: u64,
     pub language_servers: vortex_lsp::Registry,
     pub diagnostics: Diagnostics,
     /// Git merge conflicts (this fork).
@@ -1896,6 +1919,44 @@ pub enum CloseError {
 }
 
 impl Editor {
+    /// Where every document's history stands now (this fork: a macro begins).
+    pub fn undo_bases(&self) -> Vec<crate::key_macro::UndoBase> {
+        let focus = self.tree.text_focus();
+        self.documents
+            .values()
+            .map(|doc| doc.undo_base(Some(focus)))
+            .collect()
+    }
+
+    /// Folds what each document committed since `bases` into one revision (this fork: a macro
+    /// is one undo step), the views brought up to date first so that none keeps a revision
+    /// that goes.
+    pub fn squash_undo(&mut self, bases: &[crate::key_macro::UndoBase]) {
+        let focus = self.tree.text_focus();
+        for base in bases {
+            let Some(doc) = self.documents.get_mut(&base.doc) else {
+                continue;
+            };
+            let view_ids: Vec<ViewId> = self.tree.views().map(|(view, _)| view.id).collect();
+            for &view_id in &view_ids {
+                let view = self.tree.get_mut(view_id);
+                if view.doc == base.doc {
+                    doc.append_changes_to_history(view);
+                }
+                view.sync_changes(doc);
+            }
+            let selection = doc.selections().get(&focus).cloned();
+            if doc.squash_history(base, selection) {
+                let revision = doc.get_current_revision();
+                for view_id in view_ids {
+                    self.tree
+                        .get_mut(view_id)
+                        .set_doc_revision(base.doc, revision);
+                }
+            }
+        }
+    }
+
     pub fn new(
         mut area: Rect,
         theme_loader: Arc<theme::Loader>,
@@ -1933,6 +1994,8 @@ impl Editor {
             selected_register: None,
             macro_recording: None,
             macro_replaying: Vec::new(),
+            macro_playback: None,
+            macro_playbacks: 0,
             theme: theme_loader.default(),
             language_servers,
             diagnostics: Diagnostics::new(),

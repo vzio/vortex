@@ -38,6 +38,7 @@ mod test {
     mod inline_blame;
     mod language_theme;
     mod line_history;
+    mod macros;
     mod markdown_links;
     mod markdown_view;
     mod markdown_writing;

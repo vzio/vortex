@@ -357,6 +357,9 @@ impl Application {
 
             use futures_util::StreamExt;
 
+            // the next step of a playing macro (this fork); nothing to wait for otherwise
+            let macro_step = crate::macros::play::deadline(&self.editor);
+
             tokio::select! {
                 biased;
 
@@ -367,6 +370,15 @@ impl Application {
                 }
                 Some(event) = input_stream.next() => {
                     self.handle_terminal_events(event).await;
+                }
+                _ = tokio::time::sleep_until(macro_step.unwrap_or_else(std::time::Instant::now).into()), if macro_step.is_some() => {
+                    let mut cx = crate::compositor::Context {
+                        editor: &mut self.editor,
+                        jobs: &mut self.jobs,
+                        scroll: None,
+                    };
+                    crate::macros::play::tick(&mut self.compositor, &mut cx);
+                    self.render().await;
                 }
                 Some(callback) = self.jobs.callbacks.recv() => {
                     if let Some(job) = self.jobs.handle_callback(&mut self.editor, &mut self.compositor, Ok(Some(callback))) {
@@ -399,7 +411,11 @@ impl Application {
                         // Don't report idle while a save is still in flight, or an assertion on the post-save document state (e.g. its path,
                         // set in `handle_document_write`) can run before the `DocumentSavedEvent` is processed.
                         // Errors produce an event too, so it cannot hang.
-                        if _idle_handled && self.editor.write_count == 0 {
+                        // nor while a macro plays (this fork): it isn't done
+                        if _idle_handled
+                            && self.editor.write_count == 0
+                            && self.editor.macro_playback.is_none()
+                        {
                             return true;
                         }
                     }
@@ -790,6 +806,17 @@ impl Application {
             event if event.is_escape() => false,
             event => {
                 let event = event.into();
+                // a playing macro (this fork) takes the keys: `Esc` stops it, the others wait
+                // for it to be over (dropped)
+                match crate::macros::play::takes(&event, cx.editor) {
+                    Some(crate::macros::play::Taken::Stop) => {
+                        crate::macros::play::stop(&mut self.compositor, &mut cx);
+                        self.render().await;
+                        return;
+                    }
+                    Some(crate::macros::play::Taken::Dropped) => return,
+                    None => (),
+                }
                 crate::practice::before_event(&event, cx.editor, &mut self.compositor);
                 let debug_mouse = match &event {
                     vortex_view::input::Event::Mouse(mouse) => {

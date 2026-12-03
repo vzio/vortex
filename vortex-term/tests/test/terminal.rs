@@ -2602,7 +2602,11 @@ async fn q_and_bc_in_the_scratch_terminals_normal_mode_hide_it() -> anyhow::Resu
         assert!(scratch_view(&h.app).is_none(), "{command} hides it");
         assert!(in_editor(&h.app), "{command}: back in the editor");
         assert_eq!(h.app.editor.mode(), Mode::Normal);
-        assert_eq!(scratch(&h.app).unwrap().shell.pid(), pid, "{command}: the shell runs");
+        assert_eq!(
+            scratch(&h.app).unwrap().shell.pid(),
+            pid,
+            "{command}: the shell runs"
+        );
         // shown again live, in insert mode
         h.keys("<C-space>").await?;
         assert!(scratch_view(&h.app).is_some(), "{command}: shown again");
@@ -2614,7 +2618,8 @@ async fn q_and_bc_in_the_scratch_terminals_normal_mode_hide_it() -> anyhow::Resu
         })
         .await;
         h.keys("clear<ret>").await?;
-        h.until("cleared", |app| !screen_contains(app, "again-ok")).await;
+        h.until("cleared", |app| !screen_contains(app, "again-ok"))
+            .await;
     }
     h.finish().await
 }

@@ -17,6 +17,7 @@ pub mod history;
 pub mod job;
 pub mod keymap;
 pub mod logging;
+pub mod macros;
 pub mod markdown_links;
 pub mod markdown_view;
 pub mod markdown_writing;

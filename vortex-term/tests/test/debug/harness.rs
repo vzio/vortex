@@ -80,6 +80,15 @@ impl Harness {
         Ok(())
     }
 
+    /// Sends the keys without letting the editor process them (see [`Harness::step`]): for a
+    /// macro that plays over time, which `keys` would wait for.
+    pub fn send(&self, keys: &str) -> anyhow::Result<()> {
+        for key in parse_macro(keys)? {
+            self.tx.send(Ok(Event::Key(KeyEvent::from(key))))?;
+        }
+        Ok(())
+    }
+
     /// The text of the test backend's screen, one string per row.
     pub fn rows(&self) -> Vec<String> {
         let screen = self.app.screen();
