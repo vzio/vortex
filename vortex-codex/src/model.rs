@@ -533,8 +533,12 @@ impl Model {
             .keys()
             .map(|path| path.as_os_str().len() + size_of::<PathBuf>() + size_of::<NodeId>())
             .sum();
+        let edge_index = self.edge_index.as_ref().map_or(0, |index| {
+            index.capacity() * size_of::<((NodeId, NodeId, EdgeKind, Source), usize)>()
+        });
         nodes
             + edges
+            + edge_index
             + paths
             + self.files.len() * (size_of::<NodeId>() + size_of::<FileState>())
             + self.stamps.len() * (size_of::<NodeId>() + size_of::<Stamp>())
