@@ -1,0 +1,495 @@
+//! The map's input: a tree of nodes (the repository, its folders, files, types and members, plus
+//! dependencies) and weighted edges between any two of them. Built by `vortex-codex` from what
+//! the code and the language servers say; here it is plain data.
+//!
+//! Folders and files are named by their path from the repository's root (`a/b/c.rs`), which is
+//! also their order on the map; types and members keep the order they were added in (the
+//! file's).
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+
+/// A node's index in its [`Graph`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NodeId(pub u32);
+
+impl NodeId {
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+/// What a node is: the levels of the map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Repo,
+    Folder,
+    File,
+    /// A struct, class, trait, interface, enum, impl block: a container of members.
+    Type,
+    /// A function, method, constant, field.
+    Member,
+    /// A package the code uses, attached to the files that use it.
+    Dependency,
+}
+
+impl Kind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Repo => "repo",
+            Kind::Folder => "folder",
+            Kind::File => "file",
+            Kind::Type => "type",
+            Kind::Member => "member",
+            Kind::Dependency => "dependency",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "repo" => Kind::Repo,
+            "folder" => Kind::Folder,
+            "file" => Kind::File,
+            "type" => Kind::Type,
+            "member" => Kind::Member,
+            "dependency" => Kind::Dependency,
+            _ => return None,
+        })
+    }
+
+    /// Folders and files are regions and cities: laid out by path, the same whatever the code in
+    /// them says. Types and members are laid out inside their file.
+    pub fn is_inside_file(self) -> bool {
+        matches!(self, Kind::Type | Kind::Member)
+    }
+}
+
+/// What an edge says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum EdgeKind {
+    /// A file imports another (or something in it).
+    Imports,
+    /// A function calls another.
+    Calls,
+    /// A symbol is referred to (a type in a signature).
+    References,
+    /// A type implements or extends another.
+    Implements,
+}
+
+impl EdgeKind {
+    pub const ALL: [EdgeKind; 4] = [
+        EdgeKind::Imports,
+        EdgeKind::Calls,
+        EdgeKind::References,
+        EdgeKind::Implements,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            EdgeKind::Imports => "imports",
+            EdgeKind::Calls => "calls",
+            EdgeKind::References => "references",
+            EdgeKind::Implements => "implements",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        EdgeKind::ALL.into_iter().find(|kind| kind.label() == text)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Node {
+    pub kind: Kind,
+    /// Its own name: a path segment, a symbol's name.
+    pub name: String,
+    pub parent: Option<NodeId>,
+    pub children: Vec<NodeId>,
+    /// Lines of code (0 for data and prose: they don't count).
+    pub lines: u32,
+    /// What the server said about it may be missing something (calls through a trait object,
+    /// a callback): drawn with a `?`, never silently complete.
+    pub incomplete: bool,
+    /// What the server says of it in a line: a function's signature, a field's type.
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Edge {
+    pub from: NodeId,
+    pub to: NodeId,
+    pub kind: EdgeKind,
+    /// How many times (call sites, imported names): its weight.
+    pub count: u32,
+    /// Possibly incomplete: the server couldn't see every one.
+    pub incomplete: bool,
+}
+
+/// The whole input of the map.
+#[derive(Debug, Clone)]
+pub struct Graph {
+    nodes: Vec<Node>,
+    edges: Vec<Edge>,
+    /// Folders and files by path; types and members by `file > Type > member`.
+    by_path: HashMap<String, NodeId>,
+    edge_index: HashMap<(NodeId, NodeId, EdgeKind), usize>,
+}
+
+/// The separator of symbol paths in [`Graph::path`] and the text format.
+pub const SYMBOL_SEPARATOR: &str = " > ";
+
+impl Graph {
+    /// An empty graph: the repository alone, named `name`.
+    pub fn new(name: &str) -> Self {
+        Self {
+            nodes: vec![Node {
+                kind: Kind::Repo,
+                name: name.to_string(),
+                parent: None,
+                children: Vec::new(),
+                lines: 0,
+                incomplete: false,
+                detail: None,
+            }],
+            edges: Vec::new(),
+            by_path: HashMap::new(),
+            edge_index: HashMap::new(),
+        }
+    }
+
+    pub const ROOT: NodeId = NodeId(0);
+
+    fn push(&mut self, parent: NodeId, kind: Kind, name: &str, lines: u32) -> NodeId {
+        let id = NodeId(self.nodes.len() as u32);
+        self.nodes.push(Node {
+            kind,
+            name: name.to_string(),
+            parent: Some(parent),
+            children: Vec::new(),
+            lines,
+            incomplete: false,
+            detail: None,
+        });
+        self.nodes[parent.index()].children.push(id);
+        id
+    }
+
+    /// The folder at `path` (`a/b`), made with its parents if new.
+    pub fn folder(&mut self, path: &str) -> NodeId {
+        let path = path.trim_matches('/');
+        if path.is_empty() {
+            return Self::ROOT;
+        }
+        if let Some(&id) = self.by_path.get(path) {
+            return id;
+        }
+        let (parent, name) = match path.rsplit_once('/') {
+            Some((parent, name)) => (self.folder(parent), name),
+            None => (Self::ROOT, path),
+        };
+        let id = self.push(parent, Kind::Folder, name, 0);
+        self.by_path.insert(path.to_string(), id);
+        id
+    }
+
+    /// The file at `path` with `lines` lines of code, made with its folders; its lines are
+    /// updated if it exists.
+    pub fn file(&mut self, path: &str, lines: u32) -> NodeId {
+        let path = path.trim_matches('/');
+        if let Some(&id) = self.by_path.get(path) {
+            self.nodes[id.index()].lines = lines;
+            return id;
+        }
+        let (parent, name) = match path.rsplit_once('/') {
+            Some((parent, name)) => (self.folder(parent), name),
+            None => (Self::ROOT, path),
+        };
+        let id = self.push(parent, Kind::File, name, lines);
+        self.by_path.insert(path.to_string(), id);
+        id
+    }
+
+    /// A dependency (a package), attached to the repository.
+    pub fn dependency(&mut self, name: &str) -> NodeId {
+        let key = format!("{SYMBOL_SEPARATOR}{name}");
+        if let Some(&id) = self.by_path.get(&key) {
+            return id;
+        }
+        let id = self.push(Self::ROOT, Kind::Dependency, name, 0);
+        self.by_path.insert(key, id);
+        id
+    }
+
+    /// A type or member in `parent` (a file or a type), after the ones added before it.
+    pub fn symbol(&mut self, parent: NodeId, kind: Kind, name: &str, lines: u32) -> NodeId {
+        debug_assert!(kind.is_inside_file());
+        let key = format!("{}{SYMBOL_SEPARATOR}{name}", self.path(parent));
+        if let Some(&id) = self.by_path.get(&key) {
+            return id;
+        }
+        let id = self.push(parent, kind, name, lines);
+        self.by_path.insert(key, id);
+        id
+    }
+
+    /// Adds an edge, or adds `count` to the same one (same ends, same kind).
+    pub fn edge(&mut self, from: NodeId, to: NodeId, kind: EdgeKind, count: u32, incomplete: bool) {
+        if let Some(&index) = self.edge_index.get(&(from, to, kind)) {
+            let edge = &mut self.edges[index];
+            edge.count += count;
+            edge.incomplete |= incomplete;
+            return;
+        }
+        self.edge_index.insert((from, to, kind), self.edges.len());
+        self.edges.push(Edge {
+            from,
+            to,
+            kind,
+            count,
+            incomplete,
+        });
+    }
+
+    pub fn set_incomplete(&mut self, id: NodeId, incomplete: bool) {
+        self.nodes[id.index()].incomplete = incomplete;
+    }
+
+    pub fn set_detail(&mut self, id: NodeId, detail: Option<String>) {
+        self.nodes[id.index()].detail = detail;
+    }
+
+    pub fn node(&self, id: NodeId) -> &Node {
+        &self.nodes[id.index()]
+    }
+
+    pub fn nodes(&self) -> impl Iterator<Item = (NodeId, &Node)> {
+        self.nodes
+            .iter()
+            .enumerate()
+            .map(|(index, node)| (NodeId(index as u32), node))
+    }
+
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodes.len() == 1
+    }
+
+    pub fn edges(&self) -> &[Edge] {
+        &self.edges
+    }
+
+    pub fn find(&self, path: &str) -> Option<NodeId> {
+        if path.is_empty() {
+            return Some(Self::ROOT);
+        }
+        self.by_path.get(path).copied()
+    }
+
+    /// Its path: `a/b/c.rs` for folders and files, `a/b/c.rs > Type > member` inside a file.
+    pub fn path(&self, id: NodeId) -> String {
+        let node = self.node(id);
+        let Some(parent) = node.parent else {
+            return String::new();
+        };
+        let parent_path = self.path(parent);
+        let separator = match node.kind {
+            Kind::Type | Kind::Member | Kind::Dependency => SYMBOL_SEPARATOR,
+            _ if parent_path.is_empty() => "",
+            _ => "/",
+        };
+        format!("{parent_path}{separator}{}", node.name)
+    }
+
+    /// `id` and its ancestors up to the repository, nearest first.
+    pub fn ancestors(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        std::iter::successors(Some(id), |&id| self.node(id).parent)
+    }
+
+    pub fn depth(&self, id: NodeId) -> usize {
+        self.ancestors(id).count() - 1
+    }
+
+    /// Whether `ancestor` is `id` or contains it.
+    pub fn contains(&self, ancestor: NodeId, id: NodeId) -> bool {
+        self.ancestors(id).any(|node| node == ancestor)
+    }
+
+    /// The file `id` is in, or is.
+    pub fn file_of(&self, id: NodeId) -> Option<NodeId> {
+        self.ancestors(id)
+            .find(|&node| self.node(node).kind == Kind::File)
+    }
+
+    /// The lines of code of `id` and everything in it (a file's are its own: its members are
+    /// lines of it).
+    pub fn total_lines(&self, id: NodeId) -> u64 {
+        let node = self.node(id);
+        match node.kind {
+            Kind::File | Kind::Type | Kind::Member | Kind::Dependency => node.lines as u64,
+            Kind::Repo | Kind::Folder => node
+                .children
+                .iter()
+                .map(|&child| self.total_lines(child))
+                .sum(),
+        }
+    }
+
+    /// The text format of fixtures and snapshots, one line per node and edge, its fields
+    /// separated by tabs (written `|` here):
+    ///
+    /// ```text
+    /// file|src/main.rs|120
+    /// type|src/main.rs > App|40
+    /// member|src/main.rs > App > run|12|?|fn run(&mut self) -> Result<()>
+    /// dependency| > serde|0
+    /// edge|calls|src/main.rs > App > run|src/lib.rs > go|3|?
+    /// ```
+    ///
+    /// Folders come from the files' paths; `?` marks the possibly incomplete; a node's detail
+    /// comes after its flags.
+    pub fn to_text(&self) -> String {
+        let mut text = format!("repo\t{}\n", self.node(Self::ROOT).name);
+        for (id, node) in self.nodes().skip(1) {
+            if node.kind == Kind::Folder {
+                continue;
+            }
+            let flags = if node.incomplete { "?" } else { "" };
+            let _ = write!(
+                text,
+                "{}\t{}\t{}",
+                node.kind.label(),
+                self.path(id),
+                node.lines
+            );
+            match &node.detail {
+                Some(detail) => {
+                    let detail = detail.replace(['\t', '\n'], " ");
+                    let _ = writeln!(text, "\t{flags}\t{detail}");
+                }
+                None if node.incomplete => text.push_str("\t?\n"),
+                None => text.push('\n'),
+            }
+        }
+        for edge in &self.edges {
+            let _ = writeln!(
+                text,
+                "edge\t{}\t{}\t{}\t{}{}",
+                edge.kind.label(),
+                self.path(edge.from),
+                self.path(edge.to),
+                edge.count,
+                if edge.incomplete { "\t?" } else { "" }
+            );
+        }
+        text
+    }
+
+    /// Reads [`Graph::to_text`]'s format. Errors name the line.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut graph = Graph::new("");
+        for (number, line) in text.lines().enumerate() {
+            let error = |what: &str| format!("line {}: {what}", number + 1);
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let fields: Vec<&str> = line.split('\t').collect();
+            let flag_field = if fields[0] == "edge" { 5 } else { 3 };
+            let incomplete = fields.get(flag_field) == Some(&"?");
+            match fields[0] {
+                "repo" => graph.nodes[0].name = fields.get(1).unwrap_or(&"").to_string(),
+                "edge" => {
+                    let [_, kind, from, to, count, ..] = fields[..] else {
+                        return Err(error("an edge has kind, from, to, count"));
+                    };
+                    let kind = EdgeKind::parse(kind).ok_or_else(|| error("unknown edge kind"))?;
+                    let from = graph.find(from).ok_or_else(|| error("unknown from"))?;
+                    let to = graph.find(to).ok_or_else(|| error("unknown to"))?;
+                    let count = count.parse().map_err(|_| error("bad count"))?;
+                    graph.edge(from, to, kind, count, incomplete);
+                }
+                kind => {
+                    let kind = Kind::parse(kind).ok_or_else(|| error("unknown kind"))?;
+                    let [_, path, lines, ..] = fields[..] else {
+                        return Err(error("a node has kind, path, lines"));
+                    };
+                    let lines = lines.parse().map_err(|_| error("bad lines"))?;
+                    let id = match kind {
+                        Kind::Repo | Kind::Folder => graph.folder(path),
+                        Kind::File => graph.file(path, lines),
+                        Kind::Dependency => graph.dependency(
+                            path.trim_start_matches(SYMBOL_SEPARATOR.trim_end()).trim(),
+                        ),
+                        Kind::Type | Kind::Member => {
+                            let (parent, name) = path
+                                .rsplit_once(SYMBOL_SEPARATOR)
+                                .ok_or_else(|| error("a symbol's path has a parent"))?;
+                            let parent =
+                                graph.find(parent).ok_or_else(|| error("unknown parent"))?;
+                            graph.symbol(parent, kind, name, lines)
+                        }
+                    };
+                    graph.set_incomplete(id, incomplete);
+                    if let Some(detail) = fields.get(4).filter(|detail| !detail.is_empty()) {
+                        graph.set_detail(id, Some(detail.to_string()));
+                    }
+                }
+            }
+        }
+        Ok(graph)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_make_folders_once() {
+        let mut graph = Graph::new("repo");
+        let a = graph.file("src/a.rs", 10);
+        let b = graph.file("src/b.rs", 20);
+        assert_eq!(graph.node(a).parent, graph.node(b).parent);
+        assert_eq!(graph.path(a), "src/a.rs");
+        assert_eq!(graph.total_lines(Graph::ROOT), 30);
+        let f = graph.symbol(a, Kind::Member, "f", 3);
+        assert_eq!(graph.path(f), "src/a.rs > f");
+        assert_eq!(graph.file_of(f), Some(a));
+    }
+
+    #[test]
+    fn same_edges_add_up() {
+        let mut graph = Graph::new("repo");
+        let a = graph.file("a.rs", 1);
+        let b = graph.file("b.rs", 1);
+        graph.edge(a, b, EdgeKind::Imports, 2, false);
+        graph.edge(a, b, EdgeKind::Imports, 3, true);
+        graph.edge(a, b, EdgeKind::Calls, 1, false);
+        assert_eq!(graph.edges().len(), 2);
+        assert_eq!(graph.edges()[0].count, 5);
+        assert!(graph.edges()[0].incomplete);
+    }
+
+    #[test]
+    fn the_text_format_reads_what_it_writes() {
+        let mut graph = Graph::new("demo");
+        let a = graph.file("src/a.rs", 10);
+        let t = graph.symbol(a, Kind::Type, "App", 8);
+        let run = graph.symbol(t, Kind::Member, "run", 5);
+        graph.set_incomplete(run, true);
+        graph.set_detail(t, Some("struct App".into()));
+        let b = graph.file("src/b.rs", 4);
+        let serde = graph.dependency("serde");
+        graph.edge(run, b, EdgeKind::Calls, 2, true);
+        graph.edge(a, serde, EdgeKind::Imports, 1, false);
+        let text = graph.to_text();
+        let again = Graph::parse(&text).unwrap();
+        assert_eq!(again.to_text(), text);
+        assert!(Graph::parse("edge\tcalls\tnope\tnope\t1")
+            .unwrap_err()
+            .starts_with("line 1"));
+    }
+}

@@ -3023,6 +3023,17 @@ fn api_browse(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> 
     Ok(())
 }
 
+fn codex_spike(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::codex_spike::open(cx.editor)
+}
+
 fn watch(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
     if event != PromptEvent::Validate {
         return Ok(());
@@ -4833,6 +4844,17 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         },
     },
     TypableCommand {
+        name: "codex-spike",
+        aliases: &[],
+        doc: "Codex's spike (hidden, unfinished): the prototype map of the repository around the buffer's file.",
+        fun: codex_spike,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
         name: "watch",
         aliases: &[],
         doc: "Watch mode: follow the changes made to the working tree as they happen (an agent at work). Again (or Esc) leaves it and the session goes on recording; then it comes back to it where it was.",
@@ -5035,6 +5057,10 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     },
 ];
 
+/// Commands that run when typed in full but that neither the command palette nor the command
+/// line's completion offer (this fork): unfinished work (`:codex-spike`).
+pub const HIDDEN_COMMANDS: &[&str] = &["codex-spike"];
+
 pub static TYPABLE_COMMAND_MAP: LazyLock<HashMap<&'static str, &'static TypableCommand>> =
     LazyLock::new(|| {
         TYPABLE_COMMAND_LIST
@@ -5211,7 +5237,10 @@ fn complete_command_line(editor: &Editor, input: &str) -> Vec<ui::prompt::Comple
     if complete_command {
         fuzzy_match(
             input,
-            TYPABLE_COMMAND_LIST.iter().map(|command| command.name),
+            TYPABLE_COMMAND_LIST
+                .iter()
+                .map(|command| command.name)
+                .filter(|name| !HIDDEN_COMMANDS.contains(name)),
             false,
         )
         .into_iter()

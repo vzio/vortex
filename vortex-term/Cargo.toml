@@ -69,6 +69,8 @@ vortex-lsp = { path = "../vortex-lsp" }
 vortex-dap = { path = "../vortex-dap" }
 vortex-vcs = { path = "../vortex-vcs" }
 vortex-loader = { path = "../vortex-loader" }
+vortex-codex = { path = "../vortex-codex" }
+vortex-codex-layout = { path = "../vortex-codex-layout" }
 
 anyhow = "1"
 tempfile.workspace = true

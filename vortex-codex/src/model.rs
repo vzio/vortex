@@ -1,0 +1,1055 @@
+//! What Codex knows of a repository: nodes and edges, filled lazily, streamed in, and kept for
+//! the session (in memory only), each file's part invalidated on its own.
+//!
+//! - **Nodes at once**: [`crate::scan`] gives the repository, its folders and files with their
+//!   lines of code in one walk, no server involved: the map's layout needs nothing else.
+//! - **The rest streams in** as [`Update`]s: a file's symbols (its types and members), its
+//!   imports resolved to files, its functions' calls. Each is asked for when the map first
+//!   needs it (a level draws it), answered on a task, and applied when it arrives.
+//! - **Generations**: every invalidation of a file counts one more; an answer asked for an
+//!   older generation is dropped (it describes text that is gone).
+//! - **Invalidation per file** ([`Model::invalidate`]): an edit or a change on disk drops the
+//!   file's symbols and the edges that leave it, re-counts its lines, and re-points the edges
+//!   into its symbols at the file itself, keeping their symbol path to bind them again once
+//!   its symbols are back. A deleted file goes with its edges; a new file is added.
+//! - **Facts only**: an edge says where it came from ([`Source`]) and whether it may be missing
+//!   some ([`Incomplete`]), so the map can say so rather than look complete.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+pub use vortex_codex_layout::EdgeKind;
+use vortex_codex_layout::{Graph, Kind as GraphKind, NodeId as GraphId};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NodeId(u32);
+
+impl NodeId {
+    fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NodeKind {
+    Repo,
+    Folder,
+    /// A file; `code` when its language's tags query names functions or methods (so data and
+    /// prose don't count as lines of code).
+    File {
+        language: Option<String>,
+        code: bool,
+    },
+    /// A container of members: struct, class, trait, interface, enum, impl block, module.
+    Type,
+    /// A function, method, field, constant.
+    Member {
+        callable: bool,
+    },
+    /// A package outside the repository that files import.
+    Dependency,
+}
+
+impl NodeKind {
+    fn graph(&self) -> GraphKind {
+        match self {
+            NodeKind::Repo => GraphKind::Repo,
+            NodeKind::Folder => GraphKind::Folder,
+            NodeKind::File { .. } => GraphKind::File,
+            NodeKind::Type => GraphKind::Type,
+            NodeKind::Member { .. } => GraphKind::Member,
+            NodeKind::Dependency => GraphKind::Dependency,
+        }
+    }
+
+    fn is_symbol(&self) -> bool {
+        matches!(self, NodeKind::Type | NodeKind::Member { .. })
+    }
+}
+
+/// A place in a file: zero-based lines and columns in the server's encoding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Span {
+    pub start: (u32, u32),
+    pub end: (u32, u32),
+}
+
+impl Span {
+    pub fn lines(&self) -> u32 {
+        self.end.0.saturating_sub(self.start.0) + 1
+    }
+
+    pub fn contains(&self, line: u32, column: u32) -> bool {
+        (line, column) >= self.start && (line, column) <= self.end
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Node {
+    pub kind: NodeKind,
+    pub name: String,
+    pub parent: Option<NodeId>,
+    pub children: Vec<NodeId>,
+    /// Lines of code: a file's from disk (0 for data and prose), a symbol's from its range.
+    pub lines: u32,
+    /// Where a symbol is in its file.
+    pub span: Option<Span>,
+    /// The server's one line about it: a signature, a type.
+    pub detail: Option<String>,
+    pub incomplete: Option<Incomplete>,
+    /// Removed (deleted file, dropped symbols): ids are never reused.
+    pub gone: bool,
+}
+
+/// Why what a node or an edge says may be missing something.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Incomplete {
+    /// The server doesn't answer this request at all.
+    NotSupported,
+    /// Tree-sitter saw call sites (or imports) the server resolved to nothing: calls through
+    /// trait objects, callbacks, dynamic dispatch, macros.
+    Unresolved { sites: u32 },
+    /// The server said its answer was cut short, or Codex capped it.
+    Capped,
+    /// The request failed (timeout, error).
+    Failed,
+}
+
+/// Who said an edge exists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// `textDocument/definition` on an import found by the tags query.
+    Definition,
+    /// `callHierarchy/outgoingCalls`.
+    CallHierarchy,
+    /// `textDocument/references`.
+    References,
+    /// `typeHierarchy/supertypes` or `subtypes`.
+    TypeHierarchy,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Edge {
+    pub from: NodeId,
+    pub to: NodeId,
+    pub kind: EdgeKind,
+    /// Its weight: call sites, imported names, references.
+    pub count: u32,
+    pub source: Source,
+    pub incomplete: Option<Incomplete>,
+    /// When the edge leads to a symbol: its path in its file (`Type > method`), so that it can
+    /// be bound again after the file's symbols were dropped and reloaded.
+    pub to_symbol: Option<String>,
+}
+
+/// What of a file has been asked for and answered.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Load {
+    #[default]
+    NotAsked,
+    Loading,
+    Ready {
+        took: Duration,
+    },
+    Failed(String),
+}
+
+/// A file's loads, per kind of data.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileState {
+    pub generation: u64,
+    pub symbols: Load,
+    pub imports: Load,
+    pub calls: Load,
+}
+
+/// What can be asked of a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Request {
+    Symbols,
+    Imports,
+    Calls,
+}
+
+/// A symbol of a file, as a server (or the tags query) gives it, with its members.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Symbol {
+    pub name: String,
+    pub container: bool,
+    pub callable: bool,
+    pub span: Span,
+    /// Its name's position: where to ask the server about it.
+    pub name_at: (u32, u32),
+    pub detail: Option<String>,
+    pub children: Vec<Symbol>,
+}
+
+/// Where an edge from a file leads, before it is a node: a file of the repository (and maybe
+/// a symbol in it), or a package outside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    File {
+        path: PathBuf,
+        /// The position the server pointed at, to find the symbol once the file's symbols are
+        /// known.
+        at: Option<(u32, u32)>,
+    },
+    Dependency(String),
+}
+
+/// An edge from a file (or a symbol of it, by position) as an answer gives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// The position in the file the edge leaves from (a call's function, an import), or `None`
+    /// for the file itself.
+    pub from: Option<(u32, u32)>,
+    pub to: Target,
+    pub count: u32,
+    pub incomplete: Option<Incomplete>,
+}
+
+/// An answer, streamed to the model.
+#[derive(Debug, Clone)]
+pub enum Update {
+    Symbols {
+        file: PathBuf,
+        generation: u64,
+        symbols: Vec<Symbol>,
+        took: Duration,
+    },
+    Edges {
+        file: PathBuf,
+        generation: u64,
+        request: Request,
+        kind: EdgeKind,
+        source: Source,
+        found: Vec<Found>,
+        took: Duration,
+    },
+    Failed {
+        file: PathBuf,
+        generation: u64,
+        request: Request,
+        error: String,
+    },
+}
+
+/// What an [`Update`] changed: the layout only cares about nodes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Changed {
+    Nothing,
+    Nodes,
+    Edges,
+}
+
+/// Why a file is invalidated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// Its buffer changed (not saved yet): `lines` is its new count.
+    Edited {
+        lines: u32,
+    },
+    /// Changed on disk.
+    Changed {
+        lines: u32,
+    },
+    Created {
+        lines: u32,
+        code: bool,
+    },
+    Deleted,
+}
+
+#[derive(Debug, Clone)]
+pub struct Model {
+    pub root: PathBuf,
+    nodes: Vec<Node>,
+    edges: Vec<Edge>,
+    /// Folders and files by path relative to the root; dependencies by name.
+    by_path: HashMap<PathBuf, NodeId>,
+    dependencies: HashMap<String, NodeId>,
+    files: HashMap<NodeId, FileState>,
+}
+
+impl Model {
+    pub fn new(root: PathBuf) -> Self {
+        let name = root
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Self {
+            root,
+            nodes: vec![Node {
+                kind: NodeKind::Repo,
+                name,
+                parent: None,
+                children: Vec::new(),
+                lines: 0,
+                span: None,
+                detail: None,
+                incomplete: None,
+                gone: false,
+            }],
+            edges: Vec::new(),
+            by_path: HashMap::new(),
+            dependencies: HashMap::new(),
+            files: HashMap::new(),
+        }
+    }
+
+    pub const ROOT: NodeId = NodeId(0);
+
+    fn push(&mut self, parent: NodeId, kind: NodeKind, name: &str, lines: u32) -> NodeId {
+        let id = NodeId(self.nodes.len() as u32);
+        self.nodes.push(Node {
+            kind,
+            name: name.to_string(),
+            parent: Some(parent),
+            children: Vec::new(),
+            lines,
+            span: None,
+            detail: None,
+            incomplete: None,
+            gone: false,
+        });
+        self.nodes[parent.index()].children.push(id);
+        id
+    }
+
+    fn relative<'a>(&self, path: &'a Path) -> &'a Path {
+        path.strip_prefix(&self.root).unwrap_or(path)
+    }
+
+    fn folder(&mut self, path: &Path) -> NodeId {
+        if path.as_os_str().is_empty() {
+            return Self::ROOT;
+        }
+        if let Some(&id) = self.by_path.get(path) {
+            return id;
+        }
+        let parent = self.folder(path.parent().unwrap_or(Path::new("")));
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let id = self.push(parent, NodeKind::Folder, &name, 0);
+        self.by_path.insert(path.to_path_buf(), id);
+        id
+    }
+
+    /// Adds a file (a path under the root, or relative to it) with its lines of code.
+    pub fn add_file(
+        &mut self,
+        path: &Path,
+        language: Option<String>,
+        code: bool,
+        lines: u32,
+    ) -> NodeId {
+        let path = self.relative(path).to_path_buf();
+        if let Some(&id) = self.by_path.get(&path) {
+            if !self.nodes[id.index()].gone {
+                return id;
+            }
+        }
+        let parent = self.folder(path.parent().unwrap_or(Path::new("")));
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let id = self.push(
+            parent,
+            NodeKind::File { language, code },
+            &name,
+            if code { lines } else { 0 },
+        );
+        self.by_path.insert(path, id);
+        self.files.insert(id, FileState::default());
+        id
+    }
+
+    pub fn file(&self, path: &Path) -> Option<NodeId> {
+        self.by_path
+            .get(self.relative(path))
+            .copied()
+            .filter(|&id| !self.nodes[id.index()].gone)
+    }
+
+    pub fn node(&self, id: NodeId) -> &Node {
+        &self.nodes[id.index()]
+    }
+
+    pub fn state(&self, file: NodeId) -> Option<&FileState> {
+        self.files.get(&file)
+    }
+
+    /// The path of a file or folder, relative to the root.
+    pub fn path(&self, id: NodeId) -> PathBuf {
+        let mut parts = Vec::new();
+        let mut at = Some(id);
+        while let Some(node) = at {
+            if node == Self::ROOT {
+                break;
+            }
+            let n = self.node(node);
+            if !n.kind.is_symbol() {
+                parts.push(n.name.clone());
+            }
+            at = n.parent;
+        }
+        parts.reverse();
+        parts.iter().collect()
+    }
+
+    /// A symbol's path in its file (`Type > method`).
+    pub fn symbol_path(&self, id: NodeId) -> Option<String> {
+        let mut names = Vec::new();
+        let mut at = id;
+        while self.node(at).kind.is_symbol() {
+            names.push(self.node(at).name.clone());
+            at = self.node(at).parent?;
+        }
+        if names.is_empty() {
+            return None;
+        }
+        names.reverse();
+        Some(names.join(" > "))
+    }
+
+    pub fn file_of(&self, id: NodeId) -> Option<NodeId> {
+        let mut at = Some(id);
+        while let Some(node) = at {
+            if matches!(self.node(node).kind, NodeKind::File { .. }) {
+                return Some(node);
+            }
+            at = self.node(node).parent;
+        }
+        None
+    }
+
+    pub fn edges(&self) -> impl Iterator<Item = &Edge> {
+        self.edges.iter()
+    }
+
+    pub fn files(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| matches!(node.kind, NodeKind::File { .. }) && !node.gone)
+            .map(|(index, _)| NodeId(index as u32))
+    }
+
+    /// Marks `request` of `file` as asked for, and gives the generation its answer must carry.
+    pub fn ask(&mut self, file: NodeId, request: Request) -> u64 {
+        let state = self.files.entry(file).or_default();
+        *match request {
+            Request::Symbols => &mut state.symbols,
+            Request::Imports => &mut state.imports,
+            Request::Calls => &mut state.calls,
+        } = Load::Loading;
+        state.generation
+    }
+
+    fn set_load(&mut self, file: NodeId, request: Request, load: Load) {
+        let state = self.files.entry(file).or_default();
+        *match request {
+            Request::Symbols => &mut state.symbols,
+            Request::Imports => &mut state.imports,
+            Request::Calls => &mut state.calls,
+        } = load;
+    }
+
+    fn current(&self, file: &Path, generation: u64) -> Option<NodeId> {
+        let id = self.file(file)?;
+        (self.files.get(&id)?.generation == generation).then_some(id)
+    }
+
+    /// Applies an answer; one for an older generation of its file changes nothing.
+    pub fn apply(&mut self, update: Update) -> Changed {
+        match update {
+            Update::Symbols {
+                file,
+                generation,
+                symbols,
+                took,
+            } => {
+                let Some(id) = self.current(&file, generation) else {
+                    return Changed::Nothing;
+                };
+                self.drop_symbols(id);
+                for symbol in &symbols {
+                    self.add_symbol(id, symbol);
+                }
+                self.set_load(id, Request::Symbols, Load::Ready { took });
+                self.bind_symbols(id);
+                Changed::Nodes
+            }
+            Update::Edges {
+                file,
+                generation,
+                request,
+                kind,
+                source,
+                found,
+                took,
+            } => {
+                let Some(id) = self.current(&file, generation) else {
+                    return Changed::Nothing;
+                };
+                for found in found {
+                    let from = found
+                        .from
+                        .and_then(|at| self.symbol_at(id, at))
+                        .unwrap_or(id);
+                    let (to, to_symbol) = match found.to {
+                        Target::Dependency(name) => (self.dependency(&name), None),
+                        Target::File { path, at } => {
+                            let Some(file) = self.file(&path) else {
+                                continue;
+                            };
+                            match at.and_then(|at| self.symbol_at(file, at)) {
+                                Some(symbol) => (symbol, self.symbol_path(symbol)),
+                                None => (file, None),
+                            }
+                        }
+                    };
+                    // sites the server resolved to nothing say the file (or the function) may
+                    // have more edges, not that this one is wrong: the mark goes on the node
+                    let incomplete = match found.incomplete {
+                        Some(unresolved @ Incomplete::Unresolved { .. }) => {
+                            self.nodes[from.index()].incomplete = Some(unresolved);
+                            None
+                        }
+                        other => other,
+                    };
+                    if from == to {
+                        continue;
+                    }
+                    self.add_edge(Edge {
+                        from,
+                        to,
+                        kind,
+                        count: found.count,
+                        source,
+                        incomplete,
+                        to_symbol,
+                    });
+                }
+                self.set_load(id, request, Load::Ready { took });
+                Changed::Edges
+            }
+            Update::Failed {
+                file,
+                generation,
+                request,
+                error,
+            } => {
+                let Some(id) = self.current(&file, generation) else {
+                    return Changed::Nothing;
+                };
+                self.set_load(id, request, Load::Failed(error));
+                Changed::Nothing
+            }
+        }
+    }
+
+    /// Adds an edge, or its count to the same one (same ends, kind and source).
+    pub fn add_edge(&mut self, edge: Edge) {
+        if let Some(same) = self.edges.iter_mut().find(|other| {
+            other.from == edge.from
+                && other.to == edge.to
+                && other.kind == edge.kind
+                && other.source == edge.source
+        }) {
+            same.count += edge.count;
+            same.incomplete = same.incomplete.or(edge.incomplete);
+            return;
+        }
+        self.edges.push(edge);
+    }
+
+    fn dependency(&mut self, name: &str) -> NodeId {
+        if let Some(&id) = self.dependencies.get(name) {
+            return id;
+        }
+        let id = self.push(Self::ROOT, NodeKind::Dependency, name, 0);
+        self.dependencies.insert(name.to_string(), id);
+        id
+    }
+
+    fn add_symbol(&mut self, parent: NodeId, symbol: &Symbol) {
+        let kind = if symbol.container && !symbol.children.is_empty() {
+            NodeKind::Type
+        } else {
+            NodeKind::Member {
+                callable: symbol.callable,
+            }
+        };
+        let id = self.push(parent, kind, &symbol.name, symbol.span.lines());
+        self.nodes[id.index()].span = Some(symbol.span);
+        self.nodes[id.index()].detail = symbol.detail.clone();
+        for child in &symbol.children {
+            self.add_symbol(id, child);
+        }
+    }
+
+    /// The innermost symbol of `file` whose span holds `at`.
+    pub fn symbol_at(&self, file: NodeId, at: (u32, u32)) -> Option<NodeId> {
+        let mut found = None;
+        let mut level = &self.node(file).children;
+        'down: loop {
+            for &child in level {
+                let node = self.node(child);
+                if node.gone || !node.kind.is_symbol() {
+                    continue;
+                }
+                if node.span.is_some_and(|span| span.contains(at.0, at.1)) {
+                    found = Some(child);
+                    level = &node.children;
+                    continue 'down;
+                }
+            }
+            return found;
+        }
+    }
+
+    fn descendants(&self, id: NodeId, out: &mut Vec<NodeId>) {
+        for &child in &self.node(id).children {
+            out.push(child);
+            self.descendants(child, out);
+        }
+    }
+
+    /// Drops a file's symbols: edges from them go, edges into them point at the file, keeping
+    /// their symbol path.
+    fn drop_symbols(&mut self, file: NodeId) {
+        let mut symbols = Vec::new();
+        self.descendants(file, &mut symbols);
+        if symbols.is_empty() {
+            return;
+        }
+        let set: std::collections::HashSet<NodeId> = symbols.iter().copied().collect();
+        self.edges.retain(|edge| !set.contains(&edge.from));
+        for edge in &mut self.edges {
+            if set.contains(&edge.to) {
+                edge.to = file;
+            }
+        }
+        for id in symbols {
+            self.nodes[id.index()].gone = true;
+        }
+        self.nodes[file.index()]
+            .children
+            .retain(|child| !set.contains(child));
+        self.merge_duplicate_edges();
+    }
+
+    /// Edges into `file` that remember a symbol point at it again when it is back.
+    fn bind_symbols(&mut self, file: NodeId) {
+        let mut by_path = HashMap::new();
+        let mut symbols = Vec::new();
+        self.descendants(file, &mut symbols);
+        for id in symbols {
+            if let Some(path) = self.symbol_path(id) {
+                by_path.insert(path, id);
+            }
+        }
+        for edge in &mut self.edges {
+            if edge.to == file {
+                if let Some(symbol) = edge.to_symbol.as_ref().and_then(|path| by_path.get(path)) {
+                    edge.to = *symbol;
+                }
+            }
+        }
+    }
+
+    fn merge_duplicate_edges(&mut self) {
+        let mut merged: Vec<Edge> = Vec::with_capacity(self.edges.len());
+        let mut index: HashMap<(NodeId, NodeId, EdgeKind, Option<String>), usize> = HashMap::new();
+        for edge in std::mem::take(&mut self.edges) {
+            let key = (edge.from, edge.to, edge.kind, edge.to_symbol.clone());
+            if let Some(&at) = index.get(&key) {
+                merged[at].count += edge.count;
+                continue;
+            }
+            index.insert(key, merged.len());
+            merged.push(edge);
+        }
+        self.edges = merged;
+    }
+
+    /// Forgets what is known of `file` after it changed: see the module's docs.
+    pub fn invalidate(&mut self, path: &Path, why: Why) {
+        let id = self.file(path);
+        match (why, id) {
+            (Why::Created { lines, code }, None) => {
+                self.add_file(path, None, code, lines);
+            }
+            (
+                Why::Created { lines, .. } | Why::Edited { lines } | Why::Changed { lines },
+                Some(id),
+            ) => {
+                self.drop_symbols(id);
+                self.edges.retain(|edge| edge.from != id);
+                self.nodes[id.index()].incomplete = None;
+                if let NodeKind::File { code: true, .. } = self.nodes[id.index()].kind {
+                    self.nodes[id.index()].lines = lines;
+                }
+                let state = self.files.entry(id).or_default();
+                *state = FileState {
+                    generation: state.generation + 1,
+                    ..FileState::default()
+                };
+            }
+            (Why::Deleted, Some(id)) => {
+                self.drop_symbols(id);
+                self.edges.retain(|edge| edge.from != id && edge.to != id);
+                self.nodes[id.index()].gone = true;
+                if let Some(parent) = self.nodes[id.index()].parent {
+                    self.nodes[parent.index()]
+                        .children
+                        .retain(|&child| child != id);
+                }
+                self.files.remove(&id);
+            }
+            (_, None) => {}
+        }
+    }
+
+    /// The map's input: every node that isn't gone, and every edge, with ids mapped.
+    pub fn graph(&self) -> (Graph, HashMap<NodeId, GraphId>) {
+        let mut graph = Graph::new(&self.node(Self::ROOT).name);
+        let mut ids = HashMap::new();
+        ids.insert(Self::ROOT, Graph::ROOT);
+        self.add_to_graph(Self::ROOT, Graph::ROOT, &mut graph, &mut ids);
+        for edge in &self.edges {
+            let (Some(&from), Some(&to)) = (ids.get(&edge.from), ids.get(&edge.to)) else {
+                continue;
+            };
+            graph.edge(from, to, edge.kind, edge.count, edge.incomplete.is_some());
+        }
+        (graph, ids)
+    }
+
+    /// Adds the children of `id` under `parent`, the graph's node of `id` (or of the type it is
+    /// folded into). Two foldings make a file's map show its code rather than its data:
+    ///
+    /// - a type's fields (members that are neither callable nor containers) are not nodes: the
+    ///   type's detail counts them, and edges to them go to the type;
+    /// - a container named after a sibling type as a whole word (`impl Ctx`, `impl Shape for
+    ///   Circle`: the last such word) has its members under that type, as the API browser does.
+    fn add_to_graph(
+        &self,
+        id: NodeId,
+        parent: GraphId,
+        graph: &mut Graph,
+        ids: &mut HashMap<NodeId, GraphId>,
+    ) {
+        let children: Vec<NodeId> = self
+            .node(id)
+            .children
+            .iter()
+            .copied()
+            .filter(|&child| !self.node(child).gone)
+            .collect();
+        let types: Vec<(NodeId, &str)> = children
+            .iter()
+            .filter(|&&child| matches!(self.node(child).kind, NodeKind::Type))
+            .map(|&child| (child, self.node(child).name.as_str()))
+            .collect();
+        let folded_into = |child: NodeId| -> Option<NodeId> {
+            let node = self.node(child);
+            if !matches!(node.kind, NodeKind::Type)
+                || types.iter().any(|t| t.0 != child && t.1 == node.name)
+            {
+                return None;
+            }
+            node.name
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .filter(|word| !word.is_empty())
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .find_map(|word| {
+                    types
+                        .iter()
+                        .find(|(other, name)| *other != child && *name == word)
+                        .map(|(other, _)| *other)
+                })
+        };
+        let is_field = |child: NodeId| {
+            let node = self.node(child);
+            matches!(self.node(id).kind, NodeKind::Type)
+                && matches!(node.kind, NodeKind::Member { callable: false })
+                && node.children.iter().all(|&c| self.node(c).gone)
+        };
+        let mut fields = 0;
+        let mut folded = Vec::new();
+        for &child in &children {
+            let node = self.node(child);
+            if is_field(child) {
+                fields += 1;
+                ids.insert(child, parent);
+                continue;
+            }
+            if let Some(target) = folded_into(child) {
+                folded.push((child, target));
+                continue;
+            }
+            let new = match &node.kind {
+                NodeKind::Folder => graph.folder(&self.path(child).to_string_lossy()),
+                NodeKind::File { .. } => {
+                    graph.file(&self.path(child).to_string_lossy(), node.lines)
+                }
+                NodeKind::Dependency => graph.dependency(&node.name),
+                kind @ (NodeKind::Type | NodeKind::Member { .. }) => {
+                    graph.symbol(parent, kind.graph(), &node.name, node.lines)
+                }
+                NodeKind::Repo => continue,
+            };
+            graph.set_incomplete(new, node.incomplete.is_some());
+            graph.set_detail(new, node.detail.clone());
+            ids.insert(child, new);
+            self.add_to_graph(child, new, graph, ids);
+        }
+        for (child, target) in folded {
+            let Some(&into) = ids.get(&target) else {
+                continue;
+            };
+            ids.insert(child, into);
+            self.add_to_graph(child, into, graph, ids);
+        }
+        if fields > 0 && parent != Graph::ROOT {
+            let fields = if fields == 1 {
+                "1 field".to_string()
+            } else {
+                format!("{fields} fields")
+            };
+            let detail = match &graph.node(parent).detail {
+                Some(detail) => format!("{detail} ({fields})"),
+                None => fields,
+            };
+            graph.set_detail(parent, Some(detail));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn span(start: u32, end: u32) -> Span {
+        Span {
+            start: (start, 0),
+            end: (end, 0),
+        }
+    }
+
+    fn member(name: &str, start: u32, end: u32) -> Symbol {
+        Symbol {
+            name: name.to_string(),
+            container: false,
+            callable: true,
+            span: span(start, end),
+            name_at: (start, 3),
+            detail: None,
+            children: Vec::new(),
+        }
+    }
+
+    fn model() -> Model {
+        let mut model = Model::new(PathBuf::from("/repo"));
+        model.add_file(Path::new("/repo/src/a.rs"), Some("rust".into()), true, 100);
+        model.add_file(Path::new("src/b.rs"), Some("rust".into()), true, 50);
+        model.add_file(Path::new("README.md"), Some("markdown".into()), false, 80);
+        model
+    }
+
+    fn symbols(model: &mut Model, path: &str, symbols: Vec<Symbol>) {
+        let id = model.file(Path::new(path)).unwrap();
+        let generation = model.ask(id, Request::Symbols);
+        model.apply(Update::Symbols {
+            file: PathBuf::from(path),
+            generation,
+            symbols,
+            took: Duration::ZERO,
+        });
+    }
+
+    fn calls(model: &mut Model, from: &str, at: u32, to: &str, to_at: u32, count: u32) -> Changed {
+        let id = model.file(Path::new(from)).unwrap();
+        let generation = model.state(id).unwrap().generation;
+        model.apply(Update::Edges {
+            file: PathBuf::from(from),
+            generation,
+            request: Request::Calls,
+            kind: EdgeKind::Calls,
+            source: Source::CallHierarchy,
+            found: vec![Found {
+                from: Some((at, 4)),
+                to: Target::File {
+                    path: PathBuf::from(to),
+                    at: Some((to_at, 4)),
+                },
+                count,
+                incomplete: None,
+            }],
+            took: Duration::ZERO,
+        })
+    }
+
+    #[test]
+    fn prose_has_no_lines_of_code() {
+        let model = model();
+        assert_eq!(
+            model
+                .node(model.file(Path::new("README.md")).unwrap())
+                .lines,
+            0
+        );
+        assert_eq!(
+            model.node(model.file(Path::new("src/a.rs")).unwrap()).lines,
+            100
+        );
+    }
+
+    #[test]
+    fn calls_bind_to_the_symbols_at_their_positions_and_add_up() {
+        let mut model = model();
+        symbols(
+            &mut model,
+            "src/a.rs",
+            vec![member("run", 1, 10), member("stop", 12, 20)],
+        );
+        symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+        calls(&mut model, "src/a.rs", 3, "src/b.rs", 2, 2);
+        calls(&mut model, "src/a.rs", 4, "src/b.rs", 1, 1);
+        let edges: Vec<&Edge> = model.edges().collect();
+        assert_eq!(edges.len(), 1);
+        assert_eq!(model.node(edges[0].from).name, "run");
+        assert_eq!(model.node(edges[0].to).name, "go");
+        assert_eq!(edges[0].count, 3);
+        assert_eq!(edges[0].to_symbol.as_deref(), Some("go"));
+    }
+
+    #[test]
+    fn an_edit_drops_what_leaves_the_file_and_rebinds_what_enters_it() {
+        let mut model = model();
+        symbols(&mut model, "src/a.rs", vec![member("run", 1, 10)]);
+        symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+        calls(&mut model, "src/a.rs", 3, "src/b.rs", 2, 2);
+        calls(&mut model, "src/b.rs", 1, "src/a.rs", 2, 1);
+        let b = model.file(Path::new("src/b.rs")).unwrap();
+        let old_generation = model.state(b).unwrap().generation;
+
+        model.invalidate(Path::new("src/b.rs"), Why::Edited { lines: 52 });
+        // b's own call is gone; a's call into b points at the file, its symbol remembered
+        let edges: Vec<&Edge> = model.edges().collect();
+        assert_eq!(edges.len(), 1);
+        assert_eq!(edges[0].to, b);
+        assert_eq!(model.node(b).lines, 52);
+        assert_eq!(model.state(b).unwrap().symbols, Load::NotAsked);
+
+        // an answer about the old text changes nothing
+        let late = model.apply(Update::Symbols {
+            file: PathBuf::from("src/b.rs"),
+            generation: old_generation,
+            symbols: vec![member("stale", 0, 9)],
+            took: Duration::ZERO,
+        });
+        assert_eq!(late, Changed::Nothing);
+
+        // the symbols come back (moved): the call into `go` binds again
+        symbols(
+            &mut model,
+            "src/b.rs",
+            vec![member("helper", 0, 2), member("go", 4, 9)],
+        );
+        let edge = model.edges().next().unwrap();
+        assert_eq!(model.node(edge.to).name, "go");
+    }
+
+    #[test]
+    fn a_deleted_file_takes_its_edges() {
+        let mut model = model();
+        symbols(&mut model, "src/a.rs", vec![member("run", 1, 10)]);
+        symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+        calls(&mut model, "src/a.rs", 3, "src/b.rs", 2, 2);
+        model.invalidate(Path::new("src/b.rs"), Why::Deleted);
+        assert_eq!(model.edges().count(), 0);
+        assert!(model.file(Path::new("src/b.rs")).is_none());
+        let (graph, _) = model.graph();
+        assert!(graph.find("src/b.rs").is_none());
+        assert!(graph.find("src/a.rs > run").is_some());
+    }
+
+    #[test]
+    fn the_graph_carries_details_and_incompleteness() {
+        let mut model = model();
+        let mut run = member("run", 1, 10);
+        run.detail = Some("fn run()".into());
+        symbols(&mut model, "src/a.rs", vec![run]);
+        let id = model.file(Path::new("src/a.rs")).unwrap();
+        let generation = model.state(id).unwrap().generation;
+        model.apply(Update::Edges {
+            file: PathBuf::from("src/a.rs"),
+            generation,
+            request: Request::Imports,
+            kind: EdgeKind::Imports,
+            source: Source::Definition,
+            found: vec![Found {
+                from: None,
+                to: Target::Dependency("serde".into()),
+                count: 2,
+                incomplete: Some(Incomplete::Unresolved { sites: 1 }),
+            }],
+            took: Duration::ZERO,
+        });
+        let (graph, _) = model.graph();
+        let run = graph.find("src/a.rs > run").unwrap();
+        assert_eq!(graph.node(run).detail.as_deref(), Some("fn run()"));
+        assert_eq!(graph.edges().len(), 1);
+        // an unresolved site marks the file that has it, not the edges it does have
+        assert!(!graph.edges()[0].incomplete);
+        assert!(graph.node(graph.find("src/a.rs").unwrap()).incomplete);
+        // an edit clears it, with the file's edges
+        model.invalidate(Path::new("src/a.rs"), Why::Edited { lines: 90 });
+        let (graph, _) = model.graph();
+        assert!(!graph.node(graph.find("src/a.rs").unwrap()).incomplete);
+    }
+
+    #[test]
+    fn the_graph_counts_fields_and_puts_impl_blocks_under_their_type() {
+        let mut model = model();
+        let field = |name: &str, line: u32| Symbol {
+            callable: false,
+            ..member(name, line, line)
+        };
+        let container = |name: &str, start: u32, end: u32, children: Vec<Symbol>| Symbol {
+            container: true,
+            callable: false,
+            children,
+            ..member(name, start, end)
+        };
+        symbols(
+            &mut model,
+            "src/a.rs",
+            vec![
+                container("Shape", 1, 3, vec![field("x", 2), field("y", 3)]),
+                container("Circle", 4, 5, vec![field("r", 5)]),
+                container("impl Shape", 6, 9, vec![member("area", 7, 9)]),
+                container(
+                    "impl From<Shape> for Circle",
+                    10,
+                    12,
+                    vec![member("from", 11, 12)],
+                ),
+            ],
+        );
+        let (graph, ids) = model.graph();
+        let shape = graph.find("src/a.rs > Shape").unwrap();
+        assert_eq!(graph.node(shape).detail.as_deref(), Some("2 fields"));
+        assert!(graph.find("src/a.rs > Shape > area").is_some());
+        assert!(graph.find("src/a.rs > Circle > from").is_some());
+        assert!(graph.find("src/a.rs > Shape > x").is_none());
+        assert!(graph.find("src/a.rs > impl Shape").is_none());
+        // an edge to a field or an impl block goes to the type
+        let file = model.file(Path::new("src/a.rs")).unwrap();
+        let x = model.symbol_at(file, (2, 3)).unwrap();
+        assert_eq!(ids[&x], shape);
+    }
+}

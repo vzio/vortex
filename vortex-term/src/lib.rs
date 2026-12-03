@@ -5,6 +5,7 @@ pub mod api;
 pub mod application;
 pub mod args;
 pub mod builtin_actions;
+pub mod codex_spike;
 pub mod commands;
 pub mod compositor;
 pub mod config;

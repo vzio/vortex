@@ -14,6 +14,15 @@ pub struct TypeHierarchyOptions {
     pub work_done_progress_options: WorkDoneProgressOptions,
 }
 
+/// What a server says of its type hierarchy.
+#[derive(Debug, Eq, PartialEq, Clone, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum TypeHierarchyServerCapability {
+    Simple(bool),
+    Options(TypeHierarchyOptions),
+    RegistrationOptions(TypeHierarchyRegistrationOptions),
+}
+
 #[derive(Debug, Eq, PartialEq, Clone, Default, Deserialize, Serialize)]
 pub struct TypeHierarchyRegistrationOptions {
     #[serde(flatten)]

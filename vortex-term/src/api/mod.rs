@@ -21,7 +21,7 @@ mod load;
 mod node;
 pub mod picker;
 mod tags;
-mod temp;
+pub(crate) mod temp;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
