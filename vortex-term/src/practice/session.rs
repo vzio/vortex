@@ -457,10 +457,22 @@ pub fn after_event(editor: &mut Editor, compositor: &mut Compositor) {
     check_solved(editor);
 }
 
-/// A macro finished playing one step at a time (this fork): its last step may solve the
-/// exercise, as an instant macro does on the key that played it.
+/// A macro finished playing (this fork): its last step may solve the exercise. An instant macro
+/// finishes inside the key that played it, before [`after_event`] names that key's command, so
+/// it is named here first (no other key can be pending while a macro plays).
 pub fn after_playback(editor: &mut Editor) {
     sync(editor);
+    with(|session| {
+        let Some(attempt) = session.attempt.as_mut() else {
+            return;
+        };
+        if attempt.solved_at.is_none() && !session.pending_keys.is_empty() {
+            let sequence = std::mem::take(&mut session.pending_keys).concat();
+            if sequence != ":" {
+                attempt.commands.push(sequence);
+            }
+        }
+    });
     check_solved(editor);
 }
 
