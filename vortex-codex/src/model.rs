@@ -507,6 +507,15 @@ impl Model {
                             }
                         }
                     };
+                    // sites the server resolved to nothing say the file (or the function) may
+                    // have more edges, not that this one is wrong: the mark goes on the node
+                    let incomplete = match found.incomplete {
+                        Some(unresolved @ Incomplete::Unresolved { .. }) => {
+                            self.nodes[from.index()].incomplete = Some(unresolved);
+                            None
+                        }
+                        other => other,
+                    };
                     if from == to {
                         continue;
                     }
@@ -516,7 +525,7 @@ impl Model {
                         kind,
                         count: found.count,
                         source,
-                        incomplete: found.incomplete,
+                        incomplete,
                         to_symbol,
                     });
                 }
@@ -676,6 +685,7 @@ impl Model {
             ) => {
                 self.drop_symbols(id);
                 self.edges.retain(|edge| edge.from != id);
+                self.nodes[id.index()].incomplete = None;
                 if let NodeKind::File { code: true, .. } = self.nodes[id.index()].kind {
                     self.nodes[id.index()].lines = lines;
                 }
@@ -705,7 +715,7 @@ impl Model {
         let mut graph = Graph::new(&self.node(Self::ROOT).name);
         let mut ids = HashMap::new();
         ids.insert(Self::ROOT, Graph::ROOT);
-        self.add_to_graph(Self::ROOT, &mut graph, &mut ids);
+        self.add_to_graph(Self::ROOT, Graph::ROOT, &mut graph, &mut ids);
         for edge in &self.edges {
             let (Some(&from), Some(&to)) = (ids.get(&edge.from), ids.get(&edge.to)) else {
                 continue;
@@ -715,10 +725,69 @@ impl Model {
         (graph, ids)
     }
 
-    fn add_to_graph(&self, id: NodeId, graph: &mut Graph, ids: &mut HashMap<NodeId, GraphId>) {
-        for &child in &self.node(id).children {
+    /// Adds the children of `id` under `parent`, the graph's node of `id` (or of the type it is
+    /// folded into). Two foldings make a file's map show its code rather than its data:
+    ///
+    /// - a type's fields (members that are neither callable nor containers) are not nodes: the
+    ///   type's detail counts them, and edges to them go to the type;
+    /// - a container named after a sibling type as a whole word (`impl Ctx`, `impl Shape for
+    ///   Circle`: the last such word) has its members under that type, as the API browser does.
+    fn add_to_graph(
+        &self,
+        id: NodeId,
+        parent: GraphId,
+        graph: &mut Graph,
+        ids: &mut HashMap<NodeId, GraphId>,
+    ) {
+        let children: Vec<NodeId> = self
+            .node(id)
+            .children
+            .iter()
+            .copied()
+            .filter(|&child| !self.node(child).gone)
+            .collect();
+        let types: Vec<(NodeId, &str)> = children
+            .iter()
+            .filter(|&&child| matches!(self.node(child).kind, NodeKind::Type))
+            .map(|&child| (child, self.node(child).name.as_str()))
+            .collect();
+        let folded_into = |child: NodeId| -> Option<NodeId> {
             let node = self.node(child);
-            if node.gone {
+            if !matches!(node.kind, NodeKind::Type)
+                || types.iter().any(|t| t.0 != child && t.1 == node.name)
+            {
+                return None;
+            }
+            node.name
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .filter(|word| !word.is_empty())
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .find_map(|word| {
+                    types
+                        .iter()
+                        .find(|(other, name)| *other != child && *name == word)
+                        .map(|(other, _)| *other)
+                })
+        };
+        let is_field = |child: NodeId| {
+            let node = self.node(child);
+            matches!(self.node(id).kind, NodeKind::Type)
+                && matches!(node.kind, NodeKind::Member { callable: false })
+                && node.children.iter().all(|&c| self.node(c).gone)
+        };
+        let mut fields = 0;
+        let mut folded = Vec::new();
+        for &child in &children {
+            let node = self.node(child);
+            if is_field(child) {
+                fields += 1;
+                ids.insert(child, parent);
+                continue;
+            }
+            if let Some(target) = folded_into(child) {
+                folded.push((child, target));
                 continue;
             }
             let new = match &node.kind {
@@ -728,9 +797,6 @@ impl Model {
                 }
                 NodeKind::Dependency => graph.dependency(&node.name),
                 kind @ (NodeKind::Type | NodeKind::Member { .. }) => {
-                    let Some(&parent) = ids.get(&id) else {
-                        continue;
-                    };
                     graph.symbol(parent, kind.graph(), &node.name, node.lines)
                 }
                 NodeKind::Repo => continue,
@@ -738,7 +804,26 @@ impl Model {
             graph.set_incomplete(new, node.incomplete.is_some());
             graph.set_detail(new, node.detail.clone());
             ids.insert(child, new);
-            self.add_to_graph(child, graph, ids);
+            self.add_to_graph(child, new, graph, ids);
+        }
+        for (child, target) in folded {
+            let Some(&into) = ids.get(&target) else {
+                continue;
+            };
+            ids.insert(child, into);
+            self.add_to_graph(child, into, graph, ids);
+        }
+        if fields > 0 && parent != Graph::ROOT {
+            let fields = if fields == 1 {
+                "1 field".to_string()
+            } else {
+                format!("{fields} fields")
+            };
+            let detail = match &graph.node(parent).detail {
+                Some(detail) => format!("{detail} ({fields})"),
+                None => fields,
+            };
+            graph.set_detail(parent, Some(detail));
         }
     }
 }
@@ -918,6 +1003,53 @@ mod tests {
         let run = graph.find("src/a.rs > run").unwrap();
         assert_eq!(graph.node(run).detail.as_deref(), Some("fn run()"));
         assert_eq!(graph.edges().len(), 1);
-        assert!(graph.edges()[0].incomplete);
+        // an unresolved site marks the file that has it, not the edges it does have
+        assert!(!graph.edges()[0].incomplete);
+        assert!(graph.node(graph.find("src/a.rs").unwrap()).incomplete);
+        // an edit clears it, with the file's edges
+        model.invalidate(Path::new("src/a.rs"), Why::Edited { lines: 90 });
+        let (graph, _) = model.graph();
+        assert!(!graph.node(graph.find("src/a.rs").unwrap()).incomplete);
+    }
+
+    #[test]
+    fn the_graph_counts_fields_and_puts_impl_blocks_under_their_type() {
+        let mut model = model();
+        let field = |name: &str, line: u32| Symbol {
+            callable: false,
+            ..member(name, line, line)
+        };
+        let container = |name: &str, start: u32, end: u32, children: Vec<Symbol>| Symbol {
+            container: true,
+            callable: false,
+            children,
+            ..member(name, start, end)
+        };
+        symbols(
+            &mut model,
+            "src/a.rs",
+            vec![
+                container("Shape", 1, 3, vec![field("x", 2), field("y", 3)]),
+                container("Circle", 4, 5, vec![field("r", 5)]),
+                container("impl Shape", 6, 9, vec![member("area", 7, 9)]),
+                container(
+                    "impl From<Shape> for Circle",
+                    10,
+                    12,
+                    vec![member("from", 11, 12)],
+                ),
+            ],
+        );
+        let (graph, ids) = model.graph();
+        let shape = graph.find("src/a.rs > Shape").unwrap();
+        assert_eq!(graph.node(shape).detail.as_deref(), Some("2 fields"));
+        assert!(graph.find("src/a.rs > Shape > area").is_some());
+        assert!(graph.find("src/a.rs > Circle > from").is_some());
+        assert!(graph.find("src/a.rs > Shape > x").is_none());
+        assert!(graph.find("src/a.rs > impl Shape").is_none());
+        // an edge to a field or an impl block goes to the type
+        let file = model.file(Path::new("src/a.rs")).unwrap();
+        let x = model.symbol_at(file, (2, 3)).unwrap();
+        assert_eq!(ids[&x], shape);
     }
 }

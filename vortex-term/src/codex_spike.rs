@@ -474,7 +474,15 @@ impl Gather {
 /// edges with their labels), to draw the same graph with the Mermaid renderer and compare.
 pub fn mermaid_source(graph: &Graph, drawing: &vortex_codex_layout::Drawing) -> String {
     use std::fmt::Write;
-    let named: HashSet<vortex_codex_layout::NodeId> = drawing.named.iter().copied().collect();
+    // the named nodes, and the ends of the edges drawn (an edge can end on a box too small to
+    // carry its name: Mermaid gets the name anyway)
+    let mut shown: Vec<vortex_codex_layout::NodeId> = drawing.named.clone();
+    for (from, to, _) in &drawing.lines {
+        shown.extend([*from, *to]);
+    }
+    let mut seen = HashSet::new();
+    shown.retain(|id| seen.insert(*id));
+    let named: HashSet<vortex_codex_layout::NodeId> = shown.iter().copied().collect();
     let parent_of = |id: vortex_codex_layout::NodeId| {
         graph
             .ancestors(id)
@@ -508,7 +516,7 @@ pub fn mermaid_source(graph: &Graph, drawing: &vortex_codex_layout::Drawing) -> 
         }
     }
     let mut children: std::collections::BTreeMap<_, Vec<_>> = std::collections::BTreeMap::new();
-    for &id in &drawing.named {
+    for &id in &shown {
         if id != Graph::ROOT {
             children.entry(parent_of(id)).or_default().push(id);
         }

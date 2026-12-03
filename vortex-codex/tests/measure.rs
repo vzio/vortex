@@ -280,8 +280,15 @@ fn loader() -> Loader {
     Loader::new(config.try_into().expect("languages.toml")).expect("loader")
 }
 
-/// Resolves the imports of `files`, `concurrency` files at a time; the import latencies, and
-/// per file what it resolved to.
+/// How fast the import passes go: files at a time, and the time after which no file is started.
+#[derive(Clone, Copy)]
+struct Pace {
+    concurrency: usize,
+    budget: Duration,
+}
+
+/// Resolves the imports of `files`, `pace.concurrency` files at a time; the import latencies,
+/// the sites, where they resolved to, and how many files were done within the budget.
 async fn resolve_imports(
     client: &Client,
     loader: &Loader,
@@ -289,8 +296,10 @@ async fn resolve_imports(
     files: &[PathBuf],
     language_id: &str,
     roots: &vortex_core::syntax::config::RootMarkers,
-    concurrency: usize,
-    budget: Duration,
+    Pace {
+        concurrency,
+        budget,
+    }: Pace,
 ) -> (Times, usize, usize, usize, HashSet<String>, usize) {
     let encoding = client.offset_encoding();
     let start = Instant::now();
@@ -361,6 +370,10 @@ async fn measure() {
     let ready_limit = Duration::from_secs(env("CODEX_MEASURE_READY", 900));
     let reference_limit: usize = env("CODEX_MEASURE_REFERENCES", 30);
     let sample_budget = Duration::from_secs(env("CODEX_MEASURE_BUDGET", 600));
+    let pace = Pace {
+        concurrency,
+        budget: sample_budget,
+    };
     let root = std::fs::canonicalize(&repo).expect("repository");
     std::env::set_current_dir(&root).expect("cd into the repository");
     let mut report = serde_json::Map::new();
@@ -534,7 +547,11 @@ async fn measure() {
             break;
         }
         if index % 10 == 0 {
-            println!("SAMPLE {index}/{} at {} s", sample.len(), sample_start.elapsed().as_secs());
+            println!(
+                "SAMPLE {index}/{} at {} s",
+                sample.len(),
+                sample_start.elapsed().as_secs()
+            );
         }
         sampled += 1;
         let Some((opened, rope)) = open(&client, path, &language_id) else {
@@ -714,8 +731,7 @@ async fn measure() {
         &folder_files,
         &language_id,
         roots,
-        concurrency,
-        sample_budget,
+        pace,
     )
     .await;
     levels.insert(
@@ -739,8 +755,7 @@ async fn measure() {
         &measured,
         &language_id,
         roots,
-        concurrency,
-        sample_budget,
+        pace,
     )
     .await;
     let took = start.elapsed();

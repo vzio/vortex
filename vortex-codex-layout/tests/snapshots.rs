@@ -1,7 +1,8 @@
 //! The map of Vortex itself, drawn: `fixtures/vortex.graph` is this repository's graph as the
 //! harness exported it (`vortex-codex/tests/measure.rs`, `CODEX_MEASURE_GRAPH`: files and lines
 //! of code, every import resolved by rust-analyzer, and the symbols and calls of the focus files
-//! below). The drawings are committed in `snapshots/`; `UPDATE_SNAPSHOTS=1` writes them again.
+//! below; made from a checkout without the stray `vortex-term/explorer-test-*` folders). The
+//! drawings are committed in `snapshots/`; `UPDATE_SNAPSHOTS=1` writes them again.
 //!
 //! Also checked on that graph: the layout and the drawings are deterministic, and a node's place
 //! is the same at every level (a level only scales the world and filters what is drawn).
