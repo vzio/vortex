@@ -546,8 +546,8 @@ keys = '<paste_after \"x\">'
             err("[[macro]]\nname = \"a\"\nkeys = 'x'\n\n[[macro]]\nname = \"b\"\nkeys = '<nope'\n");
         assert_eq!(line, 5);
         assert!(message.contains("'b'"), "{message}");
-        // an unknown field
-        assert_eq!(err("[[macro]]\nname = \"a\"\nkey = 'x'\n").0, 1);
+        // an unknown field: its own line
+        assert_eq!(err("[[macro]]\nname = \"a\"\nkey = 'x'\n").0, 3);
         // a duplicate
         assert_eq!(
             err("[[macro]]\nname = \"a\"\nkeys = 'x'\n[[macro]]\nname = \"a\"\nkeys = 'y'\n").0,
