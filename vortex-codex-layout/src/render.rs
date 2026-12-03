@@ -1111,6 +1111,34 @@ mod tests {
     }
 
     #[test]
+    fn a_node_the_layout_never_placed_is_skipped_until_it_is() {
+        // a dependency an answer revealed after the layout was made (the crash of `V`: calls
+        // into `std` while the focused file's functions were asked)
+        let mut graph = graph();
+        let world = layout(&graph);
+        let lib = graph.find("src/lib.rs").unwrap();
+        let serde = graph.dependency("serde");
+        graph.edge(lib, serde, EdgeKind::Imports, 1, false);
+        assert!(!world.contains(serde));
+        let facts = Facts::new(&graph);
+        let mut view = View::fit(&world, serde, 100, 30);
+        view.cursor = Some(serde);
+        let drawing = render(&graph, &world, &facts, &view);
+        assert!(drawing.placement.card(serde).is_none());
+        assert!(drawing.placement.card(lib).is_some());
+        // the next layout places it
+        let world = layout(&graph);
+        let view = View::fit(&world, serde, 100, 30);
+        let drawing = render(&graph, &world, &facts, &view);
+        assert!(world.contains(serde));
+        assert!(
+            drawing.placement.card(serde).is_some(),
+            "{}",
+            drawing.canvas.to_text()
+        );
+    }
+
+    #[test]
     fn the_same_view_draws_the_same_cells() {
         let graph = graph();
         let world = layout(&graph);
