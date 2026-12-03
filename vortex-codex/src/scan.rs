@@ -1,12 +1,19 @@
 //! The repository at once: its folders and files with their lines of code, in one walk of the
 //! disk (ignore files applied), before any language server runs. It is all the layout needs.
+//!
+//! Repositories inside it (submodules, clones: a folder with a `.git` of its own) are nodes
+//! whose contents are scanned only when asked ([`scan_folder`]): they are often most of the
+//! folders, and their files are not this repository's.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use vortex_core::syntax::Loader;
 use vortex_core::Language;
 
+#[cfg(test)]
+use crate::model::Nested;
 use crate::model::{Model, Stamp, Why};
 
 /// Whether files of `language` are code: its tags query names functions or methods. Data
@@ -24,11 +31,36 @@ pub fn count_lines(text: &str) -> u32 {
     text.lines().filter(|line| !line.trim().is_empty()).count() as u32
 }
 
-/// The files of the repository at `root` the ignore files keep (hidden ones skipped), sorted.
-fn walk(root: &Path) -> Vec<(PathBuf, Stamp)> {
-    let mut files: Vec<_> = ignore::WalkBuilder::new(root)
+/// Whether `dir` holds a repository of its own: a `.git` directory, or the `.git` file of a
+/// submodule or a linked worktree.
+pub fn is_repository(dir: &Path) -> bool {
+    dir.join(".git").exists()
+}
+
+/// The files under `folder` the ignore files keep (hidden ones skipped), sorted, and the
+/// folders below it holding another repository, which the walk doesn't enter unless `descend`
+/// lists them (their files are that repository's).
+fn walk(folder: &Path, descend: &HashSet<PathBuf>) -> (Vec<(PathBuf, Stamp)>, Vec<PathBuf>) {
+    let nested = Arc::new(Mutex::new(Vec::new()));
+    let found = nested.clone();
+    let descend = descend.clone();
+    let mut files: Vec<_> = ignore::WalkBuilder::new(folder)
         .hidden(true)
         .require_git(false)
+        .filter_entry(move |entry| {
+            let dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+            if entry.depth() == 0 || !dir || !is_repository(entry.path()) {
+                return true;
+            }
+            if descend.contains(entry.path()) {
+                return true;
+            }
+            found
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push(entry.path().to_path_buf());
+            false
+        })
         .build()
         .flatten()
         .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
@@ -42,7 +74,9 @@ fn walk(root: &Path) -> Vec<(PathBuf, Stamp)> {
         })
         .collect();
     files.sort_by(|a, b| a.0.cmp(&b.0));
-    files
+    let mut nested = std::mem::take(&mut *nested.lock().unwrap_or_else(|e| e.into_inner()));
+    nested.sort();
+    (files, nested)
 }
 
 /// Whether the file is code (and its language's id), and its lines of code read from disk.
@@ -73,33 +107,66 @@ impl Reader<'_> {
     }
 }
 
-/// The model of the repository at `root`: every file the ignore files keep (hidden ones
-/// skipped), with its language, lines of code, size and modification time.
-pub fn scan(root: &Path, loader: &Loader) -> Model {
-    let mut model = Model::new(root.to_path_buf());
+/// What a scan of a folder found: its files with their language, whether they are code, their
+/// lines of code and stamps, and the folders below it holding another repository (not entered).
+#[derive(Debug, Default)]
+pub struct Found {
+    pub files: Vec<(PathBuf, Option<String>, bool, u32, Stamp)>,
+    pub nested: Vec<PathBuf>,
+}
+
+impl Found {
+    /// Adds what was found to `model`.
+    pub fn add_to(self, model: &mut Model) {
+        for (path, language, code, lines, stamp) in self.files {
+            let id = model.add_file(&path, language, code, lines);
+            model.set_stamp(id, stamp);
+        }
+        for path in self.nested {
+            model.add_nested(&path);
+        }
+    }
+}
+
+/// Scans `folder` (the repository, or a repository inside it): every file the ignore files
+/// keep (hidden ones skipped), with its language, lines of code, size and modification time;
+/// the repositories inside it are found but not entered.
+pub fn scan_folder(folder: &Path, loader: &Loader) -> Found {
     let mut reader = Reader {
         loader,
         code: HashMap::new(),
     };
-    for (path, stamp) in walk(root) {
-        let (language, code, lines) = reader.read(&path);
-        let id = model.add_file(&path, language, code, lines);
-        model.set_stamp(id, stamp);
-    }
+    let (files, nested) = walk(folder, &HashSet::new());
+    let files = files
+        .into_iter()
+        .map(|(path, stamp)| {
+            let (language, code, lines) = reader.read(&path);
+            (path, language, code, lines, stamp)
+        })
+        .collect();
+    Found { files, nested }
+}
+
+/// The model of the repository at `root` (see [`scan_folder`]).
+pub fn scan(root: &Path, loader: &Loader) -> Model {
+    let mut model = Model::new(root.to_path_buf());
+    scan_folder(root, loader).add_to(&mut model);
     model
 }
 
 /// What changed on disk since `model` was made or last brought up to date: files created,
 /// changed (another modification time or size) and deleted, with their new lines of code and
-/// stamps. One walk of the disk; only the changed files are read.
-pub fn changes(model: &Model, loader: &Loader) -> Vec<(PathBuf, Why, Option<Stamp>)> {
+/// stamps; and repositories inside it that are new. One walk of the disk (into the nested
+/// repositories already scanned, not the others); only the changed files are read.
+pub fn changes(model: &Model, loader: &Loader) -> Changes {
     let mut reader = Reader {
         loader,
         code: HashMap::new(),
     };
     let mut seen = HashSet::new();
     let mut out = Vec::new();
-    for (path, stamp) in walk(&model.root) {
+    let (files, nested) = walk(&model.root, &model.scanned_nested());
+    for (path, stamp) in files {
         match model.file(&path) {
             Some(id) => {
                 seen.insert(id);
@@ -115,11 +182,29 @@ pub fn changes(model: &Model, loader: &Loader) -> Vec<(PathBuf, Why, Option<Stam
         }
     }
     for id in model.files() {
-        if !seen.contains(&id) {
+        if !seen.contains(&id) && model.unscanned_holding(&model.path(id)).is_none() {
             out.push((model.root.join(model.path(id)), Why::Deleted, None));
         }
     }
-    out
+    let nested = nested
+        .into_iter()
+        .filter(|path| model.find(path).is_none())
+        .collect();
+    Changes { files: out, nested }
+}
+
+/// What [`changes`] found.
+#[derive(Debug, Default)]
+pub struct Changes {
+    pub files: Vec<(PathBuf, Why, Option<Stamp>)>,
+    /// Repositories inside the repository that the model doesn't know yet.
+    pub nested: Vec<PathBuf>,
+}
+
+impl Changes {
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty() && self.nested.is_empty()
+    }
 }
 
 #[cfg(test)]
@@ -140,6 +225,7 @@ mod tests {
         std::fs::remove_file(dir.join("src/b.txt")).unwrap();
         std::fs::write(dir.join("src/c.txt"), "three\n").unwrap();
         let mut found: Vec<_> = changes(&model, &loader)
+            .files
             .into_iter()
             .map(|(path, why, _)| (path.strip_prefix(&dir).unwrap().to_path_buf(), why))
             .collect();
@@ -159,6 +245,57 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn repositories_inside_are_nodes_scanned_only_when_asked() {
+        let dir = std::env::temp_dir().join(format!("vortex_codex_nested_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["src", "sub/inner", "sub/deep"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        std::fs::write(dir.join("src/a.txt"), "a\n").unwrap();
+        // a submodule's `.git` is a file; a clone's, a folder
+        std::fs::write(dir.join("sub/.git"), "gitdir: ../.git/modules/sub\n").unwrap();
+        std::fs::write(dir.join("sub/b.txt"), "b\n").unwrap();
+        std::fs::write(dir.join("sub/inner/c.txt"), "c\n").unwrap();
+        std::fs::create_dir_all(dir.join("sub/deep/.git")).unwrap();
+        std::fs::write(dir.join("sub/deep/d.txt"), "d\n").unwrap();
+        let config = vortex_loader::config::default_lang_config();
+        let loader = Loader::new(config.try_into().unwrap()).unwrap();
+
+        let mut model = scan(&dir, &loader);
+        let sub = model.find(Path::new("sub")).unwrap();
+        assert!(model.file(Path::new("src/a.txt")).is_some());
+        assert_eq!(model.node(sub).nested, Nested::Unscanned);
+        assert!(model.node(sub).children.is_empty(), "not entered");
+        assert_eq!(
+            model.unscanned_holding(Path::new("sub/inner/c.txt")),
+            Some(sub)
+        );
+        assert!(changes(&model, &loader).is_empty(), "still not entered");
+
+        let found = scan_folder(&dir.join("sub"), &loader);
+        model.set_scanned(sub);
+        found.add_to(&mut model);
+        assert_eq!(model.node(sub).nested, Nested::Scanned);
+        assert!(model.file(Path::new("sub/b.txt")).is_some());
+        assert!(model.file(Path::new("sub/inner/c.txt")).is_some());
+        let deep = model.find(Path::new("sub/deep")).unwrap();
+        assert_eq!(model.node(deep).nested, Nested::Unscanned);
+        assert!(model.file(Path::new("sub/deep/d.txt")).is_none());
+        // a later walk goes into the scanned one, and not into the other
+        assert!(changes(&model, &loader).is_empty());
+        std::fs::write(dir.join("sub/b.txt"), "b, longer\n").unwrap();
+        std::fs::write(dir.join("sub/deep/d.txt"), "d, longer\n").unwrap();
+        let found = changes(&model, &loader);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let paths: Vec<_> = found
+            .files
+            .iter()
+            .map(|(path, _, _)| path.clone())
+            .collect();
+        assert_eq!(paths, vec![dir.join("sub/b.txt")]);
     }
 
     #[test]

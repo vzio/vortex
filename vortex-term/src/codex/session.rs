@@ -12,8 +12,9 @@
 //!   changed on disk by its modification time and size, in the walk when Codex opens. Either
 //!   drops what the file said (its symbols, its edges out), asked for again when shown.
 //! - **The graph and its layout** are made again from the model when updates arrived, at most
-//!   every [`REBUILD`] while answers stream in; the layout only when nodes changed (a file's
-//!   symbols: files and folders never move).
+//!   every [`REBUILD`] while answers stream in, in the background (the screen draws the last
+//!   map meanwhile, so nothing Codex does blocks the editor); the layout only when nodes
+//!   changed (a file's symbols: files and folders never move).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -23,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc, watch};
 use vortex_codex::lsp::{self as asks, Ask};
-use vortex_codex::model::{Changed, Load, Model, NodeId, NodeKind, Request, Why};
+use vortex_codex::model::{Changed, Load, Model, Nested, NodeId, NodeKind, Request, Why};
 use vortex_codex_layout::{Facts, Graph, Layout, NodeId as GraphId};
 use vortex_lsp::Client;
 use vortex_view::Editor;
@@ -62,7 +63,10 @@ impl Map {
         for (model_id, graph_id) in pairs {
             to_model.entry(graph_id).or_insert(model_id);
         }
-        let layout = layout.unwrap_or_else(|| vortex_codex_layout::layout(&graph));
+        // a layout is kept only while the graph has the same nodes (only edges arrived)
+        let layout = layout
+            .filter(|layout| layout.len() == graph.len())
+            .unwrap_or_else(|| vortex_codex_layout::layout(&graph));
         let facts = Facts::new(&graph);
         Self {
             graph,
@@ -76,7 +80,7 @@ impl Map {
 
 struct Task {
     handle: tokio::task::JoinHandle<()>,
-    plans: watch::Sender<Plan>,
+    plans: watch::Sender<Arc<Plan>>,
 }
 
 impl Drop for Task {
@@ -99,13 +103,17 @@ pub struct Session {
     /// What arrived and isn't in the map yet.
     dirty_nodes: bool,
     dirty_edges: bool,
+    /// A map being made in the background (it arrives as [`Message::Built`]).
+    building: bool,
+    /// The nested repositories being scanned in the background.
+    expanding: HashSet<PathBuf>,
     built: Instant,
     redraw_pending: bool,
     /// The buffers' versions last seen, by path.
     versions: HashMap<PathBuf, i32>,
     /// The jobs the task has done (since it started), and when the scan started.
     pub done: HashSet<Job>,
-    pub plan: Plan,
+    pub plan: Arc<Plan>,
     pub opened: Instant,
 }
 
@@ -162,11 +170,13 @@ impl Session {
             leases: 0,
             dirty_nodes: false,
             dirty_edges: false,
+            building: false,
+            expanding: HashSet::new(),
             built: Instant::now(),
             redraw_pending: false,
             versions: HashMap::new(),
             done: HashSet::new(),
-            plan: Plan::default(),
+            plan: Arc::default(),
             opened: Instant::now(),
         }
     }
@@ -198,7 +208,7 @@ impl Session {
                 });
             }
         }
-        let (plans, receiver) = watch::channel(Plan::default());
+        let (plans, receiver) = watch::channel(Arc::new(Plan::default()));
         let gather = Gather {
             hidden: editor.language_servers.hidden_documents.clone(),
             loader,
@@ -207,7 +217,7 @@ impl Session {
         };
         let handle = tokio::spawn(gather.run(receiver));
         self.done.clear();
-        self.plan = Plan::default();
+        self.plan = Arc::default();
         self.task = Some(Task { handle, plans });
     }
 
@@ -269,7 +279,10 @@ impl Session {
                     let Some(model) = &mut self.model else {
                         continue;
                     };
-                    for (path, why, stamp) in changes {
+                    for path in &changes.nested {
+                        model.add_nested(path);
+                    }
+                    for (path, why, stamp) in changes.files {
                         // a buffer's own changes are its version's, not the disk's
                         if matches!(why, Why::Changed { .. }) && self.versions.contains_key(&path) {
                             if let (Some(file), Some(stamp)) = (model.file(&path), stamp) {
@@ -297,12 +310,33 @@ impl Session {
                 Message::Done(job) => {
                     self.done.insert(job);
                 }
+                Message::Expanded { folder, found } => {
+                    self.expanding.remove(&folder);
+                    let Some(model) = &mut self.model else {
+                        continue;
+                    };
+                    let Some(id) = model.find(&folder) else {
+                        continue;
+                    };
+                    if model.node(id).nested != Nested::Unscanned {
+                        continue;
+                    }
+                    model.set_scanned(id);
+                    found.add_to(model);
+                    self.dirty_nodes = true;
+                }
+                Message::Built(map) => {
+                    self.map = Some(*map);
+                    self.version += 1;
+                    self.building = false;
+                    self.built = Instant::now();
+                }
             }
         }
         let Some(model) = &self.model else {
             return;
         };
-        if !(self.dirty_nodes || self.dirty_edges) {
+        if !(self.dirty_nodes || self.dirty_edges) || self.building {
             return;
         }
         if self.map.is_some() && self.built.elapsed() < REBUILD {
@@ -315,26 +349,54 @@ impl Session {
             }
             return;
         }
-        let layout = match (&mut self.map, self.dirty_nodes) {
-            (Some(map), false) => Some(std::mem::replace(
-                &mut map.layout,
-                vortex_codex_layout::layout(&Graph::new("")),
-            )),
+        // made in the background from a copy of the model: the graph, its layout and its
+        // facts take time on a big repository, and the screen keeps drawing the last map
+        // meanwhile (the model's ids stay the same, so the screen's places stay valid)
+        let layout = match (&self.map, self.dirty_nodes) {
+            (Some(map), false) => Some(map.layout.clone()),
             _ => None,
         };
-        self.map = Some(Map::new(model, layout));
-        self.version += 1;
-        self.built = Instant::now();
+        let model = model.clone();
+        let sender = self.sender.clone();
+        self.building = true;
         self.redraw_pending = false;
         self.dirty_nodes = false;
         self.dirty_edges = false;
+        tokio::task::spawn_blocking(move || {
+            let map = Map::new(&model, layout);
+            let _ = sender.send(Message::Built(Box::new(map)));
+            vortex_event::request_redraw();
+        });
+    }
+
+    /// Scans the contents of the nested repository `id` (a submodule) in the background, if
+    /// they aren't yet: Codex focused it, or opens on a path inside it.
+    pub fn expand(&mut self, id: NodeId, editor: &Editor) {
+        let Some(model) = &self.model else {
+            return;
+        };
+        if model.node(id).nested != Nested::Unscanned {
+            return;
+        }
+        let folder = model.root.join(model.path(id));
+        if !self.expanding.insert(folder.clone()) {
+            return;
+        }
+        let loader = editor.syn_loader.load_full();
+        let sender = self.sender.clone();
+        tokio::task::spawn_blocking(move || {
+            let found = vortex_codex::scan::scan_folder(&folder, &loader);
+            let _ = sender.send(Message::Expanded { folder, found });
+            vortex_event::request_redraw();
+        });
     }
 
     /// Sends the task a new plan, if it differs from the last one.
     pub fn send_plan(&mut self, plan: Plan) {
-        if plan == self.plan {
+        if plan == *self.plan {
             return;
         }
+        let plan = Arc::new(plan);
         self.plan = plan.clone();
         if let Some(task) = &self.task {
             let _ = task.plans.send(plan);

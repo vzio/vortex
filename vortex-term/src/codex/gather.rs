@@ -50,14 +50,6 @@ pub enum Job {
     },
 }
 
-impl Job {
-    fn file(&self) -> &Path {
-        match self {
-            Job::Symbols { file, .. } | Job::Calls { file, .. } | Job::Imports { file, .. } => file,
-        }
-    }
-}
-
 /// The jobs in the order the screen wants them, with what they need.
 #[derive(Clone, Default)]
 pub struct Plan {
@@ -85,16 +77,17 @@ pub enum Message {
     /// The repository, scanned (the first time Codex opens on it).
     Scanned(Box<vortex_codex::model::Model>),
     /// What changed on disk since the model was made (each time Codex opens again).
-    Changes(
-        Vec<(
-            PathBuf,
-            vortex_codex::model::Why,
-            Option<vortex_codex::model::Stamp>,
-        )>,
-    ),
+    Changes(vortex_codex::scan::Changes),
+    /// The contents of a repository inside this one (a submodule), scanned when focused.
+    Expanded {
+        folder: PathBuf,
+        found: vortex_codex::scan::Found,
+    },
     Update(Update),
     /// A job is done (answered, failed or dropped): for the header's counts.
     Done(Job),
+    /// The map, made again from the model in the background.
+    Built(Box<super::session::Map>),
 }
 
 pub struct Gather {
@@ -327,26 +320,35 @@ impl Gather {
 
     /// Runs the first job of the latest plan not done yet, again and again; waits for another
     /// plan when all are done. Ends when the plan's sender is gone.
-    pub async fn run(self, mut plans: watch::Receiver<Plan>) {
+    pub async fn run(self, mut plans: watch::Receiver<Arc<Plan>>) {
         let mut done: HashSet<Job> = HashSet::new();
         let mut symbols_of = HashMap::new();
+        // the plan being worked through, and where in it the jobs before are all done (a plan
+        // holds every file's imports: tens of thousands of jobs on a big repository)
+        let mut plan = Arc::new(Plan::default());
+        let mut from = 0;
         loop {
-            let next = {
-                let plan = plans.borrow_and_update();
-                plan.jobs
-                    .iter()
-                    .find(|job| !done.contains(job))
-                    .map(|job| (job.clone(), plan.clone()))
-            };
-            let Some((job, plan)) = next else {
+            if plans.has_changed().unwrap_or(false) {
+                plan = plans.borrow_and_update().clone();
+                from = 0;
+            }
+            let next = plan.jobs[from..]
+                .iter()
+                .position(|job| !done.contains(job))
+                .map(|offset| from + offset);
+            let Some(index) = next else {
                 if plans.changed().await.is_err() {
                     return;
                 }
+                // `changed` marks the new plan seen: take it here
+                plan = plans.borrow_and_update().clone();
+                from = 0;
                 continue;
             };
+            from = index;
+            let job = plan.jobs[index].clone();
             log::debug!("codex: {job:?}");
             self.run_job(&job, &plan, &mut symbols_of).await;
-            let _ = job.file();
             done.insert(job.clone());
             self.send(Message::Done(job));
         }

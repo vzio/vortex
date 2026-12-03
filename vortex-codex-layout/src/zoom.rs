@@ -27,10 +27,12 @@ pub const STEP: f64 = 2.0;
 
 impl Camera {
     /// The view of `id`'s system: centered on it, its disk fitting a canvas of `width` by
-    /// `height`, never closer than [`CLOSEST`].
+    /// `height`, never closer than [`CLOSEST`]. A node without a place yet gets the
+    /// repository's view.
     pub fn fit(layout: &Layout, id: NodeId, width: usize, height: usize) -> Self {
+        let id = if layout.contains(id) { id } else { Graph::ROOT };
         Self {
-            center: layout.point(id),
+            center: layout.point(id).unwrap_or_default(),
             scale: fit_scale(layout.fit_radius(id), width, height),
         }
     }

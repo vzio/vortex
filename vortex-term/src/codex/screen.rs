@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use tui::buffer::Buffer as Surface;
-use vortex_codex::model::{Load, Model, NodeId, NodeKind};
+use vortex_codex::model::{Load, Model, Nested, NodeId, NodeKind};
 use vortex_codex_layout::{
     describe, nearest, next_group, zoom::STEP, Camera, Class, Direction, Drawing, Graph,
     NodeId as GraphId, View,
@@ -148,11 +148,22 @@ impl Codex {
         }
     }
 
-    /// The opening target, once the model knows the repository.
-    fn resolve_target(&mut self, model: &Model) {
-        let Some(target) = self.target.take() else {
-            return;
+    /// The opening target, once the model knows the repository. A path inside a repository
+    /// within this one that isn't scanned yet waits for it: gives the repository to scan.
+    fn resolve_target(&mut self, model: &Model) -> Option<NodeId> {
+        let path = match self.target.as_ref()? {
+            Target::Repo => None,
+            Target::Path(path) | Target::Folder(path) | Target::Place { file: path, .. } => {
+                Some(path)
+            }
         };
+        if let Some(nested) = path
+            .filter(|path| model.find(path).is_none())
+            .and_then(|path| model.unscanned_holding(path))
+        {
+            return Some(nested);
+        }
+        let target = self.target.take()?;
         let place = |focus: NodeId, cursor: NodeId| Place {
             focus,
             cursor,
@@ -183,6 +194,7 @@ impl Codex {
                 None => place(Model::ROOT, Model::ROOT),
             },
         };
+        None
     }
 
     /// A node that is gone (its file changed) stands for its nearest ancestor still there.
@@ -193,11 +205,19 @@ impl Codex {
         id
     }
 
+    /// The node's card in the map; a node not in the map yet (it arrived after the map was
+    /// made) stands for its nearest ancestor that is, until the next map places it.
     fn graph_id(map: &Map, model: &Model, id: NodeId) -> GraphId {
-        map.to_graph
-            .get(&Self::alive(model, id))
-            .copied()
-            .unwrap_or(Graph::ROOT)
+        let mut at = Some(Self::alive(model, id));
+        while let Some(id) = at {
+            if let Some(&graph) = map.to_graph.get(&id) {
+                if map.layout.contains(graph) {
+                    return graph;
+                }
+            }
+            at = model.node(id).parent;
+        }
+        Graph::ROOT
     }
 
     pub fn render(&mut self, editor: &mut Editor, area: Rect, surface: &mut Surface) {
@@ -217,9 +237,17 @@ impl Codex {
             let (Some(model), Some(_)) = (session.model.as_mut(), session.map.as_ref()) else {
                 return None;
             };
-            self.resolve_target(model);
+            let waits_for = self.resolve_target(model);
             self.place.focus = Self::alive(model, self.place.focus);
             self.place.cursor = Self::alive(model, self.place.cursor);
+            // a repository inside this one (a submodule) is scanned when focused, or when
+            // Codex opens on a path inside it
+            let unscanned = Some(self.place.focus)
+                .filter(|&focus| model.node(focus).nested == Nested::Unscanned);
+            if let Some(nested) = waits_for.or(unscanned) {
+                session.expand(nested, editor);
+            }
+            let model = session.model.as_mut()?;
             if let Some((file, at)) = self.cursor_at {
                 if model.file(&model.root.join(model.path(file))) != Some(file) {
                     self.cursor_at = None;
@@ -360,8 +388,17 @@ impl Codex {
             return Wants::default();
         };
         let cursor = view.cursor.unwrap_or(view.focus);
-        let at = map.layout.point(cursor);
-        let distance = |id: GraphId| map.layout.point(id).distance(at);
+        let at = map
+            .layout
+            .point(cursor)
+            .or_else(|| map.layout.point(view.focus))
+            .unwrap_or_default();
+        // a node without a place yet (it arrived after the layout) comes last
+        let distance = |id: GraphId| {
+            map.layout
+                .point(id)
+                .map_or(f64::INFINITY, |point| point.distance(at))
+        };
         let to_model = |id: GraphId| map.to_model.get(&id).copied();
         let is_file = |id: NodeId| matches!(model.node(id).kind, NodeKind::File { .. });
         let focus_file = model.file_of(self.place.focus).or_else(|| {
@@ -585,7 +622,7 @@ impl Codex {
         let factor = if closer { 1.0 / STEP } else { STEP };
         let center = session::with(|session| {
             let map = session.map.as_ref()?;
-            Some(map.layout.point(view.focus))
+            map.layout.point(view.focus)
         })
         .flatten();
         let mut camera = view.camera.zoomed(factor, farthest);

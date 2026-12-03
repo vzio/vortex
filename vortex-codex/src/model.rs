@@ -104,6 +104,23 @@ pub struct Node {
     pub incomplete: Option<Incomplete>,
     /// Removed (deleted file, dropped symbols): ids are never reused.
     pub gone: bool,
+    /// A folder holding another repository, and whether its contents are scanned yet.
+    pub nested: Nested,
+}
+
+/// Whether a folder holds another repository (a submodule, or a repository cloned inside this
+/// one: it has a `.git` of its own). Its files are that repository's, often a great many, so
+/// they are scanned only when Codex focuses the folder (or opens on a path inside it), never
+/// asked about before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Nested {
+    /// A plain folder.
+    #[default]
+    No,
+    /// Another repository, its contents not scanned yet.
+    Unscanned,
+    /// Another repository, scanned.
+    Scanned,
 }
 
 /// Why what a node or an edge says may be missing something.
@@ -121,7 +138,7 @@ pub enum Incomplete {
 }
 
 /// Who said an edge exists.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Source {
     /// `textDocument/definition` on an import found by the tags query.
     Definition,
@@ -298,6 +315,9 @@ pub struct Model {
     pub root: PathBuf,
     nodes: Vec<Node>,
     edges: Vec<Edge>,
+    /// Each edge by its ends, kind and source, for [`Model::add_edge`]; made again when
+    /// `edges` changed otherwise (`None`).
+    edge_index: Option<HashMap<(NodeId, NodeId, EdgeKind, Source), usize>>,
     /// Folders and files by path relative to the root; dependencies by name.
     by_path: HashMap<PathBuf, NodeId>,
     dependencies: HashMap<String, NodeId>,
@@ -336,8 +356,10 @@ impl Model {
                 bytes: 0,
                 incomplete: None,
                 gone: false,
+                nested: Nested::No,
             }],
             edges: Vec::new(),
+            edge_index: None,
             by_path: HashMap::new(),
             dependencies: HashMap::new(),
             files: HashMap::new(),
@@ -362,6 +384,7 @@ impl Model {
             bytes: 0,
             incomplete: None,
             gone: false,
+            nested: Nested::No,
         });
         self.nodes[parent.index()].children.push(id);
         id
@@ -410,6 +433,46 @@ impl Model {
         self.by_path.insert(path, id);
         self.files.insert(id, FileState::default());
         id
+    }
+
+    /// Adds a folder holding another repository (a path under the root, or relative to it),
+    /// its contents not scanned.
+    pub fn add_nested(&mut self, path: &Path) -> NodeId {
+        let path = self.relative(path).to_path_buf();
+        let id = self.folder(&path);
+        if self.nodes[id.index()].nested == Nested::No && self.nodes[id.index()].children.is_empty()
+        {
+            self.nodes[id.index()].nested = Nested::Unscanned;
+        }
+        id
+    }
+
+    /// Marks a nested repository's contents scanned.
+    pub fn set_scanned(&mut self, id: NodeId) {
+        if self.nodes[id.index()].nested == Nested::Unscanned {
+            self.nodes[id.index()].nested = Nested::Scanned;
+        }
+    }
+
+    /// The nested repositories whose contents are scanned, as paths on disk (a walk of the
+    /// disk goes into these, and stops at the others).
+    pub fn scanned_nested(&self) -> std::collections::HashSet<PathBuf> {
+        self.nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| node.nested == Nested::Scanned && !node.gone)
+            .map(|(index, _)| self.root.join(self.path(NodeId(index as u32))))
+            .collect()
+    }
+
+    /// The unscanned nested repository holding `path` (under the root, or relative to it), if
+    /// any: what to scan for Codex to show it.
+    pub fn unscanned_holding(&self, path: &Path) -> Option<NodeId> {
+        let relative = self.relative(path);
+        relative.ancestors().find_map(|folder| {
+            let &id = self.by_path.get(folder)?;
+            (self.nodes[id.index()].nested == Nested::Unscanned).then_some(id)
+        })
     }
 
     /// Records a file's stamp (its size shows on the map for files without lines of code).
@@ -618,6 +681,9 @@ impl Model {
                 let Some(id) = self.current(&file, generation) else {
                     return Changed::Nothing;
                 };
+                // an edge into a package outside the repository adds its node: the layout
+                // must place it
+                let nodes = self.nodes.len();
                 for found in found {
                     let from = found
                         .from
@@ -625,15 +691,17 @@ impl Model {
                         .unwrap_or(id);
                     let (to, to_symbol) = match found.to {
                         Target::Dependency(name) => (self.dependency(&name), None),
-                        Target::File { path, at } => {
-                            let Some(file) = self.file(&path) else {
-                                continue;
-                            };
-                            match at.and_then(|at| self.symbol_at(file, at)) {
+                        Target::File { path, at } => match self.file(&path) {
+                            Some(file) => match at.and_then(|at| self.symbol_at(file, at)) {
                                 Some(symbol) => (symbol, self.symbol_path(symbol)),
                                 None => (file, None),
-                            }
-                        }
+                            },
+                            // into another repository not scanned yet: its folder
+                            None => match self.unscanned_holding(&path) {
+                                Some(nested) => (nested, None),
+                                None => continue,
+                            },
+                        },
                     };
                     // sites the server resolved to nothing say the file (or the function) may
                     // have more edges, not that this one is wrong: the mark goes on the node
@@ -658,7 +726,11 @@ impl Model {
                     });
                 }
                 self.set_load(id, request, Load::Ready { took });
-                Changed::Edges
+                if self.nodes.len() > nodes {
+                    Changed::Nodes
+                } else {
+                    Changed::Edges
+                }
             }
             Update::Calls {
                 file,
@@ -703,16 +775,24 @@ impl Model {
 
     /// Adds an edge, or its count to the same one (same ends, kind and source).
     pub fn add_edge(&mut self, edge: Edge) {
-        if let Some(same) = self.edges.iter_mut().find(|other| {
-            other.from == edge.from
-                && other.to == edge.to
-                && other.kind == edge.kind
-                && other.source == edge.source
-        }) {
+        let edges = &self.edges;
+        let index = self.edge_index.get_or_insert_with(|| {
+            let mut index = HashMap::new();
+            for (at, other) in edges.iter().enumerate() {
+                index
+                    .entry((other.from, other.to, other.kind, other.source))
+                    .or_insert(at);
+            }
+            index
+        });
+        let key = (edge.from, edge.to, edge.kind, edge.source);
+        if let Some(&at) = index.get(&key) {
+            let same = &mut self.edges[at];
             same.count += edge.count;
             same.incomplete = same.incomplete.or(edge.incomplete);
             return;
         }
+        index.insert(key, self.edges.len());
         self.edges.push(edge);
     }
 
@@ -778,6 +858,7 @@ impl Model {
             return;
         }
         let set: std::collections::HashSet<NodeId> = symbols.iter().copied().collect();
+        self.edge_index = None;
         self.edges.retain(|edge| !set.contains(&edge.from));
         for edge in &mut self.edges {
             if set.contains(&edge.to) {
@@ -803,6 +884,7 @@ impl Model {
                 by_path.insert(path, id);
             }
         }
+        self.edge_index = None;
         for edge in &mut self.edges {
             if edge.to == file {
                 if let Some(symbol) = edge.to_symbol.as_ref().and_then(|path| by_path.get(path)) {
@@ -813,6 +895,7 @@ impl Model {
     }
 
     fn merge_duplicate_edges(&mut self) {
+        self.edge_index = None;
         let mut merged: Vec<Edge> = Vec::with_capacity(self.edges.len());
         let mut index: HashMap<(NodeId, NodeId, EdgeKind, Option<String>), usize> = HashMap::new();
         for edge in std::mem::take(&mut self.edges) {
@@ -839,6 +922,7 @@ impl Model {
                 Some(id),
             ) => {
                 self.drop_symbols(id);
+                self.edge_index = None;
                 self.edges.retain(|edge| edge.from != id);
                 self.nodes[id.index()].incomplete = None;
                 if let NodeKind::File { code: true, .. } = self.nodes[id.index()].kind {
@@ -852,6 +936,7 @@ impl Model {
             }
             (Why::Deleted, Some(id)) => {
                 self.drop_symbols(id);
+                self.edge_index = None;
                 self.edges.retain(|edge| edge.from != id && edge.to != id);
                 self.nodes[id.index()].gone = true;
                 if let Some(parent) = self.nodes[id.index()].parent {
@@ -968,6 +1053,7 @@ impl Model {
                 new,
                 matches!(node.kind, NodeKind::Member { callable: true }),
             );
+            graph.set_unscanned(new, node.nested == Nested::Unscanned);
             ids.insert(child, new);
             self.add_to_graph(child, new, graph, ids);
         }
@@ -1151,7 +1237,7 @@ mod tests {
         symbols(&mut model, "src/a.rs", vec![run]);
         let id = model.file(Path::new("src/a.rs")).unwrap();
         let generation = model.state(id).unwrap().generation;
-        model.apply(Update::Edges {
+        let imports = || Update::Edges {
             file: PathBuf::from("src/a.rs"),
             generation,
             request: Request::Imports,
@@ -1164,11 +1250,15 @@ mod tests {
                 incomplete: Some(Incomplete::Unresolved { sites: 1 }),
             }],
             took: Duration::ZERO,
-        });
+        };
+        // the edge's dependency is a new node: the layout must place it
+        assert_eq!(model.apply(imports()), Changed::Nodes);
+        assert_eq!(model.apply(imports()), Changed::Edges);
         let (graph, _) = model.graph();
         let run = graph.find("src/a.rs > run").unwrap();
         assert_eq!(graph.node(run).detail.as_deref(), Some("fn run()"));
         assert_eq!(graph.edges().len(), 1);
+        assert_eq!(graph.edges()[0].count, 4);
         // an unresolved site marks the file that has it, not the edges it does have
         assert!(!graph.edges()[0].incomplete);
         assert!(graph.node(graph.find("src/a.rs").unwrap()).incomplete);
