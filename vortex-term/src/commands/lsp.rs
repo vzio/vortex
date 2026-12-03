@@ -809,8 +809,12 @@ pub fn code_action(cx: &mut Context) {
             .collect();
 
     if futures.is_empty() && builtin.is_empty() {
-        cx.editor
-            .set_error("No actions here: no language server offers any, nor Vortex");
+        // a provider's error (a broken macro file) says more
+        let reported = matches!(cx.editor.get_status(), Some((_, &Severity::Error)));
+        if !reported {
+            cx.editor
+                .set_error("No actions here: no language server offers any, nor Vortex");
+        }
         return;
     }
 

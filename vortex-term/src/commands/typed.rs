@@ -5106,13 +5106,23 @@ pub(super) fn execute_command(
 
 #[allow(clippy::unnecessary_unwrap)]
 pub(super) fn command_mode(cx: &mut Context) {
+    // the register typed before `:` (`"a:yank-join`, `"a:save-macro x`) is the command's: `:`
+    // took it from the editor, so it goes back while the command runs
+    let register = cx.register;
     let mut prompt = Prompt::new(
         ":".into(),
         Some(':'),
         complete_command_line,
         move |cx: &mut compositor::Context, input: &str, event: PromptEvent| {
+            let validate = event == PromptEvent::Validate && register.is_some();
+            if validate {
+                cx.editor.selected_register = register;
+            }
             if let Err(err) = execute_command_line(cx, input, event) {
                 cx.editor.set_error(err.to_string());
+            }
+            if validate {
+                cx.editor.selected_register = None;
             }
         },
     );

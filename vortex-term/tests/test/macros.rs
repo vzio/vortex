@@ -338,9 +338,8 @@ async fn saving_a_name_again_replaces_the_macro() -> anyhow::Result<()> {
     .await
 }
 
-// `"b` is spent by the `:` key (EditorView takes `selected_register` into the command's context
-// and `command_mode` doesn't put it back), so `:save-macro` sees no register and saves `@`.
-#[ignore = "bug: `\"b:save-macro name` saves the macro of `@`, not of `b`: `:` spends the register"]
+// `"b` before `:` is the register `:save-macro` reads (`:` takes it into its context and gives it
+// back while the command runs).
 #[tokio::test(flavor = "multi_thread")]
 async fn save_macro_takes_the_register_typed_before_it() -> anyhow::Result<()> {
     let _user = USER.lock().await;
@@ -357,7 +356,7 @@ async fn save_macro_takes_the_register_typed_before_it() -> anyhow::Result<()> {
                     assert_eq!(status(app), "Saved macro 'from b' for rust");
                     assert_eq!(
                         saved_in(&macros.join("rust.toml")),
-                        vec![("from b".to_owned(), "iin b<esc>".to_owned())]
+                        vec![("from b".to_owned(), "iin<space>b<esc>".to_owned())]
                     );
                 }),
             ),
@@ -744,7 +743,6 @@ async fn a_broken_file_in_space_a_is_an_error_with_its_line_and_the_other_action
 
 // `macros::actions` sets the file error while the actions are gathered; `code_action` then finds
 // nothing else to offer and its "No actions here" error replaces it.
-#[ignore = "bug: with nothing else to offer, `space a` shows \"No actions here\" instead of the macro file's `<file>:<line>:` error"]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_broken_file_alone_in_space_a_does_not_crash_and_says_what_is_wrong() -> anyhow::Result<()>
 {
