@@ -37,3 +37,24 @@
 
 ; Codex (this fork): imported packages, to resolve to files.
 (import_spec path: (interpreted_string_literal) @import)
+
+; The API browser (this fork): exported names start with an uppercase letter.
+(function_declaration
+  name: (identifier) @public
+  (#match? @public "^[A-Z]"))
+
+(method_declaration
+  name: (field_identifier) @public
+  (#match? @public "^[A-Z]"))
+
+(const_spec
+  name: (identifier) @public
+  (#match? @public "^[A-Z]"))
+
+(type_spec
+  name: (type_identifier) @public
+  (#match? @public "^[A-Z]"))
+
+(type_alias
+  name: (type_identifier) @public
+  (#match? @public "^[A-Z]"))

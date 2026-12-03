@@ -421,11 +421,11 @@
  :lsp-restart restarts the servers, and :log-open shows what
  went wrong.
 
- :api-browse (in progress) browses what the server knows, one
- level at a time: the codebase's files and their symbols, what
- is in scope at the cursor, the packages, the standard library.
- l opens an item, h goes back, Enter goes to its definition,
- and ? lists the keys.
+ :codex-browse browses what the server knows, one level at a
+ time: the codebase's files and their symbols, what is in scope
+ at the cursor, the packages, the standard library. l opens an
+ item, h goes back, Enter goes to its definition, and ? lists
+ the keys. For a map of the whole repository, see chapter 22.
 
 
 
@@ -856,6 +856,41 @@
                       space a does the same
   :set macro-speed N  steps per second for q (20 by default;
                       0 plays at once)
+
+
+
+=================================================================
+=                        22 CODEX (FORK)                        =
+=================================================================
+
+ Codex draws the repository as a map: folders, files, their
+ types and functions, with the imports between files and the
+ calls between functions as lines. It is one view at every
+ level; you zoom and the same places show more. Everything on
+ it comes from the language servers and the syntax queries,
+ never from a guess, and opening it starts no server.
+
+  V              Codex at the file, on the function under the
+                 cursor
+  space V        Codex at the file's folder
+
+ On a Markdown buffer V still shows the rendered page. :codex
+ [path] opens it at a file or folder, or at the repository, and
+ vx --codex [path] starts in it.
+
+  h j k l        the cursor to the nearest card
+  H J K L        the cursor to the next group
+  Enter          go into the node; on a function, open it
+  Esc            one level out; at the top, leave Codex
+  + -            closer, farther
+  s              find a node by name
+  t  c           tree lines, tints per top folder: on or off
+  ga             back to the last place
+  ?              the keys
+
+ The line at the bottom says what the cursor is on. "possibly
+ incomplete" means the server could not resolve every call or
+ import it saw.
 
 
 

@@ -1,11 +1,10 @@
 #[macro_use]
 extern crate vortex_view;
 
-pub mod api;
 pub mod application;
 pub mod args;
 pub mod builtin_actions;
-pub mod codex_spike;
+pub mod codex;
 pub mod commands;
 pub mod compositor;
 pub mod config;

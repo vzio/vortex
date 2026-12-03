@@ -4,7 +4,10 @@
 //!   document symbols;
 //! - **`@import`**: the names a file imports, where a language server's go-to-definition tells
 //!   which file (or package) they come from;
-//! - **`@reference.call`**: call sites, to count the calls a call hierarchy didn't resolve.
+//! - **`@reference.call`**: call sites, to count the calls a call hierarchy didn't resolve;
+//! - **`@public`**: the names visible outside their file or module (patterns without a
+//!   definition, so other users of the query skip them). A query with the capture says that
+//!   every other name is private; without it, visibility is unknown.
 
 use std::path::Path;
 
@@ -27,6 +30,8 @@ pub struct Sites {
     pub definitions: Vec<Symbol>,
     pub imports: Vec<Site>,
     pub calls: Vec<Site>,
+    /// The positions of the public names, when the query knows (`@public`).
+    pub public: Option<std::collections::HashSet<(u32, u32)>>,
 }
 
 struct Definition {
@@ -59,6 +64,9 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
         };
         let query = &query.query;
         let name_capture = query.get_capture("name");
+        if query.get_capture("public").is_some() && sites.public.is_none() {
+            sites.public = Some(Default::default());
+        }
         let mut definition = None;
         let mut call = None;
         let mut name = None;
@@ -80,6 +88,10 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
                     at,
                     text: written.trim_matches(['"', '\'', '<', '>', '`']).to_string(),
                 });
+            } else if capture == "public" {
+                if let Some(public) = &mut sites.public {
+                    public.insert(position(range.start));
+                }
             } else if Some(node.capture) == name_capture {
                 name = Some(range);
             }
@@ -118,8 +130,21 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     definitions.dedup_by(|later, earlier| later.range == earlier.range);
     let mut definitions = definitions.into_iter().peekable();
     sites.definitions = nest(&mut definitions, None);
+    if let Some(public) = &sites.public {
+        mark_public(&mut sites.definitions, public);
+    }
     sites.imports.dedup();
     Some(sites)
+}
+
+/// Sets each symbol's visibility from the positions of the public names: a symbol whose name
+/// starts at one is public, any other private (a server's symbols, matched by their names'
+/// positions, or the query's own definitions).
+pub fn mark_public(symbols: &mut [Symbol], public: &std::collections::HashSet<(u32, u32)>) {
+    for symbol in symbols {
+        symbol.public = Some(public.contains(&symbol.name_at));
+        mark_public(&mut symbol.children, public);
+    }
 }
 
 fn nest(
@@ -139,8 +164,128 @@ fn nest(
             span: definition.span,
             name_at: definition.name_at,
             detail: None,
+            public: None,
             children,
         });
     }
     symbols
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn find<'a>(symbols: &'a [Symbol], name: &str) -> Option<&'a Symbol> {
+        symbols.iter().find_map(|symbol| {
+            if symbol.name == name {
+                Some(symbol)
+            } else {
+                find(&symbol.children, name)
+            }
+        })
+    }
+
+    #[test]
+    fn public_names_in_eight_languages() {
+        let config = vortex_loader::config::default_lang_config();
+        let loader = Loader::new(config.try_into().unwrap()).unwrap();
+        // (file, source, a public name, a private name); every grammar is built in the
+        // runtime directory of this repository.
+        let cases = [
+            ("x.rs", "pub fn shown() {}\nfn hidden() {}\n", "shown", "hidden"),
+            (
+                "x.ts",
+                "export function shown() {}\nfunction hidden() {}\n",
+                "shown",
+                "hidden",
+            ),
+            (
+                "x.js",
+                "export function shown() {}\nfunction hidden() {}\nexport const kept = () => {};\nconst lost = () => {};\n",
+                "shown",
+                "hidden",
+            ),
+            (
+                "x.js",
+                "export const shown = () => {};\nconst hidden = () => {};\n",
+                "shown",
+                "hidden",
+            ),
+            ("x.go", "package x\nfunc Shown() {}\nfunc hidden() {}\n", "Shown", "hidden"),
+            ("x.c", "int shown(void) { return 0; }\nstatic int hidden(void) { return 1; }\n", "shown", "hidden"),
+            ("x.h", "int shown(void);\nstatic int hidden(void);\n", "shown", "hidden"),
+            ("x.cpp", "int shown() { return 0; }\nstatic int hidden() { return 1; }\n", "shown", "hidden"),
+            (
+                "x.lua",
+                "function M.shown() end\nfunction M:method() end\nlocal function hidden() end\n",
+                "shown",
+                "hidden",
+            ),
+            (
+                "x.lua",
+                "function M:shown() end\nlocal function hidden() end\n",
+                "shown",
+                "hidden",
+            ),
+            (
+                "x.py",
+                "def shown():\n    pass\n\ndef _hidden():\n    pass\n\nclass C:\n    def __init__(self):\n        pass\n    def _private(self):\n        pass\n",
+                "shown",
+                "_hidden",
+            ),
+            (
+                "x.java",
+                "public class Shown {\n    public void run() {}\n    void hidden() {}\n}\nclass Other {}\n",
+                "Shown",
+                "Other",
+            ),
+        ];
+        for (file, text, public, private) in cases {
+            let sites = sites(
+                &loader,
+                Path::new(file),
+                &Rope::from(text),
+                OffsetEncoding::Utf8,
+            )
+            .unwrap_or_else(|| panic!("{file}: no tags query"));
+            let got = |name: &str| {
+                find(&sites.definitions, name)
+                    .unwrap_or_else(|| {
+                        panic!("{file}: no definition {name}: {:?}", sites.definitions)
+                    })
+                    .public
+            };
+            assert_eq!(got(public), Some(true), "{file}: {public}");
+            assert_eq!(got(private), Some(false), "{file}: {private}");
+        }
+        let python = "class C:\n    def __init__(self):\n        pass\n    def _private(self):\n        pass\n";
+        let found = sites(
+            &loader,
+            Path::new("x.py"),
+            &Rope::from(python),
+            OffsetEncoding::Utf8,
+        )
+        .unwrap();
+        assert_eq!(
+            find(&found.definitions, "__init__").unwrap().public,
+            Some(true)
+        );
+        assert_eq!(
+            find(&found.definitions, "_private").unwrap().public,
+            Some(false)
+        );
+        let java = "public class Shown {\n    public void run() {}\n    void hidden() {}\n}\n";
+        let found = sites(
+            &loader,
+            Path::new("x.java"),
+            &Rope::from(java),
+            OffsetEncoding::Utf8,
+        )
+        .unwrap();
+        assert_eq!(find(&found.definitions, "run").unwrap().public, Some(true));
+        assert_eq!(
+            find(&found.definitions, "hidden").unwrap().public,
+            Some(false)
+        );
+    }
 }

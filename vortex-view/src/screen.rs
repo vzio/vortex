@@ -57,7 +57,7 @@ pub enum ScreenKind {
     Markdown,
     /// The debug panel (`crate::debug`): variables, watch, call stack, breakpoints, console.
     DebugPanel,
-    /// Codex's spike (`crate::codex_spike`, hidden): the prototype map around a file.
+    /// Codex (`crate::codex`): the repository as a map, from its folders down to functions.
     Codex,
 }
 

@@ -34,6 +34,17 @@ pub const BUILT_IN_THEMES: &[&str] = &[
 /// The name of the Matrix theme (`matrix_theme.toml`): phosphor green on black.
 pub const MATRIX_THEME_NAME: &str = "matrix";
 
+/// Codex's tints, one per top folder in turn (this fork): each its own scope, or else a syntax
+/// scope every theme has (see [`Theme::codex_tint`]).
+pub const CODEX_TINTS: [(&str, &str); 6] = [
+    ("ui.codex.tint.1", "type"),
+    ("ui.codex.tint.2", "string"),
+    ("ui.codex.tint.3", "function"),
+    ("ui.codex.tint.4", "constant"),
+    ("ui.codex.tint.5", "namespace"),
+    ("ui.codex.tint.6", "constant.numeric"),
+];
+
 pub static DEFAULT_THEME_DATA: LazyLock<Value> = LazyLock::new(|| {
     let bytes = include_bytes!("../../theme.toml");
     toml::from_str(str::from_utf8(bytes).unwrap()).expect("Failed to parse base default theme")
@@ -520,6 +531,19 @@ impl Theme {
     /// which falls back to `error`.
     pub fn get_or(&self, scope: &str, fallback: &str) -> Style {
         self.try_get(scope).unwrap_or_else(|| self.get(fallback))
+    }
+
+    /// The foreground of Codex's tint `index` (from 0, wrapping around): its own scope when the
+    /// theme has it exactly, else its fallback's.
+    pub fn codex_tint(&self, index: usize) -> Style {
+        let (own, fallback) = CODEX_TINTS[index % CODEX_TINTS.len()];
+        let style = self
+            .try_get_exact(own)
+            .unwrap_or_else(|| self.get(fallback));
+        Style {
+            fg: style.fg,
+            ..Style::default()
+        }
     }
 
     /// Get the style of a scope, without falling back to dot separated broader

@@ -834,10 +834,11 @@ async fn v_and_escape_go_back_to_the_source_at_the_reading_line() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn v_on_another_buffer_is_an_error() {
+async fn the_page_of_another_buffer_is_an_error() {
+    // (`V` on another buffer opens Codex: see codex.rs)
     let fixture = fixture();
     let mut session = source(&fixture.main).await;
-    session.keys("V").await;
+    session.keys("<C-w>V").await;
     assert_eq!(status(&session.app), "Not a Markdown buffer");
     assert!(session
         .app

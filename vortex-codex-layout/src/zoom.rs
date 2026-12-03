@@ -1,112 +1,131 @@
-//! Semantic zoom: a level is a fixed scale of the world and a filter, never a new layout.
+//! Zoom is a camera over the fixed world, never a new layout: a center and a scale. The view of
+//! a node (its *system*: it and everything around it) fits its disk on the screen, never closer
+//! than the closest zoom, where cards have the room the layout made for them. Zooming in or out
+//! scales around the same center; what is drawn at a scale is decided by the forms
+//! ([`crate::cards`]), by weight and room.
 //!
-//! | Level | Scale | Draws | Edges |
-//! | --- | --- | --- | --- |
-//! | Repo | the whole world fits (1/32 or less) | top folders, their subfolders; the focus file as a block | imports between the folders drawn |
-//! | Folder | 1/16 | every folder; files as blocks where they touch the focus folder | imports of the focus folder |
-//! | Neighborhood | 1/4 | folders and files; the focus file's neighbours named | imports of the focus file |
-//! | File | 1/1 | everything near; the focus file's types and members | calls (and implements) of its members |
-//!
-//! Within a level every node is where it is at every focus (moving the focus pans); between
-//! levels it is at the same world position, scaled. Nodes are hidden, or drawn without a name,
-//! by their [`Weights`]: distance from the focus in the tree, edges to it, size.
+//! [`Weights`] say how much each node matters around a focus: its links to the focus, its links
+//! in and out, its size, and its distance from the focus in the tree.
 
-use crate::graph::{EdgeKind, Graph, Kind, NodeId};
-use crate::layout::Layout;
+use crate::graph::{EdgeKind, Graph, NodeId};
+use crate::layout::{Layout, Point, COLUMNS_PER_UNIT};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Level {
-    Repo,
-    Folder,
-    Neighborhood,
-    File,
+/// Where the view looks: the world point at the canvas's center, and how many world units a
+/// unit of the screen (3 columns, 1 row) shows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Camera {
+    pub center: Point,
+    /// 1 at the closest zoom, more further out.
+    pub scale: f64,
 }
 
-impl Level {
-    pub const ALL: [Level; 4] = [Level::Repo, Level::Folder, Level::Neighborhood, Level::File];
+/// The closest zoom: cards have the room the layout made for them.
+pub const CLOSEST: f64 = 1.0;
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Level::Repo => "repo",
-            Level::Folder => "folder",
-            Level::Neighborhood => "neighbours",
-            Level::File => "file",
+/// How much `+` and `-` zoom.
+pub const STEP: f64 = 2.0;
+
+impl Camera {
+    /// The view of `id`'s system: centered on it, its disk fitting a canvas of `width` by
+    /// `height`, never closer than [`CLOSEST`].
+    pub fn fit(layout: &Layout, id: NodeId, width: usize, height: usize) -> Self {
+        Self {
+            center: layout.point(id),
+            scale: fit_scale(layout.fit_radius(id), width, height),
         }
     }
 
-    pub fn zoom_in(self) -> Self {
-        match self {
-            Level::Repo => Level::Folder,
-            Level::Folder => Level::Neighborhood,
-            Level::Neighborhood | Level::File => Level::File,
+    /// The canvas position (column, row; fractional) of a world point.
+    pub fn to_canvas(&self, point: Point, width: usize, height: usize) -> (f64, f64) {
+        (
+            (point.x - self.center.x) * COLUMNS_PER_UNIT / self.scale + width as f64 / 2.0,
+            (point.y - self.center.y) / self.scale + height as f64 / 2.0,
+        )
+    }
+
+    /// The cell of a world point.
+    pub fn cell(&self, point: Point, width: usize, height: usize) -> (i32, i32) {
+        let (x, y) = self.to_canvas(point, width, height);
+        (x.floor() as i32, y.floor() as i32)
+    }
+
+    /// The world point at the center of a cell.
+    pub fn to_world(&self, column: i32, row: i32, width: usize, height: usize) -> Point {
+        Point::new(
+            self.center.x
+                + (column as f64 + 0.5 - width as f64 / 2.0) * self.scale / COLUMNS_PER_UNIT,
+            self.center.y + (row as f64 + 0.5 - height as f64 / 2.0) * self.scale,
+        )
+    }
+
+    /// The camera moved by `columns` and `rows`.
+    pub fn panned(&self, columns: i32, rows: i32) -> Self {
+        Self {
+            center: Point::new(
+                self.center.x + columns as f64 * self.scale / COLUMNS_PER_UNIT,
+                self.center.y + rows as f64 * self.scale,
+            ),
+            scale: self.scale,
         }
     }
 
-    pub fn zoom_out(self) -> Self {
-        match self {
-            Level::File => Level::Neighborhood,
-            Level::Neighborhood => Level::Folder,
-            Level::Folder | Level::Repo => Level::Repo,
+    /// The camera zoomed in (`factor` < 1) or out around the same center, between the closest
+    /// zoom and `farthest`.
+    pub fn zoomed(&self, factor: f64, farthest: f64) -> Self {
+        Self {
+            center: self.center,
+            scale: (self.scale * factor).clamp(CLOSEST, farthest.max(CLOSEST)),
         }
     }
 
-    /// The edges drawn at this level.
-    pub fn edge_kinds(self) -> &'static [EdgeKind] {
-        match self {
-            Level::File => &[EdgeKind::Calls, EdgeKind::Implements],
-            _ => &[EdgeKind::Imports],
-        }
-    }
-}
-
-/// How many world cells one cell of the screen shows at `level`, for a canvas of
-/// `width` x `height`: fixed for a repository and a screen size, so a level always looks the same.
-pub fn divisor(level: Level, layout: &Layout, width: usize, height: usize) -> i32 {
-    match level {
-        Level::File => 1,
-        Level::Neighborhood => 4,
-        Level::Folder => 16,
-        Level::Repo => {
-            let world = layout.world();
-            let fit = (world.w as f64 / width.max(1) as f64)
-                .max(world.h as f64 / height.max(1) as f64)
-                .ceil() as i32;
-            (fit.max(32) as u32).next_power_of_two() as i32
-        }
-    }
-}
-
-/// The node a level centers on and measures distances from: the focus file at the two closest
-/// levels, its folder at the folder level, the repository at the top.
-pub fn anchor(graph: &Graph, focus: NodeId, level: Level) -> NodeId {
-    let file = graph.file_of(focus);
-    match level {
-        Level::File | Level::Neighborhood => file.unwrap_or(focus),
-        Level::Folder => match file {
-            Some(file) => graph.node(file).parent.unwrap_or(Graph::ROOT),
-            None => focus,
-        },
-        Level::Repo => Graph::ROOT,
+    /// A length of the world in columns.
+    pub fn columns(&self, length: f64) -> f64 {
+        length * COLUMNS_PER_UNIT / self.scale
     }
 }
 
-/// Each node's weight around an anchor: the edges between it (with all it contains) and the
-/// anchor (with all it contains), and its distance from it in the tree.
+/// The scale at which a disk of `radius` fits a canvas of `width` by `height`.
+pub fn fit_scale(radius: f64, width: usize, height: usize) -> f64 {
+    let half_w = (width as f64 / 2.0 - 1.0).max(1.0);
+    let half_h = (height as f64 / 2.0 - 0.5).max(1.0);
+    (radius * COLUMNS_PER_UNIT / half_w)
+        .max(radius / half_h)
+        .max(CLOSEST)
+}
+
+/// Each node's weight around a focus.
 pub struct Weights {
+    /// Links between the node (with all under it) and the focus (with all under it).
     strength: Vec<u32>,
+    /// Links in and out of the node (with all under it), whatever the other end.
+    degree: Vec<u32>,
+    /// Its distance from the focus in the tree.
     distance: Vec<u16>,
+    /// Lines of code of it and all under it.
+    lines: Vec<u64>,
 }
 
 impl Weights {
-    pub fn new(graph: &Graph, anchor: NodeId, kinds: &[EdgeKind]) -> Self {
-        let mut strength = vec![0u32; graph.len()];
+    pub fn new(graph: &Graph, focus: NodeId, kinds: &[EdgeKind]) -> Self {
+        let len = graph.len();
+        let mut strength = vec![0u32; len];
+        let mut degree = vec![0u32; len];
+        // ancestors of each end up to (not including) the nearest common one
         for edge in graph.edges() {
             if !kinds.contains(&edge.kind) {
                 continue;
             }
+            for (end, other) in [(edge.from, edge.to), (edge.to, edge.from)] {
+                for node in graph.ancestors(end) {
+                    if graph.contains(node, other) {
+                        break;
+                    }
+                    degree[node.index()] = degree[node.index()].saturating_add(edge.count);
+                }
+            }
             let (from_in, to_in) = (
-                graph.contains(anchor, edge.from),
-                graph.contains(anchor, edge.to),
+                graph.contains(focus, edge.from),
+                graph.contains(focus, edge.to),
             );
             let other = match (from_in, to_in) {
                 (true, false) => edge.to,
@@ -114,109 +133,81 @@ impl Weights {
                 _ => continue,
             };
             for node in graph.ancestors(other) {
-                if graph.contains(node, anchor) {
+                if graph.contains(node, focus) {
                     break;
                 }
-                strength[node.index()] += edge.count;
+                strength[node.index()] = strength[node.index()].saturating_add(edge.count);
             }
         }
-        // the tree distance: up from the anchor, then down
-        let mut distance = vec![u16::MAX; graph.len()];
+        // the tree distance: up from the focus, then down
+        let mut distance = vec![u16::MAX; len];
         let mut previous = None;
-        for (up, ancestor) in graph.ancestors(anchor).enumerate() {
+        for (up, ancestor) in graph.ancestors(focus).enumerate() {
             spread(graph, ancestor, previous, up as u16, &mut distance);
             previous = Some(ancestor);
         }
-        Self { strength, distance }
+        let mut lines = vec![0u64; len];
+        for (id, _) in graph.nodes().collect::<Vec<_>>().into_iter().rev() {
+            // children come after their parent in the graph's order
+            let node = graph.node(id);
+            let own = match node.kind {
+                crate::graph::Kind::File | crate::graph::Kind::Dependency => node.lines as u64,
+                _ => 0,
+            };
+            lines[id.index()] += own;
+            if let Some(parent) = node.parent {
+                if !node.kind.is_inside_file() {
+                    lines[parent.index()] += lines[id.index()];
+                }
+            }
+        }
+        for (id, node) in graph.nodes() {
+            if node.kind.is_inside_file() {
+                lines[id.index()] = node.lines as u64;
+            }
+        }
+        Self {
+            strength,
+            degree,
+            distance,
+            lines,
+        }
     }
 
     pub fn strength(&self, id: NodeId) -> u32 {
         self.strength[id.index()]
     }
 
+    pub fn degree(&self, id: NodeId) -> u32 {
+        self.degree[id.index()]
+    }
+
     pub fn distance(&self, id: NodeId) -> u16 {
         self.distance[id.index()]
     }
 
-    /// One number to sort by: edges count most, then nearness, then size.
-    pub fn score(&self, graph: &Graph, id: NodeId) -> f64 {
-        let strength = (1.0 + self.strength(id) as f64).log2() * 4.0;
-        let size = (1.0 + graph.total_lines(id) as f64).log2() * 0.5;
-        strength + size - 2.0 * self.distance(id).min(50) as f64
+    pub fn lines(&self, id: NodeId) -> u64 {
+        self.lines[id.index()]
+    }
+
+    /// One number to sort by: links with the focus count most, then nearness, then links in
+    /// and out (a hub), then size. Never a name.
+    pub fn score(&self, id: NodeId) -> f64 {
+        let strength = (1.0 + self.strength(id) as f64).log2() * 3.0;
+        let degree = (1.0 + self.degree(id) as f64).log2() * 1.5;
+        let size = (1.0 + self.lines(id) as f64).log2() * 0.75;
+        strength + degree + size - 2.0 * self.distance(id).min(50) as f64
     }
 }
 
 /// Distances below `node` (at `at`), skipping the child the walk came up from.
 fn spread(graph: &Graph, node: NodeId, skip: Option<NodeId>, at: u16, distance: &mut [u16]) {
-    distance[node.index()] = distance[node.index()].min(at);
-    for &child in &graph.node(node).children {
-        if Some(child) != skip {
-            spread(graph, child, None, at + 1, distance);
-        }
-    }
-}
-
-/// How a node is drawn at a level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Show {
-    Hidden,
-    /// Its box (or block), no name.
-    Plain,
-    /// Its box and its name.
-    Named,
-}
-
-/// The level's filter: whether and how `id` is drawn around `focus`.
-pub fn show(graph: &Graph, weights: &Weights, focus: NodeId, level: Level, id: NodeId) -> Show {
-    let node = graph.node(id);
-    let file = graph.file_of(focus);
-    let on_focus_path = graph.contains(id, focus);
-    let strength = weights.strength(id);
-    let distance = weights.distance(id);
-    let depth = graph.depth(id);
-    match (level, node.kind) {
-        (_, Kind::Repo) => Show::Hidden,
-        (_, Kind::Dependency) => Show::Hidden,
-        (Level::Repo, Kind::Folder) => match depth {
-            1 => Show::Named,
-            2 if on_focus_path || strength > 0 => Show::Named,
-            2 => Show::Plain,
-            _ => Show::Hidden,
-        },
-        (Level::Repo, Kind::File) if Some(id) == file => Show::Named,
-        (Level::Repo, _) => Show::Hidden,
-        (Level::Folder, Kind::Folder) => {
-            if on_focus_path || distance <= 2 || strength > 0 {
-                Show::Named
-            } else {
-                Show::Plain
-            }
-        }
-        (Level::Folder, Kind::File) => {
-            if Some(id) == file {
-                Show::Named
-            } else if distance <= 1 || strength > 0 {
-                Show::Plain
-            } else {
-                Show::Hidden
-            }
-        }
-        (Level::Folder, _) => Show::Hidden,
-        (Level::Neighborhood, Kind::Folder) => Show::Named,
-        (Level::Neighborhood, Kind::File) => {
-            if Some(id) == file || strength > 0 {
-                Show::Named
-            } else {
-                Show::Plain
-            }
-        }
-        (Level::Neighborhood, _) => Show::Hidden,
-        (Level::File, Kind::Folder | Kind::File) => Show::Named,
-        (Level::File, Kind::Type | Kind::Member) => {
-            if graph.file_of(id) == file {
-                Show::Named
-            } else {
-                Show::Hidden
+    let mut stack = vec![(node, skip, at)];
+    while let Some((node, skip, at)) = stack.pop() {
+        distance[node.index()] = distance[node.index()].min(at);
+        for &child in &graph.node(node).children {
+            if Some(child) != skip {
+                stack.push((child, None, at.saturating_add(1)));
             }
         }
     }
@@ -228,44 +219,48 @@ mod tests {
     use crate::layout::layout;
 
     #[test]
-    fn weights_count_edges_into_the_anchor_and_distance_in_the_tree() {
+    fn weights_count_links_and_distance() {
         let mut graph = Graph::new("demo");
         let a = graph.file("src/a.rs", 10);
         let b = graph.file("src/b.rs", 10);
-        let c = graph.file("lib/c.rs", 10);
-        let f = graph.symbol(a, Kind::Member, "f", 3);
-        graph.edge(f, b, EdgeKind::Imports, 2, false);
+        let c = graph.file("lib/c.rs", 30);
+        graph.edge(a, b, EdgeKind::Imports, 2, false);
         graph.edge(c, a, EdgeKind::Imports, 5, false);
         let weights = Weights::new(&graph, a, &[EdgeKind::Imports]);
         assert_eq!(weights.strength(b), 2);
         assert_eq!(weights.strength(c), 5);
         assert_eq!(weights.strength(graph.find("lib").unwrap()), 5);
-        // src contains the anchor: edges inside it don't count for it
         assert_eq!(weights.strength(graph.find("src").unwrap()), 0);
+        assert_eq!(weights.degree(a), 7);
+        // the edge inside src doesn't leave it
+        assert_eq!(weights.degree(graph.find("src").unwrap()), 5);
         assert_eq!(weights.distance(a), 0);
         assert_eq!(weights.distance(b), 2);
         assert_eq!(weights.distance(c), 4);
-        assert!(
-            weights.score(&graph, c) > weights.score(&graph, graph.find("lib").unwrap()) - 10.0
-        );
+        assert_eq!(weights.lines(Graph::ROOT), 50);
     }
 
     #[test]
-    fn levels_scale_down_from_the_file_to_the_repo() {
+    fn a_fitted_system_is_on_screen_and_never_closer_than_the_closest_zoom() {
         let mut graph = Graph::new("demo");
         for index in 0..200 {
             graph.file(&format!("dir{}/file{index}.rs", index % 7), 400);
         }
-        let layout = layout(&graph);
-        let divisors: Vec<i32> = Level::ALL
-            .iter()
-            .map(|&level| divisor(level, &layout, 120, 40))
-            .collect();
-        assert!(
-            divisors.windows(2).all(|pair| pair[0] >= pair[1]),
-            "{divisors:?}"
+        let world = layout(&graph);
+        let camera = Camera::fit(&world, Graph::ROOT, 120, 40);
+        let (x, y) = camera.to_canvas(
+            Point::new(world.fit_radius(Graph::ROOT), world.fit_radius(Graph::ROOT)),
+            120,
+            40,
         );
-        let world = layout.world().scaled(divisors[0]);
-        assert!(world.w <= 120 && world.h <= 40, "{world:?}");
+        assert!(x <= 120.0 && y <= 40.0, "{x} {y}");
+        let file = graph.find("dir0/file0.rs").unwrap();
+        assert!(Camera::fit(&world, file, 400, 200).scale >= CLOSEST);
+        let zoomed = camera.zoomed(1.0 / STEP, camera.scale);
+        assert_eq!(zoomed.scale, (camera.scale / STEP).max(CLOSEST));
+        assert_eq!(camera.zoomed(STEP, camera.scale).scale, camera.scale);
+        // a cell and back
+        let point = camera.to_world(10, 7, 120, 40);
+        assert_eq!(camera.cell(point, 120, 40), (10, 7));
     }
 }

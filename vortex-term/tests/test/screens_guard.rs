@@ -211,7 +211,7 @@ impl Rig {
             Kind::Hex => self.send(":hex<ret>").await,
             Kind::Diff => self.send("<space>=").await,
             Kind::Markdown => self.send("V").await,
-            Kind::Codex => self.send(":codex-spike<ret>").await,
+            Kind::Codex => self.send(":codex<ret>").await,
             Kind::DebugPanel => {
                 self.app.editor.show_debug_panel(true);
                 self.pump(Duration::from_millis(50)).await;
@@ -625,8 +625,8 @@ fn after(kind: Kind, focused: bool, label: &str) -> State {
         (Kind::Hex, true, "gw") => State::Gone,
         // the edit keys run on the source, and the page goes
         (Kind::Markdown, true, "\"ap" | "U") => State::Gone,
-        // `Esc` and `q` close Codex's spike
-        (Kind::Codex, true, "gw" | "macro") => State::Gone,
+        // `Esc` leaves Codex from its top level (`q` is not Codex's: the macro leaves it open)
+        (Kind::Codex, true, "gw") => State::Gone,
         // `Esc` and `q` hide the panel
         (Kind::DebugPanel, true, "gA" | "gw" | "macro") => State::Hidden,
         _ => State::Shown,
@@ -903,13 +903,13 @@ async fn commands_with_a_markdown_page_unfocused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn commands_with_codex_spike_focused() {
+async fn commands_with_codex_focused() {
     let (_dir, path) = plain_dir();
     run(Kind::Codex, true, &path).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn commands_with_codex_spike_unfocused() {
+async fn commands_with_codex_unfocused() {
     let (_dir, path) = plain_dir();
     run(Kind::Codex, false, &path).await;
 }

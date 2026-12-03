@@ -93,19 +93,19 @@ pub struct LanguageConfiguration {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub debugger: Option<DebugAdapterConfig>,
 
-    /// The API browser (this fork): the roots of the language's standard library, listed in its
+    /// The browser (this fork): the roots of the language's standard library, listed in its
     /// Std view (`["std", "core", "alloc"]` for Rust).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub api_roots: Vec<String>,
-    /// The API browser: what joins the segments of an item's path (`::` for Rust, the default
+    pub codex_roots: Vec<String>,
+    /// The Codex browser: what joins the segments of an item's path (`::` for Rust, the default
     /// `.` otherwise). A server that answers workspace symbol queries ending in it with the
     /// items of that module (`std::collections::`) is browsed with such queries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub api_separator: Option<String>,
-    /// The API browser: temporary documents whose completions list the packages and a module's
+    pub codex_separator: Option<String>,
+    /// The Codex browser: temporary documents whose completions list the packages and a module's
     /// members, for servers that can't list them otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub api_probe: Option<ApiProbe>,
+    pub codex_probe: Option<CodexProbe>,
 
     /// Automatic insertion of pairs to parentheses, brackets,
     /// etc. Defaults to true. Optionally, this can be a list of 2-tuples
@@ -465,30 +465,30 @@ pub struct LanguageServerConfiguration {
     pub timeout: u64,
     #[serde(default)]
     pub required_root_patterns: Option<GlobSet>,
-    /// The API browser (this fork): settings merged over `config` while the browser is open,
+    /// The browser (this fork): settings merged over `config` while the browser is open,
     /// to raise the server's result limits.
     #[serde(default, skip_serializing, deserialize_with = "deserialize_lsp_config")]
-    pub api_config: Option<serde_json::Value>,
-    /// The API browser: fields added to its workspace symbol and completion requests, to lift
+    pub codex_config: Option<serde_json::Value>,
+    /// The Codex browser: fields added to its workspace symbol and completion requests, to lift
     /// a server's result limits per request (clangd's `limit = 0`).
     #[serde(default, skip_serializing, deserialize_with = "deserialize_lsp_config")]
-    pub api_params: Option<serde_json::Value>,
+    pub codex_params: Option<serde_json::Value>,
 }
 
-/// The temporary documents of the API browser (this fork). Each is a template opened on the
+/// The temporary documents of the browser (this fork). Each is a template opened on the
 /// language server under a virtual path (never written to disk), asked for completions (or a
 /// definition) at a marker, and closed. In a template, `{module}` is the module's path and the
 /// marker is `{cursor}` (complete there) or `{definition}` (go to the definition there, then list
 /// the document symbols of the file it leads to).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub struct ApiProbe {
+pub struct CodexProbe {
     /// Lists the packages, whose path so far is `{module}` (empty at the top). A completion
     /// that ends in `/` is a directory of packages, listed with the same template.
     pub packages: Option<String>,
     /// Lists the members of the package `{module}`.
     pub members: Option<String>,
-    /// Lists the members of a root of the standard library (`api-roots`); defaults to `members`.
+    /// Lists the members of a root of the standard library (`codex-roots`); defaults to `members`.
     pub std: Option<String>,
     /// Where the documents go, relative to the workspace root; it doesn't need to exist (a
     /// directory of its own keeps Go's documents out of the packages around them).
@@ -734,8 +734,8 @@ fn default_timeout() -> u64 {
 }
 
 #[cfg(test)]
-mod api_tests {
-    //! The keys of the API browser (this fork) in `languages.toml`.
+mod codex_tests {
+    //! The keys of the browser (this fork) in `languages.toml`.
 
     use super::*;
     use serde_json::json;
@@ -747,30 +747,31 @@ mod api_tests {
     }
 
     #[test]
-    fn a_language_has_no_api_keys_by_default() {
+    fn a_language_has_no_codex_keys_by_default() {
         let config = language("").unwrap();
-        assert!(config.api_roots.is_empty());
-        assert_eq!(config.api_separator, None);
-        assert_eq!(config.api_probe, None);
+        assert!(config.codex_roots.is_empty());
+        assert_eq!(config.codex_separator, None);
+        assert_eq!(config.codex_probe, None);
     }
 
     #[test]
-    fn api_roots_and_separator_are_parsed() {
-        let config = language("api-roots = [\"std\", \"core\"]\napi-separator = \"::\"").unwrap();
-        assert_eq!(config.api_roots, ["std", "core"]);
-        assert_eq!(config.api_separator.as_deref(), Some("::"));
+    fn codex_roots_and_separator_are_parsed() {
+        let config =
+            language("codex-roots = [\"std\", \"core\"]\ncodex-separator = \"::\"").unwrap();
+        assert_eq!(config.codex_roots, ["std", "core"]);
+        assert_eq!(config.codex_separator.as_deref(), Some("::"));
     }
 
     #[test]
-    fn api_probe_templates_are_parsed() {
+    fn codex_probe_templates_are_parsed() {
         let config = language(
-            "api-probe = { packages = \"use {module}{cursor}\", members = \"use {module}::{cursor}\", \
+            "codex-probe = { packages = \"use {module}{cursor}\", members = \"use {module}::{cursor}\", \
              std = \"{module}.{cursor}\", dir = \"probes\" }",
         )
         .unwrap();
         assert_eq!(
-            config.api_probe,
-            Some(ApiProbe {
+            config.codex_probe,
+            Some(CodexProbe {
                 packages: Some("use {module}{cursor}".into()),
                 members: Some("use {module}::{cursor}".into()),
                 std: Some("{module}.{cursor}".into()),
@@ -779,62 +780,62 @@ mod api_tests {
         );
 
         // Every template is optional.
-        let config = language("api-probe = { members = \"m.{cursor}\" }").unwrap();
-        let probe = config.api_probe.unwrap();
+        let config = language("codex-probe = { members = \"m.{cursor}\" }").unwrap();
+        let probe = config.codex_probe.unwrap();
         assert_eq!(probe.members.as_deref(), Some("m.{cursor}"));
         assert_eq!(probe.packages, None);
         assert_eq!(probe.std, None);
         assert_eq!(probe.dir, None);
 
         // Also as a table of its own.
-        let config = language("[api-probe]\npackages = \"p{cursor}\"").unwrap();
+        let config = language("[codex-probe]\npackages = \"p{cursor}\"").unwrap();
         assert_eq!(
-            config.api_probe.unwrap().packages.as_deref(),
+            config.codex_probe.unwrap().packages.as_deref(),
             Some("p{cursor}")
         );
     }
 
     #[test]
-    fn an_unknown_key_in_api_probe_is_an_error() {
-        let err = language("api-probe = { packages = \"p{cursor}\", member = \"m\" }")
+    fn an_unknown_key_in_codex_probe_is_an_error() {
+        let err = language("codex-probe = { packages = \"p{cursor}\", member = \"m\" }")
             .expect_err("a misspelled template is not ignored");
         assert!(err.to_string().contains("unknown field `member`"), "{err}");
     }
 
     #[test]
-    fn api_config_and_api_params_of_a_language_server_are_parsed_as_json() {
+    fn codex_config_and_codex_params_of_a_language_server_are_parsed_as_json() {
         let server: LanguageServerConfiguration = toml::from_str(
             "command = \"demo-ls\"\n\
              config = { demo = { limit = 10 } }\n\
-             api-config = { demo = { limit = 1000, nested = { on = true } } }\n\
-             api-params = { limit = 0 }\n",
+             codex-config = { demo = { limit = 1000, nested = { on = true } } }\n\
+             codex-params = { limit = 0 }\n",
         )
         .unwrap();
         assert_eq!(server.config, Some(json!({"demo": {"limit": 10}})));
         assert_eq!(
-            server.api_config,
+            server.codex_config,
             Some(json!({"demo": {"limit": 1000, "nested": {"on": true}}}))
         );
-        assert_eq!(server.api_params, Some(json!({"limit": 0})));
+        assert_eq!(server.codex_params, Some(json!({"limit": 0})));
 
         let server: LanguageServerConfiguration =
             toml::from_str("command = \"demo-ls\"\n").unwrap();
-        assert_eq!(server.api_config, None);
-        assert_eq!(server.api_params, None);
+        assert_eq!(server.codex_config, None);
+        assert_eq!(server.codex_params, None);
 
         // The dotted form of the default `languages.toml`.
         let server: LanguageServerConfiguration = toml::from_str(
-            "command = \"demo-ls\"\napi-config.workspace.symbol.search.limit = 100000\n",
+            "command = \"demo-ls\"\ncodex-config.workspace.symbol.search.limit = 100000\n",
         )
         .unwrap();
         assert_eq!(
-            server.api_config,
+            server.codex_config,
             Some(json!({"workspace": {"symbol": {"search": {"limit": 100000}}}}))
         );
     }
 
     #[test]
-    fn the_default_languages_have_their_api_keys() {
+    fn the_default_languages_have_their_codex_keys() {
         let config: Configuration = vortex_loader::config::default_lang_config()
             .try_into()
             .expect("the default languages.toml parses");
@@ -847,26 +848,26 @@ mod api_tests {
         };
 
         let rust = language("rust");
-        assert_eq!(rust.api_roots, ["std", "core", "alloc"]);
-        assert_eq!(rust.api_separator.as_deref(), Some("::"));
+        assert_eq!(rust.codex_roots, ["std", "core", "alloc"]);
+        assert_eq!(rust.codex_separator.as_deref(), Some("::"));
 
         for name in ["typescript", "go", "c", "lua"] {
             let probe = language(name)
-                .api_probe
+                .codex_probe
                 .as_ref()
-                .unwrap_or_else(|| panic!("{name} has no api-probe"));
+                .unwrap_or_else(|| panic!("{name} has no codex-probe"));
             assert!(
                 probe.packages.is_some() || probe.members.is_some(),
                 "{name}: {probe:?}"
             );
             assert!(
-                !language(name).api_roots.is_empty(),
-                "{name} has no api-roots"
+                !language(name).codex_roots.is_empty(),
+                "{name} has no codex-roots"
             );
         }
         // Their templates have a marker where completion (or the definition) is asked.
         for name in ["typescript", "go", "c", "lua"] {
-            let probe = language(name).api_probe.as_ref().unwrap();
+            let probe = language(name).codex_probe.as_ref().unwrap();
             for template in [&probe.packages, &probe.members, &probe.std]
                 .into_iter()
                 .flatten()

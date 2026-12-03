@@ -86,3 +86,15 @@
 
 (new_expression
   constructor: (_) @name) @reference.class
+
+; The API browser (this fork): names of exported declarations (`export function f`,
+; `export class C`, `export default function f`, `export const x = ...`).
+(export_statement
+  declaration: (_
+    name: (_) @public))
+
+(export_statement
+  declaration: [
+    (lexical_declaration (variable_declarator name: (identifier) @public))
+    (variable_declaration (variable_declarator name: (identifier) @public))
+  ])

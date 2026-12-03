@@ -29,3 +29,13 @@
     (dot_index_expression field: (identifier) @name)
     (method_index_expression method: (identifier) @name)
   ]) @reference.call
+
+; The API browser (this fork): global and module functions are public, `local function` is not.
+(
+  (function_declaration
+    name: [
+      (identifier) @public
+      (dot_index_expression field: (identifier) @public)
+      (method_index_expression method: (identifier) @public)
+    ]) @_def
+  (#not-match? @_def "^local"))

@@ -1,10 +1,10 @@
-//! Measures the API browser against a real language server, for the report of the spike (not a
+//! Measures the browser against a real language server, for the report of the spike (not a
 //! test: it is ignored, and needs the server installed and a project to open).
 //!
 //! ```sh
 //! API_REPORT_FILE=/path/to/project/src/main.rs API_REPORT_WAIT=10 \
 //! API_REPORT_PATHS='Packages>regex;Std>std>collections>HashMap;Codebase>src>main.rs' \
-//!   cargo integration-test -- api_report --ignored --nocapture
+//!   cargo integration-test -- codex_report --ignored --nocapture
 //! ```
 //!
 //! It opens the file, waits for its language server to start and `API_REPORT_WAIT` seconds more
@@ -14,7 +14,7 @@
 
 use std::time::{Duration, Instant};
 
-use vortex_term::api::{Browser, NodeId, State};
+use vortex_term::codex::browse::{Browser, NodeId, State};
 
 use super::debug::harness::Harness;
 use super::helpers::{test_config, AppBuilder};
@@ -126,7 +126,7 @@ async fn print_docs(harness: &mut Harness, browser: &mut Browser, id: NodeId, co
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
-async fn api_report() -> anyhow::Result<()> {
+async fn codex_report() -> anyhow::Result<()> {
     let Ok(file) = std::env::var("API_REPORT_FILE") else {
         return Ok(());
     };
@@ -220,7 +220,7 @@ async fn api_report() -> anyhow::Result<()> {
         .editor
         .diagnostics
         .keys()
-        .filter(|uri| uri.to_string().contains("vortex_api_probe"))
+        .filter(|uri| uri.to_string().contains("vortex_codex_probe"))
         .map(|uri| uri.to_string())
         .collect();
     println!("PROBE DIAGNOSTICS LEFT IN THE EDITOR: {leftover:?}");

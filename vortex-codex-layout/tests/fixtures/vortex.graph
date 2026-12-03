@@ -1942,75 +1942,75 @@ file	vortex-stdx/src/uri.rs	246
 file	vortex-term/Cargo.toml	0
 file	vortex-term/benches/explorer.rs	135	?
 file	vortex-term/build.rs	9
-file	vortex-term/src/api/load.rs	1187
-type	vortex-term/src/api/load.rs > Ctx	30		16 fields
-type	vortex-term/src/api/load.rs > ScopeAt	7		3 fields
-type	vortex-term/src/api/load.rs > Loaded	9		3 fields
-type	vortex-term/src/api/load.rs > Docs	9		3 fields
-member	vortex-term/src/api/load.rs > RawCompletion	1
-type	vortex-term/src/api/load.rs > impl lsp::request::Request for RawCompletion	5		3 fields
-member	vortex-term/src/api/load.rs > RawWorkspaceSymbol	1
-type	vortex-term/src/api/load.rs > impl lsp::request::Request for RawWorkspaceSymbol	5		3 fields
-member	vortex-term/src/api/load.rs > with_params	9		fn(mut params: Value, extra: Option<&Value>) -> Value
-member	vortex-term/src/api/load.rs > marked_string	8		fn(text: lsp::MarkedString) -> String
-type	vortex-term/src/api/load.rs > Symbol	7		4 fields
-type	vortex-term/src/api/load.rs > Probe	9		5 fields
-member	vortex-term/src/api/load.rs > children	20		fn(ctx: Arc<Ctx>, node: Node) -> anyhow::Result<Loaded>
-member	vortex-term/src/api/load.rs > roots	11		fn() -> Vec<Node>
-member	vortex-term/src/api/load.rs > directory	53		fn(ctx: &Ctx, dir: &Path) -> anyhow::Result<Loaded>
-member	vortex-term/src/api/load.rs > scope	23		fn(ctx: &Ctx) -> anyhow::Result<Loaded>
-member	vortex-term/src/api/load.rs > detect_path_queries	21		fn(ctx: &Ctx) -> anyhow::Result<(bool, Option<Vec<Symbol>>)>
-member	vortex-term/src/api/load.rs > packages	29		fn(ctx: &Ctx) -> anyhow::Result<Loaded>
-member	vortex-term/src/api/load.rs > std_roots	33		fn(ctx: &Ctx) -> anyhow::Result<Loaded>
-member	vortex-term/src/api/load.rs > path_query	22		fn(ctx: &Ctx, query: &str) -> anyhow::Result<Loaded>
-member	vortex-term/src/api/load.rs > file_symbols	14		fn(ctx: &Ctx, file: &Path) -> anyhow::Result<Loaded>
-member	vortex-term/src/api/load.rs > probe_packages	46		fn(ctx: &Ctx, prefix: &str) -> anyhow::Result<Loaded>
-member	vortex-term/src/api/load.rs > members	39		fn(ctx: &Ctx, module: &str, chain: &[String], std: bool) -> anyhow::Result<Loaded>
-member	vortex-term/src/api/load.rs > type_members	54		fn(ctx: &Ctx, node: &Node) -> anyhow::Result<Loaded>
-member	vortex-term/src/api/load.rs > docs	60		fn(ctx: Arc<Ctx>, node: Node) -> anyhow::Result<Docs>
-member	vortex-term/src/api/load.rs > definition	7		fn(ctx: Arc<Ctx>, node: Node) -> anyhow::Result<Option<Place>>
-member	vortex-term/src/api/load.rs > locate	22		fn(ctx: &Ctx, node: &Node) -> anyhow::Result<Option<Place>>
-member	vortex-term/src/api/load.rs > symbol_node	13		fn(ctx: &Ctx, symbol: Symbol, provider: Provider) -> Node
-member	vortex-term/src/api/load.rs > completion_node	42		fn(item: lsp::CompletionItem, probe: Option<(String, Vec<String>, bool)>) -> Node
-member	vortex-term/src/api/load.rs > nested	23		fn(response: lsp::DocumentSymbolResponse, uri: &lsp::Url) -> Vec<lsp::DocumentSymbol>
-member	vortex-term/src/api/load.rs > document_symbol_nodes	8		fn( ctx: &Ctx, uri: &lsp::Url, response: lsp::DocumentSymbolResponse, provider: Provider, ) -> Vec<Node>
-member	vortex-term/src/api/load.rs > members_to_nodes	3		fn(ctx: &Ctx, uri: &lsp::Url, symbols: Vec<lsp::DocumentSymbol>) -> Vec<Node>
-member	vortex-term/src/api/load.rs > members_to_nodes_with	24		fn( ctx: &Ctx, uri: &lsp::Url, symbols: Vec<lsp::DocumentSymbol>, provider: Provider, ) -> Vec<Node>
-type	vortex-term/src/api/load.rs > members_of	37		fn(symbols: &[lsp::DocumentSymbol], name: &str) -> Option<Vec<lsp::DocumentSymbol>>
-member	vortex-term/src/api/load.rs > members_of > flatten	6		fn<'a>(symbols: &'a [lsp::DocumentSymbol], out: &mut Vec<&'a lsp::DocumentSymbol>)
-member	vortex-term/src/api/load.rs > names_word	10		fn(text: &str, word: &str) -> bool
-member	vortex-term/src/api/load.rs > sort_nodes	17	?	fn(nodes: &mut [Node])
-type	vortex-term/src/api/load.rs > tests	67
-member	vortex-term/src/api/load.rs > tests > symbol	17		fn( name: &str, kind: lsp::SymbolKind, children: Vec<lsp::DocumentSymbol>, ) -> lsp::DocumentSymbol
-member	vortex-term/src/api/load.rs > tests > a_types_members_come_from_its_impl_blocks_and_methods	29	?	fn()
-member	vortex-term/src/api/load.rs > tests > whole_words_only	7		fn()
-member	vortex-term/src/api/load.rs > tests > api_params_are_merged_into_the_request	6		fn()
-member	vortex-term/src/api/load.rs > Ctx > capabilities	3		fn(&self) -> &lsp::ServerCapabilities
-member	vortex-term/src/api/load.rs > Ctx > supports_document_symbols	6		fn(&self) -> bool
-member	vortex-term/src/api/load.rs > Ctx > supports_workspace_symbols	6		fn(&self) -> bool
-member	vortex-term/src/api/load.rs > Ctx > supports_completion	3		fn(&self) -> bool
-member	vortex-term/src/api/load.rs > Ctx > supports_resolve	7		fn(&self) -> bool
-member	vortex-term/src/api/load.rs > Ctx > supports_hover	9		fn(&self) -> bool
-member	vortex-term/src/api/load.rs > Ctx > supports_definition	6		fn(&self) -> bool
-member	vortex-term/src/api/load.rs > Ctx > context	27		fn(&self, before: Option<char>, probe: bool) -> lsp::CompletionContext
-member	vortex-term/src/api/load.rs > Ctx > completion	26		fn( &self, document: lsp::TextDocumentIdentifier, position: lsp::Position, context: lsp::CompletionContext, ) -> anyhow::Result<(Vec<lsp::CompletionItem>, bool)>
-member	vortex-term/src/api/load.rs > Ctx > workspace_symbols	36		fn(&self, query: &str) -> anyhow::Result<Vec<Symbol>>
-member	vortex-term/src/api/load.rs > Ctx > document_symbols	15		fn( &self, uri: &lsp::Url, ) -> anyhow::Result<lsp::DocumentSymbolResponse>
-member	vortex-term/src/api/load.rs > Ctx > definition	29		fn( &self, uri: &lsp::Url, position: lsp::Position, ) -> anyhow::Result<Option<lsp::Location>>
-member	vortex-term/src/api/load.rs > Ctx > hover	26		fn( &self, uri: &lsp::Url, position: lsp::Position, ) -> anyhow::Result<Option<String>>
-member	vortex-term/src/api/load.rs > Ctx > open_real	25		fn(&self, path: &Path) -> anyhow::Result<(lsp::Url, Option<TempDocument>)>
-member	vortex-term/src/api/load.rs > Ctx > open_probe	39		fn(&self, template: &str, module: &str) -> anyhow::Result<Probe>
-member	vortex-term/src/api/load.rs > Ctx > parsed	9		fn(&self, uri: &lsp::Url) -> bool
-member	vortex-term/src/api/load.rs > Ctx > probe_completion	51	?	fn( &self, probe: &Probe, packages: bool, ) -> anyhow::Result<(Vec<lsp::CompletionItem>, bool, usize)>
-member	vortex-term/src/api/load.rs > Ctx > probe_definition	11		fn( &self, probe: &Probe, ) -> anyhow::Result<(Option<lsp::Location>, usize)>
-member	vortex-term/src/api/load.rs > Ctx > probe_hover	8		fn(&self, probe: &Probe) -> anyhow::Result<Option<String>>
-member	vortex-term/src/api/load.rs > Ctx > template	8		fn(&self, std: bool) -> Option<&str>
-member	vortex-term/src/api/load.rs > Ctx > member_template	18		fn(&self, std: bool, chain: &[String], last: Option<&str>) -> Option<String>
-file	vortex-term/src/api/mod.rs	525
-file	vortex-term/src/api/node.rs	355
-file	vortex-term/src/api/picker.rs	461
-file	vortex-term/src/api/tags.rs	123
-file	vortex-term/src/api/temp.rs	58
+file	vortex-term/src/codex/browse/load.rs	1187
+type	vortex-term/src/codex/browse/load.rs > Ctx	30		16 fields
+type	vortex-term/src/codex/browse/load.rs > ScopeAt	7		3 fields
+type	vortex-term/src/codex/browse/load.rs > Loaded	9		3 fields
+type	vortex-term/src/codex/browse/load.rs > Docs	9		3 fields
+member	vortex-term/src/codex/browse/load.rs > RawCompletion	1
+type	vortex-term/src/codex/browse/load.rs > impl lsp::request::Request for RawCompletion	5		3 fields
+member	vortex-term/src/codex/browse/load.rs > RawWorkspaceSymbol	1
+type	vortex-term/src/codex/browse/load.rs > impl lsp::request::Request for RawWorkspaceSymbol	5		3 fields
+member	vortex-term/src/codex/browse/load.rs > with_params	9		fn(mut params: Value, extra: Option<&Value>) -> Value
+member	vortex-term/src/codex/browse/load.rs > marked_string	8		fn(text: lsp::MarkedString) -> String
+type	vortex-term/src/codex/browse/load.rs > Symbol	7		4 fields
+type	vortex-term/src/codex/browse/load.rs > Probe	9		5 fields
+member	vortex-term/src/codex/browse/load.rs > children	20		fn(ctx: Arc<Ctx>, node: Node) -> anyhow::Result<Loaded>
+member	vortex-term/src/codex/browse/load.rs > roots	11		fn() -> Vec<Node>
+member	vortex-term/src/codex/browse/load.rs > directory	53		fn(ctx: &Ctx, dir: &Path) -> anyhow::Result<Loaded>
+member	vortex-term/src/codex/browse/load.rs > scope	23		fn(ctx: &Ctx) -> anyhow::Result<Loaded>
+member	vortex-term/src/codex/browse/load.rs > detect_path_queries	21		fn(ctx: &Ctx) -> anyhow::Result<(bool, Option<Vec<Symbol>>)>
+member	vortex-term/src/codex/browse/load.rs > packages	29		fn(ctx: &Ctx) -> anyhow::Result<Loaded>
+member	vortex-term/src/codex/browse/load.rs > std_roots	33		fn(ctx: &Ctx) -> anyhow::Result<Loaded>
+member	vortex-term/src/codex/browse/load.rs > path_query	22		fn(ctx: &Ctx, query: &str) -> anyhow::Result<Loaded>
+member	vortex-term/src/codex/browse/load.rs > file_symbols	14		fn(ctx: &Ctx, file: &Path) -> anyhow::Result<Loaded>
+member	vortex-term/src/codex/browse/load.rs > probe_packages	46		fn(ctx: &Ctx, prefix: &str) -> anyhow::Result<Loaded>
+member	vortex-term/src/codex/browse/load.rs > members	39		fn(ctx: &Ctx, module: &str, chain: &[String], std: bool) -> anyhow::Result<Loaded>
+member	vortex-term/src/codex/browse/load.rs > type_members	54		fn(ctx: &Ctx, node: &Node) -> anyhow::Result<Loaded>
+member	vortex-term/src/codex/browse/load.rs > docs	60		fn(ctx: Arc<Ctx>, node: Node) -> anyhow::Result<Docs>
+member	vortex-term/src/codex/browse/load.rs > definition	7		fn(ctx: Arc<Ctx>, node: Node) -> anyhow::Result<Option<Place>>
+member	vortex-term/src/codex/browse/load.rs > locate	22		fn(ctx: &Ctx, node: &Node) -> anyhow::Result<Option<Place>>
+member	vortex-term/src/codex/browse/load.rs > symbol_node	13		fn(ctx: &Ctx, symbol: Symbol, provider: Provider) -> Node
+member	vortex-term/src/codex/browse/load.rs > completion_node	42		fn(item: lsp::CompletionItem, probe: Option<(String, Vec<String>, bool)>) -> Node
+member	vortex-term/src/codex/browse/load.rs > nested	23		fn(response: lsp::DocumentSymbolResponse, uri: &lsp::Url) -> Vec<lsp::DocumentSymbol>
+member	vortex-term/src/codex/browse/load.rs > document_symbol_nodes	8		fn( ctx: &Ctx, uri: &lsp::Url, response: lsp::DocumentSymbolResponse, provider: Provider, ) -> Vec<Node>
+member	vortex-term/src/codex/browse/load.rs > members_to_nodes	3		fn(ctx: &Ctx, uri: &lsp::Url, symbols: Vec<lsp::DocumentSymbol>) -> Vec<Node>
+member	vortex-term/src/codex/browse/load.rs > members_to_nodes_with	24		fn( ctx: &Ctx, uri: &lsp::Url, symbols: Vec<lsp::DocumentSymbol>, provider: Provider, ) -> Vec<Node>
+type	vortex-term/src/codex/browse/load.rs > members_of	37		fn(symbols: &[lsp::DocumentSymbol], name: &str) -> Option<Vec<lsp::DocumentSymbol>>
+member	vortex-term/src/codex/browse/load.rs > members_of > flatten	6		fn<'a>(symbols: &'a [lsp::DocumentSymbol], out: &mut Vec<&'a lsp::DocumentSymbol>)
+member	vortex-term/src/codex/browse/load.rs > names_word	10		fn(text: &str, word: &str) -> bool
+member	vortex-term/src/codex/browse/load.rs > sort_nodes	17	?	fn(nodes: &mut [Node])
+type	vortex-term/src/codex/browse/load.rs > tests	67
+member	vortex-term/src/codex/browse/load.rs > tests > symbol	17		fn( name: &str, kind: lsp::SymbolKind, children: Vec<lsp::DocumentSymbol>, ) -> lsp::DocumentSymbol
+member	vortex-term/src/codex/browse/load.rs > tests > a_types_members_come_from_its_impl_blocks_and_methods	29	?	fn()
+member	vortex-term/src/codex/browse/load.rs > tests > whole_words_only	7		fn()
+member	vortex-term/src/codex/browse/load.rs > tests > api_params_are_merged_into_the_request	6		fn()
+member	vortex-term/src/codex/browse/load.rs > Ctx > capabilities	3		fn(&self) -> &lsp::ServerCapabilities
+member	vortex-term/src/codex/browse/load.rs > Ctx > supports_document_symbols	6		fn(&self) -> bool
+member	vortex-term/src/codex/browse/load.rs > Ctx > supports_workspace_symbols	6		fn(&self) -> bool
+member	vortex-term/src/codex/browse/load.rs > Ctx > supports_completion	3		fn(&self) -> bool
+member	vortex-term/src/codex/browse/load.rs > Ctx > supports_resolve	7		fn(&self) -> bool
+member	vortex-term/src/codex/browse/load.rs > Ctx > supports_hover	9		fn(&self) -> bool
+member	vortex-term/src/codex/browse/load.rs > Ctx > supports_definition	6		fn(&self) -> bool
+member	vortex-term/src/codex/browse/load.rs > Ctx > context	27		fn(&self, before: Option<char>, probe: bool) -> lsp::CompletionContext
+member	vortex-term/src/codex/browse/load.rs > Ctx > completion	26		fn( &self, document: lsp::TextDocumentIdentifier, position: lsp::Position, context: lsp::CompletionContext, ) -> anyhow::Result<(Vec<lsp::CompletionItem>, bool)>
+member	vortex-term/src/codex/browse/load.rs > Ctx > workspace_symbols	36		fn(&self, query: &str) -> anyhow::Result<Vec<Symbol>>
+member	vortex-term/src/codex/browse/load.rs > Ctx > document_symbols	15		fn( &self, uri: &lsp::Url, ) -> anyhow::Result<lsp::DocumentSymbolResponse>
+member	vortex-term/src/codex/browse/load.rs > Ctx > definition	29		fn( &self, uri: &lsp::Url, position: lsp::Position, ) -> anyhow::Result<Option<lsp::Location>>
+member	vortex-term/src/codex/browse/load.rs > Ctx > hover	26		fn( &self, uri: &lsp::Url, position: lsp::Position, ) -> anyhow::Result<Option<String>>
+member	vortex-term/src/codex/browse/load.rs > Ctx > open_real	25		fn(&self, path: &Path) -> anyhow::Result<(lsp::Url, Option<TempDocument>)>
+member	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	39		fn(&self, template: &str, module: &str) -> anyhow::Result<Probe>
+member	vortex-term/src/codex/browse/load.rs > Ctx > parsed	9		fn(&self, uri: &lsp::Url) -> bool
+member	vortex-term/src/codex/browse/load.rs > Ctx > probe_completion	51	?	fn( &self, probe: &Probe, packages: bool, ) -> anyhow::Result<(Vec<lsp::CompletionItem>, bool, usize)>
+member	vortex-term/src/codex/browse/load.rs > Ctx > probe_definition	11		fn( &self, probe: &Probe, ) -> anyhow::Result<(Option<lsp::Location>, usize)>
+member	vortex-term/src/codex/browse/load.rs > Ctx > probe_hover	8		fn(&self, probe: &Probe) -> anyhow::Result<Option<String>>
+member	vortex-term/src/codex/browse/load.rs > Ctx > template	8		fn(&self, std: bool) -> Option<&str>
+member	vortex-term/src/codex/browse/load.rs > Ctx > member_template	18		fn(&self, std: bool, chain: &[String], last: Option<&str>) -> Option<String>
+file	vortex-term/src/codex/browse/mod.rs	525
+file	vortex-term/src/codex/browse/node.rs	355
+file	vortex-term/src/codex/browse/picker.rs	461
+file	vortex-term/src/codex/browse/tags.rs	123
+file	vortex-term/src/codex/browse/temp.rs	58
 file	vortex-term/src/application.rs	1324
 file	vortex-term/src/args.rs	319
 file	vortex-term/src/builtin_actions.rs	32
@@ -3481,68 +3481,68 @@ edge	imports	vortex-term/benches/explorer.rs	 > std	4
 edge	imports	vortex-term/benches/explorer.rs	 > core	2
 edge	imports	vortex-term/benches/explorer.rs	 > criterion-0.8.2	4
 edge	imports	vortex-term/build.rs	vortex-loader/src/grammar.rs	2
-edge	imports	vortex-term/src/api/load.rs	 > std	3
-edge	imports	vortex-term/src/api/load.rs	 > core	3
-edge	imports	vortex-term/src/api/load.rs	 > alloc	1
-edge	imports	vortex-term/src/api/load.rs	 > anyhow-1.0.103	3
-edge	imports	vortex-term/src/api/load.rs	 > serde_json-1.0.150	1
-edge	imports	vortex-term/src/api/load.rs	vortex-core/src/syntax/config.rs	1
-edge	imports	vortex-term/src/api/load.rs	vortex-core/src/syntax.rs	1
-edge	imports	vortex-term/src/api/load.rs	 > ropey-1.6.1	1
-edge	imports	vortex-term/src/api/load.rs	vortex-lsp-types/src/lib.rs	1
-edge	imports	vortex-term/src/api/load.rs	vortex-lsp/src/lib.rs	3
-edge	imports	vortex-term/src/api/load.rs	vortex-lsp/src/client.rs	1
-edge	imports	vortex-term/src/api/load.rs	vortex-term/src/api/node.rs	8
-edge	imports	vortex-term/src/api/load.rs	vortex-term/src/api/temp.rs	1
-edge	imports	vortex-term/src/api/mod.rs	vortex-term/src/api/load.rs	5
-edge	imports	vortex-term/src/api/mod.rs	vortex-term/src/api/node.rs	7
-edge	imports	vortex-term/src/api/mod.rs	vortex-term/src/api/picker.rs	1
-edge	imports	vortex-term/src/api/mod.rs	vortex-term/src/api/tags.rs	1
-edge	imports	vortex-term/src/api/mod.rs	vortex-term/src/api/temp.rs	1
-edge	imports	vortex-term/src/api/mod.rs	 > std	5
-edge	imports	vortex-term/src/api/mod.rs	 > core	2
-edge	imports	vortex-term/src/api/mod.rs	 > alloc	1
-edge	imports	vortex-term/src/api/mod.rs	 > anyhow-1.0.103	2
-edge	imports	vortex-term/src/api/mod.rs	 > tokio-1.50.0	4
-edge	imports	vortex-term/src/api/mod.rs	vortex-lsp/src/lib.rs	1
-edge	imports	vortex-term/src/api/mod.rs	vortex-lsp/src/client.rs	1
-edge	imports	vortex-term/src/api/mod.rs	vortex-view/src/macros.rs	1
-edge	imports	vortex-term/src/api/mod.rs	vortex-view/src/view.rs	1
-edge	imports	vortex-term/src/api/mod.rs	vortex-view/src/editor.rs	1
-edge	imports	vortex-term/src/api/node.rs	 > std	1
-edge	imports	vortex-term/src/api/node.rs	vortex-lsp-types/src/lib.rs	1
-edge	imports	vortex-term/src/api/node.rs	vortex-lsp/src/lib.rs	1
-edge	imports	vortex-term/src/api/picker.rs	 > alloc	1
-edge	imports	vortex-term/src/api/picker.rs	 > parking_lot-0.12.5	1
-edge	imports	vortex-term/src/api/picker.rs	vortex-tui/src/buffer.rs	1
-edge	imports	vortex-term/src/api/picker.rs	vortex-tui/src/text.rs	1
-edge	imports	vortex-term/src/api/picker.rs	vortex-tui/src/widgets/table.rs	1
-edge	imports	vortex-term/src/api/picker.rs	vortex-tui/src/widgets/paragraph.rs	2
-edge	imports	vortex-term/src/api/picker.rs	vortex-tui/src/widgets/mod.rs	1
-edge	imports	vortex-term/src/api/picker.rs	vortex-core/src/position.rs	1
-edge	imports	vortex-term/src/api/picker.rs	vortex-view/src/editor.rs	2
-edge	imports	vortex-term/src/api/picker.rs	vortex-view/src/graphics.rs	2
-edge	imports	vortex-term/src/api/picker.rs	vortex-view/src/input.rs	2
-edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/api/mod.rs	3
-edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/api/node.rs	2
-edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/compositor.rs	4
-edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/job.rs	1
-edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/ui/editor.rs	1
-edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/ui/overlay.rs	2
-edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/ui/picker.rs	3
-edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/ui/markdown.rs	1
-edge	imports	vortex-term/src/api/picker.rs	vortex-term/src/keymap/macros.rs	3
-edge	imports	vortex-term/src/api/tags.rs	 > std	1
-edge	imports	vortex-term/src/api/tags.rs	vortex-core/src/syntax.rs	2
-edge	imports	vortex-term/src/api/tags.rs	 > tree-house-0.4.0	1
-edge	imports	vortex-term/src/api/tags.rs	 > ropey-1.6.1	1
-edge	imports	vortex-term/src/api/tags.rs	vortex-lsp-types/src/lib.rs	1
-edge	imports	vortex-term/src/api/tags.rs	vortex-lsp/src/lib.rs	2
-edge	imports	vortex-term/src/api/tags.rs	vortex-term/src/api/node.rs	5
-edge	imports	vortex-term/src/api/temp.rs	 > alloc	1
-edge	imports	vortex-term/src/api/temp.rs	vortex-lsp-types/src/lib.rs	1
-edge	imports	vortex-term/src/api/temp.rs	vortex-lsp/src/client.rs	1
-edge	imports	vortex-term/src/api/temp.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-term/src/codex/browse/load.rs	 > std	3
+edge	imports	vortex-term/src/codex/browse/load.rs	 > core	3
+edge	imports	vortex-term/src/codex/browse/load.rs	 > alloc	1
+edge	imports	vortex-term/src/codex/browse/load.rs	 > anyhow-1.0.103	3
+edge	imports	vortex-term/src/codex/browse/load.rs	 > serde_json-1.0.150	1
+edge	imports	vortex-term/src/codex/browse/load.rs	vortex-core/src/syntax/config.rs	1
+edge	imports	vortex-term/src/codex/browse/load.rs	vortex-core/src/syntax.rs	1
+edge	imports	vortex-term/src/codex/browse/load.rs	 > ropey-1.6.1	1
+edge	imports	vortex-term/src/codex/browse/load.rs	vortex-lsp-types/src/lib.rs	1
+edge	imports	vortex-term/src/codex/browse/load.rs	vortex-lsp/src/lib.rs	3
+edge	imports	vortex-term/src/codex/browse/load.rs	vortex-lsp/src/client.rs	1
+edge	imports	vortex-term/src/codex/browse/load.rs	vortex-term/src/codex/browse/node.rs	8
+edge	imports	vortex-term/src/codex/browse/load.rs	vortex-term/src/codex/browse/temp.rs	1
+edge	imports	vortex-term/src/codex/browse/mod.rs	vortex-term/src/codex/browse/load.rs	5
+edge	imports	vortex-term/src/codex/browse/mod.rs	vortex-term/src/codex/browse/node.rs	7
+edge	imports	vortex-term/src/codex/browse/mod.rs	vortex-term/src/codex/browse/picker.rs	1
+edge	imports	vortex-term/src/codex/browse/mod.rs	vortex-term/src/codex/browse/tags.rs	1
+edge	imports	vortex-term/src/codex/browse/mod.rs	vortex-term/src/codex/browse/temp.rs	1
+edge	imports	vortex-term/src/codex/browse/mod.rs	 > std	5
+edge	imports	vortex-term/src/codex/browse/mod.rs	 > core	2
+edge	imports	vortex-term/src/codex/browse/mod.rs	 > alloc	1
+edge	imports	vortex-term/src/codex/browse/mod.rs	 > anyhow-1.0.103	2
+edge	imports	vortex-term/src/codex/browse/mod.rs	 > tokio-1.50.0	4
+edge	imports	vortex-term/src/codex/browse/mod.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-term/src/codex/browse/mod.rs	vortex-lsp/src/client.rs	1
+edge	imports	vortex-term/src/codex/browse/mod.rs	vortex-view/src/macros.rs	1
+edge	imports	vortex-term/src/codex/browse/mod.rs	vortex-view/src/view.rs	1
+edge	imports	vortex-term/src/codex/browse/mod.rs	vortex-view/src/editor.rs	1
+edge	imports	vortex-term/src/codex/browse/node.rs	 > std	1
+edge	imports	vortex-term/src/codex/browse/node.rs	vortex-lsp-types/src/lib.rs	1
+edge	imports	vortex-term/src/codex/browse/node.rs	vortex-lsp/src/lib.rs	1
+edge	imports	vortex-term/src/codex/browse/picker.rs	 > alloc	1
+edge	imports	vortex-term/src/codex/browse/picker.rs	 > parking_lot-0.12.5	1
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-tui/src/buffer.rs	1
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-tui/src/text.rs	1
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-tui/src/widgets/table.rs	1
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-tui/src/widgets/paragraph.rs	2
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-tui/src/widgets/mod.rs	1
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-core/src/position.rs	1
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-view/src/editor.rs	2
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-view/src/graphics.rs	2
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-view/src/input.rs	2
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-term/src/codex/browse/mod.rs	3
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-term/src/codex/browse/node.rs	2
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-term/src/compositor.rs	4
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-term/src/job.rs	1
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-term/src/ui/editor.rs	1
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-term/src/ui/overlay.rs	2
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-term/src/ui/picker.rs	3
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-term/src/ui/markdown.rs	1
+edge	imports	vortex-term/src/codex/browse/picker.rs	vortex-term/src/keymap/macros.rs	3
+edge	imports	vortex-term/src/codex/browse/tags.rs	 > std	1
+edge	imports	vortex-term/src/codex/browse/tags.rs	vortex-core/src/syntax.rs	2
+edge	imports	vortex-term/src/codex/browse/tags.rs	 > tree-house-0.4.0	1
+edge	imports	vortex-term/src/codex/browse/tags.rs	 > ropey-1.6.1	1
+edge	imports	vortex-term/src/codex/browse/tags.rs	vortex-lsp-types/src/lib.rs	1
+edge	imports	vortex-term/src/codex/browse/tags.rs	vortex-lsp/src/lib.rs	2
+edge	imports	vortex-term/src/codex/browse/tags.rs	vortex-term/src/codex/browse/node.rs	5
+edge	imports	vortex-term/src/codex/browse/temp.rs	 > alloc	1
+edge	imports	vortex-term/src/codex/browse/temp.rs	vortex-lsp-types/src/lib.rs	1
+edge	imports	vortex-term/src/codex/browse/temp.rs	vortex-lsp/src/client.rs	1
+edge	imports	vortex-term/src/codex/browse/temp.rs	vortex-lsp/src/lib.rs	1
 edge	imports	vortex-term/src/application.rs	 > arc-swap-1.9.2	2
 edge	imports	vortex-term/src/application.rs	 > futures-core-0.3.32	1
 edge	imports	vortex-term/src/application.rs	 > serde_json-1.0.150	1
@@ -3607,7 +3607,7 @@ edge	imports	vortex-term/src/codex_spike.rs	vortex-view/src/input.rs	1
 edge	imports	vortex-term/src/codex_spike.rs	vortex-view/src/keyboard.rs	2
 edge	imports	vortex-term/src/codex_spike.rs	vortex-view/src/screen.rs	3
 edge	imports	vortex-term/src/codex_spike.rs	vortex-view/src/editor.rs	1
-edge	imports	vortex-term/src/codex_spike.rs	vortex-term/src/api/temp.rs	1
+edge	imports	vortex-term/src/codex_spike.rs	vortex-term/src/codex/browse/temp.rs	1
 edge	imports	vortex-term/src/codex_spike.rs	 > core	1
 edge	imports	vortex-term/src/commands/blame.rs	vortex-view/src/blame.rs	2
 edge	imports	vortex-term/src/commands/blame.rs	vortex-view/src/editor.rs	3
@@ -4509,7 +4509,7 @@ edge	imports	vortex-term/src/keymap.rs	vortex-view/src/info.rs	1
 edge	imports	vortex-term/src/keymap.rs	vortex-view/src/input.rs	2
 edge	imports	vortex-term/src/keymap.rs	vortex-core/src/macros.rs	1
 edge	imports	vortex-term/src/keymap.rs	vortex-view/src/keyboard.rs	2
-edge	imports	vortex-term/src/lib.rs	vortex-term/src/api/mod.rs	1
+edge	imports	vortex-term/src/lib.rs	vortex-term/src/codex/browse/mod.rs	1
 edge	imports	vortex-term/src/lib.rs	vortex-term/src/application.rs	1
 edge	imports	vortex-term/src/lib.rs	vortex-term/src/args.rs	1
 edge	imports	vortex-term/src/lib.rs	vortex-term/src/builtin_actions.rs	1
@@ -6074,211 +6074,211 @@ edge	imports	xtask/src/main.rs	vortex-stdx/src/rope.rs	1
 edge	imports	xtask/src/main.rs	vortex-view/src/theme.rs	1
 edge	imports	xtask/src/main.rs	 > tree-house-0.4.0	2
 edge	imports	xtask/src/path.rs	 > std	2
-edge	calls	vortex-term/src/api/load.rs > with_params	 > serde_json-1.0.150	2
-edge	calls	vortex-term/src/api/load.rs > with_params	 > alloc	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > capabilities	vortex-lsp/src/client.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > supports_completion	 > core	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > supports_completion	vortex-term/src/api/load.rs > Ctx > capabilities	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > supports_resolve	 > core	3
-edge	calls	vortex-term/src/api/load.rs > Ctx > supports_resolve	vortex-term/src/api/load.rs > Ctx > capabilities	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > context	 > core	10
-edge	calls	vortex-term/src/api/load.rs > Ctx > context	vortex-term/src/api/load.rs > Ctx > capabilities	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > completion	 > serde_json-1.0.150	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > completion	 > core	5
-edge	calls	vortex-term/src/api/load.rs > Ctx > completion	vortex-term/src/api/load.rs > with_params	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > completion	vortex-lsp/src/client.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > completion	 > alloc	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > workspace_symbols	 > serde_json-1.0.150	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > workspace_symbols	 > alloc	4
-edge	calls	vortex-term/src/api/load.rs > Ctx > workspace_symbols	 > core	10
-edge	calls	vortex-term/src/api/load.rs > Ctx > workspace_symbols	vortex-term/src/api/load.rs > with_params	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > workspace_symbols	vortex-lsp/src/client.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > document_symbols	vortex-stdx/src/uri.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > document_symbols	 > core	4
-edge	calls	vortex-term/src/api/load.rs > Ctx > document_symbols	vortex-lsp/src/client.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > document_symbols	vortex-lsp-types/src/document_symbols.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > document_symbols	 > alloc	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > definition	vortex-stdx/src/uri.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > definition	 > core	5
-edge	calls	vortex-term/src/api/load.rs > Ctx > definition	vortex-lsp/src/client.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > definition	 > alloc	4
-edge	calls	vortex-term/src/api/load.rs > Ctx > hover	vortex-stdx/src/uri.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > hover	 > core	5
-edge	calls	vortex-term/src/api/load.rs > Ctx > hover	vortex-lsp/src/client.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > hover	vortex-term/src/api/load.rs > marked_string	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > hover	 > alloc	2
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_real	 > core	8
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_real	vortex-stdx/src/uri.rs	2
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_real	 > std	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_real	 > anyhow-1.0.103	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_real	 > tokio-1.50.0	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_real	vortex-core/src/syntax.rs	3
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_real	 > alloc	2
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_real	vortex-term/src/api/temp.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_probe	 > alloc	3
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_probe	 > core	16
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_probe	vortex-lsp/src/lib.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_probe	 > ropey-1.6.1	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_probe	 > std	3
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_probe	vortex-stdx/src/uri.rs	2
-edge	calls	vortex-term/src/api/load.rs > Ctx > open_probe	vortex-term/src/api/temp.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > parsed	vortex-lsp/src/lib.rs	2
-edge	calls	vortex-term/src/api/load.rs > Ctx > parsed	 > tokio-1.50.0	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_completion	vortex-term/src/api/load.rs > Ctx > completion	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_completion	vortex-stdx/src/uri.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_completion	vortex-term/src/api/load.rs > Ctx > context	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_completion	 > core	5
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_completion	vortex-lsp/src/lib.rs	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_completion	 > alloc	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_completion	vortex-term/src/api/load.rs > Ctx > parsed	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_completion	 > tokio-1.50.0	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_definition	vortex-term/src/api/load.rs > Ctx > definition	2
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_definition	 > core	3
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_definition	vortex-term/src/api/load.rs > Ctx > parsed	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_hover	vortex-term/src/api/load.rs > Ctx > hover	2
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_hover	 > core	3
-edge	calls	vortex-term/src/api/load.rs > Ctx > probe_hover	vortex-term/src/api/load.rs > Ctx > parsed	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > template	 > core	5
-edge	calls	vortex-term/src/api/load.rs > Ctx > member_template	vortex-term/src/api/load.rs > Ctx > template	1
-edge	calls	vortex-term/src/api/load.rs > Ctx > member_template	 > alloc	4
-edge	calls	vortex-term/src/api/load.rs > Ctx > member_template	 > core	3
-edge	calls	vortex-term/src/api/load.rs > children	 > core	3
-edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/node.rs	1
-edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > directory	2
-edge	calls	vortex-term/src/api/load.rs > children	 > std	1
-edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > scope	1
-edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > packages	1
-edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > std_roots	1
-edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > file_symbols	1
-edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > path_query	1
-edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > probe_packages	1
-edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > members	1
-edge	calls	vortex-term/src/api/load.rs > children	vortex-term/src/api/load.rs > type_members	1
-edge	calls	vortex-term/src/api/load.rs > roots	 > core	3
-edge	calls	vortex-term/src/api/load.rs > roots	vortex-term/src/api/node.rs	3
-edge	calls	vortex-term/src/api/load.rs > directory	 > alloc	10
-edge	calls	vortex-term/src/api/load.rs > directory	 > ignore-0.4.27	8
-edge	calls	vortex-term/src/api/load.rs > directory	 > core	12
-edge	calls	vortex-term/src/api/load.rs > directory	vortex-lsp/src/client.rs	1
-edge	calls	vortex-term/src/api/load.rs > directory	 > std	4
-edge	calls	vortex-term/src/api/load.rs > directory	vortex-term/src/api/node.rs	4
-edge	calls	vortex-term/src/api/load.rs > directory	vortex-core/src/syntax.rs	3
-edge	calls	vortex-term/src/api/load.rs > directory	vortex-stdx/src/uri.rs	1
-edge	calls	vortex-term/src/api/load.rs > scope	 > core	8
-edge	calls	vortex-term/src/api/load.rs > scope	vortex-term/src/api/load.rs > Ctx > supports_completion	1
-edge	calls	vortex-term/src/api/load.rs > scope	vortex-term/src/api/load.rs > Ctx > completion	1
-edge	calls	vortex-term/src/api/load.rs > scope	vortex-term/src/api/load.rs > Ctx > context	1
-edge	calls	vortex-term/src/api/load.rs > scope	 > alloc	1
-edge	calls	vortex-term/src/api/load.rs > scope	vortex-term/src/api/load.rs > completion_node	1
-edge	calls	vortex-term/src/api/load.rs > detect_path_queries	 > tokio-1.50.0	3
-edge	calls	vortex-term/src/api/load.rs > detect_path_queries	 > core	9
-edge	calls	vortex-term/src/api/load.rs > detect_path_queries	vortex-term/src/api/load.rs > Ctx > supports_workspace_symbols	1
-edge	calls	vortex-term/src/api/load.rs > detect_path_queries	 > alloc	2
-edge	calls	vortex-term/src/api/load.rs > detect_path_queries	vortex-term/src/api/load.rs > Ctx > workspace_symbols	1
-edge	calls	vortex-term/src/api/load.rs > detect_path_queries	vortex-term/src/api/node.rs	2
-edge	calls	vortex-term/src/api/load.rs > packages	vortex-term/src/api/load.rs > detect_path_queries	1
-edge	calls	vortex-term/src/api/load.rs > packages	 > core	6
-edge	calls	vortex-term/src/api/load.rs > packages	vortex-term/src/api/load.rs > Ctx > workspace_symbols	1
-edge	calls	vortex-term/src/api/load.rs > packages	 > alloc	4
-edge	calls	vortex-term/src/api/load.rs > packages	vortex-term/src/api/load.rs > symbol_node	1
-edge	calls	vortex-term/src/api/load.rs > packages	vortex-term/src/api/node.rs	1
-edge	calls	vortex-term/src/api/load.rs > packages	vortex-term/src/api/load.rs > probe_packages	1
-edge	calls	vortex-term/src/api/load.rs > std_roots	 > alloc	4
-edge	calls	vortex-term/src/api/load.rs > std_roots	vortex-term/src/api/load.rs > detect_path_queries	1
-edge	calls	vortex-term/src/api/load.rs > std_roots	 > core	7
-edge	calls	vortex-term/src/api/load.rs > std_roots	vortex-term/src/api/load.rs > Ctx > template	1
-edge	calls	vortex-term/src/api/load.rs > std_roots	vortex-term/src/api/node.rs	2
-edge	calls	vortex-term/src/api/load.rs > path_query	vortex-term/src/api/load.rs > Ctx > workspace_symbols	1
-edge	calls	vortex-term/src/api/load.rs > path_query	 > core	6
-edge	calls	vortex-term/src/api/load.rs > path_query	 > alloc	1
-edge	calls	vortex-term/src/api/load.rs > path_query	vortex-term/src/api/load.rs > symbol_node	1
-edge	calls	vortex-term/src/api/load.rs > path_query	vortex-term/src/api/node.rs	2
-edge	calls	vortex-term/src/api/load.rs > path_query	vortex-term/src/api/load.rs > sort_nodes	1
-edge	calls	vortex-term/src/api/load.rs > file_symbols	vortex-term/src/api/load.rs > Ctx > supports_document_symbols	1
-edge	calls	vortex-term/src/api/load.rs > file_symbols	vortex-term/src/api/load.rs > Ctx > open_real	1
-edge	calls	vortex-term/src/api/load.rs > file_symbols	vortex-term/src/api/load.rs > Ctx > document_symbols	1
-edge	calls	vortex-term/src/api/load.rs > file_symbols	 > core	1
-edge	calls	vortex-term/src/api/load.rs > file_symbols	vortex-term/src/api/load.rs > document_symbol_nodes	1
-edge	calls	vortex-term/src/api/load.rs > probe_packages	 > core	11
-edge	calls	vortex-term/src/api/load.rs > probe_packages	vortex-term/src/api/load.rs > Ctx > supports_completion	1
-edge	calls	vortex-term/src/api/load.rs > probe_packages	vortex-term/src/api/load.rs > Ctx > open_probe	1
-edge	calls	vortex-term/src/api/load.rs > probe_packages	vortex-term/src/api/load.rs > Ctx > probe_completion	1
-edge	calls	vortex-term/src/api/load.rs > probe_packages	 > alloc	6
-edge	calls	vortex-term/src/api/load.rs > probe_packages	vortex-term/src/api/node.rs	3
-edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > Ctx > member_template	1
-edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > Ctx > open_probe	1
-edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > Ctx > probe_definition	1
-edge	calls	vortex-term/src/api/load.rs > members	 > core	8
-edge	calls	vortex-term/src/api/load.rs > members	vortex-stdx/src/uri.rs	1
-edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > Ctx > open_real	1
-edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > Ctx > document_symbols	1
-edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > document_symbol_nodes	1
-edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > Ctx > probe_completion	1
-edge	calls	vortex-term/src/api/load.rs > members	 > alloc	3
-edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > completion_node	1
-edge	calls	vortex-term/src/api/load.rs > members	vortex-term/src/api/load.rs > sort_nodes	1
-edge	calls	vortex-term/src/api/load.rs > type_members	 > core	9
-edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > locate	1
-edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/node.rs	1
-edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > Ctx > open_real	3
-edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > Ctx > document_symbols	2
-edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > nested	2
-edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > members_of	2
-edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > members_to_nodes	2
-edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > Ctx > supports_definition	1
-edge	calls	vortex-term/src/api/load.rs > type_members	vortex-term/src/api/load.rs > Ctx > definition	1
-edge	calls	vortex-term/src/api/load.rs > type_members	vortex-stdx/src/uri.rs	1
-edge	calls	vortex-term/src/api/load.rs > docs	 > core	22
-edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > Ctx > supports_resolve	1
-edge	calls	vortex-term/src/api/load.rs > docs	vortex-lsp/src/client.rs	1
-edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > Ctx > supports_hover	1
-edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/node.rs	1
-edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > Ctx > open_real	1
-edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > Ctx > hover	1
-edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > Ctx > member_template	1
-edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > Ctx > open_probe	1
-edge	calls	vortex-term/src/api/load.rs > docs	vortex-term/src/api/load.rs > Ctx > probe_hover	1
-edge	calls	vortex-term/src/api/load.rs > definition	 > core	2
-edge	calls	vortex-term/src/api/load.rs > definition	vortex-term/src/api/load.rs > locate	1
-edge	calls	vortex-term/src/api/load.rs > locate	 > core	7
-edge	calls	vortex-term/src/api/load.rs > locate	vortex-term/src/api/load.rs > Ctx > supports_definition	1
-edge	calls	vortex-term/src/api/load.rs > locate	vortex-term/src/api/load.rs > Ctx > member_template	1
-edge	calls	vortex-term/src/api/load.rs > locate	vortex-term/src/api/load.rs > Ctx > open_probe	1
-edge	calls	vortex-term/src/api/load.rs > locate	vortex-term/src/api/load.rs > Ctx > probe_definition	1
-edge	calls	vortex-term/src/api/load.rs > symbol_node	vortex-term/src/api/node.rs	3
-edge	calls	vortex-term/src/api/load.rs > symbol_node	 > core	1
-edge	calls	vortex-term/src/api/load.rs > completion_node	vortex-term/src/api/node.rs	5
-edge	calls	vortex-term/src/api/load.rs > completion_node	 > alloc	7
-edge	calls	vortex-term/src/api/load.rs > completion_node	 > core	16
-edge	calls	vortex-term/src/api/load.rs > nested	 > core	4
-edge	calls	vortex-term/src/api/load.rs > nested	 > alloc	1
-edge	calls	vortex-term/src/api/load.rs > document_symbol_nodes	vortex-term/src/api/load.rs > members_to_nodes_with	1
-edge	calls	vortex-term/src/api/load.rs > document_symbol_nodes	vortex-term/src/api/load.rs > nested	1
-edge	calls	vortex-term/src/api/load.rs > members_to_nodes	vortex-term/src/api/load.rs > members_to_nodes_with	1
-edge	calls	vortex-term/src/api/load.rs > members_to_nodes_with	 > core	5
-edge	calls	vortex-term/src/api/load.rs > members_to_nodes_with	 > alloc	3
-edge	calls	vortex-term/src/api/load.rs > members_to_nodes_with	vortex-term/src/api/node.rs	3
-edge	calls	vortex-term/src/api/load.rs > members_to_nodes_with	vortex-stdx/src/uri.rs	1
-edge	calls	vortex-term/src/api/load.rs > members_of	 > alloc	7
-edge	calls	vortex-term/src/api/load.rs > members_of	vortex-term/src/api/load.rs > members_of > flatten	2
-edge	calls	vortex-term/src/api/load.rs > members_of	 > core	11
-edge	calls	vortex-term/src/api/load.rs > members_of	vortex-term/src/api/node.rs	2
-edge	calls	vortex-term/src/api/load.rs > members_of	vortex-term/src/api/load.rs > names_word	1
-edge	calls	vortex-term/src/api/load.rs > members_of	vortex-lsp-types/src/document_symbols.rs	1
-edge	calls	vortex-term/src/api/load.rs > members_of > flatten	 > alloc	1
-edge	calls	vortex-term/src/api/load.rs > members_of > flatten	 > core	2
-edge	calls	vortex-term/src/api/load.rs > names_word	 > core	10
-edge	calls	vortex-term/src/api/load.rs > sort_nodes	 > alloc	4
-edge	calls	vortex-term/src/api/load.rs > sort_nodes	vortex-term/src/api/node.rs	2
-edge	calls	vortex-term/src/api/load.rs > sort_nodes	 > core	3
-edge	calls	vortex-term/src/api/load.rs > tests > symbol	 > alloc	1
-edge	calls	vortex-term/src/api/load.rs > tests > symbol	 > core	3
-edge	calls	vortex-term/src/api/load.rs > tests > a_types_members_come_from_its_impl_blocks_and_methods	vortex-term/src/api/load.rs > tests > symbol	1
-edge	calls	vortex-term/src/api/load.rs > tests > a_types_members_come_from_its_impl_blocks_and_methods	 > core	3
-edge	calls	vortex-term/src/api/load.rs > tests > a_types_members_come_from_its_impl_blocks_and_methods	 > alloc	1
-edge	calls	vortex-term/src/api/load.rs > tests > a_types_members_come_from_its_impl_blocks_and_methods	vortex-term/src/api/load.rs > members_of	1
-edge	calls	vortex-term/src/api/load.rs > tests > api_params_are_merged_into_the_request	vortex-term/src/api/load.rs > with_params	1
-edge	calls	vortex-term/src/api/load.rs > tests > api_params_are_merged_into_the_request	 > core	1
+edge	calls	vortex-term/src/codex/browse/load.rs > with_params	 > serde_json-1.0.150	2
+edge	calls	vortex-term/src/codex/browse/load.rs > with_params	 > alloc	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > capabilities	vortex-lsp/src/client.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > supports_completion	 > core	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > supports_completion	vortex-term/src/codex/browse/load.rs > Ctx > capabilities	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > supports_resolve	 > core	3
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > supports_resolve	vortex-term/src/codex/browse/load.rs > Ctx > capabilities	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > context	 > core	10
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > context	vortex-term/src/codex/browse/load.rs > Ctx > capabilities	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > completion	 > serde_json-1.0.150	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > completion	 > core	5
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > completion	vortex-term/src/codex/browse/load.rs > with_params	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > completion	vortex-lsp/src/client.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > completion	 > alloc	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > workspace_symbols	 > serde_json-1.0.150	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > workspace_symbols	 > alloc	4
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > workspace_symbols	 > core	10
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > workspace_symbols	vortex-term/src/codex/browse/load.rs > with_params	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > workspace_symbols	vortex-lsp/src/client.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > document_symbols	vortex-stdx/src/uri.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > document_symbols	 > core	4
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > document_symbols	vortex-lsp/src/client.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > document_symbols	vortex-lsp-types/src/document_symbols.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > document_symbols	 > alloc	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > definition	vortex-stdx/src/uri.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > definition	 > core	5
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > definition	vortex-lsp/src/client.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > definition	 > alloc	4
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > hover	vortex-stdx/src/uri.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > hover	 > core	5
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > hover	vortex-lsp/src/client.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > hover	vortex-term/src/codex/browse/load.rs > marked_string	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > hover	 > alloc	2
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_real	 > core	8
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_real	vortex-stdx/src/uri.rs	2
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_real	 > std	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_real	 > anyhow-1.0.103	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_real	 > tokio-1.50.0	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_real	vortex-core/src/syntax.rs	3
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_real	 > alloc	2
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_real	vortex-term/src/codex/browse/temp.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	 > alloc	3
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	 > core	16
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	vortex-lsp/src/lib.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	 > ropey-1.6.1	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	 > std	3
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	vortex-stdx/src/uri.rs	2
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	vortex-term/src/codex/browse/temp.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > parsed	vortex-lsp/src/lib.rs	2
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > parsed	 > tokio-1.50.0	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_completion	vortex-term/src/codex/browse/load.rs > Ctx > completion	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_completion	vortex-stdx/src/uri.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_completion	vortex-term/src/codex/browse/load.rs > Ctx > context	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_completion	 > core	5
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_completion	vortex-lsp/src/lib.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_completion	 > alloc	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_completion	vortex-term/src/codex/browse/load.rs > Ctx > parsed	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_completion	 > tokio-1.50.0	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_definition	vortex-term/src/codex/browse/load.rs > Ctx > definition	2
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_definition	 > core	3
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_definition	vortex-term/src/codex/browse/load.rs > Ctx > parsed	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_hover	vortex-term/src/codex/browse/load.rs > Ctx > hover	2
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_hover	 > core	3
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > probe_hover	vortex-term/src/codex/browse/load.rs > Ctx > parsed	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > template	 > core	5
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > member_template	vortex-term/src/codex/browse/load.rs > Ctx > template	1
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > member_template	 > alloc	4
+edge	calls	vortex-term/src/codex/browse/load.rs > Ctx > member_template	 > core	3
+edge	calls	vortex-term/src/codex/browse/load.rs > children	 > core	3
+edge	calls	vortex-term/src/codex/browse/load.rs > children	vortex-term/src/codex/browse/node.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > children	vortex-term/src/codex/browse/load.rs > directory	2
+edge	calls	vortex-term/src/codex/browse/load.rs > children	 > std	1
+edge	calls	vortex-term/src/codex/browse/load.rs > children	vortex-term/src/codex/browse/load.rs > scope	1
+edge	calls	vortex-term/src/codex/browse/load.rs > children	vortex-term/src/codex/browse/load.rs > packages	1
+edge	calls	vortex-term/src/codex/browse/load.rs > children	vortex-term/src/codex/browse/load.rs > std_roots	1
+edge	calls	vortex-term/src/codex/browse/load.rs > children	vortex-term/src/codex/browse/load.rs > file_symbols	1
+edge	calls	vortex-term/src/codex/browse/load.rs > children	vortex-term/src/codex/browse/load.rs > path_query	1
+edge	calls	vortex-term/src/codex/browse/load.rs > children	vortex-term/src/codex/browse/load.rs > probe_packages	1
+edge	calls	vortex-term/src/codex/browse/load.rs > children	vortex-term/src/codex/browse/load.rs > members	1
+edge	calls	vortex-term/src/codex/browse/load.rs > children	vortex-term/src/codex/browse/load.rs > type_members	1
+edge	calls	vortex-term/src/codex/browse/load.rs > roots	 > core	3
+edge	calls	vortex-term/src/codex/browse/load.rs > roots	vortex-term/src/codex/browse/node.rs	3
+edge	calls	vortex-term/src/codex/browse/load.rs > directory	 > alloc	10
+edge	calls	vortex-term/src/codex/browse/load.rs > directory	 > ignore-0.4.27	8
+edge	calls	vortex-term/src/codex/browse/load.rs > directory	 > core	12
+edge	calls	vortex-term/src/codex/browse/load.rs > directory	vortex-lsp/src/client.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > directory	 > std	4
+edge	calls	vortex-term/src/codex/browse/load.rs > directory	vortex-term/src/codex/browse/node.rs	4
+edge	calls	vortex-term/src/codex/browse/load.rs > directory	vortex-core/src/syntax.rs	3
+edge	calls	vortex-term/src/codex/browse/load.rs > directory	vortex-stdx/src/uri.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > scope	 > core	8
+edge	calls	vortex-term/src/codex/browse/load.rs > scope	vortex-term/src/codex/browse/load.rs > Ctx > supports_completion	1
+edge	calls	vortex-term/src/codex/browse/load.rs > scope	vortex-term/src/codex/browse/load.rs > Ctx > completion	1
+edge	calls	vortex-term/src/codex/browse/load.rs > scope	vortex-term/src/codex/browse/load.rs > Ctx > context	1
+edge	calls	vortex-term/src/codex/browse/load.rs > scope	 > alloc	1
+edge	calls	vortex-term/src/codex/browse/load.rs > scope	vortex-term/src/codex/browse/load.rs > completion_node	1
+edge	calls	vortex-term/src/codex/browse/load.rs > detect_path_queries	 > tokio-1.50.0	3
+edge	calls	vortex-term/src/codex/browse/load.rs > detect_path_queries	 > core	9
+edge	calls	vortex-term/src/codex/browse/load.rs > detect_path_queries	vortex-term/src/codex/browse/load.rs > Ctx > supports_workspace_symbols	1
+edge	calls	vortex-term/src/codex/browse/load.rs > detect_path_queries	 > alloc	2
+edge	calls	vortex-term/src/codex/browse/load.rs > detect_path_queries	vortex-term/src/codex/browse/load.rs > Ctx > workspace_symbols	1
+edge	calls	vortex-term/src/codex/browse/load.rs > detect_path_queries	vortex-term/src/codex/browse/node.rs	2
+edge	calls	vortex-term/src/codex/browse/load.rs > packages	vortex-term/src/codex/browse/load.rs > detect_path_queries	1
+edge	calls	vortex-term/src/codex/browse/load.rs > packages	 > core	6
+edge	calls	vortex-term/src/codex/browse/load.rs > packages	vortex-term/src/codex/browse/load.rs > Ctx > workspace_symbols	1
+edge	calls	vortex-term/src/codex/browse/load.rs > packages	 > alloc	4
+edge	calls	vortex-term/src/codex/browse/load.rs > packages	vortex-term/src/codex/browse/load.rs > symbol_node	1
+edge	calls	vortex-term/src/codex/browse/load.rs > packages	vortex-term/src/codex/browse/node.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > packages	vortex-term/src/codex/browse/load.rs > probe_packages	1
+edge	calls	vortex-term/src/codex/browse/load.rs > std_roots	 > alloc	4
+edge	calls	vortex-term/src/codex/browse/load.rs > std_roots	vortex-term/src/codex/browse/load.rs > detect_path_queries	1
+edge	calls	vortex-term/src/codex/browse/load.rs > std_roots	 > core	7
+edge	calls	vortex-term/src/codex/browse/load.rs > std_roots	vortex-term/src/codex/browse/load.rs > Ctx > template	1
+edge	calls	vortex-term/src/codex/browse/load.rs > std_roots	vortex-term/src/codex/browse/node.rs	2
+edge	calls	vortex-term/src/codex/browse/load.rs > path_query	vortex-term/src/codex/browse/load.rs > Ctx > workspace_symbols	1
+edge	calls	vortex-term/src/codex/browse/load.rs > path_query	 > core	6
+edge	calls	vortex-term/src/codex/browse/load.rs > path_query	 > alloc	1
+edge	calls	vortex-term/src/codex/browse/load.rs > path_query	vortex-term/src/codex/browse/load.rs > symbol_node	1
+edge	calls	vortex-term/src/codex/browse/load.rs > path_query	vortex-term/src/codex/browse/node.rs	2
+edge	calls	vortex-term/src/codex/browse/load.rs > path_query	vortex-term/src/codex/browse/load.rs > sort_nodes	1
+edge	calls	vortex-term/src/codex/browse/load.rs > file_symbols	vortex-term/src/codex/browse/load.rs > Ctx > supports_document_symbols	1
+edge	calls	vortex-term/src/codex/browse/load.rs > file_symbols	vortex-term/src/codex/browse/load.rs > Ctx > open_real	1
+edge	calls	vortex-term/src/codex/browse/load.rs > file_symbols	vortex-term/src/codex/browse/load.rs > Ctx > document_symbols	1
+edge	calls	vortex-term/src/codex/browse/load.rs > file_symbols	 > core	1
+edge	calls	vortex-term/src/codex/browse/load.rs > file_symbols	vortex-term/src/codex/browse/load.rs > document_symbol_nodes	1
+edge	calls	vortex-term/src/codex/browse/load.rs > probe_packages	 > core	11
+edge	calls	vortex-term/src/codex/browse/load.rs > probe_packages	vortex-term/src/codex/browse/load.rs > Ctx > supports_completion	1
+edge	calls	vortex-term/src/codex/browse/load.rs > probe_packages	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	1
+edge	calls	vortex-term/src/codex/browse/load.rs > probe_packages	vortex-term/src/codex/browse/load.rs > Ctx > probe_completion	1
+edge	calls	vortex-term/src/codex/browse/load.rs > probe_packages	 > alloc	6
+edge	calls	vortex-term/src/codex/browse/load.rs > probe_packages	vortex-term/src/codex/browse/node.rs	3
+edge	calls	vortex-term/src/codex/browse/load.rs > members	vortex-term/src/codex/browse/load.rs > Ctx > member_template	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members	vortex-term/src/codex/browse/load.rs > Ctx > probe_definition	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members	 > core	8
+edge	calls	vortex-term/src/codex/browse/load.rs > members	vortex-stdx/src/uri.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members	vortex-term/src/codex/browse/load.rs > Ctx > open_real	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members	vortex-term/src/codex/browse/load.rs > Ctx > document_symbols	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members	vortex-term/src/codex/browse/load.rs > document_symbol_nodes	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members	vortex-term/src/codex/browse/load.rs > Ctx > probe_completion	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members	 > alloc	3
+edge	calls	vortex-term/src/codex/browse/load.rs > members	vortex-term/src/codex/browse/load.rs > completion_node	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members	vortex-term/src/codex/browse/load.rs > sort_nodes	1
+edge	calls	vortex-term/src/codex/browse/load.rs > type_members	 > core	9
+edge	calls	vortex-term/src/codex/browse/load.rs > type_members	vortex-term/src/codex/browse/load.rs > locate	1
+edge	calls	vortex-term/src/codex/browse/load.rs > type_members	vortex-term/src/codex/browse/node.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > type_members	vortex-term/src/codex/browse/load.rs > Ctx > open_real	3
+edge	calls	vortex-term/src/codex/browse/load.rs > type_members	vortex-term/src/codex/browse/load.rs > Ctx > document_symbols	2
+edge	calls	vortex-term/src/codex/browse/load.rs > type_members	vortex-term/src/codex/browse/load.rs > nested	2
+edge	calls	vortex-term/src/codex/browse/load.rs > type_members	vortex-term/src/codex/browse/load.rs > members_of	2
+edge	calls	vortex-term/src/codex/browse/load.rs > type_members	vortex-term/src/codex/browse/load.rs > members_to_nodes	2
+edge	calls	vortex-term/src/codex/browse/load.rs > type_members	vortex-term/src/codex/browse/load.rs > Ctx > supports_definition	1
+edge	calls	vortex-term/src/codex/browse/load.rs > type_members	vortex-term/src/codex/browse/load.rs > Ctx > definition	1
+edge	calls	vortex-term/src/codex/browse/load.rs > type_members	vortex-stdx/src/uri.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > docs	 > core	22
+edge	calls	vortex-term/src/codex/browse/load.rs > docs	vortex-term/src/codex/browse/load.rs > Ctx > supports_resolve	1
+edge	calls	vortex-term/src/codex/browse/load.rs > docs	vortex-lsp/src/client.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > docs	vortex-term/src/codex/browse/load.rs > Ctx > supports_hover	1
+edge	calls	vortex-term/src/codex/browse/load.rs > docs	vortex-term/src/codex/browse/node.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > docs	vortex-term/src/codex/browse/load.rs > Ctx > open_real	1
+edge	calls	vortex-term/src/codex/browse/load.rs > docs	vortex-term/src/codex/browse/load.rs > Ctx > hover	1
+edge	calls	vortex-term/src/codex/browse/load.rs > docs	vortex-term/src/codex/browse/load.rs > Ctx > member_template	1
+edge	calls	vortex-term/src/codex/browse/load.rs > docs	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	1
+edge	calls	vortex-term/src/codex/browse/load.rs > docs	vortex-term/src/codex/browse/load.rs > Ctx > probe_hover	1
+edge	calls	vortex-term/src/codex/browse/load.rs > definition	 > core	2
+edge	calls	vortex-term/src/codex/browse/load.rs > definition	vortex-term/src/codex/browse/load.rs > locate	1
+edge	calls	vortex-term/src/codex/browse/load.rs > locate	 > core	7
+edge	calls	vortex-term/src/codex/browse/load.rs > locate	vortex-term/src/codex/browse/load.rs > Ctx > supports_definition	1
+edge	calls	vortex-term/src/codex/browse/load.rs > locate	vortex-term/src/codex/browse/load.rs > Ctx > member_template	1
+edge	calls	vortex-term/src/codex/browse/load.rs > locate	vortex-term/src/codex/browse/load.rs > Ctx > open_probe	1
+edge	calls	vortex-term/src/codex/browse/load.rs > locate	vortex-term/src/codex/browse/load.rs > Ctx > probe_definition	1
+edge	calls	vortex-term/src/codex/browse/load.rs > symbol_node	vortex-term/src/codex/browse/node.rs	3
+edge	calls	vortex-term/src/codex/browse/load.rs > symbol_node	 > core	1
+edge	calls	vortex-term/src/codex/browse/load.rs > completion_node	vortex-term/src/codex/browse/node.rs	5
+edge	calls	vortex-term/src/codex/browse/load.rs > completion_node	 > alloc	7
+edge	calls	vortex-term/src/codex/browse/load.rs > completion_node	 > core	16
+edge	calls	vortex-term/src/codex/browse/load.rs > nested	 > core	4
+edge	calls	vortex-term/src/codex/browse/load.rs > nested	 > alloc	1
+edge	calls	vortex-term/src/codex/browse/load.rs > document_symbol_nodes	vortex-term/src/codex/browse/load.rs > members_to_nodes_with	1
+edge	calls	vortex-term/src/codex/browse/load.rs > document_symbol_nodes	vortex-term/src/codex/browse/load.rs > nested	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members_to_nodes	vortex-term/src/codex/browse/load.rs > members_to_nodes_with	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members_to_nodes_with	 > core	5
+edge	calls	vortex-term/src/codex/browse/load.rs > members_to_nodes_with	 > alloc	3
+edge	calls	vortex-term/src/codex/browse/load.rs > members_to_nodes_with	vortex-term/src/codex/browse/node.rs	3
+edge	calls	vortex-term/src/codex/browse/load.rs > members_to_nodes_with	vortex-stdx/src/uri.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members_of	 > alloc	7
+edge	calls	vortex-term/src/codex/browse/load.rs > members_of	vortex-term/src/codex/browse/load.rs > members_of > flatten	2
+edge	calls	vortex-term/src/codex/browse/load.rs > members_of	 > core	11
+edge	calls	vortex-term/src/codex/browse/load.rs > members_of	vortex-term/src/codex/browse/node.rs	2
+edge	calls	vortex-term/src/codex/browse/load.rs > members_of	vortex-term/src/codex/browse/load.rs > names_word	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members_of	vortex-lsp-types/src/document_symbols.rs	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members_of > flatten	 > alloc	1
+edge	calls	vortex-term/src/codex/browse/load.rs > members_of > flatten	 > core	2
+edge	calls	vortex-term/src/codex/browse/load.rs > names_word	 > core	10
+edge	calls	vortex-term/src/codex/browse/load.rs > sort_nodes	 > alloc	4
+edge	calls	vortex-term/src/codex/browse/load.rs > sort_nodes	vortex-term/src/codex/browse/node.rs	2
+edge	calls	vortex-term/src/codex/browse/load.rs > sort_nodes	 > core	3
+edge	calls	vortex-term/src/codex/browse/load.rs > tests > symbol	 > alloc	1
+edge	calls	vortex-term/src/codex/browse/load.rs > tests > symbol	 > core	3
+edge	calls	vortex-term/src/codex/browse/load.rs > tests > a_types_members_come_from_its_impl_blocks_and_methods	vortex-term/src/codex/browse/load.rs > tests > symbol	1
+edge	calls	vortex-term/src/codex/browse/load.rs > tests > a_types_members_come_from_its_impl_blocks_and_methods	 > core	3
+edge	calls	vortex-term/src/codex/browse/load.rs > tests > a_types_members_come_from_its_impl_blocks_and_methods	 > alloc	1
+edge	calls	vortex-term/src/codex/browse/load.rs > tests > a_types_members_come_from_its_impl_blocks_and_methods	vortex-term/src/codex/browse/load.rs > members_of	1
+edge	calls	vortex-term/src/codex/browse/load.rs > tests > api_params_are_merged_into_the_request	vortex-term/src/codex/browse/load.rs > with_params	1
+edge	calls	vortex-term/src/codex/browse/load.rs > tests > api_params_are_merged_into_the_request	 > core	1
 edge	calls	vortex-view/src/editor.rs > deserialize_duration_millis	 > serde_core-1.0.228	1
 edge	calls	vortex-view/src/editor.rs > deserialize_duration_millis	 > core	2
 edge	calls	vortex-view/src/editor.rs > serialize_duration_millis	 > serde_core-1.0.228	3

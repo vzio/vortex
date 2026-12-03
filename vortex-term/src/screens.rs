@@ -78,11 +78,9 @@ pub fn render(
         ScreenKind::Hex => crate::ui::hex_view::render_screen(editor, view, surface, focused),
         ScreenKind::Diff => {}
         ScreenKind::Codex => {
-            with_state::<crate::codex_spike::CodexSpike, _>(
-                editor,
-                view.screen,
-                |codex, editor| codex.render(editor, area, surface),
-            );
+            with_state::<crate::codex::Codex, _>(editor, view.screen, |codex, editor| {
+                codex.render(editor, area, surface)
+            });
         }
     }
     if !own_status_row(kind) {
@@ -145,8 +143,14 @@ fn kept_by_history(screen: &mut Screen) -> bool {
         ScreenKind::Hex => !screen
             .state::<vortex_view::hex::HexView>()
             .is_some_and(|hex| hex.is_modified()),
-        // its gathering ends with it: nothing is kept
-        ScreenKind::Terminal | ScreenKind::DebugPanel | ScreenKind::Codex => false,
+        // without its lease: the gathering stops with the last open Codex screen
+        ScreenKind::Codex => {
+            if let Some(codex) = screen.state_mut::<crate::codex::Codex>() {
+                codex.lighten();
+            }
+            true
+        }
+        ScreenKind::Terminal | ScreenKind::DebugPanel => false,
     }
 }
 
@@ -302,7 +306,7 @@ fn status_of(editor: &Editor, screen: ScreenId) -> String {
         Some(ScreenKind::Hex) => crate::ui::hex_view::status(editor, screen),
         Some(ScreenKind::Codex) => editor
             .screens
-            .state::<crate::codex_spike::CodexSpike>(screen)
+            .state::<crate::codex::Codex>(screen)
             .map(|codex| codex.status())
             .unwrap_or_default(),
         _ => String::new(),
@@ -415,19 +419,31 @@ fn handle_key(
             }
         }
         ScreenKind::Codex => {
-            // its own keys, with nothing pending; `Esc` and `q` close it
+            // its own keys, with nothing pending (`ga` goes through the keymap)
             if !idle {
                 return None;
             }
-            use vortex_view::keyboard::KeyCode;
-            if matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) && key.modifiers.is_empty() {
-                close(cx.editor, view);
-                return Some(EventResult::Consumed(None));
+            use crate::codex::screen::KeyResult;
+            let mut state = cx.editor.screens.take_state(screen)?;
+            let (result, callback) = with_commands(cx, |ccx| {
+                state
+                    .downcast_mut::<crate::codex::Codex>()
+                    .map(|codex| codex.handle_key(key, ccx))
+            });
+            cx.editor.screens.put_state(screen, state);
+            match result? {
+                KeyResult::Ignored => None,
+                KeyResult::Consumed => Some(EventResult::Consumed(callback)),
+                KeyResult::Close => {
+                    close(cx.editor, view);
+                    Some(EventResult::Consumed(callback))
+                }
+                KeyResult::Open(path, line) => {
+                    close(cx.editor, view);
+                    crate::codex::open_file(cx.editor, &path, line);
+                    Some(EventResult::Consumed(callback))
+                }
             }
-            with_state::<crate::codex_spike::CodexSpike, _>(cx.editor, screen, |codex, _| {
-                codex.handle_key(key)
-            })?
-            .then_some(EventResult::Consumed(None))
         }
         ScreenKind::Hex => {
             // its own keys; not while keys are pending (a register for `y` is not pending)

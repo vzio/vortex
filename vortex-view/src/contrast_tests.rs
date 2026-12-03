@@ -415,3 +415,20 @@ fn contrast_of_markdown_is_enough_in_both_themes() {
         assert!(short.is_empty(), "{name}: too little contrast: {short:#?}");
     }
 }
+
+/// Codex's tints (cards and their titles) read on the background, in both built-in themes.
+#[test]
+fn contrast_of_codex_tints_is_enough_in_both_themes() {
+    for name in [DEFAULT_THEME_NAME, MATRIX_THEME_NAME] {
+        let theme = Loader::new(&[]).load(name).unwrap();
+        let background = bg(&theme, "ui.background");
+        let short: Vec<String> = (0..CODEX_TINTS.len())
+            .filter_map(|index| {
+                let fg = theme.codex_tint(index).fg.or(theme.get("ui.text").fg)?;
+                let ratio = ratio(fg, background);
+                (ratio < 4.5).then(|| format!("tint {}: {ratio:.2} < 4.5", index + 1))
+            })
+            .collect();
+        assert!(short.is_empty(), "{name}: too little contrast: {short:#?}");
+    }
+}

@@ -64,6 +64,8 @@ pub struct Hints {
     pub worktrees: Option<String>,
     /// `:watch`, which has no key by default.
     pub watch: Option<String>,
+    /// Codex (`Space V` from a buffer; `:codex` for the whole repository).
+    pub codex: Option<String>,
     pub quit: Option<String>,
 }
 
@@ -610,6 +612,12 @@ fn actions(model: &Model) -> Vec<Action> {
             hint: model.hints.watch.clone(),
         });
     }
+    actions.push(Action {
+        key: "c",
+        short: "codex",
+        label: "Codex map",
+        hint: model.hints.codex.clone(),
+    });
     if model.stats.shows_worktrees() {
         actions.push(Action {
             key: "t",
@@ -1269,6 +1277,7 @@ pub(crate) mod tests {
             history: Some("space l".into()),
             worktrees: Some(":wt".into()),
             watch: Some(":watch".into()),
+            codex: Some(":codex".into()),
             quit: Some(":q".into()),
         }
     }

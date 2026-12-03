@@ -8,15 +8,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{anyhow, bail, Context as _};
+use anyhow::{anyhow, bail};
 use serde_json::Value;
-use vortex_core::syntax::config::ApiProbe;
+use vortex_core::syntax::config::CodexProbe;
 use vortex_core::syntax::Loader;
 use vortex_core::Rope;
 use vortex_lsp::{lsp, util::pos_to_lsp_pos, Client, HiddenDocuments, OffsetEncoding};
 
 use super::node::{completion_name, documentation_text, Kind, Load, Node, Place, Provider, Root};
-use super::temp::TempDocument;
+use vortex_codex::documents::{self, TempDocument};
 
 /// What the browser knows about its server and language, shared with its tasks.
 pub(crate) struct Ctx {
@@ -28,8 +28,8 @@ pub(crate) struct Ctx {
     pub extension: String,
     pub separator: String,
     pub roots: Vec<String>,
-    pub probe: Option<ApiProbe>,
-    /// Fields merged into workspace symbol and completion requests (`api-params`).
+    pub probe: Option<CodexProbe>,
+    /// Fields merged into workspace symbol and completion requests (`codex-params`).
     pub params: Option<Value>,
     pub workspace: PathBuf,
     pub hidden: HiddenDocuments,
@@ -78,7 +78,7 @@ pub struct Docs {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Raw requests, so that `api-params` can add fields.
+// Raw requests, so that `codex-params` can add fields.
 
 enum RawCompletion {}
 impl lsp::request::Request for RawCompletion {
@@ -320,27 +320,15 @@ impl Ctx {
     /// Opens a real file on the server, unless the editor has it open: then the server already
     /// has the buffer, which is never touched.
     async fn open_real(&self, path: &Path) -> anyhow::Result<(lsp::Url, Option<TempDocument>)> {
-        let uri = lsp::Url::from_file_path(path).map_err(|_| anyhow!("not a file path"))?;
-        if self.open_in_editor.contains(path) {
-            return Ok((uri, None));
-        }
-        let text = tokio::fs::read_to_string(path)
-            .await
-            .with_context(|| format!("reading {}", path.display()))?;
-        let language_id = self
-            .loader
-            .language_for_filename(path)
-            .map(|language| {
-                let config = self.loader.language(language).config();
-                config
-                    .language_server_language_id
-                    .clone()
-                    .unwrap_or_else(|| config.language_id.clone())
-            })
-            .unwrap_or_else(|| self.language_id.clone());
-        let document =
-            TempDocument::open(&self.client, &self.hidden, uri.clone(), language_id, &text);
-        Ok((uri, Some(document)))
+        documents::open_file(
+            &self.client,
+            &self.hidden,
+            &self.loader,
+            path,
+            self.open_in_editor.contains(path),
+            &self.language_id,
+        )
+        .await
     }
 
     /// Opens a temporary document from a template, and gives its position at the marker
@@ -362,7 +350,7 @@ impl Ctx {
             None => self.workspace.clone(),
         };
         let path = dir.join(format!(
-            "vortex_api_probe_{}_{number}.{}",
+            "vortex_codex_probe_{}_{number}.{}",
             std::process::id(),
             self.extension
         ));
@@ -386,11 +374,7 @@ impl Ctx {
     /// Waits (a little) for the server to parse a temporary document, and says whether it was
     /// still to be parsed.
     async fn parsed(&self, uri: &lsp::Url) -> bool {
-        if self.hidden.is_parsed(uri) {
-            return false;
-        }
-        let _ = tokio::time::timeout(self.parse_wait, self.hidden.parsed(uri)).await;
-        true
+        documents::parsed(&self.hidden, uri, self.parse_wait).await
     }
 
     /// Completes in a temporary document. Asked at once; when the answer is empty or said to be
@@ -688,15 +672,15 @@ async fn packages(ctx: &Ctx) -> anyhow::Result<Loaded> {
     Ok(loaded)
 }
 
-/// The roots of the standard library (`api-roots`), each listed with path queries or the
+/// The roots of the standard library (`codex-roots`), each listed with path queries or the
 /// probe's `std` template.
 async fn std_roots(ctx: &Ctx) -> anyhow::Result<Loaded> {
     if ctx.roots.is_empty() {
-        bail!("no api-roots for this language in languages.toml");
+        bail!("no codex-roots for this language in languages.toml");
     }
     let (works, symbols) = detect_path_queries(ctx).await?;
     if !works && ctx.template(true).is_none() {
-        bail!("the server doesn't answer path queries and the language has no api-probe");
+        bail!("the server doesn't answer path queries and the language has no codex-probe");
     }
     let nodes = ctx
         .roots
@@ -767,7 +751,9 @@ async fn probe_packages(ctx: &Ctx, prefix: &str) -> anyhow::Result<Loaded> {
         .as_ref()
         .and_then(|probe| probe.packages.as_deref())
     else {
-        bail!("the server doesn't answer path queries and the language has no api-probe packages");
+        bail!(
+            "the server doesn't answer path queries and the language has no codex-probe packages"
+        );
     };
     if !ctx.supports_completion() {
         bail!("the server doesn't complete");
@@ -812,7 +798,7 @@ async fn probe_packages(ctx: &Ctx, prefix: &str) -> anyhow::Result<Loaded> {
 /// file its definition leads to (a C header).
 async fn members(ctx: &Ctx, module: &str, chain: &[String], std: bool) -> anyhow::Result<Loaded> {
     let Some(template) = ctx.member_template(std, chain, None) else {
-        bail!("the language has no api-probe members template");
+        bail!("the language has no codex-probe members template");
     };
     let probe = ctx.open_probe(&template, module)?;
     if probe.definition {
@@ -1247,7 +1233,7 @@ mod tests {
     }
 
     #[test]
-    fn api_params_are_merged_into_the_request() {
+    fn codex_params_are_merged_into_the_request() {
         let params = serde_json::json!({"query": "::"});
         let merged = with_params(params, Some(&serde_json::json!({"limit": 0})));
         assert_eq!(merged, serde_json::json!({"query": "::", "limit": 0}));

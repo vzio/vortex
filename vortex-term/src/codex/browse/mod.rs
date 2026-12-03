@@ -1,19 +1,19 @@
-//! The API browser's data layer (this fork): a tree of everything a language server knows,
+//! The browser's data layer (this fork): a tree of everything a language server knows,
 //! loaded lazily, one level at a time.
 //!
 //! Four roots: **Codebase** (the workspace's directories and files, each file's symbols),
 //! **Scope** (what completes at the cursor), **Packages** (the dependencies, their modules and
-//! items) and **Std** (the roots of the standard library, `api-roots` in `languages.toml`).
+//! items) and **Std** (the roots of the standard library, `codex-roots` in `languages.toml`).
 //! Each level is loaded by a provider (see [`load`]), chosen by what the server offers and how
 //! it behaves, never by its name: document symbols, workspace symbols with path queries,
-//! completion at the cursor, completion in temporary documents (`api-probe`), definitions, and
+//! completion at the cursor, completion in temporary documents (`codex-probe`), definitions, and
 //! tree-sitter tags for an instant skeleton.
 //!
 //! A [`Browser`] lives as long as the view that shows it. Opening a node starts one task (one
 //! request, mostly), asking for an item's docs another; their results come back through a
 //! channel that [`Browser::update`] drains. Dropping the browser aborts every task in flight,
 //! which cancels their requests (`$/cancelRequest`) and closes their temporary documents, and
-//! takes the server's `api-config` overlay away. Nothing outlives it: no cache, nothing on disk,
+//! takes the server's `codex-config` overlay away. Nothing outlives it: no cache, nothing on disk,
 //! and the user's buffers are never touched (a file the editor has open is read from the server
 //! as it is; other files are opened on the server with their text on disk, then closed).
 
@@ -21,7 +21,6 @@ mod load;
 mod node;
 pub mod picker;
 mod tags;
-pub(crate) mod temp;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -139,8 +138,8 @@ impl Browser {
             .ok_or_else(|| anyhow!("no language server of this buffer lists symbols"))?;
         let loader = editor.syn_loader.load_full();
         let server_config = loader.language_server_configs().get(client.name());
-        let api_config = server_config.and_then(|config| config.api_config.clone());
-        let params = server_config.and_then(|config| config.api_params.clone());
+        let codex_config = server_config.and_then(|config| config.codex_config.clone());
+        let params = server_config.and_then(|config| config.codex_params.clone());
 
         let workspace = doc
             .path()
@@ -180,11 +179,11 @@ impl Browser {
             language_id: doc.language_id().unwrap_or("plaintext").to_string(),
             extension,
             separator: config
-                .api_separator
+                .codex_separator
                 .clone()
                 .unwrap_or_else(|| ".".to_string()),
-            roots: config.api_roots.clone(),
-            probe: config.api_probe.clone(),
+            roots: config.codex_roots.clone(),
+            probe: config.codex_probe.clone(),
             params,
             workspace,
             hidden: editor.language_servers.hidden_documents.clone(),
@@ -196,8 +195,8 @@ impl Browser {
             parse_wait: PARSE_WAIT,
             client,
         };
-        if api_config.is_some() {
-            ctx.client.set_config_overlay(api_config);
+        if codex_config.is_some() {
+            ctx.client.set_config_overlay(codex_config);
         }
         Ok(Self::with_ctx(ctx, config.language_id.clone()))
     }
