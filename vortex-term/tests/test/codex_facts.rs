@@ -24,29 +24,36 @@ use super::helpers::{test_config, test_syntax_loader, AppBuilder};
 
 const DEADLINE: Duration = Duration::from_secs(20);
 
-fn range(line: u32, from: u32, to: u32) -> Value {
+pub(super) fn range(line: u32, from: u32, to: u32) -> Value {
     json!({"start": {"line": line, "character": from}, "end": {"line": line, "character": to}})
 }
 
-struct Fixture {
-    root: PathBuf,
-    aux: tempfile::TempDir,
+pub(super) struct Fixture {
+    pub(super) root: PathBuf,
+    pub(super) aux: tempfile::TempDir,
     _dir: tempfile::TempDir,
-    harness: Harness,
+    pub(super) harness: Harness,
 }
 
 impl Fixture {
-    fn uri(root: &Path, relative: &str) -> String {
+    pub(super) fn uri(root: &Path, relative: &str) -> String {
         format!("file://{}", root.join(relative).display())
     }
 
     /// A `Location` in a file.
-    fn location(root: &Path, relative: &str, line: u32, from: u32, to: u32) -> Value {
+    pub(super) fn location(root: &Path, relative: &str, line: u32, from: u32, to: u32) -> Value {
         json!({"uri": Self::uri(root, relative), "range": range(line, from, to)})
     }
 
     /// A `CallHierarchyItem` for the function `name` at `line`, columns `from..to`.
-    fn item(root: &Path, relative: &str, name: &str, line: u32, from: u32, to: u32) -> Value {
+    pub(super) fn item(
+        root: &Path,
+        relative: &str,
+        name: &str,
+        line: u32,
+        from: u32,
+        to: u32,
+    ) -> Value {
         json!({
             "name": name,
             "kind": 12,
@@ -58,7 +65,7 @@ impl Fixture {
 
     /// Makes the repository (the files, relative paths) and starts the editor on `open`, the
     /// cursor at `at`. `script` is given the canonical root; `None` is no server for rust.
-    async fn start(
+    pub(super) async fn start(
         files: &[(&str, &str)],
         script: Option<&dyn Fn(&Path) -> Script>,
         open: &str,
@@ -109,16 +116,16 @@ impl Fixture {
         }
     }
 
-    fn log(&self) -> Log {
+    pub(super) fn log(&self) -> Log {
         Log::load(&Script::log_path(self.aux.path()))
     }
 
-    fn rows(&self) -> Vec<String> {
+    pub(super) fn rows(&self) -> Vec<String> {
         screen_rows(&self.harness.app)
     }
 
     /// Pumps the editor until `check` holds of the model (and the session).
-    async fn until_model(&mut self, what: &str, check: impl Fn(&Model, &Path) -> bool) {
+    pub(super) async fn until_model(&mut self, what: &str, check: impl Fn(&Model, &Path) -> bool) {
         let start = Instant::now();
         loop {
             let root = self.root.clone();
@@ -139,7 +146,7 @@ impl Fixture {
     }
 
     /// The model's edges as `kind from -> to`.
-    fn edges(&self) -> Vec<String> {
+    pub(super) fn edges(&self) -> Vec<String> {
         session::with(|s| {
             let model = s.model.as_ref()?;
             Some(
@@ -161,7 +168,7 @@ impl Fixture {
     }
 
     /// The requests the server got, as `method line`.
-    fn requests(&self) -> Vec<String> {
+    pub(super) fn requests(&self) -> Vec<String> {
         self.log()
             .0
             .iter()
@@ -179,17 +186,17 @@ impl Fixture {
             .collect()
     }
 
-    async fn keys(&mut self, keys: &str) {
+    pub(super) async fn keys(&mut self, keys: &str) {
         self.harness.keys(keys).await.unwrap();
     }
 
-    async fn finish(self) {
+    pub(super) async fn finish(self) {
         self.harness.finish().await.unwrap();
     }
 }
 
 /// `src/a.rs` or `src/a.rs > Type > method`.
-fn describe(model: &Model, id: NodeId) -> String {
+pub(super) fn describe(model: &Model, id: NodeId) -> String {
     let file = model.file_of(id).unwrap_or(id);
     let mut text = model.path(file).display().to_string();
     if let Some(symbol) = model.symbol_path(id) {
@@ -200,7 +207,12 @@ fn describe(model: &Model, id: NodeId) -> String {
 }
 
 /// The node of a file, or of a function of it.
-fn node(model: &Model, root: &Path, file: &str, function: Option<&str>) -> Option<NodeId> {
+pub(super) fn node(
+    model: &Model,
+    root: &Path,
+    file: &str,
+    function: Option<&str>,
+) -> Option<NodeId> {
     let file = model.file(&root.join(file))?;
     match function {
         None => Some(file),

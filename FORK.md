@@ -164,7 +164,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
 | Codex `:codex-browse` | `vortex-term/src/codex/browse/` (`mod.rs` the browser: the tree, its tasks and their cancellation; `load.rs` the providers; `node.rs` the nodes; `vortex-codex/src/documents.rs` temporary documents; `tags.rs` the tree-sitter skeleton; `picker.rs` `:codex-browse`), `Client::cancellable_call` and `Client::set_config_overlay` in `vortex-lsp/src/client.rs`, `HiddenDocuments` in `vortex-lsp/src/lib.rs`, `vortex-term/tests/fake_lsp/main.rs` (a scripted fake language server), `vortex-term/tests/test/fake_lsp.rs`, `vortex-term/tests/test/codex_browse.rs`, `vortex-term/tests/test/codex_report.rs` (the measurements against real servers) |
-| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the edges, router and painter, `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`), `vortex-codex/` (`model.rs` the data model, `scan.rs` the repository walk, `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests, `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `session.rs` the session cache and the plan, `gather.rs` the task that asks the language servers), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`. Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints), `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
+| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the edges, router and painter, `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`), `vortex-codex/` (`model.rs` the data model, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests, `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `session.rs` the session cache, the background map and scans, and the plan, `gather.rs` the task that asks the language servers), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints), `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
 | Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
@@ -3862,11 +3862,15 @@ zoom shows a file's functions with their call edges; farther out the same file i
 neighbours, then a mark. Edges are imports (file to file) and calls (function to function). An
 import edge is lifted to the folders: a folder's card counts the imports that cross its subtree.
 
-**Layout.** The world is laid out once, as a spiral packing made from the hierarchy alone:
+**Layout.** The world is laid out as a spiral packing made from the hierarchy alone:
 children largest first, then by name, a file's symbols in file order. It is deterministic (only
 `+ - * /` and `sqrt` on `f64`, so it agrees across platforms), and positions never depend on
 edges: nothing moves while edges stream in, or between zooms (a zoom is a scale of the same
-world). Children sit close to their parent, and a file reserves room for its symbols by its lines
+world). It is made again, in the background, when nodes arrive (a file's symbols, a package
+outside the repository, a created file, a scanned submodule); the screen draws the last one until
+the new one is ready, and a node the last one doesn't have yet stands for its nearest ancestor
+that it has (the cursor on it shows on that card, a card is neither drawn nor a cursor target
+until placed). Children sit close to their parent, and a file reserves room for its symbols by its lines
 of code (in steps of 1.25x), so a file never moves when its symbols arrive. Zoom is a camera over
 that world (`zoom.rs`), not a new layout.
 
@@ -3890,9 +3894,26 @@ scopes `ui.codex.tint.1` to `ui.codex.tint.6`, each falling back to a syntax sco
 `vortex-view/src/theme.rs`); a test checks their contrast in both built-in themes. `t` and `c`
 toggle the lines and the tints.
 
+**Submodules.** A folder below the root holding a `.git` (a file, as `git submodule` writes, or a
+folder, as a clone has) is another repository. It is a node, a folder whose card says `repository,
+not scanned` (the info line says `repository, not scanned: Enter scans it`), and the scan does not
+walk it: such folders are often most of a repository's folders, and their files are another
+repository's, not this one's. Focusing it (`Enter` on it, or opening Codex there) scans its
+contents in the background: its files appear, the map is laid out again, and the repositories
+inside it are nodes again, unscanned. An import or call into a file of a repository not scanned
+yet is an edge to its node. No language server is asked about a file of an unscanned repository.
+The walk made when Codex opens again goes into the repositories already scanned, and finds new
+ones.
+
+**Background work.** The screen never waits for any of it: the first scan (a thread of its own),
+the scan of a submodule, the map (the graph, its layout and the folders' facts, made from a copy of
+the model whenever something arrived, at most every 150 ms, while the screen draws the last one)
+and the facts the servers answer. Keys, `Esc` and `V` are handled while the map fills (the
+header says `scanning` until the first scan is done).
+
 **Facts.** The first open scans the repository (files, lines, sizes, ignore files applied): the
-nodes show at once and the header counts progress while the facts stream in. The task asks in this
-order:
+nodes show as soon as the scan and the first map are done, and the header counts progress while the
+facts stream in. The task asks in this order:
 
 1. the focus file's symbols;
 2. the calls of the functions drawn nearest the cursor;
@@ -3941,6 +3962,13 @@ file's calls; about 4 MB with everything loaded, next to rust-analyzer's 2.3 to 
   is mostly marked possibly incomplete, and a large repository's imports take minutes while the
   map stays usable.
 - The servers Codex asks take 0.1 to 7.8 GB and compete with your own requests while it is open.
+- Entering a submodule scans it and its contents take room: the map is laid out again once, so the
+  cards move that one time (the focus stays where it is).
+- A repository inside the repository that appeared after the session's first scan (cloned while
+  Codex was open) shows on the next reopen walk, not at once.
+- A file inside a submodule is in the submodule's repository (the nearest `.git`): `:codex` on its
+  path, `vx --codex` on it and `V` on it open Codex on the submodule as the repository, not
+  the outer one focused on the submodule.
 ### `:codex-browse`
 
 A picker of everything a language server knows, before you type or hover anything: one
@@ -4187,7 +4215,8 @@ The verdicts the spike reached, and what the screen did with them.
   types and members (span, signature, whether callable) and dependencies (a package outside the
   repository, named by the nearest folder holding one of its language's `roots` markers, such as
   `Cargo.toml` or `package.json`). Files and folders come from one walk of the disk when Codex
-  opens (ignore files applied; `scan.rs`); a file's types and members come later, from its
+  opens (ignore files applied; `scan.rs`), which does not enter folders holding another
+  repository (`Nested::Unscanned` until `scan_folder` is run on them); a file's types and members come later, from its
   document symbols (or its tags skeleton until then).
 - **Edges**: `imports`, `calls`, `references`, `implements`, each with a count (how many sites)
   and why it may be incomplete: `NotSupported` (the server doesn't advertise the request),
@@ -4204,15 +4233,19 @@ The verdicts the spike reached, and what the screen did with them.
   `Ready` (with how long it took) or `Failed`: the map asks for what the view needs, never
   twice.
 - **Streaming**: answers arrive as `Update`s (symbols, edges, a failure) from tasks that run
-  while the map is drawn; `Model::apply` merges one and says whether nodes changed (the layout
-  is made again: it only moves symbols inside their file) or only edges (it is drawn again).
+  while the map is drawn; `Model::apply` merges one and says whether nodes changed (symbols, or
+  an edge that revealed a package outside the repository: the layout is made again) or only
+  edges (the layout is kept and the map drawn again). The session keeps a layout only if it has
+  as many nodes as the graph.
 - **Invalidation, per file**: `Model::invalidate(path, why)`, for a buffer edited, a file
   changed on disk, created or deleted. It drops the file's symbols and the edges that leave it,
   counts its lines again, and bumps its generation: an answer asked before carries the old
   generation and is dropped when it arrives. Edges into its symbols fall back to the file until
   its symbols are asked again. Other files are untouched: an edit costs one file's requests.
 - **The session cache** is the model itself: one per repository, in memory while the editor
-  runs (`vortex-term/src/codex/session.rs`), invalidated as above, never on disk.
+  runs (`vortex-term/src/codex/session.rs`), invalidated as above, never on disk. The map (graph,
+  layout, facts) is made from a copy of it in the background and arrives as a message; the
+  gathering task shares the plan by `Arc` and keeps its place in it.
 - `Model::graph` gives the layout crate's `Graph`; the layout never sees the model. On the way
   it folds a type's fields (members that aren't callable and have no children) into a detail
   ("16 fields"), with edges to them going to the type, and puts a container named after a
