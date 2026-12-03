@@ -2350,15 +2350,19 @@ macro overwrite the default register, so a text yanked before recording would be
   for register `a`) at `macro-speed`, or at 20 steps a second when `macro-speed` is `0`.
 - While a macro plays step by step, the [mode bar](#the-mode-bar) shows one row: `▶ MACRO [@]` (the
   saved name for a saved macro), `step N of M` and an `Esc stop` badge.
-- `Esc` stops it: an `Esc` is fed to the editor, so insert mode ends or a prompt closes, and the
-  macro finishes there. Every other key, mouse event and paste is dropped, not queued.
+- `Esc` stops it. The steps left are dropped. An `Esc` is fed to the editor only when something is
+  half done: insert or select mode, a prompt or a menu, a pending key (`g` waiting for its second
+  key), a count or a register prefix. Then insert mode ends or the prompt closes. In plain normal
+  mode no `Esc` is fed (it would leave watch mode or go back a screen). Every other key, mouse
+  event and paste is dropped, not queued.
 - The whole macro, count repeats included, is **one undo step**, whether it finished or was
   stopped, at any speed (also `macro-speed = 0`). `History::squash` folds the revisions committed
   since it began into one (`Editor::squash_undo` does it for every document).
 - A count (`3q`) repeats the macro, with the clock running through all of them. A macro played from
   inside a macro (a `q`, or another register) plays inside it, its steps first. A macro that plays
   its own register is refused, as before.
-- Macros bound to keys in a config (`"@..."`) play at once, unchanged.
+- Macros bound to keys in a config (`"@..."`) play at once, unchanged. A macro started from inside
+  one of them (a `q` in its keys) plays at once too, so the keys that follow find its result.
 - `:practice` checks "solved" when a macro that plays step by step finishes.
 
 ### Cost when unused
@@ -2379,8 +2383,8 @@ macro overwrite the default register, so a text yanked before recording would be
 
 ### Practice
 
-The literal register has an exercise, "The word that stays" (`runtime/practice/macros/`), a
-challenge of the Macros chapter: a macro deletes a placeholder, which fills the default register, and
+The literal register has an exercise, "The word that stays"
+(`runtime/practice/macros/05-the-fixed-word.toml`), a challenge of the Macros chapter: a macro deletes a placeholder, which fills the default register, and
 must paste an address yanked before recording, with `"=y` and `"=P`. Saving and the playback speed
 change no text, so they are in the [tutor](#tutor), section 21.
 

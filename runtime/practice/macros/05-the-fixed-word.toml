@@ -4,9 +4,9 @@ kind = "challenge"
 feature = "The literal register = pastes the same text on every replay"
 lesson = """
 Every `d` or `y` in a macro overwrites the default register, so a plain `p`
-would paste what the last step took, not the text you meant. Vortex's own
-register `=` keeps it: `"=y` stores a text, and in a recording `"=P` replays
-that exact text, whatever any register holds when the macro runs.
+would paste what the last step took. This fork's register `=` keeps your text
+apart: `"=y` stores it, and `"=P` in a recording replays that exact text,
+whatever any register holds when the macro runs.
 """
 start = '''
 # url: #[postgres://app@db.internal:5432/main|]#
@@ -27,7 +27,7 @@ db_audit = postgres://app@db.internal:5432/main
 hints = [
   "Every `TBD` is replaced by the address in the comment. Deleting `TBD` puts it in the default register, so pasting from there would bring `TBD` back.",
   "The literal register `=` holds the address apart from the default register: yank into it with `\"=y`, then paste from it with `\"=P` inside the recording.",
-  "`\"=y` and `j`. Record with `Q`, `glb` to select `TBD`, `d`, `\"=P`, `j`, `Q`. Then `4q` for the other four lines.",
+  "`\"=y` yanks the address into `=`, then `j`. Record with `Q`: `gl` and `b` select `TBD`, `d` deletes it, `\"=P` pastes the address, `j` goes down, `Q` stops. Then `4q` fills the other four lines.",
 ]
 teach = "\"=yjQglbd\"=PjQ4q"
 naive = "jglbcpostgres://app@db.internal:5432/main<esc>jglbcpostgres://app@db.internal:5432/main<esc>jglbcpostgres://app@db.internal:5432/main<esc>jglbcpostgres://app@db.internal:5432/main<esc>jglbcpostgres://app@db.internal:5432/main<esc>"
