@@ -118,8 +118,7 @@ which can be older than `rust-version`. Notable in the bump:
 - [Yank `file:lines`](#yank-filelines)
 - [Terminals](#terminals)
 - [The debugger](#the-debugger)
-- [API browser (in progress)](#api-browser-in-progress)
-- [Codex (design)](#codex-design)
+- [Codex](#codex)
 - [Hex view](#hex-view)
 - [Dashboard](#dashboard)
 - [Worktrees](#worktrees)
@@ -164,8 +163,8 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Markdown writing helpers | `vortex-term/src/markdown_writing.rs` and `vortex-term/src/markdown_writing/` (`lists.rs` list continuation and renumbering, `actions.rs` the Markdown actions, `format.rs` format on save and its fallback, `tables.rs` the table alignment), `vortex-term/src/builtin_actions.rs` (the built-in actions of `space a`), `vortex-term/tests/test/markdown_writing.rs` |
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
-| API browser (in progress) | `vortex-term/src/codex/browse/` (`mod.rs` the browser: the tree, its tasks and their cancellation; `load.rs` the providers; `node.rs` the nodes; `vortex-codex/src/documents.rs` temporary documents; `tags.rs` the tree-sitter skeleton; `picker.rs` `:codex-browse`), `Client::cancellable_call` and `Client::set_config_overlay` in `vortex-lsp/src/client.rs`, `HiddenDocuments` in `vortex-lsp/src/lib.rs`, `vortex-term/tests/fake_lsp/main.rs` (a scripted fake language server), `vortex-term/tests/test/fake_lsp.rs`, `vortex-term/tests/test/codex_browse.rs`, `vortex-term/tests/test/codex_report.rs` (the measurements against real servers) |
-| Codex (design, spike) | `vortex-codex-layout/` (no dependencies: `graph.rs` the graph and its text format, `layout.rs` the world layout, `zoom.rs` the levels and weights, `render.rs` the painter; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`), `vortex-codex/` (`model.rs` the data model, `scan.rs` the repository walk, `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex_spike.rs` (the hidden `:codex-spike` screen, its gathering task, `mermaid_source`), the `ScreenKind::Codex` arms in `vortex-term/src/screens.rs`, `vortex-term/tests/test/codex_spike.rs` |
+| Codex `:codex-browse` | `vortex-term/src/codex/browse/` (`mod.rs` the browser: the tree, its tasks and their cancellation; `load.rs` the providers; `node.rs` the nodes; `vortex-codex/src/documents.rs` temporary documents; `tags.rs` the tree-sitter skeleton; `picker.rs` `:codex-browse`), `Client::cancellable_call` and `Client::set_config_overlay` in `vortex-lsp/src/client.rs`, `HiddenDocuments` in `vortex-lsp/src/lib.rs`, `vortex-term/tests/fake_lsp/main.rs` (a scripted fake language server), `vortex-term/tests/test/fake_lsp.rs`, `vortex-term/tests/test/codex_browse.rs`, `vortex-term/tests/test/codex_report.rs` (the measurements against real servers) |
+| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the edges, router and painter, `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`), `vortex-codex/` (`model.rs` the data model, `scan.rs` the repository walk, `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests, `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `session.rs` the session cache and the plan, `gather.rs` the task that asks the language servers), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`. Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints), `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
 | Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
@@ -319,7 +318,7 @@ handler dropping hidden documents' diagnostics and the configuration answer in
 `commands/lsp.rs`; `autotests = false` and the test targets listed in `vortex-term/Cargo.toml`, for
 the fake server's binary.
 
-Codex's spike changes core files: `ScreenKind::Codex` in `vortex-view/src/screen.rs`; `:codex-spike` and `HIDDEN_COMMANDS` (commands left out of the command line's completion) in `commands/typed.rs`, which the command palette in `commands.rs` also leaves out; `TempDocument` in `vortex-codex/src/documents.rs`; the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`) and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua; the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
+Codex changes core files: `ScreenKind::Codex` in `vortex-view/src/screen.rs`; `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`; the Codex arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS` and `Theme::codex_tint` in `vortex-view/src/theme.rs`, with the `ui.codex.tint.*` scopes; `TempDocument` in `vortex-codex/src/documents.rs`; the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`) and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
 
 The hex view changes core files: `ScreenKind::Hex` in `vortex-view/src/screen.rs`; binary files
 opening with `open_binary` in `Editor::open` (`vortex-view/src/editor.rs`); `is_binary`, moved from
@@ -632,7 +631,7 @@ screens: they stay overlays.
 | Memory view (`M` in the panel, `m` in debug mode, `:debug-memory`) | In the window for documents, covering it (in the current window when that shows text) | `Esc`, `ga` |
 | Terminal | In a split or along an edge, per `[editor.terminal]` | `:q`, `C-w q`, `exit`; the mod hides the scratch one |
 | Debug panel (`space G`, a session starting, `P`) | Along an edge, per `[editor.debugger.panel]` | `Esc`, `q` or `P` hide it |
-| Codex's spike (`:codex-spike`, hidden; see [Codex](#codex-design)) | In the current window, covering it | `Esc`, `q`; history doesn't keep it |
+| Codex (`V`, `Space V`, `:codex`, `vx --codex`; see [Codex](#codex)) | In the current window, covering it | `Esc` at the top level, `V`; history doesn't keep it |
 
 A screen **covers** a window when it opens in it: the window stays in the tree, parked, and comes
 back, with its buffer, cursor and view as they were, when the screen closes. A screen opened from a
@@ -3812,14 +3811,141 @@ The debugger doesn't change text, so it has no `:practice` exercise; debug mode 
   debugging. js-debug gets the hidden breakpoints in its
   parent session too (it can't be told upfront which session will run the program).
 
-## API browser (in progress)
+## Codex
 
-A browser of everything a language server knows, before you type or hover anything: one
-presentation for every language and package. This first step is the data layer and a plain
-`:codex-browse` picker to try it; the browser proper (`space ?`, actions on the items) comes next.
-No key is bound yet.
+Codex is the map of a codebase: one screen that shows the repository, its folders, its files, their
+types and their functions, with the imports between files and the calls between functions drawn as
+edges. It is one view at every level: you zoom, and the same places get more detail. Facts only,
+never AI: everything on it comes from the language servers' answers and the tree-sitter queries in
+`runtime/queries/`, chosen by what a server advertises and what a query captures, never by the
+language's name. Nothing of it runs or loads until it is opened, and it never starts a language
+server.
 
 ### Usage
+
+Opening it:
+
+| Key or command | Opens |
+| --- | --- |
+| `V` (normal mode) | Codex at the closest zoom on the file, the cursor on the function under the editor's cursor. On a Markdown buffer `V` stays the [render](#markdown-render-mode) toggle |
+| `Space V` | The file's folder (the closest folder with at least two children), the cursor on the file |
+| `:codex [path]` | The path (a file or a folder); with none, the buffer's repository, else the current directory's |
+| `c` on the [dashboard](#dashboard) | The repository |
+| `vx --codex [path]`, `vx -C [path]` | The same, at startup (`-c` stays `--config`) |
+
+Codex opens over the window like the diff and the page (see [Screens](#screens)); the window comes
+back as it was when it closes. Its keys:
+
+| Key | What it does |
+| --- | --- |
+| `h` `j` `k` `l` | The cursor to the nearest drawn card in that direction. The map doesn't move: it scrolls only when the cursor reaches its edge |
+| `H` `J` `K` `L` | The cursor to the next group in that direction |
+| `Enter` | Focus the cursor's node: the map re-centers, re-weighs and goes one level in. On a function (or a file at the closest zoom) it opens the editor at its line |
+| `Esc` | One level out; at the top, leaves Codex |
+| `+` `-` (`=` too) | Closer or farther, around the focus |
+| `V` | Leaves Codex from any zoom |
+| `s` | Find a node by name: a `codex:` prompt with completion |
+| `t` | Tree lines on or off |
+| `c` | Tints on or off |
+| `ga` | Back to the last place; every change of focus is an entry |
+| `?` | The keys |
+
+The info line at the bottom describes the cursor's node: its name, path, lines of code, imports in
+and out, callers and callees, and `possibly incomplete (N sites)` when tree-sitter found call or
+import sites that the language server didn't resolve. A card whose facts may be incomplete is named
+with a ` ?` after it. While the facts stream in, the header counts how many are done.
+
+### Behaviour
+
+**Levels and edges.** Repository, folders, files, types and functions are one view: the closest
+zoom shows a file's functions with their call edges; farther out the same file is a card among its
+neighbours, then a mark. Edges are imports (file to file) and calls (function to function). An
+import edge is lifted to the folders: a folder's card counts the imports that cross its subtree.
+
+**Layout.** The world is laid out once, as a spiral packing made from the hierarchy alone:
+children largest first, then by name, a file's symbols in file order. It is deterministic (only
+`+ - * /` and `sqrt` on `f64`, so it agrees across platforms), and positions never depend on
+edges: nothing moves while edges stream in, or between zooms (a zoom is a scale of the same
+world). Children sit close to their parent, and a file reserves room for its symbols by its lines
+of code (in steps of 1.25x), so a file never moves when its symbols arrive. Zoom is a camera over
+that world (`zoom.rs`), not a new layout.
+
+**Forms by weight.** A node's weight is its lines of code plus its links in and out. Each drawn
+node gets the richest form its weight earns in the room it has:
+
+- a **box**: a card with contents. A folder's: its subfolder and file counts, its lines of code,
+  its heaviest files. A code file's: lines of code, its public functions, then its types and an
+  imports count. A function's: its signature, then its callers and callees counts;
+- a **block**: one line, `auth/ - 6 files`, `auth.rs - 124 loc`, `logo.png - 14 KB`;
+- a **blip**: an unnamed mark.
+
+With many nodes in a small room, the heaviest one or two stay boxes and the rest become blocks and
+blips. Data and prose files count no lines of code (a language is code when its tags query names
+functions or methods); binary files show their size.
+
+**Belonging without nesting.** Nothing is drawn inside another card. Faint tree lines (lighter
+than the edges) join a node to its parent, and each top folder has a tint. The tints are the theme
+scopes `ui.codex.tint.1` to `ui.codex.tint.6`, each falling back to a syntax scope every theme has
+(`type`, `string`, `function`, `constant`, `namespace`, `constant.numeric`; `CODEX_TINTS` in
+`vortex-view/src/theme.rs`); a test checks their contrast in both built-in themes. `t` and `c`
+toggle the lines and the tints.
+
+**Facts.** The first open scans the repository (files, lines, sizes, ignore files applied): the
+nodes show at once and the header counts progress while the facts stream in. The task asks in this
+order:
+
+1. the focus file's symbols;
+2. the calls of the functions drawn nearest the cursor;
+3. the calls of the rest of that file's functions;
+4. the symbols of the drawn files;
+5. the imports of every code file, those nearest the cursor first.
+
+Capability decides, never the language: a job goes to a running, initialized language server
+configured for the file's language that advertises the request: `documentSymbolProvider` for
+symbols, `definitionProvider` for imports (the definition of each import site tree-sitter finds),
+`callHierarchyProvider` for calls. With no such server, a file's symbols come from its `tags.scm`
+query and it has no edges. Codex never starts a language server. Open buffers' text is used as it
+is; other files are opened on the server as temporary hidden documents for the time of the request
+(their diagnostics are dropped, as in the [browser](#codex-browse)).
+
+Which functions are public (what a code file's card lists) comes from a `@public` capture in the
+language's `tags.scm`: Rust, JavaScript and TypeScript (through `_javascript`), Go, C, Lua, Python
+and Java have one. A language without it (TSX has none) lists the functions at the top of the file.
+
+**The session cache.** One model per repository, in memory, kept while the editor runs: it
+survives closing Codex, so opening it again is instant, and nothing is written to disk. While a
+Codex screen is open it holds a lease on the gathering task; the task stops when the last Codex
+screen closes, and what was asked and not answered is asked again next time. A file is invalidated
+(its symbols, and the edges that leave it, are dropped and asked for again when shown) when its
+buffer is edited, when the file system reports a change, and, on reopening, when its modification
+time or size differ from the scan's. Other files are untouched: an edit costs one file's requests.
+Memory on Vortex: MEMORY_TBD
+
+### Limitations
+
+- Edges exist only for files whose language has a running, initialized server that advertises the
+  request. With none, Codex shows boxes (symbols from `tags.scm`) and no edges.
+- Calls and imports are the server's: tree-sitter finds the sites, the server resolves them, and
+  what it can't resolve is counted on the node as `possibly incomplete`, not drawn. The
+  [measurements](#measurements) show how often that is (8% to 43% of functions).
+- Type hierarchy is not used (no measured server answers it), so there are no `implements` edges;
+  references are not used (the reverse of imports and calls says the same for free).
+- `@import` and `@reference.call` exist for Rust, TypeScript (TSX and JavaScript through it), Go, C
+  and Lua; another language gets symbols and no edges until its `tags.scm` has them.
+- `@public` is missing for TSX; Java interface methods show as not public.
+- typescript-language-server is the weak server: its call hierarchy accounts for 22% of call
+  sites on vscode, and one file's calls can take half a minute. The function graph of TypeScript
+  is mostly marked possibly incomplete, and a large repository's imports take minutes while the
+  map stays usable.
+- The servers Codex asks take 0.1 to 7.8 GB and compete with your own requests while it is open.
+### `:codex-browse`
+
+A picker of everything a language server knows, before you type or hover anything: one
+presentation for every language and package. It is the data layer Codex grew from. The browser
+proper (a key such as `space ?`, actions on the items) is not done: `:codex-browse` is the only
+way in, and no key is bound.
+
+#### Usage
 
 `:codex-browse` (also in the command palette) opens a picker on the current buffer's language
 server, one level at a time:
@@ -3837,7 +3963,7 @@ definition (or opens it when it has none), `s` filters the level, `?` lists the 
 closes. The prompt row says where the level is, how many items it has, which request gave them
 and how long it took; the preview shows the selected item's path, kind, place, signature and docs.
 
-### Providers
+#### Providers
 
 Each level is loaded by a provider, chosen by what the server advertises and how it answers,
 never by its name (`vortex-term/src/codex/browse/load.rs`):
@@ -3875,7 +4001,7 @@ closing the browser aborts everything in flight: the requests get `$/cancelReque
 (`Client::cancellable_call`) and the temporary documents `didClose`. Nothing is kept once it is
 closed, nothing is written anywhere.
 
-### Configuration
+#### Configuration
 
 All in `languages.toml`, with defaults for Rust, TypeScript and JavaScript, Go, C and Lua:
 
@@ -3908,7 +4034,7 @@ clangd = { command = "clangd", codex-params = { limit = 0 } }   # added to its s
   (`Client::set_config_overlay`, which sends `workspace/didChangeConfiguration` and answers
   `workspace/configuration` with the overlay merged); `codex-params` adds fields to the requests.
 
-### What each server gives
+#### What each server gives
 
 Measured on small projects (see the PR's report for the numbers):
 
@@ -3927,7 +4053,7 @@ Measured on small projects (see the PR's report for the numbers):
 - **lua-language-server**: configured (`codex-roots`, `codex-probe`) but not measured: it couldn't be
   installed where this was built.
 
-### Limitations
+#### Limitations
 
 - The browser shows one server: the current buffer's first that lists symbols or completes.
 - A path query can't list a type's members (rust-analyzer answers nothing for `std::collections::HashMap::`):
@@ -3942,35 +4068,11 @@ Measured on small projects (see the PR's report for the numbers):
 - A crate's or a module's own docs (`//!`) don't show: the hover is asked at the item's name.
 - The paths of Codebase items are the file's path and the symbols' names, not module paths.
 
-## Codex (design)
-
-Codex is the map of a codebase this fork is building: one fixed, global, deterministic layout of
-the repository (folders, files, types, members, dependencies) that you zoom into, with the
-dependencies between them drawn as edges. Facts only, never AI: everything on it comes from the
-language servers' answers and the tree-sitter queries in `runtime/queries/`, chosen by what a
-server advertises and what a query captures, never by the language's name. Nothing of it runs or
-loads until it is opened. This section is the spike's: the measurements, the decisions, and what
-the next step does. The [API browser](#api-browser-in-progress) stays as it is; Codex shares its
-plumbing (temporary documents, cancellable requests, hidden diagnostics).
-
-### What exists
-
-- **`vortex-codex-layout`** (no dependencies at all): the graph (`graph.rs`, with a text format
-  for fixtures), the world layout (`layout.rs`), the zoom levels and weights (`zoom.rs`) and the
-  renderer to a grid of cells (`render.rs`). Pure functions of the graph: no editor, no I/O.
-- **`vortex-codex`**: the data model (`model.rs`), the scan of the repository (`scan.rs`), what
-  tree-sitter says of a file (`syntax.rs`) and the language server requests (`lsp.rs`); the
-  measurement harness (`tests/measure.rs`, ignored).
-- **`:codex-spike`** (hidden): a screen with the prototype at the closest zoom around the current
-  file; `+` `-` step through the levels, `h` `j` `k` `l` pan, `Esc` or `q` closes. It is in
-  neither the default keymap, nor the command palette, nor the command line's completion
-  (`HIDDEN_COMMANDS` in `typed.rs`): you type it in full.
-- `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript (and TSX,
-  JavaScript through it), Go, C and Lua.
 
 ### Measurements
 
-Measured with the harness (below) in December 2026, one run each, on a shared 4-core container
+These are the spike's measurements, made before the screen was built: they decided what it asks
+and in which order. Measured with the harness ([below](#running-the-harness)) in December 2026, one run each, on a shared 4-core container
 (load 0.4 to 3.2). Lua (telescope.nvim) is not measured: lua-language-server couldn't be
 installed here (no release download, and building it from source was refused); its tags query
 has the captures, so it is one harness run away. clangd came from PyPI.
@@ -4032,7 +4134,8 @@ from those done in 600 s).
 | fzf | `terminal.go`: 182 functions, 934 calls, 381 ms | `src`: 46 files, 235 imports, 1444 ms | 91 files, 386 imports, 9 packages: 3.1 s |
 | Lua | `lvm.c`: 32 functions, 117 calls, 184 ms | the root: 35 files, 466 imports, 1527 ms | 40 files, 475 imports: 1.6 s |
 
-**Layout and drawing** (no server; `layout` places every folder and file, "with symbols" also
+**Layout and drawing**, of the spike's layout and painter (shelf packing, replaced since by the
+spiral; the spiral's times are not measured, only tested for determinism and stability) (no server; `layout` places every folder and file, "with symbols" also
 every symbol of the tags skeleton; a drawing is 200×60 cells):
 
 | Repo | Nodes | Layout | With symbols | Drawing (repo / folder / neighbours / file) | Tags skeleton |
@@ -4058,16 +4161,20 @@ every symbol of the tags skeleton; a drawing is 200×60 cells):
 - **References** are slow at the tail on every large repository and give nothing the map doesn't
   get from imports and calls in the other direction.
 
+
 ### Go or no-go, per level
+
+The verdicts the spike reached, and what the screen did with them.
 
 | Level | Data | Cost (Rust · Go · C · TypeScript) | Drawing | Verdict |
 | --- | --- | --- | --- | --- |
-| **Folder graph** (repo level) | the scan, then definition on every import | 0 ms for the boxes; edges in 6.5–7.6 s · 3.1 s · 1.6 s · 485 s (16k files) | **not readable yet** (see the snapshots) | **Go**, streamed: the boxes at once, the edges filling nearest first, the header counting files done; past a few thousand files, the edges stay marked possibly incomplete until done. The drawing needs names inside boxes first. |
-| **File graph** (folder and neighbours levels) | definition on the imports of the focus's folder and its neighbours | 51–303 ms · 1.4 s · 1.5 s · 148 ms | neighbours: readable; folder (1/16): cluttered | **Go** for neighbours. The 1/16 level: **no-go as drawn**, replaced by files as blocks without borders (or dropped). |
+| **Folder graph** (repo level) | the scan, then definition on every import | 0 ms for the boxes; edges in 6.5–7.6 s · 3.1 s · 1.6 s · 485 s (16k files) | unreadable in the spike | **Go**, streamed: the boxes at once, the edges filling nearest first, the header counting files done; past a few thousand files, the edges stay marked possibly incomplete until done. The screen answers with forms by weight: names inside cards, blocks and blips. |
+| **File graph** (folder and neighbours levels) | definition on the imports of the focus's folder and its neighbours | 51–303 ms · 1.4 s · 1.5 s · 148 ms | neighbours: readable; folder (1/16): cluttered in the spike | **Go** for neighbours. The fixed 1/16 level: **no-go as drawn**; the screen has no fixed levels, the forms by weight (blocks) replace it. |
 | **Function graph** (file level) | documentSymbol, then outgoingCalls per function | 61–582 ms · 381 ms · 184 ms · **32 s** | meaningful: functions with signatures, call edges, types folded to their field count | **Go**, lazily: symbols first (2–30 ms), calls only for the functions on screen, nearest the cursor first; every function whose calls tree-sitter sees but the server doesn't list is marked possibly incomplete (8% to 43% of functions). |
 | **Dependencies** (packages outside) | free with the folder graph: where a definition outside the repository lands, named by its nearest root marker | none extra | a box per package at the end of its folder | **Go**, with a known hole: no dependency appears when they aren't installed (vscode), and that can't be told from "none". |
 | **Implements** (type hierarchy) | typeHierarchy | — | — | **No-go**: no measured server answers it. The edge kind stays in the model; a tree-sitter `implements` capture (syntax, a fact) could come later. |
 | **References** as edges | references | p99 up to 1.2 s, max 10 s | — | **No-go** for the map: the reverse of imports and calls says the same for free; one symbol's references stay on demand, in the references picker. |
+
 
 ### The data model
 
@@ -4101,8 +4208,8 @@ every symbol of the tags skeleton; a drawing is 200×60 cells):
   counts its lines again, and bumps its generation: an answer asked before carries the old
   generation and is dropped when it arrives. Edges into its symbols fall back to the file until
   its symbols are asked again. Other files are untouched: an edit costs one file's requests.
-- **The session cache** is the model itself: it lives while Codex is open (later: while the
-  editor runs, invalidated as above), never on disk.
+- **The session cache** is the model itself: one per repository, in memory while the editor
+  runs (`vortex-term/src/codex/session.rs`), invalidated as above, never on disk.
 - `Model::graph` gives the layout crate's `Graph`; the layout never sees the model. On the way
   it folds a type's fields (members that aren't callable and have no children) into a detail
   ("16 fields"), with edges to them going to the type, and puts a container named after a
@@ -4110,153 +4217,28 @@ every symbol of the tags skeleton; a drawing is 200×60 cells):
   that type: rust-analyzer lists `impl` blocks beside their type, and fields took the room of
   the functions at the closest zoom.
 
-**From the browser's data layer**, Codex takes the plumbing and leaves the tree: temporary
-documents (`vortex-codex/src/documents.rs`) and hidden diagnostics, `Client::cancellable_call`,
-the tags skeleton idea (`codex/browse/tags.rs`; Codex's own `syntax.rs` also reads `@import` and
-`@reference.call`), and the "open the editor's buffer as it is, other files from disk" rule. What
-should move to `vortex-codex` when the real screen comes: `documents.rs` (it needs nothing of the
-terminal crate but `HiddenDocuments`, which is `vortex-lsp`'s) and the parts of `load.rs` that
-open a file on the server and wait for it to be parsed (`open_real`, `parsed`). The browser's
-providers (path queries, completion probes, packages) stay in `codex/browse/`: Codex doesn't browse
-packages, it names them.
+**From the browser's data layer**, Codex took the plumbing and left the tree: temporary documents
+(`vortex-codex/src/documents.rs`) and hidden diagnostics, `Client::cancellable_call`, the tags
+skeleton idea (`codex/browse/tags.rs`; Codex's own `syntax.rs` also reads `@import` and
+`@reference.call`), and the rule "the editor's buffer as it is, other files from disk". The
+browser's providers (path queries, completion probes, packages) stay in `codex/browse/`: Codex
+doesn't browse packages.
 
-### The layout
+### Measurements and snapshots
 
-The world is laid out once, in cells at the closest zoom, from the paths and the lines of code
-alone: never from edges or symbols, which stream in. So nothing moves while the map fills, and a
-place is the same at every level.
+The layout crate's drawings are committed in `vortex-codex-layout/tests/snapshots/*.txt` (the
+`load-*`, `render-*` and `editor-*` files: three focus files of Vortex at several zooms), made
+from a graph of Vortex that the harness exported (`vortex-codex-layout/tests/fixtures/vortex.graph`).
+`vortex-codex-layout/tests/snapshots.rs` compares them and also tests that the spiral is
+deterministic, that places don't move with what streams in or between zooms, and that children
+cluster around their parent; `UPDATE_SNAPSHOTS=1 cargo test -p vortex-codex-layout` rewrites them.
+To look at a graph around a focus:
 
-- A file's box has an area of 4 cells per line of code (data and prose count none: a language is
-  code when its tags query names functions or methods), its size rounded to steps of 1.25x, so
-  that an edit that adds a few lines doesn't change it (at least 90% of files keep their size
-  after a 1% change, tested).
-- A folder packs its subfolders, then its files, then its dependencies, in name order, on
-  shelves (rows): the row width is the one, among a few candidates, whose result is closest to a
-  2.6:1 rectangle (terminal cells are twice as tall as wide). Gutters between boxes leave room
-  for edges.
-- A file's types and members are packed inside its box, in order; what doesn't fit is counted
-  (`+N more`).
-- **Zoom is a scale plus a filter**: a level divides the world (repo: the whole world fits;
-  folder: 1/16; neighbours: 1/4; file: 1/1) and decides per node whether it is drawn, named or
-  hidden, by a weight: the edges between the node's subtree and the focus's, its distance in the
-  tree, its size (`4·log2(1+edges) + 0.5·log2(1+lines) − 2·distance`).
-- Drawing: boxes are drawn as line masks, so borders that meet join (`┬` `┼`); edges are routed
-  on the grid (A* with a cost for turns, around files and members, through folders, avoiding
-  text), weighted by count (`─` 1, `━` 2 to 4, `═` 5 and more), dashed (`┄` `╏`) when possibly
-  incomplete, with `>` `<` `^` `v` at their ends, their count on their longest straight run, `*`
-  on an edge in a cycle, `a/b` on a pair in both directions, and the far end's name where an
-  edge leaves the screen. A level draws at most 10 to 24 edges, the heaviest.
+```sh
+cargo run -p vortex-codex-layout --example render -- <graph> <focus path> <width> <height> [zoom]
+```
 
-**The snapshots' verdict** (`vortex-codex-layout/tests/snapshots/`, 160×48, around three
-files, from a graph of Vortex exported by the harness):
-
-- **The layout is right**: deterministic (tested), 1 ms for Vortex and 9 ms for vscode's 26k
-  nodes (47 ms with a quarter million symbols), and places don't move with what streams in or
-  between levels (tested). It is the part to keep as it is.
-- **File level (max zoom) works**: `load.rs` shows its types with their field counts, its
-  functions with signatures, `impl` blocks under their type, the 10 heaviest call edges, and
-  `+26 more`. The faults: heavy edges ride along box borders and merge with them (`╋` `┻`), so
-  an edge and a border can't be told apart; a box narrower than its name drops the name above it;
-  unit structs aren't types to the model, so their `impl` blocks stay apart.
-- **Neighbours (1/4) works**: the focus folder's files as boxes, the files it imports named,
-  weighted edges with counts. It wastes the top half on `runtime/`'s themes, which are data (a
-  data folder should shrink, not just its files).
-- **Folder (1/16) is cluttered**: files are 2–4 cells wide, borders touch, names collide; it
-  says less than the neighbours level and the repo level around it.
-- **Repo (1/64) is not readable yet**: names sit above their boxes and collide with the next
-  ones, the largest folders can end up unnamed, a level of folder borders inside folders is noise,
-  and empty rows at the top waste room. The edges (with counts in the hundreds) are the useful
-  part.
-- The hidden count (`409 hidden` at neighbours for every focus) is right: it counts the symbols,
-  and the fixture holds those of the three focus files.
-
-**Against Mermaid** (`vortex-term/src/diagram.rs`; the same named nodes and edges in
-`snapshots/mermaid-*.txt`, made by `codex_spike::mermaid_source`): Mermaid draws small graphs
-cleanly (13 nodes and 8 edges at neighbours, in 3 ms) and its edges never touch a border. But it
-lays out each graph from scratch, so a node is somewhere else at every level and after every
-streamed edge, which defeats a fixed map; it has no notion of size (a 2000-line file is the size
-of its name), and its drawings are 72 to 351 rows tall for what the map fits in 48 (3 to 22 ms
-each). It is not a base for Codex; it could be an export of one level.
-
-**Build the real renderer on the prototype?** On its layout, zoom filter and weights: yes. On its
-painter, partly: keep the masks, the grid routing and the weights, but rework labels (inside the
-box, truncated, never above it at the outer levels), give edges their own lanes along borders
-(or mixed-weight junctions such as `┿` `╂`, which keep a heavy edge apart from a light border),
-and replace the 1/16 level.
-
-### The zoom model
-
-Four levels, the same world at four scales, `+` and `-` between them:
-
-| Level | Scale | Shows | Edges |
-| --- | --- | --- | --- |
-| repo | the world fits | the top folders and the largest subfolders, named by weight | imports, folder to folder |
-| folder | 1/16 | the focus's folder and its neighbours, files as blocks, the heaviest named | imports, file to file within the focus's folder and out of it |
-| neighbours | 1/4 | the focus's folder and the folders it imports from or is imported by, files as boxes | imports |
-| file | 1/1 | the focus file's types and members with their signatures, the files around | calls (and implements, where a server answers type hierarchy) |
-
-Semantic zoom changes what is drawn, never where: a level is a filter over the same world, so
-the eye keeps its places. A level's edges are lifted to the nearest drawn ancestor of each end
-and summed.
-
-### The screen and its state
-
-The spike is a screen (`ScreenKind::Codex`, covering the window it opens from, like the diff and
-the page). Its state stays a `Box<dyn Any>`, with no typed slot: a typed slot would make
-`vortex-view` (where screens live) depend on Codex's types, or grow an enum of every screen's
-state; the screen's kind already says which state it holds, and `screens.rs` downcasts once per
-call, which costs nothing next to drawing. The state owns the background task, and dropping it
-(closing the screen) aborts the task: its requests are cancelled and its temporary documents
-closed. History doesn't keep a closed Codex screen (its task is gone with it).
-
-### Keys
-
-The plan (none of these is bound by this PR):
-
-- `V` opens Codex at the closest zoom on the current file (it is the Markdown page's key on a
-  Markdown buffer, which keeps it there: the page is that file's view), `Space V` opens it at
-  the repository level, and `:codex` opens it from anywhere (at the repository when the buffer
-  has no file).
-- On the map: `h` `j` `k` `l` move the focus to the nearest node in that direction at the
-  current level, `H` `J` `K` `L` pan, `+` `-` (and `Enter` on a folder) zoom, `Enter` on a file
-  or member opens it, `Esc` leaves (a level first, then the map), `s` searches the nodes.
-- Nothing on Alt+hjkl or Ctrl+arrows.
-
-### Risks
-
-- **typescript-language-server** is the weak server: 22% of calls, 32 s for one large file's
-  calls, 7 GB, minutes for a large repository's imports. The function graph on TypeScript will
-  mostly be marked possibly incomplete; the folder graph of a large TypeScript repository takes
-  minutes and must stay usable while it fills.
-- **Memory**: the servers Codex asks take 0.1 to 7.8 GB (the map's own memory isn't
-  measured yet). Codex uses the servers the buffer already has, never starts one.
-- **Requests on the server**: the repo level is thousands of definition requests; they run one
-  file at a time, cancellable, and stop when Codex closes, but they compete with the user's
-  own requests while it's open.
-- **Unresolved is common** (8% to 43% of functions): a map with dashed edges everywhere teaches
-  nothing. Mark the node, not every edge (done), and say on the node how many sites are missing.
-- **Files not open in the editor** are opened on the server as temporary documents; a server
-  that publishes diagnostics for them would flood the editor, so they stay hidden (the API
-  browser's mechanism).
-- **The drawing**: the outer levels need real work before they say more than a file tree does.
-- **Tree-sitter queries**: `@import` and `@reference.call` exist for six languages; every other
-  language gets boxes without edges until its `tags.scm` has them.
-
-### The next step: max zoom
-
-Max zoom first, because it is the level that already says something:
-
-1. A real `:codex` screen in its own module, on `vortex-codex` and `vortex-codex-layout`, keeping
-   the spike's state model (`Box<dyn Any>`, task aborted on close); the spike goes.
-2. Calls asked for the functions on screen only, nearest the cursor first; symbols from the
-   editor's buffer as it is; invalidation wired to edits and file events (the model has it).
-3. `hjkl` moving the focus between nodes, `Enter` opening a member at its line, `Esc` back.
-4. The painter's two faults at this level: edges in their own lanes (or mixed-weight junctions)
-   and names inside their boxes.
-5. Unit structs and enums as types (so their `impl` blocks fold), and the possibly-incomplete
-   mark shown on functions with the count of missing sites.
-6. Then the neighbours level, then the repo level with names inside boxes, and the 1/16 level
-   replaced; the keys of the plan above bound with the levels that work.
+`zoom` is a factor (default 1) of the view that fits the focus's system; `0` is the closest.
 
 ### Running the harness
 
@@ -4280,14 +4262,6 @@ graph in the layout crate's text format, with the symbols and calls of the files
 it has initialized, answered the first file's symbols, and sent no progress for 3 seconds; memory
 is the resident size of its process tree. It is ignored in CI (it needs servers and minutes).
 
-### Limitations of the spike
-
-- One server: the current buffer's first that lists symbols; files of other languages are boxes
-  without edges.
-- The spike asks the focus file's symbols and calls, then the imports of up to 2000 files of its
-  language, one file at a time; it doesn't follow the view yet.
-- No invalidation is wired: the model supports it, the spike doesn't listen to edits.
-- Panning is by 8 cells; there is no focus moving between nodes yet.
 
 ## Hex view
 
