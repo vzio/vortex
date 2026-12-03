@@ -82,7 +82,7 @@ The Nix flake builds with the same toolchain, from rust-overlay, rather than nix
 which can be older than `rust-version`. Notable in the bump:
 
 - rustup's rust-analyzer follows the toolchain, so the pinned one answers path queries (see the
-  [API browser](#what-each-server-gives)).
+  [`:codex-browse`](#what-each-server-gives)).
 - The crates of [Mermaid diagrams](#mermaid-diagrams) need Rust 1.92 and edition 2024 (a crate's
   edition is its own: Vortex's crates stay on 2021, which nothing here needs to leave).
 - New clippy lints were fixed rather than allowed, but one: `result_large_err` on a closure in
@@ -623,7 +623,7 @@ screens: they stay overlays.
 
 | Screen | Opens | Closes |
 | --- | --- | --- |
-| Markdown page (`V`, `:markdown-view`) | In the current window, covering it | `V`, `Esc` |
+| Markdown page (`V` on a Markdown buffer, `:markdown-view`) | In the current window, covering it | `V`, `Esc` |
 | The same, `C-w V` | In a vertical split of the current window | `V`, `Esc`, `C-w q` |
 | Diff of a file (`space =`, a list of changes, the commit log) | In the window for documents, covering it | `q`, `Esc`, `C-c` |
 | The same, `C-w =` | In a vertical split of the current window | as above, or `C-w q` |
@@ -3919,7 +3919,10 @@ screen closes, and what was asked and not answered is asked again next time. A f
 (its symbols, and the edges that leave it, are dropped and asked for again when shown) when its
 buffer is edited, when the file system reports a change, and, on reopening, when its modification
 time or size differ from the scan's. Other files are untouched: an edit costs one file's requests.
-Memory on Vortex: MEMORY_TBD
+Memory on Vortex (2330 files, 476 of them Rust, 228k lines of code), measured with
+`Model::memory` by the harness: 920 KB after the scan (2860 nodes), 3.7 MB with every file's
+symbols (16062 nodes), 1.1 MB with every import resolved (4129 edges in the repository) and one
+file's calls; about 4 MB with everything loaded, next to rust-analyzer's 2.3 to 2.5 GB.
 
 ### Limitations
 
@@ -4455,13 +4458,14 @@ statuslines) and takes every key. Nothing underneath changes while it is up. It 
 | `l` | The commit log (`space l`), in a git repository |
 | `t` | The [worktrees](#worktrees) (`:wt`), when the repository has other worktrees |
 | `w` | [Watch mode](#watch-mode) (`:watch`), in a git repository: the dashboard closes and the mode bar opens |
+| `c` | [Codex](#codex) (`:codex`) on the repository: the dashboard closes |
 | `q` | Quit (`:q`) |
 | `:` | The command line, over the dashboard; what the command opens or does closes it |
 | `:dashboard` | Show the dashboard again, over what the editor shows (no new buffer), its animations from the start; `Esc` leaves everything exactly as it was |
 | `:vortex` | Only the vortex and the logo on its panel, centered (no credit line, no stats, no actions; no logo with `dashboard-title = false`), moving as `dashboard-background` says (`off` shows it still); it goes like the dashboard. Handy for a screenshot |
 
 Every other key does nothing: typing doesn't close the dashboard, and neither does the mouse
-(clicks, the wheel and pastes are ignored). Only `Esc` and its own actions close it: `i`, `w` and
+(clicks, the wheel and pastes are ignored). Only `Esc` and its own actions close it: `i`, `w`, `c` and
 `q` (quit) close it, a picker opened with `f`, `e`, `l` or `t` is over it (`Esc` in the picker comes
 back to it), and what the picker opens, a file say, closes it. The keys on the right are
 the shortest ones the keymap has for the same commands, so a remapped key shows as remapped.
