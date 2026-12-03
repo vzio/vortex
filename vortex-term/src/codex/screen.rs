@@ -82,8 +82,9 @@ pub struct Codex {
     drawing: Option<(u64, View, Drawing)>,
     /// The canvas's size at the last draw.
     size: (usize, usize),
-    /// What was last asked of the task, and for which state.
-    wants: Option<(u64, Place, Wants)>,
+    /// What was last asked of the task, and for which state (the map's version, the plans
+    /// done, the place).
+    wants: Option<((u64, u64), Place, Wants)>,
     search: Rc<RefCell<Option<String>>>,
     opened: Instant,
 }
@@ -265,6 +266,7 @@ impl Codex {
                 self.search_for(session, &query);
             }
             let version = session.version;
+            let asked = (version, session.planned);
             let map = session.map.as_ref()?;
             let model = session.model.as_ref()?;
             let view = self.view(map, model, width, height);
@@ -289,10 +291,10 @@ impl Codex {
             if self
                 .wants
                 .as_ref()
-                .is_none_or(|(v, place, _)| *v != version || *place != self.place)
+                .is_none_or(|(v, place, _)| *v != asked || *place != self.place)
             {
                 let wants = self.wants(map, model);
-                self.wants = Some((version, self.place, wants.clone()));
+                self.wants = Some((asked, self.place, wants.clone()));
                 let model = session.model.as_mut()?;
                 let plan = session::plan(editor, model, &wants);
                 session.send_plan(plan);

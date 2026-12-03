@@ -58,6 +58,9 @@ pub struct Plan {
     pub servers: Vec<Arc<Client>>,
     /// The texts of the buffers open in the editor, by path.
     pub texts: HashMap<PathBuf, Rope>,
+    /// The files whose imports are answered, of the files whose imports a server can answer:
+    /// the plan holds only the next few (see [`super::session::IMPORTS_AHEAD`]).
+    pub imports: (usize, usize),
 }
 
 impl PartialEq for Plan {

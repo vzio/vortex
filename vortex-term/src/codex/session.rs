@@ -34,6 +34,11 @@ use super::gather::{Gather, Job, Message, Plan};
 /// The least time between two rebuilds of the graph while answers stream in.
 pub const REBUILD: Duration = Duration::from_millis(150);
 
+/// The imports a plan asks for at most, nearest the cursor first: the plan is made again at
+/// each rebuild, so the next ones follow, and making it costs the same on a repository of a
+/// hundred thousand files as on a small one.
+pub const IMPORTS_AHEAD: usize = 256;
+
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
 }
@@ -105,6 +110,8 @@ pub struct Session {
     dirty_edges: bool,
     /// A map being made in the background (it arrives as [`Message::Built`]).
     building: bool,
+    /// The least time between two rebuilds: [`REBUILD`], or more on a big repository.
+    gap: Duration,
     /// The nested repositories being scanned in the background.
     expanding: HashSet<PathBuf>,
     built: Instant,
@@ -114,6 +121,8 @@ pub struct Session {
     /// The jobs the task has done (since it started), and when the scan started.
     pub done: HashSet<Job>,
     pub plan: Arc<Plan>,
+    /// Counts the plans all done while imports remained: the screen makes a new one.
+    pub planned: u64,
     pub opened: Instant,
 }
 
@@ -171,12 +180,14 @@ impl Session {
             dirty_nodes: false,
             dirty_edges: false,
             building: false,
+            gap: REBUILD,
             expanding: HashSet::new(),
             built: Instant::now(),
             redraw_pending: false,
             versions: HashMap::new(),
             done: HashSet::new(),
             plan: Arc::default(),
+            planned: 0,
             opened: Instant::now(),
         }
     }
@@ -309,6 +320,14 @@ impl Session {
                 }
                 Message::Done(job) => {
                     self.done.insert(job);
+                    // the plan holds only the next imports: when it is all done, the screen
+                    // makes the next one (even if no answer changed the map)
+                    let (answered, answerable) = self.plan.imports;
+                    if answered < answerable
+                        && self.plan.jobs.iter().all(|job| self.done.contains(job))
+                    {
+                        self.planned += 1;
+                    }
                 }
                 Message::Expanded { folder, found } => {
                     self.expanding.remove(&folder);
@@ -339,11 +358,12 @@ impl Session {
         if !(self.dirty_nodes || self.dirty_edges) || self.building {
             return;
         }
-        if self.map.is_some() && self.built.elapsed() < REBUILD {
+        if self.map.is_some() && self.built.elapsed() < self.gap {
             if !self.redraw_pending {
                 self.redraw_pending = true;
-                tokio::spawn(async {
-                    tokio::time::sleep(REBUILD).await;
+                let wait = self.gap - self.built.elapsed();
+                tokio::spawn(async move {
+                    tokio::time::sleep(wait).await;
                     vortex_event::request_redraw();
                 });
             }
@@ -356,7 +376,11 @@ impl Session {
             (Some(map), false) => Some(map.layout.clone()),
             _ => None,
         };
+        let copying = Instant::now();
         let model = model.clone();
+        // the copy is the editor's thread's share: rebuilds come no closer than five times it,
+        // so that on a very big repository it takes at most a fifth of that thread
+        self.gap = REBUILD.max(copying.elapsed() * 5);
         let sender = self.sender.clone();
         self.building = true;
         self.redraw_pending = false;
@@ -404,18 +428,20 @@ impl Session {
     }
 
     /// How many of the plan's jobs of each kind are done: `(symbols, calls, imports)`, each as
-    /// `(done, total)`.
+    /// `(done, total)`; the imports over the whole repository (the files a server can answer).
     pub fn progress(&self) -> [(usize, usize); 3] {
         let mut counts = [(0, 0); 3];
         for job in &self.plan.jobs {
             let index = match job {
                 Job::Symbols { .. } => 0,
                 Job::Calls { .. } => 1,
-                Job::Imports { .. } => 2,
+                // counted over the whole repository: the plan holds only the next few
+                Job::Imports { .. } => continue,
             };
             counts[index].1 += 1;
             counts[index].0 += self.done.contains(job) as usize;
         }
+        counts[2] = self.plan.imports;
         counts
     }
 }
@@ -535,6 +561,7 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
         }
     }
     let mut imports = Vec::new();
+    let (mut answered, mut answerable) = (0, 0);
     for &file in &wants.imports {
         if !code(model, file) {
             continue;
@@ -542,6 +569,15 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
         let Some(server) = server(model, file, Ask::Definition, &mut plan.servers) else {
             continue;
         };
+        answerable += 1;
+        let asked = model.state(file).map(|state| &state.imports);
+        if matches!(asked, Some(Load::Ready { .. } | Load::Failed(_))) {
+            answered += 1;
+            continue;
+        }
+        if imports.len() >= IMPORTS_AHEAD {
+            continue;
+        }
         if let Some(generation) = pending(model, file, Request::Imports) {
             imports.push(Job::Imports {
                 file: root.join(model.path(file)),
@@ -550,6 +586,7 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
             });
         }
     }
+    plan.imports = (answered, answerable);
     // the focus's symbols, the calls on screen, the drawn files' symbols, the imports
     let mut symbols = symbols.into_iter();
     plan.jobs.extend(symbols.next());
