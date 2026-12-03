@@ -254,7 +254,8 @@ async fn calls_into_a_dependency_add_a_node_the_map_places_at_the_next_rebuild()
     // keeps the layout made without it, and the screen indexed past it (`V` focuses a file,
     // whose functions' calls are asked first: calls into `std` hit it at once).
     let dep = Dependency::new();
-    let mut fixture = dependency_fixture(&dep, 100).await;
+    // (the answers come after the map with the symbols was made: the server holds them 600 ms)
+    let mut fixture = dependency_fixture(&dep, 600).await;
     fixture.keys("V").await;
     fixture
         .until_model("the package in the model", |model, _| {

@@ -27,7 +27,8 @@ use super::helpers::{test_config, AppBuilder};
 
 /// The map is drawn this long after the start, at most.
 const FIRST_FRAME: Duration = Duration::from_secs(2);
-/// A key is handled this long after it is sent, at most.
+/// A key is handled this long after it is sent, at most. (`Harness::keys` itself waits about
+/// 250 ms for the editor to be idle: that is the floor of every measure here.)
 const KEY: Duration = Duration::from_millis(500);
 
 /// Submodules of the generated `vendor/` folder.
@@ -105,7 +106,8 @@ pub(super) fn add_vendor(root: &Path) -> usize {
 /// A repository with a few small files of its own (`src/`, a `Cargo.toml`, a README) and
 /// `vendor/` of [`add_vendor`]: about 16,000 folders, nearly all inside submodules.
 pub(super) struct BigRepo {
-    pub dir: tempfile::TempDir,
+    /// Keeps the directory alive: it is deleted when this is dropped.
+    pub _dir: tempfile::TempDir,
     pub root: PathBuf,
     /// The folders made, `src/` and `vendor/` included.
     pub folders: usize,
@@ -127,7 +129,11 @@ pub(super) fn big_repo() -> BigRepo {
     std::fs::write(root.join("README.md"), "# Big\n").unwrap();
     // `vendor/` itself, and `src/`
     let folders = add_vendor(&root) + 2;
-    BigRepo { dir, root, folders }
+    BigRepo {
+        _dir: dir,
+        root,
+        folders,
+    }
 }
 
 /// The model's paths of all files, relative to the root.
@@ -177,7 +183,8 @@ fn the_generated_repository_has_about_16000_folders_and_makes_quickly() {
     assert_eq!(big.folders, SUBMODULES * FOLDERS_PER_SUBMODULE + 2);
     assert!((15_000..18_000).contains(&big.folders), "{}", big.folders);
     eprintln!("big repo: {} folders made in {made:?}", big.folders);
-    assert!(made < Duration::from_secs(20), "{made:?}");
+    // (the first run on a cold disk cache took 14 s)
+    assert!(made < Duration::from_secs(60), "{made:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -399,11 +406,12 @@ async fn submodules_are_nodes_scanned_only_when_focused() {
     );
     // the map places them (the drawn text has its folders), and the server is never asked about
     // a file of another submodule, nor of the nested repository inside this one
+    // (the drawn text says `21 folders`: the 20 `lib`s and `inner`)
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         fixture.harness.pump_for(Duration::from_millis(50)).await;
         let rows = fixture.rows().join("\n");
-        if rows.contains("lib0") {
+        if rows.contains("21 folders") && rows.contains("lib") {
             break;
         }
         assert!(Instant::now() < deadline, "{rows}");
@@ -432,13 +440,9 @@ async fn a_path_inside_a_submodule_opens_codex_on_that_repository() -> anyhow::R
             .with_codex(Some(file.clone())),
     )?;
     until(&mut harness, "the place", Duration::from_secs(20), |app| {
-        place_of(app).is_some()
+        place_of(app) == Some(("lib3/mod4/f1.rs".into(), "lib3/mod4/f1.rs".into()))
     })
     .await;
-    assert_eq!(
-        place_of(&harness.app),
-        Some(("lib3/mod4/f1.rs".into(), "lib3/mod4/f1.rs".into()))
-    );
     let root = vortex_term::codex::session::with(|s| s.root.clone()).unwrap();
     assert_eq!(root, big.root.join("vendor/sub07"));
     // the repository inside this one is a node, unscanned

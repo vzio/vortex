@@ -149,22 +149,11 @@ impl Codex {
         }
     }
 
-    /// The opening target, once the model knows the repository. A path inside a repository
-    /// within this one that isn't scanned yet waits for it: gives the repository to scan.
-    fn resolve_target(&mut self, model: &Model) -> Option<NodeId> {
-        let path = match self.target.as_ref()? {
-            Target::Repo => None,
-            Target::Path(path) | Target::Folder(path) | Target::Place { file: path, .. } => {
-                Some(path)
-            }
+    /// The opening target, once the model knows the repository.
+    fn resolve_target(&mut self, model: &Model) {
+        let Some(target) = self.target.take() else {
+            return;
         };
-        if let Some(nested) = path
-            .filter(|path| model.find(path).is_none())
-            .and_then(|path| model.unscanned_holding(path))
-        {
-            return Some(nested);
-        }
-        let target = self.target.take()?;
         let place = |focus: NodeId, cursor: NodeId| Place {
             focus,
             cursor,
@@ -195,7 +184,6 @@ impl Codex {
                 None => place(Model::ROOT, Model::ROOT),
             },
         };
-        None
     }
 
     /// A node that is gone (its file changed) stands for its nearest ancestor still there.
@@ -238,15 +226,13 @@ impl Codex {
             let (Some(model), Some(_)) = (session.model.as_mut(), session.map.as_ref()) else {
                 return None;
             };
-            let waits_for = self.resolve_target(model);
+            self.resolve_target(model);
             self.place.focus = Self::alive(model, self.place.focus);
             self.place.cursor = Self::alive(model, self.place.cursor);
-            // a repository inside this one (a submodule) is scanned when focused, or when
-            // Codex opens on a path inside it
-            let unscanned = Some(self.place.focus)
-                .filter(|&focus| model.node(focus).nested == Nested::Unscanned);
-            if let Some(nested) = waits_for.or(unscanned) {
-                session.expand(nested, editor);
+            // a repository inside this one (a submodule) is scanned when focused
+            let focus = self.place.focus;
+            if model.node(focus).nested == Nested::Unscanned {
+                session.expand(focus, editor);
             }
             let model = session.model.as_mut()?;
             if let Some((file, at)) = self.cursor_at {

@@ -3898,7 +3898,7 @@ toggle the lines and the tints.
 folder, as a clone has) is another repository. It is a node, a folder whose card says `repository,
 not scanned` (the info line says `repository, not scanned: Enter scans it`), and the scan does not
 walk it: such folders are often most of a repository's folders, and their files are another
-repository's, not this one's. Focusing it (`Enter` on it, or opening Codex there) scans its
+repository's, not this one's. Focusing it (`Enter` on it) scans its
 contents in the background: its files appear, the map is laid out again, and the repositories
 inside it are nodes again, unscanned. An import or call into a file of a repository not scanned
 yet is an edge to its node. No language server is asked about a file of an unscanned repository.
