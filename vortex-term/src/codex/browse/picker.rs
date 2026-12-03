@@ -1,4 +1,4 @@
-//! `:api-browse` (this fork): a plain picker over the API browser's tree, to try the data layer.
+//! `:codex-browse` (this fork): a plain picker over the browser's tree, to try the data layer.
 //! It lists one level at a time: the four roots, then the children of the node opened. The
 //! preview shows the selected item's path, signature and docs; the prompt row the level's state
 //! (how many items, which provider, how long it took).
@@ -27,11 +27,11 @@ use crate::ui::picker::PickerMode;
 use crate::ui::{Markdown, Picker, PickerColumn};
 use crate::{ctrl, key, shift};
 
-pub const ID: &str = "api-browser";
+pub const ID: &str = "codex-browser";
 
 fn key_help() -> crate::ui::keyhelp::KeyHelp {
     crate::ui::keyhelp::KeyHelp::new(
-        "API browser",
+        "Codex browser",
         &[
             (
                 "tree",
@@ -71,7 +71,7 @@ pub struct Preview {
 
 type Shared = Arc<Mutex<Preview>>;
 
-pub struct ApiPicker {
+pub struct BrowserPicker {
     picker: Picker<Row, Shared>,
     browser: Browser,
     preview: Shared,
@@ -88,12 +88,12 @@ pub struct ApiPicker {
 /// Opens the browser of the current buffer's language server, or says why not.
 pub fn open(editor: &mut Editor, compositor: &mut Compositor) {
     match Browser::new(editor) {
-        Ok(browser) => compositor.push(Box::new(overlaid(ApiPicker::new(browser)))),
-        Err(err) => editor.set_error(format!("API browser: {err}")),
+        Ok(browser) => compositor.push(Box::new(overlaid(BrowserPicker::new(browser)))),
+        Err(err) => editor.set_error(format!("Codex browser: {err}")),
     }
 }
 
-impl ApiPicker {
+impl BrowserPicker {
     pub fn new(browser: Browser) -> Self {
         let preview = Shared::default();
         let columns = [
@@ -396,7 +396,7 @@ impl ApiPicker {
     }
 }
 
-impl Component for ApiPicker {
+impl Component for BrowserPicker {
     fn handle_event(&mut self, event: &Event, cx: &mut Context) -> EventResult {
         match event {
             Event::Key(key) => self.handle_key(*key, cx),
@@ -453,7 +453,7 @@ impl Component for ApiPicker {
 /// Opens the file of `place` with its name selected.
 fn jump(editor: &mut Editor, place: &Place) {
     let Some(path) = place.path() else {
-        editor.set_error("API browser: the definition is not in a file");
+        editor.set_error("Codex browser: the definition is not in a file");
         return;
     };
     let (view, doc) = vortex_view::current!(editor);
@@ -486,8 +486,8 @@ fn close_callback() -> EventResult {
 }
 
 /// Finds the browser view in the compositor, for tests.
-pub fn find(compositor: &mut Compositor) -> Option<&mut ApiPicker> {
+pub fn find(compositor: &mut Compositor) -> Option<&mut BrowserPicker> {
     compositor
-        .find_id::<Overlay<ApiPicker>>(ID)
+        .find_id::<Overlay<BrowserPicker>>(ID)
         .map(|overlay| &mut overlay.content)
 }

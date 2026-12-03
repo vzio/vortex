@@ -15,12 +15,12 @@ mod test {
         Ok(())
     }
 
-    mod api_browser;
-    mod api_report;
     mod auto_pairs;
     mod change_lists;
     mod change_lists_live;
-    mod codex_spike;
+    mod codex;
+    mod codex_browse;
+    mod codex_report;
     mod command_line;
     mod commands;
     mod conflicts;

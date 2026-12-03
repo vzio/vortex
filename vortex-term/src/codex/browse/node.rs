@@ -1,4 +1,4 @@
-//! The nodes of the API browser's tree: what each item is, where it is, its path, and how its
+//! The nodes of the browser's tree: what each item is, where it is, its path, and how its
 //! children and docs are loaded.
 
 use std::path::PathBuf;
@@ -173,7 +173,7 @@ impl Place {
 /// Which request (or other source) gave an item, for the preview and the report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Provider {
-    /// The browser's own levels: the roots, `api-roots`.
+    /// The browser's own levels: the roots, `codex-roots`.
     Browser,
     /// A directory listing of the workspace.
     Files,

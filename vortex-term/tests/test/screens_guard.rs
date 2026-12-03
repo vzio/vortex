@@ -211,7 +211,7 @@ impl Rig {
             Kind::Hex => self.send(":hex<ret>").await,
             Kind::Diff => self.send("<space>=").await,
             Kind::Markdown => self.send("V").await,
-            Kind::Codex => self.send(":codex-spike<ret>").await,
+            Kind::Codex => self.send(":codex<ret>").await,
             Kind::DebugPanel => {
                 self.app.editor.show_debug_panel(true);
                 self.pump(Duration::from_millis(50)).await;
@@ -903,13 +903,13 @@ async fn commands_with_a_markdown_page_unfocused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn commands_with_codex_spike_focused() {
+async fn commands_with_codex_focused() {
     let (_dir, path) = plain_dir();
     run(Kind::Codex, true, &path).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn commands_with_codex_spike_unfocused() {
+async fn commands_with_codex_unfocused() {
     let (_dir, path) = plain_dir();
     run(Kind::Codex, false, &path).await;
 }

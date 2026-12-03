@@ -19,6 +19,7 @@ anyhow = "1"
 ignore = "0.4"
 log = "0.4"
 futures-util.workspace = true
+tokio = { version = "1", features = ["fs", "time"] }
 
 [dev-dependencies]
 vortex-loader = { path = "../vortex-loader" }

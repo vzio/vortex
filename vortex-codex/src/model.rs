@@ -97,6 +97,10 @@ pub struct Node {
     pub span: Option<Span>,
     /// The server's one line about it: a signature, a type.
     pub detail: Option<String>,
+    /// A symbol's visibility, when known (see [`Symbol::public`]).
+    pub public: Option<bool>,
+    /// A file's size on disk (what a file without lines of code shows).
+    pub bytes: u64,
     pub incomplete: Option<Incomplete>,
     /// Removed (deleted file, dropped symbols): ids are never reused.
     pub gone: bool,
@@ -182,6 +186,9 @@ pub struct Symbol {
     /// Its name's position: where to ask the server about it.
     pub name_at: (u32, u32),
     pub detail: Option<String>,
+    /// Whether it is visible outside its file or module (`pub`, exported, capitalized...), when
+    /// the language's tags query says (`@public`).
+    pub public: Option<bool>,
     pub children: Vec<Symbol>,
 }
 
@@ -233,6 +240,17 @@ pub enum Update {
         request: Request,
         error: String,
     },
+    /// The calls of one function of a file (Codex asks for them function by function, the
+    /// ones on screen first): applied like [`Update::Edges`], and the function's calls are then
+    /// known (never asked again until its file changes).
+    Calls {
+        file: PathBuf,
+        generation: u64,
+        /// Where the function's name is.
+        function: (u32, u32),
+        found: Vec<Found>,
+        took: Duration,
+    },
 }
 
 /// What an [`Update`] changed: the layout only cares about nodes.
@@ -270,6 +288,18 @@ pub struct Model {
     by_path: HashMap<PathBuf, NodeId>,
     dependencies: HashMap<String, NodeId>,
     files: HashMap<NodeId, FileState>,
+    /// Each file's modification time and size when it was last read, to tell what changed on
+    /// disk since (see [`crate::scan::changes`]).
+    stamps: HashMap<NodeId, Stamp>,
+    /// The functions whose calls are known (see [`Update::Calls`]).
+    calls_known: std::collections::HashSet<NodeId>,
+}
+
+/// A file's modification time and size on disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    pub modified: Option<std::time::SystemTime>,
+    pub bytes: u64,
 }
 
 impl Model {
@@ -288,6 +318,8 @@ impl Model {
                 lines: 0,
                 span: None,
                 detail: None,
+                public: None,
+                bytes: 0,
                 incomplete: None,
                 gone: false,
             }],
@@ -295,6 +327,8 @@ impl Model {
             by_path: HashMap::new(),
             dependencies: HashMap::new(),
             files: HashMap::new(),
+            stamps: HashMap::new(),
+            calls_known: Default::default(),
         }
     }
 
@@ -310,6 +344,8 @@ impl Model {
             lines,
             span: None,
             detail: None,
+            public: None,
+            bytes: 0,
             incomplete: None,
             gone: false,
         });
@@ -360,6 +396,84 @@ impl Model {
         self.by_path.insert(path, id);
         self.files.insert(id, FileState::default());
         id
+    }
+
+    /// Records a file's stamp (its size shows on the map for files without lines of code).
+    pub fn set_stamp(&mut self, file: NodeId, stamp: Stamp) {
+        self.nodes[file.index()].bytes = stamp.bytes;
+        self.stamps.insert(file, stamp);
+    }
+
+    pub fn stamp(&self, file: NodeId) -> Option<Stamp> {
+        self.stamps.get(&file).copied()
+    }
+
+    /// Whether the calls of the function `id` are known.
+    pub fn calls_known(&self, id: NodeId) -> bool {
+        self.calls_known.contains(&id)
+    }
+
+    /// The symbols of a file, depth first, in their order in the file.
+    pub fn symbols(&self, file: NodeId) -> Vec<NodeId> {
+        let mut out = Vec::new();
+        self.descendants(file, &mut out);
+        out.retain(|&id| !self.node(id).gone);
+        out
+    }
+
+    /// Forgets what was asked and not answered (the task that would answer is gone): it is
+    /// asked again next time. What was answered stays.
+    pub fn reset_loading(&mut self) {
+        for state in self.files.values_mut() {
+            for load in [&mut state.symbols, &mut state.imports, &mut state.calls] {
+                if *load == Load::Loading {
+                    *load = Load::NotAsked;
+                }
+            }
+        }
+    }
+
+    /// Roughly the bytes the model holds, for the record of what Codex costs.
+    pub fn memory(&self) -> usize {
+        use std::mem::size_of;
+        let nodes: usize = self
+            .nodes
+            .iter()
+            .map(|node| {
+                size_of::<Node>()
+                    + node.name.capacity()
+                    + node.children.capacity() * size_of::<NodeId>()
+                    + node.detail.as_ref().map_or(0, String::capacity)
+            })
+            .sum();
+        let edges: usize = self
+            .edges
+            .iter()
+            .map(|edge| size_of::<Edge>() + edge.to_symbol.as_ref().map_or(0, String::capacity))
+            .sum();
+        let paths: usize = self
+            .by_path
+            .keys()
+            .map(|path| path.as_os_str().len() + size_of::<PathBuf>() + size_of::<NodeId>())
+            .sum();
+        nodes
+            + edges
+            + paths
+            + self.files.len() * (size_of::<NodeId>() + size_of::<FileState>())
+            + self.stamps.len() * (size_of::<NodeId>() + size_of::<Stamp>())
+    }
+
+    /// The folder or file at `path` (under the root, or relative to it); the root for the
+    /// root itself.
+    pub fn find(&self, path: &Path) -> Option<NodeId> {
+        let relative = self.relative(path);
+        if relative.as_os_str().is_empty() {
+            return Some(Self::ROOT);
+        }
+        self.by_path
+            .get(relative)
+            .copied()
+            .filter(|&id| !self.nodes[id.index()].gone)
     }
 
     pub fn file(&self, path: &Path) -> Option<NodeId> {
@@ -532,6 +646,32 @@ impl Model {
                 self.set_load(id, request, Load::Ready { took });
                 Changed::Edges
             }
+            Update::Calls {
+                file,
+                generation,
+                function,
+                found,
+                took,
+            } => {
+                let Some(id) = self.current(&file, generation) else {
+                    return Changed::Nothing;
+                };
+                let Some(symbol) = self.symbol_at(id, function) else {
+                    return Changed::Nothing;
+                };
+                if !self.calls_known.insert(symbol) {
+                    return Changed::Nothing;
+                }
+                self.apply(Update::Edges {
+                    file,
+                    generation,
+                    request: Request::Calls,
+                    kind: EdgeKind::Calls,
+                    source: Source::CallHierarchy,
+                    found,
+                    took,
+                })
+            }
             Update::Failed {
                 file,
                 generation,
@@ -582,6 +722,7 @@ impl Model {
         let id = self.push(parent, kind, &symbol.name, symbol.span.lines());
         self.nodes[id.index()].span = Some(symbol.span);
         self.nodes[id.index()].detail = symbol.detail.clone();
+        self.nodes[id.index()].public = symbol.public;
         for child in &symbol.children {
             self.add_symbol(id, child);
         }
@@ -705,6 +846,7 @@ impl Model {
                         .retain(|&child| child != id);
                 }
                 self.files.remove(&id);
+                self.stamps.remove(&id);
             }
             (_, None) => {}
         }
@@ -801,8 +943,17 @@ impl Model {
                 }
                 NodeKind::Repo => continue,
             };
-            graph.set_incomplete(new, node.incomplete.is_some());
+            match node.incomplete {
+                Some(Incomplete::Unresolved { sites }) => graph.set_missing(new, sites),
+                other => graph.set_incomplete(new, other.is_some()),
+            }
             graph.set_detail(new, node.detail.clone());
+            graph.set_public(new, node.public);
+            graph.set_bytes(new, node.bytes);
+            graph.set_callable(
+                new,
+                matches!(node.kind, NodeKind::Member { callable: true }),
+            );
             ids.insert(child, new);
             self.add_to_graph(child, new, graph, ids);
         }
@@ -847,6 +998,7 @@ mod tests {
             span: span(start, end),
             name_at: (start, 3),
             detail: None,
+            public: None,
             children: Vec::new(),
         }
     }

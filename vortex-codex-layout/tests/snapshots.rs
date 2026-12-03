@@ -1,24 +1,25 @@
 //! The map of Vortex itself, drawn: `fixtures/vortex.graph` is this repository's graph as the
-//! harness exported it (`vortex-codex/tests/measure.rs`, `CODEX_MEASURE_GRAPH`: files and lines
-//! of code, every import resolved by rust-analyzer, and the symbols and calls of the focus files
-//! below; made from a checkout without the stray `vortex-term/explorer-test-*` folders). The
-//! drawings are committed in `snapshots/`; `UPDATE_SNAPSHOTS=1` writes them again.
+//! harness exported it (`vortex-codex/tests/measure.rs`, `CODEX_MEASURE_GRAPH`: files with their
+//! lines of code and sizes, every import resolved by rust-analyzer, and the symbols and calls of
+//! the focus files below). The drawings are committed in `snapshots/`; `UPDATE_SNAPSHOTS=1`
+//! writes them again, `PRINT_SNAPSHOTS=1` prints them.
 //!
-//! Also checked on that graph: the layout and the drawings are deterministic, and a node's place
-//! is the same at every level (a level only scales the world and filters what is drawn).
+//! Also checked on that graph: the spiral and the drawings are deterministic; a node's place
+//! doesn't depend on the edges or the symbols known (they stream in) nor on the zoom (it only
+//! scales the world); children sit near their parent.
 
 use std::path::PathBuf;
 
-use vortex_codex_layout::{layout, render, Graph, Kind, Level, Options, Rect};
+use vortex_codex_layout::{
+    layout, render, Camera, Facts, Graph, Kind, Layout, NodeId, Point, View,
+};
 
-/// The focus files: the API browser's loader, the editor, and this crate's renderer.
+/// The focus files: the browser's loader, the editor, and this crate's renderer.
 const FOCI: &[(&str, &str)] = &[
-    ("load", "vortex-term/src/api/load.rs"),
+    ("load", "vortex-term/src/codex/browse/load.rs"),
     ("editor", "vortex-view/src/editor.rs"),
     ("render", "vortex-codex-layout/src/render.rs"),
 ];
-/// The file drawn at the closest zoom.
-const MAX_ZOOM: &str = "vortex-term/src/api/load.rs";
 const SIZE: (usize, usize) = (160, 48);
 
 fn dir() -> PathBuf {
@@ -30,16 +31,44 @@ fn fixture() -> Graph {
     Graph::parse(&text).expect("a graph")
 }
 
-fn draw(graph: &Graph, focus: &str, level: Level) -> String {
-    let world = layout(graph);
-    let focus = graph
-        .find(focus)
-        .unwrap_or_else(|| panic!("{focus} is in the fixture"));
-    let drawing = render(graph, &world, focus, level, &Options::new(SIZE.0, SIZE.1));
-    format!("{}\n{}", drawing.summary.header(), drawing.canvas.to_text())
+/// The views of a focus file: the repository, its folder, the file, and the closest zoom.
+fn views(graph: &Graph, world: &Layout, file: NodeId) -> Vec<(&'static str, View)> {
+    let (w, h) = SIZE;
+    let folder = graph.node(file).parent.unwrap_or(Graph::ROOT);
+    let mut repo = View::fit(world, Graph::ROOT, w, h);
+    repo.cursor = Some(file);
+    let mut folder_view = View::fit(world, folder, w, h);
+    folder_view.cursor = Some(file);
+    let file_view = View::fit(world, file, w, h);
+    let mut closest = file_view;
+    closest.camera = closest.camera.zoomed(0.0, f64::MAX);
+    vec![
+        ("repo", repo),
+        ("folder", folder_view),
+        ("file", file_view),
+        ("closest", closest),
+    ]
+}
+
+fn draw(graph: &Graph, world: &Layout, facts: &Facts, view: &View) -> String {
+    let drawing = render(graph, world, facts, view);
+    let header = format!(
+        "focus {} | scale {:.2} | {} cards ({} covered, {} hidden) | {} edges (+{})",
+        graph.path(view.focus),
+        view.camera.scale,
+        drawing.placement.cards.len(),
+        drawing.placement.covered,
+        drawing.placement.hidden,
+        drawing.edges.len(),
+        drawing.more_edges,
+    );
+    format!("{header}\n{}", drawing.canvas.to_text())
 }
 
 fn check(name: &str, drawn: &str) -> Option<String> {
+    if std::env::var_os("PRINT_SNAPSHOTS").is_some() {
+        println!("== {name}\n{drawn}");
+    }
     let path = dir().join("snapshots").join(format!("{name}.txt"));
     if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -53,15 +82,20 @@ fn check(name: &str, drawn: &str) -> Option<String> {
 #[test]
 fn snapshots_of_vortex() {
     let graph = fixture();
+    let world = layout(&graph);
+    let facts = Facts::new(&graph);
     let mut failures = Vec::new();
     for &(name, focus) in FOCI {
-        for level in [Level::Repo, Level::Folder, Level::Neighborhood] {
-            let drawn = draw(&graph, focus, level);
-            failures.extend(check(&format!("{name}-{}", level.label()), &drawn));
+        let file = graph.find(focus).expect("the focus is in the fixture");
+        for (level, view) in views(&graph, &world, file) {
+            if name != "load" && level == "repo" {
+                // one view of the repository is enough: the others differ by the cursor only
+                continue;
+            }
+            let drawn = draw(&graph, &world, &facts, &view);
+            failures.extend(check(&format!("{name}-{level}"), &drawn));
         }
     }
-    let drawn = draw(&graph, MAX_ZOOM, Level::File);
-    failures.extend(check("load-file", &drawn));
     assert!(
         failures.is_empty(),
         "{failures:#?}\n(UPDATE_SNAPSHOTS=1 writes them again)"
@@ -69,31 +103,34 @@ fn snapshots_of_vortex() {
 }
 
 #[test]
-fn layout_and_drawings_are_deterministic() {
+fn the_spiral_and_the_drawings_are_deterministic() {
     let graph = fixture();
     // the text format round trips, and the same graph is laid out and drawn the same
     let again = Graph::parse(&graph.to_text()).unwrap();
     assert_eq!(graph.to_text(), again.to_text());
     let (a, b) = (layout(&graph), layout(&again));
-    for (id, _) in graph.nodes() {
-        assert_eq!(a.rect(id), b.rect(id), "{}", graph.path(id));
-    }
+    assert_eq!(a, b);
+    let (fa, fb) = (Facts::new(&graph), Facts::new(&again));
     for &(_, focus) in FOCI {
-        for level in Level::ALL {
-            assert_eq!(draw(&graph, focus, level), draw(&again, focus, level));
+        let file = graph.find(focus).unwrap();
+        for ((_, va), (_, vb)) in views(&graph, &a, file)
+            .into_iter()
+            .zip(views(&again, &b, file))
+        {
+            assert_eq!(
+                render(&graph, &a, &fa, &va).canvas,
+                render(&again, &b, &fb, &vb).canvas
+            );
         }
     }
 }
 
-/// A level scales the world and filters: the places of folders and files don't depend on the
-/// edges or the symbols known (they stream in), and scaling keeps their order on both axes, so
-/// nothing changes sides between levels.
+/// The world without the edges and the symbols (they stream in) has the same places; zooming
+/// only scales the world around the camera, so a node stays where it was relative to the others.
 #[test]
-fn places_are_the_same_at_every_level() {
+fn places_dont_move_with_what_streams_in_or_with_zoom() {
     let graph = fixture();
     let world = layout(&graph);
-
-    // the same graph without its edges and symbols: the same places
     let mut bare = Graph::new(&graph.node(Graph::ROOT).name);
     for (id, node) in graph.nodes() {
         match node.kind {
@@ -111,36 +148,61 @@ fn places_are_the_same_at_every_level() {
         if matches!(node.kind, Kind::Folder | Kind::File) {
             let other = bare.find(&graph.path(id)).unwrap();
             assert_eq!(
-                world.rect(id),
-                bare_world.rect(other),
+                world.point(id),
+                bare_world.point(other),
                 "{} moved with edges and symbols",
                 graph.path(id)
             );
         }
     }
-
-    // every level's scale keeps the order of the files
-    let files: Vec<Rect> = graph
-        .nodes()
-        .filter(|(_, node)| node.kind == Kind::File)
-        .filter_map(|(id, _)| world.rect(id))
-        .collect();
+    // between the views of a focus, a node's cell moves only by the scale around the center
+    let file = graph.find(FOCI[0].1).unwrap();
     let (w, h) = SIZE;
-    let divisors: Vec<i32> = Level::ALL
-        .iter()
-        .map(|&level| vortex_codex_layout::zoom::divisor(level, &world, w, h))
-        .collect();
-    for &divisor in &divisors {
-        for a in &files {
-            for b in files.iter().step_by(7) {
-                let (sa, sb) = (a.scaled(divisor), b.scaled(divisor));
-                if a.x < b.x {
-                    assert!(sa.x <= sb.x, "x order at 1/{divisor}");
-                }
-                if a.y < b.y {
-                    assert!(sa.y <= sb.y, "y order at 1/{divisor}");
-                }
+    let near = Camera::fit(&world, file, w, h);
+    let far = near.zoomed(8.0, f64::MAX);
+    for (id, _) in graph.nodes().step_by(13) {
+        let p = world.point(id);
+        let (x1, y1) = near.to_canvas(p, w, h);
+        let (x2, y2) = far.to_canvas(p, w, h);
+        let ratio = near.scale / far.scale;
+        let (cx, cy) = (w as f64 / 2.0, h as f64 / 2.0);
+        assert!(((x2 - cx) - (x1 - cx) * ratio).abs() < 1e-6);
+        assert!(((y2 - cy) - (y1 - cy) * ratio).abs() < 1e-6);
+    }
+}
+
+/// A folder's files are closer to it than to the other folders' centers, on the whole: they
+/// cluster around it.
+#[test]
+fn children_cluster_around_their_parent() {
+    let graph = fixture();
+    let world = layout(&graph);
+    let mut near = 0;
+    let mut total = 0;
+    for (id, node) in graph.nodes() {
+        if node.kind != Kind::File {
+            continue;
+        }
+        let parent = node.parent.unwrap();
+        let d = world.point(id).distance(world.point(parent));
+        let mut nearest_other = f64::MAX;
+        for (other, other_node) in graph.nodes() {
+            if other_node.kind == Kind::Folder && other != parent && !graph.contains(other, id) {
+                nearest_other = nearest_other.min(world.point(id).distance(world.point(other)));
             }
         }
+        total += 1;
+        near += (d <= nearest_other) as usize;
+        assert!(
+            d <= world.radius(parent),
+            "{} is out of its folder",
+            graph.path(id)
+        );
     }
+    // a file on the rim of a big folder can be nearer a small neighbour's center: most are not
+    assert!(
+        near * 100 >= total * 85,
+        "{near} of {total} files nearest their folder"
+    );
+    let _ = Point::default();
 }

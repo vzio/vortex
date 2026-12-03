@@ -1,19 +1,67 @@
-//! The world: one fixed position for every node, in cells at the closest zoom.
+//! The world: one fixed point per node, from the hierarchy alone.
 //!
-//! - **Folders and files** are placed by their paths and sizes only, never by edges or symbols:
-//!   so the same repository always looks the same, a file's box is there before any language
-//!   server answered, and streaming edges or symbols in never moves anything.
-//! - **A file's size** is its lines of code, quantized (sizes go up in steps of 25 %), so that
-//!   editing a few lines doesn't move its neighbours. Data and prose (0 lines) get the smallest box.
-//! - **A folder** packs its subfolders, then its files, in name order, into shelves (rows) about
-//!   as wide as they are tall on screen, with gutters for edges between them.
-//! - **Types and members** are packed inside their file's box (which they never resize), in the
-//!   file's order: a type is a box of its members. What doesn't fit is counted
-//!   ([`Layout::overflow`]).
+//! Codex is a constellation: every node (the repository, a folder, a file, a type, a function) is
+//! a point of its own, never drawn inside another. Each node's children are placed around it on a
+//! spiral, largest first, as close to it as they fit without overlapping, and each child's
+//! children around that child, and so on: a folder's files cluster around it like a star system,
+//! a file's functions around the file.
+//!
+//! - **From the hierarchy alone**: positions come from names, nesting and sizes (lines of code,
+//!   rounded to steps of 1.25x), never from edges, which stream in. The same tree gives the same
+//!   points every time, and nothing moves while edges arrive or between zoom levels (zoom only
+//!   scales the world).
+//! - **Room kept for symbols**: a file's disk is sized by its lines of code, before its symbols
+//!   are known; when they arrive they are packed inside it (shrunk to fit if they need more), so
+//!   loading symbols never moves a file, a folder or another file's symbols.
+//! - **Sequential packing**: a child's place depends only on the children placed before it, so
+//!   dependencies, packages outside the repository that imports reveal as they stream in, go
+//!   last and never move what the scan placed.
+//! - **Deterministic**: only `+ - * /` and `sqrt` on `f64` (no `sin`, `cos` or `ln`, whose
+//!   last bits may differ between platforms): directions come from a table built by repeated
+//!   rotation.
+//!
+//! World units: one unit is [`COLUMNS_PER_UNIT`] columns wide and one row tall, about square on
+//! screen for a terminal font, and about the shape of a card, so systems come out round on a
+//! screen and wide screens hold wide systems.
+
+use std::cmp::Reverse;
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use crate::graph::{Graph, Kind, NodeId};
 
-/// A rectangle of cells.
+/// Columns per world unit (a unit is one row tall).
+pub const COLUMNS_PER_UNIT: f64 = 3.0;
+
+/// The area (square units) a file keeps for its symbols per line of code: a function's card at
+/// the closest zoom is about 30 columns by 3 rows, for about 20 lines.
+const UNITS_PER_LINE: f64 = 6.0;
+/// A file's disk grows in steps of this factor, so that an edit adding a few lines doesn't move
+/// anything.
+const SIZE_STEP: f64 = 1.25;
+/// The room between two neighbours' disks.
+const GAP: f64 = 0.6;
+/// The directions of the spiral: half a degree apart.
+const DIRECTIONS: usize = 720;
+
+/// A point of the world.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl Point {
+    pub fn new(x: f64, y: f64) -> Self {
+        Self { x, y }
+    }
+
+    pub fn distance(self, other: Point) -> f64 {
+        ((self.x - other.x) * (self.x - other.x) + (self.y - other.y) * (self.y - other.y)).sqrt()
+    }
+}
+
+/// A rectangle of cells (on a canvas), `x`, `y` its top left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct Rect {
     pub x: i32,
@@ -35,15 +83,8 @@ impl Rect {
         self.y + self.h
     }
 
-    pub fn center(&self) -> (i32, i32) {
-        (self.x + self.w / 2, self.y + self.h / 2)
-    }
-
-    pub fn contains_rect(&self, other: &Rect) -> bool {
-        other.x >= self.x
-            && other.y >= self.y
-            && other.right() <= self.right()
-            && other.bottom() <= self.bottom()
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
     }
 
     pub fn intersects(&self, other: &Rect) -> bool {
@@ -53,334 +94,397 @@ impl Rect {
             && other.y < self.bottom()
     }
 
-    pub fn contains(&self, x: i32, y: i32) -> bool {
-        x >= self.x && y >= self.y && x < self.right() && y < self.bottom()
+    /// The rectangle grown by `by` cells on every side.
+    pub fn grown(&self, by: i32) -> Rect {
+        Rect::new(self.x - by, self.y - by, self.w + 2 * by, self.h + 2 * by)
     }
 
-    /// This rectangle seen at `1 / divisor` scale: the cells it touches.
-    pub fn scaled(&self, divisor: i32) -> Rect {
-        let x = self.x.div_euclid(divisor);
-        let y = self.y.div_euclid(divisor);
-        let right = (self.right() + divisor - 1).div_euclid(divisor);
-        let bottom = (self.bottom() + divisor - 1).div_euclid(divisor);
-        Rect::new(x, y, (right - x).max(1), (bottom - y).max(1))
+    pub fn center(&self) -> (i32, i32) {
+        (self.x + self.w / 2, self.y + self.h / 2)
     }
 }
 
-/// Cells of a file's box per line of code (its area).
-pub const CELLS_PER_LINE: f64 = 4.0;
-/// Each size step is this much bigger than the last.
-const SIZE_STEP: f64 = 1.25;
-/// Width over height of packed regions: cells are about twice as tall as wide, so this looks
-/// a little wider than square.
-const ASPECT: f64 = 2.6;
-const MIN_FILE_W: i32 = 12;
-const MIN_FILE_H: i32 = 3;
-const MEMBER_MIN_W: i32 = 8;
-const MEMBER_MAX_W: i32 = 26;
-
-/// Where everything is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Every node's place in the world.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
-    rects: Vec<Option<Rect>>,
-    /// Members of a file that didn't fit in its box, by file.
-    pub overflow: Vec<(NodeId, u32)>,
+    points: Vec<Point>,
+    /// The disk holding the node and everything under it.
+    radius: Vec<f64>,
+    /// The node's own room at its point: its card at the closest zoom.
+    own: Vec<f64>,
+    /// 1 + the index of the node's top folder (or top file) among the repository's children,
+    /// in their order on the map; 0 for the repository and dependencies.
+    group: Vec<u16>,
+    /// The repository's disk without the dependencies (which stream in at its rim).
+    world: f64,
 }
 
 impl Layout {
-    /// The node's box in the world, `None` if it has none (a member that didn't fit).
-    pub fn rect(&self, id: NodeId) -> Option<Rect> {
-        self.rects.get(id.index()).copied().flatten()
+    pub fn point(&self, id: NodeId) -> Point {
+        self.points[id.index()]
     }
 
-    /// The whole world.
-    pub fn world(&self) -> Rect {
-        self.rect(Graph::ROOT).unwrap_or_default()
+    pub fn radius(&self, id: NodeId) -> f64 {
+        self.radius[id.index()]
     }
 
-    pub fn overflow_of(&self, file: NodeId) -> u32 {
-        self.overflow
-            .iter()
-            .find(|(id, _)| *id == file)
-            .map_or(0, |(_, count)| *count)
+    pub fn own(&self, id: NodeId) -> f64 {
+        self.own[id.index()]
+    }
+
+    pub fn group(&self, id: NodeId) -> u16 {
+        self.group[id.index()]
+    }
+
+    /// The groups (top folders), for tints: 1 to this number.
+    pub fn groups(&self) -> u16 {
+        self.group.iter().copied().max().unwrap_or(0)
+    }
+
+    /// The radius a view of `id` fits on screen: its disk; the repository's without the
+    /// dependencies, so that the view doesn't zoom out as they stream in.
+    pub fn fit_radius(&self, id: NodeId) -> f64 {
+        if id == Graph::ROOT {
+            self.world
+        } else {
+            self.radius(id)
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.points.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.points.is_empty()
     }
 }
 
-/// Lays the graph out.
+/// The unit directions of the spiral, `DIRECTIONS` of them counterclockwise from east, built by
+/// repeated rotation (deterministic on every platform).
+fn directions() -> &'static [(f64, f64)] {
+    static TABLE: OnceLock<Vec<(f64, f64)>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        // cos and sin of half a degree
+        const COS: f64 = 0.999_961_923_064_171_3;
+        const SIN: f64 = 0.008_726_535_498_373_935;
+        let mut table = Vec::with_capacity(DIRECTIONS);
+        let (mut x, mut y) = (1.0f64, 0.0f64);
+        for index in 0..DIRECTIONS {
+            // the quarter turns exactly
+            match index {
+                0 => (x, y) = (1.0, 0.0),
+                180 => (x, y) = (0.0, 1.0),
+                360 => (x, y) = (-1.0, 0.0),
+                540 => (x, y) = (0.0, -1.0),
+                _ => {}
+            }
+            table.push((x, y));
+            (x, y) = (x * COS - y * SIN, x * SIN + y * COS);
+        }
+        table
+    })
+}
+
+/// The card a node gets at the closest zoom, in columns and rows: what its own room is made for.
+fn nominal_card(graph: &Graph, id: NodeId) -> (f64, f64) {
+    let node = graph.node(id);
+    let label = node.name.chars().count() as f64;
+    let detail = node
+        .detail
+        .as_ref()
+        .map_or(0.0, |detail| detail.chars().count() as f64);
+    match node.kind {
+        Kind::Repo => ((label + 6.0).clamp(20.0, 36.0), 6.0),
+        Kind::Folder => ((label + 8.0).clamp(14.0, 30.0), 5.0),
+        Kind::File if node.lines > 0 => ((label + 8.0).clamp(14.0, 30.0), 5.0),
+        Kind::File => ((label + 10.0).clamp(14.0, 30.0), 3.0),
+        Kind::Type => ((label.max(detail) + 4.0).clamp(12.0, 34.0), 4.0),
+        Kind::Member => ((label.max(detail) + 4.0).clamp(10.0, 34.0), 3.0),
+        Kind::Dependency => ((label + 6.0).clamp(10.0, 24.0), 3.0),
+    }
+}
+
+/// A node's own room: the half diagonal of its card, in units.
+fn own_radius(graph: &Graph, id: NodeId) -> f64 {
+    let (columns, rows) = nominal_card(graph, id);
+    let (half_w, half_h) = (columns / 2.0 / COLUMNS_PER_UNIT, rows / 2.0);
+    (half_w * half_w + half_h * half_h).sqrt() + GAP
+}
+
+/// The disk a file keeps (for itself and its symbols): room for its lines of code, rounded up
+/// to a step of [`SIZE_STEP`].
+fn file_radius(own: f64, lines: u32) -> f64 {
+    if lines == 0 {
+        return own;
+    }
+    let area = UNITS_PER_LINE * lines as f64;
+    // the disk's area over pi, without pi's last digits mattering: 1/pi
+    let needed = (own * own + area * std::f64::consts::FRAC_1_PI).sqrt();
+    let mut step = 1.0;
+    while step < needed {
+        step *= SIZE_STEP;
+    }
+    step.max(own)
+}
+
+/// Lays out the world of `graph`.
 pub fn layout(graph: &Graph) -> Layout {
-    let mut sizes = vec![(0, 0); graph.len()];
-    let mut offsets = vec![(0, 0); graph.len()];
-    measure(graph, Graph::ROOT, &mut sizes, &mut offsets);
-    let mut layout = Layout {
-        rects: vec![None; graph.len()],
-        overflow: Vec::new(),
-    };
-    place(graph, Graph::ROOT, (0, 0), &sizes, &offsets, &mut layout);
-    layout
+    let len = graph.len();
+    let mut own = vec![0.0; len];
+    let mut radius = vec![0.0; len];
+    // each node's children's offsets from it, unrotated, in the order they were placed
+    let mut offsets: Vec<Vec<(NodeId, f64, f64)>> = vec![Vec::new(); len];
+    let mut order = Vec::with_capacity(len);
+    post_order(graph, Graph::ROOT, &mut order);
+    let mut world = 0.0;
+    for &id in &order {
+        let node = graph.node(id);
+        own[id.index()] = own_radius(graph, id);
+        let children = map_order(graph, id, &radius);
+        let sizes: Vec<f64> = children
+            .iter()
+            .map(|&child| radius[child.index()])
+            .collect();
+        let (placed, packed) = pack(own[id.index()], &sizes);
+        let mut offset: Vec<(NodeId, f64, f64)> = children
+            .iter()
+            .zip(&placed)
+            .map(|(&child, &(x, y))| (child, x, y))
+            .collect();
+        radius[id.index()] = match node.kind {
+            Kind::File => {
+                let keep = file_radius(own[id.index()], node.lines);
+                if packed > keep {
+                    // more symbols than the lines of code made room for: they shrink to fit,
+                    // the file keeps its place
+                    shrink(graph, keep / packed, &mut offset, &mut offsets, &mut radius);
+                }
+                keep
+            }
+            _ => packed,
+        };
+        if id == Graph::ROOT {
+            world = offset
+                .iter()
+                .filter(|(child, _, _)| graph.node(*child).kind != Kind::Dependency)
+                .map(|&(child, x, y)| (x * x + y * y).sqrt() + radius[child.index()])
+                .fold(own[id.index()], f64::max);
+        }
+        offsets[id.index()] = offset;
+    }
+
+    // absolute points, each system turned to face away from its parent
+    let mut points = vec![Point::default(); len];
+    let mut group = vec![0u16; len];
+    let mut stack = vec![(Graph::ROOT, (1.0, 0.0))];
+    while let Some((id, (ux, uy))) = stack.pop() {
+        let at = points[id.index()];
+        for (index, &(child, x, y)) in offsets[id.index()].iter().enumerate() {
+            let (dx, dy) = (x * ux - y * uy, x * uy + y * ux);
+            let point = Point::new(at.x + dx, at.y + dy);
+            points[child.index()] = point;
+            group[child.index()] = if id == Graph::ROOT {
+                if graph.node(child).kind == Kind::Dependency {
+                    0
+                } else {
+                    (index + 1).min(u16::MAX as usize) as u16
+                }
+            } else {
+                group[id.index()]
+            };
+            let length = (dx * dx + dy * dy).sqrt();
+            let facing = if length > 0.0 {
+                (dx / length, dy / length)
+            } else {
+                (ux, uy)
+            };
+            stack.push((child, facing));
+        }
+    }
+    Layout {
+        points,
+        radius,
+        own,
+        group,
+        world,
+    }
 }
 
-/// The size of a file's box: its lines (quantized) as an area, wide enough for its name.
-pub fn file_size(name: &str, lines: u32) -> (i32, i32) {
-    let area = (lines.max(1) as f64 * CELLS_PER_LINE).max((MIN_FILE_W * MIN_FILE_H) as f64);
-    let step = area.log(SIZE_STEP).ceil();
-    let area = SIZE_STEP.powf(step);
-    let label = name.chars().count() as i32 + 4;
-    let w = ((area * ASPECT).sqrt().round() as i32)
-        .max(MIN_FILE_W)
-        .max(label.min(40));
-    let h = ((area / w as f64).ceil() as i32).max(MIN_FILE_H);
-    (w, h)
+/// Every node under `id`, children before their parent.
+fn post_order(graph: &Graph, id: NodeId, out: &mut Vec<NodeId>) {
+    // iterative: deep trees don't grow the stack
+    let mut stack = vec![(id, false)];
+    while let Some((node, expanded)) = stack.pop() {
+        if expanded {
+            out.push(node);
+            continue;
+        }
+        stack.push((node, true));
+        for &child in graph.node(node).children.iter().rev() {
+            stack.push((child, false));
+        }
+    }
 }
 
-/// The children of a folder in map order: subfolders, then files, then dependencies, each by
-/// name.
-fn map_order(graph: &Graph, id: NodeId) -> Vec<NodeId> {
-    let mut children: Vec<NodeId> = graph
-        .node(id)
-        .children
+/// The order a node's children take on its spiral: the largest first (so the heaviest hug
+/// their parent and the packing stays round), the name breaking ties; types and members in
+/// their file's order; dependencies last, by name, so that they never move the rest.
+fn map_order(graph: &Graph, id: NodeId, radius: &[f64]) -> Vec<NodeId> {
+    let children = &graph.node(id).children;
+    let (mut dependencies, mut rest): (Vec<NodeId>, Vec<NodeId>) = children
         .iter()
         .copied()
-        .filter(|&child| !graph.node(child).kind.is_inside_file())
-        .collect();
-    let rank = |kind: Kind| match kind {
-        Kind::Folder => 0,
-        Kind::File => 1,
-        _ => 2,
-    };
-    children.sort_by(|&a, &b| {
-        let (a, b) = (graph.node(a), graph.node(b));
-        rank(a.kind)
-            .cmp(&rank(b.kind))
-            .then_with(|| a.name.cmp(&b.name))
-    });
-    children
-}
-
-/// Packs boxes of `sizes`, in order, into shelves about `target` wide; their offsets and the
-/// size of the whole.
-fn shelves(sizes: &[(i32, i32)], target: i32, gutter: (i32, i32)) -> (Vec<(i32, i32)>, (i32, i32)) {
-    let (mut x, mut y, mut row_h, mut width) = (0, 0, 0, 0);
-    let mut offsets = Vec::with_capacity(sizes.len());
-    for &(w, h) in sizes {
-        if x > 0 && x + w > target {
-            x = 0;
-            y += row_h + gutter.1;
-            row_h = 0;
-        }
-        offsets.push((x, y));
-        width = width.max(x + w);
-        x += w + gutter.0;
-        row_h = row_h.max(h);
+        .partition(|&child| graph.node(child).kind == Kind::Dependency);
+    let inside_file = graph.node(id).kind.is_inside_file() || graph.node(id).kind == Kind::File;
+    if !inside_file {
+        rest.sort_by(|&a, &b| {
+            // radii are rounded steps: compare them as such
+            let key = |id: NodeId| Reverse((radius[id.index()] * 1024.0) as i64);
+            key(a)
+                .cmp(&key(b))
+                .then_with(|| graph.node(a).name.cmp(&graph.node(b).name))
+                .then(a.cmp(&b))
+        });
     }
-    (offsets, (width, y + row_h))
+    dependencies.sort_by(|&a, &b| graph.node(a).name.cmp(&graph.node(b).name));
+    rest.extend(dependencies);
+    rest
 }
 
-/// The width shelves aim at for boxes of `sizes`: of the widths that end a row after one of
-/// the boxes, the one whose packing is closest to [`ASPECT`] without wasting room. Never
-/// narrower than the widest box.
-fn target_width(sizes: &[(i32, i32)], gutter: (i32, i32)) -> i32 {
-    let widest = sizes.iter().map(|&(w, _)| w).max().unwrap_or(0);
-    let area: f64 = sizes
-        .iter()
-        .map(|&(w, h)| ((w + gutter.0) * (h + gutter.1)) as f64)
-        .sum();
-    let ideal = ((area * ASPECT).sqrt().round() as i32).max(widest);
-    // the candidates: the ideal width, and every width a first row could end at
-    let mut candidates = vec![ideal];
-    let mut x = 0;
-    for &(w, _) in sizes {
-        x += w;
-        if x >= widest {
-            candidates.push(x);
-        }
-        x += gutter.0;
-    }
-    candidates.sort_unstable();
-    candidates.dedup();
-    let cost = |target: i32| {
-        let (_, (w, h)) = shelves(sizes, target, gutter);
-        let (w, h) = (w.max(1) as f64, h.max(1) as f64);
-        let aspect = (w / h / ASPECT).ln().abs();
-        w * h * (1.0 + 2.0 * aspect)
-    };
-    candidates
-        .into_iter()
-        .map(|target| (cost(target), target))
-        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
-        .map_or(ideal, |(_, target)| target)
-}
-
-/// Sizes of folders and files, bottom up, and their children's offsets in them.
-fn measure(
+/// Shrinks the offsets of everything inside `file` by `factor`.
+fn shrink(
     graph: &Graph,
-    id: NodeId,
-    sizes: &mut [(i32, i32)],
-    offsets: &mut [(i32, i32)],
-) -> (i32, i32) {
-    let node = graph.node(id);
-    let size = match node.kind {
-        Kind::File => file_size(&node.name, node.lines),
-        Kind::Dependency => (node.name.chars().count() as i32 + 4, 3),
-        Kind::Type | Kind::Member => (0, 0),
-        Kind::Repo | Kind::Folder => {
-            let children = map_order(graph, id);
-            let child_sizes: Vec<(i32, i32)> = children
-                .iter()
-                .map(|&child| measure(graph, child, sizes, offsets))
-                .collect();
-            let has_folders = children
-                .iter()
-                .any(|&child| graph.node(child).kind == Kind::Folder);
-            // wide enough that boxes stay apart, with room for edges, at 1/4
-            let gutter = if has_folders { (10, 5) } else { (8, 4) };
-            let (child_offsets, (w, h)) =
-                shelves(&child_sizes, target_width(&child_sizes, gutter), gutter);
-            for (&child, offset) in children.iter().zip(child_offsets) {
-                offsets[child.index()] = offset;
-            }
-            // a border and a cell of padding all round; the name on the top border
-            let label = node.name.chars().count() as i32 + 4;
-            ((w + 4).max(label), h + 4)
-        }
-    };
-    sizes[id.index()] = size;
-    size
-}
-
-fn place(
-    graph: &Graph,
-    id: NodeId,
-    at: (i32, i32),
-    sizes: &[(i32, i32)],
-    offsets: &[(i32, i32)],
-    layout: &mut Layout,
+    factor: f64,
+    offset: &mut [(NodeId, f64, f64)],
+    offsets: &mut [Vec<(NodeId, f64, f64)>],
+    radius: &mut [f64],
 ) {
-    let (w, h) = sizes[id.index()];
-    let rect = Rect::new(at.0, at.1, w, h);
-    layout.rects[id.index()] = Some(rect);
-    let node = graph.node(id);
-    match node.kind {
-        Kind::Repo | Kind::Folder => {
-            for child in map_order(graph, id) {
-                let (dx, dy) = offsets[child.index()];
-                place(
-                    graph,
-                    child,
-                    (at.0 + 2 + dx, at.1 + 2 + dy),
-                    sizes,
-                    offsets,
-                    layout,
-                );
+    for entry in offset.iter_mut() {
+        entry.1 *= factor;
+        entry.2 *= factor;
+    }
+    let mut inner = Vec::new();
+    for &(child, _, _) in offset.iter() {
+        post_order(graph, child, &mut inner);
+    }
+    for id in inner {
+        radius[id.index()] *= factor;
+        for entry in offsets[id.index()].iter_mut() {
+            entry.1 *= factor;
+            entry.2 *= factor;
+        }
+    }
+}
+
+/// Places disks of radii `sizes` around a center whose own room is `own`, each on a spiral
+/// out from the center at the first point where it overlaps nothing placed before it. Gives
+/// their offsets and the radius of the disk holding them all.
+pub fn pack(own: f64, sizes: &[f64]) -> (Vec<(f64, f64)>, f64) {
+    let table = directions();
+    let mut placed: Vec<(f64, f64, f64)> = Vec::with_capacity(sizes.len());
+    let mut grid = Grid::new(sizes);
+    let mut out = Vec::with_capacity(sizes.len());
+    let mut extent = own;
+    // where the spiral search of the previous child ended: the next starts one turn before it
+    // (sizes are non-increasing, so smaller gaps before that are rarely worth searching)
+    let mut resume = 0usize;
+    for &r in sizes {
+        let start_radius = own + r + GAP;
+        let pitch = r.max(1.0);
+        let step = (r * 0.5).max(0.5);
+        let mut index = resume.saturating_sub(DIRECTIONS);
+        let found = loop {
+            let turns = index as f64 / DIRECTIONS as f64;
+            let rho = start_radius + pitch * turns;
+            let (dx, dy) = table[index % DIRECTIONS];
+            let (x, y) = (rho * dx, rho * dy);
+            if !grid.overlaps(&placed, x, y, r + GAP) {
+                break (x, y, index);
+            }
+            // about `step` along the spiral
+            let advance = ((step / rho) * (DIRECTIONS as f64 / std::f64::consts::TAU)) as usize;
+            index += advance.max(1);
+        };
+        let (x, y, index) = found;
+        resume = index;
+        grid.insert(placed.len(), x, y, r + GAP);
+        placed.push((x, y, r));
+        out.push((x, y));
+        extent = extent.max((x * x + y * y).sqrt() + r);
+    }
+    (out, extent)
+}
+
+/// A spatial hash of placed disks, for [`pack`].
+struct Grid {
+    cell: f64,
+    cells: HashMap<(i64, i64), Vec<usize>>,
+}
+
+impl Grid {
+    fn new(sizes: &[f64]) -> Self {
+        // cells about the size of a typical disk
+        let mut sorted: Vec<f64> = sizes.to_vec();
+        sorted.sort_by(|a, b| a.total_cmp(b));
+        let typical = sorted.get(sorted.len() / 2).copied().unwrap_or(1.0);
+        Self {
+            cell: (typical * 2.0 + GAP).max(1.0),
+            cells: HashMap::new(),
+        }
+    }
+
+    fn range(&self, x: f64, y: f64, r: f64) -> (i64, i64, i64, i64) {
+        (
+            ((x - r) / self.cell).floor() as i64,
+            ((y - r) / self.cell).floor() as i64,
+            ((x + r) / self.cell).floor() as i64,
+            ((y + r) / self.cell).floor() as i64,
+        )
+    }
+
+    fn insert(&mut self, index: usize, x: f64, y: f64, r: f64) {
+        let (x0, y0, x1, y1) = self.range(x, y, r);
+        for cx in x0..=x1 {
+            for cy in y0..=y1 {
+                self.cells.entry((cx, cy)).or_default().push(index);
             }
         }
-        Kind::File => place_symbols(graph, id, rect, layout),
-        _ => {}
     }
-}
 
-/// A symbol nested in a type's box: its offset in the box and its size.
-type Nested = (NodeId, (i32, i32), (i32, i32));
-
-/// The natural size of a type or member's box, its members' offsets in it (for a type), within
-/// `max_w` cells.
-fn measure_symbol(graph: &Graph, id: NodeId, max_w: i32, out: &mut Vec<Nested>) -> (i32, i32) {
-    let node = graph.node(id);
-    let label = node.name.chars().count() as i32 + 2 + node.incomplete as i32;
-    let tall = 3 + (node.lines > 40) as i32 + (node.lines > 160) as i32;
-    if node.children.is_empty() || max_w < MEMBER_MIN_W + 4 {
-        return (label.clamp(MEMBER_MIN_W, MEMBER_MAX_W).min(max_w), tall);
-    }
-    let mut child_sizes = Vec::new();
-    for &child in &node.children {
-        let index = out.len();
-        out.push((child, (0, 0), (0, 0)));
-        let size = measure_symbol(graph, child, max_w - 4, out);
-        out[index].2 = size;
-        child_sizes.push((index, size));
-    }
-    let sizes: Vec<(i32, i32)> = child_sizes.iter().map(|&(_, size)| size).collect();
-    let gutter = (2, 1);
-    let target = target_width(&sizes, gutter).min(max_w - 4);
-    let (child_offsets, (w, h)) = shelves(&sizes, target, gutter);
-    for (&(index, _), offset) in child_sizes.iter().zip(child_offsets) {
-        out[index].1 = offset;
-    }
-    ((w + 4).max(label.min(max_w)).min(max_w), h + 4)
-}
-
-/// Places the types and members of `file` inside its box, in the file's order; what doesn't
-/// fit gets no box and is counted.
-fn place_symbols(graph: &Graph, file: NodeId, rect: Rect, layout: &mut Layout) {
-    let top = &graph.node(file).children;
-    if top.is_empty() {
-        return;
-    }
-    let inner = Rect::new(rect.x + 2, rect.y + 2, rect.w - 4, rect.h - 3);
-    if inner.w < MEMBER_MIN_W || inner.h < 3 {
-        layout.overflow.push((file, count_symbols(graph, file)));
-        return;
-    }
-    // natural sizes, each item with its nested members (offsets relative to the item)
-    let mut items = Vec::new();
-    for &id in top {
-        let mut nested = Vec::new();
-        let size = measure_symbol(graph, id, inner.w, &mut nested);
-        items.push((id, size, nested));
-    }
-    let sizes: Vec<(i32, i32)> = items.iter().map(|(_, size, _)| *size).collect();
-    let (offsets, _) = shelves(&sizes, inner.w, (3, 1));
-    let mut hidden = 0;
-    for ((id, (w, h), nested), (dx, dy)) in items.into_iter().zip(offsets) {
-        let item = Rect::new(inner.x + dx, inner.y + dy, w, h);
-        if !inner.contains_rect(&item) {
-            hidden += 1 + count_symbols(graph, id);
-            continue;
+    fn overlaps(&self, placed: &[(f64, f64, f64)], x: f64, y: f64, r: f64) -> bool {
+        let (x0, y0, x1, y1) = self.range(x, y, r);
+        for cx in x0..=x1 {
+            for cy in y0..=y1 {
+                let Some(indices) = self.cells.get(&(cx, cy)) else {
+                    continue;
+                };
+                for &index in indices {
+                    let (px, py, pr) = placed[index];
+                    let reach = pr + r;
+                    if (px - x) * (px - x) + (py - y) * (py - y) < reach * reach {
+                        return true;
+                    }
+                }
+            }
         }
-        layout.rects[id.index()] = Some(item);
-        place_nested(graph, id, item, &nested, layout);
+        false
     }
-    if hidden > 0 {
-        layout.overflow.push((file, hidden));
-    }
-}
-
-/// Places the members of a type, from the offsets [`measure_symbol`] found.
-fn place_nested(graph: &Graph, parent: NodeId, rect: Rect, nested: &[Nested], layout: &mut Layout) {
-    for &(id, (dx, dy), (w, h)) in nested {
-        if graph.node(id).parent != Some(parent) {
-            continue;
-        }
-        let child = Rect::new(rect.x + 2 + dx, rect.y + 2 + dy, w, h);
-        if rect.contains_rect(&child) {
-            layout.rects[id.index()] = Some(child);
-            place_nested(graph, id, child, nested, layout);
-        }
-    }
-}
-
-fn count_symbols(graph: &Graph, id: NodeId) -> u32 {
-    graph
-        .node(id)
-        .children
-        .iter()
-        .map(|&child| 1 + count_symbols(graph, child))
-        .sum()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::EdgeKind;
 
-    fn sample() -> Graph {
+    fn demo() -> Graph {
         let mut graph = Graph::new("demo");
         for (path, lines) in [
             ("src/main.rs", 120),
-            ("src/lib.rs", 800),
-            ("src/ui/view.rs", 300),
-            ("src/ui/menu.rs", 90),
+            ("src/lib.rs", 900),
+            ("src/ui/view.rs", 400),
+            ("src/ui/text.rs", 60),
             ("docs/guide.md", 0),
-            ("build.rs", 30),
+            ("Cargo.toml", 0),
         ] {
             graph.file(path, lines);
         }
@@ -388,107 +492,124 @@ mod tests {
     }
 
     #[test]
-    fn children_are_inside_their_parents_and_apart() {
-        let graph = sample();
-        let layout = layout(&graph);
-        for (id, node) in graph.nodes() {
-            let rect = layout.rect(id).unwrap();
-            if let Some(parent) = node.parent {
-                assert!(
-                    layout.rect(parent).unwrap().contains_rect(&rect),
-                    "{}",
-                    graph.path(id)
-                );
-            }
-            for &sibling in &node.children {
-                for &other in &node.children {
-                    if sibling < other {
-                        let (a, b) = (layout.rect(sibling).unwrap(), layout.rect(other).unwrap());
-                        assert!(
-                            !a.intersects(&b),
-                            "{} {}",
-                            graph.path(sibling),
-                            graph.path(other)
-                        );
-                    }
-                }
+    fn directions_are_unit_vectors() {
+        for &(x, y) in directions() {
+            assert!((x * x + y * y - 1.0).abs() < 1e-9);
+        }
+        assert_eq!(directions()[180], (0.0, 1.0));
+    }
+
+    #[test]
+    fn packed_disks_never_overlap() {
+        let sizes = [9.0, 4.0, 4.0, 3.0, 2.0, 2.0, 1.0, 1.0, 1.0, 0.5];
+        let (placed, extent) = pack(3.0, &sizes);
+        for (a, &(ax, ay)) in placed.iter().enumerate() {
+            let center = (ax * ax + ay * ay).sqrt();
+            assert!(center >= 3.0 + sizes[a], "inside the center's room");
+            assert!(center + sizes[a] <= extent + 1e-9);
+            for (b, &(bx, by)) in placed.iter().enumerate().skip(a + 1) {
+                let d = ((ax - bx).powi(2) + (ay - by).powi(2)).sqrt();
+                assert!(d >= sizes[a] + sizes[b], "{a} and {b} overlap");
             }
         }
     }
 
     #[test]
-    fn the_same_graph_gives_the_same_layout_whatever_the_order() {
-        let a = sample();
-        let mut b = Graph::new("demo");
+    fn the_same_tree_gives_the_same_world() {
+        let graph = demo();
+        assert_eq!(layout(&graph), layout(&graph));
+        // and so does the same tree built in another order
+        let mut other = Graph::new("demo");
         for (path, lines) in [
-            ("build.rs", 30),
+            ("Cargo.toml", 0),
+            ("src/ui/text.rs", 60),
             ("docs/guide.md", 0),
-            ("src/ui/menu.rs", 90),
-            ("src/ui/view.rs", 300),
-            ("src/lib.rs", 800),
+            ("src/lib.rs", 900),
+            ("src/ui/view.rs", 400),
             ("src/main.rs", 120),
         ] {
-            b.file(path, lines);
+            other.file(path, lines);
         }
-        let (la, lb) = (layout(&a), layout(&b));
-        for (id, _) in a.nodes() {
-            let other = b.find(&a.path(id)).unwrap();
-            assert_eq!(la.rect(id), lb.rect(other), "{}", a.path(id));
+        let (a, b) = (layout(&graph), layout(&other));
+        for path in [
+            "src/main.rs",
+            "src/ui/view.rs",
+            "docs/guide.md",
+            "Cargo.toml",
+        ] {
+            let (ia, ib) = (graph.find(path).unwrap(), other.find(path).unwrap());
+            assert_eq!(a.point(ia), b.point(ib), "{path}");
         }
     }
 
     #[test]
-    fn symbols_and_edges_never_move_files() {
-        let plain = sample();
-        let mut rich = sample();
-        let lib = rich.find("src/lib.rs").unwrap();
-        let main = rich.find("src/main.rs").unwrap();
-        let ty = rich.symbol(lib, Kind::Type, "Parser", 300);
-        for name in ["new", "parse", "next_token", "peek"] {
-            rich.symbol(ty, Kind::Member, name, 40);
-        }
-        let run = rich.symbol(main, Kind::Member, "run", 30);
-        rich.edge(run, ty, EdgeKind::Calls, 3, false);
-        rich.edge(main, lib, EdgeKind::Imports, 1, false);
-        let (a, b) = (layout(&plain), layout(&rich));
-        for (id, node) in plain.nodes() {
-            assert_eq!(
-                a.rect(id),
-                b.rect(id),
-                "{} ({:?})",
-                plain.path(id),
-                node.kind
+    fn children_sit_around_their_parent_within_its_disk() {
+        let graph = demo();
+        let world = layout(&graph);
+        for (id, node) in graph.nodes() {
+            let Some(parent) = node.parent else {
+                continue;
+            };
+            let d = world.point(id).distance(world.point(parent));
+            assert!(
+                d >= world.own(parent),
+                "{} is in its parent's room",
+                node.name
+            );
+            assert!(
+                d + world.radius(id) <= world.radius(parent) + 1e-6,
+                "{} is out of its parent's disk",
+                node.name
             );
         }
-        // and the members are inside their file, the type's inside the type
-        let file = b.rect(lib).unwrap();
-        let parser = b.rect(ty).unwrap();
-        assert!(file.contains_rect(&parser));
-        for &member in &rich.node(ty).children {
-            assert!(parser.contains_rect(&b.rect(member).unwrap()));
+    }
+
+    #[test]
+    fn symbols_and_dependencies_move_nothing_else() {
+        let mut graph = demo();
+        let before = layout(&graph);
+        let lib = graph.find("src/lib.rs").unwrap();
+        let ty = graph.symbol(lib, Kind::Type, "Engine", 200);
+        for index in 0..40 {
+            graph.symbol(ty, Kind::Member, &format!("method{index}"), 5);
+        }
+        graph.dependency("serde");
+        let after = layout(&graph);
+        for (id, node) in graph.nodes() {
+            if node.kind.is_inside_file() || node.kind == Kind::Dependency {
+                continue;
+            }
+            assert_eq!(before.point(id), after.point(id), "{} moved", node.name);
+        }
+        assert_eq!(
+            before.fit_radius(Graph::ROOT),
+            after.fit_radius(Graph::ROOT)
+        );
+        // the symbols stay in their file's disk
+        for (id, node) in graph.nodes() {
+            if node.kind.is_inside_file() {
+                let d = after.point(id).distance(after.point(lib));
+                assert!(d <= after.radius(lib) + 1e-6, "{} left its file", node.name);
+            }
         }
     }
 
     #[test]
-    fn a_few_more_lines_dont_resize_a_file() {
-        // most files keep their box when they grow by 1 %
-        let same = (100..5000)
-            .filter(|&lines| file_size("lib.rs", lines) == file_size("lib.rs", lines + lines / 100))
-            .count();
-        assert!(same * 100 / 4900 >= 90, "{same}");
-        let (w, h) = file_size("lib.rs", 800);
-        let (w2, h2) = file_size("lib.rs", 1600);
-        assert!(w2 * h2 > w * h);
+    fn a_few_lines_more_move_nothing() {
+        let graph = demo();
+        let mut edited = demo();
+        edited.file("src/lib.rs", 905);
+        assert_eq!(layout(&graph), layout(&edited));
     }
 
     #[test]
-    fn what_doesnt_fit_is_counted() {
-        let mut graph = Graph::new("demo");
-        let tiny = graph.file("tiny.rs", 1);
-        for index in 0..30 {
-            graph.symbol(tiny, Kind::Member, &format!("function_{index}"), 2);
-        }
-        let layout = layout(&graph);
-        assert!(layout.overflow_of(tiny) > 0);
+    fn groups_follow_the_top_folders() {
+        let graph = demo();
+        let world = layout(&graph);
+        let src = graph.find("src").unwrap();
+        let view = graph.find("src/ui/view.rs").unwrap();
+        assert_eq!(world.group(src), world.group(view));
+        assert_ne!(world.group(src), world.group(graph.find("docs").unwrap()));
+        assert_eq!(world.group(Graph::ROOT), 0);
     }
 }

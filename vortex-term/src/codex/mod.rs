@@ -1,0 +1,146 @@
+//! Codex (this fork): the repository as a constellation, from its folders down to one file's
+//! functions and their calls, and the browser of its symbols. Facts only: what the code and the
+//! language servers say, never a guess.
+//!
+//! - [`screen`]: the screen, its cursor, focus, zoom and keys.
+//! - [`session`]: what Codex knows, kept in memory for the session, invalidated per file.
+//! - [`gather`]: the task that asks the language servers, in the order the screen needs.
+//! - [`browse`]: `:codex-browse`, the picker of a repository's symbols.
+//!
+//! Opening: `V` on a file that is not Markdown (the file, the cursor on the symbol under the
+//! editor's cursor), `Space V` (the file's folder), `:codex [path]`, the dashboard's `c`, and
+//! `vx --codex [path]`.
+
+pub mod browse;
+mod gather;
+pub mod screen;
+pub mod session;
+
+use std::path::{Path, PathBuf};
+
+use vortex_view::{
+    screen::{Placement, Screen, ScreenKind},
+    Editor,
+};
+
+pub use screen::{Codex, Target};
+
+/// The repository a path is in (the current directory's for none).
+fn root_of(path: Option<&Path>) -> PathBuf {
+    match path {
+        Some(path) => {
+            let dir = if path.is_dir() {
+                path
+            } else {
+                path.parent().unwrap_or(path)
+            };
+            vortex_loader::find_workspace_in(dir).0
+        }
+        None => vortex_loader::find_workspace().0,
+    }
+}
+
+/// Opens Codex over the focused window at `target`.
+pub fn open(editor: &mut Editor, target: Target) -> anyhow::Result<()> {
+    let path = match &target {
+        Target::Repo => None,
+        Target::Path(path) | Target::Folder(path) | Target::Place { file: path, .. } => {
+            Some(path.clone())
+        }
+    };
+    let path = match path {
+        Some(path) => {
+            let absolute = vortex_stdx::path::canonicalize(&path);
+            if !absolute.exists() {
+                anyhow::bail!("No such file or folder: {}", path.display());
+            }
+            Some(absolute)
+        }
+        None => None,
+    };
+    // the whole repository: the buffer's, else the current directory's
+    let buffer = editor
+        .tree
+        .try_get(editor.tree.focus)
+        .and_then(|view| editor.document(view.doc))
+        .and_then(|doc| doc.path().map(Path::to_path_buf));
+    let root = root_of(path.as_deref().or(buffer.as_deref()));
+    let target = match (target, path) {
+        (Target::Path(_), Some(path)) => Target::Path(path),
+        (Target::Folder(_), Some(path)) => Target::Folder(path),
+        (Target::Place { at, .. }, Some(path)) => Target::Place { file: path, at },
+        (target, _) => target,
+    };
+    let lease = session::acquire(editor, &root);
+    let name = format!(
+        "codex {}",
+        root.file_name().unwrap_or_default().to_string_lossy()
+    );
+    let source = editor
+        .tree
+        .try_get(editor.tree.focus)
+        .map(|view| view.doc)
+        .filter(|_| !editor.is_screen_view(editor.tree.focus));
+    let id = editor.add_screen(
+        Screen::new(ScreenKind::Codex, name)
+            .with_state(Codex::new(root, lease, target))
+            .with_source(source),
+    );
+    editor.open_screen(id, Placement::Cover);
+    Ok(())
+}
+
+/// `V`: Codex at the buffer's file, the cursor on the symbol under the editor's cursor; on a
+/// Markdown buffer, its render mode instead.
+pub fn view(editor: &mut Editor) -> anyhow::Result<()> {
+    let (view, doc) = current_ref!(editor);
+    if crate::markdown_view::is_markdown(doc) {
+        crate::markdown_view::toggle(editor);
+        return Ok(());
+    }
+    let Some(path) = doc.path().map(Path::to_path_buf) else {
+        anyhow::bail!("The buffer has no file");
+    };
+    let text = doc.text().slice(..);
+    let cursor = doc.selection(view.id).primary().cursor(text);
+    let line = text.char_to_line(cursor);
+    let column = cursor - text.line_to_char(line);
+    open(
+        editor,
+        Target::Place {
+            file: path,
+            at: (line as u32, column as u32),
+        },
+    )
+}
+
+/// `Space V`: Codex at the buffer's file's folder, the cursor on the file (or at the
+/// repository from a buffer without a file).
+pub fn folder(editor: &mut Editor) -> anyhow::Result<()> {
+    let doc = doc!(editor);
+    match doc.path().map(Path::to_path_buf) {
+        Some(path) => open(editor, Target::Folder(path)),
+        None => open(editor, Target::Repo),
+    }
+}
+
+/// Opens `path` in the focused window, the cursor at the start of `line` (from 0).
+pub fn open_file(editor: &mut Editor, path: &Path, line: Option<usize>) {
+    let id = match editor.open(path, vortex_view::editor::Action::Replace) {
+        Ok(id) => id,
+        Err(error) => {
+            editor.set_error(format!("Failed to open {}: {error}", path.display()));
+            return;
+        }
+    };
+    let Some(line) = line else {
+        return;
+    };
+    let view = view_mut!(editor);
+    let doc = doc_mut!(editor, &id);
+    let text = doc.text().slice(..);
+    let line = line.min(text.len_lines().saturating_sub(1));
+    let at = text.line_to_char(line);
+    doc.set_selection(view.id, vortex_core::Selection::point(at));
+    vortex_view::align_view(doc, view, vortex_view::Align::Center);
+}

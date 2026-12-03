@@ -26,6 +26,9 @@ pub struct Args {
     pub plain: bool,
     /// `--debug [program] [-- args]`: start in debug mode and launch the program (fork feature).
     pub debug: Option<crate::debug::launch::Target>,
+    /// `--codex [path]`, `-C [path]`: start in Codex, at the path when one is given (fork
+    /// feature). `Some(None)` for the whole repository.
+    pub codex: Option<Option<PathBuf>>,
 }
 
 impl Args {
@@ -140,6 +143,13 @@ impl Args {
                     {
                         args.working_directory = Some(vortex_stdx::path::canonicalize(folder));
                     }
+                }
+                // `--codex [path]`: Codex, at the file or folder when one follows
+                "--codex" | "-C" => {
+                    let path = argv
+                        .next_if(|arg| !arg.starts_with('-') && Path::new(arg).exists())
+                        .map(vortex_stdx::path::canonicalize);
+                    args.codex = Some(path);
                 }
                 arg if arg.starts_with("--") => {
                     anyhow::bail!("unexpected double dash argument: {}", arg)
@@ -297,6 +307,31 @@ mod tests {
         let args = parse(&["--debug", "app", "--plain"]);
         assert!(args.debug.unwrap().args.is_empty());
         assert!(args.plain);
+    }
+
+    #[test]
+    fn codex_takes_an_optional_path() {
+        assert_eq!(parse(&["--codex"]).codex, Some(None));
+        assert_eq!(parse(&["-C"]).codex, Some(None));
+        assert_eq!(parse(&[]).codex, None);
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_str().unwrap();
+        let args = parse(&["-C", folder]);
+        assert_eq!(
+            args.codex,
+            Some(Some(vortex_stdx::path::canonicalize(dir.path())))
+        );
+        // the path is Codex's, not a file to open
+        assert!(args.files.is_empty());
+        // a path that doesn't exist is a file to open, Codex at the repository
+        let args = parse(&["--codex", "missing-file.rs"]);
+        assert_eq!(args.codex, Some(None));
+        assert_eq!(args.files.len(), 1);
+        // `-c` is still the config
+        assert_eq!(
+            parse(&["-c", "my.toml"]).config_file,
+            Some(PathBuf::from("my.toml"))
+        );
     }
 
     #[test]

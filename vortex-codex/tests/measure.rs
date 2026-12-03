@@ -825,20 +825,23 @@ async fn measure() {
         )
         .unwrap_or(vortex_codex_layout::Graph::ROOT);
     let mut renders = serde_json::Map::new();
-    for level in vortex_codex_layout::Level::ALL {
+    let facts = vortex_codex_layout::Facts::new(&full);
+    // the views from the repository down to the focus file, each fit to its system
+    let levels: Vec<_> = full.ancestors(focus_id).collect();
+    for level in levels.into_iter().rev() {
         let start = Instant::now();
-        let options = vortex_codex_layout::Options::new(200, 60);
-        let drawing = vortex_codex_layout::render(&full, &full_layout, focus_id, level, &options);
+        let view = vortex_codex_layout::View::fit(&full_layout, level, 200, 60);
+        let drawing = vortex_codex_layout::render(&full, &full_layout, &facts, &view);
         renders.insert(
-            level.label().into(),
-            json!({"ms": round(start.elapsed().as_secs_f64() * 1000.0), "nodes": drawing.summary.nodes}),
+            format!("depth {}", full.depth(level)),
+            json!({"ms": round(start.elapsed().as_secs_f64() * 1000.0), "cards": drawing.placement.cards.len()}),
         );
     }
     let layout_report = json!({
         "graph_nodes": graph.len(),
         "graph_ms": built.as_millis(),
         "layout_ms": round(laid.as_secs_f64() * 1000.0),
-        "world": format!("{}x{}", layout.world().w, layout.world().h),
+        "world_radius": round(layout.fit_radius(vortex_codex_layout::Graph::ROOT)),
         "tags_skeleton_ms": tagged.as_millis(),
         "skeleton_symbols": skeleton_symbols,
         "with_symbols_nodes": full.len(),

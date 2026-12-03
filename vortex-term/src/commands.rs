@@ -574,6 +574,8 @@ impl MappableCommand {
         backlinks_picker, "Open the files that link to this one",
         history_picker, "Open the history picker: the jumps, newest first",
         markdown_view, "Toggle the Markdown render mode: the buffer rendered, read-only",
+        codex_view, "Codex at the buffer's file, the cursor on the symbol under the cursor (the Markdown render mode on a Markdown buffer)",
+        codex_folder, "Codex at the buffer's file's folder",
         markdown_view_vsplit, "The buffer rendered as a Markdown page, in a split beside it",
         toggle_bookmark, "Set or remove a bookmark on the cursor's line",
         next_bookmark, "Go to the next bookmark",
@@ -6360,6 +6362,20 @@ fn match_brackets(cx: &mut Context) {
 /// mode takes this command over while it is up).
 fn markdown_view(cx: &mut Context) {
     crate::markdown_view::toggle(cx.editor);
+}
+
+/// `V` (this fork): Codex at the buffer's file; the render mode on a Markdown buffer.
+fn codex_view(cx: &mut Context) {
+    if let Err(error) = crate::codex::view(cx.editor) {
+        cx.editor.set_error(error.to_string());
+    }
+}
+
+/// `Space V` (this fork): Codex at the buffer's file's folder.
+fn codex_folder(cx: &mut Context) {
+    if let Err(error) = crate::codex::folder(cx.editor) {
+        cx.editor.set_error(error.to_string());
+    }
 }
 
 /// `C-w V` (this fork): the page of the Markdown buffer in a split beside its source.

@@ -1,54 +1,49 @@
-//! Draws a graph file (the text format of `Graph::to_text`) at a level, for looking at:
+//! Draws a graph file (the text format of `Graph::to_text`) around a focus, for looking at:
 //!
 //! ```sh
-//! cargo run -p vortex-codex-layout --example render -- graph.txt src/main.rs file 160 48
+//! cargo run -p vortex-codex-layout --example render -- graph.txt src/main.rs 160 48 [zoom]
 //! ```
+//!
+//! The view fits the focus's system; `zoom` (a factor, default 1) scales it, `0` for the closest.
+
+use vortex_codex_layout::{layout, render, Facts, Graph, View};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [path, focus, level, width, height] = &args[..] else {
-        eprintln!(
-            "usage: render <graph> <focus path> <repo|folder|neighbours|file> <width> <height>"
-        );
-        std::process::exit(2);
+    let (path, focus, width, height, zoom) = match &args[..] {
+        [path, focus, width, height] => (path, focus, width, height, 1.0),
+        [path, focus, width, height, zoom] => (
+            path,
+            focus,
+            width,
+            height,
+            zoom.parse().expect("a zoom factor"),
+        ),
+        _ => {
+            eprintln!("usage: render <graph> <focus path> <width> <height> [zoom]");
+            std::process::exit(2);
+        }
     };
+    let (width, height): (usize, usize) = (width.parse().unwrap(), height.parse().unwrap());
     let text = std::fs::read_to_string(path).expect("graph file");
     let start = std::time::Instant::now();
-    let graph = vortex_codex_layout::Graph::parse(&text).expect("graph");
+    let graph = Graph::parse(&text).expect("graph");
     let parsed = start.elapsed();
     let start = std::time::Instant::now();
-    let layout = vortex_codex_layout::layout(&graph);
+    let world = layout(&graph);
     let laid = start.elapsed();
-    if std::env::var_os("DEBUG_RECTS").is_some() {
-        debug_rects(&graph, &layout);
-    }
     let focus = graph.find(focus).expect("focus path");
-    let level = vortex_codex_layout::Level::ALL
-        .into_iter()
-        .find(|l| l.label() == level)
-        .expect("level");
-    let options =
-        vortex_codex_layout::Options::new(width.parse().unwrap(), height.parse().unwrap());
+    let facts = Facts::new(&graph);
+    let mut view = View::fit(&world, focus, width, height);
+    view.camera = view.camera.zoomed(zoom, f64::MAX);
     let start = std::time::Instant::now();
-    let drawing = vortex_codex_layout::render(&graph, &layout, focus, level, &options);
+    let drawing = render(&graph, &world, &facts, &view);
     let drawn = start.elapsed();
-    println!("{}", drawing.summary.header());
     print!("{}", drawing.canvas.to_text());
     eprintln!(
-        "{} nodes, {} edges: parse {:?}, layout {:?}, render {:?}",
+        "{} nodes, {} edges, {} cards: parse {parsed:?}, layout {laid:?}, render {drawn:?}",
         graph.len(),
         graph.edges().len(),
-        parsed,
-        laid,
-        drawn
+        drawing.placement.cards.len(),
     );
-}
-
-#[allow(dead_code)]
-fn debug_rects(graph: &vortex_codex_layout::Graph, layout: &vortex_codex_layout::Layout) {
-    for (id, node) in graph.nodes() {
-        if graph.depth(id) <= 2 && node.kind != vortex_codex_layout::Kind::File {
-            eprintln!("{:40} {:?}", graph.path(id), layout.rect(id));
-        }
-    }
 }

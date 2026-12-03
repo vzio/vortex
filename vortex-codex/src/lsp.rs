@@ -113,6 +113,7 @@ pub async fn document_symbols(client: &Client, uri: &lsp::Url) -> Result<Vec<Sym
                 symbol.selection_range.start.character,
             ),
             detail: symbol.detail.filter(|detail| !detail.is_empty()),
+            public: None,
             children,
         }
     }
@@ -135,6 +136,7 @@ pub async fn document_symbols(client: &Client, uri: &lsp::Url) -> Result<Vec<Sym
                     ),
                     name: symbol.name,
                     detail: None,
+                    public: None,
                     children: Vec::new(),
                 })
                 .collect();
@@ -464,6 +466,7 @@ mod tests {
             },
             name_at: (start, 0),
             detail: None,
+            public: None,
             children: Vec::new(),
         }
     }

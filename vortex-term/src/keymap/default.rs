@@ -35,7 +35,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
         "E" => move_next_long_word_end,
 
         "v" => select_mode,
-        "V" => markdown_view,
+        "V" => codex_view,
         "G" => goto_line,
         "g" => { "Goto"
             ["in the file"]
@@ -257,6 +257,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "F" => file_picker_in_current_directory,
             "e" => toggle_explorer_root,
             "E" => toggle_explorer,
+            "V" => codex_folder,
             "." => file_explorer_in_current_buffer_directory,
             "b" => buffer_picker,
             "j" => bookmark_picker,

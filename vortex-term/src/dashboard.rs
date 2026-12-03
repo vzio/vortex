@@ -197,8 +197,8 @@ impl Dashboard {
         Under::of(editor) != self.under
     }
 
-    /// Handles `key`, one of its own (`i`, `Esc`, `f`, `e`, `l` and `w` in a git repository, `t`
-    /// with other worktrees, `:`, `q`); any other does nothing.
+    /// Handles `key`, one of its own (`i`, `Esc`, `f`, `e`, `l` and `w` in a git repository, `c`,
+    /// `t` with other worktrees, `:`, `q`); any other does nothing.
     pub fn handle_key(&self, key: KeyEvent, cx: &mut commands::Context) -> KeyResult {
         if !key.modifiers.is_empty() && key.modifiers != vortex_view::keyboard::KeyModifiers::SHIFT
         {
@@ -219,6 +219,13 @@ impl Dashboard {
             KeyCode::Char('w') if self.stats.shows_git() => {
                 if let Ok(watch) = ":watch".parse::<MappableCommand>() {
                     watch.execute(cx);
+                }
+                return KeyResult::Close;
+            }
+            // Codex over the editor: the dashboard closes
+            KeyCode::Char('c') => {
+                if let Err(error) = crate::codex::open(cx.editor, crate::codex::Target::Repo) {
+                    cx.editor.set_error(error.to_string());
                 }
                 return KeyResult::Close;
             }
@@ -362,6 +369,7 @@ pub fn hints(keymaps: &Keymaps) -> Hints {
         history: keys("commit_picker"),
         worktrees: keys("worktrees").or_else(|| Some(":wt".to_string())),
         watch: keys("watch").or_else(|| Some(":watch".to_string())),
+        codex: keys("codex").or_else(|| Some(":codex".to_string())),
         quit: Some(":q".to_string()),
     }
 }

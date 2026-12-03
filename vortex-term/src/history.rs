@@ -45,6 +45,16 @@ pub fn step(compositor: &mut Compositor, editor: &mut Editor, count: usize) -> b
     }
     let _ = compositor;
     let focus = editor.tree.focus;
+    // Codex keeps its own places: `ga` swaps with the last one, while there is one
+    if let Some(screen) = editor.tree.focused_screen() {
+        let stepped =
+            crate::screens::with_state::<crate::codex::Codex, _>(editor, screen, |codex, _| {
+                codex.step_back()
+            });
+        if stepped == Some(true) {
+            return true;
+        }
+    }
     let mut count = count.max(1);
     let mut skip = 0;
     let mut from_screen = None;

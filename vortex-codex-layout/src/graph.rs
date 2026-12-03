@@ -113,6 +113,16 @@ pub struct Node {
     pub incomplete: bool,
     /// What the server says of it in a line: a function's signature, a field's type.
     pub detail: Option<String>,
+    /// A file's size on disk: what a file without lines of code (data, prose, a binary) shows.
+    pub bytes: u64,
+    /// Whether a symbol is public (`pub`, `export`, a capitalised Go name), from the tags
+    /// query's `@public` captures; `None` when its language's query doesn't say.
+    pub public: Option<bool>,
+    /// A function or method: it has callers and callees.
+    pub callable: bool,
+    /// With `incomplete`: how many sites (imports, calls) tree-sitter saw that the server
+    /// resolved to nothing; 0 when unknown.
+    pub missing: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,6 +161,10 @@ impl Graph {
                 lines: 0,
                 incomplete: false,
                 detail: None,
+                bytes: 0,
+                public: None,
+                callable: false,
+                missing: 0,
             }],
             edges: Vec::new(),
             by_path: HashMap::new(),
@@ -170,6 +184,10 @@ impl Graph {
             lines,
             incomplete: false,
             detail: None,
+            bytes: 0,
+            public: None,
+            callable: false,
+            missing: 0,
         });
         self.nodes[parent.index()].children.push(id);
         id
@@ -259,6 +277,24 @@ impl Graph {
         self.nodes[id.index()].detail = detail;
     }
 
+    /// Marks `id` possibly incomplete for `missing` sites (0: unknown).
+    pub fn set_missing(&mut self, id: NodeId, missing: u32) {
+        self.nodes[id.index()].missing = missing;
+        self.nodes[id.index()].incomplete |= missing > 0;
+    }
+
+    pub fn set_bytes(&mut self, id: NodeId, bytes: u64) {
+        self.nodes[id.index()].bytes = bytes;
+    }
+
+    pub fn set_public(&mut self, id: NodeId, public: Option<bool>) {
+        self.nodes[id.index()].public = public;
+    }
+
+    pub fn set_callable(&mut self, id: NodeId, callable: bool) {
+        self.nodes[id.index()].callable = callable;
+    }
+
     pub fn node(&self, id: NodeId) -> &Node {
         &self.nodes[id.index()]
     }
@@ -342,35 +378,51 @@ impl Graph {
     /// separated by tabs (written `|` here):
     ///
     /// ```text
-    /// file|src/main.rs|120
-    /// type|src/main.rs > App|40
-    /// member|src/main.rs > App > run|12|?|fn run(&mut self) -> Result<()>
+    /// file|src/main.rs|120/4100
+    /// type|src/main.rs > App|40|+
+    /// member|src/main.rs > App > run|12|?+f|fn run(&mut self) -> Result<()>
     /// dependency| > serde|0
     /// edge|calls|src/main.rs > App > run|src/lib.rs > go|3|?
     /// ```
     ///
-    /// Folders come from the files' paths; `?` marks the possibly incomplete; a node's detail
-    /// comes after its flags.
+    /// Folders come from the files' paths; a file's lines may be followed by its size in bytes
+    /// (`120/4100`); the flags are `?` possibly incomplete (`?3`: 3 sites missing), `+` public, `-` not public, `f`
+    /// callable; a node's detail comes after its flags.
     pub fn to_text(&self) -> String {
         let mut text = format!("repo\t{}\n", self.node(Self::ROOT).name);
         for (id, node) in self.nodes().skip(1) {
             if node.kind == Kind::Folder {
                 continue;
             }
-            let flags = if node.incomplete { "?" } else { "" };
-            let _ = write!(
-                text,
-                "{}\t{}\t{}",
-                node.kind.label(),
-                self.path(id),
-                node.lines
-            );
+            let mut flags = String::new();
+            if node.incomplete {
+                flags.push('?');
+                if node.missing > 0 {
+                    let _ = write!(flags, "{}", node.missing);
+                }
+            }
+            match node.public {
+                Some(true) => flags.push('+'),
+                Some(false) => flags.push('-'),
+                None => {}
+            }
+            if node.callable {
+                flags.push('f');
+            }
+            let size = if node.bytes > 0 {
+                format!("{}/{}", node.lines, node.bytes)
+            } else {
+                node.lines.to_string()
+            };
+            let _ = write!(text, "{}\t{}\t{size}", node.kind.label(), self.path(id));
             match &node.detail {
                 Some(detail) => {
                     let detail = detail.replace(['\t', '\n'], " ");
                     let _ = writeln!(text, "\t{flags}\t{detail}");
                 }
-                None if node.incomplete => text.push_str("\t?\n"),
+                None if !flags.is_empty() => {
+                    let _ = writeln!(text, "\t{flags}");
+                }
                 None => text.push('\n'),
             }
         }
@@ -398,7 +450,8 @@ impl Graph {
             }
             let fields: Vec<&str> = line.split('\t').collect();
             let flag_field = if fields[0] == "edge" { 5 } else { 3 };
-            let incomplete = fields.get(flag_field) == Some(&"?");
+            let flags = fields.get(flag_field).copied().unwrap_or("");
+            let incomplete = flags.contains('?');
             match fields[0] {
                 "repo" => graph.nodes[0].name = fields.get(1).unwrap_or(&"").to_string(),
                 "edge" => {
@@ -416,7 +469,9 @@ impl Graph {
                     let [_, path, lines, ..] = fields[..] else {
                         return Err(error("a node has kind, path, lines"));
                     };
+                    let (lines, bytes) = lines.split_once('/').unwrap_or((lines, "0"));
                     let lines = lines.parse().map_err(|_| error("bad lines"))?;
+                    let bytes = bytes.parse().map_err(|_| error("bad size"))?;
                     let id = match kind {
                         Kind::Repo | Kind::Folder => graph.folder(path),
                         Kind::File => graph.file(path, lines),
@@ -433,6 +488,25 @@ impl Graph {
                         }
                     };
                     graph.set_incomplete(id, incomplete);
+                    graph.set_bytes(id, bytes);
+                    let missing: String = flags
+                        .chars()
+                        .skip_while(|&c| c != '?')
+                        .skip(1)
+                        .take_while(char::is_ascii_digit)
+                        .collect();
+                    graph.set_missing(id, missing.parse().unwrap_or(0));
+                    graph.set_callable(id, flags.contains('f'));
+                    graph.set_public(
+                        id,
+                        if flags.contains('+') {
+                            Some(true)
+                        } else if flags.contains('-') {
+                            Some(false)
+                        } else {
+                            None
+                        },
+                    );
                     if let Some(detail) = fields.get(4).filter(|detail| !detail.is_empty()) {
                         graph.set_detail(id, Some(detail.to_string()));
                     }
@@ -480,8 +554,13 @@ mod tests {
         let t = graph.symbol(a, Kind::Type, "App", 8);
         let run = graph.symbol(t, Kind::Member, "run", 5);
         graph.set_incomplete(run, true);
+        graph.set_missing(run, 3);
         graph.set_detail(t, Some("struct App".into()));
+        graph.set_public(t, Some(true));
+        graph.set_callable(run, true);
         let b = graph.file("src/b.rs", 4);
+        let readme = graph.file("README.md", 0);
+        graph.set_bytes(readme, 4100);
         let serde = graph.dependency("serde");
         graph.edge(run, b, EdgeKind::Calls, 2, true);
         graph.edge(a, serde, EdgeKind::Imports, 1, false);

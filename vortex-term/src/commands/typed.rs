@@ -3010,20 +3010,7 @@ fn worktrees(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> a
     Ok(())
 }
 
-fn api_browse(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
-    if event != PromptEvent::Validate {
-        return Ok(());
-    }
-    cx.jobs.callback(async move {
-        let call = |editor: &mut Editor, compositor: &mut Compositor| {
-            crate::api::picker::open(editor, compositor);
-        };
-        Ok(Callback::EditorCompositor(Box::new(call)))
-    });
-    Ok(())
-}
-
-fn codex_spike(
+fn codex_browse(
     cx: &mut compositor::Context,
     _args: Args,
     event: PromptEvent,
@@ -3031,7 +3018,24 @@ fn codex_spike(
     if event != PromptEvent::Validate {
         return Ok(());
     }
-    crate::codex_spike::open(cx.editor)
+    cx.jobs.callback(async move {
+        let call = |editor: &mut Editor, compositor: &mut Compositor| {
+            crate::codex::browse::picker::open(editor, compositor);
+        };
+        Ok(Callback::EditorCompositor(Box::new(call)))
+    });
+    Ok(())
+}
+
+fn codex(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    let target = match args.first() {
+        Some(path) => crate::codex::Target::Path(PathBuf::from(&*path)),
+        None => crate::codex::Target::Repo,
+    };
+    crate::codex::open(cx.editor, target)
 }
 
 fn watch(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
@@ -4833,10 +4837,10 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         },
     },
     TypableCommand {
-        name: "api-browse",
+        name: "codex-browse",
         aliases: &[],
         doc: "Browse what the buffer's language server knows: the codebase, what is in scope at the cursor, the packages and the standard library (in progress).",
-        fun: api_browse,
+        fun: codex_browse,
         completer: CommandCompleter::none(),
         signature: Signature {
             positionals: (0, Some(0)),
@@ -4844,13 +4848,13 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         },
     },
     TypableCommand {
-        name: "codex-spike",
+        name: "codex",
         aliases: &[],
-        doc: "Codex's spike (hidden, unfinished): the prototype map of the repository around the buffer's file.",
-        fun: codex_spike,
-        completer: CommandCompleter::none(),
+        doc: "Codex: the repository as a map, from its folders down to a file's functions and their calls. With a path, at that folder or file.",
+        fun: codex,
+        completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
-            positionals: (0, Some(0)),
+            positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
     },
@@ -5058,8 +5062,8 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
 ];
 
 /// Commands that run when typed in full but that neither the command palette nor the command
-/// line's completion offer (this fork): unfinished work (`:codex-spike`).
-pub const HIDDEN_COMMANDS: &[&str] = &["codex-spike"];
+/// line's completion offer (this fork): unfinished work. None now.
+pub const HIDDEN_COMMANDS: &[&str] = &[];
 
 pub static TYPABLE_COMMAND_MAP: LazyLock<HashMap<&'static str, &'static TypableCommand>> =
     LazyLock::new(|| {

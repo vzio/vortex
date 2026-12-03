@@ -1,10 +1,10 @@
-//! Integration tests of the API browser (`vortex_term::api`) and `:api-browse` against the
+//! Integration tests of the browser (`vortex_term::codex::browse`) and `:codex-browse` against the
 //! scripted fake language server (`tests/fake_lsp/main.rs`): which provider loads a level, that
 //! nothing is asked before it is wanted, that closing the browser cancels what is in flight,
 //! that temporary documents stay out of the user's way, and the picker end to end.
 //!
 //! Each test builds a workspace in a temporary directory (with a `.git` so that the workspace
-//! root is found), makes the `rust` language use the fake server (plus the `api-*` keys the test
+//! root is found), makes the `rust` language use the fake server (plus the `codex-*` keys the test
 //! needs), and reads the server's log to see what the browser asked.
 
 use std::path::{Path, PathBuf};
@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use vortex_core::Position;
-use vortex_term::api::{Browser, Kind, Level, NodeId, Provider, State};
 use vortex_term::application::Application;
+use vortex_term::codex::browse::{Browser, Kind, Level, NodeId, Provider, State};
 use vortex_view::doc;
 
 use super::debug::harness::Harness;
@@ -156,7 +156,7 @@ impl Workspace {
     }
 }
 
-/// The `api-*` keys of the language and the server, and what the editor opens.
+/// The `codex-*` keys of the language and the server, and what the editor opens.
 struct Options {
     /// Extra keys of `[language-server.fake]`.
     server: String,
@@ -195,7 +195,7 @@ impl Options {
 
     fn probe(packages: &str, members: &str) -> Self {
         Self::language(&format!(
-            "api-probe = {{ packages = {}, members = {} }}",
+            "codex-probe = {{ packages = {}, members = {} }}",
             Value::from(packages),
             Value::from(members)
         ))
@@ -682,9 +682,9 @@ async fn packages_through_the_probe(script: Script, asks_separator: bool) -> any
         expected.push("workspace/symbol ::".into());
     }
     expected.extend([
-        "textDocument/didOpen vortex_api_probe_PID_0.rs".to_string(),
-        "textDocument/completion vortex_api_probe_PID_0.rs".to_string(),
-        "textDocument/didClose vortex_api_probe_PID_0.rs".to_string(),
+        "textDocument/didOpen vortex_codex_probe_PID_0.rs".to_string(),
+        "textDocument/completion vortex_codex_probe_PID_0.rs".to_string(),
+        "textDocument/didClose vortex_codex_probe_PID_0.rs".to_string(),
     ]);
     assert_eq!(fx.ws.trace(), expected);
 
@@ -744,12 +744,12 @@ async fn packages_and_std_fail_with_a_reason_without_path_queries_or_a_probe() -
     let packages = root(&browser, "Packages");
     fx.open(&mut browser, packages).await;
     let reason = failure(&browser, packages);
-    assert!(reason.contains("api-probe"), "{reason}");
+    assert!(reason.contains("codex-probe"), "{reason}");
 
     let std = root(&browser, "Std");
     fx.open(&mut browser, std).await;
     let reason = failure(&browser, std);
-    assert!(reason.contains("api-probe"), "{reason}");
+    assert!(reason.contains("codex-probe"), "{reason}");
 
     assert_eq!(
         fx.ws.trace(),
@@ -775,7 +775,7 @@ async fn packages_fail_when_the_separator_query_lists_no_modules_and_there_is_no
     let packages = root(&browser, "Packages");
     fx.open(&mut browser, packages).await;
     let reason = failure(&browser, packages);
-    assert!(reason.contains("api-probe"), "{reason}");
+    assert!(reason.contains("codex-probe"), "{reason}");
     assert_eq!(browser.path_queries(), Some(false));
     drop(browser);
     fx.finish().await
@@ -994,7 +994,7 @@ async fn nothing_is_asked_until_a_level_is_opened_and_each_level_asks_once() -> 
     assert_eq!(counts(&fx), (2, 0, 0));
     assert_eq!(queries(&fx.log()), ["::", "geo::"]);
 
-    // The roots of the standard library are the language's `api-roots`: no request, the
+    // The roots of the standard library are the language's `codex-roots`: no request, the
     // separator query was answered already. Each one asks for its items when opened.
     let std = root(&browser, "Std");
     fx.open(&mut browser, std).await;
@@ -1140,8 +1140,8 @@ async fn dropping_the_browser_cancels_a_probe_completion_and_closes_its_document
         fx.ws.trace(),
         [
             "textDocument/didOpen src/lib.rs",
-            "textDocument/didOpen vortex_api_probe_PID_0.rs",
-            "textDocument/completion vortex_api_probe_PID_0.rs",
+            "textDocument/didOpen vortex_codex_probe_PID_0.rs",
+            "textDocument/completion vortex_codex_probe_PID_0.rs",
         ]
     );
 
@@ -1153,7 +1153,7 @@ async fn dropping_the_browser_cancels_a_probe_completion_and_closes_its_document
     assert_eq!(cancel_notifications(&fx.log()), [id]);
     assert_eq!(
         fx.ws.trace().last().map(String::as_str),
-        Some("textDocument/didClose vortex_api_probe_PID_0.rs")
+        Some("textDocument/didClose vortex_codex_probe_PID_0.rs")
     );
     assert_requests_in_open_documents(&fx.log());
     fx.finish().await
@@ -1165,7 +1165,7 @@ async fn closing_the_picker_with_escape_cancels_what_is_in_flight() -> anyhow::R
     let script = probe_script().delay("textDocument/completion", 3000);
     let mut fx = ws.start(script, probe_options()).await?;
 
-    fx.harness.keys(":api-browse<ret>").await?;
+    fx.harness.keys(":codex-browse<ret>").await?;
     fx.harness
         .until("the picker lists the roots", |app| {
             screen_contains(app, "Packages")
@@ -1196,13 +1196,13 @@ async fn closing_the_picker_with_escape_cancels_what_is_in_flight() -> anyhow::R
 // ================================================================================================
 // 4. Temporary documents.
 
-/// A probe level: didOpen of a `vortex_api_probe_` document (in `dir`, when set), a completion
+/// A probe level: didOpen of a `vortex_codex_probe_` document (in `dir`, when set), a completion
 /// in it, then didClose.
 async fn a_probe_level_opens_asks_and_closes(dir: Option<&str>) -> anyhow::Result<()> {
     let ws = Workspace::new();
     let dir_key = dir.map_or(String::new(), |dir| format!("dir = {}, ", Value::from(dir)));
     let options = Options::language(&format!(
-        "api-probe = {{ {dir_key}packages = \"use {{module}}{{cursor}}\" }}"
+        "codex-probe = {{ {dir_key}packages = \"use {{module}}{{cursor}}\" }}"
     ));
     let mut fx = ws.start(probe_script(), options).await?;
     let mut browser = fx.browser();
@@ -1215,7 +1215,7 @@ async fn a_probe_level_opens_asks_and_closes(dir: Option<&str>) -> anyhow::Resul
     .await;
 
     let prefix = dir.map_or(String::new(), |dir| format!("{dir}/"));
-    let temporary = format!("{prefix}vortex_api_probe_PID_0.rs");
+    let temporary = format!("{prefix}vortex_codex_probe_PID_0.rs");
     assert_eq!(
         fx.ws.trace(),
         [
@@ -1239,7 +1239,7 @@ async fn a_probe_level_opens_asks_and_closes(dir: Option<&str>) -> anyhow::Resul
         .all(|entry| !entry
             .file_name()
             .to_string_lossy()
-            .contains("vortex_api_probe")));
+            .contains("vortex_codex_probe")));
     drop(browser);
     fx.finish().await
 }
@@ -1251,14 +1251,14 @@ async fn a_probe_document_is_opened_asked_and_closed() -> anyhow::Result<()> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_probe_document_goes_under_the_probe_dir() -> anyhow::Result<()> {
-    a_probe_level_opens_asks_and_closes(Some("vortex_api_probe")).await
+    a_probe_level_opens_asks_and_closes(Some("vortex_codex_probe")).await
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn diagnostics_of_temporary_documents_never_reach_the_editor() -> anyhow::Result<()> {
     let ws = Workspace::new();
     let script = probe_script().diagnostics_on_open(true);
-    let options = Options::language("api-probe = { packages = \"use {module}{cursor}\" }");
+    let options = Options::language("codex-probe = { packages = \"use {module}{cursor}\" }");
     let mut fx = ws.start(script, options).await?;
 
     // The diagnostics of a real buffer do arrive.
@@ -1289,7 +1289,7 @@ async fn diagnostics_of_temporary_documents_never_reach_the_editor() -> anyhow::
         .diagnostics
         .keys()
         .map(|uri| uri.to_string())
-        .filter(|uri| uri.contains("vortex_api_probe"))
+        .filter(|uri| uri.contains("vortex_codex_probe"))
         .collect();
     assert!(leftover.is_empty(), "{leftover:?}");
     assert!(
@@ -1408,16 +1408,16 @@ async fn browsing_never_changes_or_reopens_the_buffer() -> anyhow::Result<()> {
 }
 
 // ================================================================================================
-// 6. `api-params` and `api-config`.
+// 6. `codex-params` and `codex-config`.
 
 #[tokio::test(flavor = "multi_thread")]
-async fn api_params_are_merged_into_workspace_symbol_and_completion_requests() -> anyhow::Result<()>
-{
+async fn codex_params_are_merged_into_workspace_symbol_and_completion_requests(
+) -> anyhow::Result<()> {
     let ws = Workspace::new();
     let script =
         path_query_script(&ws).completion("let total = ", completion_list(&[("answer", 3)]));
     let options = Options {
-        server: "api-params = { limit = 0 }".into(),
+        server: "codex-params = { limit = 0 }".into(),
         at: Some(Position::new(3, 16)),
         ..Options::default()
     };
@@ -1452,11 +1452,11 @@ async fn api_params_are_merged_into_workspace_symbol_and_completion_requests() -
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn api_params_reach_the_completions_of_probe_documents() -> anyhow::Result<()> {
+async fn codex_params_reach_the_completions_of_probe_documents() -> anyhow::Result<()> {
     let ws = Workspace::new();
     let options = Options {
-        server: "api-params = { limit = 0 }".into(),
-        language: "api-probe = { packages = \"use {module}{cursor}\" }".into(),
+        server: "codex-params = { limit = 0 }".into(),
+        language: "codex-probe = { packages = \"use {module}{cursor}\" }".into(),
         ..Options::default()
     };
     let mut fx = ws.start(probe_script(), options).await?;
@@ -1483,12 +1483,13 @@ fn configuration_answers(log: &Log) -> Vec<Value> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn api_config_is_the_servers_configuration_while_the_browser_is_open() -> anyhow::Result<()> {
+async fn codex_config_is_the_servers_configuration_while_the_browser_is_open() -> anyhow::Result<()>
+{
     let ws = Workspace::new();
     let script = path_query_script(&ws).pull_configuration(true);
     let options = Options::server(
         "config = { fake = { base = true, limit = 10 } }\n\
-         api-config = { fake = { limit = 1000 } }",
+         codex-config = { fake = { limit = 1000 } }",
     );
     let mut fx = ws.start(script, options).await?;
     // The editor tells the server its configuration once it is initialized, and answers its
@@ -1591,7 +1592,7 @@ async fn a_type_from_a_path_query_lists_its_fields_and_the_methods_of_its_impl_b
 }
 
 // ================================================================================================
-// 8. `:api-browse` end to end.
+// 8. `:codex-browse` end to end.
 
 /// The screen's text, one string per row.
 fn screen_rows(app: &Application) -> Vec<String> {
@@ -1615,13 +1616,13 @@ fn row_with(app: &Application, text: &str) -> Option<String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn api_browse_picker_end_to_end() -> anyhow::Result<()> {
+async fn codex_browse_picker_end_to_end() -> anyhow::Result<()> {
     let ws = Workspace::new();
     let script = path_query_script(&ws);
     let mut fx = ws.start(script, Options::default()).await?;
 
     // The roots.
-    fx.harness.keys(":api-browse<ret>").await?;
+    fx.harness.keys(":codex-browse<ret>").await?;
     fx.harness
         .until("the roots are listed", |app| {
             ["Codebase", "Scope", "Packages", "Std"]
@@ -1739,7 +1740,7 @@ async fn api_browse_picker_end_to_end() -> anyhow::Result<()> {
     }
 
     // Again, to an item deeper in the file: Circle's sibling Shape is on line 5 of the file.
-    fx.harness.keys(":api-browse<ret>").await?;
+    fx.harness.keys(":codex-browse<ret>").await?;
     fx.harness
         .until("the picker is back", |app| screen_contains(app, "Packages"))
         .await;
@@ -1781,7 +1782,7 @@ async fn api_browse_picker_end_to_end() -> anyhow::Result<()> {
     );
 
     // `Esc` closes the picker.
-    fx.harness.keys(":api-browse<ret>").await?;
+    fx.harness.keys(":codex-browse<ret>").await?;
     fx.harness
         .until("the picker is back", |app| screen_contains(app, "Codebase"))
         .await;
@@ -1795,22 +1796,22 @@ async fn api_browse_picker_end_to_end() -> anyhow::Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn api_browse_in_a_scratch_buffer_shows_an_error() -> anyhow::Result<()> {
+async fn codex_browse_in_a_scratch_buffer_shows_an_error() -> anyhow::Result<()> {
     // A scratch buffer has no language.
     let mut harness = Harness::new(AppBuilder::new().with_config(test_config()))?;
-    harness.keys(":api-browse<ret>").await?;
+    harness.keys(":codex-browse<ret>").await?;
     harness
         .until("the error is shown", |app| {
             app.editor
                 .get_status()
-                .is_some_and(|(message, _)| message.starts_with("API browser:"))
+                .is_some_and(|(message, _)| message.starts_with("Codex browser:"))
         })
         .await;
     assert!(
         harness
             .errors
             .iter()
-            .any(|error| error.starts_with("API browser:")),
+            .any(|error| error.starts_with("Codex browser:")),
         "{:?}",
         harness.errors
     );
@@ -1819,7 +1820,7 @@ async fn api_browse_in_a_scratch_buffer_shows_an_error() -> anyhow::Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn api_browse_without_a_running_language_server_shows_an_error() -> anyhow::Result<()> {
+async fn codex_browse_without_a_running_language_server_shows_an_error() -> anyhow::Result<()> {
     // A Rust file whose language server is not running (the tests' default turns them off).
     let ws = Workspace::new();
     let mut harness = Harness::new(
@@ -1827,19 +1828,19 @@ async fn api_browse_without_a_running_language_server_shows_an_error() -> anyhow
             .with_config(test_config())
             .with_file(ws.path("src/lib.rs"), None),
     )?;
-    harness.keys(":api-browse<ret>").await?;
+    harness.keys(":codex-browse<ret>").await?;
     harness
         .until("the error is shown", |app| {
-            app.editor
-                .get_status()
-                .is_some_and(|(message, _)| message.starts_with("API browser: no language server"))
+            app.editor.get_status().is_some_and(|(message, _)| {
+                message.starts_with("Codex browser: no language server")
+            })
         })
         .await;
     assert!(
         harness
             .errors
             .iter()
-            .any(|error| error.starts_with("API browser: no language server")),
+            .any(|error| error.starts_with("Codex browser: no language server")),
         "{:?}",
         harness.errors
     );

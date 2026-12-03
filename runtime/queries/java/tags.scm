@@ -25,3 +25,33 @@
 
 (enum_constant
   name: (identifier) @definition.constant)
+
+; The API browser (this fork): declarations with a `public` modifier.
+(class_declaration
+  (modifiers "public")
+  name: (identifier) @public)
+
+(interface_declaration
+  (modifiers "public")
+  name: (identifier) @public)
+
+(record_declaration
+  (modifiers "public")
+  name: (identifier) @public)
+
+(enum_declaration
+  (modifiers "public")
+  name: (identifier) @public)
+
+(method_declaration
+  (modifiers "public")
+  name: (identifier) @public)
+
+(constructor_declaration
+  (modifiers "public")
+  name: (identifier) @public)
+
+(field_declaration
+  (modifiers "public")
+  declarator: (variable_declarator
+    name: (identifier) @public))

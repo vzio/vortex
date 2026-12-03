@@ -164,7 +164,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Markdown writing helpers | `vortex-term/src/markdown_writing.rs` and `vortex-term/src/markdown_writing/` (`lists.rs` list continuation and renumbering, `actions.rs` the Markdown actions, `format.rs` format on save and its fallback, `tables.rs` the table alignment), `vortex-term/src/builtin_actions.rs` (the built-in actions of `space a`), `vortex-term/tests/test/markdown_writing.rs` |
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
-| API browser (in progress) | `vortex-term/src/api/` (`mod.rs` the browser: the tree, its tasks and their cancellation; `load.rs` the providers; `node.rs` the nodes; `temp.rs` temporary documents; `tags.rs` the tree-sitter skeleton; `picker.rs` `:api-browse`), `Client::cancellable_call` and `Client::set_config_overlay` in `vortex-lsp/src/client.rs`, `HiddenDocuments` in `vortex-lsp/src/lib.rs`, `vortex-term/tests/fake_lsp/main.rs` (a scripted fake language server), `vortex-term/tests/test/fake_lsp.rs`, `vortex-term/tests/test/api_browser.rs`, `vortex-term/tests/test/api_report.rs` (the measurements against real servers) |
+| API browser (in progress) | `vortex-term/src/codex/browse/` (`mod.rs` the browser: the tree, its tasks and their cancellation; `load.rs` the providers; `node.rs` the nodes; `vortex-codex/src/documents.rs` temporary documents; `tags.rs` the tree-sitter skeleton; `picker.rs` `:codex-browse`), `Client::cancellable_call` and `Client::set_config_overlay` in `vortex-lsp/src/client.rs`, `HiddenDocuments` in `vortex-lsp/src/lib.rs`, `vortex-term/tests/fake_lsp/main.rs` (a scripted fake language server), `vortex-term/tests/test/fake_lsp.rs`, `vortex-term/tests/test/codex_browse.rs`, `vortex-term/tests/test/codex_report.rs` (the measurements against real servers) |
 | Codex (design, spike) | `vortex-codex-layout/` (no dependencies: `graph.rs` the graph and its text format, `layout.rs` the world layout, `zoom.rs` the levels and weights, `render.rs` the painter; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`), `vortex-codex/` (`model.rs` the data model, `scan.rs` the repository walk, `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex_spike.rs` (the hidden `:codex-spike` screen, its gathering task, `mermaid_source`), the `ScreenKind::Codex` arms in `vortex-term/src/screens.rs`, `vortex-term/tests/test/codex_spike.rs` |
 | Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
@@ -307,19 +307,19 @@ in `vortex-view/src/editor.rs` and `breakpoint_pauses` in `vortex-view/src/debug
 `vortex-view/src/debug/history.rs`; `takes` of `DebugTemplate` in `vortex-core/src/syntax/config.rs`
 and `languages.toml`; the debug mode scopes in `theme.toml` and `matrix_theme.toml`.
 
-The API browser changes core files: `api-roots`, `api-separator`, `api-probe` (`ApiProbe`) of
-`LanguageConfiguration` and `api-config`, `api-params` of `LanguageServerConfiguration` in
+The browser changes core files: `codex-roots`, `codex-separator`, `codex-probe` (`CodexProbe`) of
+`LanguageConfiguration` and `codex-config`, `codex-params` of `LanguageServerConfiguration` in
 `vortex-core/src/syntax/config.rs`, with their defaults in `languages.toml`; the `@public` captures
 of `runtime/queries/rust/tags.scm` and the definitions added to `runtime/queries/typescript/tags.scm`;
 hierarchical document symbols in the client's capabilities (the `space s` picker fills its container
 column from the parent symbol, in `commands/lsp.rs`), `Client::config` returning the settings
 with the overlay merged, and `Registry::hidden_documents` in `vortex-lsp`; the publishDiagnostics
 handler dropping hidden documents' diagnostics and the configuration answer in
-`application.rs`; `:api-browse` in `typed.rs`; `jump_to_position` made `pub(crate)` in
+`application.rs`; `:codex-browse` in `typed.rs`; `jump_to_position` made `pub(crate)` in
 `commands/lsp.rs`; `autotests = false` and the test targets listed in `vortex-term/Cargo.toml`, for
 the fake server's binary.
 
-Codex's spike changes core files: `ScreenKind::Codex` in `vortex-view/src/screen.rs`; `:codex-spike` and `HIDDEN_COMMANDS` (commands left out of the command line's completion) in `commands/typed.rs`, which the command palette in `commands.rs` also leaves out; `api/temp.rs` made `pub(crate)`; the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`) and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua; the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
+Codex's spike changes core files: `ScreenKind::Codex` in `vortex-view/src/screen.rs`; `:codex-spike` and `HIDDEN_COMMANDS` (commands left out of the command line's completion) in `commands/typed.rs`, which the command palette in `commands.rs` also leaves out; `TempDocument` in `vortex-codex/src/documents.rs`; the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`) and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua; the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
 
 The hex view changes core files: `ScreenKind::Hex` in `vortex-view/src/screen.rs`; binary files
 opening with `open_binary` in `Editor::open` (`vortex-view/src/editor.rs`); `is_binary`, moved from
@@ -3816,12 +3816,12 @@ The debugger doesn't change text, so it has no `:practice` exercise; debug mode 
 
 A browser of everything a language server knows, before you type or hover anything: one
 presentation for every language and package. This first step is the data layer and a plain
-`:api-browse` picker to try it; the browser proper (`space ?`, actions on the items) comes next.
+`:codex-browse` picker to try it; the browser proper (`space ?`, actions on the items) comes next.
 No key is bound yet.
 
 ### Usage
 
-`:api-browse` (also in the command palette) opens a picker on the current buffer's language
+`:codex-browse` (also in the command palette) opens a picker on the current buffer's language
 server, one level at a time:
 
 - **Codebase**: the workspace's directories and the files of the server's languages, then each
@@ -3830,7 +3830,7 @@ server, one level at a time:
 - **Scope**: everything usable at the cursor, from a completion request at its position with
   nothing typed.
 - **Packages**: the dependencies, their modules, their items, their members.
-- **Std**: the roots of the standard library (`api-roots`), browsed like packages.
+- **Std**: the roots of the standard library (`codex-roots`), browsed like packages.
 
 In the picker's normal mode `l` opens the selected item, `h` goes back, `Enter` goes to its
 definition (or opens it when it has none), `s` filters the level, `?` lists the keys and `Esc`
@@ -3840,7 +3840,7 @@ and how long it took; the preview shows the selected item's path, kind, place, s
 ### Providers
 
 Each level is loaded by a provider, chosen by what the server advertises and how it answers,
-never by its name (`vortex-term/src/api/load.rs`):
+never by its name (`vortex-term/src/codex/browse/load.rs`):
 
 | Provider | Request | Used for |
 | --- | --- | --- |
@@ -3849,7 +3849,7 @@ never by its name (`vortex-term/src/api/load.rs`):
 | Tree-sitter tags | none (`tags.scm`) | a file's skeleton before its symbols; which items are public (Rust `pub`, TypeScript `export`, from `@public` captures) |
 | Path queries | `workspace/symbol` with `std::collections::` | Packages and Std, when the server answers the query of the separator alone (`::`) with modules |
 | Completion at the cursor | `textDocument/completion`, no edit | Scope |
-| Temporary documents | `didOpen` of a template from `api-probe`, `textDocument/completion` (or `definition`) in it, `didClose` | Packages and Std otherwise |
+| Temporary documents | `didOpen` of a template from `codex-probe`, `textDocument/completion` (or `definition`) in it, `didClose` | Packages and Std otherwise |
 | Definition | `textDocument/definition`, then the document symbols of the file it leads to | a type's members (past a re-export), a C header's members, an item's place |
 | Docs | the completion item's own docs, `completionItem/resolve`, or `textDocument/hover` at the item's place (or at its name in a temporary document) | the preview |
 
@@ -3858,7 +3858,7 @@ whole word (`impl Shape for Circle`), or those symbols themselves when they have
 `(*Rect).Area`).
 
 Temporary documents are opened under a virtual path in the workspace
-(`vortex_api_probe_<pid>_<n>.<ext>`, in `api-probe.dir` when set), never written to disk, and
+(`vortex_codex_probe_<pid>_<n>.<ext>`, in `codex-probe.dir` when set), never written to disk, and
 closed as soon as their request is answered. A completion in one is asked at once, and again
 (at most three times) when the answer is empty, has no module, file or folder for a list of
 packages, or is incomplete before the server published diagnostics for it: clangd answers from
@@ -3882,31 +3882,31 @@ All in `languages.toml`, with defaults for Rust, TypeScript and JavaScript, Go, 
 ```toml
 [[language]]
 name = "rust"
-api-roots = ["std", "core", "alloc"]   # the Std view's roots
-api-separator = "::"                    # joins paths, and makes path queries (default ".")
+codex-roots = ["std", "core", "alloc"]   # the Std view's roots
+codex-separator = "::"                    # joins paths, and makes path queries (default ".")
 
 [[language]]
 name = "typescript"
-api-roots = ["globalThis"]
+codex-roots = ["globalThis"]
 # temporary documents: {module} is the module's path, {cursor} where completion is asked,
 # {definition} where to ask for a definition (then the document symbols of its file)
-api-probe = { packages = "import * as m from \"{module}{cursor}\";", members = "import * as m from \"{module}\";\nm.{cursor}", std = "{module}.{cursor}" }
+codex-probe = { packages = "import * as m from \"{module}{cursor}\";", members = "import * as m from \"{module}\";\nm.{cursor}", std = "{module}.{cursor}" }
 
 [language-server.rust-analyzer]
-api-config.workspace.symbol.search.limit = 100000   # merged over `config` while the browser is open
+codex-config.workspace.symbol.search.limit = 100000   # merged over `config` while the browser is open
 
 [language-server]
-clangd = { command = "clangd", api-params = { limit = 0 } }   # added to its symbol and completion requests
+clangd = { command = "clangd", codex-params = { limit = 0 } }   # added to its symbol and completion requests
 ```
 
-- `api-probe.packages` lists the packages under `{module}` (empty at the top); a completion that
+- `codex-probe.packages` lists the packages under `{module}` (empty at the top); a completion that
   ends in `/` is a directory of packages (Go's `net/`, C's `sys/`).
-- `api-probe.members` lists a package's members; `api-probe.std` a root of the standard library's
-  (defaults to `members`); `api-probe.dir` puts the documents in a directory of their own, which
+- `codex-probe.members` lists a package's members; `codex-probe.std` a root of the standard library's
+  (defaults to `members`); `codex-probe.dir` puts the documents in a directory of their own, which
   needn't exist (Go: a package clause must agree with the files around it).
-- `api-config` is an overlay on the server's settings while the browser is open
+- `codex-config` is an overlay on the server's settings while the browser is open
   (`Client::set_config_overlay`, which sends `workspace/didChangeConfiguration` and answers
-  `workspace/configuration` with the overlay merged); `api-params` adds fields to the requests.
+  `workspace/configuration` with the overlay merged); `codex-params` adds fields to the requests.
 
 ### What each server gives
 
@@ -3924,7 +3924,7 @@ Measured on small projects (see the PR's report for the numbers):
   and a package's members, docs in the completion items (no resolve).
 - **clangd** (18): temporary documents for the headers (as a tree, `limit = 0` lifts its cap of
   100), a header's members as the document symbols of the file `#include` leads to.
-- **lua-language-server**: configured (`api-roots`, `api-probe`) but not measured: it couldn't be
+- **lua-language-server**: configured (`codex-roots`, `codex-probe`) but not measured: it couldn't be
   installed where this was built.
 
 ### Limitations
@@ -4026,7 +4026,7 @@ from those done in 600 s).
 
 | Repo | File level | Folder level | Repo level |
 | --- | --- | --- | --- |
-| Vortex | `api/load.rs`: 52 functions, 450 calls, 61 ms | `vortex-term/src/api`: 6 files, 117 imports, 51 ms | 461 files, 7219 imports, 77 packages: 7.6 s |
+| Vortex | `codex/browse/load.rs`: 52 functions, 450 calls, 61 ms | `vortex-term/src/codex/browse`: 6 files, 117 imports, 51 ms | 461 files, 7219 imports, 77 packages: 7.6 s |
 | rust-analyzer | `hir/src/lib.rs`: 597 functions, 2317 calls, 582 ms | `crates/hir/src`: 11 files, 934 imports, 303 ms | 1518 files, 19754 imports, 91 packages: 6.5 s |
 | vscode | `textModel.ts`: 256 functions, 603 calls, 32457 ms | `editor/common/model`: 15 files, 129 imports, 148 ms | 16311 files: 484.5 s (1000 measured, 12582 imports) |
 | fzf | `terminal.go`: 182 functions, 934 calls, 381 ms | `src`: 46 files, 235 imports, 1444 ms | 91 files, 386 imports, 9 packages: 3.1 s |
@@ -4110,14 +4110,14 @@ every symbol of the tags skeleton; a drawing is 200×60 cells):
   that type: rust-analyzer lists `impl` blocks beside their type, and fields took the room of
   the functions at the closest zoom.
 
-**From the API browser's data layer**, Codex takes the plumbing and leaves the tree: temporary
-documents (`api/temp.rs`, now `pub(crate)`) and hidden diagnostics, `Client::cancellable_call`,
-the tags skeleton idea (`api/tags.rs`; Codex's own `syntax.rs` also reads `@import` and
+**From the browser's data layer**, Codex takes the plumbing and leaves the tree: temporary
+documents (`vortex-codex/src/documents.rs`) and hidden diagnostics, `Client::cancellable_call`,
+the tags skeleton idea (`codex/browse/tags.rs`; Codex's own `syntax.rs` also reads `@import` and
 `@reference.call`), and the "open the editor's buffer as it is, other files from disk" rule. What
-should move to `vortex-codex` when the real screen comes: `temp.rs` (it needs nothing of the
+should move to `vortex-codex` when the real screen comes: `documents.rs` (it needs nothing of the
 terminal crate but `HiddenDocuments`, which is `vortex-lsp`'s) and the parts of `load.rs` that
 open a file on the server and wait for it to be parsed (`open_real`, `parsed`). The browser's
-providers (path queries, completion probes, packages) stay in `api/`: Codex doesn't browse
+providers (path queries, completion probes, packages) stay in `codex/browse/`: Codex doesn't browse
 packages, it names them.
 
 ### The layout

@@ -26,3 +26,16 @@
     (identifier) @name
     (field_expression field: (field_identifier) @name)
   ]) @reference.call
+
+; The API browser (this fork): functions that are not `static` (a declaration in a header
+; counts the same). The name is the function declarator's identifier, the definition itself.
+(
+  [
+    (function_definition
+      declarator: (function_declarator
+        declarator: [(identifier) (field_identifier)] @public))
+    (declaration
+      declarator: (function_declarator
+        declarator: [(identifier) (field_identifier)] @public))
+  ] @_def
+  (#not-match? @_def "^static"))

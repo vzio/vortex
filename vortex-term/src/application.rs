@@ -135,6 +135,7 @@ impl Application {
         // --plain` never shows it
         let dashboard = !args.plain
             && args.debug.is_none()
+            && args.codex.is_none()
             && config
                 .load()
                 .editor
@@ -256,6 +257,17 @@ impl Application {
         // `vx --watch` (this fork)
         if args.watch {
             if let Err(err) = crate::watch::start(&mut editor) {
+                editor.set_error(err.to_string());
+            }
+        }
+
+        // `vx --codex [path]` (this fork)
+        if let Some(path) = args.codex {
+            let target = match path {
+                Some(path) => crate::codex::Target::Path(path),
+                None => crate::codex::Target::Repo,
+            };
+            if let Err(err) = crate::codex::open(&mut editor, target) {
                 editor.set_error(err.to_string());
             }
         }

@@ -1,0 +1,505 @@
+//! What Codex knows, kept for the session (this fork): one repository's model in memory, from
+//! the first time Codex opens until the editor quits, so that opening it again is instant.
+//! Nothing is written to disk.
+//!
+//! - **Pay for what you use**: nothing exists before Codex first opens. While no Codex screen is
+//!   open, the model only sits in memory: no task, no watcher, nothing per keystroke.
+//! - **Leases**: each open Codex screen holds a [`Lease`]. The first starts the gathering task
+//!   (and the scan the very first time, or a walk of the disk for what changed since); the last
+//!   one dropped stops it, and what was asked and not answered is asked again next time.
+//! - **Invalidation per file**: an edited buffer is seen by its version, when Codex opens and
+//!   while it is open (each draw compares the versions of the open buffers, a handful); a file
+//!   changed on disk by its modification time and size, in the walk when Codex opens. Either
+//!   drops what the file said (its symbols, its edges out), asked for again when shown.
+//! - **The graph and its layout** are made again from the model when updates arrived, at most
+//!   every [`REBUILD`] while answers stream in; the layout only when nodes changed (a file's
+//!   symbols: files and folders never move).
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use tokio::sync::{mpsc, watch};
+use vortex_codex::lsp::{self as asks, Ask};
+use vortex_codex::model::{Changed, Load, Model, NodeId, NodeKind, Request, Why};
+use vortex_codex_layout::{Facts, Graph, Layout, NodeId as GraphId};
+use vortex_lsp::Client;
+use vortex_view::Editor;
+
+use super::gather::{Gather, Job, Message, Plan};
+
+/// The least time between two rebuilds of the graph while answers stream in.
+pub const REBUILD: Duration = Duration::from_millis(150);
+
+thread_local! {
+    static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` on the session, if Codex has opened in this editor.
+pub fn with<R>(f: impl FnOnce(&mut Session) -> R) -> Option<R> {
+    SESSION.with(|session| session.borrow_mut().as_mut().map(f))
+}
+
+/// The graph of the model, with what is made from it.
+pub struct Map {
+    pub graph: Graph,
+    pub layout: Layout,
+    pub facts: Facts,
+    /// The model's nodes in the graph, and back (a field folded into its type maps to the type;
+    /// the type maps back to itself).
+    pub to_graph: HashMap<NodeId, GraphId>,
+    pub to_model: HashMap<GraphId, NodeId>,
+}
+
+impl Map {
+    fn new(model: &Model, layout: Option<Layout>) -> Self {
+        let (graph, to_graph) = model.graph();
+        let mut pairs: Vec<(NodeId, GraphId)> = to_graph.iter().map(|(&m, &g)| (m, g)).collect();
+        pairs.sort();
+        let mut to_model = HashMap::new();
+        for (model_id, graph_id) in pairs {
+            to_model.entry(graph_id).or_insert(model_id);
+        }
+        let layout = layout.unwrap_or_else(|| vortex_codex_layout::layout(&graph));
+        let facts = Facts::new(&graph);
+        Self {
+            graph,
+            layout,
+            facts,
+            to_graph,
+            to_model,
+        }
+    }
+}
+
+struct Task {
+    handle: tokio::task::JoinHandle<()>,
+    plans: watch::Sender<Plan>,
+}
+
+impl Drop for Task {
+    fn drop(&mut self) {
+        self.handle.abort();
+    }
+}
+
+pub struct Session {
+    pub root: PathBuf,
+    /// `None` until the first scan is done.
+    pub model: Option<Model>,
+    pub map: Option<Map>,
+    /// Counts the rebuilds of the map: drawings made from an older one are stale.
+    pub version: u64,
+    sender: mpsc::UnboundedSender<Message>,
+    messages: mpsc::UnboundedReceiver<Message>,
+    task: Option<Task>,
+    leases: usize,
+    /// What arrived and isn't in the map yet.
+    dirty_nodes: bool,
+    dirty_edges: bool,
+    built: Instant,
+    redraw_pending: bool,
+    /// The buffers' versions last seen, by path.
+    versions: HashMap<PathBuf, i32>,
+    /// The jobs the task has done (since it started), and when the scan started.
+    pub done: HashSet<Job>,
+    pub plan: Plan,
+    pub opened: Instant,
+}
+
+/// Held by each open Codex screen: the last one dropped stops the gathering.
+pub struct Lease(());
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        SESSION.with(|session| {
+            // a lease is never dropped while the session is borrowed (screens drop outside it);
+            // if it were, the task would stop with the session instead
+            let Ok(mut session) = session.try_borrow_mut() else {
+                return;
+            };
+            if let Some(session) = session.as_mut() {
+                session.leases = session.leases.saturating_sub(1);
+                if session.leases == 0 {
+                    session.stop();
+                }
+            }
+        });
+    }
+}
+
+/// A lease on the session of the repository at `root`, made (with its scan started) when
+/// Codex opens on it the first time; the session of another repository is dropped.
+pub fn acquire(editor: &Editor, root: &Path) -> Lease {
+    SESSION.with(|cell| {
+        let mut cell = cell.borrow_mut();
+        if cell.as_ref().is_none_or(|session| session.root != root) {
+            *cell = Some(Session::new(root.to_path_buf()));
+        }
+        let session = cell.as_mut().expect("just made");
+        session.leases += 1;
+        if session.task.is_none() {
+            session.start(editor);
+        }
+        session.sync(editor);
+    });
+    Lease(())
+}
+
+impl Session {
+    fn new(root: PathBuf) -> Self {
+        let (sender, messages) = mpsc::unbounded_channel();
+        Self {
+            root,
+            model: None,
+            map: None,
+            version: 0,
+            sender,
+            messages,
+            task: None,
+            leases: 0,
+            dirty_nodes: false,
+            dirty_edges: false,
+            built: Instant::now(),
+            redraw_pending: false,
+            versions: HashMap::new(),
+            done: HashSet::new(),
+            plan: Plan::default(),
+            opened: Instant::now(),
+        }
+    }
+
+    /// Starts the gathering task, and the scan (the first time) or the walk for what changed.
+    fn start(&mut self, editor: &Editor) {
+        let loader = editor.syn_loader.load_full();
+        let sender = self.sender.clone();
+        let root = self.root.clone();
+        self.opened = Instant::now();
+        match &self.model {
+            None => {
+                let loader = loader.clone();
+                tokio::task::spawn_blocking(move || {
+                    let model = vortex_codex::scan::scan(&root, &loader);
+                    let _ = sender.send(Message::Scanned(model));
+                    vortex_event::request_redraw();
+                });
+            }
+            Some(model) => {
+                let model = model.clone();
+                let loader = loader.clone();
+                tokio::task::spawn_blocking(move || {
+                    let changes = vortex_codex::scan::changes(&model, &loader);
+                    if !changes.is_empty() {
+                        let _ = sender.send(Message::Changes(changes));
+                        vortex_event::request_redraw();
+                    }
+                });
+            }
+        }
+        let (plans, receiver) = watch::channel(Plan::default());
+        let gather = Gather {
+            hidden: editor.language_servers.hidden_documents.clone(),
+            loader,
+            root: self.root.clone(),
+            sender: self.sender.clone(),
+        };
+        let handle = tokio::spawn(gather.run(receiver));
+        self.done.clear();
+        self.plan = Plan::default();
+        self.task = Some(Task { handle, plans });
+    }
+
+    /// Stops the gathering task: what it was asked and didn't answer is asked again next time.
+    fn stop(&mut self) {
+        self.task = None;
+        if let Some(model) = &mut self.model {
+            model.reset_loading();
+        }
+    }
+
+    /// Whether the gathering runs (a Codex screen is open).
+    pub fn is_running(&self) -> bool {
+        self.task.is_some()
+    }
+
+    /// Invalidates the files whose buffers changed since they were last seen.
+    pub fn sync(&mut self, editor: &Editor) {
+        let Some(model) = &mut self.model else {
+            return;
+        };
+        for doc in editor.documents() {
+            let Some(path) = doc.path() else {
+                continue;
+            };
+            let Some(file) = model.file(path) else {
+                continue;
+            };
+            let version = doc.version();
+            let seen = self.versions.insert(path.to_path_buf(), version);
+            // a buffer seen for the first time differs from the disk only if it is modified
+            let changed = match seen {
+                Some(seen) => seen != version,
+                None => doc.is_modified(),
+            };
+            if changed {
+                let code = matches!(model.node(file).kind, NodeKind::File { code: true, .. });
+                let lines = if code {
+                    vortex_codex::scan::count_lines(&doc.text().to_string())
+                } else {
+                    0
+                };
+                model.invalidate(path, Why::Edited { lines });
+                self.dirty_nodes = true;
+            }
+        }
+    }
+
+    /// Takes what the tasks sent; makes the map again when something changed and the last
+    /// rebuild is old enough (else a redraw comes back for it).
+    pub fn poll(&mut self) {
+        while let Ok(message) = self.messages.try_recv() {
+            match message {
+                Message::Scanned(model) => {
+                    self.model = Some(model);
+                    self.dirty_nodes = true;
+                }
+                Message::Changes(changes) => {
+                    let Some(model) = &mut self.model else {
+                        continue;
+                    };
+                    for (path, why, stamp) in changes {
+                        // a buffer's own changes are its version's, not the disk's
+                        if matches!(why, Why::Changed { .. }) && self.versions.contains_key(&path) {
+                            if let (Some(file), Some(stamp)) = (model.file(&path), stamp) {
+                                model.set_stamp(file, stamp);
+                            }
+                            continue;
+                        }
+                        model.invalidate(&path, why);
+                        if let (Some(file), Some(stamp)) = (model.file(&path), stamp) {
+                            model.set_stamp(file, stamp);
+                        }
+                    }
+                    self.dirty_nodes = true;
+                }
+                Message::Update(update) => {
+                    let Some(model) = &mut self.model else {
+                        continue;
+                    };
+                    match model.apply(update) {
+                        Changed::Nodes => self.dirty_nodes = true,
+                        Changed::Edges => self.dirty_edges = true,
+                        Changed::Nothing => {}
+                    }
+                }
+                Message::Done(job) => {
+                    self.done.insert(job);
+                }
+            }
+        }
+        let Some(model) = &self.model else {
+            return;
+        };
+        if !(self.dirty_nodes || self.dirty_edges) {
+            return;
+        }
+        if self.map.is_some() && self.built.elapsed() < REBUILD {
+            if !self.redraw_pending {
+                self.redraw_pending = true;
+                tokio::spawn(async {
+                    tokio::time::sleep(REBUILD).await;
+                    vortex_event::request_redraw();
+                });
+            }
+            return;
+        }
+        let layout = match (&mut self.map, self.dirty_nodes) {
+            (Some(map), false) => Some(std::mem::replace(
+                &mut map.layout,
+                vortex_codex_layout::layout(&Graph::new("")),
+            )),
+            _ => None,
+        };
+        self.map = Some(Map::new(model, layout));
+        self.version += 1;
+        self.built = Instant::now();
+        self.redraw_pending = false;
+        self.dirty_nodes = false;
+        self.dirty_edges = false;
+    }
+
+    /// Sends the task a new plan, if it differs from the last one.
+    pub fn send_plan(&mut self, plan: Plan) {
+        if plan == self.plan {
+            return;
+        }
+        self.plan = plan.clone();
+        if let Some(task) = &self.task {
+            let _ = task.plans.send(plan);
+        }
+    }
+
+    /// How many of the plan's jobs of each kind are done: `(symbols, calls, imports)`, each as
+    /// `(done, total)`.
+    pub fn progress(&self) -> [(usize, usize); 3] {
+        let mut counts = [(0, 0); 3];
+        for job in &self.plan.jobs {
+            let index = match job {
+                Job::Symbols { .. } => 0,
+                Job::Calls { .. } => 1,
+                Job::Imports { .. } => 2,
+            };
+            counts[index].1 += 1;
+            counts[index].0 += self.done.contains(job) as usize;
+        }
+        counts
+    }
+}
+
+/// What a screen wants asked, in its order; [`plan`] turns it into jobs.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Wants {
+    /// Files whose symbols to show (the focus's first, then the drawn ones nearest the cursor).
+    pub symbols: Vec<NodeId>,
+    /// The file whose functions' calls to show, and its functions in order (the ones on screen
+    /// nearest the cursor first, then the rest of the file).
+    pub calls: Option<(NodeId, Vec<NodeId>)>,
+    /// Files whose imports to show, nearest the cursor first.
+    pub imports: Vec<NodeId>,
+}
+
+/// The servers running that answer `ask` for files of `path`'s language, the first one.
+fn server_for(
+    editor: &Editor,
+    path: &Path,
+    ask: Ask,
+    servers: &mut Vec<Arc<Client>>,
+) -> Option<usize> {
+    let loader = editor.syn_loader.load();
+    let language = loader.language_for_filename(path)?;
+    let config = loader.language(language).config().clone();
+    let client = config.language_servers.iter().find_map(|features| {
+        editor
+            .language_servers
+            .iter_clients()
+            .find(|client| {
+                client.name() == features.name
+                    && client.is_initialized()
+                    && asks::supports(client, ask)
+            })
+            .cloned()
+    })?;
+    match servers.iter().position(|known| known.id() == client.id()) {
+        Some(index) => Some(index),
+        None => {
+            servers.push(client);
+            Some(servers.len() - 1)
+        }
+    }
+}
+
+/// The plan for `wants`: each file's requests not answered yet, marked asked (the generation
+/// they must answer for), with the server to ask (none for symbols: the tags query).
+pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
+    let mut plan = Plan::default();
+    let root = model.root.clone();
+    let mut by_language: HashMap<(Option<String>, u8), Option<usize>> = HashMap::new();
+    let mut server = |model: &Model, file: NodeId, ask: Ask, servers: &mut Vec<Arc<Client>>| {
+        let language = match &model.node(file).kind {
+            NodeKind::File { language, .. } => language.clone(),
+            _ => None,
+        };
+        let key = (language, ask as u8);
+        *by_language
+            .entry(key)
+            .or_insert_with(|| server_for(editor, &root.join(model.path(file)), ask, servers))
+    };
+    // a request still to answer: its generation, asking for it if nobody did
+    let pending = |model: &mut Model, file: NodeId, request: Request| -> Option<u64> {
+        let state = model.state(file)?;
+        let load = match request {
+            Request::Symbols => &state.symbols,
+            Request::Imports => &state.imports,
+            Request::Calls => &state.calls,
+        };
+        match load {
+            Load::NotAsked => Some(model.ask(file, request)),
+            Load::Loading => Some(state.generation),
+            Load::Ready { .. } | Load::Failed(_) => None,
+        }
+    };
+    let code = |model: &Model, file: NodeId| {
+        matches!(model.node(file).kind, NodeKind::File { code: true, .. })
+    };
+    let mut symbols = Vec::new();
+    for &file in &wants.symbols {
+        if !code(model, file) {
+            continue;
+        }
+        let server = server(model, file, Ask::DocumentSymbols, &mut plan.servers);
+        if let Some(generation) = pending(model, file, Request::Symbols) {
+            symbols.push(Job::Symbols {
+                file: root.join(model.path(file)),
+                generation,
+                server,
+            });
+        }
+    }
+    let mut calls = Vec::new();
+    if let Some((file, functions)) = &wants.calls {
+        let ready = model
+            .state(*file)
+            .is_some_and(|state| matches!(state.symbols, Load::Ready { .. }));
+        if let (true, Some(server)) = (
+            ready,
+            server(model, *file, Ask::CallHierarchy, &mut plan.servers),
+        ) {
+            let generation = model.state(*file).map_or(0, |state| state.generation);
+            for &function in functions {
+                if model.calls_known(function) {
+                    continue;
+                }
+                if let Some(path) = model.symbol_path(function) {
+                    calls.push(Job::Calls {
+                        file: root.join(model.path(*file)),
+                        generation,
+                        function: path,
+                        server,
+                    });
+                }
+            }
+        }
+    }
+    let mut imports = Vec::new();
+    for &file in &wants.imports {
+        if !code(model, file) {
+            continue;
+        }
+        let Some(server) = server(model, file, Ask::Definition, &mut plan.servers) else {
+            continue;
+        };
+        if let Some(generation) = pending(model, file, Request::Imports) {
+            imports.push(Job::Imports {
+                file: root.join(model.path(file)),
+                generation,
+                server,
+            });
+        }
+    }
+    // the focus's symbols, the calls on screen, the drawn files' symbols, the imports
+    let mut symbols = symbols.into_iter();
+    plan.jobs.extend(symbols.next());
+    plan.jobs.extend(calls);
+    plan.jobs.extend(symbols);
+    plan.jobs.extend(imports);
+    for doc in editor.documents() {
+        if let Some(path) = doc.path() {
+            if path.starts_with(&root) {
+                plan.texts.insert(path.to_path_buf(), doc.text().clone());
+            }
+        }
+    }
+    plan
+}
