@@ -277,8 +277,9 @@ async fn imports_stream_in_and_are_lifted_to_folders() {
 const LIB: &str = "pub fn first() {\n    util::target();\n}\n\npub fn second() {\n    util::target();\n}\n\npub fn third() {\n    util::target();\n}\n";
 const UTIL: &str = "pub fn target() {}\n";
 
-#[tokio::test(flavor = "multi_thread")]
-async fn calls_stream_in_function_by_function_nearest_first() {
+/// Codex open on `src/lib.rs` (three functions calling `util::target`), the editor's cursor in
+/// the last one; waits until the call of the last function arrived.
+async fn calls_fixture() -> Fixture {
     let script = |root: &Path| {
         let mut script = Script::new()
             .capabilities(json!({"callHierarchyProvider": true}))
@@ -303,7 +304,6 @@ async fn calls_stream_in_function_by_function_nearest_first() {
             }]),
         )
     };
-    // the editor's cursor is in the last function
     let mut fixture = Fixture::start(
         &[("src/lib.rs", LIB), ("src/util.rs", UTIL)],
         Some(&script),
@@ -323,12 +323,35 @@ async fn calls_stream_in_function_by_function_nearest_first() {
             has_edge(model, EdgeKind::Calls, third, util)
         })
         .await;
-    let log = fixture.log();
-    let prepared = log.requests("textDocument/prepareCallHierarchy");
-    assert!(!prepared.is_empty(), "{:#?}", fixture.requests());
+    fixture
+}
+
+/// The lines of the `prepareCallHierarchy` requests, in order.
+fn prepared_lines(fixture: &Fixture) -> Vec<u64> {
+    fixture
+        .log()
+        .requests("textDocument/prepareCallHierarchy")
+        .iter()
+        .filter_map(|params| params["position"]["line"].as_u64())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn calls_stream_in_function_by_function() {
+    let fixture = calls_fixture().await;
+    // one request per function, none twice
+    let mut lines = prepared_lines(&fixture);
+    lines.sort_unstable();
+    assert_eq!(lines, [0, 4, 8], "{:#?}", fixture.requests());
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn calls_stream_in_nearest_first() {
+    let fixture = calls_fixture().await;
     assert_eq!(
-        prepared[0]["position"]["line"],
-        json!(8),
+        prepared_lines(&fixture).first(),
+        Some(&8),
         "the first call hierarchy request is for the function under the cursor: {:#?}",
         fixture.requests()
     );
@@ -388,18 +411,27 @@ async fn public_functions_are_marked() {
     fixture.finish().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn unresolved_call_sites_mark_the_function_incomplete() {
-    let lib = "fn twice() {\n    helper();\n    helper();\n}\n\nfn helper() {}\n";
-    let script = |root: &Path| {
-        Script::new()
+/// `lib` has `twice` (two call sites) first; `resolved` is the server's outgoing calls of it.
+async fn incomplete_fixture(lib: &'static str, resolved: bool) -> Fixture {
+    let script = move |root: &Path| {
+        let script = Script::new()
             .capabilities(json!({"callHierarchyProvider": true}))
             .call_item(
                 "src/lib.rs",
                 0,
                 Fixture::item(root, "src/lib.rs", "twice", 0, 3, 8),
+            );
+        if resolved {
+            script.outgoing_calls(
+                "twice",
+                json!([{
+                    "to": Fixture::item(root, "src/lib.rs", "helper", 5, 3, 9),
+                    "fromRanges": [range(1, 4, 10)],
+                }]),
             )
-            .outgoing_calls("twice", json!([]))
+        } else {
+            script.outgoing_calls("twice", json!([]))
+        }
     };
     let mut fixture = Fixture::start(
         &[("src/lib.rs", lib)],
@@ -411,13 +443,13 @@ async fn unresolved_call_sites_mark_the_function_incomplete() {
     fixture.keys("V").await;
     fixture
         .until_model("the calls of twice asked", |model, root| {
-            model
-                .state(node(model, root, "src/lib.rs", None).unwrap())
-                .is_some_and(|state| matches!(state.symbols, Load::Ready { .. }))
-                && node(model, root, "src/lib.rs", Some("twice"))
-                    .is_some_and(|id| model.calls_known(id))
+            node(model, root, "src/lib.rs", Some("twice")).is_some_and(|id| model.calls_known(id))
         })
         .await;
+    fixture
+}
+
+async fn assert_incomplete_with_two_sites(mut fixture: Fixture) {
     let root = fixture.root.clone();
     session::with(|s| {
         let model = s.model.as_ref().unwrap();
@@ -443,6 +475,19 @@ async fn unresolved_call_sites_mark_the_function_incomplete() {
         fixture.harness.step(Duration::from_millis(50)).await;
     }
     fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unresolved_call_sites_mark_the_function_incomplete() {
+    let lib = "fn twice() {\n    helper();\n    helper();\n}\n\nfn helper() {}\n";
+    assert_incomplete_with_two_sites(incomplete_fixture(lib, false).await).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn call_sites_the_server_did_not_resolve_mark_the_function_incomplete() {
+    // three call sites, the server resolves one of them: two sites are missing
+    let lib = "fn twice() {\n    helper();\n    helper();\n    helper();\n}\n\nfn helper() {}\n";
+    assert_incomplete_with_two_sites(incomplete_fixture(lib, true).await).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -394,6 +394,9 @@ pub async fn imports(
         for edge in &mut found {
             edge.incomplete = Some(Incomplete::Unresolved { sites: unresolved });
         }
+        if let (true, Ok(path)) = (found.is_empty(), uri.to_file_path()) {
+            found.push(Found::unresolved(None, path, unresolved));
+        }
     }
     Ok(found)
 }
@@ -421,6 +424,7 @@ pub async fn calls(
         let incomplete = (sites > resolved).then_some(Incomplete::Unresolved {
             sites: sites - resolved,
         });
+        let before = found.len();
         for (location, count) in calls {
             let Some(to) = target(root, &location, roots) else {
                 continue;
@@ -431,6 +435,11 @@ pub async fn calls(
                 count,
                 incomplete,
             });
+        }
+        if let (Some(Incomplete::Unresolved { sites }), true, Ok(path)) =
+            (incomplete, found.len() == before, uri.to_file_path())
+        {
+            found.push(Found::unresolved(Some(function.name_at), path, sites));
         }
     }
     Ok(found)

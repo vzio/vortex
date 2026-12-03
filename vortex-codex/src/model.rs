@@ -212,8 +212,22 @@ pub struct Found {
     /// for the file itself.
     pub from: Option<(u32, u32)>,
     pub to: Target,
+    /// The sites counted; 0 for no edge, only the `incomplete` mark on `from` (sites the server
+    /// resolved to nothing, when nothing else was found to carry the mark).
     pub count: u32,
     pub incomplete: Option<Incomplete>,
+}
+
+impl Found {
+    /// No edge, only the mark of `sites` unresolved sites on `from` (in the file at `path`).
+    pub fn unresolved(from: Option<(u32, u32)>, path: PathBuf, sites: u32) -> Self {
+        Self {
+            from,
+            to: Target::File { path, at: None },
+            count: 0,
+            incomplete: Some(Incomplete::Unresolved { sites }),
+        }
+    }
 }
 
 /// An answer, streamed to the model.
@@ -630,7 +644,7 @@ impl Model {
                         }
                         other => other,
                     };
-                    if from == to {
+                    if from == to || found.count == 0 {
                         continue;
                     }
                     self.add_edge(Edge {
@@ -1162,6 +1176,39 @@ mod tests {
         model.invalidate(Path::new("src/a.rs"), Why::Edited { lines: 90 });
         let (graph, _) = model.graph();
         assert!(!graph.node(graph.find("src/a.rs").unwrap()).incomplete);
+    }
+
+    #[test]
+    fn calls_apply_once_and_unresolved_sites_mark_without_an_edge() {
+        let mut model = model();
+        symbols(
+            &mut model,
+            "src/a.rs",
+            vec![member("twice", 1, 4), member("helper", 6, 6)],
+        );
+        let id = model.file(Path::new("src/a.rs")).unwrap();
+        let generation = model.state(id).unwrap().generation;
+        let twice = model.symbol_at(id, (1, 3)).unwrap();
+        let calls = || Update::Calls {
+            file: PathBuf::from("src/a.rs"),
+            generation,
+            function: (1, 3),
+            found: vec![Found::unresolved(
+                Some((1, 3)),
+                PathBuf::from("src/a.rs"),
+                2,
+            )],
+            took: Duration::ZERO,
+        };
+        assert_eq!(model.apply(calls()), Changed::Edges);
+        assert!(model.calls_known(twice));
+        assert_eq!(
+            model.node(twice).incomplete,
+            Some(Incomplete::Unresolved { sites: 2 })
+        );
+        assert_eq!(model.edges().count(), 0);
+        // asked twice (two plans racing), applied once
+        assert_eq!(model.apply(calls()), Changed::Nothing);
     }
 
     #[test]

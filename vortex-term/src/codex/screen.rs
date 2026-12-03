@@ -387,16 +387,31 @@ impl Codex {
         if let Some(file) = focus_file {
             let callable =
                 |id: NodeId| matches!(model.node(id).kind, NodeKind::Member { callable: true });
-            let mut functions: Vec<NodeId> = drawn
-                .iter()
-                .filter_map(|&(_, id)| to_model(id))
-                .filter(|&id| callable(id) && model.file_of(id) == Some(file))
-                .collect();
-            for id in model.symbols(file) {
-                if callable(id) && !functions.contains(&id) {
+            let ours = |id: NodeId| callable(id) && model.file_of(id) == Some(file);
+            // the cursor's function first, even before the map (rebuilt at most every
+            // `REBUILD`) draws the symbols that just arrived; then the drawn ones nearest the
+            // cursor, then the rest of the file nearest the cursor's line
+            let cursor = Self::alive(model, self.place.cursor);
+            let mut functions: Vec<NodeId> =
+                Some(cursor).filter(|&id| ours(id)).into_iter().collect();
+            for id in drawn.iter().filter_map(|&(_, id)| to_model(id)) {
+                if ours(id) && !functions.contains(&id) {
                     functions.push(id);
                 }
             }
+            let line = |id: NodeId| model.node(id).span.map(|span| span.start.0);
+            let from = self
+                .cursor_at
+                .map(|(_, at)| at.0)
+                .or_else(|| line(cursor))
+                .unwrap_or(0);
+            let mut rest: Vec<NodeId> = model
+                .symbols(file)
+                .into_iter()
+                .filter(|&id| ours(id) && !functions.contains(&id))
+                .collect();
+            rest.sort_by_key(|&id| line(id).map_or(u32::MAX, |line| line.abs_diff(from)));
+            functions.extend(rest);
             wants.calls = Some((file, functions));
         }
         let mut files: Vec<(f64, NodeId)> = model
