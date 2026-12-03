@@ -80,6 +80,11 @@ const ALLOWED_LINES: &[(&str, &str, &str)] = &[
         r#""hx\|haxe"|\["hx"\]"#,
         "the Haxe language's file extension",
     ),
+    (
+        "vortex-codex-layout/tests/fixtures/",
+        r"^file\t\S+\.hx\t\d+$",
+        "a Haxe file (.hx is Haxe's extension) in the list of this repository's files",
+    ),
 ];
 
 #[test]
