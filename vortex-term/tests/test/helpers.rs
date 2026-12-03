@@ -405,6 +405,12 @@ impl AppBuilder {
         self
     }
 
+    /// `vx --codex [path]`: starts in Codex, at the path when one is given.
+    pub fn with_codex(mut self, path: Option<PathBuf>) -> Self {
+        self.args.codex = Some(path);
+        self
+    }
+
     pub fn with_input_text<S: Into<String>>(mut self, input_text: S) -> Self {
         self.input = Some(test::print(&input_text.into()));
         self

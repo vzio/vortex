@@ -1,6 +1,5 @@
 
 
-
                          ▀█      █▀▒     ▓█▀▀▄▄       ▄██▄     ▒▒▀█▄    ▄█▀
                           ▀█    █▀ ▒░▒   ██   ▓█▀   ▓█▀██▀█▓    ▒  ▀█▄▄█▀
                            ██  ██    ░▒  █▓▄█▀▀    ▓▀  ▓█  ▀▓        ██
@@ -14,6 +13,7 @@
                                     i    Start typing
                                     f    Find a file     space f
                                     e    File tree       space e
+                                    c    Codex map        :codex
                                     q    Quit                 :q
 
 

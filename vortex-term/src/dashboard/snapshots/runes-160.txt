@@ -8,7 +8,6 @@
 
 
 
-
                                                ▀█      █▀     ▄██▄     ██▀▀▄▄       ▄██▄     ██▀▀▀▀▀▀  ▀█▄    ▄█▀
                                                 ▀█    █▀    ▄█▀  ▀█▄   ██   ▄█▀   ▄█▀██▀█▄    ▀█▄        ▀█▄▄█▀
                                                  ██  ██    ██      ██  ██▄█▀▀    ▀▀  ██  ▀▀     ██         ██
@@ -36,6 +35,7 @@
                                                                   e    File tree       space e
                                                                   l    Git history     space l
                                                                   w    Watch mode       :watch
+                                                                  c    Codex map        :codex
                                                                   q    Quit                 :q
 
 

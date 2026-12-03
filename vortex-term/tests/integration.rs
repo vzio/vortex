@@ -20,6 +20,7 @@ mod test {
     mod change_lists_live;
     mod codex;
     mod codex_browse;
+    mod codex_facts;
     mod codex_report;
     mod command_line;
     mod commands;

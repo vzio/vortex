@@ -66,14 +66,14 @@ pub(super) fn open_at(root: &std::path::Path, file: &str, line: usize) -> Sessio
     }
 }
 
-fn codex(session: &Session) -> Option<&Codex> {
+pub(super) fn codex(session: &Session) -> Option<&Codex> {
     let screen = session.app.editor.focused_screen()?;
     (screen.kind == ScreenKind::Codex).then_some(())?;
     screen.state::<Codex>()
 }
 
 /// The focus and the cursor, as paths (`src/net`, `src/net/http.rs > send`).
-fn place(session: &Session) -> Option<(String, String)> {
+pub(super) fn place(session: &Session) -> Option<(String, String)> {
     codex(session)?.focus_and_cursor()
 }
 

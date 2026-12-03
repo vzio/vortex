@@ -117,6 +117,24 @@ async fn i_closes_it_and_starts_inserting() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn c_closes_it_and_opens_codex() {
+    let mut session = session().await;
+    assert!(up(&session));
+    session.keys("c").await;
+    assert!(!up(&session), "{:#?}", session.rows());
+    assert_eq!(
+        session
+            .app
+            .editor
+            .focused_screen()
+            .map(|screen| screen.kind),
+        Some(vortex_view::screen::ScreenKind::Codex),
+        "{:#?}",
+        session.rows()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn esc_closes_it_and_stays_in_normal_mode() {
     let mut session = session().await;
     session.keys("<esc>").await;

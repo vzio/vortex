@@ -18,6 +18,11 @@
 //!                "before": "let x", "result": "markdown text" } ],
 //!   "definition": [ { "uri_suffix": "..", "uri_contains": "..", "line": 3, "character": 4,
 //!                     "before": "..", "result": { "uri": "file:///a.rs", "range": { ... } } } ],
+//!   "call_items": [ { "uri_suffix": "..", "uri_contains": "..", "line": 3, "character": 4,
+//!                     "result": { "name": "f", "kind": 12, "uri": "file:///a.rs",
+//!                                 "range": { ... }, "selectionRange": { ... } } } ],
+//!   "outgoing_calls": [ { "name": "f", "uri_suffix": "a.rs",
+//!                         "result": [ { "to": { <CallHierarchyItem> }, "fromRanges": [ ... ] } ] } ],
 //!   "code_actions": [ { "uri_suffix": "..", "uri_contains": "..", "result": [ { "title": "Fix it" } ] } ],
 //!   "diagnostics_on_open": false,
 //!   "delays_ms": { "workspace/symbol": 500 },
@@ -57,6 +62,12 @@
 //! * `textDocument/codeAction`: the first `code_actions` entry whose `uri_suffix` / `uri_contains`
 //!   (when given) match the request's uri answers its `result` verbatim (an array of `Command`
 //!   or `CodeAction` objects); no match: `[]`.
+//! * `textDocument/prepareCallHierarchy`: the first `call_items` entry that matches (same fields
+//!   as `hover`/`definition`) answers `[<result>]` (its `result` is one `CallHierarchyItem`);
+//!   no match: `null`.
+//! * `callHierarchy/outgoingCalls`: the `result` (verbatim, an array of `CallHierarchyOutgoingCall`)
+//!   of the first `outgoing_calls` entry whose `name` equals the request item's `name` and whose
+//!   `uri_suffix` (when given) the item's `uri` ends with; no match: `[]`.
 //! * Matching of `hover`/`definition` entries: every given field must hold. `uri_suffix` /
 //!   `uri_contains`: the request's uri ends with / contains it. `line` / `character`: equal to
 //!   the request's position. `before`: the line text (see completion) ends with it; this needs
@@ -429,6 +440,24 @@ fn handle_request(
             .into_iter()
             .find(|e| entry_matches(e, uri, line, character, before.as_deref()))
             .map_or(Value::Null, |e| e["result"].clone())),
+        "textDocument/prepareCallHierarchy" => Ok(server
+            .list("call_items")
+            .into_iter()
+            .find(|e| entry_matches(e, uri, line, character, before.as_deref()))
+            .map_or(Value::Null, |e| json!([e["result"].clone()]))),
+        "callHierarchy/outgoingCalls" => {
+            let item_uri = params["item"]["uri"].as_str().unwrap_or("");
+            Ok(server
+                .list("outgoing_calls")
+                .into_iter()
+                .find(|e| {
+                    e["name"] == params["item"]["name"]
+                        && e["uri_suffix"]
+                            .as_str()
+                            .is_none_or(|suffix| item_uri.ends_with(suffix))
+                })
+                .map_or(json!([]), |e| e["result"].clone()))
+        }
         "textDocument/codeAction" => Ok(server
             .list("code_actions")
             .into_iter()
