@@ -827,11 +827,12 @@ async fn measure() {
         .unwrap_or(vortex_codex_layout::Graph::ROOT);
     let mut renders = serde_json::Map::new();
     let facts = vortex_codex_layout::Facts::new(&full);
-    // the views from the repository down to the focus file, each fit to its system
+    // the views from the repository down to the focus file, each the focused view of its level
     let levels: Vec<_> = full.ancestors(focus_id).collect();
     for level in levels.into_iter().rev() {
         let start = Instant::now();
-        let view = vortex_codex_layout::View::fit(&full_layout, level, 200, 60);
+        let view =
+            vortex_codex_layout::View::focused(&full, &full_layout, &facts, level, 200, 60, None);
         let drawing = vortex_codex_layout::render(&full, &full_layout, &facts, &view);
         renders.insert(
             format!("depth {}", full.depth(level)),

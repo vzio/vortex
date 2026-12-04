@@ -884,9 +884,16 @@
   Esc            one level out; at the top, leave Codex
   + -            closer, farther
   s              find a node by name
-  t  c           tree lines, tints per top folder: on or off
+  t              tree lines on or off
+  c              colors by kind, or by top folder
+  e              the whole repository, or back to the focus
   ga             back to the last place
   ?              the keys
+
+ The map shows the focus with its parent, siblings and children.
+ A line to something not shown ends at the screen's edge with
+ a name and a count; Enter on it goes there. Folders, files and
+ code each have a color.
 
  The line at the bottom says what the cursor is on. "possibly
  incomplete" means the server could not resolve every call or

@@ -174,8 +174,7 @@ mod tests {
         Placement {
             cards,
             by_node,
-            covered: 0,
-            hidden: 0,
+            ..Default::default()
         }
     }
 
