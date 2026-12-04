@@ -429,6 +429,31 @@ impl Session {
 
     /// How many of the plan's jobs of each kind are done: `(symbols, calls, imports)`, each as
     /// `(done, total)`; the imports over the whole repository (the files a server can answer).
+    /// Whether the plan still has a job, not done, for a file under `under` (a path on disk):
+    /// its facts are not all in yet.
+    pub fn pending_under(&self, under: &Path) -> bool {
+        self.plan.jobs.iter().any(|job| {
+            let file = match job {
+                Job::Symbols { file, .. } | Job::Calls { file, .. } | Job::Imports { file, .. } => {
+                    file
+                }
+            };
+            file.starts_with(under) && !self.done.contains(job)
+        })
+    }
+
+    /// How many maps from now hold everything that arrived: 0 when the map has it all, 1 when
+    /// the next rebuild will, 2 when a rebuild is under way that may have started without it.
+    pub fn maps_behind(&self) -> u64 {
+        if self.building {
+            2
+        } else if self.dirty_nodes || self.dirty_edges {
+            1
+        } else {
+            0
+        }
+    }
+
     pub fn progress(&self) -> [(usize, usize); 3] {
         let mut counts = [(0, 0); 3];
         for job in &self.plan.jobs {
