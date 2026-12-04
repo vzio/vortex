@@ -467,11 +467,12 @@ pub fn keep_visible(
     scroll.min(last)
 }
 
-/// A column's items, its tier's rows per item and how many sub-columns it may use.
+/// A column's tier, its items' rows and how many sub-columns it may use.
 struct Plan {
     tier: Tier,
-    /// Content rows under each item's top border (0 for blocks).
-    lines: usize,
+    /// Content rows under each item's top border, by item: a full card's own lines, one for a
+    /// compact card, none for a block.
+    lines: Vec<usize>,
     sub_columns: usize,
     /// Items per sub-column.
     capacity: usize,
@@ -479,66 +480,58 @@ struct Plan {
     cut: bool,
 }
 
-/// Rows a stack of `items` cards of `lines` content rows takes (a block is one row, no frame).
-fn rows(tier: Tier, lines: usize, items: usize) -> usize {
-    match tier {
-        Tier::Block => items,
-        _ => items * (1 + lines) + 1,
+/// The richest tier that fits a column's items in `height` rows, given each item's full card's
+/// content rows (`full`): cards in one column (a stack of frames: a top border per item and a
+/// bottom one), blocks in at most `most` sub-columns (they are the overflow); else blocks in
+/// all of them, cut short.
+fn plan(full: &[usize], height: usize, most: usize) -> Plan {
+    let (count, most) = (full.len(), most.max(1));
+    let stack = |lines: &[usize]| lines.iter().map(|lines| 1 + lines).sum::<usize>() + 1;
+    if stack(full) <= height {
+        return Plan {
+            tier: Tier::Full,
+            lines: full.to_vec(),
+            sub_columns: 1,
+            capacity: count.max(1),
+            cut: false,
+        };
     }
-}
-
-/// Items of `lines` content rows that fit in `height` rows.
-fn capacity(tier: Tier, lines: usize, height: usize) -> usize {
-    match tier {
-        Tier::Block => height,
-        _ => height.saturating_sub(1) / (1 + lines),
+    let compact = vec![1; count];
+    if stack(&compact) <= height {
+        return Plan {
+            tier: Tier::Compact,
+            lines: compact,
+            sub_columns: 1,
+            capacity: count.max(1),
+            cut: false,
+        };
     }
-}
-
-/// The richest tier that fits `count` items in `height` rows: cards in one column, blocks in
-/// at most `most` sub-columns (they are the overflow); else blocks in all of them, cut short.
-fn plan(full_lines: usize, count: usize, height: usize, most: usize) -> Plan {
-    let most = most.max(1);
-    for (tier, lines) in [
-        (Tier::Full, full_lines),
-        (Tier::Compact, 1),
-        (Tier::Block, 0),
-    ] {
-        let fits = capacity(tier, lines, height);
-        if fits == 0 {
-            continue;
-        }
-        let needed = count.div_ceil(fits).max(1);
-        let room = if tier == Tier::Block { most } else { 1 };
-        if needed <= room {
-            let capacity = count.div_ceil(needed).max(1);
-            debug_assert!(rows(tier, lines, capacity) <= height);
-            return Plan {
-                tier,
-                lines,
-                sub_columns: needed,
-                capacity,
-                cut: false,
-            };
-        }
+    let needed = count.div_ceil(height.max(1)).max(1);
+    if needed <= most {
+        return Plan {
+            tier: Tier::Block,
+            lines: vec![0; count],
+            sub_columns: needed,
+            capacity: count.div_ceil(needed).max(1),
+            cut: false,
+        };
     }
     Plan {
         tier: Tier::Block,
-        lines: 0,
+        lines: vec![0; count],
         sub_columns: most,
         capacity: height.saturating_sub(2).max(1),
         cut: true,
     }
 }
 
-/// The content rows of a full card in a column: its richest item's, at most [`MAX_LINES`].
-fn full_lines(graph: &Graph, facts: &Facts, items: &[NodeId]) -> usize {
+/// The content rows of each item's full card: its own lines, at least one, at most
+/// [`MAX_LINES`].
+fn full_lines(graph: &Graph, facts: &Facts, items: &[NodeId]) -> Vec<usize> {
     items
         .iter()
-        .map(|&id| full_lines_of(graph, facts, id).len())
-        .max()
-        .unwrap_or(1)
-        .clamp(1, MAX_LINES)
+        .map(|&id| full_lines_of(graph, facts, id).len().clamp(1, MAX_LINES))
+        .collect()
 }
 
 /// A column before it is placed.
@@ -547,7 +540,7 @@ struct Draft {
     parent: NodeId,
     items: Vec<NodeId>,
     marked: Option<usize>,
-    full: usize,
+    full: Vec<usize>,
 }
 
 /// Draws the Index of `view`.
@@ -618,7 +611,7 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
         rest -= PARENT_WIDTH.0 + GAP;
     }
     let most = 1 + rest / (focus_width + GAP);
-    let focus_plan = plan(focus_draft.full, focus_draft.items.len(), height, most);
+    let focus_plan = plan(&focus_draft.full, height, most);
     rest -= (focus_plan.sub_columns - 1) * (focus_width + GAP);
     while parents < parent_drafts.len() && rest >= PARENT_WIDTH.0 + GAP {
         parents += 1;
@@ -639,7 +632,7 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
     let mut columns = Vec::new();
     let mut x = 0;
     for draft in parent_drafts.into_iter().take(parents).rev() {
-        let plan = plan(draft.full, draft.items.len(), height, 1);
+        let plan = plan(&draft.full, height, 1);
         columns.push(place(
             &mut sheet,
             graph,
@@ -667,7 +660,7 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
     ));
     x += sub_columns * (focus_width + GAP);
     if let (Some(draft), true) = (children_draft, children_width > 0) {
-        let plan = plan(draft.full, draft.items.len(), height, 1);
+        let plan = plan(&draft.full, height, 1);
         columns.push(place(
             &mut sheet,
             graph,
@@ -713,15 +706,16 @@ fn place(
     let shown = start..(start + total).min(count);
     let top = usize::from(plan.cut);
     let mut rects = Vec::new();
-    let item_rows = match plan.tier {
+    let item_rows = |index: usize| match plan.tier {
         Tier::Block => 1,
-        _ => 1 + plan.lines,
+        _ => 1 + plan.lines[index],
     };
     for (sub, chunk) in draft.items[shown.clone()].chunks(plan.capacity).enumerate() {
         let left = x + sub * (width + GAP);
+        let mut y = top;
         for (row, &id) in chunk.iter().enumerate() {
             let index = shown.start + sub * plan.capacity + row;
-            let y = top + row * item_rows;
+            let item_rows = item_rows(index);
             rects.push(Rect::new(
                 left as i32,
                 y as i32,
@@ -742,15 +736,15 @@ fn place(
                         Tier::Full => full_lines_of(graph, facts, id),
                         _ => vec![compact_line(graph, id)],
                     };
-                    for line in 0..plan.lines {
+                    for line in 0..plan.lines[index] {
                         let text = lines.get(line).map_or("", String::as_str);
                         content(sheet, text, left, y + 1 + line, width);
                     }
                 }
             }
+            y += item_rows;
         }
         if plan.tier != Tier::Block && !chunk.is_empty() {
-            let y = top + chunk.len() * item_rows;
             sheet.put(left, y, '└', Paint::Border);
             for dx in 1..width.saturating_sub(1) {
                 sheet.put(left + dx, y, '─', Paint::Border);
