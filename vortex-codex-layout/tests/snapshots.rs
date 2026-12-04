@@ -11,7 +11,7 @@
 use std::path::PathBuf;
 
 use vortex_codex_layout::{
-    layout, render, Camera, Facts, Graph, Kind, Layout, NodeId, Point, View,
+    layout, render, Camera, Class, Facts, Form, Graph, Kind, Layout, NodeId, Point, Rect, View,
 };
 
 /// The focus files: the browser's loader, the editor, and this crate's renderer.
@@ -227,4 +227,166 @@ fn children_cluster_around_their_parent() {
         "{near} of {total} files nearest their folder"
     );
     let _ = Point::default();
+}
+
+/// Every view of every focus file, with its graph, world and facts.
+fn all_views(mut each: impl FnMut(&Graph, &Facts, &str, &View)) {
+    let graph = fixture();
+    let world = layout(&graph);
+    let facts = Facts::new(&graph);
+    for &(name, focus) in FOCI {
+        let file = graph.find(focus).expect("the focus is in the fixture");
+        for (level, view) in views(&graph, &world, file) {
+            each(&graph, &facts, &format!("{name}-{level}"), &view);
+        }
+    }
+}
+
+#[test]
+fn a_block_is_a_mark_then_its_name_and_what_it_is() {
+    let graph = fixture();
+    let world = layout(&graph);
+    let facts = Facts::new(&graph);
+    let mut found = 0;
+    all_views(|graph, facts, name, view| {
+        let drawing = render(graph, &world, facts, view);
+        for card in &drawing.placement.cards {
+            if card.form != Form::Block {
+                continue;
+            }
+            let node = graph.node(card.id);
+            let line = &card.lines[0];
+            let prefix = format!("■ {}", node.name);
+            if line.ends_with('~') {
+                // a long name is cut, and the cut takes the rest
+                assert!(line.starts_with("■ "), "{name}: {line}");
+            } else {
+                assert!(line.starts_with(&prefix), "{name}: {line}");
+                assert!(line[prefix.len()..].contains(" - "), "{name}: {line}");
+            }
+            // drawn: the canvas shows the line, led by the mark in the block's class
+            let (x, y) = (card.rect.x, card.rect.y);
+            if x >= 0 && y >= 0 && (x as usize) < SIZE.0 && (y as usize) < SIZE.1 {
+                let cell = drawing.canvas.get(x as usize, y as usize);
+                assert_eq!(cell.ch, '■', "{name}: {line}");
+                assert!(
+                    matches!(cell.class, Class::Block | Class::FocusTitle),
+                    "{name}: {line}: {:?}",
+                    cell.class
+                );
+                found += 1;
+            }
+        }
+    });
+    let _ = facts;
+    assert!(found > 0, "no block drawn in any view");
+}
+
+#[test]
+fn no_view_draws_a_diagonal() {
+    all_views(|graph, facts, name, view| {
+        let world = layout(graph);
+        let drawing = render(graph, &world, facts, view);
+        for cell in &drawing.canvas.cells {
+            assert!(!matches!(cell.ch, '╱' | '╲' | '╳'), "{name}");
+        }
+    });
+}
+
+#[test]
+fn a_focused_view_covers_nothing_and_its_cards_never_overlap() {
+    let graph = fixture();
+    let world = layout(&graph);
+    let (w, h) = SIZE;
+    let screen = Rect::new(0, 0, w as i32, h as i32);
+    all_views(|graph, facts, name, view| {
+        if view.is_expanded() {
+            return;
+        }
+        let drawing = render(graph, &world, facts, view);
+        assert_eq!(drawing.placement.covered, 0, "{name}");
+        let drawn: Vec<_> = drawing
+            .placement
+            .cards
+            .iter()
+            .filter(|card| card.rect.intersects(&screen))
+            .collect();
+        for (i, a) in drawn.iter().enumerate() {
+            for b in &drawn[i + 1..] {
+                assert!(
+                    !a.rect.intersects(&b.rect),
+                    "{name}: {:?} {:?} overlaps {:?} {:?}",
+                    a.lines,
+                    a.rect,
+                    b.lines,
+                    b.rect
+                );
+            }
+        }
+        for card in &drawn {
+            let r = card.rect;
+            assert!(
+                r.x >= 0 && r.y >= 0 && r.right() <= w as i32 && r.bottom() <= h as i32,
+                "{name}: {:?} {:?} sticks out of the canvas",
+                card.lines,
+                r
+            );
+        }
+    });
+}
+
+#[test]
+fn stubs_sit_on_the_border_one_per_far_node() {
+    let graph = fixture();
+    let world = layout(&graph);
+    let facts = Facts::new(&graph);
+    let (w, h) = SIZE;
+    let file = graph.find("vortex-view/src/editor.rs").unwrap();
+    let view = View::focused(&graph, &world, &facts, file, w, h, None);
+    let drawing = render(&graph, &world, &facts, &view);
+    assert!(!drawing.stubs.is_empty(), "{}", drawing.canvas.to_text());
+    let mut seen = Vec::new();
+    for stub in &drawing.stubs {
+        assert!(!seen.contains(&stub.far), "{} twice", stub.text);
+        seen.push(stub.far);
+        assert!(stub.count > 0, "{}", stub.text);
+        assert!(
+            stub.text.starts_with(['→', '←', '↑', '↓']),
+            "{}",
+            stub.text
+        );
+        let name = &graph.node(stub.far).name;
+        let cut = stub.text.contains('~');
+        assert!(cut || stub.text.contains(name.as_str()), "{}", stub.text);
+        assert!(
+            stub.text.ends_with(&format!(" {}", stub.count)),
+            "{}",
+            stub.text
+        );
+        let r = stub.rect;
+        assert!(
+            r.x == 0 || r.y == 0 || r.right() == w as i32 || r.bottom() == h as i32,
+            "{} at {r:?} is not on the border",
+            stub.text
+        );
+        // its count is the edges' weights between what the view shows of the focus and the
+        // far node's subtree: never more than all the edges leaving or entering the focus's
+        // subtree for it
+        let total: u32 = graph
+            .edges()
+            .iter()
+            .filter(|edge| {
+                let (from, to) = (edge.from, edge.to);
+                (graph.contains(file, from) && graph.contains(stub.far, to))
+                    || (graph.contains(file, to) && graph.contains(stub.far, from))
+            })
+            .map(|edge| edge.count)
+            .sum();
+        assert!(
+            stub.count <= total,
+            "{}: {} > {total}",
+            stub.text,
+            stub.count
+        );
+    }
 }

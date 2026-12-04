@@ -1700,4 +1700,111 @@ mod tests {
         let b = render(&graph, &world, &facts, &view);
         assert_eq!(a.canvas, b.canvas);
     }
+
+    #[test]
+    fn two_edges_into_one_far_folder_make_one_stub_with_their_sum() {
+        let mut graph = Graph::new("demo");
+        let focus = graph.file("src/a.rs", 200);
+        graph.file("src/b.rs", 100);
+        let x = graph.file("lib/x.rs", 100);
+        let y = graph.file("lib/y.rs", 100);
+        graph.edge(focus, x, EdgeKind::Imports, 3, false);
+        graph.edge(focus, y, EdgeKind::Imports, 4, false);
+        let world = layout(&graph);
+        let facts = Facts::new(&graph);
+        let view = View::focused(&graph, &world, &facts, focus, 100, 30, None);
+        let drawing = render(&graph, &world, &facts, &view);
+        let lib = graph.find("lib").unwrap();
+        assert_eq!(drawing.stubs.len(), 1, "{}", drawing.canvas.to_text());
+        let stub = &drawing.stubs[0];
+        assert_eq!(stub.far, lib);
+        assert_eq!(stub.count, 7);
+        assert!(stub.text.contains("lib/"), "{}", stub.text);
+        assert!(stub.text.ends_with(" 7"), "{}", stub.text);
+        assert!(drawing.canvas.to_text().contains(&stub.text));
+    }
+
+    #[test]
+    fn a_block_reads_mark_name_dash_what_it_is() {
+        let mut graph = Graph::new("demo");
+        let main = graph.file("src/main.rs", 120);
+        let lib = graph.file("src/lib.rs", 900);
+        graph.file("src/ui/view.rs", 400);
+        graph.edge(main, lib, EdgeKind::Imports, 1, false);
+        let world = layout(&graph);
+        let facts = Facts::new(&graph);
+        // far enough out that the files are blocks, not boxes
+        let mut found = false;
+        let src = graph.find("src").unwrap();
+        'sizes: for focus in [src, Graph::ROOT] {
+            for w in (30..=120).step_by(5) {
+                let view = View::focused(&graph, &world, &facts, focus, w, w / 3, None);
+                let drawing = render(&graph, &world, &facts, &view);
+                let text = drawing.canvas.to_text();
+                let Some(card) = drawing.placement.cards.iter().find(|card| {
+                    card.form == Form::Block && card.lines[0] == "■ lib.rs - 900 loc"
+                }) else {
+                    continue;
+                };
+                assert!(text.contains("■ lib.rs - 900 loc"), "{text}");
+                let cell = drawing.canvas.get(card.rect.x as usize, card.rect.y as usize);
+                assert_eq!((cell.ch, cell.class), ('■', Class::Block), "{text}");
+                found = true;
+                break 'sizes;
+            }
+        }
+        assert!(found, "no size drew lib.rs as a block");
+    }
+
+    #[test]
+    fn lines_and_cards_carry_the_hue_of_what_they_mean() {
+        let mut graph = Graph::new("demo");
+        let a = graph.file("src/a.rs", 300);
+        let b = graph.file("src/b.rs", 300);
+        let c = graph.file("src/c.rs", 300);
+        let f = graph.symbol(a, Kind::Member, "f", 20);
+        let g = graph.symbol(b, Kind::Member, "g", 20);
+        graph.set_callable(f, true);
+        graph.set_callable(g, true);
+        graph.edge(a, c, EdgeKind::Imports, 5, false);
+        graph.edge(f, g, EdgeKind::Calls, 5, false);
+        let world = layout(&graph);
+        let facts = Facts::new(&graph);
+        let mut view = View::expanded(&world, Graph::ROOT, 160, 60);
+        view.tree_lines = true;
+        view.camera = view.camera.zoomed(0.0, f64::MAX);
+        let drawing = render(&graph, &world, &facts, &view);
+        let text = drawing.canvas.to_text();
+        let hues = |class: Class| -> Vec<Hue> {
+            let mut out: Vec<Hue> = drawing
+                .canvas
+                .cells
+                .iter()
+                .filter(|cell| cell.class == class)
+                .map(|cell| cell.hue)
+                .collect();
+            out.sort();
+            out.dedup();
+            out
+        };
+        assert_eq!(hues(Class::Tree), [Hue::Folder], "{text}");
+        let edges = hues(Class::Edge);
+        assert!(edges.contains(&Hue::File), "{edges:?}\n{text}");
+        assert!(edges.contains(&Hue::Code), "{edges:?}\n{text}");
+        assert!(!edges.contains(&Hue::Folder), "{edges:?}\n{text}");
+        // a box's border has its node's hue
+        let mut borders = Vec::new();
+        for card in &drawing.placement.cards {
+            if card.form != Form::Box {
+                continue;
+            }
+            let cell = drawing.canvas.get(card.rect.x as usize, card.rect.y as usize);
+            let expected = Hue::of(graph.node(card.id).kind);
+            assert_eq!(cell.hue, expected, "{:?}\n{text}", card.lines);
+            assert!(matches!(cell.class, Class::Border | Class::FocusBorder));
+            borders.push(expected);
+        }
+        assert!(borders.contains(&Hue::Folder), "{borders:?}\n{text}");
+        assert!(borders.contains(&Hue::File), "{borders:?}\n{text}");
+    }
 }
