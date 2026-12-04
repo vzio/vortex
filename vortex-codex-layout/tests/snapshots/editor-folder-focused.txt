@@ -39,7 +39,7 @@ focus vortex-view/src | focused | scale 21.20 | 39 cards (0 covered, 0 hidden) |
                                     ┌──────────────────────────┐ ╰─────────────────────╯ ╭╯ │ graphics.rs ?           │  │
                                     │ theme.rs                 │                         ╎  │ 809 loc                 │  ╰──────────────────────╮
                                   ■ │ 984 loc                  │             ┌────────────┐ │ 4 imports, 80 importers │                         │
-← vortex-tui/ 33                    │ 12 imports, 34 importers │      ■      │ input.rs ? │ └─────────────────────────┘ ■ Cargo.toml - 0 B      │
+← vortex-tui/ 33                    │ 12 imports, 34 importers │      ■      │ input.rs ? │ └─────────────────────────┘ ■ Cargo.toml - 2 KB     │
                                     └──────────────────────────┘             │ 916 loc    │                              ╎                      │
                                                                              └────────────┘                ╭──────────────╮        ╭──────────╮ │
                                                                                                            │ vortex-view/ │╌╌╌╌╌╌╌╌│ tests/   │ │

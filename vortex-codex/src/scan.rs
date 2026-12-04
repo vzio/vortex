@@ -299,6 +299,31 @@ mod tests {
     }
 
     #[test]
+    fn files_without_lines_of_code_show_their_size() {
+        let dir = std::env::temp_dir().join(format!("vortex_codex_sizes_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("notes.md"), "# Notes\n\n".repeat(200)).unwrap();
+        std::fs::write(dir.join("data.json"), "{\"a\": 1}\n").unwrap();
+        let config = vortex_loader::config::default_lang_config();
+        let loader = Loader::new(config.try_into().unwrap()).unwrap();
+        let model = scan(&dir, &loader);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let (graph, _) = model.graph();
+        let facts = vortex_codex_layout::Facts::new(&graph);
+        let card = |path: &str| {
+            let id = graph.find(path).unwrap();
+            (
+                vortex_codex_layout::cards::block_line(&graph, &facts, id),
+                vortex_codex_layout::cards::contents(&graph, &facts, id),
+            )
+        };
+        assert_eq!(card("notes.md").0, "notes.md - 2 KB");
+        assert_eq!(card("notes.md").1, vec!["2 KB"]);
+        assert_eq!(card("data.json").0, "data.json - 9 B");
+    }
+
+    #[test]
     fn blank_lines_dont_count() {
         assert_eq!(count_lines("fn a() {\n\n    1\n}\n\n"), 3);
     }

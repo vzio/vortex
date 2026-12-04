@@ -36,8 +36,8 @@ focus vortex-codex-layout/src | focused | scale 6.72 | 10 cards (0 covered, 0 hi
                         ┃                    │                       ┏━━━━┛                   ╎            ┃          ┃                        ┃
                         ┃                    │                       ┃                        ╎            ┃          ┃                        ┃
                         ┃                    │                    ╭╌╌┃■ vortex-codex-layout/ - 1 file      ┃          ┃                        ┃
-                        ┃                    │                    ╎  ┃                        ╎     ╎      ┃          ┃                        ┃
-                        ┃                    │                    ╎  ┃       ■ Cargo.toml - 0 B     ╎      ┃          ┃                        ┃
+                        ┃                    │                    ╎  ┃                          ╎   ╎      ┃          ┃                        ┃
+                        ┃                    │                    ╎  ┃       ■ Cargo.toml - 464 B   ╎      ┃          ┃                        ┃
                         ┃                    │                    ╎  ┃                              ╎      ┃          ┃                        ┃
                         ┃                    │                    ╎  ┃                              ╎      ┃          ┃                        ┃
                         ┃                    │      ╭──────────────╮ ┃                             ╭───────────────────╮                       ┃
