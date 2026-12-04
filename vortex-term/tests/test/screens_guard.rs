@@ -751,8 +751,9 @@ fn after(kind: Kind, focused: bool, label: &str) -> State {
         (Kind::Hex, true, "gw") => State::Gone,
         // the edit keys run on the source, and the page goes
         (Kind::Markdown, true, "\"ap" | "U") => State::Gone,
-        // `Esc` leaves Codex from its top level (`q` is not Codex's: the macro leaves it open)
-        (Kind::Codex, true, "gw") => State::Gone,
+        // `Esc` leaves Codex from its top level (`q` is not Codex's: the macro leaves it open);
+        // `/` is not Codex's either, and the Index's `Enter` opens the file under the cursor
+        (Kind::Codex, true, "gw" | "/a") => State::Gone,
         // `Esc` and `q` hide the panel
         (Kind::DebugPanel, true, "gA" | "gw" | "macro") => State::Hidden,
         _ => State::Shown,
@@ -784,6 +785,8 @@ fn messages(kind: Kind, focused: bool) -> (Vec<&'static str>, Vec<&'static str>)
             "'write': a terminal's lines aren't a file: they can't be written",
             "a terminal has no text to edit",
         ],
+        // the Index's `Enter` (of `/a`) opened b.md, which has a language server
+        (Kind::Codex, true) => vec![theme],
         (Kind::DebugPanel, true) => vec![
             lsp,
             theme,

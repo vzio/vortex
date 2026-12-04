@@ -446,9 +446,12 @@ impl Session {
         let threads = std::thread::available_parallelism()
             .map_or(1, |n| n.get() / 2)
             .max(1);
+        // the counting threads are not the runtime's: the redraw needs its handle
+        let runtime = tokio::runtime::Handle::current();
         tokio::task::spawn_blocking(move || {
             let send = |batch| {
                 let _ = sender.send(Message::Sites(batch));
+                let _runtime = runtime.enter();
                 vortex_event::request_redraw();
             };
             vortex_codex::scan::count_sites(&files, &loader, threads, &send);

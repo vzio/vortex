@@ -56,12 +56,13 @@ impl Codex {
             return None;
         }
         Some(match &node.kind {
-            NodeKind::File { code: true, .. } => match model.state(id).map(|state| &state.symbols)
-            {
-                Some(Load::Ready { .. }) => "no symbols".to_string(),
-                Some(Load::Failed(error)) => format!("no symbols: {error}"),
-                _ => "symbols loading".to_string(),
-            },
+            NodeKind::File { code: true, .. } => {
+                match model.state(id).map(|state| &state.symbols) {
+                    Some(Load::Ready { .. }) => "no symbols".to_string(),
+                    Some(Load::Failed(error)) => format!("no symbols: {error}"),
+                    _ => "symbols loading".to_string(),
+                }
+            }
             NodeKind::Folder | NodeKind::Repo => "empty folder".to_string(),
             _ => return None,
         })
@@ -204,7 +205,7 @@ impl Codex {
         let cursor = Self::alive(model, self.place.cursor);
         let focus_file = model.file_of(self.place.focus);
         let mut wants = Wants::default();
-        let mut push = |wants: &mut Wants, id: NodeId| {
+        let push = |wants: &mut Wants, id: NodeId| {
             if is_code(id) && !wants.symbols.contains(&id) {
                 wants.symbols.push(id);
             }

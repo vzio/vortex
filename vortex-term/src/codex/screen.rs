@@ -1,4 +1,11 @@
-//! The Codex screen (this fork): the repository as a constellation, one view at every level.
+//! The Codex screen (this fork): the repository as a book. Two views of one place:
+//!
+//! - **The Index** (the default, [`index`]): Miller columns of the focus's children, numbered by
+//!   weight, with its parents on the left and the cursor's children on the right.
+//! - **The constellation** (`e`, the expanded view): the whole repository drawn from the focus,
+//!   as below.
+//!
+//! In the constellation:
 //!
 //! - **Focus and cursor**: the focus is the node whose system the view fits (its children
 //!   around it); the cursor is the card the info line describes. `h` `j` `k` `l` move the cursor
@@ -38,6 +45,9 @@ use vortex_view::{
 
 use super::session::{self, Lease, Map, Wants};
 use crate::ui::keyhelp::KeyHelp;
+use vortex_codex_layout::index::{Index, IndexView};
+
+mod index;
 
 /// Where Codex opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +105,16 @@ pub struct Codex {
     wants: Option<((u64, u64), Place, Wants)>,
     search: Rc<RefCell<Option<String>>>,
     opened: Instant,
+    /// The constellation (`e`) in place of the Index.
+    expanded: bool,
+    /// The last Index: the map's version, the view it was made for, the columns.
+    index: Option<(u64, IndexView, Index)>,
+    /// The focus column's scroll (its first item shown), kept between draws.
+    scroll: usize,
+    /// The digits of an index number typed so far.
+    digits: String,
+    /// The focus column's order, once it holds.
+    settle: index::Settle,
 }
 
 impl Codex {
@@ -118,6 +138,11 @@ impl Codex {
             wants: None,
             search: Rc::new(RefCell::new(None)),
             opened: Instant::now(),
+            expanded: false,
+            index: None,
+            scroll: 0,
+            digits: String::new(),
+            settle: index::Settle::default(),
         }
     }
 
@@ -126,6 +151,7 @@ impl Codex {
     pub fn lighten(&mut self) {
         self.lease = None;
         self.drawing = None;
+        self.index = None;
         self.wants = None;
     }
 
@@ -150,6 +176,11 @@ impl Codex {
     /// Tree lines, tints (colors by top folder).
     pub fn toggles(&self) -> (bool, bool) {
         (self.tree_lines, self.tint)
+    }
+
+    /// Whether the constellation (`e`) shows in place of the Index.
+    pub fn expanded(&self) -> bool {
+        self.expanded
     }
 
     /// The last drawing, for tests: its cells and cards.
@@ -271,6 +302,15 @@ impl Codex {
             if let Some(query) = search {
                 self.search_for(session, &query);
             }
+            if !self.expanded {
+                let info = self.update_index(session, editor, width, height)?;
+                let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
+                let mut header = map.graph.path(Self::graph_id(map, model, self.place.focus));
+                if header.is_empty() {
+                    header = map.graph.node(Graph::ROOT).name.clone();
+                }
+                return Some((header, header_progress, info));
+            }
             let version = session.version;
             let asked = (version, session.planned);
             let map = session.map.as_ref()?;
@@ -317,6 +357,20 @@ impl Codex {
         };
         let line = format!("{header}  {header_progress}");
         surface.set_stringn(area.x, area.y, &line, area.width as usize, inactive);
+        let info_line = |surface: &mut Surface| {
+            surface.set_stringn(
+                area.x,
+                area.y + area.height - 1,
+                &info,
+                area.width as usize,
+                theme.get("ui.text"),
+            );
+        };
+        if !self.expanded {
+            self.paint_index(&theme, area, height, surface);
+            info_line(surface);
+            return;
+        }
         let Some((_, _, drawing)) = &self.drawing else {
             return;
         };
@@ -342,13 +396,7 @@ impl Codex {
                 surface[at].set_char(cell.ch).set_style(style);
             }
         }
-        surface.set_stringn(
-            area.x,
-            area.y + area.height - 1,
-            &info,
-            area.width as usize,
-            theme.get("ui.text"),
-        );
+        info_line(surface);
     }
 
     fn style(&self, theme: &vortex_view::Theme, cell: Cell) -> Style {
@@ -635,6 +683,28 @@ impl Codex {
         if !shift_only {
             return KeyResult::Ignored;
         }
+        if !self.expanded {
+            if let Some(result) = self.index_key(key) {
+                return result;
+            }
+        }
+        match key.code {
+            KeyCode::Char('V') => return KeyResult::Close,
+            KeyCode::Char('e') => {
+                self.expanded = !self.expanded;
+                return KeyResult::Consumed;
+            }
+            KeyCode::Char('s') => {
+                self.search_prompt(cx);
+                return KeyResult::Consumed;
+            }
+            KeyCode::Char('?') => {
+                cx.callback.push(help().push());
+                return KeyResult::Consumed;
+            }
+            _ if !self.expanded => return KeyResult::Ignored,
+            _ => {}
+        }
         let direction = |c: char| match c.to_ascii_lowercase() {
             'h' => Some(Direction::Left),
             'j' => Some(Direction::Down),
@@ -645,7 +715,6 @@ impl Codex {
         match key.code {
             KeyCode::Esc => return self.leave_level(),
             KeyCode::Enter => return self.enter(),
-            KeyCode::Char('V') => return KeyResult::Close,
             KeyCode::Char(c @ ('h' | 'j' | 'k' | 'l' | 'H' | 'J' | 'K' | 'L')) => {
                 let Some((view, drawing)) = self.current() else {
                     return KeyResult::Consumed;
@@ -672,8 +741,6 @@ impl Codex {
             KeyCode::Char('-') => self.zoom(false),
             KeyCode::Char('t') => self.tree_lines = !self.tree_lines,
             KeyCode::Char('c') => self.tint = !self.tint,
-            KeyCode::Char('s') => self.search_prompt(cx),
-            KeyCode::Char('?') => cx.callback.push(help().push()),
             _ => return KeyResult::Ignored,
         }
         KeyResult::Consumed
@@ -719,8 +786,22 @@ impl Codex {
         }));
     }
 
-    /// The right of the statusline: the focus's level.
+    /// The right of the statusline: the index number being typed (its missing digits as `_`),
+    /// else the focus's level.
     pub fn status(&self) -> String {
+        if !self.digits.is_empty() {
+            let width = self
+                .index()
+                .and_then(|index| index.focus_column())
+                .map_or(self.digits.len(), |column| column.digits);
+            let missing = width.saturating_sub(self.digits.len());
+            return format!("#{}{}", self.digits, "_".repeat(missing));
+        }
+        let view = if self.expanded {
+            "constellation"
+        } else {
+            "index"
+        };
         session::with(|session| {
             let model = session.model.as_ref()?;
             let kind = match model.node(Self::alive(model, self.place.focus)).kind {
@@ -732,8 +813,8 @@ impl Codex {
                 NodeKind::Dependency => "dependency",
             };
             Some(match self.place.camera {
-                Some(_) => format!("{kind}, zoomed"),
-                None => kind.to_string(),
+                Some(_) if self.expanded => format!("{view}, {kind}, zoomed"),
+                _ => format!("{view}, {kind}"),
             })
         })
         .flatten()
@@ -807,28 +888,35 @@ pub fn help() -> KeyHelp {
         "Codex",
         &[
             (
-                "move",
+                "index",
+                vec![
+                    ("j k", "the cursor down / up the focus column"),
+                    ("h", "up a level"),
+                    ("l", "into the item under the cursor"),
+                    ("Enter", "a file or a symbol in the editor; a folder, as l"),
+                    ("0-9", "the item with that number (on its last digit)"),
+                    ("Esc", "drop a partial number; up a level; out at the top"),
+                ],
+            ),
+            (
+                "constellation",
                 vec![
                     ("h j k l", "the cursor to the nearest card"),
                     ("H J K L", "the cursor to the next group"),
-                    ("s", "find a node by name"),
-                    ("ga", "back to the last place"),
-                ],
-            ),
-            (
-                "zoom",
-                vec![
                     ("Enter", "into the cursor's node; on a function, the editor"),
                     ("Esc", "out one level; out of Codex at the top"),
                     ("+ / -", "closer / farther, around the focus"),
-                    ("V", "out of Codex"),
+                    ("t", "tree lines on / off"),
+                    ("c", "tints per top folder on / off"),
                 ],
             ),
             (
-                "show",
+                "both",
                 vec![
-                    ("t", "tree lines on / off"),
-                    ("c", "tints per top folder on / off"),
+                    ("e", "the Index / the constellation"),
+                    ("s", "find a node by name"),
+                    ("ga", "back to the last place"),
+                    ("V", "out of Codex"),
                 ],
             ),
         ],
