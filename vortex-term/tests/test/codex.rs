@@ -154,12 +154,13 @@ async fn the_command_opens_the_repository_or_a_path() {
     let (_dir, root) = repo();
     let mut session = open_at(&root, "src/main.rs", 1);
     session.keys(":codex<ret>").await;
-    session.wait_for_place("", "").await;
+    // the Index puts the cursor on the first item (folders first, the heaviest first)
+    session.wait_for_place("", "src").await;
     session.keys("V").await;
     session
         .keys(&format!(":codex {}/src/net<ret>", root.display()))
         .await;
-    session.wait_for_place("src/net", "src/net").await;
+    session.wait_for_place("src/net", "src/net/http.rs").await;
     session.keys("V:codex nowhere/at/all<ret>").await;
     assert!(codex(&session).is_none());
     let status = super::git_log::status(&session.app);
@@ -173,13 +174,13 @@ async fn enter_goes_in_and_esc_goes_out_then_leaves() {
     session
         .keys(&format!(":codex {}/src/net<ret>", root.display()))
         .await;
-    session.wait_for_place("src/net", "src/net").await;
+    session.wait_for_place("src/net", "src/net/http.rs").await;
     // Esc: one level out, the cursor on where it came from
     session.keys("<esc>").await;
     session.wait_for_place("src", "src/net").await;
-    // Enter: into the cursor's node
+    // Enter on a folder: into it, the cursor on its first item
     session.keys("<ret>").await;
-    session.wait_for_place("src/net", "src/net").await;
+    session.wait_for_place("src/net", "src/net/http.rs").await;
     session.keys("<esc><esc>").await;
     session.wait_for_place("", "src").await;
     // at the top, Esc leaves Codex
@@ -188,13 +189,9 @@ async fn enter_goes_in_and_esc_goes_out_then_leaves() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn moving_the_cursor_moves_neither_the_focus_nor_the_zoom() {
+async fn in_the_constellation_moving_the_cursor_moves_neither_the_focus_nor_the_zoom() {
     let (_dir, root) = repo();
-    let mut session = open_at(&root, "src/main.rs", 1);
-    session
-        .keys(&format!(":codex {}/src<ret>", root.display()))
-        .await;
-    session.wait_for_place("src", "src").await;
+    let mut session = open_src(&root).await;
     let scale = codex(&session).unwrap().scale();
     let mut seen = std::collections::HashSet::new();
     for key in [
@@ -228,13 +225,9 @@ async fn enter_on_a_function_opens_the_editor_at_its_line() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn zoom_search_history_and_toggles() {
+async fn in_the_constellation_zoom_search_history_and_toggles() {
     let (_dir, root) = repo();
-    let mut session = open_at(&root, "src/main.rs", 1);
-    session
-        .keys(&format!(":codex {}/src<ret>", root.display()))
-        .await;
-    session.wait_for_place("src", "src").await;
+    let mut session = open_src(&root).await;
     let fit = codex(&session).unwrap().scale().unwrap();
     session.keys("+").await;
     session.run_for(Duration::from_millis(30)).await;
@@ -249,7 +242,7 @@ async fn zoom_search_history_and_toggles() {
     session.wait_for_place("src/net", "src/net/tcp.rs").await;
     // `ga` swaps with the last place, and back
     session.keys("ga").await;
-    session.wait_for_place("src", "src").await;
+    session.wait_for_place("src", "src/net").await;
     session.keys("ga").await;
     session.wait_for_place("src/net", "src/net/tcp.rs").await;
 
@@ -322,13 +315,16 @@ async fn files_without_code_show_their_size() {
     assert!(rows.iter().any(|row| row.contains("2 KB")), "{rows:#?}");
 }
 
-/// Opens Codex on `src` of the repository, the cursor on it, and lets it draw.
+/// Opens Codex on `src` of the repository (the Index puts the cursor on `src/net`, its first
+/// item), expands it to the constellation (`e`) and lets it draw.
 async fn open_src(root: &std::path::Path) -> Session {
     let mut session = open_at(root, "src/main.rs", 1);
     session
         .keys(&format!(":codex {}/src<ret>", root.display()))
         .await;
-    session.wait_for_place("src", "src").await;
+    session.wait_for_place("src", "src/net").await;
+    session.keys("e").await;
+    assert!(codex(&session).unwrap().expanded());
     session.run_for(Duration::from_millis(60)).await;
     session
 }
