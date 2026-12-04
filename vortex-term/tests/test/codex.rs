@@ -415,7 +415,7 @@ async fn t_hides_and_shows_the_tree_lines() {
     assert!(tree_cells(&session) > 0, "{:#?}", screen_rows(&session.app));
     session.keys("t").await;
     session.run_for(Duration::from_millis(60)).await;
-    assert_eq!(codex(&session).unwrap().toggles().0, false);
+    assert!(!codex(&session).unwrap().toggles().0);
     assert_eq!(tree_cells(&session), 0);
     session.keys("t").await;
     session.run_for(Duration::from_millis(60)).await;
