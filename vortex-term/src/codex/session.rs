@@ -114,6 +114,12 @@ pub struct Session {
     gap: Duration,
     /// The nested repositories being scanned in the background.
     expanding: HashSet<PathBuf>,
+    /// Import sites being counted in the background.
+    counting: bool,
+    /// Some file may lack its import sites: the model changed since the last count.
+    recount: bool,
+    /// The syntax loader, from the last start of the task.
+    loader: Option<Arc<vortex_core::syntax::Loader>>,
     built: Instant,
     redraw_pending: bool,
     /// The buffers' versions last seen, by path.
@@ -185,6 +191,9 @@ impl Session {
             built: Instant::now(),
             redraw_pending: false,
             versions: HashMap::new(),
+            counting: false,
+            recount: true,
+            loader: None,
             done: HashSet::new(),
             plan: Arc::default(),
             planned: 0,
@@ -195,6 +204,7 @@ impl Session {
     /// Starts the gathering task, and the scan (the first time) or the walk for what changed.
     fn start(&mut self, editor: &Editor) {
         let loader = editor.syn_loader.load_full();
+        self.loader = Some(loader.clone());
         let sender = self.sender.clone();
         let root = self.root.clone();
         self.opened = Instant::now();
@@ -273,6 +283,7 @@ impl Session {
                 };
                 model.invalidate(path, Why::Edited { lines });
                 self.dirty_nodes = true;
+                self.recount = true;
             }
         }
     }
@@ -285,6 +296,7 @@ impl Session {
                 Message::Scanned(model) => {
                     self.model = Some(*model);
                     self.dirty_nodes = true;
+                    self.recount = true;
                 }
                 Message::Changes(changes) => {
                     let Some(model) = &mut self.model else {
@@ -307,6 +319,24 @@ impl Session {
                         }
                     }
                     self.dirty_nodes = true;
+                    self.recount = true;
+                }
+                Message::Sites(counts) => {
+                    let Some(model) = &mut self.model else {
+                        continue;
+                    };
+                    for (path, sites) in counts {
+                        if let Some(file) = model.file(&path) {
+                            model.set_sites(file, sites);
+                        }
+                    }
+                    // a weight, not a node: the layout stays
+                    self.dirty_edges = true;
+                }
+                Message::Counted => {
+                    // what changed while counting is counted next
+                    self.counting = false;
+                    self.recount = true;
                 }
                 Message::Update(update) => {
                     let Some(model) = &mut self.model else {
@@ -343,6 +373,7 @@ impl Session {
                     model.set_scanned(id);
                     found.add_to(model);
                     self.dirty_nodes = true;
+                    self.recount = true;
                 }
                 Message::Built(map) => {
                     self.map = Some(*map);
@@ -352,6 +383,7 @@ impl Session {
                 }
             }
         }
+        self.count_sites();
         let Some(model) = &self.model else {
             return;
         };
@@ -393,6 +425,37 @@ impl Session {
         });
     }
 
+    /// Counts the import sites of the code files not counted yet (all of them after the first
+    /// scan, the changed ones later), in the background on half the cores: until a language
+    /// server resolves the imports, they are the files' links out, and weigh in the Index.
+    fn count_sites(&mut self) {
+        if self.counting || !self.recount || !self.is_running() {
+            return;
+        }
+        let (Some(model), Some(loader)) = (&self.model, &self.loader) else {
+            return;
+        };
+        self.recount = false;
+        let files = model.uncounted();
+        if files.is_empty() {
+            return;
+        }
+        self.counting = true;
+        let loader = loader.clone();
+        let sender = self.sender.clone();
+        let threads = std::thread::available_parallelism()
+            .map_or(1, |n| n.get() / 2)
+            .max(1);
+        tokio::task::spawn_blocking(move || {
+            let send = |batch| {
+                let _ = sender.send(Message::Sites(batch));
+                vortex_event::request_redraw();
+            };
+            vortex_codex::scan::count_sites(&files, &loader, threads, &send);
+            let _ = sender.send(Message::Counted);
+        });
+    }
+
     /// Scans the contents of the nested repository `id` (a submodule) in the background, if
     /// they aren't yet: Codex focused it, or opens on a path inside it.
     pub fn expand(&mut self, id: NodeId, editor: &Editor) {
@@ -427,8 +490,13 @@ impl Session {
         }
     }
 
-    /// How many of the plan's jobs of each kind are done: `(symbols, calls, imports)`, each as
-    /// `(done, total)`; the imports over the whole repository (the files a server can answer).
+    /// Whether the weights are all in: every file's import sites counted, and the imports of
+    /// every file a server can answer resolved, so every file's importers are known.
+    pub fn weights_in(&self) -> bool {
+        let (answered, answerable) = self.plan.imports;
+        !self.counting && !self.recount && answered >= answerable
+    }
+
     /// Whether the plan still has a job, not done, for a file under `under` (a path on disk):
     /// its facts are not all in yet.
     pub fn pending_under(&self, under: &Path) -> bool {
@@ -454,6 +522,8 @@ impl Session {
         }
     }
 
+    /// How many of the plan's jobs of each kind are done: `(symbols, calls, imports)`, each as
+    /// `(done, total)`; the imports over the whole repository (the files a server can answer).
     pub fn progress(&self) -> [(usize, usize); 3] {
         let mut counts = [(0, 0); 3];
         for job in &self.plan.jobs {

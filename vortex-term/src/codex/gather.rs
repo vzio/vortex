@@ -25,7 +25,7 @@ use vortex_codex::lsp as asks;
 use vortex_codex::model::{EdgeKind, Request, Source, Symbol, Update};
 use vortex_core::syntax::Loader;
 use vortex_core::Rope;
-use vortex_lsp::{lsp, Client, HiddenDocuments, OffsetEncoding};
+use vortex_lsp::{lsp, Client, HiddenDocuments, LanguageServerId, OffsetEncoding};
 
 /// One thing to ask.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -87,6 +87,10 @@ pub enum Message {
         found: vortex_codex::scan::Found,
     },
     Update(Update),
+    /// Import sites counted by tree-sitter, by file (a batch of the background count).
+    Sites(Vec<(PathBuf, u32)>),
+    /// The background count of import sites is done.
+    Counted,
     /// A job is done (answered, failed or dropped): for the header's counts.
     Done(Job),
     /// The map, made again from the model in the background.
@@ -330,6 +334,8 @@ impl Gather {
         // holds every file's imports: tens of thousands of jobs on a big repository)
         let mut plan = Arc::new(Plan::default());
         let mut from = 0;
+        // each server's request count after our last job on it
+        let mut ours: HashMap<LanguageServerId, u64> = HashMap::new();
         loop {
             if plans.has_changed().unwrap_or(false) {
                 plan = plans.borrow_and_update().clone();
@@ -350,11 +356,48 @@ impl Gather {
             };
             from = index;
             let job = plan.jobs[index].clone();
+            // imports are background work: they wait while the editor asks the same server
+            // (the user's own requests), then take the plan again, which may have changed
+            if let Job::Imports { server, .. } = &job {
+                if let Some(client) = plan.servers.get(*server) {
+                    if let Some(&last) = ours.get(&client.id()) {
+                        if client.requests_sent() != last {
+                            yield_to_others(client).await;
+                            ours.insert(client.id(), client.requests_sent());
+                            continue;
+                        }
+                    }
+                }
+            }
             log::debug!("codex: {job:?}");
             self.run_job(&job, &plan, &mut symbols_of).await;
+            let server = match &job {
+                Job::Imports { server, .. } | Job::Calls { server, .. } => Some(*server),
+                Job::Symbols { server, .. } => *server,
+            };
+            if let Some(client) = server.and_then(|server| plan.servers.get(server)) {
+                ours.insert(client.id(), client.requests_sent());
+            }
             done.insert(job.clone());
             self.send(Message::Done(job));
         }
+    }
+}
+
+/// How long a server must have had no request but ours before background work goes on.
+const QUIET: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Waits until `client` has sent no request for [`QUIET`]: the editor's own requests (the
+/// user's completion, hover, go to definition...) go first.
+async fn yield_to_others(client: &Client) {
+    let mut seen = client.requests_sent();
+    loop {
+        tokio::time::sleep(QUIET).await;
+        let now = client.requests_sent();
+        if now == seen {
+            return;
+        }
+        seen = now;
     }
 }
 

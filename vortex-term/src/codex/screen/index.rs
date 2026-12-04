@@ -127,14 +127,15 @@ impl Codex {
             .map(|cursor| describe(&map.graph, &map.facts, cursor))
             .unwrap_or_default();
 
-        // the order holds once the focus's facts are in
+        // the order holds once the weights are in (every file's import sites counted, every
+        // file's importers known) and the focus's symbols too, and a map has them all
         let planned = self
             .wants
             .as_ref()
             .is_some_and(|(_, place, _)| place.focus == self.place.focus);
         if self.settle.order.is_none() && planned {
             let under = model.root.join(model.path(self.place.focus));
-            if session.pending_under(&under) {
+            if !session.weights_in() || session.pending_under(&under) {
                 self.settle.wait = None;
             } else {
                 let wait = *self.settle.wait.get_or_insert(version + behind);
@@ -191,9 +192,9 @@ impl Codex {
     }
 
     /// What the Index needs asked: the symbols of the focus's file and of the files in the
-    /// columns (the focus column's first), the calls of the focus file's functions (the
-    /// cursor's first, then in the column's order), and the imports of the files under the
-    /// cursor, then under the focus (for its order to settle soon), then the rest.
+    /// columns (the focus column's first), and the imports of the files under the cursor,
+    /// then under the focus, then the rest (their importers weigh). No calls: the Index
+    /// doesn't show them.
     fn index_wants(&self, map: &Map, model: &Model) -> Wants {
         let Some((_, _, index)) = &self.index else {
             return Wants::default();
@@ -221,26 +222,6 @@ impl Codex {
                     }
                 }
             }
-        }
-        if let Some(file) = focus_file {
-            let callable =
-                |id: NodeId| matches!(model.node(id).kind, NodeKind::Member { callable: true });
-            let ours = |id: NodeId| callable(id) && model.file_of(id) == Some(file);
-            let mut functions: Vec<NodeId> =
-                Some(cursor).filter(|&id| ours(id)).into_iter().collect();
-            for column in by_role(Role::Focus).chain(by_role(Role::Children)) {
-                for id in column.items.iter().filter_map(|&id| to_model(id)) {
-                    if ours(id) && !functions.contains(&id) {
-                        functions.push(id);
-                    }
-                }
-            }
-            for id in model.symbols(file) {
-                if ours(id) && !functions.contains(&id) {
-                    functions.push(id);
-                }
-            }
-            wants.calls = Some((file, functions));
         }
         let under = |folder: NodeId| model.root.join(model.path(folder));
         let (cursor_path, focus_path) = (under(cursor), under(self.place.focus));

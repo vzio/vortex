@@ -147,6 +147,43 @@ pub fn scan_folder(folder: &Path, loader: &Loader) -> Found {
     Found { files, nested }
 }
 
+/// The import sites of `files` (code files on disk), counted by tree-sitter on `threads`
+/// threads; a file that can't be read or parsed counts none. Each batch of results goes to
+/// `found` as soon as it is counted.
+pub fn count_sites(
+    files: &[PathBuf],
+    loader: &Loader,
+    threads: usize,
+    found: &(dyn Fn(Vec<(PathBuf, u32)>) + Sync),
+) {
+    const BATCH: usize = 32;
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..threads.max(1) {
+            scope.spawn(|| loop {
+                let start = next.fetch_add(BATCH, std::sync::atomic::Ordering::Relaxed);
+                if start >= files.len() {
+                    return;
+                }
+                let batch = files[start..(start + BATCH).min(files.len())]
+                    .iter()
+                    .map(|path| {
+                        let count = std::fs::read_to_string(path)
+                            .ok()
+                            .and_then(|text| {
+                                let rope = vortex_core::Rope::from(text.as_str());
+                                crate::syntax::import_sites(loader, path, &rope)
+                            })
+                            .unwrap_or(0);
+                        (path.clone(), count)
+                    })
+                    .collect();
+                found(batch);
+            });
+        }
+    });
+}
+
 /// The model of the repository at `root` (see [`scan_folder`]).
 pub fn scan(root: &Path, loader: &Loader) -> Model {
     let mut model = Model::new(root.to_path_buf());

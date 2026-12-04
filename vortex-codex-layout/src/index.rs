@@ -4,8 +4,9 @@
 //!   and files, a file's types and functions, a type's members); the cursor is one of them. To
 //!   its left, the parent columns: the focus's parent's children, the focus marked, and further
 //!   ancestors while the width allows. To its right, the children column: the cursor's children.
-//! - **Order by weight**: lines of code plus links in and out; folders first, then files, then
-//!   symbols, each heaviest first (then the largest on disk, then by name). The focus column may
+//! - **Order by weight** ([`weight`]): lines of code plus links out (import sites) and in
+//!   (importers); folders first, then files, then symbols, each heaviest first (then the
+//!   largest on disk, then by name). The focus column may
 //!   be given a settled order instead, for its numbers not to shift while facts stream in.
 //! - **Tiers**: every item of a column has the same form, the richest that lets the whole column
 //!   fit: a *full* card (its name and everything [`cards::contents`] says), a *compact* card (its
@@ -17,7 +18,9 @@
 //! - **Overflow**: the focus column flows into sub-columns while there is width (the numbers go
 //!   on across them); past that, a column scrolls, keeping its marked item shown, with arrows
 //!   (`^ 12 more`, `v 30 more`) at the cut edges and the position (`12 / 214`).
-//! - **No connections**: no import or call lines, stubs or markers; the cards' counts stay.
+//! - **No connections**: no import or call lines, stubs or markers; the cards' counts of imports
+//!   and importers stay. Calls are not gathered for the Index, so its symbols' cards don't
+//!   count callers.
 //!
 //! Pure and deterministic, as the rest of the crate: the same graph and view give the same
 //! cells.
@@ -250,11 +253,13 @@ pub fn number(index: usize, digits: usize) -> String {
     format!("{:0digits$}", index + 1)
 }
 
-/// A node's weight: its lines of code (with everything under it) plus its links in and out.
+/// A node's weight: its lines of code plus its links out and in, with everything under it.
+/// Links out are its import sites as tree-sitter counts them (known at once); links in are its
+/// importers from outside it, as the language servers resolve the repository's imports (they
+/// arrive in the background, and the order settles once they have).
 pub fn weight(graph: &Graph, facts: &Facts, id: NodeId) -> u64 {
-    let (imports_in, imports_out) = facts.imports(id);
-    let (calls_in, calls_out) = facts.calls(id);
-    graph.total_lines(id) + (imports_in + imports_out + calls_in + calls_out) as u64
+    let (importers, _) = facts.imports(id);
+    graph.total_lines(id) + graph.total_sites(id) + importers as u64
 }
 
 /// Folders, then files, then symbols.
@@ -333,8 +338,8 @@ fn plural(n: u64, one: &str, many: &str) -> String {
 
 /// A compact card's one line: the most useful facts of a node. A folder: its folders, files
 /// and lines of code; a code file: its lines of code, functions and types; a data file: its
-/// size; a type: its methods and lines; a function: its callers, callees and lines.
-pub fn compact_line(graph: &Graph, facts: &Facts, id: NodeId) -> String {
+/// size; a type: its methods and lines; a function: its lines and signature.
+pub fn compact_line(graph: &Graph, id: NodeId) -> String {
     let node = graph.node(id);
     let mut parts = Vec::new();
     let loc = |n: u64| format!("{} loc", cards::count(n));
@@ -391,21 +396,40 @@ pub fn compact_line(graph: &Graph, facts: &Facts, id: NodeId) -> String {
                 parts.push(loc(node.lines as u64));
             }
         }
-        Kind::Member if node.callable => {
-            let (callers, callees) = facts.calls(id);
-            parts.push(plural(callers as u64, "caller", "callers"));
-            parts.push(plural(callees as u64, "callee", "callees"));
-            if node.lines > 1 {
-                parts.push(loc(node.lines as u64));
+        Kind::Member => {
+            parts.push(loc(node.lines as u64));
+            if let Some(detail) = &node.detail {
+                parts.push(detail.clone());
             }
         }
-        Kind::Member => match &node.detail {
-            Some(detail) => parts.push(detail.clone()),
-            None => parts.push(loc(node.lines as u64)),
-        },
         Kind::Dependency => parts.push("package".to_string()),
     }
     parts.join(", ")
+}
+
+/// A full card's lines: what [`cards::contents`] says, but of a symbol only what the Index
+/// knows (its signature, methods and lines: calls are not gathered for it).
+pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
+    let node = graph.node(id);
+    if !node.kind.is_inside_file() {
+        return cards::contents(graph, facts, id);
+    }
+    let mut lines = Vec::new();
+    if let Some(detail) = &node.detail {
+        lines.push(detail.clone());
+    }
+    let methods = node
+        .children
+        .iter()
+        .filter(|&&child| graph.node(child).callable)
+        .count() as u64;
+    if methods > 0 {
+        lines.push(plural(methods, "method", "methods"));
+    }
+    if node.lines > 0 {
+        lines.push(format!("{} loc", cards::count(node.lines as u64)));
+    }
+    lines
 }
 
 /// The symbols of a file (or a type), depth first.
@@ -511,7 +535,7 @@ fn plan(full_lines: usize, count: usize, height: usize, most: usize) -> Plan {
 fn full_lines(graph: &Graph, facts: &Facts, items: &[NodeId]) -> usize {
     items
         .iter()
-        .map(|&id| cards::contents(graph, facts, id).len())
+        .map(|&id| full_lines_of(graph, facts, id).len())
         .max()
         .unwrap_or(1)
         .clamp(1, MAX_LINES)
@@ -715,8 +739,8 @@ fn place(
                     };
                     header(sheet, graph, id, &number, left, y, width, corners);
                     let lines = match tier {
-                        Tier::Full => cards::contents(graph, facts, id),
-                        _ => vec![compact_line(graph, facts, id)],
+                        Tier::Full => full_lines_of(graph, facts, id),
+                        _ => vec![compact_line(graph, id)],
                     };
                     for line in 0..plan.lines {
                         let text = lines.get(line).map_or("", String::as_str);
@@ -947,17 +971,22 @@ mod tests {
     }
 
     #[test]
-    fn links_weigh_too() {
+    fn import_sites_and_importers_weigh_too() {
         let mut graph = Graph::new("demo");
         let a = graph.file("a.rs", 10);
         let b = graph.file("b.rs", 12);
         let c = graph.file("c.rs", 1);
         graph.edge(c, a, crate::graph::EdgeKind::Imports, 1, false);
-        graph.edge(a, c, crate::graph::EdgeKind::Imports, 1, false);
-        graph.edge(c, a, crate::graph::EdgeKind::Calls, 1, false);
+        let d = graph.file("d.rs", 1);
+        graph.edge(d, a, crate::graph::EdgeKind::Imports, 1, false);
+        graph.edge(a, d, crate::graph::EdgeKind::Calls, 1, false);
+        graph.set_sites(c, 3);
         let facts = Facts::new(&graph);
-        // a: 10 lines + 3 links beats b's 12 lines
-        assert_eq!(order(&graph, &facts, Graph::ROOT), vec![a, b, c]);
+        // a: 10 lines + 2 importers beats b's 12 lines; c: 1 line + 3 import sites beats d;
+        // calls don't weigh
+        assert_eq!(order(&graph, &facts, Graph::ROOT), vec![a, b, c, d]);
+        assert_eq!(weight(&graph, &facts, a), 12);
+        assert_eq!(weight(&graph, &facts, Graph::ROOT), 10 + 12 + 1 + 1 + 3);
     }
 
     #[test]

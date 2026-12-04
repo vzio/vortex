@@ -301,6 +301,12 @@ impl Client {
         }
     }
 
+    /// How many requests this client has sent, whoever asked: a background asker (Codex) sees
+    /// from it whether anyone else asked meanwhile, and waits for them (this fork).
+    pub fn requests_sent(&self) -> u64 {
+        self.request_counter.load(Ordering::Relaxed)
+    }
+
     pub fn is_initialized(&self) -> bool {
         self.capabilities.get().is_some()
     }
