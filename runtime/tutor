@@ -864,11 +864,12 @@
 =================================================================
 
  Codex draws the repository as a map: folders, files, their
- types and functions, with the imports between files and the
- calls between functions as lines. It is one view at every
- level; you zoom and the same places show more. Everything on
- it comes from the language servers and the syntax queries,
- never from a guess, and opening it starts no server.
+ types and functions, each joined by a dotted line to what it
+ holds. It draws belonging only, no import or call lines. It is
+ one view at every level; you zoom and the same places show
+ more. Everything on it comes from the language servers and the
+ syntax queries, never from a guess, and opening it starts no
+ server.
 
   V              Codex at the file, on the function under the
                  cursor
@@ -884,16 +885,9 @@
   Esc            one level out; at the top, leave Codex
   + -            closer, farther
   s              find a node by name
-  t              tree lines on or off
-  c              colors by kind, or by top folder
-  e              the whole repository, or back to the focus
+  t  c           tree lines, tints per top folder: on or off
   ga             back to the last place
   ?              the keys
-
- The map shows the focus with its parent, siblings and children.
- A line to something not shown ends at the screen's edge with
- a name and a count; Enter on it goes there. Folders, files and
- code each have a color.
 
  The line at the bottom says what the cursor is on. "possibly
  incomplete" means the server could not resolve every call or

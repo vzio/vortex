@@ -1,4 +1,5 @@
-//! Times drawing a frame (`render`) of the snapshot views of Vortex's own graph:
+//! Times drawing a frame (`render`) of the snapshot views of Vortex's own graph, the ten
+//! constellation views:
 //!
 //! ```sh
 //! cargo run --release -p vortex-codex-layout --example frame
@@ -21,28 +22,23 @@ fn main() {
     let facts = Facts::new(&graph);
     let (w, h) = (160, 48);
     let mut all = Vec::new();
-    for focus in FOCI {
+    for (index, focus) in FOCI.iter().enumerate() {
         let file = graph.find(focus).unwrap();
         let folder = graph.node(file).parent.unwrap();
-        let mut views = Vec::new();
-        for (level, id, zoom) in [
-            ("repo", Graph::ROOT, None),
-            ("folder", folder, None),
-            ("file", file, None),
-            ("closest", file, Some(0.0)),
+        for (level, id, closest) in [
+            ("repo", Graph::ROOT, false),
+            ("folder", folder, false),
+            ("file", file, false),
+            ("closest", file, true),
         ] {
-            views.push((
-                format!("{level} focused"),
-                View::focused(&graph, &world, &facts, id, w, h, zoom),
-            ));
-            let mut expanded = View::expanded(&world, id, w, h);
-            if zoom.is_some() {
-                expanded.camera = expanded.camera.zoomed(0.0, f64::MAX);
+            // one view of the repository is enough
+            if index > 0 && level == "repo" {
+                continue;
             }
-            views.push((format!("{level} expanded"), expanded));
-        }
-        for (level, mut view) in views {
-            view.cursor = Some(file);
+            let mut view = View::expanded(&world, id, w, h);
+            if closest {
+                view.camera = view.camera.zoomed(0.0, f64::MAX);
+            }
             let runs = 30;
             let mut times: Vec<Duration> = (0..runs)
                 .map(|_| {
@@ -54,7 +50,7 @@ fn main() {
             times.sort();
             let median = times[runs / 2];
             all.push(median);
-            println!("{focus} {level}: {median:?}");
+            println!("{focus} {level} constellation: {median:?}");
         }
     }
     all.sort();

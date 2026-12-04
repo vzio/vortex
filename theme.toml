@@ -144,14 +144,7 @@
 "ui.selection" = { bg = "selection" }
 "ui.selection.primary" = { bg = "selection_primary" }
 
-# Codex: a color per kind (cards, blocks, blips), and dimmer lines by meaning: tree lines in the
-# folders' color, imports in the files', calls in the code's; the cursor's background
-"ui.codex.folder" = "purple_light"
-"ui.codex.file" = "n_11"
-"ui.codex.code" = "red_light"
-"ui.codex.folder.line" = "purple"
-"ui.codex.file.line" = "codex_import"
-"ui.codex.code.line" = "codex_call"
+# Codex: the cursor's background (the tints are the theme's syntax colors)
 "ui.codex.cursor" = { bg = "codex_cursor" }
 
 "ui.cursor" = { fg = "n_11", bg = "cursor_dim" }
@@ -343,8 +336,6 @@ plum = "#3a1d4c"          #      insert mode
 selection = "#211234"     #      secondary selections
 selection_primary = "#2c1745" # primary selection
 deep = "#131313"
-codex_import = "#58585a" # 2.7  Codex: import edges (fainter than tree lines)
-codex_call = "#843f45"   # 2.5  Codex: call edges
 codex_cursor = "#352a4a" #      Codex: the cursor's background
 
 # Markdown: heading bands (fills behind levels 1 to 3), code backgrounds, the reading line;

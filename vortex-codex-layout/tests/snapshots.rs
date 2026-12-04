@@ -6,12 +6,13 @@
 //!
 //! Also checked on that graph: the spiral and the drawings are deterministic; a node's place
 //! doesn't depend on the edges or the symbols known (they stream in) nor on the zoom (it only
-//! scales the world); children sit near their parent.
+//! scales the world); children sit near their parent; the constellation draws belonging only
+//! (tree lines, with diagonals, and cards: no edge) and its cells carry their top folder.
 
 use std::path::PathBuf;
 
 use vortex_codex_layout::{
-    layout, render, Camera, Class, Facts, Form, Graph, Kind, Layout, NodeId, Point, Rect, View,
+    layout, render, Camera, Class, Facts, Form, Graph, Kind, Layout, NodeId, Point, View,
 };
 
 /// The focus files: the browser's loader, the editor, and this crate's renderer.
@@ -31,11 +32,10 @@ fn fixture() -> Graph {
     Graph::parse(&text).expect("a graph")
 }
 
-/// The views of a focus file, focused and expanded: the repository, its folder, the file, and
-/// the closest zoom on the file.
+/// The views of a focus file: the repository, its folder, the file, and the closest zoom on the
+/// file.
 fn views(graph: &Graph, world: &Layout, file: NodeId) -> Vec<(String, View)> {
     let (w, h) = SIZE;
-    let facts = Facts::new(graph);
     let folder = graph.node(file).parent.unwrap_or(Graph::ROOT);
     let mut out = Vec::new();
     for (level, focus, closest) in [
@@ -44,19 +44,11 @@ fn views(graph: &Graph, world: &Layout, file: NodeId) -> Vec<(String, View)> {
         ("file", file, false),
         ("closest", file, true),
     ] {
-        let mut focused = View::focused(graph, world, &facts, focus, w, h, None);
-        let mut expanded = View::expanded(world, focus, w, h);
+        let mut view = View::expanded(world, focus, w, h);
         if closest {
-            focused = View::focused(graph, world, &facts, focus, w, h, Some(0.0));
-            expanded.camera = expanded.camera.zoomed(0.0, f64::MAX);
+            view.camera = view.camera.zoomed(0.0, f64::MAX);
         }
-        for view in [&mut focused, &mut expanded] {
-            if focus != file {
-                view.cursor = Some(file);
-            }
-        }
-        out.push((format!("{level}-focused"), focused));
-        out.push((format!("{level}-expanded"), expanded));
+        out.push((format!("{level}-constellation"), view));
     }
     out
 }
@@ -64,17 +56,12 @@ fn views(graph: &Graph, world: &Layout, file: NodeId) -> Vec<(String, View)> {
 fn draw(graph: &Graph, world: &Layout, facts: &Facts, view: &View) -> String {
     let drawing = render(graph, world, facts, view);
     let header = format!(
-        "focus {} | {} | scale {:.2} | {} cards ({} covered, {} hidden) | {} edges (+{}) | {} stubs (+{})",
+        "focus {} | scale {:.2} | {} cards ({} covered, {} hidden)",
         graph.path(view.focus),
-        if view.is_expanded() { "expanded" } else { "focused" },
         view.camera.scale,
-        drawing.placement.cards.len() - drawing.placement.stubs.len(),
+        drawing.placement.cards.len(),
         drawing.placement.covered,
         drawing.placement.hidden,
-        drawing.edges.len(),
-        drawing.more_edges,
-        drawing.stubs.len(),
-        drawing.stubs_hidden,
     );
     format!("{header}\n{}", drawing.canvas.to_text())
 }
@@ -103,7 +90,7 @@ fn snapshots_of_vortex() {
         let file = graph.find(focus).expect("the focus is in the fixture");
         for (level, view) in views(&graph, &world, file) {
             if name != "load" && level.starts_with("repo") {
-                // one view of the repository is enough: the others differ by the cursor only
+                // one view of the repository is enough: the others are the same
                 continue;
             }
             let drawn = draw(&graph, &world, &facts, &view);
@@ -244,9 +231,7 @@ fn all_views(mut each: impl FnMut(&Graph, &Facts, &str, &View)) {
 
 #[test]
 fn a_block_is_a_mark_then_its_name_and_what_it_is() {
-    let graph = fixture();
-    let world = layout(&graph);
-    let facts = Facts::new(&graph);
+    let world = layout(&fixture());
     let mut found = 0;
     all_views(|graph, facts, name, view| {
         let drawing = render(graph, &world, facts, view);
@@ -278,41 +263,130 @@ fn a_block_is_a_mark_then_its_name_and_what_it_is() {
             }
         }
     });
-    let _ = facts;
     assert!(found > 0, "no block drawn in any view");
 }
 
 #[test]
-fn no_view_draws_a_diagonal() {
-    all_views(|graph, facts, name, view| {
-        let world = layout(graph);
-        let drawing = render(graph, &world, facts, view);
-        for cell in &drawing.canvas.cells {
-            assert!(!matches!(cell.ch, '╱' | '╲' | '╳'), "{name}");
+fn the_repository_view_draws_diagonal_tree_lines() {
+    let graph = fixture();
+    let world = layout(&graph);
+    let facts = Facts::new(&graph);
+    let (w, h) = SIZE;
+    let view = View::expanded(&world, Graph::ROOT, w, h);
+    let drawing = render(&graph, &world, &facts, &view);
+    let diagonals = drawing
+        .canvas
+        .cells
+        .iter()
+        .filter(|cell| cell.class == Class::Tree && matches!(cell.ch, '╱' | '╲'))
+        .count();
+    assert!(diagonals > 0, "{}", drawing.canvas.to_text());
+    // and the tree lines can be turned off
+    let mut bare = view;
+    bare.tree_lines = false;
+    let drawing = render(&graph, &world, &facts, &bare);
+    assert!(drawing
+        .canvas
+        .cells
+        .iter()
+        .all(|cell| cell.class != Class::Tree));
+}
+
+/// No import and no call is drawn: painting the same cards for the graph with its edges and for
+/// the graph without them gives the same cells, and no heavy or double line, junction or arrow
+/// is anywhere (the focus's heavy border aside).
+#[test]
+fn edges_are_not_drawn() {
+    let graph = fixture();
+    let text = graph.to_text();
+    assert!(text.lines().any(|line| line.starts_with("edge\timports")));
+    assert!(text.lines().any(|line| line.starts_with("edge\tcalls")));
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.starts_with("edge\t"))
+        .collect();
+    let bare = Graph::parse(&lines.join("\n")).unwrap();
+    assert!(bare.edges().is_empty());
+    let world = layout(&graph);
+    let facts = Facts::new(&graph);
+    let file = graph.find(FOCI[0].1).unwrap();
+    for (level, view) in views(&graph, &world, file) {
+        let drawing = render(&graph, &world, &facts, &view);
+        let again =
+            vortex_codex_layout::render::paint(&bare, &world, drawing.placement.clone(), &view);
+        assert_eq!(drawing.canvas, again.canvas, "{level}");
+        for (index, cell) in drawing.canvas.cells.iter().enumerate() {
+            let own = matches!(cell.class, Class::FocusBorder);
+            let heavy = matches!(
+                cell.ch,
+                '━' | '┃' | '═' | '║' | '┿' | '╂' | '→' | '←' | '↑' | '↓'
+            );
+            assert!(!heavy || own, "{level}: {:?} at {index}", cell.ch);
         }
-    });
+    }
 }
 
 #[test]
-fn a_focused_view_covers_nothing_and_its_cards_never_overlap() {
+fn cells_carry_their_top_folder() {
     let graph = fixture();
     let world = layout(&graph);
+    let facts = Facts::new(&graph);
     let (w, h) = SIZE;
-    let screen = Rect::new(0, 0, w as i32, h as i32);
-    all_views(|graph, facts, name, view| {
-        if view.is_expanded() {
-            return;
+    let view = View::expanded(&world, Graph::ROOT, w, h);
+    let drawing = render(&graph, &world, &facts, &view);
+    let mut groups: Vec<u16> = drawing
+        .canvas
+        .cells
+        .iter()
+        .filter(|cell| cell.class != Class::Blank)
+        .map(|cell| cell.group)
+        .collect();
+    groups.sort();
+    groups.dedup();
+    let named = groups.iter().filter(|&&group| group != 0).count();
+    assert!(named >= 3, "{groups:?}");
+    // a card is its node's group (two under different top folders differ), a tree line its
+    // child's
+    let mut seen: Vec<(u16, NodeId)> = Vec::new();
+    for card in &drawing.placement.cards {
+        let (x, y) = (card.rect.x, card.rect.y);
+        if x < 0 || y < 0 || x as usize >= w || y as usize >= h {
+            continue;
         }
+        let cell = drawing.canvas.get(x as usize, y as usize);
+        assert_eq!(cell.group, world.group(card.id), "{:?}", card.lines);
+        seen.push((cell.group, card.id));
+    }
+    let top = |id: NodeId| graph.ancestors(id).nth(graph.depth(id).saturating_sub(1));
+    let (a, b) = seen
+        .iter()
+        .filter(|(group, _)| *group != 0)
+        .find_map(|&(ga, a)| {
+            seen.iter()
+                .find(|&&(gb, b)| gb != 0 && top(a) != top(b) && ga != gb)
+                .map(|&(_, b)| (a, b))
+        })
+        .expect("cards under two top folders");
+    assert_ne!(world.group(a), world.group(b));
+    let tree: Vec<u16> = drawing
+        .canvas
+        .cells
+        .iter()
+        .filter(|cell| cell.class == Class::Tree)
+        .map(|cell| cell.group)
+        .collect();
+    assert!(!tree.is_empty());
+    assert!(tree.iter().filter(|&&group| group != 0).count() * 2 > tree.len());
+}
+
+#[test]
+fn cards_never_overlap() {
+    let world = layout(&fixture());
+    all_views(|graph, facts, name, view| {
         let drawing = render(graph, &world, facts, view);
-        assert_eq!(drawing.placement.covered, 0, "{name}");
-        let drawn: Vec<_> = drawing
-            .placement
-            .cards
-            .iter()
-            .filter(|card| card.rect.intersects(&screen))
-            .collect();
-        for (i, a) in drawn.iter().enumerate() {
-            for b in &drawn[i + 1..] {
+        let cards = &drawing.placement.cards;
+        for (i, a) in cards.iter().enumerate() {
+            for b in &cards[i + 1..] {
                 assert!(
                     !a.rect.intersects(&b.rect),
                     "{name}: {:?} {:?} overlaps {:?} {:?}",
@@ -323,66 +397,5 @@ fn a_focused_view_covers_nothing_and_its_cards_never_overlap() {
                 );
             }
         }
-        for card in &drawn {
-            let r = card.rect;
-            assert!(
-                r.x >= 0 && r.y >= 0 && r.right() <= w as i32 && r.bottom() <= h as i32,
-                "{name}: {:?} {:?} sticks out of the canvas",
-                card.lines,
-                r
-            );
-        }
     });
-}
-
-#[test]
-fn stubs_sit_on_the_border_one_per_far_node() {
-    let graph = fixture();
-    let world = layout(&graph);
-    let facts = Facts::new(&graph);
-    let (w, h) = SIZE;
-    let file = graph.find("vortex-view/src/editor.rs").unwrap();
-    let view = View::focused(&graph, &world, &facts, file, w, h, None);
-    let drawing = render(&graph, &world, &facts, &view);
-    assert!(!drawing.stubs.is_empty(), "{}", drawing.canvas.to_text());
-    let mut seen = Vec::new();
-    for stub in &drawing.stubs {
-        assert!(!seen.contains(&stub.far), "{} twice", stub.text);
-        seen.push(stub.far);
-        assert!(stub.count > 0, "{}", stub.text);
-        assert!(stub.text.starts_with(['→', '←', '↑', '↓']), "{}", stub.text);
-        let name = &graph.node(stub.far).name;
-        let cut = stub.text.contains('~');
-        assert!(cut || stub.text.contains(name.as_str()), "{}", stub.text);
-        assert!(
-            stub.text.ends_with(&format!(" {}", stub.count)),
-            "{}",
-            stub.text
-        );
-        let r = stub.rect;
-        assert!(
-            r.x == 0 || r.y == 0 || r.right() == w as i32 || r.bottom() == h as i32,
-            "{} at {r:?} is not on the border",
-            stub.text
-        );
-        // its count is the edges' weights between what the view shows of the focus and the
-        // far node's subtree: never more than all the edges leaving or entering the focus's
-        // subtree for it
-        let total: u32 = graph
-            .edges()
-            .iter()
-            .filter(|edge| {
-                let (from, to) = (edge.from, edge.to);
-                (graph.contains(file, from) && graph.contains(stub.far, to))
-                    || (graph.contains(file, to) && graph.contains(stub.far, from))
-            })
-            .map(|edge| edge.count)
-            .sum();
-        assert!(
-            stub.count <= total,
-            "{}: {} > {total}",
-            stub.text,
-            stub.count
-        );
-    }
 }

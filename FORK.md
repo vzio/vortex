@@ -164,7 +164,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
 | Codex `:codex-browse` | `vortex-term/src/codex/browse/` (`mod.rs` the browser: the tree, its tasks and their cancellation; `load.rs` the providers; `node.rs` the nodes; `vortex-codex/src/documents.rs` temporary documents; `tags.rs` the tree-sitter skeleton; `picker.rs` `:codex-browse`), `Client::cancellable_call` and `Client::set_config_overlay` in `vortex-lsp/src/client.rs`, `HiddenDocuments` in `vortex-lsp/src/lib.rs`, `vortex-term/tests/fake_lsp/main.rs` (a scripted fake language server), `vortex-term/tests/test/fake_lsp.rs`, `vortex-term/tests/test/codex_browse.rs`, `vortex-term/tests/test/codex_report.rs` (the measurements against real servers) |
-| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms, the cards' contents and the stubs, `render.rs` the router (A*, bucket queue) and the painter, `zoom.rs` the camera, the weights and the focused view's `Lens`, `navigate.rs` the cursor's moves; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests, `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `session.rs` the session cache, the background map and scans, and the plan, `gather.rs` the task that asks the language servers), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints and the kind colors: `CODEX_KINDS`, `CODEX_LINES`, the `ui.codex.*` scopes), `theme.toml` and `matrix_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
+| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests, `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `session.rs` the session cache, the background map and scans, and the plan, `gather.rs` the task that asks the language servers), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints and the cursor: `CODEX_TINTS`, `codex_cursor`), `theme.toml` and `matrix_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
 | Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
@@ -318,7 +318,7 @@ handler dropping hidden documents' diagnostics and the configuration answer in
 `commands/lsp.rs`; `autotests = false` and the test targets listed in `vortex-term/Cargo.toml`, for
 the fake server's binary.
 
-Codex changes core files: `ScreenKind::Codex` in `vortex-view/src/screen.rs`; `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`; the Codex arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS`, `CODEX_KINDS`, `CODEX_LINES` and `Theme::codex_tint`, `codex_kind`, `codex_line`, `codex_cursor` in `vortex-view/src/theme.rs`, with the `ui.codex.*` scopes, set in `theme.toml` and `matrix_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in `vortex-codex/src/documents.rs`; the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`) and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
+Codex changes core files: `ScreenKind::Codex` in `vortex-view/src/screen.rs`; `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`; the Codex arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS` and `Theme::codex_tint`, `codex_cursor` in `vortex-view/src/theme.rs`, with the `ui.codex.tint.*` and `ui.codex.cursor` scopes, set in `theme.toml` and `matrix_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in `vortex-codex/src/documents.rs`; the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`) and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
 
 The hex view changes core files: `ScreenKind::Hex` in `vortex-view/src/screen.rs`; binary files
 opening with `open_binary` in `Editor::open` (`vortex-view/src/editor.rs`); `is_binary`, moved from
@@ -3814,8 +3814,10 @@ The debugger doesn't change text, so it has no `:practice` exercise; debug mode 
 ## Codex
 
 Codex is the map of a codebase: one screen that shows the repository, its folders, its files, their
-types and their functions, with the imports between files and the calls between functions drawn as
-edges. It is one view at every level: you zoom, and the same places get more detail. Facts only,
+types and their functions. This view, the constellation, is the skim of the whole repository and
+shows belonging only: which folder holds which file, which file which function. It draws no import
+or call lines; connections belong to the Folio, a later view. It is one view at every level: you
+zoom, and the same places get more detail. Facts only,
 never AI: everything on it comes from the language servers' answers and the tree-sitter queries in
 `runtime/queries/`, chosen by what a server advertises and what a query captures, never by the
 language's name. Nothing of it runs or loads until it is opened, and it never starts a language
@@ -3838,16 +3840,15 @@ back as it was when it closes. Its keys:
 
 | Key | What it does |
 | --- | --- |
-| `h` `j` `k` `l` | The cursor to the nearest drawn card or [stub](#codex) in that direction. The focused view never scrolls; the expanded view scrolls when the cursor reaches its edge |
+| `h` `j` `k` `l` | The cursor to the nearest drawn card in that direction. The map doesn't move: it scrolls only when the cursor reaches its edge |
 | `H` `J` `K` `L` | The cursor to the next group in that direction |
-| `Enter` | Focus the cursor's node: the map re-centers, re-weighs and goes one level in. On a stub it focuses the stub's far end. On a function (or a file at the closest zoom) it opens the editor at its line |
+| `Enter` | Focus the cursor's node: the map re-centers, re-weighs and goes one level in. On a function (or a file at the closest zoom) it opens the editor at its line |
 | `Esc` | One level out; at the top, leaves Codex |
-| `+` `-` (`=` too) | Closer or farther, around the focus. In the focused view they change the lens's inner scale |
+| `+` `-` (`=` too) | Closer or farther, around the focus |
 | `V` | Leaves Codex from any zoom |
 | `s` | Find a node by name: a `codex:` prompt with completion |
 | `t` | Tree lines on or off (on by default) |
-| `c` | Colors by kind (the default) or by top folder |
-| `e` | The expanded view (the whole repository at the current zoom) or back to the focused view |
+| `c` | Tints per top folder on or off (on by default) |
 | `ga` | Back to the last place; every change of focus is an entry |
 | `?` | The keys |
 
@@ -3858,10 +3859,11 @@ with a ` ?` after it. While the facts stream in, the header counts how many are 
 
 ### Behaviour
 
-**Levels and edges.** Repository, folders, files, types and functions are one view: the closest
-zoom shows a file's functions with their call edges; farther out the same file is a card among its
-neighbours, then a mark. Edges are imports (file to file) and calls (function to function). An
-import edge is lifted to the folders: a folder's card counts the imports that cross its subtree.
+**Levels.** Repository, folders, files, types and functions are one view: the closest zoom shows
+a file's functions; farther out the same file is a card among its neighbours, then a mark. The
+imports (file to file) and calls (function to function) the servers answer are facts the cards and
+the info line count (an import is lifted to the folders: a folder's card counts the imports that
+cross its subtree), but this view draws no line for them.
 
 **Layout.** The world is laid out as a spiral packing made from the hierarchy alone:
 children largest first, then by name, a file's symbols in file order. It is deterministic (only
@@ -3888,67 +3890,28 @@ With many nodes in a small room, the heaviest one or two stay boxes and the rest
 blips. Data and prose files count no lines of code (a language is code when its tags query names
 functions or methods); binary files show their size.
 
-**Colors by kind.** Nothing is drawn inside another card. By default each kind has one color:
-folders (and the repository and packages), files, and code (types and functions), in every form:
-a box's border and title, a block's square and name, a blip, a stub. Lines are colored by what
-they mean: tree lines in the folder color, imports in the file color, calls in the code color. Tree
-lines are the strongest; import and call lines are fainter. The focus has a heavy border and a
-bold title; the cursor is a background, distinct from the kind colors. The theme scopes are
-`ui.codex.folder`, `ui.codex.file` and `ui.codex.code` (falling back to `type`, `string` and
-`function`), `ui.codex.folder.line`, `ui.codex.file.line` and `ui.codex.code.line` (falling back to
-the kind's color, dimmed), and `ui.codex.cursor` (a background, falling back to `ui.selection`):
-`CODEX_KINDS`, `CODEX_LINES`, `Theme::codex_kind`, `codex_line` and `codex_cursor` in
-`vortex-view/src/theme.rs`. The built-in themes set them: vortex has folders purple, files grey,
-code red, with dimmer lines; matrix has greens of different brightness. The kinds differ in
-lightness as well as hue, so they stay apart for color-blind readers.
-`contrast_of_codex_kinds_is_enough_in_both_themes` (`vortex-view/src/contrast_tests.rs`) checks
-the kinds against the background (at least 4.5), under the cursor (3), apart from each other,
-the lines (2), and that imports and calls are fainter than tree lines.
+**Belonging without nesting.** Nothing is drawn inside another card. Faint dashed tree lines
+(`╌ ╎ ╱ ╲`, diagonal where the child lies off the axis) join a node to each of its children drawn,
+under everything else, and each top folder has a tint. The tints are the theme scopes
+`ui.codex.tint.1` to `ui.codex.tint.6`, each falling back to a syntax scope every theme has
+(`type`, `string`, `function`, `constant`, `namespace`, `constant.numeric`; `CODEX_TINTS` in
+`vortex-view/src/theme.rs`); a test checks their contrast in both built-in themes. The focus has a
+heavy border and a bold title; the cursor is a background, the scope `ui.codex.cursor` (falling
+back to `ui.selection`; `Theme::codex_cursor`), whose contrast with `ui.text` and
+`ui.text.directory` a test checks in both built-in themes. `t` and `c` toggle the lines and the
+tints, both on by default.
 
-`c` switches to the older tints: each top folder has one, the theme scopes `ui.codex.tint.1` to
-`ui.codex.tint.6`, each falling back to a syntax scope every theme has (`type`, `string`,
-`function`, `constant`, `namespace`, `constant.numeric`; `CODEX_TINTS`); a test checks their
-contrast. `t` toggles the tree lines.
+**The view.** The whole repository at the camera's scale, as far as the canvas goes (and a canvas
+around it, for the cursor to reach), panning when the cursor reaches the edge. Cards never
+overlap. "Covered" can't be 0: the view keeps every node exactly on its point of the spiral at one
+scale, and children sit around their parent closer than a box is wide, so a folder's or file's box
+lies on its descendants' points. The box sums them up (its heaviest files, its counts) and they
+count as covered.
 
-**The focused view.** It is the default. It shows only the focus, its children, its parent and
-its siblings, all fitted on the screen, so there is no panning. Positions come from the world's
-spiral through a fisheye lens: the focus's own disk (its children) at one scale, the context
-(parent and siblings) farther out and compressed, directions from the focus kept, so places stay
-recognisable from one focus to the next. `+` and `-` change the lens's inner scale. Cards never
-overlap and none is covered (the header's "covered" is 0); a card may move a few cells from its
-point to find room, and is kept one cell inside the screen. Packages outside the repository
-(dependencies) are not cards here unless the focus is one; their edges end at stubs.
-
-**Stubs.** An edge to a node the view doesn't show ends at a stub on the screen's border, placed
-along the direction from the focus to that node, such as `→ vortex-view/ 278`: an arrow pointing
-out (`→ ← ↑ ↓`), the far end's name and the number of edges it stands for. The name is the child
-of the nearest common ancestor that holds the node (a sibling folder, a package), so you see where
-it is. Edges to the same far node merge into one stub. One line is drawn to each stub (the
-cursor's, else the heaviest), with no arrow tip at the stub, whose own arrow points out. The
-cursor moves onto stubs like onto cards, and `Enter` on one focuses its far end. Stubs without
-room on the border are counted, not drawn.
-
-**The expanded view.** `e` shows the whole repository at the current zoom, as Codex did before the
-focused view. It pans when the cursor reaches the edge. Edges to cards off the screen end at
-stubs there too, which the cursor can't reach. "Covered" can't be 0 here: the view keeps every node
-exactly on its point of the spiral at one scale, and children sit around their parent closer than
-a box is wide, so a folder's or file's box lies on its descendants' points. The box sums them up
-(its heaviest files, its counts) and they count as covered. The focused view avoids this by showing
-one family through the lens, with nudges.
-
-**Lines.** Lines are orthogonal. Light lines have rounded corners (`╭ ╮ ╰ ╯`); heavy and double
-lines turn on `┏ ┓ ┗ ┛` and `╔ ╗ ╚ ╝`, because the box-drawing set has no rounded heavy or double
-corners. Weight stays thickness: `─` for 1, `━` for 2 to 4, `═` for 5 and more. No diagonal glyph
-is drawn. Edges are routed on the grid around the cards, never through a card nor along its border
-(the cells around a box are kept free, except where an edge leaves or enters it at a right
-angle). Edges that share an end bundle into one trunk; unrelated edges take their own lanes. A
-route much longer than the way there is dropped and counted (`+N` more). Tree lines are routed the
-same way, the lines of one parent sharing a trunk, dashed where straight (`╌ ╎`), and go around
-cards; a child that no route reaches has no tree line. The router is A* weighted 2x toward the
-goal, each cell and direction expanded once, with a bucket queue and the regions of open cells
-precomputed, so a route between disconnected regions fails at once. A route is capped at 16,000
-steps and a drawing at 60,000 for edges and 30,000 for tree lines, so a frame stays a few
-milliseconds whatever the drawing. The screen keeps the drawing until the view changes.
+**Drawing.** Characters are ASCII and the box-drawing and block characters the fork already draws:
+light boxes (`┌─┐`; a folder's corners rounded `╭╮`), the focus's heavy (`┏━┓`), blocks and blips
+led by `■`. No heavy or double line, junction or arrow is drawn: there are no edges. The painter
+draws tree lines first, then the cards over them, in a few milliseconds whatever the drawing.
 
 **Submodules.** A folder below the root holding a `.git` (a file, as `git submodule` writes, or a
 folder, as a clone has) is another repository. It is a node, a folder whose card says `repository,
@@ -4017,9 +3980,6 @@ file's calls; about 4 MB with everything loaded, next to rust-analyzer's 2.3 to 
   sites on vscode, and one file's calls can take half a minute. The function graph of TypeScript
   is mostly marked possibly incomplete, and a large repository's imports take minutes while the
   map stays usable.
-- A child that no route reaches has no tree line.
-- In a crowded view some edges are dropped, counted as `+N` in the header.
-- Two stubs can share a name when two far nodes do (two `src/` folders, say).
 - The servers Codex asks take 0.1 to 7.8 GB and compete with your own requests while it is open.
 - Entering a submodule scans it and its contents take room: the map is laid out again once, so the
   cards move that one time (the focus stays where it is).
@@ -4321,32 +4281,32 @@ doesn't browse packages.
 
 ### Measurements and snapshots
 
-The layout crate's drawings are committed in `vortex-codex-layout/tests/snapshots/*.txt` (20
-files, `{load,editor,render}-{repo,folder,file,closest}-{focused,expanded}.txt`, with `repo` only for
+The layout crate's drawings are committed in `vortex-codex-layout/tests/snapshots/*.txt` (10
+files, `{load,editor,render}-{repo,folder,file,closest}-constellation.txt`, with `repo` only for
 `load`), made
 from a graph of Vortex that the harness exported (`vortex-codex-layout/tests/fixtures/vortex.graph`).
 `vortex-codex-layout/tests/snapshots.rs` compares them and also tests that the spiral is
 deterministic, that places don't move with what streams in or between zooms, and that children
-cluster around their parent; `UPDATE_SNAPSHOTS=1 cargo test -p vortex-codex-layout` rewrites them.
-Each header reads `focus ... | focused/expanded | scale | N cards (covered, hidden) | edges (+more) |
-stubs (+hidden)`. To look at a graph around a focus:
+cluster around their parent, that no view draws an edge (the same cards painted for the graph with
+and without its edges are the same cells), that the repository view draws diagonal tree lines and
+that cells carry their top folder; `UPDATE_SNAPSHOTS=1 cargo test -p vortex-codex-layout` rewrites
+them. Each header reads `focus ... | scale | N cards (covered, hidden)`. To look at a graph around
+a focus:
 
 ```sh
-cargo run -p vortex-codex-layout --example render -- <graph> <focus path> <width> <height> [zoom] [expanded]
+cargo run -p vortex-codex-layout --example render -- <graph> <focus path> <width> <height> [zoom]
 ```
 
-`zoom` is a factor (default 1) of the view that fits the focus's system; `0` is the closest. The
-view is the focused one unless `expanded` is given.
+`zoom` is a factor (default 1) of the view that fits the focus's system; `0` is the closest.
 
-`examples/frame.rs` times drawing a view (`render`) on Vortex's own graph at 160x48, over the 20
+`examples/frame.rs` times drawing a view (`render`) on Vortex's own graph at 160x48, over the ten
 snapshot views:
 
 ```sh
 cargo run --release -p vortex-codex-layout --example frame
 ```
 
-A frame took 2.67 ms median and 6.05 ms at most before the visual round, and takes 2.2 ms and
-5.0 ms now.
+A frame takes 0.6 ms median and 1.0 ms at most (release build).
 
 ### Running the harness
 

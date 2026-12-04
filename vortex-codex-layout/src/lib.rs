@@ -10,7 +10,9 @@
 //!   parent, from the hierarchy alone.
 //! - [`zoom`]: the camera (a center and a scale over the fixed world) and the weights.
 //! - [`cards`]: forms by weight (box, block, blip) and what each card says.
-//! - [`render`]: a view drawn into cells: tree lines, cards, routed edges.
+//! - [`render`]: the whole repository drawn into cells (the constellation, the expanded
+//!   view): tree lines and cards, belonging only. No import or call lines: connections belong
+//!   to the Folio, a later view.
 //! - [`index`]: the Index, columns of a folder's (or a file's) children, numbered by weight.
 //! - [`navigate`]: the cursor's moves between cards, and the info line.
 
@@ -22,9 +24,9 @@ pub mod navigate;
 pub mod render;
 pub mod zoom;
 
-pub use cards::{Card, Facts, Form, Placement, Stub};
+pub use cards::{Card, Facts, Form, Placement};
 pub use graph::{Edge, EdgeKind, Graph, Kind, Node, NodeId};
 pub use layout::{layout, Layout, Point, Rect};
 pub use navigate::{describe, nearest, next_group, Direction};
-pub use render::{render, Canvas, Cell, Class, Drawing, DrawnEdge, Hue, View};
-pub use zoom::{Camera, Lens, Weights};
+pub use render::{render, Canvas, Cell, Class, Drawing, View};
+pub use zoom::{Camera, Weights};
