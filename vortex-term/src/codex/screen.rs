@@ -692,6 +692,8 @@ impl Codex {
             KeyCode::Char('V') => return KeyResult::Close,
             KeyCode::Char('e') => {
                 self.expanded = !self.expanded;
+                // the views ask different things (the constellation, calls): plan again
+                self.wants = None;
                 return KeyResult::Consumed;
             }
             KeyCode::Char('s') => {

@@ -550,10 +550,8 @@ async fn the_index_asks_for_no_calls_and_the_constellation_does() {
         "the Index asked for calls: {:#?}",
         fixture.requests()
     );
-    // the constellation does ask for them
-    // (`e` alone asks nothing yet: the plan is made again when the place or the map changes, so
-    // the cursor moves too)
-    fixture.keys("ej").await;
+    // the constellation does ask for them, as soon as it shows
+    fixture.keys("e").await;
     let deadline = Instant::now() + DEADLINE;
     while call_requests(&fixture) == 0 {
         fixture.harness.pump_for(Duration::from_millis(50)).await;
