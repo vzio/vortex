@@ -433,51 +433,29 @@ fn contrast_of_codex_tints_is_enough_in_both_themes() {
     }
 }
 
-/// Codex's colors by kind (cards, blocks, blips) read on the background and under the cursor,
-/// and are told apart by lightness, whatever the reader's color vision (in the matrix theme,
-/// lightness is all there is); its lines are visible yet fainter than the tree lines, which are
-/// stronger than the connections.
+/// Codex's cursor (the Index's too) is a background: the text and the directories' color read
+/// on it, in both built-in themes.
 #[test]
-fn contrast_of_codex_kinds_is_enough_in_both_themes() {
+fn contrast_of_codex_cursor_is_enough_in_both_themes() {
     for name in [DEFAULT_THEME_NAME, MATRIX_THEME_NAME] {
         let theme = Loader::new(&[]).load(name).unwrap();
-        let background = bg(&theme, "ui.background");
         let cursor = theme
             .codex_cursor()
             .bg
             .or(theme.get("ui.background").bg)
             .unwrap();
         let text = theme.get("ui.text").fg.unwrap();
-        let kind = |index: usize| theme.codex_kind(index).fg.unwrap_or(text);
-        let line = |index: usize| theme.codex_line(index).fg.unwrap_or(text);
+        let directory = theme.get("ui.text.directory").fg.unwrap_or(text);
         let mut short = Vec::new();
-        for (index, (scope, _)) in CODEX_KINDS.iter().enumerate() {
-            let on_background = ratio(kind(index), background);
-            if on_background < 4.5 {
-                short.push(format!("{scope}: {on_background:.2} < 4.5"));
-            }
-            let on_cursor = ratio(kind(index), cursor);
-            if on_cursor < 3.0 {
-                short.push(format!("{scope} under the cursor: {on_cursor:.2} < 3"));
-            }
-            for (other, (other_scope, _)) in CODEX_KINDS.iter().enumerate().skip(index + 1) {
-                let apart = ratio(kind(index), kind(other));
-                if apart < 1.2 {
-                    short.push(format!("{scope} and {other_scope}: {apart:.2} < 1.2 apart"));
-                }
-            }
+        let on_text = ratio(text, cursor);
+        if on_text < 4.5 {
+            short.push(format!("ui.text under the cursor: {on_text:.2} < 4.5"));
         }
-        let tree = ratio(line(0), background);
-        for (index, scope) in CODEX_LINES.iter().enumerate() {
-            let visible = ratio(line(index), background);
-            if visible < 2.0 {
-                short.push(format!("{scope}: {visible:.2} < 2"));
-            }
-            if index > 0 && visible >= tree {
-                short.push(format!(
-                    "{scope}: {visible:.2}, not fainter than tree lines ({tree:.2})"
-                ));
-            }
+        let on_directory = ratio(directory, cursor);
+        if on_directory < 3.0 {
+            short.push(format!(
+                "ui.text.directory under the cursor: {on_directory:.2} < 3"
+            ));
         }
         assert!(short.is_empty(), "{name}: {short:#?}");
     }

@@ -1,0 +1,49 @@
+focus vortex-view/src/editor.rs | scale 1.00 | 31 cards (6 covered, 12 hidden)
+
+
+
+
+
+
+
+
+
+                                  ┌─────────────────────┐
+                                  │ impl CursorCache    │
+                                  │ 1 caller, 7 callees │
+                                  └─────────────────────┘
+                                                  ╌╲
+                                                    ╌╌╲
+                                             ┌────────┐╌╌╲
+                                             │ Action │   ╌╲
+                      ┌────────────────────┐ └────────┘╲    ╌╌╲                           ■ CatchUpPace - 0 methods
+                      │ try_restore_indent │            ╌■╲╲   ╌╌╲            ■                   ╱╌╌
+                      └────────────────────┘╲             ■╌╲╌╲╲ ■╌╲       ■  ╲    ■  ■  ╱■    ╱╌╌
+                                             ╌╌╌╌╌╌╌╲        ╌■╌╲╌╲╌╌╌■╲   ■╲  ╎  ╎  ╱ ╱╌  ╱╌╌╌■ Breakpoint - 0 methods
+                                                ■╌╌╌╌╌╌╌╌╌╌╌╲    ╌╌╌╌╲╌╌╌╲  ╲╲ ╎  ╱╱╌╱╌ ╱╌╌      ╱╌╌╌╌╌╌
+                                                      ╌╌╌╌╌╌╌■╌╌╌╌╌╌■╌╌╲╌┏━━━━━━━━━━━━━┓  ■ InlineBlameConfig - 0 methods
+                                                             ■╌╌╌╌╌╌╌■╌╌╌┃ editor.rs ? ┃╌╌╌╌╌╌╌╌╌╌╌
+                                                                       ╌╌┃ 3215 loc    ┃
+                                                                  ■╌╌■╌╌╌┗━━━━━━━━━━━━━┛
+                                                                      ╌╌╌╌╌╱  ╱   ╲
+                                                                ┌──────────────────┐       ■ impl serde::de::Visitor<'de> for Gutter~
+                                                              ╌╌│ DashboardStartup │
+                                                ┌────────────┐ ╌│ 3 fields         │╲
+                                                │ GutterType │╱ └──────────────────┘ ╲
+                                                └────────────┘                       ╎
+                                                      ╌╌╱        ■ impl Deserialize<'de> for CursorShapeCo~
+                                                   ╌╌╱
+                                                ╌╌╱
+                                             ╌╌╱
+                                         ╌╌╌╱
+                                      ╌╌╱
+                                   ╌╌╱
+                                ╌╌╱
+                             ╌╌╱
+                          ╌╌╱
+                       ╌╌╱
+                    ╌╌╱
+                ╌╌╌╱
+             ╌╌╱
+          ╌╌╱
+       ╌╌╱
