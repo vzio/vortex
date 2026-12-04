@@ -120,20 +120,30 @@ pub struct Layout {
 }
 
 impl Layout {
-    pub fn point(&self, id: NodeId) -> Point {
-        self.points[id.index()]
+    /// Whether `id` has a place: a node that arrived after the layout was made has none until
+    /// the next one (it is neither drawn nor a cursor target until then).
+    pub fn contains(&self, id: NodeId) -> bool {
+        id.index() < self.points.len()
     }
 
-    pub fn radius(&self, id: NodeId) -> f64 {
-        self.radius[id.index()]
+    /// The node's point, if it has a place.
+    pub fn point(&self, id: NodeId) -> Option<Point> {
+        self.points.get(id.index()).copied()
     }
 
-    pub fn own(&self, id: NodeId) -> f64 {
-        self.own[id.index()]
+    /// The radius of the disk holding the node and everything under it, if it has a place.
+    pub fn radius(&self, id: NodeId) -> Option<f64> {
+        self.radius.get(id.index()).copied()
     }
 
+    /// The node's own room, if it has a place.
+    pub fn own(&self, id: NodeId) -> Option<f64> {
+        self.own.get(id.index()).copied()
+    }
+
+    /// The node's group (0 for none, or no place).
     pub fn group(&self, id: NodeId) -> u16 {
-        self.group[id.index()]
+        self.group.get(id.index()).copied().unwrap_or(0)
     }
 
     /// The groups (top folders), for tints: 1 to this number.
@@ -142,12 +152,12 @@ impl Layout {
     }
 
     /// The radius a view of `id` fits on screen: its disk; the repository's without the
-    /// dependencies, so that the view doesn't zoom out as they stream in.
+    /// dependencies, so that the view doesn't zoom out as they stream in. The repository's for
+    /// a node without a place yet.
     pub fn fit_radius(&self, id: NodeId) -> f64 {
-        if id == Graph::ROOT {
-            self.world
-        } else {
-            self.radius(id)
+        match self.radius(id) {
+            Some(radius) if id != Graph::ROOT => radius,
+            _ => self.world,
         }
     }
 
@@ -416,53 +426,103 @@ pub fn pack(own: f64, sizes: &[f64]) -> (Vec<(f64, f64)>, f64) {
     (out, extent)
 }
 
-/// A spatial hash of placed disks, for [`pack`].
+/// A spatial hash of placed disks, for [`pack`], in levels by size: a disk is filed under the
+/// cells it covers in the level whose cells are at least its diameter (each level's cells four
+/// times the last's). Sizes among one parent's children can differ a thousandfold (a huge
+/// `vendor/` next to a few small files and a dependency): one cell size for all would file a
+/// big disk in millions of cells, or check every small one at each step.
 struct Grid {
+    levels: Vec<Level>,
+}
+
+struct Level {
+    /// The side of a cell, at least the diameter of every disk filed here.
     cell: f64,
     cells: HashMap<(i64, i64), Vec<usize>>,
+    /// The disks filed here, for a query that would visit more cells than there are disks.
+    members: Vec<usize>,
+}
+
+impl Level {
+    fn key(&self, x: f64, y: f64) -> (i64, i64) {
+        (
+            (x / self.cell).floor() as i64,
+            (y / self.cell).floor() as i64,
+        )
+    }
 }
 
 impl Grid {
     fn new(sizes: &[f64]) -> Self {
-        // cells about the size of a typical disk
-        let mut sorted: Vec<f64> = sizes.to_vec();
-        sorted.sort_by(|a, b| a.total_cmp(b));
-        let typical = sorted.get(sorted.len() / 2).copied().unwrap_or(1.0);
-        Self {
-            cell: (typical * 2.0 + GAP).max(1.0),
-            cells: HashMap::new(),
+        // the finest cells fit the smallest disk; each level holds disks up to four times
+        // bigger than the one before
+        let smallest = sizes.iter().copied().fold(f64::INFINITY, f64::min);
+        let largest = sizes.iter().copied().fold(0.0, f64::max);
+        let mut cell = if smallest.is_finite() {
+            (2.0 * (smallest + GAP)).max(1.0)
+        } else {
+            1.0
+        };
+        let mut levels = Vec::new();
+        loop {
+            levels.push(Level {
+                cell,
+                cells: HashMap::new(),
+                members: Vec::new(),
+            });
+            if cell >= 2.0 * (largest + GAP) {
+                break;
+            }
+            cell *= 4.0;
         }
+        Self { levels }
     }
 
-    fn range(&self, x: f64, y: f64, r: f64) -> (i64, i64, i64, i64) {
-        (
-            ((x - r) / self.cell).floor() as i64,
-            ((y - r) / self.cell).floor() as i64,
-            ((x + r) / self.cell).floor() as i64,
-            ((y + r) / self.cell).floor() as i64,
-        )
-    }
-
+    /// Files disk `index`, whose reach from `(x, y)` is `r`.
     fn insert(&mut self, index: usize, x: f64, y: f64, r: f64) {
-        let (x0, y0, x1, y1) = self.range(x, y, r);
+        let level = self
+            .levels
+            .iter()
+            .position(|level| 2.0 * r <= level.cell)
+            .unwrap_or(self.levels.len() - 1);
+        let level = &mut self.levels[level];
+        // under every cell the disk covers: at most four, its diameter being at most a cell
+        let (x0, y0) = level.key(x - r, y - r);
+        let (x1, y1) = level.key(x + r, y + r);
         for cx in x0..=x1 {
             for cy in y0..=y1 {
-                self.cells.entry((cx, cy)).or_default().push(index);
+                level.cells.entry((cx, cy)).or_default().push(index);
             }
         }
+        level.members.push(index);
     }
 
     fn overlaps(&self, placed: &[(f64, f64, f64)], x: f64, y: f64, r: f64) -> bool {
-        let (x0, y0, x1, y1) = self.range(x, y, r);
-        for cx in x0..=x1 {
-            for cy in y0..=y1 {
-                let Some(indices) = self.cells.get(&(cx, cy)) else {
-                    continue;
-                };
-                for &index in indices {
-                    let (px, py, pr) = placed[index];
-                    let reach = pr + r;
-                    if (px - x) * (px - x) + (py - y) * (py - y) < reach * reach {
+        let hits = |index: usize| {
+            let (px, py, pr) = placed[index];
+            let reach = pr + r;
+            (px - x) * (px - x) + (py - y) * (py - y) < reach * reach
+        };
+        for level in &self.levels {
+            if level.members.is_empty() {
+                continue;
+            }
+            // a disk overlapping the query's is filed under a cell the query covers
+            let (x0, y0) = level.key(x - r, y - r);
+            let (x1, y1) = level.key(x + r, y + r);
+            let visits = (x1 - x0 + 1).saturating_mul(y1 - y0 + 1);
+            if visits as usize > level.members.len() {
+                if level.members.iter().any(|&index| hits(index)) {
+                    return true;
+                }
+                continue;
+            }
+            for cx in x0..=x1 {
+                for cy in y0..=y1 {
+                    let Some(indices) = level.cells.get(&(cx, cy)) else {
+                        continue;
+                    };
+                    if indices.iter().any(|&index| hits(index)) {
                         return true;
                     }
                 }
@@ -515,6 +575,33 @@ mod tests {
     }
 
     #[test]
+    fn a_huge_disk_among_small_ones_is_filed_under_few_cells() {
+        // a huge `vendor/` next to small files and a dependency: one cell size for all filed
+        // the huge disk under millions of cells (20 s on the editor's thread)
+        let mut sizes = vec![5000.0, 40.0];
+        sizes.extend([1.0; 6]);
+        let mut grid = Grid::new(&sizes);
+        let (placed, _) = pack(2.0, &sizes);
+        let mut disks = Vec::new();
+        for (index, (&(x, y), &r)) in placed.iter().zip(&sizes).enumerate() {
+            grid.insert(index, x, y, r + GAP);
+            disks.push((x, y, r));
+        }
+        let filed: usize = grid
+            .levels
+            .iter()
+            .flat_map(|level| level.cells.values())
+            .map(Vec::len)
+            .sum();
+        assert!(filed <= 4 * sizes.len(), "{filed} cells");
+        // and it still sees every overlap
+        for &(x, y, r) in &disks {
+            assert!(grid.overlaps(&disks, x, y, r));
+        }
+        assert!(!grid.overlaps(&disks, 1e6, 1e6, 1.0));
+    }
+
+    #[test]
     fn the_same_tree_gives_the_same_world() {
         let graph = demo();
         assert_eq!(layout(&graph), layout(&graph));
@@ -538,7 +625,7 @@ mod tests {
             "Cargo.toml",
         ] {
             let (ia, ib) = (graph.find(path).unwrap(), other.find(path).unwrap());
-            assert_eq!(a.point(ia), b.point(ib), "{path}");
+            assert_eq!(a.point(ia).unwrap(), b.point(ib).unwrap(), "{path}");
         }
     }
 
@@ -550,14 +637,17 @@ mod tests {
             let Some(parent) = node.parent else {
                 continue;
             };
-            let d = world.point(id).distance(world.point(parent));
+            let d = world
+                .point(id)
+                .unwrap()
+                .distance(world.point(parent).unwrap());
             assert!(
-                d >= world.own(parent),
+                d >= world.own(parent).unwrap(),
                 "{} is in its parent's room",
                 node.name
             );
             assert!(
-                d + world.radius(id) <= world.radius(parent) + 1e-6,
+                d + world.radius(id).unwrap() <= world.radius(parent).unwrap() + 1e-6,
                 "{} is out of its parent's disk",
                 node.name
             );
@@ -579,7 +669,12 @@ mod tests {
             if node.kind.is_inside_file() || node.kind == Kind::Dependency {
                 continue;
             }
-            assert_eq!(before.point(id), after.point(id), "{} moved", node.name);
+            assert_eq!(
+                before.point(id).unwrap(),
+                after.point(id).unwrap(),
+                "{} moved",
+                node.name
+            );
         }
         assert_eq!(
             before.fit_radius(Graph::ROOT),
@@ -588,8 +683,12 @@ mod tests {
         // the symbols stay in their file's disk
         for (id, node) in graph.nodes() {
             if node.kind.is_inside_file() {
-                let d = after.point(id).distance(after.point(lib));
-                assert!(d <= after.radius(lib) + 1e-6, "{} left its file", node.name);
+                let d = after.point(id).unwrap().distance(after.point(lib).unwrap());
+                assert!(
+                    d <= after.radius(lib).unwrap() + 1e-6,
+                    "{} left its file",
+                    node.name
+                );
             }
         }
     }

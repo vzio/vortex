@@ -148,8 +148,8 @@ fn places_dont_move_with_what_streams_in_or_with_zoom() {
         if matches!(node.kind, Kind::Folder | Kind::File) {
             let other = bare.find(&graph.path(id)).unwrap();
             assert_eq!(
-                world.point(id),
-                bare_world.point(other),
+                world.point(id).unwrap(),
+                bare_world.point(other).unwrap(),
                 "{} moved with edges and symbols",
                 graph.path(id)
             );
@@ -161,7 +161,7 @@ fn places_dont_move_with_what_streams_in_or_with_zoom() {
     let near = Camera::fit(&world, file, w, h);
     let far = near.zoomed(8.0, f64::MAX);
     for (id, _) in graph.nodes().step_by(13) {
-        let p = world.point(id);
+        let p = world.point(id).unwrap();
         let (x1, y1) = near.to_canvas(p, w, h);
         let (x2, y2) = far.to_canvas(p, w, h);
         let ratio = near.scale / far.scale;
@@ -184,17 +184,25 @@ fn children_cluster_around_their_parent() {
             continue;
         }
         let parent = node.parent.unwrap();
-        let d = world.point(id).distance(world.point(parent));
+        let d = world
+            .point(id)
+            .unwrap()
+            .distance(world.point(parent).unwrap());
         let mut nearest_other = f64::MAX;
         for (other, other_node) in graph.nodes() {
             if other_node.kind == Kind::Folder && other != parent && !graph.contains(other, id) {
-                nearest_other = nearest_other.min(world.point(id).distance(world.point(other)));
+                nearest_other = nearest_other.min(
+                    world
+                        .point(id)
+                        .unwrap()
+                        .distance(world.point(other).unwrap()),
+                );
             }
         }
         total += 1;
         near += (d <= nearest_other) as usize;
         assert!(
-            d <= world.radius(parent),
+            d <= world.radius(parent).unwrap(),
             "{} is out of its folder",
             graph.path(id)
         );

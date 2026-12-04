@@ -12,8 +12,9 @@
 //!   changed on disk by its modification time and size, in the walk when Codex opens. Either
 //!   drops what the file said (its symbols, its edges out), asked for again when shown.
 //! - **The graph and its layout** are made again from the model when updates arrived, at most
-//!   every [`REBUILD`] while answers stream in; the layout only when nodes changed (a file's
-//!   symbols: files and folders never move).
+//!   every [`REBUILD`] while answers stream in, in the background (the screen draws the last
+//!   map meanwhile, so nothing Codex does blocks the editor); the layout only when nodes
+//!   changed (a file's symbols: files and folders never move).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -23,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc, watch};
 use vortex_codex::lsp::{self as asks, Ask};
-use vortex_codex::model::{Changed, Load, Model, NodeId, NodeKind, Request, Why};
+use vortex_codex::model::{Changed, Load, Model, Nested, NodeId, NodeKind, Request, Why};
 use vortex_codex_layout::{Facts, Graph, Layout, NodeId as GraphId};
 use vortex_lsp::Client;
 use vortex_view::Editor;
@@ -32,6 +33,11 @@ use super::gather::{Gather, Job, Message, Plan};
 
 /// The least time between two rebuilds of the graph while answers stream in.
 pub const REBUILD: Duration = Duration::from_millis(150);
+
+/// The imports a plan asks for at most, nearest the cursor first: the plan is made again at
+/// each rebuild, so the next ones follow, and making it costs the same on a repository of a
+/// hundred thousand files as on a small one.
+pub const IMPORTS_AHEAD: usize = 256;
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
@@ -62,7 +68,10 @@ impl Map {
         for (model_id, graph_id) in pairs {
             to_model.entry(graph_id).or_insert(model_id);
         }
-        let layout = layout.unwrap_or_else(|| vortex_codex_layout::layout(&graph));
+        // a layout is kept only while the graph has the same nodes (only edges arrived)
+        let layout = layout
+            .filter(|layout| layout.len() == graph.len())
+            .unwrap_or_else(|| vortex_codex_layout::layout(&graph));
         let facts = Facts::new(&graph);
         Self {
             graph,
@@ -76,7 +85,7 @@ impl Map {
 
 struct Task {
     handle: tokio::task::JoinHandle<()>,
-    plans: watch::Sender<Plan>,
+    plans: watch::Sender<Arc<Plan>>,
 }
 
 impl Drop for Task {
@@ -99,13 +108,21 @@ pub struct Session {
     /// What arrived and isn't in the map yet.
     dirty_nodes: bool,
     dirty_edges: bool,
+    /// A map being made in the background (it arrives as [`Message::Built`]).
+    building: bool,
+    /// The least time between two rebuilds: [`REBUILD`], or more on a big repository.
+    gap: Duration,
+    /// The nested repositories being scanned in the background.
+    expanding: HashSet<PathBuf>,
     built: Instant,
     redraw_pending: bool,
     /// The buffers' versions last seen, by path.
     versions: HashMap<PathBuf, i32>,
     /// The jobs the task has done (since it started), and when the scan started.
     pub done: HashSet<Job>,
-    pub plan: Plan,
+    pub plan: Arc<Plan>,
+    /// Counts the plans all done while imports remained: the screen makes a new one.
+    pub planned: u64,
     pub opened: Instant,
 }
 
@@ -162,11 +179,15 @@ impl Session {
             leases: 0,
             dirty_nodes: false,
             dirty_edges: false,
+            building: false,
+            gap: REBUILD,
+            expanding: HashSet::new(),
             built: Instant::now(),
             redraw_pending: false,
             versions: HashMap::new(),
             done: HashSet::new(),
-            plan: Plan::default(),
+            plan: Arc::default(),
+            planned: 0,
             opened: Instant::now(),
         }
     }
@@ -198,7 +219,7 @@ impl Session {
                 });
             }
         }
-        let (plans, receiver) = watch::channel(Plan::default());
+        let (plans, receiver) = watch::channel(Arc::new(Plan::default()));
         let gather = Gather {
             hidden: editor.language_servers.hidden_documents.clone(),
             loader,
@@ -207,7 +228,7 @@ impl Session {
         };
         let handle = tokio::spawn(gather.run(receiver));
         self.done.clear();
-        self.plan = Plan::default();
+        self.plan = Arc::default();
         self.task = Some(Task { handle, plans });
     }
 
@@ -269,7 +290,10 @@ impl Session {
                     let Some(model) = &mut self.model else {
                         continue;
                     };
-                    for (path, why, stamp) in changes {
+                    for path in &changes.nested {
+                        model.add_nested(path);
+                    }
+                    for (path, why, stamp) in changes.files {
                         // a buffer's own changes are its version's, not the disk's
                         if matches!(why, Why::Changed { .. }) && self.versions.contains_key(&path) {
                             if let (Some(file), Some(stamp)) = (model.file(&path), stamp) {
@@ -296,45 +320,107 @@ impl Session {
                 }
                 Message::Done(job) => {
                     self.done.insert(job);
+                    // the plan holds only the next imports: when it is all done, the screen
+                    // makes the next one (even if no answer changed the map)
+                    let (answered, answerable) = self.plan.imports;
+                    if answered < answerable
+                        && self.plan.jobs.iter().all(|job| self.done.contains(job))
+                    {
+                        self.planned += 1;
+                    }
+                }
+                Message::Expanded { folder, found } => {
+                    self.expanding.remove(&folder);
+                    let Some(model) = &mut self.model else {
+                        continue;
+                    };
+                    let Some(id) = model.find(&folder) else {
+                        continue;
+                    };
+                    if model.node(id).nested != Nested::Unscanned {
+                        continue;
+                    }
+                    model.set_scanned(id);
+                    found.add_to(model);
+                    self.dirty_nodes = true;
+                }
+                Message::Built(map) => {
+                    self.map = Some(*map);
+                    self.version += 1;
+                    self.building = false;
+                    self.built = Instant::now();
                 }
             }
         }
         let Some(model) = &self.model else {
             return;
         };
-        if !(self.dirty_nodes || self.dirty_edges) {
+        if !(self.dirty_nodes || self.dirty_edges) || self.building {
             return;
         }
-        if self.map.is_some() && self.built.elapsed() < REBUILD {
+        if self.map.is_some() && self.built.elapsed() < self.gap {
             if !self.redraw_pending {
                 self.redraw_pending = true;
-                tokio::spawn(async {
-                    tokio::time::sleep(REBUILD).await;
+                let wait = self.gap - self.built.elapsed();
+                tokio::spawn(async move {
+                    tokio::time::sleep(wait).await;
                     vortex_event::request_redraw();
                 });
             }
             return;
         }
-        let layout = match (&mut self.map, self.dirty_nodes) {
-            (Some(map), false) => Some(std::mem::replace(
-                &mut map.layout,
-                vortex_codex_layout::layout(&Graph::new("")),
-            )),
+        // made in the background from a copy of the model: the graph, its layout and its
+        // facts take time on a big repository, and the screen keeps drawing the last map
+        // meanwhile (the model's ids stay the same, so the screen's places stay valid)
+        let layout = match (&self.map, self.dirty_nodes) {
+            (Some(map), false) => Some(map.layout.clone()),
             _ => None,
         };
-        self.map = Some(Map::new(model, layout));
-        self.version += 1;
-        self.built = Instant::now();
+        let copying = Instant::now();
+        let model = model.clone();
+        // the copy is the editor's thread's share: rebuilds come no closer than five times it,
+        // so that on a very big repository it takes at most a fifth of that thread
+        self.gap = REBUILD.max(copying.elapsed() * 5);
+        let sender = self.sender.clone();
+        self.building = true;
         self.redraw_pending = false;
         self.dirty_nodes = false;
         self.dirty_edges = false;
+        tokio::task::spawn_blocking(move || {
+            let map = Map::new(&model, layout);
+            let _ = sender.send(Message::Built(Box::new(map)));
+            vortex_event::request_redraw();
+        });
+    }
+
+    /// Scans the contents of the nested repository `id` (a submodule) in the background, if
+    /// they aren't yet: Codex focused it, or opens on a path inside it.
+    pub fn expand(&mut self, id: NodeId, editor: &Editor) {
+        let Some(model) = &self.model else {
+            return;
+        };
+        if model.node(id).nested != Nested::Unscanned {
+            return;
+        }
+        let folder = model.root.join(model.path(id));
+        if !self.expanding.insert(folder.clone()) {
+            return;
+        }
+        let loader = editor.syn_loader.load_full();
+        let sender = self.sender.clone();
+        tokio::task::spawn_blocking(move || {
+            let found = vortex_codex::scan::scan_folder(&folder, &loader);
+            let _ = sender.send(Message::Expanded { folder, found });
+            vortex_event::request_redraw();
+        });
     }
 
     /// Sends the task a new plan, if it differs from the last one.
     pub fn send_plan(&mut self, plan: Plan) {
-        if plan == self.plan {
+        if plan == *self.plan {
             return;
         }
+        let plan = Arc::new(plan);
         self.plan = plan.clone();
         if let Some(task) = &self.task {
             let _ = task.plans.send(plan);
@@ -342,18 +428,20 @@ impl Session {
     }
 
     /// How many of the plan's jobs of each kind are done: `(symbols, calls, imports)`, each as
-    /// `(done, total)`.
+    /// `(done, total)`; the imports over the whole repository (the files a server can answer).
     pub fn progress(&self) -> [(usize, usize); 3] {
         let mut counts = [(0, 0); 3];
         for job in &self.plan.jobs {
             let index = match job {
                 Job::Symbols { .. } => 0,
                 Job::Calls { .. } => 1,
-                Job::Imports { .. } => 2,
+                // counted over the whole repository: the plan holds only the next few
+                Job::Imports { .. } => continue,
             };
             counts[index].1 += 1;
             counts[index].0 += self.done.contains(job) as usize;
         }
+        counts[2] = self.plan.imports;
         counts
     }
 }
@@ -473,6 +561,7 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
         }
     }
     let mut imports = Vec::new();
+    let (mut answered, mut answerable) = (0, 0);
     for &file in &wants.imports {
         if !code(model, file) {
             continue;
@@ -480,6 +569,15 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
         let Some(server) = server(model, file, Ask::Definition, &mut plan.servers) else {
             continue;
         };
+        answerable += 1;
+        let asked = model.state(file).map(|state| &state.imports);
+        if matches!(asked, Some(Load::Ready { .. } | Load::Failed(_))) {
+            answered += 1;
+            continue;
+        }
+        if imports.len() >= IMPORTS_AHEAD {
+            continue;
+        }
         if let Some(generation) = pending(model, file, Request::Imports) {
             imports.push(Job::Imports {
                 file: root.join(model.path(file)),
@@ -488,6 +586,7 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
             });
         }
     }
+    plan.imports = (answered, answerable);
     // the focus's symbols, the calls on screen, the drawn files' symbols, the imports
     let mut symbols = symbols.into_iter();
     plan.jobs.extend(symbols.next());

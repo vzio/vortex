@@ -117,6 +117,9 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
         parts.push(path);
     }
     match node.kind {
+        Kind::Folder if node.unscanned => {
+            parts.push(format!("{}: Enter scans it", crate::cards::NOT_SCANNED))
+        }
         Kind::File if node.lines == 0 => parts.push(crate::cards::size(node.bytes)),
         _ => {
             let lines = graph.total_lines(id);

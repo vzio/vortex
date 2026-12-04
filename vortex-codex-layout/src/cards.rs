@@ -138,6 +138,9 @@ fn lines_of(graph: &Graph, id: NodeId) -> u64 {
     graph.total_lines(id)
 }
 
+/// What a folder holding another repository says before its contents are scanned.
+pub const NOT_SCANNED: &str = "repository, not scanned";
+
 /// A node's name as a card says it: a folder ends with `/`, something possibly incomplete
 /// with ` ?`.
 pub fn title(graph: &Graph, id: NodeId) -> String {
@@ -186,6 +189,7 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     let node = graph.node(id);
     let mut lines = Vec::new();
     match node.kind {
+        Kind::Folder if node.unscanned => lines.push(NOT_SCANNED.to_string()),
         Kind::Repo | Kind::Folder => {
             let (folders, files) = node
                 .children
@@ -327,6 +331,7 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
 pub fn block_line(graph: &Graph, facts: &Facts, id: NodeId) -> String {
     let node = graph.node(id);
     let what = match node.kind {
+        Kind::Folder if node.unscanned => NOT_SCANNED.to_string(),
         Kind::Repo | Kind::Folder => {
             let files = node
                 .children
@@ -440,11 +445,15 @@ pub fn place(scene: &Scene) -> Placement {
     let region = Rect::new(-w, -h, 3 * w, 3 * h);
     let mut candidates: Vec<(NodeId, (i32, i32))> = Vec::new();
     for (id, _) in graph.nodes() {
-        let at = camera.cell(layout.point(id), width, height);
+        // a node that arrived after the layout was made waits for the next one
+        let (Some(point), Some(radius)) = (layout.point(id), layout.radius(id)) else {
+            continue;
+        };
+        let at = camera.cell(point, width, height);
         if !region.contains(at.0, at.1) {
             continue;
         }
-        if id != focus && camera.columns(layout.radius(id)) < 1.5 {
+        if id != focus && camera.columns(radius) < 1.5 {
             continue;
         }
         candidates.push((id, at));

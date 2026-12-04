@@ -123,6 +123,9 @@ pub struct Node {
     /// With `incomplete`: how many sites (imports, calls) tree-sitter saw that the server
     /// resolved to nothing; 0 when unknown.
     pub missing: u32,
+    /// A folder holding another repository whose contents are not scanned yet (they are
+    /// when Codex focuses it).
+    pub unscanned: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,6 +168,7 @@ impl Graph {
                 public: None,
                 callable: false,
                 missing: 0,
+                unscanned: false,
             }],
             edges: Vec::new(),
             by_path: HashMap::new(),
@@ -188,6 +192,7 @@ impl Graph {
             public: None,
             callable: false,
             missing: 0,
+            unscanned: false,
         });
         self.nodes[parent.index()].children.push(id);
         id
@@ -289,6 +294,10 @@ impl Graph {
 
     pub fn set_public(&mut self, id: NodeId, public: Option<bool>) {
         self.nodes[id.index()].public = public;
+    }
+
+    pub fn set_unscanned(&mut self, id: NodeId, unscanned: bool) {
+        self.nodes[id.index()].unscanned = unscanned;
     }
 
     pub fn set_callable(&mut self, id: NodeId, callable: bool) {

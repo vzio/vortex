@@ -22,6 +22,8 @@ mod test {
     mod codex_browse;
     mod codex_facts;
     mod codex_report;
+    mod codex_streaming;
+    mod codex_submodules;
     mod command_line;
     mod commands;
     mod conflicts;
