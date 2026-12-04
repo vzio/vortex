@@ -45,6 +45,23 @@ pub const CODEX_TINTS: [(&str, &str); 6] = [
     ("ui.codex.tint.6", "constant.numeric"),
 ];
 
+/// Codex's colors by kind (this fork), in the order of [`Theme::codex_kind`]: folders (and the
+/// repository, packages, tree lines), files (and imports), code (types, functions; and calls).
+/// Each its own scope, or else a syntax scope every theme has.
+pub const CODEX_KINDS: [(&str, &str); 3] = [
+    ("ui.codex.folder", "type"),
+    ("ui.codex.file", "string"),
+    ("ui.codex.code", "function"),
+];
+
+/// The lines of each kind (tree lines, imports, calls): their own scope, or else the kind's
+/// color dimmed.
+pub const CODEX_LINES: [&str; 3] = [
+    "ui.codex.folder.line",
+    "ui.codex.file.line",
+    "ui.codex.code.line",
+];
+
 pub static DEFAULT_THEME_DATA: LazyLock<Value> = LazyLock::new(|| {
     let bytes = include_bytes!("../../theme.toml");
     toml::from_str(str::from_utf8(bytes).unwrap()).expect("Failed to parse base default theme")
@@ -542,6 +559,43 @@ impl Theme {
             .unwrap_or_else(|| self.get(fallback));
         Style {
             fg: style.fg,
+            ..Style::default()
+        }
+    }
+
+    /// The foreground of Codex's kind `index` ([`CODEX_KINDS`]): its own scope when the theme
+    /// has it exactly, else its fallback's.
+    pub fn codex_kind(&self, index: usize) -> Style {
+        let (own, fallback) = CODEX_KINDS[index % CODEX_KINDS.len()];
+        let style = self
+            .try_get_exact(own)
+            .unwrap_or_else(|| self.get(fallback));
+        Style {
+            fg: style.fg,
+            ..Style::default()
+        }
+    }
+
+    /// The foreground of Codex's lines of kind `index` ([`CODEX_LINES`]): their own scope, or
+    /// else the kind's color dimmed.
+    pub fn codex_line(&self, index: usize) -> Style {
+        let own = CODEX_LINES[index % CODEX_LINES.len()];
+        match self.try_get_exact(own) {
+            Some(style) => Style {
+                fg: style.fg,
+                ..Style::default()
+            },
+            None => self.codex_kind(index).add_modifier(Modifier::DIM),
+        }
+    }
+
+    /// The background of Codex's cursor: `ui.codex.cursor`, or else the selection's.
+    pub fn codex_cursor(&self) -> Style {
+        let style = self
+            .try_get_exact("ui.codex.cursor")
+            .unwrap_or_else(|| self.get("ui.selection"));
+        Style {
+            bg: style.bg,
             ..Style::default()
         }
     }

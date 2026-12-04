@@ -7,7 +7,13 @@
 //!   (re-centred, re-weighed: one level in), or opens the editor on a function, or on the focused
 //!   file; `Esc` focuses the parent (one level out) and leaves at the repository; `V` leaves from
 //!   anywhere.
-//! - **Zoom**: `+` `-` scale the view around the focus (the world never moves: a zoom is a scale).
+//! - **Views**: the focused view (the default) shows the focus, its children, its parent and its
+//!   siblings, fitted on the screen, with stubs on the border for the edges to the rest; `e`
+//!   toggles the expanded view, the whole repository at the same zoom, panning with the cursor.
+//! - **Zoom**: `+` `-` scale the view around the focus (the world never moves: a zoom is a scale);
+//!   in the focused view, the focus's disk, the rest staying on the screen around it.
+//! - **Colors**: by kind (folders, files, code; tree lines, imports, calls), or by top folder
+//!   (`c`).
 //! - **History**: every focus change is recorded; `ga` swaps with the last place (and with the
 //!   window's history when there is none).
 //! - Both are kept in model ids, which stay the same for the session (the graph's are made again
@@ -21,8 +27,8 @@ use std::time::Instant;
 use tui::buffer::Buffer as Surface;
 use vortex_codex::model::{Load, Model, Nested, NodeId, NodeKind};
 use vortex_codex_layout::{
-    describe, nearest, next_group, zoom::STEP, Camera, Class, Direction, Drawing, Graph,
-    NodeId as GraphId, View,
+    describe, nearest, next_group, zoom::STEP, Camera, Cell, Class, Direction, Drawing, Form,
+    Graph, Hue, NodeId as GraphId, View,
 };
 use vortex_view::{
     graphics::{Modifier, Rect, Style},
@@ -77,7 +83,10 @@ pub struct Codex {
     cursor_at: Option<(NodeId, (u32, u32))>,
     back: Vec<Place>,
     tree_lines: bool,
+    /// Colors by top folder instead of by kind.
     tint: bool,
+    /// The whole repository instead of the focused view.
+    expanded: bool,
     /// The last drawing, for the keys: the map's version and the view it was made for.
     drawing: Option<(u64, View, Drawing)>,
     /// The canvas's size at the last draw.
@@ -103,7 +112,8 @@ impl Codex {
             cursor_at: None,
             back: Vec::new(),
             tree_lines: true,
-            tint: true,
+            tint: false,
+            expanded: false,
             drawing: None,
             size: (80, 24),
             wants: None,
@@ -138,8 +148,19 @@ impl Codex {
         self.drawing.as_ref().map(|(_, view, _)| view.camera.scale)
     }
 
-    pub fn toggles(&self) -> (bool, bool) {
-        (self.tree_lines, self.tint)
+    /// Tree lines, tints (colors by top folder), the expanded view.
+    pub fn toggles(&self) -> (bool, bool, bool) {
+        (self.tree_lines, self.tint, self.expanded)
+    }
+
+    /// The last drawing, for tests: its cells and cards.
+    pub fn drawing(&self) -> Option<&Drawing> {
+        self.drawing.as_ref().map(|(_, _, drawing)| drawing)
+    }
+
+    /// The style of a cell as drawn, for tests.
+    pub fn cell_style(&self, theme: &vortex_view::Theme, cell: Cell) -> Style {
+        self.style(theme, cell)
     }
 
     /// Takes the lease again if history had lightened it.
@@ -306,7 +327,7 @@ impl Codex {
             .cursor
             .and_then(|cursor| drawing.placement.card(cursor))
             .map(|card| card.rect);
-        let selection = theme.get("ui.selection");
+        let selection = theme.codex_cursor();
         let canvas = &drawing.canvas;
         for y in 0..canvas.height.min(height) {
             for x in 0..canvas.width.min(width) {
@@ -316,7 +337,7 @@ impl Codex {
                 if cell.ch == ' ' && !under_cursor {
                     continue;
                 }
-                let mut style = self.style(&theme, cell.class, cell.group);
+                let mut style = self.style(&theme, cell);
                 if under_cursor {
                     style = style.patch(Style {
                         bg: selection.bg,
@@ -336,33 +357,72 @@ impl Codex {
         );
     }
 
-    fn style(&self, theme: &vortex_view::Theme, class: Class, group: u16) -> Style {
-        let tint = (self.tint && group > 0).then(|| theme.codex_tint(group as usize - 1));
+    fn style(&self, theme: &vortex_view::Theme, cell: Cell) -> Style {
         let text = theme.get("ui.text");
         let bold = Style::default().add_modifier(Modifier::BOLD);
-        match class {
+        if self.tint {
+            // the colors by top folder
+            let group = cell.group;
+            let tint = (group > 0).then(|| theme.codex_tint(group as usize - 1));
+            return match cell.class {
+                Class::Blank => theme.get("ui.background"),
+                Class::Border => tint.unwrap_or_else(|| theme.get("ui.text.inactive")),
+                Class::Title => tint.unwrap_or(text).patch(bold),
+                Class::FocusBorder | Class::FocusTitle => theme.get("markup.heading").patch(bold),
+                Class::Text => text,
+                Class::Block => tint.unwrap_or(text),
+                Class::Blip => tint.unwrap_or_else(|| theme.get("ui.text.inactive")),
+                Class::Tree => theme.get("ui.virtual.indent-guide"),
+                Class::Edge => theme.get("ui.text.inactive"),
+                Class::Arrow => text,
+                Class::Count => theme.get("constant.numeric"),
+                Class::Stub => theme.get("comment"),
+            };
+        }
+        // the colors by kind: a node's for its card, a line's meaning for the line
+        let index = match cell.hue {
+            Hue::Folder => Some(0),
+            Hue::File => Some(1),
+            Hue::Code => Some(2),
+            Hue::None => None,
+        };
+        let kind = index.map_or(text, |index| theme.codex_kind(index));
+        let line = index.map_or_else(
+            || theme.get("ui.text.inactive"),
+            |index| theme.codex_line(index),
+        );
+        match cell.class {
             Class::Blank => theme.get("ui.background"),
-            Class::Border => tint.unwrap_or_else(|| theme.get("ui.text.inactive")),
-            Class::Title => tint.unwrap_or(text).patch(bold),
-            Class::FocusBorder | Class::FocusTitle => theme.get("markup.heading").patch(bold),
+            Class::Border | Class::Block | Class::Blip | Class::Stub => kind,
+            Class::Title | Class::FocusBorder | Class::FocusTitle => kind.patch(bold),
             Class::Text => text,
-            Class::Block => tint.unwrap_or(text),
-            Class::Blip => tint.unwrap_or_else(|| theme.get("ui.text.inactive")),
-            Class::Tree => theme.get("ui.virtual.indent-guide"),
-            Class::Edge => theme.get("ui.text.inactive"),
-            Class::Arrow => text,
-            Class::Count => theme.get("constant.numeric"),
-            Class::Note => theme.get("comment"),
+            Class::Tree | Class::Edge => line,
+            // a line's tip and count in its kind's color, so they read on the faint line
+            Class::Arrow | Class::Count => kind,
         }
     }
 
     /// The view of the current place.
     fn view(&self, map: &Map, model: &Model, width: usize, height: usize) -> View {
         let focus = Self::graph_id(map, model, self.place.focus);
-        let mut view = View::fit(&map.layout, focus, width, height);
-        if let Some(camera) = self.place.camera {
-            view.camera = camera;
-        }
+        let mut view = if self.expanded {
+            let mut view = View::expanded(&map.layout, focus, width, height);
+            if let Some(camera) = self.place.camera {
+                view.camera = camera;
+            }
+            view
+        } else {
+            let zoom = self.place.camera.map(|camera| camera.scale);
+            View::focused(
+                &map.graph,
+                &map.layout,
+                &map.facts,
+                focus,
+                width,
+                height,
+                zoom,
+            )
+        };
         view.cursor = Some(Self::graph_id(map, model, self.place.cursor));
         view.tree_lines = self.tree_lines;
         view
@@ -503,7 +563,8 @@ impl Codex {
         };
         let (width, height) = (view.width as i32, view.height as i32);
         let mut camera = view.camera;
-        if let Some(card) = drawing.placement.card(to) {
+        // the focused view has every card on the canvas: it never scrolls
+        if let Some(card) = drawing.placement.card(to).filter(|_| view.is_expanded()) {
             let rect = card.rect;
             let margin = 1;
             let dx = if rect.x < margin {
@@ -538,6 +599,19 @@ impl Codex {
     /// `Enter`: one level in on the cursor's node, or the editor on a function or the focused
     /// file.
     fn enter(&mut self) -> KeyResult {
+        // a stub: its far node, whatever it is
+        let stub = self.current().and_then(|(view, drawing)| {
+            let card = drawing.placement.card(view.cursor?)?;
+            (card.form == Form::Stub).then_some(())
+        });
+        if stub.is_some() {
+            self.go(Place {
+                focus: self.place.cursor,
+                cursor: self.place.cursor,
+                camera: None,
+            });
+            return KeyResult::Consumed;
+        }
         let opened = session::with(|session| {
             let model = session.model.as_ref()?;
             let cursor = Self::alive(model, self.place.cursor);
@@ -608,6 +682,14 @@ impl Codex {
         .flatten()
         .unwrap_or(f64::MAX);
         let factor = if closer { 1.0 / STEP } else { STEP };
+        if !view.is_expanded() {
+            // the focus's disk: the lens keeps the scale between what fits
+            self.place.camera = Some(Camera {
+                center: view.camera.center,
+                scale: view.camera.scale * factor,
+            });
+            return;
+        }
         let center = session::with(|session| {
             let map = session.map.as_ref()?;
             map.layout.point(view.focus)
@@ -640,7 +722,11 @@ impl Codex {
                 let Some((view, drawing)) = self.current() else {
                     return KeyResult::Consumed;
                 };
-                let from = view.cursor.unwrap_or(view.focus);
+                // from the cursor's card, or the focus's when the cursor has none here
+                let from = view
+                    .cursor
+                    .filter(|&cursor| drawing.placement.card(cursor).is_some())
+                    .unwrap_or(view.focus);
                 let dir = direction(c).expect("a direction key");
                 let to = if c.is_ascii_uppercase() {
                     session::with(|session| {
@@ -659,11 +745,22 @@ impl Codex {
             KeyCode::Char('-') => self.zoom(false),
             KeyCode::Char('t') => self.tree_lines = !self.tree_lines,
             KeyCode::Char('c') => self.tint = !self.tint,
+            KeyCode::Char('e') => self.toggle_expanded(),
             KeyCode::Char('s') => self.search_prompt(cx),
             KeyCode::Char('?') => cx.callback.push(help().push()),
             _ => return KeyResult::Ignored,
         }
         KeyResult::Consumed
+    }
+
+    /// `e`: the expanded view at the focused view's zoom, or back to the focused view.
+    fn toggle_expanded(&mut self) {
+        self.expanded = !self.expanded;
+        self.place.camera = if self.expanded {
+            self.current().map(|(view, _)| view.camera)
+        } else {
+            None
+        };
     }
 
     /// `s`: a prompt for a node's name, completed from the map's names.
@@ -718,9 +815,10 @@ impl Codex {
                 NodeKind::Member { .. } => "function",
                 NodeKind::Dependency => "dependency",
             };
-            Some(match self.place.camera {
-                Some(_) => format!("{kind}, zoomed"),
-                None => kind.to_string(),
+            Some(match (self.expanded, self.place.camera) {
+                (true, _) => format!("{kind}, expanded"),
+                (false, Some(_)) => format!("{kind}, zoomed"),
+                (false, None) => kind.to_string(),
             })
         })
         .flatten()
@@ -805,7 +903,10 @@ pub fn help() -> KeyHelp {
             (
                 "zoom",
                 vec![
-                    ("Enter", "into the cursor's node; on a function, the editor"),
+                    (
+                        "Enter",
+                        "into the cursor's node (or a stub's); on a function, the editor",
+                    ),
                     ("Esc", "out one level; out of Codex at the top"),
                     ("+ / -", "closer / farther, around the focus"),
                     ("V", "out of Codex"),
@@ -814,8 +915,12 @@ pub fn help() -> KeyHelp {
             (
                 "show",
                 vec![
+                    (
+                        "e",
+                        "the expanded view: the whole repository / the focused view",
+                    ),
                     ("t", "tree lines on / off"),
-                    ("c", "tints per top folder on / off"),
+                    ("c", "colors by top folder / by kind"),
                 ],
             ),
         ],

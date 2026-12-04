@@ -1,16 +1,19 @@
 //! Draws a graph file (the text format of `Graph::to_text`) around a focus, for looking at:
 //!
 //! ```sh
-//! cargo run -p vortex-codex-layout --example render -- graph.txt src/main.rs 160 48 [zoom]
+//! cargo run -p vortex-codex-layout --example render -- graph.txt src/main.rs 160 48 [zoom] [expanded]
 //! ```
 //!
-//! The view fits the focus's system; `zoom` (a factor, default 1) scales it, `0` for the closest.
+//! The focused view by default, the expanded one with `expanded`; `zoom` (a factor, default 1)
+//! scales it, `0` for the closest.
 
 use vortex_codex_layout::{layout, render, Facts, Graph, View};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (path, focus, width, height, zoom) = match &args[..] {
+    let expanded = args.last().is_some_and(|arg| arg == "expanded");
+    let args = &args[..args.len() - expanded as usize];
+    let (path, focus, width, height, zoom) = match args {
         [path, focus, width, height] => (path, focus, width, height, 1.0),
         [path, focus, width, height, zoom] => (
             path,
@@ -34,8 +37,15 @@ fn main() {
     let laid = start.elapsed();
     let focus = graph.find(focus).expect("focus path");
     let facts = Facts::new(&graph);
-    let mut view = View::fit(&world, focus, width, height);
-    view.camera = view.camera.zoomed(zoom, f64::MAX);
+    let view = if expanded {
+        let mut view = View::expanded(&world, focus, width, height);
+        view.camera = view.camera.zoomed(zoom, f64::MAX);
+        view
+    } else {
+        let fitted = View::focused(&graph, &world, &facts, focus, width, height, None);
+        let zoomed = (zoom != 1.0).then_some(fitted.camera.scale * zoom);
+        View::focused(&graph, &world, &facts, focus, width, height, zoomed)
+    };
     let start = std::time::Instant::now();
     let drawing = render(&graph, &world, &facts, &view);
     let drawn = start.elapsed();

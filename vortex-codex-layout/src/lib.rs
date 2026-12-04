@@ -20,9 +20,9 @@ pub mod navigate;
 pub mod render;
 pub mod zoom;
 
-pub use cards::{Card, Facts, Form, Placement};
+pub use cards::{Card, Facts, Form, Placement, Stub};
 pub use graph::{Edge, EdgeKind, Graph, Kind, Node, NodeId};
 pub use layout::{layout, Layout, Point, Rect};
 pub use navigate::{describe, nearest, next_group, Direction};
-pub use render::{render, Canvas, Cell, Class, Drawing, DrawnEdge, View};
-pub use zoom::{Camera, Weights};
+pub use render::{render, Canvas, Cell, Class, Drawing, DrawnEdge, Hue, View};
+pub use zoom::{Camera, Lens, Weights};

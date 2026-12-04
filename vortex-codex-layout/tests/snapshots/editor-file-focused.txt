@@ -1,0 +1,49 @@
+focus vortex-view/src/editor.rs | focused | scale 10.63 | 100 cards (0 covered, 10 hidden) | 15 edges (+99) | 15 stubs (+10)
+                                                                   ╭───↑ vortex-stdx/ 13                                             ↑ vortex-core/ 47
+                                        ┌────────────────────────┐ │                                                                    ┃
+                                        │ watch.rs               │ │■ contrast_tests.rs - 400 loc                                       ┃
+                                        │ 1012 loc               │ │                                                                    ┃
+← vortex-loader/ 8                      │ 6 imports, 3 importers │ ╰─────────────────╮                                                  ┃        → vortex-dap/ 3
+                                        └────────────────────────┘ ╎      ╭──────────┼╮■ impl CursorCache - 0 methods ■■■               ┃╭───────╯
+             ┌────────────────────────┐                         ╎  ╎      │╭╌╌╌╌╌╌╌╌╌╰┴╮                    ├╌╌╌╌╌╌╌╌╌┴┴╯               ┃│     → vortex-event/ 8
+             │ expansion.rs           │ ■ key_macro.rs - 399 loc╎  ╎      │╎    ╭╌┬╌┬■■│■ Config - 0 methods╎■ ChangesConfig - 0 methods┃│
+             │ 283 loc                │                  ╎      ╎  ╎  ╭───┼───╮ ■■┼■■■■│╎                   ╎╎        ┏━━━━━━━━━━━━━━━━━┹╯
+             │ 5 imports, 4 importers │╌╮         ╭──┬─────────2/1────┼───┼───┤■■■┤  ╎╎v╎                   ╎╎        ┃  ■■■┬■ Breakpoint - 0 methods
+           ■ └────────────────────────┘ ╎         │  │   ╎            │   │╎╎■╰1/1╮ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ■■■┤
+                                        ╰╌╌╌╌╌╌╌╌╌│╌╌│╌╮ ╎       ╭────╯   │╎╎ ■■■■╰>┃ editor.rs ?                      ┃╌┴┴■╎■ InlineBlameConfig - 0 methods
+ ┌────────────────────────┐                       │  │ ╎ ╎╭──────╯        │╎├╌╌┬╮■╌╌┃ 3215 loc                         ┃╌╌╌╌┴╯
+ │ clipboard.rs ?         │                       │  │ ╎ ╎│               │╎╎  ■■■╌╌┃ GutterConfig, deserialize_gutte~ ┃╌╌╌╌■ StatusLineElement - 0 methods
+ │ 390 loc                │                       │  │ ╎ ╎│               │╎╎   ■┬┬╌┃ 40 imports, 121 importers        ┃╌╌╌╮
+ │ 7 imports, 3 importers │╌╮                     │ ╭┼──┬─┴──────2────────╯╎╎   ■┤╎ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛   ■ DEFAULT_AUTO_SAVE_DELAY - 1 loc
+ └────────────────────────┘ ╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│ ││ ╎│├╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╯╎   ■┤╎                                ╎^ ╎
+                                                  │ ││ ╎│╎                  ╎   ■┤├┬╮■ deserialize_alphabet - 16 loc║■ deserialize_gutter_seq_or_struct - 0 me~
+ ┌──────────────────────────┐ ╭─────────────────╮ │ ││ ╎│╎                  ╎    ■■■╰╌┬┬┬┬┬╌╮                       ╚═════6═════╤╗
+ │ view.rs                  │ │ debug/          │─┼─┼┼──╯╎                  ╎         ■■■■■ ■■■■■ ■ DashboardStartup - 0 methods│║   ┌────────────────────────┐
+ │ 992 loc                  │ │ 7 files         │ │ ││ ╎ ╎ ┌────────────────────────┐   ■      ■                                │║   │ watcher.rs             │
+ │ 18 imports, 18 importers │ │ 4501 loc        │ │ ││ ╎ ╎ │ Editor                 │               ■■■■  ■                     ├╢   │ 941 loc                │
+ └──────────────────────────┘ │ mod.rs 1474     │ │ ││ ╎ ╎ │ 52 fields (1 field)    │                                           │║ ╭╌│ 6 imports, 2 importers │
+                              │ history.rs 728  │ │ ││ ╎ ╎ │ 0 callers, 252 callees │                                           │║ ╎ └────────────────────────┘
+                              │ lineline.rs 660 │ │ ││ ╎ ╎ └────────────────────────┘                           ╭╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│║╌╯
+ ┌─────────────────────────┐  │ engine.rs 586   │ │ ├╯ ╎ ╎                                                      ╎               │║   ┌────────────────────────┐
+ │ tree.rs                 │  ╰─────────────────╯ │ │  ╎ ╎                    ■ lib.rs - 88 loc                 ╎               │╟───│ gutter.rs              │
+ │ 1543 loc                │                   ╎  │ │ ╭─────────────────────╮ ╎                                 ╎               │║   │ 536 loc                │
+ │ 6 imports, 12 importers │<─┬─────────2/6───────┴─┤╌│ src/                │╌╯               ╭───────────────╮ ╎        ╭──2───┤║ ╭╌│ 15 imports, 1 importer │
+ └─────────────────────────┘ ╎│                     v │ 4 folders, 30 files │                 │ hex/          │ ╎        ╠══════╪╝ ╎ └────────────────────────┘
+                             ■│■ handlers.rs - 66 loc╌│ 27.4k loc           │╌╌╌╌╌╌╌╌┬╌╌╌╌╌╌╮ │ 3 files       │ ├╌╌╌╌╌╌╌╌║╌╌╌╌╌╌│╌╌╯
+        ╭─────────────────────┴──╮                  ╭╌│ debug/ 4501         │╌╌╌╌╌╌┬╌┼╌╌╌┬┬┬┼╌│ 1718 loc      │ ╎        ║      │       ┌────────────┐
+        │■ bookmarks.rs - 401 loc│╌╌╌╌╌╌╌┬╌╌╌╌╌╌╌╌╌╌┤ ╰─────────────────────╯      ╎ ╎   ╎╎╎╎ │ mod.rs 1074   │ ╎        ║ ┌──────────┐ │ history.rs │
+        │                        v       ╎          ╎  ╎ ╎                 ╎       ╎ ╎   ╎╎╎╎ │ memory.rs 371 │ ╎        ║ │ blame.rs │ └────────────┘
+        │      ┌──────────────────────────┐         ■  ╎ ■ ╭─────────────────────╮ ╎ ╎   ╎╎╎╎ │ view.rs 273   │ ╎        ║╌│ 467 loc  │
+        │      │ document.rs              │            ╎   │ handlers/           │ ╎ ╎   ╎╎╎╎ ╰───────────────╯ ╎        ║ └──────────┘
+        │      │ 2847 loc                 │ ┌───────────┐  │ 5 files             │ ╎ ╎   ╎╎╎╎                   ├╌╌╌╌╌╌╌╌║              ■ keyboard.rs - 329 loc
+        │      │ 45 imports, 59 importers │ │ macros.rs │  │ 1541 loc            │ ╎ ╎   ╎╰┼┴╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┴╌╌╌╌╌╌╌╌║╌╌╌╌╌╌╌╌╌╌┬╌╌╌╯
+        │      └──────────────────────────┘ └───────────┘  │ word_index.rs ? 878 │ ╎ ╎   ╎ ├■ language_theme.rs - 114 loc╠════════╗ ■ register.rs - 300 loc
+        │                                                  │ lsp.rs 393          │ ╎ ╰╌╮ ╰■╰╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╮      v        ╚══════╤╤╤══╗
+← vortex-tui/ 3                                            ╰─────────────────────╯ ╎   ╎                          ■ annotations/ - 1 file│││  → vortex-term/ 148
+                        ┌─────────────┐ ┌──────────┐                               ╎  ┌─────────────────────────┐                        │││
+← vortex-terminal/ 1    │ terminal.rs │ │ theme.rs │ ┌─────────────────────────┐   ╎  │ graphics.rs ?           │                        │││
+                        │ 453 loc     │ │ 984 loc  │ │ screen.rs               │╌╌╌┤  │ 809 loc                 │                        │││
+                        └─────────────┘ └──────────┘ │ 693 loc                 │   ╎  │ 4 imports, 80 importers │                        │││
+                                                     │ 6 imports, 16 importers │   ■  └─────────────────────────┘                        │╰┼──────────╮
+                                                     └─────────────────────────┘                                                         │ │          │
+               ↓ arc-swap-1.9.2 11 ↓ tokio-1.50.0 18                             ↓ vortex-lsp/ 48        ↓ serde_core-1.0.228 37 ↓ alloc 74╰↓ core 354╰↓ std 47

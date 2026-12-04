@@ -31,36 +31,50 @@ fn fixture() -> Graph {
     Graph::parse(&text).expect("a graph")
 }
 
-/// The views of a focus file: the repository, its folder, the file, and the closest zoom.
-fn views(graph: &Graph, world: &Layout, file: NodeId) -> Vec<(&'static str, View)> {
+/// The views of a focus file, focused and expanded: the repository, its folder, the file, and
+/// the closest zoom on the file.
+fn views(graph: &Graph, world: &Layout, file: NodeId) -> Vec<(String, View)> {
     let (w, h) = SIZE;
+    let facts = Facts::new(graph);
     let folder = graph.node(file).parent.unwrap_or(Graph::ROOT);
-    let mut repo = View::fit(world, Graph::ROOT, w, h);
-    repo.cursor = Some(file);
-    let mut folder_view = View::fit(world, folder, w, h);
-    folder_view.cursor = Some(file);
-    let file_view = View::fit(world, file, w, h);
-    let mut closest = file_view;
-    closest.camera = closest.camera.zoomed(0.0, f64::MAX);
-    vec![
-        ("repo", repo),
-        ("folder", folder_view),
-        ("file", file_view),
-        ("closest", closest),
-    ]
+    let mut out = Vec::new();
+    for (level, focus, closest) in [
+        ("repo", Graph::ROOT, false),
+        ("folder", folder, false),
+        ("file", file, false),
+        ("closest", file, true),
+    ] {
+        let mut focused = View::focused(graph, world, &facts, focus, w, h, None);
+        let mut expanded = View::expanded(world, focus, w, h);
+        if closest {
+            focused = View::focused(graph, world, &facts, focus, w, h, Some(0.0));
+            expanded.camera = expanded.camera.zoomed(0.0, f64::MAX);
+        }
+        for view in [&mut focused, &mut expanded] {
+            if focus != file {
+                view.cursor = Some(file);
+            }
+        }
+        out.push((format!("{level}-focused"), focused));
+        out.push((format!("{level}-expanded"), expanded));
+    }
+    out
 }
 
 fn draw(graph: &Graph, world: &Layout, facts: &Facts, view: &View) -> String {
     let drawing = render(graph, world, facts, view);
     let header = format!(
-        "focus {} | scale {:.2} | {} cards ({} covered, {} hidden) | {} edges (+{})",
+        "focus {} | {} | scale {:.2} | {} cards ({} covered, {} hidden) | {} edges (+{}) | {} stubs (+{})",
         graph.path(view.focus),
+        if view.is_expanded() { "expanded" } else { "focused" },
         view.camera.scale,
-        drawing.placement.cards.len(),
+        drawing.placement.cards.len() - drawing.placement.stubs.len(),
         drawing.placement.covered,
         drawing.placement.hidden,
         drawing.edges.len(),
         drawing.more_edges,
+        drawing.stubs.len(),
+        drawing.stubs_hidden,
     );
     format!("{header}\n{}", drawing.canvas.to_text())
 }
@@ -88,7 +102,7 @@ fn snapshots_of_vortex() {
     for &(name, focus) in FOCI {
         let file = graph.find(focus).expect("the focus is in the fixture");
         for (level, view) in views(&graph, &world, file) {
-            if name != "load" && level == "repo" {
+            if name != "load" && level.starts_with("repo") {
                 // one view of the repository is enough: the others differ by the cursor only
                 continue;
             }

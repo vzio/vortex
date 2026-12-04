@@ -146,6 +146,15 @@
 "ui.selection" = { bg = "sel" }
 "ui.selection.primary" = { bg = "sel_primary" }
 
+# Codex: a green per kind, told apart by lightness; dimmer lines by meaning
+"ui.codex.folder" = "bright"
+"ui.codex.file" = "text"
+"ui.codex.code" = "dim_up"
+"ui.codex.folder.line" = "soft"
+"ui.codex.file.line" = "line"
+"ui.codex.code.line" = "codex_call"
+"ui.codex.cursor" = { bg = "sel_primary" }
+
 "ui.cursor" = { fg = "black", bg = "mid" }
 "ui.cursor.primary" = { fg = "black", bg = "bright", modifiers = ["bold"] }
 "ui.cursor.normal" = { fg = "black", bg = "mid" }
@@ -338,6 +347,7 @@ text = "#33dd66"          # 11.7 normal text; also the terminal phosphor
 bright = "#7dff9b"        # 16.7 keywords, functions, primary cursor
 reading = "#051409"       # 1.11 the reading line in the Markdown render mode (fill)
 phosphor = "#33dd66"      # 11.7 the terminal panel's green
+codex_call = "#13592a"    # 2.5  Codex's call edges
 
 # Errors, the only other hue
 red = "#ff3b3b"           # 5.9  errors

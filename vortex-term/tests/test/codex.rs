@@ -252,11 +252,14 @@ async fn zoom_search_history_and_toggles() {
     session.keys("ga").await;
     session.wait_for_place("src/net", "src/net/tcp.rs").await;
 
-    assert_eq!(codex(&session).unwrap().toggles(), (true, true));
+    // tree lines on, colors by kind, the focused view
+    assert_eq!(codex(&session).unwrap().toggles(), (true, false, false));
     session.keys("t").await;
-    assert_eq!(codex(&session).unwrap().toggles(), (false, true));
+    assert_eq!(codex(&session).unwrap().toggles(), (false, false, false));
     session.keys("c").await;
-    assert_eq!(codex(&session).unwrap().toggles(), (false, false));
+    assert_eq!(codex(&session).unwrap().toggles(), (false, true, false));
+    session.keys("e").await;
+    assert_eq!(codex(&session).unwrap().toggles(), (false, true, true));
 
     // `?` shows the keys in a box, not in the status line
     session.keys("?").await;
