@@ -399,3 +399,177 @@ fn cards_never_overlap() {
         }
     });
 }
+
+// ---- The Index ----
+
+use vortex_codex_layout::index::{index, items_of, Index, IndexView, Role, Tier};
+
+/// A view of the Index: the focus, the cursor's place among its items (by order), the size.
+struct IndexCase {
+    name: &'static str,
+    focus: String,
+    cursor: Option<NodeId>,
+    size: (usize, usize),
+}
+
+/// The folder with the most items the Index lists.
+fn busiest_folder(graph: &Graph) -> NodeId {
+    graph
+        .nodes()
+        .filter(|(_, node)| node.kind == Kind::Folder)
+        .map(|(id, _)| id)
+        .max_by_key(|&id| (items_of(graph, id).len(), std::cmp::Reverse(id)))
+        .unwrap()
+}
+
+fn index_cases(graph: &Graph, facts: &Facts) -> Vec<(IndexCase, IndexView)> {
+    let first = |id: NodeId| {
+        vortex_codex_layout::index::order(graph, facts, id)
+            .first()
+            .copied()
+    };
+    let many = busiest_folder(graph);
+    let many_items = vortex_codex_layout::index::order(graph, facts, many);
+    let docs = graph.find("docs").expect("docs");
+    let render_rs = graph
+        .find("vortex-codex-layout/src/render.rs")
+        .expect("render.rs");
+    let cases = [
+        ("index-root", Graph::ROOT, first(Graph::ROOT), (160, 44)),
+        ("index-docs", docs, first(docs), (160, 44)),
+        (
+            "index-many",
+            many,
+            many_items.get(many_items.len() / 2).copied(),
+            (160, 44),
+        ),
+        ("index-symbols", render_rs, first(render_rs), (160, 44)),
+        ("index-narrow", Graph::ROOT, first(Graph::ROOT), (80, 24)),
+    ];
+    cases
+        .into_iter()
+        .map(|(name, focus, cursor, size)| {
+            let mut view = IndexView::new(focus, size.0, size.1);
+            view.cursor = cursor;
+            let case = IndexCase {
+                name,
+                focus: graph.path(focus),
+                cursor,
+                size,
+            };
+            (case, view)
+        })
+        .collect()
+}
+
+fn tier_name(tier: Tier) -> &'static str {
+    match tier {
+        Tier::Full => "full",
+        Tier::Compact => "compact",
+        Tier::Block => "block",
+    }
+}
+
+fn draw_index(graph: &Graph, case: &IndexCase, drawn: &Index) -> String {
+    let columns: Vec<String> = [Role::Parent, Role::Focus, Role::Children]
+        .into_iter()
+        .map(|role| {
+            let found: Vec<_> = drawn
+                .columns
+                .iter()
+                .filter(|c| c.role == role && !c.items.is_empty())
+                .collect();
+            let label = match role {
+                Role::Parent => "parent",
+                Role::Focus => "focus",
+                Role::Children => "children",
+            };
+            match found.as_slice() {
+                [] => format!("{label} -"),
+                [only] => format!("{label} {} {}", tier_name(only.tier), only.items.len()),
+                many => {
+                    let each: Vec<String> = many
+                        .iter()
+                        .map(|c| format!("{} {}", tier_name(c.tier), c.items.len()))
+                        .collect();
+                    format!("{label} {}", each.join("/"))
+                }
+            }
+        })
+        .collect();
+    let cursor = case.cursor.map_or("-".to_string(), |id| graph.path(id));
+    format!(
+        "focus {} | cursor {} | {}x{} | {}\n{}",
+        if case.focus.is_empty() {
+            "."
+        } else {
+            &case.focus
+        },
+        cursor,
+        case.size.0,
+        case.size.1,
+        columns.join(", "),
+        drawn.sheet.to_text(),
+    )
+}
+
+#[test]
+fn snapshots_of_the_index() {
+    let graph = fixture();
+    let facts = Facts::new(&graph);
+    let mut failures = Vec::new();
+    for (case, view) in index_cases(&graph, &facts) {
+        let drawn = index(&graph, &facts, &view);
+        failures.extend(check(case.name, &draw_index(&graph, &case, &drawn)));
+    }
+    assert!(
+        failures.is_empty(),
+        "{failures:#?}\n(UPDATE_SNAPSHOTS=1 writes them again)"
+    );
+}
+
+/// Each column of an Index is one tier (a block is one row, a compact card two, a full card
+/// more), and the focus column's numbers are drawn zero-padded to its digits.
+#[test]
+fn index_columns_are_uniform_and_numbered() {
+    let graph = fixture();
+    let facts = Facts::new(&graph);
+    for (case, view) in index_cases(&graph, &facts) {
+        let drawn = index(&graph, &facts, &view);
+        for column in &drawn.columns {
+            if column.items.is_empty() {
+                continue;
+            }
+            for rect in &column.rects {
+                let ok = match column.tier {
+                    Tier::Block => rect.h == 1,
+                    Tier::Compact => rect.h == 2,
+                    Tier::Full => rect.h >= 2,
+                };
+                assert!(
+                    ok,
+                    "{}: {:?} item of height {}",
+                    case.name, column.tier, rect.h
+                );
+            }
+            assert_eq!(
+                column.digits,
+                vortex_codex_layout::index::digits(column.items.len())
+            );
+        }
+        let column = drawn.focus_column().expect("a focus column");
+        for index in column.shown.clone() {
+            let rect = column.rect(index).unwrap();
+            let cell: String = (rect.x..rect.x + rect.w)
+                .map(|x| drawn.sheet.get(x as usize, rect.y as usize).ch)
+                .collect();
+            let number = column.number(index);
+            assert_eq!(number.len(), column.digits);
+            assert!(
+                cell.contains(&number),
+                "{}: item {index} has no {number} in {cell:?}",
+                case.name
+            );
+        }
+    }
+}
