@@ -11,10 +11,12 @@
 //! - [`zoom`]: the camera (a center and a scale over the fixed world) and the weights.
 //! - [`cards`]: forms by weight (box, block, blip) and what each card says.
 //! - [`render`]: a view drawn into cells: tree lines, cards, routed edges.
+//! - [`index`]: the Index, columns of a folder's (or a file's) children, numbered by weight.
 //! - [`navigate`]: the cursor's moves between cards, and the info line.
 
 pub mod cards;
 pub mod graph;
+pub mod index;
 pub mod layout;
 pub mod navigate;
 pub mod render;
