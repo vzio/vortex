@@ -323,7 +323,8 @@ async fn calls_fixture() -> Fixture {
         Position::new(9, 4),
     )
     .await;
-    fixture.keys("V").await;
+    // the calls are the constellation's: the Index asks for none
+    fixture.keys("Ve").await;
     fixture
         .until_model("a call edge from third", |model, root| {
             let (Some(third), Some(util)) = (
@@ -452,7 +453,8 @@ async fn incomplete_fixture(lib: &'static str, resolved: bool) -> Fixture {
         Position::new(1, 4),
     )
     .await;
-    fixture.keys("V").await;
+    // the calls are the constellation's: the Index asks for none
+    fixture.keys("Ve").await;
     fixture
         .until_model("the calls of twice asked", |model, root| {
             node(model, root, "src/lib.rs", Some("twice")).is_some_and(|id| model.calls_known(id))
@@ -628,7 +630,8 @@ async fn vx_codex_dir_opens_codex_on_that_folder() {
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
     };
-    session.wait_for_place("src/net", "src/net").await;
+    // the Index puts the cursor on the heaviest item of the folder
+    session.wait_for_place("src/net", "src/net/http.rs").await;
     assert_eq!(
         session
             .app
@@ -640,7 +643,7 @@ async fn vx_codex_dir_opens_codex_on_that_folder() {
     assert!(codex(&session).is_some());
     assert_eq!(
         place(&session),
-        Some(("src/net".to_string(), "src/net".to_string()))
+        Some(("src/net".to_string(), "src/net/http.rs".to_string()))
     );
     let _ = open_at;
 }
