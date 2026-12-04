@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use vortex_codex_layout::{Cell, Class, Hue};
 use vortex_term::codex::{session, Codex};
 use vortex_view::screen::ScreenKind;
 
@@ -321,4 +322,122 @@ async fn files_without_code_show_their_size() {
         .await;
     let rows = screen_rows(&session.app);
     assert!(rows.iter().any(|row| row.contains("2 KB")), "{rows:#?}");
+}
+
+/// Opens Codex on `src` of the repository, the cursor on it, and lets it draw.
+async fn open_src(root: &std::path::Path) -> Session {
+    let mut session = open_at(root, "src/main.rs", 1);
+    session
+        .keys(&format!(":codex {}/src<ret>", root.display()))
+        .await;
+    session.wait_for_place("src", "src").await;
+    session.run_for(Duration::from_millis(60)).await;
+    session
+}
+
+fn cell(class: Class, hue: Hue, group: u16) -> Cell {
+    Cell {
+        ch: 'x',
+        class,
+        hue,
+        group,
+        node: None,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cells_take_their_colors_from_what_they_draw() {
+    let (_dir, root) = repo();
+    let session = open_src(&root).await;
+    let theme = &session.app.editor.theme;
+    let codex = codex(&session).unwrap();
+    let fg = |class, hue| codex.cell_style(theme, cell(class, hue, 1)).fg;
+    // a card's border: its node's kind color
+    let [folder, file, code] =
+        [Hue::Folder, Hue::File, Hue::Code].map(|hue| fg(Class::Border, hue));
+    assert_eq!(folder, theme.codex_kind(0).fg);
+    assert_eq!(file, theme.codex_kind(1).fg);
+    assert_eq!(code, theme.codex_kind(2).fg);
+    assert!(folder != file && file != code && folder != code);
+    // a tree line is a folder's, an import a file's, a call code's
+    assert_eq!(fg(Class::Tree, Hue::Folder), theme.codex_line(0).fg);
+    assert_eq!(fg(Class::Edge, Hue::File), theme.codex_line(1).fg);
+    assert_eq!(fg(Class::Edge, Hue::Code), theme.codex_line(2).fg);
+    // names and the focus add bold to the kind color
+    let title = codex.cell_style(theme, cell(Class::Title, Hue::File, 1));
+    assert_eq!(title.fg, theme.codex_kind(1).fg);
+    assert!(title
+        .add_modifier
+        .contains(vortex_view::graphics::Modifier::BOLD));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn c_switches_to_tints_and_back_to_kinds() {
+    let (_dir, root) = repo();
+    let mut session = open_src(&root).await;
+    let theme = session.app.editor.theme.clone();
+    let kind = theme.codex_kind(1);
+    // a top folder (group, from 1) whose tint is not the file color
+    let group = (1..=8u16)
+        .find(|&group| theme.codex_tint(group as usize - 1).fg != kind.fg)
+        .expect("some tint differs from the file color");
+    let tint = theme.codex_tint(group as usize - 1);
+    let border = cell(Class::Border, Hue::File, group);
+    let style = |session: &Session| codex(session).unwrap().cell_style(&theme, border);
+    assert!(!codex(&session).unwrap().toggles().1);
+    assert_eq!(style(&session).fg, kind.fg);
+    session.keys("c").await;
+    assert!(codex(&session).unwrap().toggles().1);
+    assert_eq!(style(&session).fg, tint.fg);
+    assert_ne!(style(&session).fg, kind.fg);
+    session.keys("c").await;
+    assert!(!codex(&session).unwrap().toggles().1);
+    assert_eq!(style(&session).fg, kind.fg);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t_hides_and_shows_the_tree_lines() {
+    let (_dir, root) = repo();
+    let mut session = open_src(&root).await;
+    let tree_cells = |session: &Session| {
+        codex(session)
+            .and_then(|codex| codex.drawing())
+            .map(|drawing| {
+                drawing
+                    .canvas
+                    .cells
+                    .iter()
+                    .filter(|cell| cell.class == Class::Tree)
+                    .count()
+            })
+            .unwrap_or(0)
+    };
+    assert!(tree_cells(&session) > 0, "{:#?}", screen_rows(&session.app));
+    session.keys("t").await;
+    session.run_for(Duration::from_millis(60)).await;
+    assert_eq!(codex(&session).unwrap().toggles().0, false);
+    assert_eq!(tree_cells(&session), 0);
+    session.keys("t").await;
+    session.run_for(Duration::from_millis(60)).await;
+    assert!(tree_cells(&session) > 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn e_expands_the_view_and_back() {
+    let (_dir, root) = repo();
+    let mut session = open_src(&root).await;
+    let text = |session: &Session| {
+        let drawing = codex(session).unwrap().drawing().unwrap();
+        (drawing.canvas.to_text(), drawing.placement.cards.len())
+    };
+    let focused = text(&session);
+    session.keys("e").await;
+    session.run_for(Duration::from_millis(60)).await;
+    assert!(codex(&session).unwrap().toggles().2);
+    let expanded = text(&session);
+    assert_ne!(expanded.0, focused.0);
+    session.keys("e").await;
+    session.run_for(Duration::from_millis(60)).await;
+    assert!(!codex(&session).unwrap().toggles().2);
+    assert_eq!(text(&session), focused);
 }

@@ -350,11 +350,7 @@ fn stubs_sit_on_the_border_one_per_far_node() {
         assert!(!seen.contains(&stub.far), "{} twice", stub.text);
         seen.push(stub.far);
         assert!(stub.count > 0, "{}", stub.text);
-        assert!(
-            stub.text.starts_with(['→', '←', '↑', '↓']),
-            "{}",
-            stub.text
-        );
+        assert!(stub.text.starts_with(['→', '←', '↑', '↓']), "{}", stub.text);
         let name = &graph.node(stub.far).name;
         let cut = stub.text.contains('~');
         assert!(cut || stub.text.contains(name.as_str()), "{}", stub.text);

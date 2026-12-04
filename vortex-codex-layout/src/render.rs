@@ -1741,13 +1741,17 @@ mod tests {
                 let view = View::focused(&graph, &world, &facts, focus, w, w / 3, None);
                 let drawing = render(&graph, &world, &facts, &view);
                 let text = drawing.canvas.to_text();
-                let Some(card) = drawing.placement.cards.iter().find(|card| {
-                    card.form == Form::Block && card.lines[0] == "■ lib.rs - 900 loc"
-                }) else {
+                let Some(card) =
+                    drawing.placement.cards.iter().find(|card| {
+                        card.form == Form::Block && card.lines[0] == "■ lib.rs - 900 loc"
+                    })
+                else {
                     continue;
                 };
                 assert!(text.contains("■ lib.rs - 900 loc"), "{text}");
-                let cell = drawing.canvas.get(card.rect.x as usize, card.rect.y as usize);
+                let cell = drawing
+                    .canvas
+                    .get(card.rect.x as usize, card.rect.y as usize);
                 assert_eq!((cell.ch, cell.class), ('■', Class::Block), "{text}");
                 found = true;
                 break 'sizes;
@@ -1760,20 +1764,22 @@ mod tests {
     fn lines_and_cards_carry_the_hue_of_what_they_mean() {
         let mut graph = Graph::new("demo");
         let a = graph.file("src/a.rs", 300);
-        let b = graph.file("src/b.rs", 300);
+        graph.file("src/b.rs", 300);
         let c = graph.file("src/c.rs", 300);
         let f = graph.symbol(a, Kind::Member, "f", 20);
-        let g = graph.symbol(b, Kind::Member, "g", 20);
+        let g = graph.symbol(a, Kind::Member, "g", 20);
         graph.set_callable(f, true);
         graph.set_callable(g, true);
         graph.edge(a, c, EdgeKind::Imports, 5, false);
         graph.edge(f, g, EdgeKind::Calls, 5, false);
         let world = layout(&graph);
         let facts = Facts::new(&graph);
-        let mut view = View::expanded(&world, Graph::ROOT, 160, 60);
+        let mut view = View::focused(&graph, &world, &facts, a, 160, 60, None);
         view.tree_lines = true;
-        view.camera = view.camera.zoomed(0.0, f64::MAX);
         let drawing = render(&graph, &world, &facts, &view);
+        let kinds: Vec<EdgeKind> = drawing.edges.iter().map(|edge| edge.kind).collect();
+        assert!(kinds.contains(&EdgeKind::Imports), "{kinds:?}");
+        assert!(kinds.contains(&EdgeKind::Calls), "{kinds:?}");
         let text = drawing.canvas.to_text();
         let hues = |class: Class| -> Vec<Hue> {
             let mut out: Vec<Hue> = drawing
@@ -1798,7 +1804,9 @@ mod tests {
             if card.form != Form::Box {
                 continue;
             }
-            let cell = drawing.canvas.get(card.rect.x as usize, card.rect.y as usize);
+            let cell = drawing
+                .canvas
+                .get(card.rect.x as usize, card.rect.y as usize);
             let expected = Hue::of(graph.node(card.id).kind);
             assert_eq!(cell.hue, expected, "{:?}\n{text}", card.lines);
             assert!(matches!(cell.class, Class::Border | Class::FocusBorder));
@@ -1806,5 +1814,6 @@ mod tests {
         }
         assert!(borders.contains(&Hue::Folder), "{borders:?}\n{text}");
         assert!(borders.contains(&Hue::File), "{borders:?}\n{text}");
+        assert!(borders.contains(&Hue::Code), "{borders:?}\n{text}");
     }
 }
