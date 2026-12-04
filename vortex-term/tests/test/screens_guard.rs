@@ -16,6 +16,10 @@
 //!   change it);
 //! - the screen is open or gone as the command does to it (the table in [`after`]);
 //! - the status line only said what [`messages`] expects.
+//!
+//! With the screen focused the guard also sends mouse events over the text window of `a.txt`
+//! (wheel, click, drag) and the wheel over the screen's own window, with the same checks after
+//! each event: they act on the window under the mouse, which is not the one with the focus.
 
 use std::{
     collections::BTreeSet,
@@ -23,7 +27,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use termina::event::{Event, KeyEvent};
+use termina::event::{Event, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_stream::wrappers::UnboundedReceiverStream;
 use vortex_term::{application::Application, config::Config};
@@ -584,6 +588,128 @@ impl Rig {
         self.command("u again", "u").await;
     }
 
+    /// A cell inside the text area of `a.txt`'s window (not its gutter), `dx` columns and `dy`
+    /// rows from the first one.
+    fn a_cell(&self, dx: u16, dy: u16) -> (u16, u16) {
+        let editor = &self.app.editor;
+        let view = editor.tree.get(self.a_view);
+        let doc = editor.document(self.a_doc).unwrap();
+        let inner = view.inner_area(doc);
+        assert!(
+            inner.width > dx && inner.height > dy,
+            "a.txt's window is too small"
+        );
+        (inner.x + dx, inner.y + dy)
+    }
+
+    /// A cell inside the window of the screen under test.
+    fn screen_cell(&self) -> (u16, u16) {
+        let editor = &self.app.editor;
+        let id = editor.screens.find(self.kind.screen_kind()).unwrap();
+        let view = editor.view_of(id).unwrap();
+        let top = editor.tree.top_of(view);
+        let area = editor
+            .tree
+            .windows()
+            .find(|(window, _)| window.id() == top)
+            .map(|(window, _)| window.area())
+            .expect("the screen's window is shown");
+        (area.x + area.width / 2, area.y + area.height / 2)
+    }
+
+    /// One mouse event, then the invariants.
+    async fn mouse(&mut self, label: &str, kind: MouseEventKind, (column, row): (u16, u16)) {
+        let event = MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: Modifiers::NONE,
+        };
+        self.tx.send(Ok(Event::Mouse(event))).unwrap();
+        assert!(self.app.event_loop_until_idle(&mut self.rx).await);
+        self.note_status();
+        self.check(&format!("{label} ({kind:?} at {column},{row})"));
+    }
+
+    /// The mouse over `a.txt`'s window, then over the screen's, with the screen focused: the
+    /// events must not panic or break the invariants, and change selections only.
+    async fn mouse_events(&mut self) {
+        assert!(self.app.editor.config().mouse, "the mouse is off");
+        let a_cell = self.a_cell(2, 1);
+        let screen_cell = self.screen_cell();
+        // the wheel: it scrolls the window under the mouse and gives the focus back
+        for _ in 0..3 {
+            self.mouse("wheel over a.txt", MouseEventKind::ScrollDown, a_cell)
+                .await;
+            self.mouse("wheel over a.txt", MouseEventKind::ScrollUp, a_cell)
+                .await;
+        }
+        say(&format!(
+            "{:?}: wheel over a.txt, focus: {}",
+            self.kind,
+            self.focus_name()
+        ));
+        self.recover().await;
+        for _ in 0..3 {
+            self.mouse(
+                "wheel over the screen",
+                MouseEventKind::ScrollDown,
+                screen_cell,
+            )
+            .await;
+            self.mouse(
+                "wheel over the screen",
+                MouseEventKind::ScrollUp,
+                screen_cell,
+            )
+            .await;
+        }
+        self.recover().await;
+        // a click moves the focus to the window under it
+        self.mouse("click", MouseEventKind::Down(MouseButton::Left), a_cell)
+            .await;
+        self.mouse("click", MouseEventKind::Up(MouseButton::Left), a_cell)
+            .await;
+        say(&format!(
+            "{:?}: click on a.txt, focus: {}",
+            self.kind,
+            self.focus_name()
+        ));
+        self.recover().await;
+        // a drag across cells of the window
+        self.mouse("drag", MouseEventKind::Down(MouseButton::Left), a_cell)
+            .await;
+        for (dx, dy) in [(3, 1), (5, 2), (1, 0), (7, 1)] {
+            let cell = self.a_cell(dx, dy);
+            self.mouse("drag", MouseEventKind::Drag(MouseButton::Left), cell)
+                .await;
+        }
+        let cell = self.a_cell(7, 1);
+        self.mouse("drag", MouseEventKind::Up(MouseButton::Left), cell)
+            .await;
+        say(&format!(
+            "{:?}: drag in a.txt, focus: {}",
+            self.kind,
+            self.focus_name()
+        ));
+        self.recover().await;
+        // a click on the screen's own window
+        self.mouse(
+            "click on the screen",
+            MouseEventKind::Down(MouseButton::Left),
+            screen_cell,
+        )
+        .await;
+        self.mouse(
+            "click on the screen",
+            MouseEventKind::Up(MouseButton::Left),
+            screen_cell,
+        )
+        .await;
+        self.recover().await;
+        self.check("after the mouse");
+    }
+
     /// Ends the application (the shells with it).
     async fn finish(mut self) {
         let focus = self.app.editor.tree.text_focus();
@@ -625,8 +751,9 @@ fn after(kind: Kind, focused: bool, label: &str) -> State {
         (Kind::Hex, true, "gw") => State::Gone,
         // the edit keys run on the source, and the page goes
         (Kind::Markdown, true, "\"ap" | "U") => State::Gone,
-        // `Esc` leaves Codex from its top level (`q` is not Codex's: the macro leaves it open)
-        (Kind::Codex, true, "gw") => State::Gone,
+        // `Esc` leaves Codex from its top level (`q` is not Codex's: the macro leaves it open);
+        // `/` is not Codex's either, and the Index's `Enter` opens the file under the cursor
+        (Kind::Codex, true, "gw" | "/a") => State::Gone,
         // `Esc` and `q` hide the panel
         (Kind::DebugPanel, true, "gA" | "gw" | "macro") => State::Hidden,
         _ => State::Shown,
@@ -658,6 +785,8 @@ fn messages(kind: Kind, focused: bool) -> (Vec<&'static str>, Vec<&'static str>)
             "'write': a terminal's lines aren't a file: they can't be written",
             "a terminal has no text to edit",
         ],
+        // the Index's `Enter` (of `/a`) opened b.md, which has a language server
+        (Kind::Codex, true) => vec![theme],
         (Kind::DebugPanel, true) => vec![
             lsp,
             theme,
@@ -831,6 +960,10 @@ async fn run(kind: Kind, focused: bool, dir: &Path) {
     rig.command("C-w w", "<C-w>w").await;
     rig.command("C-w w", "<C-w>w").await;
     rig.command("C-w w", "<C-w>w").await;
+
+    if focused {
+        rig.mouse_events().await;
+    }
 
     let problems: BTreeSet<String> = rig.problems.clone();
     let in_b = !kind.covers();

@@ -15,18 +15,12 @@
 //! nodes: where many nodes crowd, most become blocks and blips and the heaviest stay boxes. A
 //! node too small at this scale to be told from its parent (its whole disk under a column and a
 //! half) is not a candidate: zooming in reveals it.
-//!
-//! The focused view places only its nodes (the focus, its children, its parent, its siblings),
-//! all on the canvas, and none covers another: a card without room at its point takes the
-//! nearest free cells around it (a few cells), or a smaller form. Its edges to nodes it doesn't
-//! show end at [`Stub`]s on the canvas's border, one per far node, which are cards too (the
-//! cursor reaches them).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use crate::graph::{EdgeKind, Graph, Kind, NodeId};
 use crate::layout::{Layout, Rect};
-use crate::zoom::{Camera, Lens, Weights};
+use crate::zoom::{Camera, Weights};
 
 /// The mark of a blip, and of a block before its line.
 pub const BLIP: char = '■';
@@ -46,8 +40,6 @@ pub enum Form {
     Box,
     Block,
     Blip,
-    /// The end of edges to a node the view doesn't show, on the canvas's border.
-    Stub,
 }
 
 /// A node drawn: where (in canvas cells, possibly off the canvas) and what it says.
@@ -56,22 +48,8 @@ pub struct Card {
     pub id: NodeId,
     pub form: Form,
     pub rect: Rect,
-    /// A box's lines (its name first), a block's or a stub's one line, nothing for a blip.
+    /// A box's lines (its name first), a block's one line, nothing for a blip.
     pub lines: Vec<String>,
-}
-
-/// The end of the edges to a node the view doesn't show: `→ vortex-view/ 278` on the canvas's
-/// border, in the direction of the node, pointing outward, with the count of its edges.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stub {
-    /// The far node.
-    pub far: NodeId,
-    /// Its edges' counts, summed.
-    pub count: u32,
-    pub rect: Rect,
-    pub text: String,
-    /// Where the count starts in the text (in characters).
-    pub count_at: usize,
 }
 
 /// What the graph says of each node beyond its own fields: its links, counted once per edge,
@@ -423,10 +401,6 @@ pub struct Placement {
     pub covered: usize,
     /// Candidates without room for even a blip.
     pub hidden: usize,
-    /// The stubs of the focused view (each also a card).
-    pub stubs: Vec<Stub>,
-    /// Stubs without room on the border.
-    pub stubs_hidden: usize,
 }
 
 impl Placement {
@@ -452,33 +426,6 @@ pub struct Scene<'a> {
     pub width: usize,
     pub height: usize,
     pub focus: NodeId,
-    /// The focused view's lens and nodes; `None` for the expanded view.
-    pub focused: Option<(&'a Lens, &'a [NodeId])>,
-}
-
-/// Offsets a card may take from its point in the focused view, the nearest first (a row counts
-/// as two columns): a box a little, a block or a blip more.
-fn nudges(form: Form, focused: bool) -> Vec<(i32, i32)> {
-    if !focused {
-        return vec![(0, 0)];
-    }
-    let (dx, dy) = match form {
-        Form::Box => (4, 1),
-        Form::Block => (8, 2),
-        _ => (8, 3),
-    };
-    let mut out: Vec<(i32, i32)> = (-dy..=dy)
-        .flat_map(|y| (-dx..=dx).map(move |x| (x, y)))
-        .collect();
-    out.sort_by_key(|&(x, y)| (x.abs() + 2 * y.abs(), y, x));
-    out
-}
-
-/// `rect` moved inside the canvas, a cell from its border (left for the stubs).
-fn inside(rect: Rect, width: i32, height: i32) -> Rect {
-    let x = rect.x.min(width - 1 - rect.w).max(1);
-    let y = rect.y.min(height - 1 - rect.h).max(1);
-    Rect::new(x, y, rect.w, rect.h)
 }
 
 /// Places the cards of `scene`.
@@ -492,39 +439,24 @@ pub fn place(scene: &Scene) -> Placement {
         width,
         height,
         focus,
-        focused,
     } = *scene;
     let (w, h) = (width as i32, height as i32);
-    // the region placed: the canvas and one canvas around it; the focused view's, the canvas
-    let region = if focused.is_some() {
-        Rect::new(0, 0, w, h)
-    } else {
-        Rect::new(-w, -h, 3 * w, 3 * h)
-    };
+    // the region placed: the canvas and one canvas around it
+    let region = Rect::new(-w, -h, 3 * w, 3 * h);
     let mut candidates: Vec<(NodeId, (i32, i32))> = Vec::new();
-    if let Some((lens, shown)) = focused {
-        for &id in shown {
-            let Some(point) = layout.point(id) else {
-                continue;
-            };
-            let (x, y) = lens.to_canvas(point);
-            candidates.push((id, (x.floor() as i32, y.floor() as i32)));
+    for (id, _) in graph.nodes() {
+        // a node that arrived after the layout was made waits for the next one
+        let (Some(point), Some(radius)) = (layout.point(id), layout.radius(id)) else {
+            continue;
+        };
+        let at = camera.cell(point, width, height);
+        if !region.contains(at.0, at.1) {
+            continue;
         }
-    } else {
-        for (id, _) in graph.nodes() {
-            // a node that arrived after the layout was made waits for the next one
-            let (Some(point), Some(radius)) = (layout.point(id), layout.radius(id)) else {
-                continue;
-            };
-            let at = camera.cell(point, width, height);
-            if !region.contains(at.0, at.1) {
-                continue;
-            }
-            if id != focus && camera.columns(radius) < 1.5 {
-                continue;
-            }
-            candidates.push((id, at));
+        if id != focus && camera.columns(radius) < 1.5 {
+            continue;
         }
+        candidates.push((id, at));
     }
     candidates.sort_by(|&(a, _), &(b, _)| {
         (b == focus)
@@ -550,10 +482,9 @@ pub fn place(scene: &Scene) -> Placement {
             continue;
         }
         let is_focus = id == focus;
-        // may this card cover the point of `other`? (never in the focused view: it shows all
-        // of its nodes)
+        // may this card cover the point of `other`?
         let may_cover = |other: NodeId| {
-            if focused.is_some() || other == focus || rank.get(&other).is_some_and(|&r| r < index) {
+            if other == focus || rank.get(&other).is_some_and(|&r| r < index) {
                 return false;
             }
             let descendant = graph.contains(id, other) && other != id;
@@ -586,27 +517,19 @@ pub fn place(scene: &Scene) -> Placement {
         let name = title(graph, id);
         let content = contents(graph, facts, id);
         // the rect at the nearest offset from the point where it fits
-        let try_at = |form: Form, rect: Rect, grid: &Occupancy| -> Option<(Rect, Vec<NodeId>)> {
-            nudges(form, focused.is_some())
-                .into_iter()
-                .find_map(|(dx, dy)| {
-                    let mut rect = Rect::new(rect.x + dx, rect.y + dy, rect.w, rect.h);
-                    if focused.is_some() {
-                        rect = inside(rect, w, h);
-                    }
-                    fits(&rect, grid).map(|under| (rect, under))
-                })
+        let try_at = |rect: Rect, grid: &Occupancy| -> Option<(Rect, Vec<NodeId>)> {
+            fits(&rect, grid).map(|under| (rect, under))
         };
         let mut chosen = None;
         for lines in (0..=content.len().min(MAX_LINES)).rev() {
             let (text, bw, bh) = boxed(&name, &content, lines);
             let rect = Rect::new(cx - bw / 2, cy - bh / 2, bw, bh);
-            if let Some((rect, under)) = try_at(Form::Box, rect, &grid) {
+            if let Some((rect, under)) = try_at(rect, &grid) {
                 chosen = Some((Form::Box, rect, text, under));
                 break;
             }
         }
-        if chosen.is_none() && is_focus && focused.is_none() {
+        if chosen.is_none() && is_focus {
             // the focus stays a box, a small one: over the points of its own children if it
             // must (they are the ones nearest it, summed up in it)
             for lines in (0..=content.len().min(1)).rev() {
@@ -628,22 +551,13 @@ pub fn place(scene: &Scene) -> Placement {
             let bw = line.chars().count() as i32;
             // the mark on the point, the line after it
             let rect = Rect::new(cx, cy, bw, 1);
-            if let Some((rect, under)) = try_at(Form::Block, rect, &grid) {
+            if let Some((rect, under)) = try_at(rect, &grid) {
                 chosen = Some((Form::Block, rect, vec![line], under));
             }
         }
         if chosen.is_none() {
-            let found = nudges(Form::Blip, focused.is_some())
-                .into_iter()
-                .map(|(dx, dy)| {
-                    let rect = Rect::new(cx + dx, cy + dy, 1, 1);
-                    if focused.is_some() {
-                        inside(rect, w, h)
-                    } else {
-                        rect
-                    }
-                })
-                .find(|rect| grid.free(rect) && grid.no_card_near(rect));
+            let rect = Rect::new(cx, cy, 1, 1);
+            let found = (grid.free(&rect) && grid.no_card_near(&rect)).then_some(rect);
             if let Some(rect) = found {
                 chosen = Some((Form::Blip, rect, Vec::new(), Vec::new()));
             }
@@ -662,185 +576,7 @@ pub fn place(scene: &Scene) -> Placement {
             lines,
         });
     }
-    if let Some((lens, _)) = focused {
-        let wants = stub_wants(graph, &placement, focus);
-        let origin = placement
-            .card(focus)
-            .map(|card| {
-                let (x, y) = card.rect.center();
-                (x as f64, y as f64)
-            })
-            .unwrap_or((w as f64 / 2.0, h as f64 / 2.0));
-        let wants: Vec<(NodeId, u32, (f64, f64))> = wants
-            .into_iter()
-            .filter_map(|(far, count)| Some((far, count, lens.to_canvas(layout.point(far)?))))
-            .collect();
-        let (stubs, hidden) = place_stubs(graph, &placement.cards, &wants, origin, width, height);
-        placement.stubs_hidden = hidden;
-        for stub in &stubs {
-            placement.by_node.insert(stub.far, placement.cards.len());
-            placement.cards.push(Card {
-                id: stub.far,
-                form: Form::Stub,
-                rect: stub.rect,
-                lines: vec![stub.text.clone()],
-            });
-        }
-        placement.stubs = stubs;
-    }
     placement
-}
-
-/// The node standing for `id` seen from a view of the system of `parent`: the child of their
-/// nearest common ancestor that holds `id` (`vortex-view/` for a file in it, seen from
-/// `vortex-codex-layout/src/`).
-pub fn far_node(graph: &Graph, parent: NodeId, id: NodeId) -> NodeId {
-    graph
-        .ancestors(id)
-        .find(|&node| {
-            node != parent
-                && graph
-                    .node(node)
-                    .parent
-                    .is_some_and(|up| graph.contains(up, parent))
-        })
-        .unwrap_or(id)
-}
-
-/// The far nodes of the focused view's edges to nodes it doesn't show, with their counts: an
-/// edge from the focus or a child to a node outside the focus's parent (the repository, for the
-/// repository), or in a package not shown; calls only from a function drawn.
-fn stub_wants(graph: &Graph, placement: &Placement, focus: NodeId) -> Vec<(NodeId, u32)> {
-    let top = graph.node(focus).parent.unwrap_or(Graph::ROOT);
-    let mut counts: BTreeMap<NodeId, u32> = BTreeMap::new();
-    for edge in graph.edges() {
-        if !matches!(edge.kind, EdgeKind::Imports | EdgeKind::Calls) {
-            continue;
-        }
-        for (near, far) in [(edge.from, edge.to), (edge.to, edge.from)] {
-            let stand = far_node(graph, top, far);
-            let package =
-                graph.node(stand).kind == Kind::Dependency && placement.card(stand).is_none();
-            if graph.contains(top, far) && !package {
-                continue;
-            }
-            let Some(near) = placement.drawn_ancestor(graph, near) else {
-                continue;
-            };
-            // the focus's own connections: from it or a child
-            if graph.contains(near, far) || !graph.contains(focus, near) {
-                continue;
-            }
-            if edge.kind == EdgeKind::Calls && !graph.node(near).kind.is_inside_file() {
-                continue;
-            }
-            *counts.entry(stand).or_insert(0) += edge.count;
-        }
-    }
-    let mut wants: Vec<(NodeId, u32)> = counts.into_iter().collect();
-    wants.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    wants
-}
-
-/// Places stubs on the border of a canvas of `width` by `height` around `cards` (those on the
-/// canvas count): each where the line from `origin` to its target (a canvas position, often
-/// off the canvas) crosses the border, or the nearest free place along that side; the heaviest
-/// first. Returns the stubs and how many had no room.
-pub fn place_stubs(
-    graph: &Graph,
-    cards: &[Card],
-    wants: &[(NodeId, u32, (f64, f64))],
-    origin: (f64, f64),
-    width: usize,
-    height: usize,
-) -> (Vec<Stub>, usize) {
-    let (w, h) = (width as i32, height as i32);
-    let mut grid = Occupancy::new(Rect::new(0, 0, w, h));
-    for card in cards {
-        grid.mark(&card.rect, 1);
-    }
-    let mut stubs = Vec::new();
-    let mut hidden = 0;
-    for &(far, count, (tx, ty)) in wants {
-        let (mut dx, dy) = (tx - origin.0, ty - origin.1);
-        if dx == 0.0 && dy == 0.0 {
-            dx = 1.0;
-        }
-        let (right, bottom) = ((w - 1) as f64, (h - 1) as f64);
-        let t_x = if dx > 0.0 {
-            (right - origin.0) / dx
-        } else if dx < 0.0 {
-            -origin.0 / dx
-        } else {
-            f64::INFINITY
-        };
-        let t_y = if dy > 0.0 {
-            (bottom - origin.1) / dy
-        } else if dy < 0.0 {
-            -origin.1 / dy
-        } else {
-            f64::INFINITY
-        };
-        let t = t_x.min(t_y);
-        let (bx, by) = (
-            (origin.0 + dx * t).round() as i32,
-            (origin.1 + dy * t).round() as i32,
-        );
-        let horizontal = t_x <= t_y;
-        let arrow = match (horizontal, dx > 0.0, dy > 0.0) {
-            (true, true, _) => '→',
-            (true, false, _) => '←',
-            (false, _, true) => '↓',
-            (false, _, false) => '↑',
-        };
-        let number = count.to_string();
-        let name = cut(&title(graph, far), MAX_BLOCK - number.len() - 3);
-        let text = format!("{arrow} {name} {number}");
-        let len = text.chars().count() as i32;
-        if len > w {
-            hidden += 1;
-            continue;
-        }
-        let rect_at = |along: i32| -> Rect {
-            match arrow {
-                '→' => Rect::new(w - len, along, len, 1),
-                '←' => Rect::new(0, along, len, 1),
-                '↑' => Rect::new(along.clamp(0, w - len), 0, len, 1),
-                _ => Rect::new(along.clamp(0, w - len), h - 1, len, 1),
-            }
-        };
-        let (start, end) = if horizontal {
-            (by.clamp(0, h - 1), h)
-        } else {
-            ((bx - len / 2).clamp(0, w - len), w - len + 1)
-        };
-        let found = (0..2 * end.max(1)).find_map(|step| {
-            let offset = if step % 2 == 0 {
-                step / 2
-            } else {
-                -(step / 2 + 1)
-            };
-            let along = start + offset;
-            if along < 0 || along >= end {
-                return None;
-            }
-            let rect = rect_at(along);
-            grid.free(&rect.grown(1)).then_some(rect)
-        });
-        let Some(rect) = found else {
-            hidden += 1;
-            continue;
-        };
-        grid.mark(&rect, 1);
-        stubs.push(Stub {
-            far,
-            count,
-            rect,
-            count_at: text.chars().count() - number.len(),
-            text,
-        });
-    }
-    (stubs, hidden)
 }
 
 /// Which cells of a region are taken: 1 by a card or block, 2 by a blip.
@@ -978,7 +714,6 @@ mod tests {
             width,
             height,
             focus,
-            focused: None,
         })
     }
 

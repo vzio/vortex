@@ -106,6 +106,10 @@ pub struct Node {
     pub gone: bool,
     /// A folder holding another repository, and whether its contents are scanned yet.
     pub nested: Nested,
+    /// A code file's import sites, as tree-sitter counts them (its imports query's `@import`
+    /// captures): its links out before, and without, a language server; `None` until counted
+    /// (and again once the file changes).
+    pub sites: Option<u32>,
 }
 
 /// Whether a folder holds another repository (a submodule, or a repository cloned inside this
@@ -357,6 +361,7 @@ impl Model {
                 incomplete: None,
                 gone: false,
                 nested: Nested::No,
+                sites: None,
             }],
             edges: Vec::new(),
             edge_index: None,
@@ -385,6 +390,7 @@ impl Model {
             incomplete: None,
             gone: false,
             nested: Nested::No,
+            sites: None,
         });
         self.nodes[parent.index()].children.push(id);
         id
@@ -479,6 +485,22 @@ impl Model {
     pub fn set_stamp(&mut self, file: NodeId, stamp: Stamp) {
         self.nodes[file.index()].bytes = stamp.bytes;
         self.stamps.insert(file, stamp);
+    }
+
+    /// Records a code file's import sites (see [`Node::sites`]).
+    pub fn set_sites(&mut self, file: NodeId, sites: u32) {
+        self.nodes[file.index()].sites = Some(sites);
+    }
+
+    /// The code files whose import sites are not counted yet, as paths on disk.
+    pub fn uncounted(&self) -> Vec<PathBuf> {
+        self.files()
+            .filter(|&id| {
+                let node = &self.nodes[id.index()];
+                matches!(node.kind, NodeKind::File { code: true, .. }) && node.sites.is_none()
+            })
+            .map(|id| self.root.join(self.path(id)))
+            .collect()
     }
 
     pub fn stamp(&self, file: NodeId) -> Option<Stamp> {
@@ -929,6 +951,7 @@ impl Model {
                 self.edge_index = None;
                 self.edges.retain(|edge| edge.from != id);
                 self.nodes[id.index()].incomplete = None;
+                self.nodes[id.index()].sites = None;
                 if let NodeKind::File { code: true, .. } = self.nodes[id.index()].kind {
                     self.nodes[id.index()].lines = lines;
                 }
@@ -1053,6 +1076,7 @@ impl Model {
             graph.set_detail(new, node.detail.clone());
             graph.set_public(new, node.public);
             graph.set_bytes(new, node.bytes);
+            graph.set_sites(new, node.sites.unwrap_or(0));
             graph.set_callable(
                 new,
                 matches!(node.kind, NodeKind::Member { callable: true }),

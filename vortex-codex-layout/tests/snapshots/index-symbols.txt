@@ -1,0 +1,45 @@
+focus vortex-codex-layout/src/render.rs | cursor vortex-codex-layout/src/render.rs > render | 160x44 | parent block 45/full 4/full 5, focus compact 17, children -
+                           ┌ 1 src/ ────────────────┐ ┌ 1 render.rs ───────────┐ ┌ 01 render ? ─────────────────────────┐
+01 ■ vortex-term/ - 2 fil~ │ 5 files                │ │ 1034 loc               │ │ 280 loc, fn( graph: &Graph, layout:~ │
+02 ■ vortex-view/ - 1 file │ 2216 loc               │ │ Class, Cell, Canvas +7 │ ├ 02 cycles ───────────────────────────┤
+03 ■ vortex-core/ - 1 file │ render.rs 1034         │ │ 6 imports, 3 importers │ │ fn( edges: &BTreeMap<(NodeId, NodeI~ │
+04 ■ vortex-lsp-types/ - ~ │ layout.rs 460          │ ├ 2 layout.rs ───────────┤ ├ 03 glyph ? ──────────────────────────┤
+05 ■ vortex-vcs/ - 1 file  │ graph.rs 452           │ │ 460 loc                │ │ 29 loc, fn(mask: u8, weight: u8, da~ │
+06 ■ vortex-tui/ - 2 files │ zoom.rs 251            │ │ 1 import, 5 importers  │ ├ 04 tests ────────────────────────────┤
+07 ■ vortex-lsp/ - 1 file  ├ 2 tests/ ──────────────┤ ├ 3 graph.rs ────────────┤ │ 28 loc                               │
+08 ■ vortex-codex/ - 1 fi~ │ 2 folders, 1 file      │ │ 452 loc                │ ├ 05 Class ────────────────────────────┤
+09 ■ vortex-codex-layout/~ │ 133 loc                │ │ 2 imports, 7 importers │ │ 11 fields, 26 loc                    │
+10 ■ tests/ - 2 folders    │ snapshots.rs 133       │ ├ 4 zoom.rs ─────────────┤ ├ 06 Summary ──────────────────────────┤
+11 ■ vortex-dap/ - 1 file  ├ 3 examples/ ───────────┤ │ 251 loc                │ │ 9 fields, 18 loc                     │
+12 ■ vortex-stdx/ - 1 file │ 1 file                 │ │ 2 imports, 4 importers │ ├ 07 Painter ──────────────────────────┤
+13 ■ vortex-terminal/ - 1~ │ 52 loc                 │ ├ 5 lib.rs ──────────────┤ │ 8 fields, 16 loc                     │
+14 ■ vortex-loader/ - 2 f~ │ render.rs 52           │ │ 19 loc                 │ ├ 08 Drawing ──────────────────────────┤
+15 ■ vortex-dap-types/ - ~ ├ 4 Cargo.toml ──────────┤ │ 4 imports, 0 importers │ │ 5 fields, 12 loc                     │
+16 ■ vortex-event/ - 1 fi~ │ 464 B                  │ └────────────────────────┘ ├ 09 Options ──────────────────────────┤
+17 ■ xtask/ - 1 file       └────────────────────────┘                            │ 5 fields, 12 loc                     │
+18 ■ vortex-parsec/ - 1 f~                                                       ├ 10 Line ─────────────────────────────┤
+19 ■ contrib/ - 3 files                                                          │ 7 fields, 10 loc                     │
+20 ■ docs/ - 4 files                                                             ├ 11 ring ─────────────────────────────┤
+21 ■ runtime/ - 1 file                                                           │ 8 loc, fn(rect: Rect) -> impl Itera~ │
+22 ■ grammars.nix - 117 l~                                                       ├ 12 Canvas ───────────────────────────┤
+23 ■ flake.nix - 88 loc                                                          │ 3 fields, 7 loc                      │
+24 ■ default.nix - 73 loc                                                        ├ 13 Cell ─────────────────────────────┤
+25 ■ shell.nix - 8 loc                                                           │ 2 fields, 5 loc                      │
+26 ■ FORK.md - 368 KB                                                            ├ 14 E ────────────────────────────────┤
+27 ■ screenshot.png - 359~                                                       │ 1 loc, u8                            │
+28 ■ CHANGELOG.md - 273 KB                                                       ├ 15 N ────────────────────────────────┤
+29 ■ languages.toml - 163~                                                       │ 1 loc, u8                            │
+30 ■ Cargo.lock - 92 KB                                                          ├ 16 S ────────────────────────────────┤
+31 ■ LICENSE - 16 KB                                                             │ 1 loc, u8                            │
+32 ■ matrix_theme.toml - ~                                                       ├ 17 W ────────────────────────────────┤
+33 ■ theme.toml - 15 KB                                                          │ 1 loc, u8                            │
+34 ■ CLAUDE.md - 11 KB                                                           └──────────────────────────────────────┘
+35 ■ MORNING.md - 8 KB
+36 ■ helix_theme.toml - 4~
+37 ■ Cargo.toml - 3 KB
+38 ■ logo_dark.svg - 3 KB
+39 ■ logo_light.svg - 3 KB
+40 ■ base16_theme.toml - ~
+41 ■ flake.lock - 1 KB
+42 ■ AGENTS.md - 161 B
+v 3 more            9 / 45

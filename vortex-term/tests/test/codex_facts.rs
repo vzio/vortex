@@ -323,7 +323,8 @@ async fn calls_fixture() -> Fixture {
         Position::new(9, 4),
     )
     .await;
-    fixture.keys("V").await;
+    // the calls are the constellation's: the Index asks for none
+    fixture.keys("Ve").await;
     fixture
         .until_model("a call edge from third", |model, root| {
             let (Some(third), Some(util)) = (
@@ -452,7 +453,8 @@ async fn incomplete_fixture(lib: &'static str, resolved: bool) -> Fixture {
         Position::new(1, 4),
     )
     .await;
-    fixture.keys("V").await;
+    // the calls are the constellation's: the Index asks for none
+    fixture.keys("Ve").await;
     fixture
         .until_model("the calls of twice asked", |model, root| {
             node(model, root, "src/lib.rs", Some("twice")).is_some_and(|id| model.calls_known(id))
@@ -628,7 +630,8 @@ async fn vx_codex_dir_opens_codex_on_that_folder() {
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
     };
-    session.wait_for_place("src/net", "src/net").await;
+    // the Index puts the cursor on the heaviest item of the folder
+    session.wait_for_place("src/net", "src/net/http.rs").await;
     assert_eq!(
         session
             .app
@@ -640,90 +643,7 @@ async fn vx_codex_dir_opens_codex_on_that_folder() {
     assert!(codex(&session).is_some());
     assert_eq!(
         place(&session),
-        Some(("src/net".to_string(), "src/net".to_string()))
+        Some(("src/net".to_string(), "src/net/http.rs".to_string()))
     );
     let _ = open_at;
-}
-
-/// The focus and the cursor of the Codex screen of a fixture, as paths.
-fn fixture_place(fixture: &Fixture) -> Option<(String, String)> {
-    let screen = fixture.harness.app.editor.focused_screen()?;
-    screen
-        .state::<vortex_term::codex::Codex>()?
-        .focus_and_cursor()
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn enter_on_a_stub_focuses_its_far_end() {
-    let script = imports_script;
-    let mut fixture = Fixture::start(
-        &[("src/a/one.rs", ONE), ("src/b/two.rs", TWO)],
-        Some(&script),
-        "src/a/one.rs",
-        Position::new(0, 0),
-    )
-    .await;
-    fixture.keys("V").await;
-    fixture
-        .until_model("an import edge from one.rs to two.rs", |model, root| {
-            let (Some(one), Some(two)) = (
-                node(model, root, "src/a/one.rs", None),
-                node(model, root, "src/b/two.rs", None),
-            ) else {
-                return false;
-            };
-            has_edge(model, EdgeKind::Imports, one, two)
-        })
-        .await;
-    // the stub for `src/b/` is drawn on the border of the file's view
-    let deadline = Instant::now() + DEADLINE;
-    loop {
-        fixture.harness.step(Duration::from_millis(50)).await;
-        let stubs = fixture
-            .harness
-            .app
-            .editor
-            .focused_screen()
-            .and_then(|screen| screen.state::<vortex_term::codex::Codex>())
-            .and_then(|codex| codex.drawing())
-            .map_or(0, |drawing| drawing.stubs.len());
-        if stubs > 0 {
-            break;
-        }
-        assert!(Instant::now() < deadline, "no stub:\n{:#?}", fixture.rows());
-    }
-    let focus = fixture_place(&fixture).unwrap().0;
-    assert_eq!(focus, "src/a/one.rs");
-    // the cursor walks onto the stub (it is on the border, off the file's box)
-    let mut on_stub = false;
-    for key in ["h", "l", "k", "j", "h", "l", "k", "j"] {
-        if fixture_place(&fixture).unwrap().1 == "src/b" {
-            on_stub = true;
-            break;
-        }
-        fixture.keys(key).await;
-        fixture.harness.step(Duration::from_millis(50)).await;
-    }
-    on_stub |= fixture_place(&fixture).unwrap().1 == "src/b";
-    assert!(
-        on_stub,
-        "{:?}\n{:#?}",
-        fixture_place(&fixture),
-        fixture.rows()
-    );
-    fixture.keys("<ret>").await;
-    let start = Instant::now();
-    loop {
-        fixture.harness.step(Duration::from_millis(50)).await;
-        if fixture_place(&fixture) == Some(("src/b".to_string(), "src/b".to_string())) {
-            break;
-        }
-        assert!(
-            start.elapsed() < DEADLINE,
-            "{:?}\n{:#?}",
-            fixture_place(&fixture),
-            fixture.rows()
-        );
-    }
-    fixture.finish().await;
 }

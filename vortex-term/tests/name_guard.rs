@@ -82,8 +82,13 @@ const ALLOWED_LINES: &[(&str, &str, &str)] = &[
     ),
     (
         "vortex-codex-layout/tests/fixtures/",
-        r"^file\t\S+\.hx\t\d+$",
+        r"^file\t\S+\.hx\t\d+(/\d+){0,2}$",
         "a Haxe file (.hx is Haxe's extension) in the list of this repository's files",
+    ),
+    (
+        "vortex-codex-layout/tests/snapshots/",
+        r"\bhelix_theme\.t\S*",
+        "upstream's default theme file in the drawings of this repository, maybe cut short",
     ),
 ];
 

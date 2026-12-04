@@ -1,0 +1,45 @@
+focus runtime/queries | cursor runtime/queries/llvm | 160x44 | parent block 45/full 4, focus block 339, children full 5
+                     ┌ 1 practice/ ─────┐ ^ 126 more                                                                        ┌ 1 highlights.scm ────────────────┐
+01 ■ vortex-term/ -~ │ 12 folders, 2 f~ │ 127 ■ hocon/ - 3 files                   169 ■ less/ - 4 files                    │ 2 KB                             │
+02 ■ vortex-view/ -~ ├ 2 queries/ ──────┤ 128 ■ hoon/ - 1 file                     170 ■ llvm/ - 5 files                    ├ 2 textobjects.scm ───────────────┤
+03 ■ vortex-core/ -~ │ 339 folders      │ 129 ■ hosts/ - 1 file                    171 ■ llvm-mir/ - 4 files                │ 394 B                            │
+04 ■ vortex-lsp-typ~ ├ 3 themes/ ───────┤ 130 ■ html/ - 5 files                    172 ■ llvm-mir-yaml/ - 3 files           ├ 3 locals.scm ────────────────────┤
+05 ■ vortex-vcs/ - ~ │ 1 folder, 219 f~ │ 131 ■ htmldjango/ - 2 files              173 ■ log/ - 1 file                      │ 174 B                            │
+06 ■ vortex-tui/ - ~ ├ 4 tutor ─────────┤ 132 ■ hurl/ - 4 files                    174 ■ lpf/ - 1 file                      ├ 4 injections.scm ────────────────┤
+07 ■ vortex-lsp/ - ~ │ 39 KB            │ 133 ■ hy/ - 1 file                       175 ■ lua/ - 8 files                     │ 69 B                             │
+08 ■ vortex-codex/ ~ └──────────────────┘ 134 ■ hyprlang/ - 4 files                176 ■ lua-format-string/ - 1 file        ├ 5 indents.scm ───────────────────┤
+09 ■ vortex-codex-l~                      135 ■ iex/ - 2 files                     177 ■ luap/ - 1 file                     │ 60 B                             │
+10 ■ tests/ - 2 fol~                      136 ■ ini/ - 3 files                     178 ■ luau/ - 5 files                    └──────────────────────────────────┘
+11 ■ vortex-dap/ - ~                      137 ■ ink/ - 4 files                     179 ■ mail/ - 3 files
+12 ■ vortex-stdx/ -~                      138 ■ inko/ - 6 files                    180 ■ make/ - 3 files
+13 ■ vortex-termina~                      139 ■ janet/ - 4 files                   181 ■ markdoc/ - 2 files
+14 ■ vortex-loader/~                      140 ■ java/ - 7 files                    182 ■ markdown/ - 3 files
+15 ■ vortex-dap-typ~                      141 ■ javascript/ - 7 files              183 ■ markdown-rustdoc/ - 2 files
+16 ■ vortex-event/ ~                      142 ■ jinja/ - 2 files                   184 ■ markdown.inline/ - 2 files
+17 ■ xtask/ - 1 file                      143 ■ jjconfig/ - 4 files                185 ■ matlab/ - 7 files
+18 ■ vortex-parsec/~                      144 ■ jjdescription/ - 2 files           186 ■ mermaid/ - 1 file
+19 ■ contrib/ - 3 f~                      145 ■ jjrevset/ - 1 file                 187 ■ meson/ - 3 files
+20 ■ docs/ - 4 files                      146 ■ jjtemplate/ - 1 file               188 ■ metamath/ - 3 files
+21 ■ runtime/ - 1 f~                      147 ■ jq/ - 4 files                      189 ■ miseconfig/ - 4 files
+22 ■ grammars.nix -~                      148 ■ jsdoc/ - 2 files                   190 ■ mojo/ - 5 files
+23 ■ flake.nix - 88~                      149 ■ json/ - 5 files                    191 ■ moonbit/ - 6 files
+24 ■ default.nix - ~                      150 ■ json-ld/ - 5 files                 192 ■ move/ - 2 files
+25 ■ shell.nix - 8 ~                      151 ■ json5/ - 5 files                   193 ■ msbuild/ - 3 files
+26 ■ FORK.md - 368 ~                      152 ■ jsonc/ - 5 files                   194 ■ nasm/ - 3 files
+27 ■ screenshot.png~                      153 ■ jsonnet/ - 2 files                 195 ■ nearley/ - 3 files
+28 ■ CHANGELOG.md -~                      154 ■ jsx/ - 7 files                     196 ■ nestedtext/ - 4 files
+29 ■ languages.toml~                      155 ■ julia/ - 8 files                   197 ■ nginx/ - 2 files
+30 ■ Cargo.lock - 9~                      156 ■ just/ - 7 files                    198 ■ nickel/ - 3 files
+31 ■ LICENSE - 16 KB                      157 ■ kcl/ - 1 file                      199 ■ nim/ - 5 files
+32 ■ matrix_theme.t~                      158 ■ kconfig/ - 5 files                 200 ■ nix/ - 8 files
+33 ■ theme.toml - 1~                      159 ■ kdl/ - 6 files                     201 ■ nu/ - 5 files
+34 ■ CLAUDE.md - 11~                      160 ■ klog/ - 1 file                     202 ■ nunjucks/ - 2 files
+35 ■ MORNING.md - 8~                      161 ■ koka/ - 3 files                    203 ■ ocaml/ - 6 files
+36 ■ helix_theme.to~                      162 ■ kotlin/ - 8 files                  204 ■ ocaml-interface/ - 2 files
+37 ■ Cargo.toml - 3~                      163 ■ koto/ - 7 files                    205 ■ odin/ - 4 files
+38 ■ logo_dark.svg ~                      164 ■ latex/ - 5 files                   206 ■ ohm/ - 4 files
+39 ■ logo_light.svg~                      165 ■ ld/ - 3 files                      207 ■ opencl/ - 4 files
+40 ■ base16_theme.t~                      166 ■ ldif/ - 1 file                     208 ■ openscad/ - 3 files
+41 ■ flake.lock - 1~                      167 ■ lean/ - 4 files                    209 ■ org/ - 2 files
+42 ■ AGENTS.md - 16~                      168 ■ ledger/ - 2 files                  210 ■ p/ - 2 files
+v 3 more     21 / 45                                                               v 129 more                     170 / 339

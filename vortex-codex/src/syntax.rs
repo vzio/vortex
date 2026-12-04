@@ -42,6 +42,12 @@ struct Definition {
     name_at: (u32, u32),
 }
 
+/// How many import sites `text` (the file at `path`) has: its `@import` captures; `None` when
+/// its language has no tags query.
+pub fn import_sites(loader: &Loader, path: &Path, text: &Rope) -> Option<u32> {
+    sites(loader, path, text, OffsetEncoding::Utf8).map(|sites| sites.imports.len() as u32)
+}
+
 /// The sites of `text`, the file at `path`; `None` when its language has no tags query.
 pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding) -> Option<Sites> {
     let language = loader.language_for_filename(path)?;

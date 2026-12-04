@@ -1,0 +1,25 @@
+focus . | cursor vortex-term | 80x24 | parent -, focus block 45, children full 5
+                                 ┌ 1 src/ ──────────────────────────┐
+01 ■ vortex-term/ - 2 files      │ 13 folders, 27 files             │
+02 ■ vortex-view/ - 1 file       │ 81.6k loc                        │
+03 ■ vortex-core/ - 1 file       │ ui/ 17.4k                        │
+04 ■ vortex-lsp-types/ - 3 files │ commands/ 13.7k                  │
+05 ■ vortex-vcs/ - 1 file        │ debug/ 8646                      │
+06 ■ vortex-tui/ - 2 files       │ commands.rs ? 6867               │
+07 ■ vortex-lsp/ - 1 file        ├ 2 tests/ ────────────────────────┤
+08 ■ vortex-codex/ - 1 file      │ 2 folders, 3 files               │
+09 ■ vortex-codex-layout/ - 1 f~ │ 50.3k loc                        │
+10 ■ tests/ - 2 folders          │ test/ 49.5k                      │
+11 ■ vortex-dap/ - 1 file        │ fake_lsp/ 449                    │
+12 ■ vortex-stdx/ - 1 file       │ status_line_guard.rs 158         │
+13 ■ vortex-terminal/ - 1 file   │ name_guard.rs 145                │
+14 ■ vortex-loader/ - 2 files    ├ 3 benches/ ──────────────────────┤
+15 ■ vortex-dap-types/ - 1 file  │ 1 file                           │
+16 ■ vortex-event/ - 1 file      │ 135 loc                          │
+17 ■ xtask/ - 1 file             │ explorer.rs ? 135                │
+18 ■ vortex-parsec/ - 1 file     ├ 4 build.rs ──────────────────────┤
+19 ■ contrib/ - 3 files          │ 9 loc                            │
+20 ■ docs/ - 4 files             │ 1 import, 0 importers            │
+21 ■ runtime/ - 1 file           ├ 5 Cargo.toml ────────────────────┤
+22 ■ grammars.nix - 117 loc      │ 4 KB                             │
+v 23 more                 1 / 45 └──────────────────────────────────┘

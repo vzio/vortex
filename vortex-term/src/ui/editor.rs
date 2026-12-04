@@ -1627,7 +1627,11 @@ impl EditorView {
                 commands::scroll(cxt, offset, direction, false);
 
                 cxt.editor.tree.focus = current_view;
-                cxt.editor.ensure_cursor_in_view(current_view);
+                // the focus may be a screen's window (this fork): it has no text cursor to keep
+                // in view
+                if cxt.editor.tree.try_get(current_view).is_some() {
+                    cxt.editor.ensure_cursor_in_view(current_view);
+                }
 
                 EventResult::Consumed(None)
             }

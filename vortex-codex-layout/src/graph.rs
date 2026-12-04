@@ -115,6 +115,9 @@ pub struct Node {
     pub detail: Option<String>,
     /// A file's size on disk: what a file without lines of code (data, prose, a binary) shows.
     pub bytes: u64,
+    /// A code file's import sites as tree-sitter counts them: its links out, known before any
+    /// language server answers.
+    pub sites: u32,
     /// Whether a symbol is public (`pub`, `export`, a capitalised Go name), from the tags
     /// query's `@public` captures; `None` when its language's query doesn't say.
     pub public: Option<bool>,
@@ -165,6 +168,7 @@ impl Graph {
                 incomplete: false,
                 detail: None,
                 bytes: 0,
+                sites: 0,
                 public: None,
                 callable: false,
                 missing: 0,
@@ -189,6 +193,7 @@ impl Graph {
             incomplete: false,
             detail: None,
             bytes: 0,
+            sites: 0,
             public: None,
             callable: false,
             missing: 0,
@@ -292,6 +297,10 @@ impl Graph {
         self.nodes[id.index()].bytes = bytes;
     }
 
+    pub fn set_sites(&mut self, id: NodeId, sites: u32) {
+        self.nodes[id.index()].sites = sites;
+    }
+
     pub fn set_public(&mut self, id: NodeId, public: Option<bool>) {
         self.nodes[id.index()].public = public;
     }
@@ -371,6 +380,19 @@ impl Graph {
 
     /// The lines of code of `id` and everything in it (a file's are its own: its members are
     /// lines of it).
+    /// The import sites of a node and everything under it (a file's own).
+    pub fn total_sites(&self, id: NodeId) -> u64 {
+        let node = self.node(id);
+        match node.kind {
+            Kind::Repo | Kind::Folder => node
+                .children
+                .iter()
+                .map(|&child| self.total_sites(child))
+                .sum(),
+            _ => node.sites as u64,
+        }
+    }
+
     pub fn total_lines(&self, id: NodeId) -> u64 {
         let node = self.node(id);
         match node.kind {
@@ -395,7 +417,7 @@ impl Graph {
     /// ```
     ///
     /// Folders come from the files' paths; a file's lines may be followed by its size in bytes
-    /// (`120/4100`); the flags are `?` possibly incomplete (`?3`: 3 sites missing), `+` public, `-` not public, `f`
+    /// and its import sites (`120/4100/7`); the flags are `?` possibly incomplete (`?3`: 3 sites missing), `+` public, `-` not public, `f`
     /// callable; a node's detail comes after its flags.
     pub fn to_text(&self) -> String {
         let mut text = format!("repo\t{}\n", self.node(Self::ROOT).name);
@@ -418,7 +440,9 @@ impl Graph {
             if node.callable {
                 flags.push('f');
             }
-            let size = if node.bytes > 0 {
+            let size = if node.sites > 0 {
+                format!("{}/{}/{}", node.lines, node.bytes, node.sites)
+            } else if node.bytes > 0 {
                 format!("{}/{}", node.lines, node.bytes)
             } else {
                 node.lines.to_string()
@@ -478,9 +502,13 @@ impl Graph {
                     let [_, path, lines, ..] = fields[..] else {
                         return Err(error("a node has kind, path, lines"));
                     };
-                    let (lines, bytes) = lines.split_once('/').unwrap_or((lines, "0"));
+                    let mut size = lines.split('/');
+                    let lines = size.next().unwrap_or("0");
                     let lines = lines.parse().map_err(|_| error("bad lines"))?;
+                    let bytes = size.next().unwrap_or("0");
                     let bytes = bytes.parse().map_err(|_| error("bad size"))?;
+                    let sites = size.next().unwrap_or("0");
+                    let sites = sites.parse().map_err(|_| error("bad sites"))?;
                     let id = match kind {
                         Kind::Repo | Kind::Folder => graph.folder(path),
                         Kind::File => graph.file(path, lines),
@@ -498,6 +526,7 @@ impl Graph {
                     };
                     graph.set_incomplete(id, incomplete);
                     graph.set_bytes(id, bytes);
+                    graph.set_sites(id, sites);
                     let missing: String = flags
                         .chars()
                         .skip_while(|&c| c != '?')
