@@ -864,13 +864,18 @@
 =================================================================
 
  Codex is the book of the repository: its folders, files, types
- and functions. It opens on the Index, columns of what is where,
- each item numbered from the heaviest (lines, imports) down. The
- middle column lists the focus's children; the one on its left
- the level above, the one on its right what the item under the
- cursor holds. It draws belonging only, no import or call lines.
- Everything on it comes from the language servers and the syntax
- queries, never from a guess, and opening it starts no server.
+ and functions. It opens on the Index, three columns of what is
+ where, each item numbered from the heaviest (lines, imports)
+ down. The left column is the way down from the repository's
+ root to where you are; the middle one the current level (a
+ folder's files, a file's symbols, imports and importers, a
+ function's callers and callees); the right one the same for the
+ item under the cursor. Beside them, when the screen is wide
+ enough, the minimap draws where the cursor is: the repository's
+ shape on a folder, a small graph of imports or calls on a file
+ or a function. Everything on it comes from the language servers
+ and the syntax queries, never from a guess, and opening it
+ starts no server.
 
   V              Codex at the file, on the function under the
                  cursor
@@ -885,12 +890,20 @@
   j k            the cursor down, up the middle column
   h              up a level
   l              into the item under the cursor
-  Enter          open a file or a function; on a folder, as l
-  0-9            type an item's number: the cursor goes to it on
-                 the last digit (digits are numbers here, not
-                 counts)
+  Enter          open a file or a function; on an import,
+                 importer, caller or callee, go to that node; on
+                 a folder, as l
+  0-9            type an item's number in its section: the
+                 cursor goes to it on the last digit (digits are
+                 numbers here, not counts)
+  m              show or hide the minimap
   Esc            drop a half-typed number; else up a level; at
                  the top, leave Codex
+
+ Try it: put the cursor on a function and press V. The Index
+ opens on its file with the cursor on the function; the right
+ column and the minimap show its callers and callees. Press l to
+ go into it, Enter on a caller to go there, and ga to come back.
 
  The expanded view, the constellation, shows the whole
  repository as cards:
