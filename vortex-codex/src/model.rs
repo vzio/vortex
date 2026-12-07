@@ -146,7 +146,7 @@ pub enum Incomplete {
 pub enum Source {
     /// `textDocument/definition` on an import found by the tags query.
     Definition,
-    /// `callHierarchy/outgoingCalls`.
+    /// `callHierarchy/outgoingCalls` and `callHierarchy/incomingCalls`.
     CallHierarchy,
     /// `textDocument/references`.
     References,
@@ -195,6 +195,17 @@ pub enum Request {
     Symbols,
     Imports,
     Calls,
+    /// The callers of one function (asked function by function: [`Update::Callers`]).
+    Callers,
+}
+
+/// A function that calls another, as `callHierarchy/incomingCalls` gives it: where its name is
+/// in its file, and how many call sites.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caller {
+    pub path: PathBuf,
+    pub at: (u32, u32),
+    pub count: u32,
 }
 
 /// A symbol of a file, as a server (or the tags query) gives it, with its members.
@@ -275,6 +286,20 @@ pub enum Update {
         request: Request,
         error: String,
     },
+    /// The callers of one function of a file (asked on demand: the function under the cursor
+    /// and the ones shown, nearest first): kept until each caller's file has its symbols, then
+    /// bound to the calling function as call edges; the function's callers are then known
+    /// (asked again only after a file of the repository changed). `error` when the server
+    /// failed to answer.
+    Callers {
+        file: PathBuf,
+        generation: u64,
+        /// Where the function's name is.
+        function: (u32, u32),
+        callers: Vec<Caller>,
+        error: Option<String>,
+        took: Duration,
+    },
     /// The calls of one function of a file (Codex asks for them function by function, the
     /// ones on screen first): applied like [`Update::Edges`], and the function's calls are then
     /// known (never asked again until its file changes).
@@ -331,6 +356,11 @@ pub struct Model {
     stamps: HashMap<NodeId, Stamp>,
     /// The functions whose calls are known (see [`Update::Calls`]).
     calls_known: std::collections::HashSet<NodeId>,
+    /// The functions whose callers are known (see [`Update::Callers`]), whose servers failed to
+    /// answer, and the callers of each waiting for their files' symbols.
+    callers_known: std::collections::HashSet<NodeId>,
+    callers_failed: std::collections::HashSet<NodeId>,
+    callers_pending: HashMap<NodeId, Vec<Caller>>,
 }
 
 /// A file's modification time and size on disk.
@@ -370,6 +400,9 @@ impl Model {
             files: HashMap::new(),
             stamps: HashMap::new(),
             calls_known: Default::default(),
+            callers_known: Default::default(),
+            callers_failed: Default::default(),
+            callers_pending: HashMap::new(),
         }
     }
 
@@ -510,6 +543,35 @@ impl Model {
     /// Whether the calls of the function `id` are known.
     pub fn calls_known(&self, id: NodeId) -> bool {
         self.calls_known.contains(&id)
+    }
+
+    /// Whether the callers of the function `id` are known: answered, and each caller bound to
+    /// its function (its file's symbols known).
+    pub fn callers_known(&self, id: NodeId) -> bool {
+        self.callers_known.contains(&id) && !self.callers_pending.contains_key(&id)
+    }
+
+    /// Whether asking the callers of `id` failed (until a file changes).
+    pub fn callers_failed(&self, id: NodeId) -> bool {
+        self.callers_failed.contains(&id)
+    }
+
+    /// Whether the callers of `id` were answered (some may wait for their files' symbols).
+    pub fn callers_answered(&self, id: NodeId) -> bool {
+        self.callers_known.contains(&id) || self.callers_failed.contains(&id)
+    }
+
+    /// The files whose symbols answered callers wait for, to be bound to their functions.
+    pub fn callers_waiting(&self) -> Vec<NodeId> {
+        let mut files: Vec<NodeId> = self
+            .callers_pending
+            .values()
+            .flatten()
+            .filter_map(|caller| self.file(&caller.path))
+            .collect();
+        files.sort();
+        files.dedup();
+        files
     }
 
     /// The symbols of a file, depth first, in their order in the file.
@@ -653,21 +715,156 @@ impl Model {
     /// Marks `request` of `file` as asked for, and gives the generation its answer must carry.
     pub fn ask(&mut self, file: NodeId, request: Request) -> u64 {
         let state = self.files.entry(file).or_default();
-        *match request {
-            Request::Symbols => &mut state.symbols,
-            Request::Imports => &mut state.imports,
-            Request::Calls => &mut state.calls,
-        } = Load::Loading;
+        match request {
+            Request::Symbols => state.symbols = Load::Loading,
+            Request::Imports => state.imports = Load::Loading,
+            Request::Calls => state.calls = Load::Loading,
+            // asked function by function: nothing per file
+            Request::Callers => {}
+        }
         state.generation
     }
 
     fn set_load(&mut self, file: NodeId, request: Request, load: Load) {
         let state = self.files.entry(file).or_default();
-        *match request {
-            Request::Symbols => &mut state.symbols,
-            Request::Imports => &mut state.imports,
-            Request::Calls => &mut state.calls,
-        } = load;
+        match request {
+            Request::Symbols => state.symbols = load,
+            Request::Imports => state.imports = load,
+            Request::Calls => state.calls = load,
+            Request::Callers => {}
+        }
+    }
+
+    /// An edge an answer found from `file`, as the model's: from the symbol at its position (or
+    /// the file), to a file of the repository (or a symbol in it), a package, or a repository
+    /// inside this one not scanned yet. Sites the server resolved to nothing mark the node they
+    /// leave from instead (`None`).
+    fn resolve(
+        &mut self,
+        file: NodeId,
+        found: Found,
+        kind: EdgeKind,
+        source: Source,
+    ) -> Option<Edge> {
+        let from = found
+            .from
+            .and_then(|at| self.symbol_at(file, at))
+            .unwrap_or(file);
+        let (to, to_symbol) = match found.to {
+            Target::Dependency(name) => (self.dependency(&name), None),
+            Target::File { path, at } => match self.file(&path) {
+                Some(file) => match at.and_then(|at| self.symbol_at(file, at)) {
+                    Some(symbol) => (symbol, self.symbol_path(symbol)),
+                    None => (file, None),
+                },
+                // into another repository not scanned yet: its folder
+                None => (self.unscanned_holding(&path)?, None),
+            },
+        };
+        // sites the server resolved to nothing say the file (or the function) may have more
+        // edges, not that this one is wrong: the mark goes on the node
+        let incomplete = match found.incomplete {
+            Some(unresolved @ Incomplete::Unresolved { .. }) => {
+                self.nodes[from.index()].incomplete = Some(unresolved);
+                None
+            }
+            other => other,
+        };
+        if from == to || found.count == 0 {
+            return None;
+        }
+        Some(Edge {
+            from,
+            to,
+            kind,
+            count: found.count,
+            source,
+            incomplete,
+            to_symbol,
+        })
+    }
+
+    /// Adds a call edge, or keeps the larger count of the same one: outgoing and incoming
+    /// calls are two answers about the same call sites.
+    fn merge_call(&mut self, edge: Edge) {
+        let edges = &self.edges;
+        let index = self.edge_index.get_or_insert_with(|| {
+            let mut index = HashMap::new();
+            for (at, other) in edges.iter().enumerate() {
+                index
+                    .entry((other.from, other.to, other.kind, other.source))
+                    .or_insert(at);
+            }
+            index
+        });
+        let key = (edge.from, edge.to, edge.kind, edge.source);
+        if let Some(&at) = index.get(&key) {
+            let same = &mut self.edges[at];
+            same.count = same.count.max(edge.count);
+            same.incomplete = same.incomplete.or(edge.incomplete);
+            return;
+        }
+        index.insert(key, self.edges.len());
+        self.edges.push(edge);
+    }
+
+    /// Binds the callers waiting for their files' symbols that have them now: each becomes a
+    /// call edge from its function (or its file, for a call outside any function). Returns
+    /// whether an edge was added.
+    fn bind_callers(&mut self) -> bool {
+        let mut added = false;
+        let pending = std::mem::take(&mut self.callers_pending);
+        let mut functions: Vec<NodeId> = pending.keys().copied().collect();
+        functions.sort();
+        let mut pending = pending;
+        for function in functions {
+            let callers = pending.remove(&function).unwrap_or_default();
+            if self.node(function).gone {
+                continue;
+            }
+            let to_symbol = self.symbol_path(function);
+            let mut waiting = Vec::new();
+            let mut counts: Vec<(NodeId, u32)> = Vec::new();
+            for caller in callers {
+                // a caller outside the repository is no place of it
+                let Some(file) = self.file(&caller.path) else {
+                    continue;
+                };
+                let code = matches!(self.node(file).kind, NodeKind::File { code: true, .. });
+                let known = matches!(
+                    self.state(file).map(|state| &state.symbols),
+                    Some(Load::Ready { .. } | Load::Failed(_))
+                );
+                if code && !known {
+                    waiting.push(caller);
+                    continue;
+                }
+                let from = self.symbol_at(file, caller.at).unwrap_or(file);
+                if from == function {
+                    continue;
+                }
+                match counts.iter_mut().find(|(id, _)| *id == from) {
+                    Some((_, count)) => *count += caller.count,
+                    None => counts.push((from, caller.count)),
+                }
+            }
+            for (from, count) in counts {
+                self.merge_call(Edge {
+                    from,
+                    to: function,
+                    kind: EdgeKind::Calls,
+                    count,
+                    source: Source::CallHierarchy,
+                    incomplete: None,
+                    to_symbol: to_symbol.clone(),
+                });
+                added = true;
+            }
+            if !waiting.is_empty() {
+                self.callers_pending.insert(function, waiting);
+            }
+        }
+        added
     }
 
     fn current(&self, file: &Path, generation: u64) -> Option<NodeId> {
@@ -693,6 +890,7 @@ impl Model {
                 }
                 self.set_load(id, Request::Symbols, Load::Ready { took });
                 self.bind_symbols(id);
+                self.bind_callers();
                 Changed::Nodes
             }
             Update::Edges {
@@ -711,45 +909,9 @@ impl Model {
                 // must place it
                 let nodes = self.nodes.len();
                 for found in found {
-                    let from = found
-                        .from
-                        .and_then(|at| self.symbol_at(id, at))
-                        .unwrap_or(id);
-                    let (to, to_symbol) = match found.to {
-                        Target::Dependency(name) => (self.dependency(&name), None),
-                        Target::File { path, at } => match self.file(&path) {
-                            Some(file) => match at.and_then(|at| self.symbol_at(file, at)) {
-                                Some(symbol) => (symbol, self.symbol_path(symbol)),
-                                None => (file, None),
-                            },
-                            // into another repository not scanned yet: its folder
-                            None => match self.unscanned_holding(&path) {
-                                Some(nested) => (nested, None),
-                                None => continue,
-                            },
-                        },
-                    };
-                    // sites the server resolved to nothing say the file (or the function) may
-                    // have more edges, not that this one is wrong: the mark goes on the node
-                    let incomplete = match found.incomplete {
-                        Some(unresolved @ Incomplete::Unresolved { .. }) => {
-                            self.nodes[from.index()].incomplete = Some(unresolved);
-                            None
-                        }
-                        other => other,
-                    };
-                    if from == to || found.count == 0 {
-                        continue;
+                    if let Some(edge) = self.resolve(id, found, kind, source) {
+                        self.add_edge(edge);
                     }
-                    self.add_edge(Edge {
-                        from,
-                        to,
-                        kind,
-                        count: found.count,
-                        source,
-                        incomplete,
-                        to_symbol,
-                    });
                 }
                 self.set_load(id, request, Load::Ready { took });
                 if self.nodes.len() > nodes {
@@ -774,15 +936,62 @@ impl Model {
                 if !self.calls_known.insert(symbol) {
                     return Changed::Nothing;
                 }
-                self.apply(Update::Edges {
-                    file,
-                    generation,
-                    request: Request::Calls,
-                    kind: EdgeKind::Calls,
-                    source: Source::CallHierarchy,
-                    found,
-                    took,
-                })
+                // the same callee found twice in the answer counts its sites once each; an
+                // edge incoming calls found already keeps the larger count
+                let nodes = self.nodes.len();
+                let mut merged: Vec<Edge> = Vec::new();
+                for found in found {
+                    let Some(edge) =
+                        self.resolve(id, found, EdgeKind::Calls, Source::CallHierarchy)
+                    else {
+                        continue;
+                    };
+                    match merged
+                        .iter_mut()
+                        .find(|other| other.from == edge.from && other.to == edge.to)
+                    {
+                        Some(other) => other.count += edge.count,
+                        None => merged.push(edge),
+                    }
+                }
+                for edge in merged {
+                    self.merge_call(edge);
+                }
+                self.set_load(id, Request::Calls, Load::Ready { took });
+                // marks of unresolved sites change the map too
+                if self.nodes.len() > nodes {
+                    Changed::Nodes
+                } else {
+                    Changed::Edges
+                }
+            }
+            Update::Callers {
+                file,
+                generation,
+                function,
+                callers,
+                error,
+                took: _,
+            } => {
+                let Some(id) = self.current(&file, generation) else {
+                    return Changed::Nothing;
+                };
+                let Some(symbol) = self.symbol_at(id, function) else {
+                    return Changed::Nothing;
+                };
+                if error.is_some() {
+                    self.callers_failed.insert(symbol);
+                    return Changed::Nothing;
+                }
+                if !self.callers_known.insert(symbol) {
+                    return Changed::Nothing;
+                }
+                self.callers_pending.insert(symbol, callers);
+                if self.bind_callers() {
+                    Changed::Edges
+                } else {
+                    Changed::Nothing
+                }
             }
             Update::Failed {
                 file,
@@ -936,8 +1145,13 @@ impl Model {
         self.edges = merged;
     }
 
-    /// Forgets what is known of `file` after it changed: see the module's docs.
+    /// Forgets what is known of `file` after it changed: see the module's docs. Any change may
+    /// add or remove a caller of any function: every function's callers are asked again when
+    /// shown (the edges they made stay, and answering again only confirms them).
     pub fn invalidate(&mut self, path: &Path, why: Why) {
+        self.callers_known.clear();
+        self.callers_failed.clear();
+        self.callers_pending.clear();
         let id = self.file(path);
         match (why, id) {
             (Why::Created { lines, code }, None) => {
@@ -1327,6 +1541,104 @@ mod tests {
         assert_eq!(model.edges().count(), 0);
         // asked twice (two plans racing), applied once
         assert_eq!(model.apply(calls()), Changed::Nothing);
+    }
+
+    fn callers(model: &mut Model, file: &str, function: (u32, u32), from: Vec<Caller>) -> Changed {
+        let id = model.file(Path::new(file)).unwrap();
+        let generation = model.state(id).unwrap().generation;
+        model.apply(Update::Callers {
+            file: PathBuf::from(file),
+            generation,
+            function,
+            callers: from,
+            error: None,
+            took: Duration::ZERO,
+        })
+    }
+
+    #[test]
+    fn callers_wait_for_their_files_symbols_and_bind_to_their_functions() {
+        let mut model = model();
+        symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+        let b = model.file(Path::new("src/b.rs")).unwrap();
+        let go = model.symbol_at(b, (0, 3)).unwrap();
+        let caller = Caller {
+            path: PathBuf::from("/repo/src/a.rs"),
+            at: (1, 3),
+            count: 2,
+        };
+        // outside the repository: no place of it
+        let outside = Caller {
+            path: PathBuf::from("/elsewhere/lib.rs"),
+            at: (0, 0),
+            count: 1,
+        };
+        assert_eq!(
+            callers(&mut model, "src/b.rs", (0, 3), vec![caller, outside]),
+            Changed::Nothing
+        );
+        // answered, but a.rs's symbols aren't known yet: waiting for them
+        assert!(model.callers_answered(go));
+        assert!(!model.callers_known(go));
+        assert_eq!(
+            model.callers_waiting(),
+            vec![model.file(Path::new("src/a.rs")).unwrap()]
+        );
+        symbols(&mut model, "src/a.rs", vec![member("run", 1, 10)]);
+        assert!(model.callers_known(go));
+        let edges: Vec<&Edge> = model.edges().collect();
+        assert_eq!(edges.len(), 1);
+        assert_eq!(
+            (model.node(edges[0].from).name.as_str(), edges[0].to),
+            ("run", go)
+        );
+        assert_eq!(edges[0].count, 2);
+        // outgoing calls found the same sites: the count stays
+        let a = model.file(Path::new("src/a.rs")).unwrap();
+        let generation = model.state(a).unwrap().generation;
+        model.apply(Update::Calls {
+            file: PathBuf::from("src/a.rs"),
+            generation,
+            function: (1, 3),
+            found: vec![Found {
+                from: Some((1, 3)),
+                to: Target::File {
+                    path: PathBuf::from("src/b.rs"),
+                    at: Some((0, 3)),
+                },
+                count: 2,
+                incomplete: None,
+            }],
+            took: Duration::ZERO,
+        });
+        assert_eq!(
+            model.edges().map(|edge| edge.count).collect::<Vec<_>>(),
+            [2]
+        );
+        // any change asks every function's callers again
+        model.invalidate(Path::new("README.md"), Why::Changed { lines: 0 });
+        assert!(!model.callers_known(go) && !model.callers_answered(go));
+    }
+
+    #[test]
+    fn a_failed_answer_of_callers_is_remembered_until_a_change() {
+        let mut model = model();
+        symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+        let b = model.file(Path::new("src/b.rs")).unwrap();
+        let go = model.symbol_at(b, (0, 3)).unwrap();
+        let generation = model.state(b).unwrap().generation;
+        model.apply(Update::Callers {
+            file: PathBuf::from("src/b.rs"),
+            generation,
+            function: (0, 3),
+            callers: Vec::new(),
+            error: Some("timeout".into()),
+            took: Duration::ZERO,
+        });
+        assert!(model.callers_failed(go) && model.callers_answered(go));
+        assert!(!model.callers_known(go));
+        model.invalidate(Path::new("src/a.rs"), Why::Edited { lines: 3 });
+        assert!(!model.callers_failed(go));
     }
 
     #[test]

@@ -1,5 +1,7 @@
 //! Times drawing a frame (`render`) of the snapshot views of Vortex's own graph, the ten
-//! constellation views, then `index()` for the five Index views:
+//! constellation views, then the Index per keystroke (its columns, with and without the
+//! minimap) at the root, a folder, a file and a function, of Vortex and of a big generated
+//! repository:
 //!
 //! ```sh
 //! cargo run --release -p vortex-codex-layout --example frame
@@ -7,8 +9,9 @@
 
 use std::time::{Duration, Instant};
 
-use vortex_codex_layout::index::{index, items_of, order, IndexView};
-use vortex_codex_layout::{layout, render, Facts, Graph, Kind, NodeId, View};
+use vortex_codex_layout::index::{index, order, IndexView};
+use vortex_codex_layout::minimap::{minimap, MinimapView};
+use vortex_codex_layout::{layout, render, EdgeKind, Facts, Graph, Kind, NodeId, View};
 
 const FOCI: &[&str] = &[
     "vortex-term/src/codex/browse/load.rs",
@@ -61,50 +64,127 @@ fn main() {
         all.last().unwrap()
     );
 
-    // the Index: the root, docs, the busiest folder, a file's symbols, the root on a small screen
-    let first = |id: NodeId| order(&graph, &facts, id).first().copied();
-    let many = graph
-        .nodes()
-        .filter(|(_, node)| node.kind == Kind::Folder)
-        .map(|(id, _)| id)
-        .max_by_key(|&id| (items_of(&graph, id).len(), std::cmp::Reverse(id)))
-        .unwrap();
-    let many_items = order(&graph, &facts, many);
-    let docs = graph.find("docs").unwrap();
-    let file = graph.find("vortex-codex-layout/src/render.rs").unwrap();
-    let views = [
-        ("root", Graph::ROOT, first(Graph::ROOT), (160, 44)),
-        ("docs", docs, first(docs), (160, 44)),
-        (
-            "many",
-            many,
-            many_items.get(many_items.len() / 2).copied(),
-            (160, 44),
-        ),
-        ("symbols", file, first(file), (160, 44)),
-        ("narrow", Graph::ROOT, first(Graph::ROOT), (80, 24)),
-    ];
-    let mut all = Vec::new();
-    for (name, focus, cursor, (w, h)) in views {
-        let mut view = IndexView::new(focus, w, h);
-        view.cursor = cursor;
-        let runs = 30;
-        let mut times: Vec<Duration> = (0..runs)
-            .map(|_| {
-                let start = Instant::now();
-                std::hint::black_box(index(&graph, &facts, &view));
-                start.elapsed()
-            })
-            .collect();
-        times.sort();
-        let median = times[runs / 2];
-        all.push(median);
-        println!("index {name} ({w}x{h}): {median:?}");
-    }
-    all.sort();
+    // the Index, per keystroke: the columns alone (the minimap off or no room), then the
+    // columns and the minimap, on Vortex and on a big generated repository
+    let start = Instant::now();
+    let big = big();
+    let big_world = layout(&big);
     println!(
-        "index median {:?}, max {:?}",
-        all[all.len() / 2],
-        all.last().unwrap()
+        "big: {} nodes, {} edges, made and laid out in {:?}",
+        big.len(),
+        big.edges().len(),
+        start.elapsed()
     );
+    for (label, graph, world) in [("vortex", &graph, &world), ("big", &big, &big_world)] {
+        let facts = Facts::new(graph);
+        let heaviest = |id: NodeId, kind: Kind| {
+            order(graph, &facts, id)
+                .into_iter()
+                .find(|&id| graph.node(id).kind == kind)
+        };
+        let top = heaviest(Graph::ROOT, Kind::Folder).unwrap();
+        let mut folder = top;
+        while let Some(sub) = heaviest(folder, Kind::Folder) {
+            if heaviest(sub, Kind::File).is_some() {
+                folder = sub;
+                break;
+            }
+            folder = sub;
+        }
+        let file = heaviest(folder, Kind::File).unwrap();
+        let function = order(graph, &facts, file)
+            .into_iter()
+            .find(|&id| graph.node(id).callable)
+            .unwrap_or(file);
+        let first = |id: NodeId| order(graph, &facts, id).first().copied();
+        let views = [
+            ("root", Graph::ROOT, first(Graph::ROOT)),
+            ("folder", folder, first(folder)),
+            ("file", folder, Some(file)),
+            ("function", file, Some(function)),
+        ];
+        for (name, focus, cursor) in views {
+            for minimap_on in [false, true] {
+                let mut view = IndexView::new(focus, 200, 50);
+                view.cursor = cursor.map(|id| (0, id));
+                view.minimap = minimap_on;
+                let runs = 30;
+                let mut times: Vec<Duration> = (0..runs)
+                    .map(|_| {
+                        let start = Instant::now();
+                        let drawn = index(graph, &facts, &view);
+                        if let (Some(room), Some((_, hovered))) = (drawn.minimap, drawn.hovered()) {
+                            std::hint::black_box(minimap(
+                                graph,
+                                world,
+                                &facts,
+                                &MinimapView {
+                                    hovered,
+                                    level: focus,
+                                    width: room.w as usize,
+                                    height: room.h as usize,
+                                    notes: Vec::new(),
+                                },
+                            ));
+                        }
+                        std::hint::black_box(drawn);
+                        start.elapsed()
+                    })
+                    .collect();
+                times.sort();
+                let on = if minimap_on {
+                    "minimap on "
+                } else {
+                    "minimap off"
+                };
+                println!("index {label} {name:8} 200x50 {on}: {:?}", times[runs / 2]);
+            }
+        }
+    }
+}
+
+/// A big repository: 40 top folders, 25 sub-folders each, 40 files each (40 000 files), five
+/// functions per file, each file importing three others and each function calling two.
+fn big() -> Graph {
+    let mut graph = Graph::new("big");
+    let mut files = Vec::new();
+    let mut functions = Vec::new();
+    let mut seed: u64 = 7;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    for top in 0..40 {
+        for sub in 0..25 {
+            for file in 0..40 {
+                let lines = 20 + (next() % 800) as u32;
+                let id = graph.file(&format!("pkg{top:02}/mod{sub:02}/file{file:02}.rs"), lines);
+                files.push(id);
+                for f in 0..5 {
+                    let function = graph.symbol(id, Kind::Member, &format!("fn{f}"), lines / 6);
+                    graph.set_callable(function, true);
+                    functions.push(function);
+                }
+            }
+        }
+    }
+    for &file in &files {
+        for _ in 0..3 {
+            let to = files[(next() % files.len() as u64) as usize];
+            if to != file {
+                graph.edge(file, to, EdgeKind::Imports, 1, false);
+            }
+        }
+    }
+    for &function in &functions {
+        for _ in 0..2 {
+            let to = functions[(next() % functions.len() as u64) as usize];
+            if to != function {
+                graph.edge(function, to, EdgeKind::Calls, 1, false);
+            }
+        }
+    }
+    graph
 }

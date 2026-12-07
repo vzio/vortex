@@ -68,6 +68,8 @@ pub enum Target {
 struct Place {
     focus: NodeId,
     cursor: NodeId,
+    /// The cursor's section among the focus's (the Index's middle column).
+    section: usize,
     camera: Option<Camera>,
 }
 
@@ -113,8 +115,12 @@ pub struct Codex {
     scroll: usize,
     /// The digits of an index number typed so far.
     digits: String,
-    /// The focus column's order, once it holds.
+    /// The middle column's order, once it holds.
     settle: index::Settle,
+    /// The minimap beside the columns, when there is room (`m`).
+    minimap: bool,
+    /// The last minimap drawn.
+    minimap_cache: Option<index::MinimapCache>,
 }
 
 impl Codex {
@@ -127,6 +133,7 @@ impl Codex {
                 focus: Model::ROOT,
                 cursor: Model::ROOT,
                 camera: None,
+                section: 0,
             },
             cursor_at: None,
             back: Vec::new(),
@@ -143,6 +150,8 @@ impl Codex {
             scroll: 0,
             digits: String::new(),
             settle: index::Settle::default(),
+            minimap: true,
+            minimap_cache: None,
         }
     }
 
@@ -152,6 +161,7 @@ impl Codex {
         self.lease = None;
         self.drawing = None;
         self.index = None;
+        self.minimap_cache = None;
         self.wants = None;
     }
 
@@ -209,6 +219,7 @@ impl Codex {
             focus,
             cursor,
             camera: None,
+            section: 0,
         };
         self.place = match target {
             Target::Repo => place(Model::ROOT, Model::ROOT),
@@ -495,7 +506,7 @@ impl Codex {
                 .collect();
             rest.sort_by_key(|&id| line(id).map_or(u32::MAX, |line| line.abs_diff(from)));
             functions.extend(rest);
-            wants.calls = Some((file, functions));
+            wants.calls = functions;
         }
         let mut files: Vec<(f64, NodeId)> = model
             .files()
@@ -544,6 +555,7 @@ impl Codex {
             focus,
             cursor,
             camera: None,
+            section: 0,
         });
     }
 
@@ -622,6 +634,7 @@ impl Codex {
                     focus,
                     cursor: focus,
                     camera: None,
+                    section: 0,
                 });
                 KeyResult::Consumed
             }
@@ -646,6 +659,7 @@ impl Codex {
                     focus: parent,
                     cursor: child,
                     camera: None,
+                    section: 0,
                 });
                 KeyResult::Consumed
             }
@@ -794,8 +808,10 @@ impl Codex {
         if !self.digits.is_empty() {
             let width = self
                 .index()
-                .and_then(|index| index.focus_column())
-                .map_or(self.digits.len(), |column| column.digits);
+                .and_then(|index| index.middle())
+                .map_or(self.digits.len(), |column| {
+                    column.digits(self.place.section)
+                });
             let missing = width.saturating_sub(self.digits.len());
             return format!("#{}{}", self.digits, "_".repeat(missing));
         }
@@ -835,9 +851,14 @@ fn live_children(model: &Model, id: NodeId) -> usize {
 
 /// The header's counts of what streams in.
 fn progress(session: &session::Session) -> String {
-    let [symbols, calls, imports] = session.progress();
+    let [symbols, calls, callers, imports] = session.progress();
     let mut parts = Vec::new();
-    for (name, (done, total)) in [("symbols", symbols), ("calls", calls), ("imports", imports)] {
+    for (name, (done, total)) in [
+        ("symbols", symbols),
+        ("calls", calls),
+        ("callers", callers),
+        ("imports", imports),
+    ] {
         if total > 0 && done < total {
             parts.push(format!("{name} {done}/{total}"));
         }
@@ -892,12 +913,14 @@ pub fn help() -> KeyHelp {
             (
                 "index",
                 vec![
-                    ("j k", "the cursor down / up the focus column"),
-                    ("h", "up a level"),
-                    ("l", "into the item under the cursor"),
+                    ("j k", "the cursor down / up the middle column"),
+                    ("h", "up a level (the left column)"),
+                    ("l", "into the item under the cursor (the right column)"),
+                    ("Enter", "an import, importer, caller or callee: go to it"),
                     ("Enter", "a file or a symbol in the editor; a folder, as l"),
-                    ("0-9", "the item with that number (on its last digit)"),
+                    ("0-9", "the item with that number in its section"),
                     ("Esc", "drop a partial number; up a level; out at the top"),
+                    ("m", "the minimap on / off (when there is room)"),
                 ],
             ),
             (

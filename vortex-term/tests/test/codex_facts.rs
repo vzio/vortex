@@ -588,6 +588,13 @@ async fn no_server_means_tags_only() {
     .await;
     fixture.keys("V").await;
     fixture
+        .until_model("the functions of one.rs", |model, root| {
+            node(model, root, "src/one.rs", Some("beta")).is_some()
+        })
+        .await;
+    // up to the folder: the Index shows both files, it asks the symbols of both
+    fixture.keys("h").await;
+    fixture
         .until_model("the functions of both files", |model, root| {
             node(model, root, "src/one.rs", Some("beta")).is_some()
                 && node(model, root, "src/two.rs", Some("gamma")).is_some()

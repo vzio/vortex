@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 use vortex_codex_layout::index::{Index, Role};
+use vortex_codex_layout::sections::SectionKind;
 use vortex_core::Position;
 use vortex_term::application::Application;
 use vortex_term::codex::{session, Codex};
@@ -112,44 +113,50 @@ fn roles(index: &Index) -> Vec<Role> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn at_a_nested_focus_the_parents_are_on_the_left_and_the_cursors_children_on_the_right() {
+async fn three_columns_the_breadcrumbs_the_level_and_what_is_below_the_cursor() {
     let (_dir, root) = repo();
     let mut session = open_index(&root, "src/net", "src/net/http.rs").await;
     // the symbols of `http.rs` (the cursor's item) arrive in the column on the right
     wait_until(&mut session, "the symbols of http.rs", |session| {
-        index(session)
-            .columns
-            .last()
-            .is_some_and(|column| column.role == Role::Children && column.items.len() == 3)
+        index(session).column(Role::Right).is_some_and(|column| {
+            column.sections.first().is_some_and(|section| {
+                section.kind == SectionKind::Symbols && section.items.len() == 3
+            })
+        })
     })
     .await;
     let index = index(&session);
-    // the repository's level, `src`'s level, the focus column, the cursor's children
     assert_eq!(
         roles(index),
-        [Role::Parent, Role::Parent, Role::Focus, Role::Children],
+        [Role::Crumbs, Role::Middle, Role::Right],
         "{}",
         index.sheet.to_text()
     );
     // left to right
     let xs: Vec<usize> = index.columns.iter().map(|column| column.x).collect();
     assert!(xs.windows(2).all(|pair| pair[0] < pair[1]), "{xs:?}");
-    // the focus column lists the folder's two files; each parent column marks the way down
-    assert_eq!(index.focus_column().unwrap().items.len(), 2);
-    assert_eq!(index.focus_column().unwrap().marked, Some(0));
-    assert_eq!(index.columns[0].items.len(), 3, "src, docs, README.md");
-    assert_eq!(index.columns[1].items.len(), 3, "net, lib.rs, main.rs");
-    assert!(index.columns[0].marked.is_some() && index.columns[1].marked.is_some());
+    // the breadcrumbs: the repository, `src`, `net`, the last one marked
+    let crumbs = index.column(Role::Crumbs).unwrap();
+    assert_eq!(crumbs.items().count(), 3, "{}", index.sheet.to_text());
+    assert_eq!(
+        crumbs.marked_item().map(|(_, id)| id),
+        crumbs.items().last().map(|(_, id)| id)
+    );
+    // the middle column lists the folder's two files, the cursor on the first
+    let middle = index.middle().unwrap();
+    assert_eq!(middle.items().count(), 2);
+    assert_eq!(middle.marked_item().map(|(section, _)| section), Some(0));
     // and the sheet shows the names of each
     let text = sheet(&session);
     for name in [
-        "docs",
-        "README.md",
-        "lib.rs",
+        "src",
+        "net",
         "http.rs",
         "tcp.rs",
         "get",
         "post",
+        "Imports",
+        "Imported by",
     ] {
         assert!(text.contains(name), "{name}:\n{text}");
     }
@@ -281,15 +288,15 @@ async fn esc_goes_up_a_level_and_closes_codex_at_the_repository() {
 async fn the_numbers_of_a_big_folder_are_padded_to_the_same_width() {
     let (_dir, root) = numbered_repo();
     let session = open_index(&root, "many", "many/file12.rs").await;
-    let column = index(&session).focus_column().unwrap();
-    assert_eq!(column.items.len(), 12);
-    assert_eq!(column.digits, 2);
-    assert_eq!(column.number(0), "01");
+    let column = index(&session).middle().unwrap();
+    assert_eq!(column.items().count(), 12);
+    assert_eq!(column.digits(0), 2);
+    assert_eq!(column.number(0, 0), "01");
     let text = sheet(&session);
     assert!(text.contains("01") && text.contains("12"), "{text}");
     // a folder of fewer than ten items: one digit
     let session = open_index(&root, "five", "five/f5.rs").await;
-    assert_eq!(index(&session).focus_column().unwrap().digits, 1);
+    assert_eq!(index(&session).middle().unwrap().digits(0), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -523,11 +530,14 @@ fn call_requests(fixture: &Fixture) -> usize {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_index_asks_for_no_calls_and_the_constellation_does() {
+async fn the_index_asks_calls_only_for_the_functions_it_shows() {
     let mut fixture = calls_fixture().await;
-    fixture.keys("V").await;
-    // everything the Index wants is in: the symbols of both files, and the order settled
     let root = fixture.root.clone();
+    fixture
+        .keys(&format!(":codex {}/src<ret>", root.display()))
+        .await;
+    // at the folder no function is shown: everything else the Index wants is in (the symbols of
+    // both files, the order settled)
     until(&mut fixture, "the Index settled with its symbols", |app| {
         settled(app)
             && session::with(|s| {
@@ -547,22 +557,25 @@ async fn the_index_asks_for_no_calls_and_the_constellation_does() {
     assert_eq!(
         call_requests(&fixture),
         0,
-        "the Index asked for calls: {:#?}",
+        "the Index asked for calls at a folder: {:#?}",
         fixture.requests()
     );
-    // the constellation does ask for them, as soon as it shows
-    fixture.keys("e").await;
+    // into `lib.rs`: its functions are the middle column, their calls are asked
+    if place_of(&fixture.harness.app).is_some_and(|(_, cursor)| cursor != "src/lib.rs") {
+        fixture.keys("j").await;
+    }
+    assert_eq!(place_of(&fixture.harness.app).unwrap().1, "src/lib.rs");
+    fixture.keys("l").await;
     let deadline = Instant::now() + DEADLINE;
     while call_requests(&fixture) == 0 {
         fixture.harness.pump_for(Duration::from_millis(50)).await;
         assert!(
             Instant::now() < deadline,
-            "no calls asked after `e`: {:#?}\n{}",
+            "no calls asked in lib.rs: {:#?}\n{}",
             fixture.requests(),
             fixture.rows().join("\n")
         );
     }
-    assert!(codex_of(&fixture.harness.app).unwrap().expanded());
     fixture.finish().await;
 }
 

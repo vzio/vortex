@@ -235,6 +235,48 @@ pub async fn outgoing_calls(
     Ok(calls)
 }
 
+/// The functions calling the one at `at`: where each caller's name is, and how many call
+/// sites it has.
+pub async fn incoming_calls(
+    client: &Client,
+    uri: &lsp::Url,
+    at: (u32, u32),
+) -> Result<Vec<(lsp::Location, u32)>> {
+    let items = client
+        .cancellable_call::<lsp::request::CallHierarchyPrepare>(&lsp::CallHierarchyPrepareParams {
+            text_document_position_params: lsp::TextDocumentPositionParams {
+                text_document: document(uri),
+                position: position(at),
+            },
+            work_done_progress_params: Default::default(),
+        })
+        .await?
+        .unwrap_or_default();
+    let mut calls = Vec::new();
+    for item in items {
+        let incoming = client
+            .cancellable_call::<lsp::request::CallHierarchyIncomingCalls>(
+                &lsp::CallHierarchyIncomingCallsParams {
+                    item,
+                    work_done_progress_params: Default::default(),
+                    partial_result_params: Default::default(),
+                },
+            )
+            .await?
+            .unwrap_or_default();
+        for call in incoming {
+            calls.push((
+                lsp::Location {
+                    uri: call.from.uri,
+                    range: call.from.selection_range,
+                },
+                call.from_ranges.len().max(1) as u32,
+            ));
+        }
+    }
+    Ok(calls)
+}
+
 /// The places that refer to what is at `at` (its declaration left out).
 pub async fn references(
     client: &Client,

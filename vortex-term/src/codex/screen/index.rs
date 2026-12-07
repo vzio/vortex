@@ -1,26 +1,42 @@
-//! The Index on the Codex screen (this fork): columns of the focus's children, numbered by weight
-//! (`vortex_codex_layout::index` lays them out).
+//! The Index on the Codex screen (this fork): three columns, the breadcrumbs, the current
+//! level and what is below the cursor, numbered by weight (`vortex_codex_layout::index` lays
+//! them out), with the minimap beside them when there is room
+//! (`vortex_codex_layout::minimap`).
 //!
-//! - **Place**: the focus is the focus column's parent, the cursor one of its items; a cursor
-//!   elsewhere makes its parent the focus, a cursor on the focus (a file whose symbols are on
-//!   their way) waits there for the first item.
-//! - **Keys**: `h` up a level, `l` into the cursor's item, `j` `k` through the focus column,
-//!   `Enter` opens a file or a symbol in the editor (on a folder, `l`), `Esc` up a level and out
-//!   at the top. Digits type an index number: the cursor goes to that item on the last digit
-//!   (the column's numbers have one width), `Esc` drops a partial number.
-//! - **Settling**: the focus column's order follows the weights until its facts are in (no job
+//! - **Place**: the focus is the node whose sections the middle column lists (the current
+//!   level's parent), the cursor one of their items, in a section. A cursor the focus doesn't
+//!   list (a search, `V`) makes its parent the focus; a cursor on the focus (a file whose
+//!   symbols are on their way) waits there for the first item.
+//! - **Keys**: `j` `k` through the middle column (across its sections), `h` up a level, `l` into
+//!   the cursor's item (the right column becomes the middle), `Enter` on an import, an importer,
+//!   a caller or a callee goes to that node (it becomes the cursor among its siblings,
+//!   recorded for `ga`), on a file or a symbol opens it in the editor, on a folder does what
+//!   `l` does; `Esc` up a level and out at the top. Digits type an index number of the cursor's
+//!   section: the cursor goes to that item on the last digit (a section's numbers have one
+//!   width), `Esc` drops a partial number. `m` shows or hides the minimap.
+//! - **The minimap** follows the cursor and never takes a key: drawn again, with the columns,
+//!   when the map, the size, the cursor or what it shows changed. No debounce: it costs a few
+//!   milliseconds at most (`examples/frame.rs`: 4 ms at the root of a repository of 240 000
+//!   nodes, where the columns alone take 1 ms).
+//! - **Settling**: the middle column's order follows the weights until its facts are in (no job
 //!   of the plan left for a file under the focus, and a map made since holds their answers), or
 //!   until the user moves in it; then it holds, for the numbers not to shift, until the focus
 //!   changes.
+//! - **Asked on demand**: the symbols of what the columns show, the callers and calls of the
+//!   functions shown (the focus's, the cursor's, then the middle column's nearest the cursor),
+//!   and every file's imports in the background (they weigh).
 
 use std::path::PathBuf;
 
 use tui::buffer::Buffer as Surface;
+use vortex_codex::lsp::Ask;
 use vortex_codex::model::{Load, Model, NodeId, NodeKind};
 use vortex_codex_layout::index::{self as layout, Index, IndexView, Paint, Role};
-use vortex_codex_layout::{describe, Graph, NodeId as GraphId};
+use vortex_codex_layout::minimap::{self, Minimap, MinimapView, Tone};
+use vortex_codex_layout::sections::{self, SectionKind};
+use vortex_codex_layout::{describe, NodeId as GraphId};
 use vortex_view::{
-    graphics::{Rect, Style},
+    graphics::{Modifier, Rect, Style},
     input::KeyEvent,
     keyboard::KeyCode,
     Editor,
@@ -29,47 +45,130 @@ use vortex_view::{
 use super::super::session::{self, Map, Session, Wants};
 use super::{live_children, Codex, KeyResult, Place};
 
-/// The settling of the focus column's order.
+/// The functions whose callers and calls are asked at most, around the cursor.
+const FUNCTIONS_AHEAD: usize = 64;
+
+/// The settling of the middle column's order.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Settle {
     /// The focus it is for.
     pub focus: Option<NodeId>,
-    /// The order, once it holds (model ids).
-    pub order: Option<Vec<NodeId>>,
+    /// The order, once it holds (model ids), by section.
+    pub order: Option<Vec<Vec<NodeId>>>,
     /// The map version that holds every answer for the focus's files, once none is pending.
     pub wait: Option<u64>,
 }
 
-impl Codex {
-    /// The focus column's parent for the cursor: its parent, unless it is the focus itself.
-    fn index_focus(model: &Model, place: Place) -> NodeId {
-        if place.cursor == place.focus || place.cursor == Model::ROOT {
-            return place.focus;
-        }
-        model.node(place.cursor).parent.unwrap_or(Model::ROOT)
-    }
+/// The minimap last drawn: for the map's version and the view it was made for.
+pub(super) struct MinimapCache {
+    pub version: u64,
+    pub view: MinimapView,
+    pub map: Minimap,
+}
 
-    /// What an empty column says: a code file whose symbols are on their way, or none.
-    fn note(model: &Model, id: NodeId) -> Option<String> {
+impl Codex {
+    /// What an empty section of `id`'s says: why it has nothing yet (`loading...`, no server
+    /// answers it), or `none`.
+    fn section_note(
+        session: &Session,
+        editor: &Editor,
+        model: &Model,
+        id: NodeId,
+        kind: SectionKind,
+    ) -> Option<String> {
         let node = model.node(id);
-        if live_children(model, id) > 0 {
-            return None;
-        }
-        Some(match &node.kind {
-            NodeKind::File { code: true, .. } => {
-                match model.state(id).map(|state| &state.symbols) {
-                    Some(Load::Ready { .. }) => "no symbols".to_string(),
-                    Some(Load::Failed(error)) => format!("no symbols: {error}"),
-                    _ => "symbols loading".to_string(),
+        let file = model.file_of(id);
+        let path = |file: NodeId| model.root.join(model.path(file));
+        let answers =
+            |ask: Ask| file.is_some_and(|file| session::answers(editor, &path(file), ask));
+        let callable =
+            |id: NodeId| matches!(model.node(id).kind, NodeKind::Member { callable: true });
+        // a function, or a type's methods
+        let functions = || -> Vec<NodeId> {
+            if callable(id) {
+                return vec![id];
+            }
+            let mut all = Vec::new();
+            let mut stack = node.children.clone();
+            while let Some(child) = stack.pop() {
+                if model.node(child).gone {
+                    continue;
+                }
+                if callable(child) {
+                    all.push(child);
+                }
+                stack.extend(model.node(child).children.iter().copied());
+            }
+            all
+        };
+        let loading = "loading...".to_string();
+        Some(match kind {
+            SectionKind::Children => match live_children(model, id) {
+                0 => "empty folder".to_string(),
+                _ => return None,
+            },
+            SectionKind::Symbols => match model.state(id).map(|state| &state.symbols) {
+                Some(Load::Ready { .. }) => return None,
+                Some(Load::Failed(error)) => format!("no symbols: {error}"),
+                _ => loading,
+            },
+            SectionKind::Members => return None,
+            SectionKind::Imports => {
+                if !answers(Ask::Definition) {
+                    "no language server answers imports".to_string()
+                } else {
+                    match model.state(id).map(|state| &state.imports) {
+                        Some(Load::Ready { .. }) => return None,
+                        Some(Load::Failed(_)) => "no answer".to_string(),
+                        _ => loading,
+                    }
                 }
             }
-            NodeKind::Folder | NodeKind::Repo => "empty folder".to_string(),
-            _ => return None,
+            SectionKind::ImportedBy => {
+                if session.weights_in() {
+                    return None;
+                }
+                loading
+            }
+            SectionKind::Callers | SectionKind::Callees => {
+                if !answers(Ask::CallHierarchy) {
+                    return Some("no language server answers calls".to_string());
+                }
+                let functions = functions();
+                let known = |function: NodeId| match kind {
+                    SectionKind::Callers => model.callers_answered(function),
+                    _ => model.calls_known(function),
+                };
+                let failed = match kind {
+                    SectionKind::Callers => functions.iter().any(|&f| model.callers_failed(f)),
+                    _ => file.is_some_and(|file| {
+                        matches!(
+                            model.state(file).map(|state| &state.calls),
+                            Some(Load::Failed(_))
+                        )
+                    }),
+                };
+                if failed {
+                    "no answer".to_string()
+                } else if functions.iter().all(|&f| known(f)) {
+                    return None;
+                } else {
+                    loading
+                }
+            }
         })
     }
 
-    /// Inside the session: draws the Index when the view or the map changed, settles the
-    /// order, asks the task what the columns need. Returns the info line.
+    /// Where the cursor's node is in the focus's sections, if it is.
+    fn listed(map: &Map, focus: GraphId, cursor: GraphId) -> bool {
+        sections::sections(&map.graph, &map.facts, focus)
+            .iter()
+            .any(|section| section.items.contains(&cursor))
+    }
+
+    /// Inside the session: draws the Index when the view or the map changed, then the minimap
+    /// when the cursor has rested, settles the order, asks the task what the columns need.
+    /// Returns the info line.
     pub(super) fn update_index(
         &mut self,
         session: &mut Session,
@@ -81,7 +180,19 @@ impl Codex {
         let asked = (version, session.planned);
         let behind = session.maps_behind();
         let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
-        self.place.focus = Self::index_focus(model, self.place);
+        // the focus lists the cursor, else the cursor's parent is the focus
+        let (focus, cursor) = (
+            Self::graph_id(map, model, self.place.focus),
+            Self::graph_id(map, model, self.place.cursor),
+        );
+        if self.place.cursor != self.place.focus
+            && self.place.cursor != Model::ROOT
+            && focus != cursor
+            && !Self::listed(map, focus, cursor)
+        {
+            self.place.focus = model.node(self.place.cursor).parent.unwrap_or(Model::ROOT);
+            self.place.section = 0;
+        }
         if self.settle.focus != Some(self.place.focus) {
             self.settle = Settle {
                 focus: Some(self.place.focus),
@@ -92,17 +203,29 @@ impl Codex {
         }
         let focus = Self::graph_id(map, model, self.place.focus);
         let mut view = IndexView::new(focus, width, height);
-        view.cursor = Some(Self::graph_id(map, model, self.place.cursor));
+        view.cursor = Some((self.place.section, cursor));
         view.scroll = self.scroll;
+        view.minimap = self.minimap;
         view.order = self.settle.order.as_ref().map(|order| {
             order
                 .iter()
-                .filter_map(|id| map.to_graph.get(id).copied())
+                .map(|section| {
+                    section
+                        .iter()
+                        .filter_map(|id| map.to_graph.get(id).copied())
+                        .collect()
+                })
                 .collect()
         });
-        for id in [self.place.focus, self.place.cursor] {
-            if let (Some(note), Some(&graph)) = (Self::note(model, id), map.to_graph.get(&id)) {
-                view.notes.push((graph, note));
+        // what the empty sections of the focus and of the cursor's node say
+        for id in [self.place.focus, Self::alive(model, self.place.cursor)] {
+            let Some(&graph) = map.to_graph.get(&id) else {
+                continue;
+            };
+            for kind in sections::kinds(&map.graph, graph) {
+                if let Some(note) = Self::section_note(session, editor, model, id, kind) {
+                    view.notes.push((graph, kind, note));
+                }
             }
         }
         if self
@@ -111,25 +234,30 @@ impl Codex {
             .is_none_or(|(v, old, _)| *v != version || *old != view)
         {
             let index = layout::index(&map.graph, &map.facts, &view);
-            self.index = Some((version, view, index));
+            self.index = Some((version, view.clone(), index));
         }
         let (_, _, index) = self.index.as_ref()?;
         self.scroll = index.scroll();
         // the cursor on the item marked (the first, when it waited on the focus)
-        let marked = index
-            .focus_column()
-            .and_then(|column| Some(column.items[column.marked?]));
-        if let Some(cursor) = marked.and_then(|id| map.to_model.get(&id).copied()) {
-            if Self::graph_id(map, model, self.place.cursor) != marked.unwrap_or(Graph::ROOT) {
-                self.place.cursor = cursor;
+        let hovered = index.hovered();
+        if let Some((section, id)) = hovered {
+            if let Some(&model_id) = map.to_model.get(&id) {
+                if cursor != id || self.place.section != section {
+                    self.place.cursor = model_id;
+                    self.place.section = section;
+                }
             }
         }
-        let info = marked
-            .map(|cursor| describe(&map.graph, &map.facts, cursor))
+        let info = hovered
+            .map(|(_, cursor)| describe(&map.graph, &map.facts, cursor))
             .unwrap_or_default();
+
+        // the minimap, for the item the cursor is on
+        self.update_minimap(session, editor, version);
 
         // the order holds once the weights are in (every file's import sites counted, every
         // file's importers known) and the focus's symbols too, and a map has them all
+        let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
         let planned = self
             .wants
             .as_ref()
@@ -147,7 +275,6 @@ impl Codex {
         }
 
         // what to ask next, when the place or the map changed
-        let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
         if self
             .wants
             .as_ref()
@@ -162,7 +289,51 @@ impl Codex {
         Some(info)
     }
 
-    /// The focus column's order holds from now on (as drawn). Outside the session.
+    /// Draws the minimap of the cursor's item into the Index's room for it, when the map, the
+    /// room, the item or its notes changed.
+    fn update_minimap(&mut self, session: &Session, editor: &Editor, version: u64) {
+        let Some((_, index_view, index)) = &self.index else {
+            return;
+        };
+        let (Some(room), Some(map), Some(model)) = (index.minimap, &session.map, &session.model)
+        else {
+            self.minimap_cache = None;
+            return;
+        };
+        let hovered = index.hovered().map_or(index_view.focus, |(_, id)| id);
+        let mut view = MinimapView {
+            hovered,
+            level: index_view.focus,
+            width: room.w.max(0) as usize,
+            height: room.h.max(0) as usize,
+            notes: Vec::new(),
+        };
+        if let (Some((into, out)), Some(&id)) = (
+            sections::relations(&map.graph, &map.facts, hovered).map(|(a, b)| (a.kind, b.kind)),
+            map.to_model.get(&hovered),
+        ) {
+            for kind in [into, out] {
+                if let Some(note) = Self::section_note(session, editor, model, id, kind) {
+                    view.notes.push((kind, format!("{} {note}", kind.noun())));
+                }
+            }
+        }
+        let fresh = self
+            .minimap_cache
+            .as_ref()
+            .is_some_and(|cache| cache.version == version && cache.view == view);
+        if fresh {
+            return;
+        }
+        let drawn = minimap::minimap(&map.graph, &map.layout, &map.facts, &view);
+        self.minimap_cache = Some(MinimapCache {
+            version,
+            view,
+            map: drawn,
+        });
+    }
+
+    /// The middle column's order holds from now on (as drawn). Outside the session.
     fn settle_order(&mut self) {
         if self.settle.order.is_some() {
             return;
@@ -180,22 +351,28 @@ impl Codex {
         }
     }
 
-    /// The focus column's items as drawn, in model ids.
-    fn drawn_order(&self, map: &Map) -> Option<Vec<NodeId>> {
-        let column = self.index.as_ref()?.2.focus_column()?;
+    /// The middle column's sections as drawn, in model ids.
+    fn drawn_order(&self, map: &Map) -> Option<Vec<Vec<NodeId>>> {
+        let column = self.index.as_ref()?.2.middle()?;
         Some(
             column
-                .items
+                .sections
                 .iter()
-                .filter_map(|id| map.to_model.get(id).copied())
+                .map(|section| {
+                    section
+                        .items
+                        .iter()
+                        .filter_map(|id| map.to_model.get(id).copied())
+                        .collect()
+                })
                 .collect(),
         )
     }
 
-    /// What the Index needs asked: the symbols of the focus's file and of the files in the
-    /// columns (the focus column's first), and the imports of the files under the cursor,
-    /// then under the focus, then the rest (their importers weigh). No calls: the Index
-    /// doesn't show them.
+    /// What the Index needs asked: the symbols of the focus's file and of the files the columns
+    /// show (the middle column's first), the callers and calls of the functions shown (the
+    /// focus's, the cursor's, then the middle column's nearest the cursor), and the imports of
+    /// the files under the cursor, then under the focus, then the rest (their importers weigh).
     fn index_wants(&self, map: &Map, model: &Model) -> Wants {
         let Some((_, _, index)) = &self.index else {
             return Wants::default();
@@ -206,24 +383,69 @@ impl Codex {
         let focus_file = model.file_of(self.place.focus);
         let mut wants = Wants::default();
         let push = |wants: &mut Wants, id: NodeId| {
-            if is_code(id) && !wants.symbols.contains(&id) {
-                wants.symbols.push(id);
+            // a symbol shown needs its file's symbols (a caller binds to them)
+            let file = model.file_of(id).unwrap_or(id);
+            if is_code(file) && !wants.symbols.contains(&file) {
+                wants.symbols.push(file);
             }
         };
         if let Some(file) = focus_file {
             push(&mut wants, file);
         }
         push(&mut wants, cursor);
-        let by_role = |role: Role| index.columns.iter().filter(move |c| c.role == role);
-        for role in [Role::Focus, Role::Children, Role::Parent] {
-            for column in by_role(role) {
-                for &id in &column.items[column.shown.clone()] {
+        for role in [Role::Middle, Role::Right, Role::Crumbs] {
+            if let Some(column) = index.column(role) {
+                for (_, id) in column.shown_items() {
                     if let Some(id) = to_model(id) {
                         push(&mut wants, id);
                     }
                 }
             }
         }
+        // the functions: the focus's (its callers and callees are the middle column), the
+        // cursor's (the right column), then the middle column's nearest the cursor
+        let functions_of = |id: NodeId| -> Vec<NodeId> {
+            let mut out = Vec::new();
+            let mut stack = vec![id];
+            while let Some(id) = stack.pop() {
+                let node = model.node(id);
+                if node.gone {
+                    continue;
+                }
+                match node.kind {
+                    NodeKind::Member { callable: true } => out.push(id),
+                    NodeKind::Type => stack.extend(node.children.iter().rev().copied()),
+                    _ => {}
+                }
+            }
+            out
+        };
+        let mut functions: Vec<NodeId> = Vec::new();
+        let add = |functions: &mut Vec<NodeId>, id: NodeId| {
+            for function in functions_of(id) {
+                if functions.len() < FUNCTIONS_AHEAD && !functions.contains(&function) {
+                    functions.push(function);
+                }
+            }
+        };
+        add(&mut functions, self.place.focus);
+        add(&mut functions, cursor);
+        if let Some(column) = index.middle() {
+            let at = column.marked.unwrap_or(0);
+            let mut shown: Vec<(usize, GraphId)> = column
+                .shown
+                .clone()
+                .filter_map(|entry| Some((entry.abs_diff(at), column.item(entry)?.1)))
+                .collect();
+            shown.sort();
+            for (_, id) in shown {
+                if let Some(id) = to_model(id) {
+                    add(&mut functions, id);
+                }
+            }
+        }
+        wants.calls = functions.clone();
+        wants.callers = functions;
         let under = |folder: NodeId| model.root.join(model.path(folder));
         let (cursor_path, focus_path) = (under(cursor), under(self.place.focus));
         let mut files: Vec<(u8, PathBuf, NodeId)> = model
@@ -246,7 +468,7 @@ impl Codex {
         wants
     }
 
-    /// Draws the last Index into `area` (below the header row).
+    /// Draws the last Index into `area` (below the header row), and the minimap in its room.
     pub(super) fn paint_index(
         &self,
         theme: &vortex_view::Theme,
@@ -259,16 +481,16 @@ impl Codex {
         };
         let cursor = theme.codex_cursor();
         let way = theme.get("ui.cursorline");
-        // the cursor's item, and the way down in the parent columns
+        // the cursor's item, and the focus in the breadcrumbs
         let mut marks = Vec::new();
         for column in &index.columns {
             let Some(rect) = column.marked.and_then(|marked| column.rect(marked)) else {
                 continue;
             };
             let bg = match column.role {
-                Role::Focus => cursor.bg,
-                Role::Parent => way.bg,
-                Role::Children => continue,
+                Role::Middle => cursor.bg,
+                Role::Crumbs => way.bg,
+                Role::Right => continue,
             };
             marks.push((rect, bg));
         }
@@ -294,6 +516,49 @@ impl Codex {
                 surface[at].set_char(glyph.ch).set_style(style);
             }
         }
+        let (Some(room), Some(cache)) = (index.minimap, &self.minimap_cache) else {
+            return;
+        };
+        let drawn = &cache.map;
+        for y in 0..drawn.height.min(height).min(room.h.max(0) as usize) {
+            for x in 0..drawn.width.min(room.w.max(0) as usize) {
+                let cell = drawn.get(x, y);
+                let column = room.x as usize + x;
+                if cell.tone == Tone::Blank || column >= area.width as usize {
+                    continue;
+                }
+                let mut style = self.minimap_style(theme, cell.tone, cell.group);
+                if cell.tone == Tone::Hovered {
+                    style = style.patch(Style {
+                        bg: cursor.bg,
+                        ..Default::default()
+                    });
+                }
+                let at = (area.x + column as u16, area.y + 1 + y as u16);
+                surface[at].set_char(cell.ch).set_style(style);
+            }
+        }
+    }
+
+    /// A minimap cell's style: structure dimmed but for the hovered item and its chain (tinted
+    /// by top folder when tints are on); relations in their own hue.
+    fn minimap_style(&self, theme: &vortex_view::Theme, tone: Tone, group: u16) -> Style {
+        let tint = (self.tint && group > 0).then(|| theme.codex_tint(group as usize - 1));
+        let dim = Style::default().add_modifier(Modifier::DIM);
+        let bold = Style::default().add_modifier(Modifier::BOLD);
+        let inactive = theme.get("ui.text.inactive");
+        match tone {
+            Tone::Blank => theme.get("ui.background"),
+            Tone::Dim => tint.unwrap_or(inactive).patch(dim),
+            Tone::DimLine => theme.get("ui.virtual.indent-guide").patch(dim),
+            Tone::Lit => tint.unwrap_or_else(|| theme.get("ui.text")),
+            Tone::LitLine => tint.unwrap_or_else(|| theme.get("ui.text")),
+            Tone::Hovered => theme.get("markup.heading").patch(bold),
+            Tone::Relation => theme.codex_relation(),
+            Tone::Node => theme.get("ui.text"),
+            Tone::Place | Tone::More => inactive,
+            Tone::Caption => inactive.patch(bold),
+        }
     }
 
     fn paint_style(theme: &vortex_view::Theme, paint: Paint) -> Style {
@@ -304,6 +569,10 @@ impl Codex {
             Paint::Folder => theme.get("ui.text.directory"),
             Paint::Name => theme.get("ui.text"),
             Paint::Text => theme.get("ui.text.inactive"),
+            Paint::Heading => theme
+                .get("ui.text")
+                .patch(Style::default().add_modifier(Modifier::BOLD)),
+            Paint::Separator => theme.get("ui.window"),
         }
     }
 
@@ -312,9 +581,26 @@ impl Codex {
         Self::paint_style(theme, paint)
     }
 
+    /// The style of a cell of the minimap, for tests.
+    pub fn minimap_cell_style(&self, theme: &vortex_view::Theme, tone: Tone, group: u16) -> Style {
+        self.minimap_style(theme, tone, group)
+    }
+
     /// The last Index, for tests.
     pub fn index(&self) -> Option<&Index> {
         self.index.as_ref().map(|(_, _, index)| index)
+    }
+
+    /// The last minimap drawn, for tests.
+    pub fn minimap(&self) -> Option<&Minimap> {
+        let index = self.index()?;
+        index.minimap?;
+        self.minimap_cache.as_ref().map(|cache| &cache.map)
+    }
+
+    /// Whether the minimap is on (it shows when there is room).
+    pub fn minimap_on(&self) -> bool {
+        self.minimap
     }
 
     /// The digits of an index number typed so far.
@@ -322,7 +608,7 @@ impl Codex {
         &self.digits
     }
 
-    /// Whether the focus column's order holds (for tests).
+    /// Whether the middle column's order holds (for tests).
     pub fn order_settled(&self) -> bool {
         self.settle.order.is_some()
     }
@@ -363,51 +649,80 @@ impl Codex {
                 self.down();
                 KeyResult::Consumed
             }
-            KeyCode::Enter => self.open_or_down(),
+            KeyCode::Char('m') => {
+                self.minimap = !self.minimap;
+                KeyResult::Consumed
+            }
+            KeyCode::Enter => self.enter_item(),
             _ => return None,
         })
     }
 
-    /// The focus column's items and the cursor's position in it, as drawn.
-    fn column(&self) -> Option<(Vec<NodeId>, Option<usize>)> {
+    /// The middle column's items (section, model id) in order, and the cursor's position among
+    /// them, as drawn.
+    fn column(&self) -> Option<(Vec<(usize, NodeId)>, Option<usize>)> {
         let (_, _, index) = self.index.as_ref()?;
-        let column = index.focus_column()?;
+        let column = index.middle()?;
         session::with(|session| {
             let map = session.map.as_ref()?;
-            let items: Vec<NodeId> = column
-                .items
-                .iter()
-                .filter_map(|id| map.to_model.get(id).copied())
-                .collect();
-            Some((items, column.marked))
+            let mut items = Vec::new();
+            let mut at = None;
+            for entry in 0..column.entries.len() {
+                let Some((section, id)) = column.item(entry) else {
+                    continue;
+                };
+                let Some(&model_id) = map.to_model.get(&id) else {
+                    continue;
+                };
+                if column.marked == Some(entry) {
+                    at = Some(items.len());
+                }
+                items.push((section, model_id));
+            }
+            Some((items, at))
         })
         .flatten()
+    }
+
+    /// The kind of section `section` of the middle column.
+    fn section_kind(&self, section: usize) -> Option<SectionKind> {
+        let column = self.index.as_ref()?.2.middle()?;
+        Some(column.sections.get(section)?.kind)
     }
 
     fn type_digit(&mut self, digit: char) {
         let Some((items, _)) = self.column() else {
             return;
         };
+        let section = self.place.section;
+        let in_section: Vec<NodeId> = items
+            .iter()
+            .filter(|(s, _)| *s == section)
+            .map(|&(_, id)| id)
+            .collect();
+        if in_section.is_empty() {
+            return;
+        }
         self.digits.push(digit);
-        if self.digits.len() < layout::digits(items.len()) {
+        if self.digits.len() < layout::digits(in_section.len()) {
             return;
         }
         let number: usize = self.digits.parse().unwrap_or(0);
         self.digits.clear();
-        if (1..=items.len()).contains(&number) {
+        if (1..=in_section.len()).contains(&number) {
             self.settle_order();
-            self.place.cursor = items[number - 1];
+            self.place.cursor = in_section[number - 1];
         }
     }
 
-    /// `j` `k`: the next or previous item of the focus column.
+    /// `j` `k`: the next or previous item of the middle column, across its sections.
     fn step(&mut self, by: isize) {
         let Some((items, Some(at))) = self.column() else {
             return;
         };
         let to = (at as isize + by).clamp(0, items.len() as isize - 1) as usize;
         self.settle_order();
-        self.place.cursor = items[to];
+        (self.place.section, self.place.cursor) = items[to];
     }
 
     /// `h`: up a level, the cursor on where it was.
@@ -424,17 +739,24 @@ impl Codex {
         self.go(Place {
             focus: parent,
             cursor: focus,
+            section: 0,
             camera: None,
         });
     }
 
-    /// `l`: into the cursor's item, when it has items or a code file's symbols may come.
+    /// `l`: into the cursor's item, when something is below it (a folder, a code file, a type,
+    /// a function).
     fn down(&mut self) {
         let into = session::with(|session| {
-            let model = session.model.as_ref()?;
+            let (model, map) = (session.model.as_ref()?, session.map.as_ref()?);
             let cursor = Self::alive(model, self.place.cursor);
             let node = model.node(cursor);
-            let enters = live_children(model, cursor) > 0
+            let below = map
+                .to_graph
+                .get(&cursor)
+                .is_some_and(|&id| !sections::kinds(&map.graph, id).is_empty());
+            let enters = below
+                || live_children(model, cursor) > 0
                 || matches!(node.kind, NodeKind::File { code: true, .. })
                 || node.nested == vortex_codex::model::Nested::Unscanned;
             (enters && cursor != self.place.focus).then_some(cursor)
@@ -444,29 +766,47 @@ impl Codex {
             self.go(Place {
                 focus: cursor,
                 cursor,
+                section: 0,
                 camera: None,
             });
         }
     }
 
-    /// `Enter`: a file or a symbol in the editor, at its line; a folder, as `l`.
-    fn open_or_down(&mut self) -> KeyResult {
+    /// `Enter`: on a relation (an import, an importer, a caller, a callee), to that node among
+    /// its siblings; on a file or a symbol, the editor at its line; on a folder, as `l`.
+    fn enter_item(&mut self) -> KeyResult {
+        let relation = self
+            .section_kind(self.place.section)
+            .is_some_and(SectionKind::is_relation);
         let opened = session::with(|session| {
             let model = session.model.as_ref()?;
             let cursor = Self::alive(model, self.place.cursor);
             let node = model.node(cursor);
+            if relation && cursor != self.place.focus {
+                let parent = node.parent.unwrap_or(Model::ROOT);
+                return Some(Err(Place {
+                    focus: parent,
+                    cursor,
+                    section: 0,
+                    camera: None,
+                }));
+            }
             let path = model.root.join(model.path(cursor));
             let line = node.span.map(|span| span.start.0 as usize);
             match node.kind {
                 NodeKind::File { .. } | NodeKind::Type | NodeKind::Member { .. } => {
-                    Some((path, line))
+                    Some(Ok((path, line)))
                 }
                 _ => None,
             }
         })
         .flatten();
         match opened {
-            Some((path, line)) => KeyResult::Open(path, line),
+            Some(Ok((path, line))) => KeyResult::Open(path, line),
+            Some(Err(place)) => {
+                self.go(place);
+                KeyResult::Consumed
+            }
             None => {
                 self.down();
                 KeyResult::Consumed
