@@ -1,45 +1,45 @@
-focus docs | cursor docs/architecture.md | 160x44 | parent block 45, focus full 4, children -
-                             ┌ 1 architecture.md ───────────────────┐
-01 ■ vortex-term/ - 2 files  │ 6 KB                                 │
-02 ■ vortex-view/ - 1 file   ├ 2 vision.md ─────────────────────────┤
-03 ■ vortex-core/ - 1 file   │ 3 KB                                 │
-04 ■ vortex-lsp-types/ - 3 ~ ├ 3 releases.md ───────────────────────┤
-05 ■ vortex-vcs/ - 1 file    │ 3 KB                                 │
-06 ■ vortex-tui/ - 2 files   ├ 4 CONTRIBUTING.md ───────────────────┤
-07 ■ vortex-lsp/ - 1 file    │ 4 B                                  │
-08 ■ vortex-codex/ - 1 file  └──────────────────────────────────────┘
-09 ■ vortex-codex-layout/ -~
-10 ■ tests/ - 2 folders
-11 ■ vortex-dap/ - 1 file
-12 ■ vortex-stdx/ - 1 file
-13 ■ vortex-terminal/ - 1 f~
-14 ■ vortex-loader/ - 2 fil~
-15 ■ vortex-dap-types/ - 1 ~
-16 ■ vortex-event/ - 1 file
-17 ■ xtask/ - 1 file
-18 ■ vortex-parsec/ - 1 file
-19 ■ contrib/ - 3 files
-20 ■ docs/ - 4 files
-21 ■ runtime/ - 1 file
-22 ■ grammars.nix - 117 loc
-23 ■ flake.nix - 88 loc
-24 ■ default.nix - 73 loc
-25 ■ shell.nix - 8 loc
-26 ■ FORK.md - 368 KB
-27 ■ screenshot.png - 359 KB
-28 ■ CHANGELOG.md - 273 KB
-29 ■ languages.toml - 163 KB
-30 ■ Cargo.lock - 92 KB
-31 ■ LICENSE - 16 KB
-32 ■ matrix_theme.toml - 16~
-33 ■ theme.toml - 15 KB
-34 ■ CLAUDE.md - 11 KB
-35 ■ MORNING.md - 8 KB
-36 ■ helix_theme.toml - 4 KB
-37 ■ Cargo.toml - 3 KB
-38 ■ logo_dark.svg - 3 KB
-39 ■ logo_light.svg - 3 KB
-40 ■ base16_theme.toml - 2 ~
-41 ■ flake.lock - 1 KB
-42 ■ AGENTS.md - 161 B
-v 3 more             20 / 45
+focus docs | cursor 0:docs/architecture.md | 160x44 | minimap none | Crumbs block 2 entries 2 items, Middle full 4 entries 4 items, Right full 0 entries 0 items
+■ vortex       ┌ 1 architecture.md ───────────────────┐ not code, 6 KB
+■ docs/        │ 6 KB                                 │
+               ├ 2 vision.md ─────────────────────────┤
+               │ 3 KB                                 │
+               ├ 3 releases.md ───────────────────────┤
+               │ 3 KB                                 │
+               ├ 4 CONTRIBUTING.md ───────────────────┤
+               │ 4 B                                  │
+               └──────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

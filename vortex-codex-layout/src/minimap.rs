@@ -326,19 +326,10 @@ fn write_label(
     (name, place): &(String, String),
     width: usize,
 ) {
-    let length = |text: &str| text.chars().count();
     let tail = |text: &str, room: usize| -> String {
-        if length(text) <= room {
-            text.to_string()
-        } else if room == 0 {
-            String::new()
-        } else {
-            let skip = length(text) + 1 - room;
-            format!(
-                "{}{}",
-                cards::CUT,
-                text.chars().skip(skip).collect::<String>()
-            )
+        match room {
+            0 => String::new(),
+            room => sections::cut_path(text, room),
         }
     };
     if name.is_empty() {
@@ -493,16 +484,7 @@ fn relations(graph: &Graph, facts: &Facts, view: &MinimapView) -> Minimap {
     );
     if box_lines == 2 {
         let place = &hovered_place;
-        let length = place.chars().count();
-        let shown = if length <= inner {
-            place.clone()
-        } else {
-            format!(
-                "{}{}",
-                cards::CUT,
-                place.chars().skip(length + 1 - inner).collect::<String>()
-            )
-        };
+        let shown = sections::cut_path(place, inner);
         map.text(box_left + 2, center + 1, &shown, inner, Tone::Hovered);
     }
     map.hovered = Some(Rect::new(

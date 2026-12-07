@@ -1131,7 +1131,14 @@ fn place(
                             };
                             for line in 0..rows - 1 {
                                 let text = lines.get(line).map_or("", String::as_str);
-                                content(sheet, text, left, y + 1 + line, width);
+                                if line == 0 && !place.is_empty() {
+                                    // where it lives: cut at a folder
+                                    let room = width.saturating_sub(4);
+                                    let text = sections::cut_path(text, room);
+                                    content(sheet, &text, left, y + 1 + line, width);
+                                } else {
+                                    content(sheet, text, left, y + 1 + line, width);
+                                }
                             }
                             // the section's last card closes its stack
                             if index + 1 == draft.sections[section].items.len() {
@@ -1246,11 +1253,7 @@ fn block(
     let title_length = title.chars().count();
     let line = if !place.is_empty() && line.chars().count() > room && title_length + 4 < room {
         let keep = room - title_length - 3;
-        let tail: String = place
-            .chars()
-            .skip(place.chars().count() + 1 - keep)
-            .collect();
-        format!("{title} - {}{tail}", cards::CUT)
+        format!("{title} - {}", sections::cut_path(place, keep))
     } else {
         cards::cut(line, room)
     };
