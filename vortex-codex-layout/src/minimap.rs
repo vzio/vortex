@@ -237,11 +237,32 @@ fn structure(graph: &Graph, layout: &Layout, facts: &Facts, view: &MinimapView) 
         }
     }
     let hovered_rect = placement.card(hovered).map(|card| card.rect);
+    // a card the edge cuts is left out (its few letters say nothing): all but the hovered one
+    let screen = Rect::new(0, 0, width as i32, height as i32);
+    let mut cut = vec![false; width * height];
+    for card in &placement.cards {
+        let rect = card.rect;
+        let inside = rect.x >= 0
+            && rect.y >= 0
+            && rect.right() <= width as i32
+            && rect.bottom() <= height as i32;
+        if inside || card.id == hovered || !rect.intersects(&screen) {
+            continue;
+        }
+        for y in rect.y.max(0)..rect.bottom().min(height as i32) {
+            for x in rect.x.max(0)..rect.right().min(width as i32) {
+                cut[y as usize * width + x as usize] = true;
+            }
+        }
+    }
     for y in 0..height {
         for x in 0..width {
             let cell = drawing.canvas.get(x, y);
             let at = y * width + x;
             let inside = hovered_rect.is_some_and(|rect| rect.contains(x as i32, y as i32));
+            if cut[at] {
+                continue;
+            }
             let tone = match cell.class {
                 Class::Blank if !inside => Tone::Blank,
                 _ if inside => Tone::Hovered,

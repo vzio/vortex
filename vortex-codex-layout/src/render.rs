@@ -320,6 +320,7 @@ pub(crate) fn line_cells(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32, char)> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::graph::EdgeKind;
     use crate::layout::layout;
 
     #[test]
