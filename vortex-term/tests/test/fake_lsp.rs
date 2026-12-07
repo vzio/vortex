@@ -22,6 +22,7 @@ pub struct Script {
     code_actions: Vec<Value>,
     call_items: Vec<Value>,
     outgoing_calls: Vec<Value>,
+    incoming_calls: Vec<Value>,
     diagnostics_on_open: bool,
     delays_ms: Map<String, Value>,
     pull_configuration: bool,
@@ -126,6 +127,14 @@ impl Script {
         self
     }
 
+    /// `callHierarchy/incomingCalls` of the item named `name` whose uri ends in `uri_suffix`:
+    /// `result` is the array of `{from: CallHierarchyItem, fromRanges: [..]}`.
+    pub fn incoming_calls_in(mut self, name: &str, uri_suffix: &str, result: Value) -> Self {
+        self.incoming_calls
+            .push(json!({"name": name, "uri_suffix": uri_suffix, "result": result}));
+        self
+    }
+
     pub fn diagnostics_on_open(mut self, on: bool) -> Self {
         self.diagnostics_on_open = on;
         self
@@ -162,6 +171,7 @@ impl Script {
             "code_actions": self.code_actions,
             "call_items": self.call_items,
             "outgoing_calls": self.outgoing_calls,
+            "incoming_calls": self.incoming_calls,
             "diagnostics_on_open": self.diagnostics_on_open,
             "delays_ms": self.delays_ms,
             "pull_configuration": self.pull_configuration,

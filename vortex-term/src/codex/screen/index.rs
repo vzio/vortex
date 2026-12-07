@@ -118,7 +118,7 @@ impl Codex {
             SectionKind::Members => return None,
             SectionKind::Imports => {
                 if !answers(Ask::Definition) {
-                    "no language server answers imports".to_string()
+                    "no server for imports".to_string()
                 } else {
                     match model.state(id).map(|state| &state.imports) {
                         Some(Load::Ready { .. }) => return None,
@@ -135,7 +135,7 @@ impl Codex {
             }
             SectionKind::Callers | SectionKind::Callees => {
                 if !answers(Ask::CallHierarchy) {
-                    return Some("no language server answers calls".to_string());
+                    return Some("no server for calls".to_string());
                 }
                 let functions = functions();
                 let known = |function: NodeId| match kind {
@@ -205,51 +205,58 @@ impl Codex {
             self.digits.clear();
         }
         let focus = Self::graph_id(map, model, self.place.focus);
-        let mut view = IndexView::new(focus, width, height);
-        view.cursor = Some((self.place.section, cursor));
-        view.scroll = self.scroll;
-        view.minimap = self.minimap;
-        view.order = self.settle.order.as_ref().map(|order| {
-            order
-                .iter()
-                .map(|section| {
-                    section
-                        .iter()
-                        .filter_map(|id| map.to_graph.get(id).copied())
-                        .collect()
-                })
-                .collect()
-        });
-        // what the empty sections of the focus and of the cursor's node say
-        for id in [self.place.focus, Self::alive(model, self.place.cursor)] {
-            let Some(&graph) = map.to_graph.get(&id) else {
-                continue;
+        // laid out again at once when it moved the cursor (onto the first item, when it waited
+        // on the focus): the notes are the new cursor's
+        let mut hovered = None;
+        for _ in 0..2 {
+            let cursor = Self::graph_id(map, model, self.place.cursor);
+            let mut view = IndexView::new(focus, width, height);
+            view.cursor = Some((self.place.section, cursor));
+            view.scroll = self.scroll;
+            view.minimap = self.minimap;
+            view.order = self.settle.order.as_ref().map(|order| {
+                order
+                    .iter()
+                    .map(|section| {
+                        section
+                            .iter()
+                            .filter_map(|id| map.to_graph.get(id).copied())
+                            .collect()
+                    })
+                    .collect()
+            });
+            // what the empty sections of the focus and of the cursor's node say
+            for id in [self.place.focus, Self::alive(model, self.place.cursor)] {
+                let Some(&graph) = map.to_graph.get(&id) else {
+                    continue;
+                };
+                for kind in sections::kinds(&map.graph, graph) {
+                    if let Some(note) = Self::section_note(session, editor, model, id, kind) {
+                        view.notes.push((graph, kind, note));
+                    }
+                }
+            }
+            if self
+                .index
+                .as_ref()
+                .is_none_or(|(v, old, _)| *v != version || *old != view)
+            {
+                let index = layout::index(&map.graph, &map.facts, &view);
+                self.index = Some((version, view.clone(), index));
+            }
+            let (_, _, index) = self.index.as_ref()?;
+            self.scroll = index.scroll();
+            // the cursor on the item marked
+            hovered = index.hovered();
+            let Some((section, id)) = hovered else { break };
+            let Some(&model_id) = map.to_model.get(&id) else {
+                break;
             };
-            for kind in sections::kinds(&map.graph, graph) {
-                if let Some(note) = Self::section_note(session, editor, model, id, kind) {
-                    view.notes.push((graph, kind, note));
-                }
+            if cursor == id && self.place.section == section {
+                break;
             }
-        }
-        if self
-            .index
-            .as_ref()
-            .is_none_or(|(v, old, _)| *v != version || *old != view)
-        {
-            let index = layout::index(&map.graph, &map.facts, &view);
-            self.index = Some((version, view.clone(), index));
-        }
-        let (_, _, index) = self.index.as_ref()?;
-        self.scroll = index.scroll();
-        // the cursor on the item marked (the first, when it waited on the focus)
-        let hovered = index.hovered();
-        if let Some((section, id)) = hovered {
-            if let Some(&model_id) = map.to_model.get(&id) {
-                if cursor != id || self.place.section != section {
-                    self.place.cursor = model_id;
-                    self.place.section = section;
-                }
-            }
+            self.place.cursor = model_id;
+            self.place.section = section;
         }
         let info = hovered
             .map(|(_, cursor)| describe(&map.graph, &map.facts, cursor))

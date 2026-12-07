@@ -3895,7 +3895,7 @@ and `h` move the focus down and up; `j` and `k` the cursor, from one section int
 
 **Sections.** A folder's children are one section without a heading. Every other section has a
 heading with its count (`Imports (3)`) and its own numbering. An empty section says why: `loading...`
-while its facts are on their way, `no language server answers calls` (or imports) when no running
+while its facts are on their way, `no server for calls` (or imports) when no running
 server could answer, else `none`. Imports and Imported by list the files of the repository; Callers
 and Callees the functions of the repository (calls into a package outside it are left out). An
 entry of a relation says where it lives, trimmed to what the column shows (`login() -
