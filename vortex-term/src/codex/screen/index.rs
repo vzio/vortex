@@ -16,7 +16,7 @@
 //!   width), `Esc` drops a partial number. `m` shows or hides the minimap.
 //! - **The minimap** follows the cursor and never takes a key: drawn again, with the columns,
 //!   when the map, the size, the cursor or what it shows changed. No debounce: it costs a few
-//!   milliseconds at most (`examples/frame.rs`: 4 ms at the root of a repository of 240 000
+//!   milliseconds at most (`examples/frame.rs`: 5 ms at the root of a repository of 240 000
 //!   nodes, where the columns alone take 1 ms).
 //! - **Settling**: the middle column's order follows the weights until its facts are in (no job
 //!   of the plan left for a file under the focus, and a map made since holds their answers), or

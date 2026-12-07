@@ -4091,7 +4091,7 @@ Nothing runs when Codex isn't open, and nothing is saved to disk or sent over th
 | Symbols | For the files shown | One document-symbols request per file |
 | Calls | Callees: in the Index for the functions it shows (at most 64, nearest the cursor), in the constellation for the focus file | One call-hierarchy request per function |
 | Callers | On demand, for the functions the Index shows (at most 64, nearest the cursor), when the server advertises call hierarchy | One `incomingCalls` request per function |
-| Minimap | Each keystroke that moves the cursor or changes what it shows, no debounce | At most about 4 ms on a generated repository of 240 000 nodes (the columns alone about 1 ms there), well under 1 ms on Vortex |
+| Minimap | Each keystroke that moves the cursor or changes what it shows, no debounce | At most about 5 ms on a generated repository of 240 000 nodes (the columns alone about 1 ms there), well under 1 ms on Vortex |
 
 **Yielding to the editor.** Before each imports job the task checks whether the editor sent the
 same language server a request since the task's own last job (`Client::requests_sent`). If so, it
@@ -4455,7 +4455,7 @@ cargo run --release -p vortex-codex-layout --example frame
 ```
 
 A frame takes 0.6 ms median and 1.0 ms at most (release build). The harness also times the Index
-and the minimap on a generated repository of 240 000 nodes: the minimap costs at most about 4 ms
+and the minimap on a generated repository of 240 000 nodes: the minimap costs at most about 5 ms
 per keystroke there (the columns alone about 1 ms). The constellation's card weights are counted
 once per map, so its full-screen frame at the root of that repository went from about 140 ms to
 about 17 ms.
