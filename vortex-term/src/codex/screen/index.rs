@@ -59,6 +59,9 @@ pub(super) struct Settle {
     pub wait: Option<u64>,
 }
 
+/// An item of the middle column: its section and its node.
+type Item = (usize, NodeId);
+
 /// The minimap last drawn: for the map's version and the view it was made for.
 pub(super) struct MinimapCache {
     pub version: u64,
@@ -660,7 +663,7 @@ impl Codex {
 
     /// The middle column's items (section, model id) in order, and the cursor's position among
     /// them, as drawn.
-    fn column(&self) -> Option<(Vec<(usize, NodeId)>, Option<usize>)> {
+    fn column(&self) -> Option<(Vec<Item>, Option<usize>)> {
         let (_, _, index) = self.index.as_ref()?;
         let column = index.middle()?;
         session::with(|session| {
