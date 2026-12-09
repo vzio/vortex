@@ -1,6 +1,6 @@
-focus docs | cursor 0:docs/architecture.md | 160x44 | minimap none | Crumbs block 2 entries 2 items, Middle full 4 entries 4 items, Right full 0 entries 0 items
-■ vortex       ┌ 1 architecture.md ───────────────────┐ not code, 6 KB
-■ docs/        │ 6 KB                                 │
+focus docs | cursor 0:docs/architecture.md | 160x44 | minimap none | Crumbs block 2 entries 2 items, Middle full 4 entries 4 items, Right full 2 entries 0 items
+■ vortex       ┌ 1 architecture.md ───────────────────┐ Changes with
+■ docs/        │ 6 KB                                 │   none
                ├ 2 vision.md ─────────────────────────┤
                │ 3 KB                                 │
                ├ 3 releases.md ───────────────────────┤

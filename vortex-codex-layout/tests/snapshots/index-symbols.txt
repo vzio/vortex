@@ -1,6 +1,6 @@
-focus vortex-codex-layout/src/render.rs | cursor 0:vortex-codex-layout/src/render.rs > render | 160x44 | minimap none | Crumbs block 4 entries 4 items, Middle block 26 entries 23 items, Right full 0 entries 0 items
-■ vortex               Symbols (17)                             fn( graph: &Graph, layout: &Layout,
-■ vortex-codex-layout/ 01 ■ render ? - 280 loc
+focus vortex-codex-layout/src/render.rs | cursor 0:vortex-codex-layout/src/render.rs > render | 160x44 | minimap none | Crumbs block 4 entries 4 items, Middle block 32 entries 26 items, Right full 2 entries 0 items
+■ vortex               Symbols (17)                             References
+■ vortex-codex-layout/ 01 ■ render ? - 280 loc                    none
 ■ src/                 02 ■ cycles - 0 methods
 ■ render.rs            03 ■ glyph ? - 29 loc
                        04 ■ tests - 0 methods
@@ -25,12 +25,12 @@ focus vortex-codex-layout/src/render.rs | cursor 0:vortex-codex-layout/src/rende
                        1 ■ codex_spike.rs - vortex-term/src/
                        2 ■ snapshots.rs - .../tests/
                        3 ■ lib.rs - vortex-codex-layout/src/
-
-
-
-
-
-
+                       Dependencies (3)
+                       1 ■ alloc - 2 sites
+                       2 ■ std - 1 site
+                       3 ■ core - 1 site
+                       Changes with
+                         none
 
 
 

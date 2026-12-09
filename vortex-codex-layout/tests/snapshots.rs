@@ -628,7 +628,13 @@ fn index_columns_are_uniform_and_numbered() {
         let drawn = index(&graph, &facts, &case.view);
         assert_eq!(drawn.columns.len(), 3, "{}", case.name);
         for column in &drawn.columns {
-            for rect in &column.rects {
+            // the items' cards (a heading or a note is a row)
+            let items = column
+                .shown
+                .clone()
+                .zip(&column.rects)
+                .filter(|&(entry, _)| column.item(entry).is_some());
+            for (_, rect) in items {
                 let ok = match column.tier {
                     Tier::Block => rect.h == 1,
                     Tier::Compact => rect.h == 2,

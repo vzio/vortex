@@ -1,19 +1,27 @@
 //! What is below a node, in sections: what the Index's right column lists for the item under
-//! the cursor (and the middle column for the current level), and the minimap's relations.
+//! the cursor (its Bibliography), the middle column for the current level, and the minimap's
+//! relations.
 //!
 //! - A **folder** (or the repository): its children, one section without a heading.
 //! - A **file**: its symbols (types and functions), then **Imports** (the files of the
-//!   repository it imports) and **Imported by** (the files that import it).
+//!   repository it imports) and **Imported by** (the files that import it), **Dependencies**
+//!   (the packages outside the repository it imports, with their import sites) and **Changes
+//!   with** (the files that change in the same commits). A data or prose file has only the last.
 //! - A **function or method**: **Callers** and **Callees**, in the repository (calls into a
-//!   package outside it are left out: they are no place to go).
-//! - A **type**: its members, then the callers and callees of its methods from outside it.
-//! - A data or prose file, a field or a constant, a package: nothing.
+//!   package outside it are left out: they are no place to go), **Implementations** for a method
+//!   of a trait or an interface, **Definition** and **Type definition** where they are elsewhere,
+//!   and **References**, grouped by file.
+//! - A **type**: its members, then the callers and callees of its methods from outside it, and
+//!   the same as a function from Implementations on.
+//! - A field or a constant: Definition, Type definition and References.
+//! - A **package**: **Imported by** and **Used**, the parts of it the repository uses.
 //!
-//! Each section is in the Index's order (heaviest first) and numbered on its own. Names of
-//! relations carry their place ([`trimmed`]): a path trimmed to the common ancestor of everything
-//! shown, keeping what tells them apart.
+//! Each section is in the Index's order (heaviest first, unless it says otherwise) and numbered
+//! on its own. Names of relations carry their place ([`trimmed`]): a path trimmed to the common
+//! ancestor of everything shown, keeping what tells them apart. Some entries carry a label
+//! (`7 of 12 commits`, `(cycle dependency)`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::cards::{self, Facts};
 use crate::graph::{EdgeKind, Graph, Kind, NodeId};
@@ -30,8 +38,20 @@ pub enum SectionKind {
     Members,
     Imports,
     ImportedBy,
+    /// The packages outside the repository a file imports.
+    Dependencies,
+    /// The files that change in the same commits as a file.
+    ChangesWith,
     Callers,
     Callees,
+    /// The types (or methods) implementing a trait or an interface (or one of its methods).
+    Implementations,
+    Definition,
+    TypeDefinition,
+    /// The places that name a symbol, by the symbol (or file) each is in.
+    References,
+    /// The parts of a package the repository uses.
+    Used,
 }
 
 impl SectionKind {
@@ -43,20 +63,36 @@ impl SectionKind {
             SectionKind::Members => "Members",
             SectionKind::Imports => "Imports",
             SectionKind::ImportedBy => "Imported by",
+            SectionKind::Dependencies => "Dependencies",
+            SectionKind::ChangesWith => "Changes with",
             SectionKind::Callers => "Callers",
             SectionKind::Callees => "Callees",
+            SectionKind::Implementations => "Implementations",
+            SectionKind::Definition => "Definition",
+            SectionKind::TypeDefinition => "Type definition",
+            SectionKind::References => "References",
+            SectionKind::Used => "Used",
         })
     }
 
     /// A relation (its entries live elsewhere: `Enter` goes to them), not something under the
     /// node.
     pub fn is_relation(self) -> bool {
+        !matches!(
+            self,
+            SectionKind::Children | SectionKind::Symbols | SectionKind::Members | SectionKind::Used
+        )
+    }
+
+    /// Whether its entries come from a language server's answer about the node itself, asked
+    /// on demand: hidden where no server can answer it (the Index's `absent`).
+    pub fn is_asked(self) -> bool {
         matches!(
             self,
-            SectionKind::Imports
-                | SectionKind::ImportedBy
-                | SectionKind::Callers
-                | SectionKind::Callees
+            SectionKind::Implementations
+                | SectionKind::Definition
+                | SectionKind::TypeDefinition
+                | SectionKind::References
         )
     }
 
@@ -68,17 +104,51 @@ impl SectionKind {
             SectionKind::Members => "members",
             SectionKind::Imports => "imports",
             SectionKind::ImportedBy => "importers",
+            SectionKind::Dependencies => "packages",
+            SectionKind::ChangesWith => "files",
             SectionKind::Callers => "callers",
             SectionKind::Callees => "callees",
+            SectionKind::Implementations => "implementations",
+            SectionKind::Definition => "definitions",
+            SectionKind::TypeDefinition => "definitions",
+            SectionKind::References => "symbols",
+            SectionKind::Used => "parts",
         }
     }
 }
 
-/// A section: its kind and its entries, heaviest first.
+/// A section: its kind and its entries, heaviest first, with what some of them say after
+/// their name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Section {
     pub kind: SectionKind,
     pub items: Vec<NodeId>,
+    /// What an entry says after its name: `12 sites`, `7 of 12 commits`, `(cycle dependency)`.
+    pub labels: HashMap<NodeId, String>,
+    /// What its heading counts when it isn't its entries (References: the places, not the
+    /// symbols they are in).
+    pub total: Option<usize>,
+}
+
+impl Section {
+    pub fn new(kind: SectionKind, items: Vec<NodeId>) -> Self {
+        Self {
+            kind,
+            items,
+            labels: HashMap::new(),
+            total: None,
+        }
+    }
+
+    /// What its heading counts.
+    pub fn count(&self) -> usize {
+        self.total.unwrap_or(self.items.len())
+    }
+
+    /// What `id` says after its name.
+    pub fn label(&self, id: NodeId) -> Option<&str> {
+        self.labels.get(&id).map(String::as_str)
+    }
 }
 
 /// Whether `id` is a function (a callable member).
@@ -94,25 +164,58 @@ fn is_code(graph: &Graph, id: NodeId) -> bool {
     node.lines > 0 || node.sites > 0 || !node.children.is_empty()
 }
 
+/// Whether `id` is a part of a package (a node under a dependency).
+pub fn is_part(graph: &Graph, id: NodeId) -> bool {
+    graph
+        .node(id)
+        .parent
+        .is_some_and(|parent| graph.node(parent).kind == Kind::Dependency)
+}
+
 /// The kinds of sections below `id`, before their entries: what the Index shows even while
-/// they load.
-pub fn kinds(graph: &Graph, id: NodeId) -> Vec<SectionKind> {
+/// they load. Definition and Type definition only once they point elsewhere.
+pub fn kinds(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<SectionKind> {
     let node = graph.node(id);
-    match node.kind {
-        Kind::Repo | Kind::Folder => vec![SectionKind::Children],
-        Kind::File if is_code(graph, id) => vec![
-            SectionKind::Symbols,
-            SectionKind::Imports,
-            SectionKind::ImportedBy,
-        ],
+    let mut kinds = match node.kind {
+        Kind::Repo | Kind::Folder => return vec![SectionKind::Children],
+        Kind::File if is_code(graph, id) => {
+            return vec![
+                SectionKind::Symbols,
+                SectionKind::Imports,
+                SectionKind::ImportedBy,
+                SectionKind::Dependencies,
+                SectionKind::ChangesWith,
+            ]
+        }
+        Kind::File => return vec![SectionKind::ChangesWith],
+        Kind::Dependency => return vec![SectionKind::ImportedBy, SectionKind::Used],
+        Kind::Member if is_part(graph, id) => return Vec::new(),
         Kind::Type => vec![
             SectionKind::Members,
             SectionKind::Callers,
             SectionKind::Callees,
         ],
         Kind::Member if node.callable => vec![SectionKind::Callers, SectionKind::Callees],
-        Kind::File | Kind::Member | Kind::Dependency => Vec::new(),
+        Kind::Member => Vec::new(),
+    };
+    let interface = node.interface
+        || (node.kind == Kind::Member
+            && node
+                .parent
+                .is_some_and(|parent| graph.node(parent).interface));
+    if interface {
+        kinds.push(SectionKind::Implementations);
     }
+    for (kind, edge) in [
+        (SectionKind::Definition, EdgeKind::Definition),
+        (SectionKind::TypeDefinition, EdgeKind::TypeDefinition),
+    ] {
+        if facts.edges_out(graph, id, edge).any(|edge| edge.to != id) {
+            kinds.push(kind);
+        }
+    }
+    kinds.push(SectionKind::References);
+    kinds
 }
 
 /// What a node without sections says instead.
@@ -128,24 +231,106 @@ pub fn nothing_below(graph: &Graph, id: NodeId) -> String {
     }
 }
 
-/// The sections below `id`, each heaviest first.
+/// The sections below `id`, each heaviest first (or in its own order).
 pub fn sections(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<Section> {
-    kinds(graph, id)
+    kinds(graph, facts, id)
         .into_iter()
-        .map(|kind| {
-            let mut items = match kind {
-                SectionKind::Children | SectionKind::Symbols | SectionKind::Members => {
-                    items_of(graph, id)
-                }
-                SectionKind::Imports => imports(graph, facts, id),
-                SectionKind::ImportedBy => importers(graph, facts, id),
-                SectionKind::Callers => callers(graph, facts, id),
-                SectionKind::Callees => callees(graph, facts, id),
-            };
-            sort(graph, facts, &mut items);
-            Section { kind, items }
-        })
+        .map(|kind| section(graph, facts, id, kind))
         .collect()
+}
+
+/// One section below `id`.
+pub fn section(graph: &Graph, facts: &Facts, id: NodeId, kind: SectionKind) -> Section {
+    let sorted = |mut items: Vec<NodeId>| {
+        sort(graph, facts, &mut items);
+        Section::new(kind, items)
+    };
+    match kind {
+        SectionKind::Children | SectionKind::Symbols | SectionKind::Members => {
+            sorted(items_of(graph, id))
+        }
+        SectionKind::Imports => cycle_marks(facts, id, sorted(imports(graph, facts, id))),
+        SectionKind::ImportedBy if graph.node(id).kind == Kind::Dependency => counted(
+            graph,
+            facts,
+            kind,
+            importers_counted(graph, facts, id),
+            "site",
+        ),
+        SectionKind::ImportedBy => cycle_marks(facts, id, sorted(importers(graph, facts, id))),
+        SectionKind::Dependencies => {
+            counted(graph, facts, kind, dependencies(graph, facts, id), "site")
+        }
+        SectionKind::ChangesWith => changes_with(graph, facts, id),
+        SectionKind::Callers => sorted(callers(graph, facts, id)),
+        SectionKind::Callees => sorted(callees(graph, facts, id)),
+        SectionKind::Implementations => sorted(
+            facts
+                .edges_in(graph, id, EdgeKind::Implements)
+                .map(|edge| edge.from)
+                .filter(|&from| from != id)
+                .collect::<HashSet<_>>()
+                .into_iter()
+                .collect(),
+        ),
+        SectionKind::Definition | SectionKind::TypeDefinition => {
+            let edge = match kind {
+                SectionKind::Definition => EdgeKind::Definition,
+                _ => EdgeKind::TypeDefinition,
+            };
+            sorted(
+                facts
+                    .edges_out(graph, id, edge)
+                    .map(|edge| edge.to)
+                    .filter(|&to| to != id)
+                    .collect::<HashSet<_>>()
+                    .into_iter()
+                    .collect(),
+            )
+        }
+        SectionKind::References => references(graph, facts, id),
+        SectionKind::Used => counted(graph, facts, kind, used(graph, facts, id), "place"),
+    }
+}
+
+/// `1 site`, `12 sites`.
+fn plural(count: u32, noun: &str) -> String {
+    match count {
+        1 => format!("1 {noun}"),
+        n => format!("{n} {noun}s"),
+    }
+}
+
+/// A section of `counts`, most first (then in the Index's order), each labelled with its count.
+fn counted(
+    graph: &Graph,
+    facts: &Facts,
+    kind: SectionKind,
+    counts: HashMap<NodeId, u32>,
+    noun: &str,
+) -> Section {
+    let mut items: Vec<NodeId> = counts.keys().copied().collect();
+    sort(graph, facts, &mut items);
+    // a stable sort keeps the Index's order among equal counts
+    items.sort_by_key(|id| std::cmp::Reverse(counts[id]));
+    let labels = counts
+        .iter()
+        .map(|(&id, &count)| (id, plural(count, noun)))
+        .collect();
+    Section {
+        labels,
+        ..Section::new(kind, items)
+    }
+}
+
+/// Marks the files of `section` in an import cycle with `file`.
+fn cycle_marks(facts: &Facts, file: NodeId, mut section: Section) -> Section {
+    for &id in &section.items {
+        if facts.cycles.together(file, id) {
+            section.labels.insert(id, "(cycle dependency)".to_string());
+        }
+    }
+    section
 }
 
 /// `id` and everything under it.
@@ -180,23 +365,142 @@ fn imports(graph: &Graph, facts: &Facts, file: NodeId) -> Vec<NodeId> {
 
 /// The files that import a file (or something in it).
 fn importers(graph: &Graph, facts: &Facts, file: NodeId) -> Vec<NodeId> {
+    importers_counted(graph, facts, file).into_keys().collect()
+}
+
+/// The files that import `id` (or something in it), with their import sites.
+fn importers_counted(graph: &Graph, facts: &Facts, id: NodeId) -> HashMap<NodeId, u32> {
     let mut all = Vec::new();
-    subtree(graph, file, &mut all);
-    let (mut out, mut seen) = (Vec::new(), HashSet::new());
+    subtree(graph, id, &mut all);
+    let mut out = HashMap::new();
     for &to in &all {
         for edge in facts.edges_in(graph, to, EdgeKind::Imports) {
-            if let Some(from) = graph.file_of(edge.from).filter(|&from| from != file) {
-                push_new(&mut out, &mut seen, from);
+            if let Some(from) = graph.file_of(edge.from).filter(|&from| from != id) {
+                *out.entry(from).or_insert(0) += edge.count.max(1);
             }
         }
     }
     out
 }
 
+/// The package a node is (or is part of).
+fn package_of(graph: &Graph, id: NodeId) -> Option<NodeId> {
+    graph
+        .ancestors(id)
+        .find(|&node| graph.node(node).kind == Kind::Dependency)
+}
+
+/// The packages a file imports (from anywhere in it), with their import sites.
+fn dependencies(graph: &Graph, facts: &Facts, file: NodeId) -> HashMap<NodeId, u32> {
+    let mut all = Vec::new();
+    subtree(graph, file, &mut all);
+    let mut out = HashMap::new();
+    for &from in &all {
+        for edge in facts.edges_out(graph, from, EdgeKind::Imports) {
+            if let Some(package) = package_of(graph, edge.to) {
+                *out.entry(package).or_insert(0) += edge.count.max(1);
+            }
+        }
+    }
+    out
+}
+
+/// The parts of a package the repository uses, with the places that use each.
+fn used(graph: &Graph, facts: &Facts, package: NodeId) -> HashMap<NodeId, u32> {
+    graph
+        .node(package)
+        .children
+        .iter()
+        .map(|&part| {
+            let places = EdgeKind::ALL
+                .iter()
+                .filter(|&&kind| kind != EdgeKind::ChangesWith)
+                .flat_map(|&kind| facts.edges_in(graph, part, kind))
+                .map(|edge| edge.count.max(1))
+                .sum();
+            (part, places)
+        })
+        .collect()
+}
+
+/// The files that change in the same commits as `file`, most shared commits first, as `7 of
+/// 12 commits`.
+fn changes_with(graph: &Graph, facts: &Facts, file: NodeId) -> Section {
+    let commits = graph.node(file).commits;
+    let shared: HashMap<NodeId, u32> = facts
+        .edges_out(graph, file, EdgeKind::ChangesWith)
+        .map(|edge| (edge.to, edge.count))
+        .collect();
+    let mut section = counted(graph, facts, SectionKind::ChangesWith, shared.clone(), "");
+    section.labels = shared
+        .iter()
+        .map(|(&id, &count)| (id, format!("{count} of {}", plural(commits, "commit"))))
+        .collect();
+    section
+}
+
+/// The symbols (or files) holding references to `id`, grouped by file: the files with the
+/// most references first (then by path), within a file by line. Each says where its first
+/// reference is (`line 42`, `3 times, from line 42`); the heading counts the references.
+fn references(graph: &Graph, facts: &Facts, id: NodeId) -> Section {
+    struct Holder {
+        id: NodeId,
+        count: u32,
+        line: u32,
+    }
+    let mut by_file: HashMap<NodeId, Vec<Holder>> = HashMap::new();
+    for edge in facts.edges_in(graph, id, EdgeKind::References) {
+        let file = graph.file_of(edge.from).unwrap_or(edge.from);
+        let holders = by_file.entry(file).or_default();
+        let line = edge.line.unwrap_or(u32::MAX);
+        match holders.iter_mut().find(|holder| holder.id == edge.from) {
+            Some(holder) => {
+                holder.count += edge.count;
+                holder.line = holder.line.min(line);
+            }
+            None => holders.push(Holder {
+                id: edge.from,
+                count: edge.count,
+                line,
+            }),
+        }
+    }
+    let mut files: Vec<(NodeId, u32, String)> = by_file
+        .iter()
+        .map(|(&file, holders)| {
+            let count = holders.iter().map(|holder| holder.count).sum();
+            (file, count, graph.path(file))
+        })
+        .collect();
+    files.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.cmp(&b.2)));
+    let mut section = Section::new(SectionKind::References, Vec::new());
+    let mut total = 0;
+    for (file, _, _) in files {
+        let mut holders = by_file.remove(&file).unwrap_or_default();
+        holders.sort_by_key(|holder| (holder.line, holder.id));
+        for holder in holders {
+            total += holder.count as usize;
+            let line = match holder.line {
+                u32::MAX => None,
+                line => Some(line + 1),
+            };
+            let label = match (holder.count, line) {
+                (1, Some(line)) => format!("line {line}"),
+                (count, Some(line)) => format!("{count} times, from line {line}"),
+                (count, None) => plural(count, "time"),
+            };
+            section.items.push(holder.id);
+            section.labels.insert(holder.id, label);
+        }
+    }
+    section.total = Some(total);
+    section
+}
+
 /// Whether a call's other end is a place of the repository (a symbol, or a file whose symbols
 /// aren't known yet).
 fn placed(graph: &Graph, id: NodeId) -> bool {
-    matches!(graph.node(id).kind, Kind::File | Kind::Type | Kind::Member)
+    matches!(graph.node(id).kind, Kind::File | Kind::Type | Kind::Member) && !is_part(graph, id)
 }
 
 /// What calls `id` (a function, or a type's methods) from outside it.
@@ -229,25 +533,29 @@ fn callees(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<NodeId> {
     out
 }
 
-/// The relations of `id` for the minimap: what comes in (importers, callers) and what goes out
-/// (imports, callees), each a section; `None` for a folder (the minimap shows the structure).
+/// The relations of `id` for the minimap: what comes in and what goes out, each a section;
+/// `None` for a folder or a package's part (the minimap shows the structure).
+///
+/// - a file: importers and imports;
+/// - a function or a type: callers and callees, or callers and implementations for a trait or
+///   an interface (and its methods);
+/// - a package: importers and the parts used.
 pub fn relations(graph: &Graph, facts: &Facts, id: NodeId) -> Option<(Section, Section)> {
-    let (into, out) = match graph.node(id).kind {
+    let node = graph.node(id);
+    let (into, out) = match node.kind {
         Kind::Repo | Kind::Folder => return None,
+        Kind::Member if is_part(graph, id) => return None,
         Kind::File => (SectionKind::ImportedBy, SectionKind::Imports),
+        Kind::Dependency => (SectionKind::ImportedBy, SectionKind::Used),
+        _ if kinds(graph, facts, id).contains(&SectionKind::Implementations) => {
+            (SectionKind::Callers, SectionKind::Implementations)
+        }
         _ => (SectionKind::Callers, SectionKind::Callees),
     };
-    let mut all = sections(graph, facts, id);
-    let mut take = |kind: SectionKind| {
-        all.iter()
-            .position(|section| section.kind == kind)
-            .map(|at| all.remove(at))
-            .unwrap_or(Section {
-                kind,
-                items: Vec::new(),
-            })
-    };
-    Some((take(into), take(out)))
+    Some((
+        section(graph, facts, id, into),
+        section(graph, facts, id, out),
+    ))
 }
 
 /// The folder path of a file (or of the file a symbol is in), as segments.
@@ -373,13 +681,17 @@ mod tests {
             [
                 SectionKind::Symbols,
                 SectionKind::Imports,
-                SectionKind::ImportedBy
+                SectionKind::ImportedBy,
+                SectionKind::Dependencies,
+                SectionKind::ChangesWith,
             ]
         );
         assert_eq!(names(&graph, &all[0].items), ["check"]);
         // the repository's files only, each once
         assert_eq!(names(&graph, &all[1].items), ["user.rs"]);
         assert_eq!(names(&graph, &all[2].items), ["main.rs"]);
+        // the packages outside it
+        assert_eq!(names(&graph, &all[3].items), ["serde"]);
         let (into, out) = relations(&graph, &facts, login).unwrap();
         assert_eq!(
             (into.kind, out.kind),
@@ -420,7 +732,142 @@ mod tests {
         assert_eq!(names(&graph, &shape_sections[2].items), ["log"]);
         // a field has nothing below
         let width = graph.symbol(shape, Kind::Member, "width", 1);
-        assert!(kinds(&graph, width).is_empty());
+        assert_eq!(kinds(&graph, &facts, width), [SectionKind::References]);
+    }
+
+    #[test]
+    fn dependencies_count_their_import_sites_and_are_nodes_with_importers_and_used_parts() {
+        let mut graph = Graph::new("demo");
+        let a = graph.file("src/a.rs", 100);
+        let b = graph.file("src/b.rs", 100);
+        let serde = graph.dependency("serde");
+        let tokio = graph.dependency("tokio");
+        let serialize = graph.symbol(serde, Kind::Member, "Serialize", 0);
+        let deserialize = graph.symbol(serde, Kind::Member, "Deserialize", 0);
+        let run = graph.symbol(a, Kind::Member, "run", 10);
+        graph.edge(a, serialize, EdgeKind::Imports, 1, false);
+        graph.edge(a, deserialize, EdgeKind::Imports, 1, false);
+        graph.edge(run, serialize, EdgeKind::Imports, 1, false);
+        graph.edge(a, tokio, EdgeKind::Imports, 1, false);
+        graph.edge(b, serialize, EdgeKind::Imports, 1, false);
+        let facts = Facts::new(&graph);
+        let of = |id: NodeId, kind: SectionKind| section(&graph, &facts, id, kind);
+        // a file's packages, most import sites first, each with its count
+        let dependencies = of(a, SectionKind::Dependencies);
+        assert_eq!(names(&graph, &dependencies.items), ["serde", "tokio"]);
+        assert_eq!(dependencies.label(serde), Some("3 sites"));
+        assert_eq!(dependencies.label(tokio), Some("1 site"));
+        // a package: who imports it, and the parts used, most places first
+        assert_eq!(
+            kinds(&graph, &facts, serde),
+            [SectionKind::ImportedBy, SectionKind::Used]
+        );
+        let importers = of(serde, SectionKind::ImportedBy);
+        assert_eq!(names(&graph, &importers.items), ["a.rs", "b.rs"]);
+        assert_eq!(importers.label(a), Some("3 sites"));
+        let used = of(serde, SectionKind::Used);
+        assert_eq!(names(&graph, &used.items), ["Serialize", "Deserialize"]);
+        assert_eq!(used.label(serialize), Some("3 places"));
+        // a part has nothing below, and no relations of its own in the minimap
+        assert!(kinds(&graph, &facts, serialize).is_empty());
+        assert!(relations(&graph, &facts, serialize).is_none());
+        let (into, out) = relations(&graph, &facts, serde).unwrap();
+        assert_eq!(
+            (into.kind, out.kind),
+            (SectionKind::ImportedBy, SectionKind::Used)
+        );
+    }
+
+    #[test]
+    fn files_changing_together_are_counted_and_cycles_marked() {
+        let mut graph = Graph::new("demo");
+        let a = graph.file("src/a.rs", 100);
+        let b = graph.file("src/b.rs", 100);
+        let c = graph.file("src/c.rs", 100);
+        let d = graph.file("src/d.rs", 100);
+        // a -> b -> c -> a is a cycle; a -> d is not
+        graph.edge(a, b, EdgeKind::Imports, 1, false);
+        graph.edge(b, c, EdgeKind::Imports, 1, false);
+        graph.edge(c, a, EdgeKind::Imports, 1, false);
+        graph.edge(a, d, EdgeKind::Imports, 1, false);
+        graph.edge(a, d, EdgeKind::ChangesWith, 4, false);
+        graph.edge(a, c, EdgeKind::ChangesWith, 7, false);
+        graph.set_commits(a, 12);
+        let facts = Facts::new(&graph);
+        let imports = section(&graph, &facts, a, SectionKind::Imports);
+        assert_eq!(imports.label(b), Some("(cycle dependency)"));
+        assert_eq!(imports.label(d), None);
+        let importers = section(&graph, &facts, a, SectionKind::ImportedBy);
+        assert_eq!(names(&graph, &importers.items), ["c.rs"]);
+        assert_eq!(importers.label(c), Some("(cycle dependency)"));
+        let changes = section(&graph, &facts, a, SectionKind::ChangesWith);
+        assert_eq!(names(&graph, &changes.items), ["c.rs", "d.rs"]);
+        assert_eq!(changes.label(c), Some("7 of 12 commits"));
+        // a data file has only the files changing with it
+        let notes = graph.file("NOTES.md", 0);
+        assert_eq!(kinds(&graph, &facts, notes), [SectionKind::ChangesWith]);
+    }
+
+    #[test]
+    fn a_symbol_has_implementations_definitions_and_references_grouped_by_file() {
+        let mut graph = Graph::new("demo");
+        let a = graph.file("src/a.rs", 100);
+        let b = graph.file("src/b.rs", 100);
+        let c = graph.file("src/c.rs", 100);
+        let shape = graph.symbol(a, Kind::Type, "Shape", 20);
+        graph.set_interface(shape, true);
+        let area = graph.symbol(shape, Kind::Member, "area", 2);
+        graph.set_callable(area, true);
+        let square = graph.symbol(b, Kind::Type, "Square", 20);
+        let square_area = graph.symbol(square, Kind::Member, "area", 5);
+        graph.set_callable(square_area, true);
+        let main = graph.symbol(c, Kind::Member, "main", 20);
+        let draw = graph.symbol(c, Kind::Member, "draw", 20);
+        graph.edge(square, shape, EdgeKind::Implements, 1, false);
+        graph.edge(square_area, area, EdgeKind::Implements, 1, false);
+        // references: two in main (from line 7), one in draw, one at b's top level
+        graph.edge_at(main, area, EdgeKind::References, 1, 9);
+        graph.edge_at(main, area, EdgeKind::References, 1, 6);
+        graph.edge_at(draw, area, EdgeKind::References, 1, 14);
+        graph.edge_at(b, area, EdgeKind::References, 1, 2);
+        // a field's type is defined elsewhere; its definition is itself
+        let side = graph.symbol(square, Kind::Member, "side", 1);
+        graph.edge(side, side, EdgeKind::Definition, 1, false);
+        graph.edge(side, shape, EdgeKind::TypeDefinition, 1, false);
+        let facts = Facts::new(&graph);
+        assert_eq!(
+            kinds(&graph, &facts, shape),
+            [
+                SectionKind::Members,
+                SectionKind::Callers,
+                SectionKind::Callees,
+                SectionKind::Implementations,
+                SectionKind::References,
+            ]
+        );
+        let implementations = section(&graph, &facts, shape, SectionKind::Implementations);
+        assert_eq!(names(&graph, &implementations.items), ["Square"]);
+        // a method of an interface has implementations too
+        assert!(kinds(&graph, &facts, area).contains(&SectionKind::Implementations));
+        let (into, out) = relations(&graph, &facts, area).unwrap();
+        assert_eq!(
+            (into.kind, out.kind),
+            (SectionKind::Callers, SectionKind::Implementations)
+        );
+        assert_eq!(names(&graph, &out.items), ["area"]);
+        // references: c.rs first (three), main before draw (by line), then b.rs
+        let references = section(&graph, &facts, area, SectionKind::References);
+        assert_eq!(names(&graph, &references.items), ["main", "draw", "b.rs"]);
+        assert_eq!(references.count(), 4);
+        assert_eq!(references.label(main), Some("2 times, from line 7"));
+        assert_eq!(references.label(draw), Some("line 15"));
+        // only a definition elsewhere has a section
+        assert_eq!(
+            kinds(&graph, &facts, side),
+            [SectionKind::TypeDefinition, SectionKind::References]
+        );
+        let types = section(&graph, &facts, side, SectionKind::TypeDefinition);
+        assert_eq!(names(&graph, &types.items), ["Shape"]);
     }
 
     #[test]

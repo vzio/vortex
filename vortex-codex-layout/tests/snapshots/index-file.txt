@@ -1,4 +1,4 @@
-focus vortex-codex-layout/src | cursor 0:vortex-codex-layout/src/render.rs | 200x50 | minimap 112x50 | Crumbs block 3 entries 3 items, Middle full 5 entries 5 items, Right block 26 entries 23 items
+focus vortex-codex-layout/src | cursor 0:vortex-codex-layout/src/render.rs | 200x50 | minimap 112x50 | Crumbs block 3 entries 3 items, Middle full 5 entries 5 items, Right block 32 entries 26 items
 ■ vortex               ┌ 1 render.rs ───────────┐ Symbols (17)                         │relations of render.rs
 ■ vortex-codex-layout/ │ 1034 loc               │ 01 ■ render ? - 280 loc              │
 ■ src/                 │ Class, Cell, Canvas +7 │ 02 ■ cycles - 0 methods              │
@@ -25,12 +25,12 @@ focus vortex-codex-layout/src | cursor 0:vortex-codex-layout/src/render.rs | 200
                                                   1 ■ codex_spike.rs - .../src/        │
                                                   2 ■ snapshots.rs - .../tests/        │  vortex-term/src/codex_spike.rs ────────┐  ┌──────────────────────────┐  ┌─>vortex-codex-layout/src/layout.rs
                                                   3 ■ lib.rs - .../src/                │  vortex-codex-layout/tests/snapshots.rs ┼─>│ render.rs                │──┼─>vortex-codex-layout/src/graph.rs
-                                                                                       │  vortex-codex-layout/src/lib.rs ────────┘  │ vortex-codex-layout/src/ │  └─>vortex-codex-layout/src/zoom.rs
-                                                                                       │                                            └──────────────────────────┘
-                                                                                       │
-                                                                                       │
-                                                                                       │
-                                                                                       │
+                                                  Dependencies (3)                     │  vortex-codex-layout/src/lib.rs ────────┘  │ vortex-codex-layout/src/ │  └─>vortex-codex-layout/src/zoom.rs
+                                                  1 ■ alloc - 2 sites                  │                                            └──────────────────────────┘
+                                                  2 ■ std - 1 site                     │
+                                                  3 ■ core - 1 site                    │
+                                                  Changes with                         │
+                                                    none                               │
                                                                                        │
                                                                                        │
                                                                                        │

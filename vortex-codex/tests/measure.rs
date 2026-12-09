@@ -323,10 +323,10 @@ async fn resolve_imports(
                         times.add(start.elapsed());
                         match locations
                             .iter()
-                            .find_map(|location| asks::target(root, location, roots))
+                            .find_map(|location| asks::target(root, location, roots, None))
                         {
                             Some(Target::File { .. }) => in_repo += 1,
-                            Some(Target::Dependency(name)) => {
+                            Some(Target::Dependency { name, .. }) => {
                                 outside += 1;
                                 dependencies.push(name);
                             }
@@ -587,10 +587,10 @@ async fn measure() {
                         import_times.add(start.elapsed());
                         match locations
                             .iter()
-                            .find_map(|location| asks::target(&root, location, roots))
+                            .find_map(|location| asks::target(&root, location, roots, None))
                         {
                             Some(Target::File { .. }) => imports_in_repo += 1,
-                            Some(Target::Dependency(_)) => imports_outside += 1,
+                            Some(Target::Dependency { .. }) => imports_outside += 1,
                             None => imports_unresolved += 1,
                         }
                     }

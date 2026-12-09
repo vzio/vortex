@@ -5,7 +5,8 @@
 //! servers), `vortex-term` puts the cells on a screen.
 //!
 //! - [`graph`]: the input, a tree (repository, folders, files, types, members, dependencies) and
-//!   weighted edges (imports, calls, references, implements).
+//!   weighted edges (imports, calls, references, implements, changes with, definitions).
+//! - [`cycles`]: the import cycles between files.
 //! - [`layout`]: an Atlas: one fixed point per node, children on a spiral around their
 //!   parent, from the hierarchy alone.
 //! - [`zoom`]: the camera (a center and a scale over the fixed world) and the weights.
@@ -17,6 +18,7 @@
 //! - [`navigate`]: the cursor's moves between cards, and the info line.
 
 pub mod cards;
+pub mod cycles;
 pub mod graph;
 pub mod index;
 pub mod layout;

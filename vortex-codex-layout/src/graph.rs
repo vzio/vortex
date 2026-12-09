@@ -75,14 +75,24 @@ pub enum EdgeKind {
     References,
     /// A type implements or extends another.
     Implements,
+    /// A file changes in the same commits as another (change coupling, from the history): its
+    /// count is the commits they shared.
+    ChangesWith,
+    /// A symbol's definition is elsewhere (a re-export).
+    Definition,
+    /// A symbol's type is defined there.
+    TypeDefinition,
 }
 
 impl EdgeKind {
-    pub const ALL: [EdgeKind; 4] = [
+    pub const ALL: [EdgeKind; 7] = [
         EdgeKind::Imports,
         EdgeKind::Calls,
         EdgeKind::References,
         EdgeKind::Implements,
+        EdgeKind::ChangesWith,
+        EdgeKind::Definition,
+        EdgeKind::TypeDefinition,
     ];
 
     pub fn label(self) -> &'static str {
@@ -91,6 +101,9 @@ impl EdgeKind {
             EdgeKind::Calls => "calls",
             EdgeKind::References => "references",
             EdgeKind::Implements => "implements",
+            EdgeKind::ChangesWith => "changes-with",
+            EdgeKind::Definition => "definition",
+            EdgeKind::TypeDefinition => "type-definition",
         }
     }
 
@@ -129,6 +142,11 @@ pub struct Node {
     /// A folder holding another repository whose contents are not scanned yet (they are
     /// when Codex focuses it).
     pub unscanned: bool,
+    /// A trait or an interface: it (and its methods) have implementations.
+    pub interface: bool,
+    /// A file's commits in the history's window, when it is coupled to another (see
+    /// [`EdgeKind::ChangesWith`]).
+    pub commits: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,6 +158,8 @@ pub struct Edge {
     pub count: u32,
     /// Possibly incomplete: the server couldn't see every one.
     pub incomplete: bool,
+    /// The first line (from 0) of the sites in `from`: a reference's.
+    pub line: Option<u32>,
 }
 
 /// The whole input of the map.
@@ -173,6 +193,8 @@ impl Graph {
                 callable: false,
                 missing: 0,
                 unscanned: false,
+                interface: false,
+                commits: 0,
             }],
             edges: Vec::new(),
             by_path: HashMap::new(),
@@ -198,6 +220,8 @@ impl Graph {
             callable: false,
             missing: 0,
             unscanned: false,
+            interface: false,
+            commits: 0,
         });
         self.nodes[parent.index()].children.push(id);
         id
@@ -276,7 +300,25 @@ impl Graph {
             kind,
             count,
             incomplete,
+            line: None,
         });
+    }
+
+    /// Adds an edge whose sites in `from` start at `line`, or `count` to the same one, which
+    /// keeps the first line.
+    pub fn edge_at(&mut self, from: NodeId, to: NodeId, kind: EdgeKind, count: u32, line: u32) {
+        self.edge(from, to, kind, count, false);
+        let index = self.edge_index[&(from, to, kind)];
+        let edge = &mut self.edges[index];
+        edge.line = Some(edge.line.map_or(line, |first| first.min(line)));
+    }
+
+    pub fn set_interface(&mut self, id: NodeId, interface: bool) {
+        self.nodes[id.index()].interface = interface;
+    }
+
+    pub fn set_commits(&mut self, id: NodeId, commits: u32) {
+        self.nodes[id.index()].commits = commits;
     }
 
     pub fn set_incomplete(&mut self, id: NodeId, incomplete: bool) {
@@ -440,6 +482,12 @@ impl Graph {
             if node.callable {
                 flags.push('f');
             }
+            if node.interface {
+                flags.push('i');
+            }
+            if node.commits > 0 {
+                let _ = write!(flags, "#{}", node.commits);
+            }
             let size = if node.sites > 0 {
                 format!("{}/{}/{}", node.lines, node.bytes, node.sites)
             } else if node.bytes > 0 {
@@ -460,6 +508,13 @@ impl Graph {
             }
         }
         for edge in &self.edges {
+            let mut flags = String::new();
+            if edge.incomplete {
+                flags.push('?');
+            }
+            if let Some(line) = edge.line {
+                let _ = write!(flags, "@{line}");
+            }
             let _ = writeln!(
                 text,
                 "edge\t{}\t{}\t{}\t{}{}",
@@ -467,7 +522,11 @@ impl Graph {
                 self.path(edge.from),
                 self.path(edge.to),
                 edge.count,
-                if edge.incomplete { "\t?" } else { "" }
+                if flags.is_empty() {
+                    String::new()
+                } else {
+                    format!("\t{flags}")
+                }
             );
         }
         text
@@ -495,7 +554,10 @@ impl Graph {
                     let from = graph.find(from).ok_or_else(|| error("unknown from"))?;
                     let to = graph.find(to).ok_or_else(|| error("unknown to"))?;
                     let count = count.parse().map_err(|_| error("bad count"))?;
-                    graph.edge(from, to, kind, count, incomplete);
+                    match number_after(flags, '@') {
+                        Some(line) => graph.edge_at(from, to, kind, count, line),
+                        None => graph.edge(from, to, kind, count, incomplete),
+                    }
                 }
                 kind => {
                     let kind = Kind::parse(kind).ok_or_else(|| error("unknown kind"))?;
@@ -535,6 +597,8 @@ impl Graph {
                         .collect();
                     graph.set_missing(id, missing.parse().unwrap_or(0));
                     graph.set_callable(id, flags.contains('f'));
+                    graph.set_interface(id, flags.contains('i'));
+                    graph.set_commits(id, number_after(flags, '#').unwrap_or(0));
                     graph.set_public(
                         id,
                         if flags.contains('+') {
@@ -553,6 +617,13 @@ impl Graph {
         }
         Ok(graph)
     }
+}
+
+/// The number after `mark` in a flags field (`@42`).
+fn number_after(flags: &str, mark: char) -> Option<u32> {
+    let (_, rest) = flags.split_once(mark)?;
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
 }
 
 #[cfg(test)]
@@ -602,7 +673,13 @@ mod tests {
         let serde = graph.dependency("serde");
         graph.edge(run, b, EdgeKind::Calls, 2, true);
         graph.edge(a, serde, EdgeKind::Imports, 1, false);
+        graph.set_interface(t, true);
+        graph.set_commits(b, 12);
+        graph.edge(b, a, EdgeKind::ChangesWith, 7, false);
+        graph.edge_at(b, run, EdgeKind::References, 1, 40);
+        graph.edge_at(b, run, EdgeKind::References, 1, 12);
         let text = graph.to_text();
+        assert!(text.contains("edge\treferences\tsrc/b.rs\tsrc/a.rs > App > run\t2\t@12"));
         let again = Graph::parse(&text).unwrap();
         assert_eq!(again.to_text(), text);
         assert!(Graph::parse("edge\tcalls\tnope\tnope\t1")

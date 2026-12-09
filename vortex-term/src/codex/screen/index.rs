@@ -8,10 +8,12 @@
 //!   list (a search, `V`) makes its parent the focus; a cursor on the focus (a file whose
 //!   symbols are on their way) waits there for the first item.
 //! - **Keys**: `j` `k` through the middle column (across its sections), `h` up a level, `l` into
-//!   the cursor's item (the right column becomes the middle), `Enter` on an import, an importer,
-//!   a caller or a callee goes to that node (it becomes the cursor among its siblings,
-//!   recorded for `ga`), on a file or a symbol opens it in the editor, on a folder does what
-//!   `l` does; `Esc` up a level and out at the top. Digits type an index number of the cursor's
+//!   the cursor's item (the right column becomes the middle), `Enter` on an entry of the
+//!   Bibliography (an import, an importer, a caller, an implementation, a file that changes
+//!   with it...) goes to that node (it becomes the cursor among its siblings, recorded for
+//!   `ga`), on a dependency into the package, on a reference opens the editor at it, on a part
+//!   of a package shows its documentation, on a file or a symbol opens it in the editor, on a
+//!   folder does what `l` does; `Esc` up a level and out at the top. Digits type an index number of the cursor's
 //!   section: the cursor goes to that item on the last digit (a section's numbers have one
 //!   width), `Esc` drops a partial number. `m` shows or hides the minimap.
 //! - **The minimap** follows the cursor and never takes a key: drawn again, with the columns,
@@ -24,13 +26,15 @@
 //!   changes.
 //! - **Asked on demand**: the symbols of what the columns show, the callers and calls of the
 //!   functions shown (the focus's, the cursor's, then the middle column's nearest the cursor),
-//!   and every file's imports in the background (they weigh).
+//!   the Bibliography's relations of the focus and the cursor (implementations, definitions,
+//!   references), the history when a file's Bibliography shows, and every file's imports in the
+//!   background (they weigh).
 
 use std::path::PathBuf;
 
 use tui::buffer::Buffer as Surface;
 use vortex_codex::lsp::Ask;
-use vortex_codex::model::{Load, Model, NodeId, NodeKind};
+use vortex_codex::model::{History, Load, Model, NodeId, NodeKind, RelatedState, Relation};
 use vortex_codex_layout::index::{self as layout, Index, IndexView, Paint, Role};
 use vortex_codex_layout::minimap::{self, Minimap, MinimapView, Tone};
 use vortex_codex_layout::sections::{self, SectionKind};
@@ -127,11 +131,43 @@ impl Codex {
                     }
                 }
             }
-            SectionKind::ImportedBy => {
+            SectionKind::ImportedBy | SectionKind::Used => {
                 if session.weights_in() {
                     return None;
                 }
                 loading
+            }
+            SectionKind::Dependencies => {
+                if !answers(Ask::Definition) {
+                    "no server for imports".to_string()
+                } else {
+                    match model.state(id).map(|state| &state.imports) {
+                        Some(Load::Ready { .. }) => return None,
+                        Some(Load::Failed(_)) => "no answer".to_string(),
+                        _ => loading,
+                    }
+                }
+            }
+            SectionKind::ChangesWith => match model.history() {
+                History::Done { .. } => return None,
+                History::NotAsked => loading,
+                History::Walking { walked } => format!("loading... ({walked} commits)"),
+                History::Failed(error) if error == "off" => "off (history-commits = 0)".into(),
+                History::Failed(_) => "no git history".to_string(),
+            },
+            SectionKind::Implementations
+            | SectionKind::Definition
+            | SectionKind::TypeDefinition
+            | SectionKind::References => {
+                let relation = relation_of(kind)?;
+                if !answers(session::ask_of(relation)) {
+                    return Some("no server".to_string());
+                }
+                match model.related_state(id, relation) {
+                    RelatedState::Ready => return None,
+                    RelatedState::Failed(_) => "no answer".to_string(),
+                    RelatedState::NotAsked | RelatedState::Loading { .. } => loading,
+                }
             }
             SectionKind::Callers | SectionKind::Callees => {
                 if !answers(Ask::CallHierarchy) {
@@ -160,6 +196,38 @@ impl Codex {
                 }
             }
         })
+    }
+
+    /// The Bibliography's relations of `id` to ask: references of any symbol of the
+    /// repository, its definition, the type definition of a field or a constant, the
+    /// implementations of a trait or an interface (or of one of its methods).
+    fn relations_of(model: &Model, id: NodeId) -> Vec<(NodeId, Relation)> {
+        let node = model.node(id);
+        let symbol = matches!(node.kind, NodeKind::Type | NodeKind::Member { .. });
+        let in_file = model
+            .file_of(id)
+            .is_some_and(|file| matches!(model.node(file).kind, NodeKind::File { code: true, .. }));
+        if !symbol || !in_file || node.gone {
+            return Vec::new();
+        }
+        let interface = node.interface
+            || (matches!(node.kind, NodeKind::Member { .. })
+                && node
+                    .parent
+                    .is_some_and(|parent| model.node(parent).interface));
+        let mut relations = Vec::new();
+        if interface {
+            relations.push(Relation::Implementations);
+        }
+        relations.push(Relation::Definition);
+        if matches!(node.kind, NodeKind::Member { callable: false }) {
+            relations.push(Relation::TypeDefinition);
+        }
+        relations.push(Relation::References);
+        relations
+            .into_iter()
+            .map(|relation| (id, relation))
+            .collect()
     }
 
     /// Where the cursor's node is in the focus's sections, if it is.
@@ -204,6 +272,46 @@ impl Codex {
             self.scroll = 0;
             self.digits.clear();
         }
+        // a package asked for, known now: its node, if the place shown meanwhile still is
+        if let Some((name, at)) = &self.package {
+            if *at != self.place {
+                self.package = None;
+            } else if let Some(package) = model.package(name) {
+                self.place = Place {
+                    focus: package,
+                    cursor: package,
+                    section: 0,
+                    camera: None,
+                };
+                self.want_section = None;
+                self.package = None;
+            }
+        }
+        // a section the cursor goes to once it has an item
+        if let (Some(kind), Some((_, _, index))) = (self.want_section, &self.index) {
+            let first = index.middle().and_then(|column| {
+                let at = column
+                    .sections
+                    .iter()
+                    .position(|section| section.kind == kind)?;
+                let first = *column.sections[at].items.first()?;
+                Some((at, *map.to_model.get(&first)?))
+            });
+            if let Some((section, cursor)) = first {
+                self.place.section = section;
+                self.place.cursor = cursor;
+                self.want_section = None;
+                if let Some((_, at)) = &mut self.package {
+                    *at = self.place;
+                }
+            } else if let Some(at) = index
+                .middle()
+                .and_then(|column| column.sections.iter().position(|s| s.kind == kind))
+            {
+                // the cursor waits on the focus, in that section
+                self.place.section = at;
+            }
+        }
         let focus = Self::graph_id(map, model, self.place.focus);
         // laid out again at once when it moved the cursor (onto the first item, when it waited
         // on the focus): the notes are the new cursor's
@@ -230,9 +338,20 @@ impl Codex {
                 let Some(&graph) = map.to_graph.get(&id) else {
                     continue;
                 };
-                for kind in sections::kinds(&map.graph, graph) {
+                for kind in sections::kinds(&map.graph, &map.facts, graph) {
                     if let Some(note) = Self::section_note(session, editor, model, id, kind) {
                         view.notes.push((graph, kind, note));
+                    }
+                }
+                // the sections no running server can fill are left out
+                let file = model.file_of(id).filter(|_| id != Model::ROOT);
+                for (kind, ask) in [
+                    (SectionKind::Implementations, Ask::Implementation),
+                    (SectionKind::References, Ask::References),
+                ] {
+                    let path = file.map(|file| model.root.join(model.path(file)));
+                    if !path.is_some_and(|path| session::answers(editor, &path, ask)) {
+                        view.absent.push((graph, kind));
                     }
                 }
             }
@@ -284,6 +403,14 @@ impl Codex {
             }
         }
 
+        // the history, the first time a file's Bibliography shows
+        let file_shown = [self.place.focus, Self::alive(model, self.place.cursor)]
+            .iter()
+            .any(|&id| matches!(model.node(id).kind, NodeKind::File { .. }));
+        if file_shown {
+            session.want_history();
+        }
+        let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
         // what to ask next, when the place or the map changed
         if self
             .wants
@@ -456,6 +583,15 @@ impl Codex {
         }
         wants.calls = functions.clone();
         wants.callers = functions;
+        // the Bibliography's relations: the focus's (the middle column), the cursor's (the
+        // right column)
+        for id in [self.place.focus, cursor] {
+            for related in Self::relations_of(model, id) {
+                if !wants.related.contains(&related) {
+                    wants.related.push(related);
+                }
+            }
+        }
         let under = |folder: NodeId| model.root.join(model.path(folder));
         let (cursor_path, focus_path) = (under(cursor), under(self.place.focus));
         let mut files: Vec<(u8, PathBuf, NodeId)> = model
@@ -624,7 +760,11 @@ impl Codex {
     }
 
     /// A key in the Index; `None` for the keys both views share.
-    pub(super) fn index_key(&mut self, key: KeyEvent) -> Option<KeyResult> {
+    pub(super) fn index_key(
+        &mut self,
+        key: KeyEvent,
+        cx: &mut crate::commands::Context,
+    ) -> Option<KeyResult> {
         if let KeyCode::Char(digit @ '0'..='9') = key.code {
             self.type_digit(digit);
             return Some(KeyResult::Consumed);
@@ -633,8 +773,10 @@ impl Codex {
             self.digits.clear();
             return Some(KeyResult::Consumed);
         }
-        // any other key drops a partial number
+        // any other key drops a partial number, and what `:codex-browse` waited for
         self.digits.clear();
+        self.want_section = None;
+        self.package = None;
         Some(match key.code {
             KeyCode::Char('j') => {
                 self.step(1);
@@ -663,7 +805,7 @@ impl Codex {
                 self.minimap = !self.minimap;
                 KeyResult::Consumed
             }
-            KeyCode::Enter => self.enter_item(),
+            KeyCode::Enter => self.enter_item(cx),
             _ => return None,
         })
     }
@@ -764,7 +906,7 @@ impl Codex {
             let below = map
                 .to_graph
                 .get(&cursor)
-                .is_some_and(|&id| !sections::kinds(&map.graph, id).is_empty());
+                .is_some_and(|&id| !sections::kinds(&map.graph, &map.facts, id).is_empty());
             let enters = below
                 || live_children(model, cursor) > 0
                 || matches!(node.kind, NodeKind::File { code: true, .. })
@@ -782,45 +924,151 @@ impl Codex {
         }
     }
 
-    /// `Enter`: on a relation (an import, an importer, a caller, a callee), to that node among
-    /// its siblings; on a file or a symbol, the editor at its line; on a folder, as `l`.
-    fn enter_item(&mut self) -> KeyResult {
-        let relation = self
-            .section_kind(self.place.section)
-            .is_some_and(SectionKind::is_relation);
-        let opened = session::with(|session| {
+    /// `Enter`: on an entry of the Bibliography, to that node among its siblings (a dependency:
+    /// into it); on a reference, the editor at the first reference inside the entry; on a used
+    /// part of a package, its documentation; on a file or a symbol, the editor at its line; on
+    /// a folder, as `l`.
+    fn enter_item(&mut self, cx: &mut crate::commands::Context) -> KeyResult {
+        enum Enter {
+            Open(PathBuf, Option<usize>),
+            Go(Place),
+            Docs(NodeId),
+            Down,
+        }
+        let kind = self.section_kind(self.place.section);
+        let focus = self.place.focus;
+        let entered = session::with(|session| {
             let model = session.model.as_ref()?;
             let cursor = Self::alive(model, self.place.cursor);
             let node = model.node(cursor);
-            if relation && cursor != self.place.focus {
-                let parent = node.parent.unwrap_or(Model::ROOT);
-                return Some(Err(Place {
-                    focus: parent,
-                    cursor,
-                    section: 0,
-                    camera: None,
-                }));
+            if cursor == focus {
+                return None;
+            }
+            let into = Place {
+                focus: cursor,
+                cursor,
+                section: 0,
+                camera: None,
+            };
+            match kind {
+                Some(SectionKind::References) => {
+                    let place = model.reference_in(focus, cursor)?;
+                    return Some(Enter::Open(place.path.clone(), Some(place.at.0 as usize)));
+                }
+                Some(SectionKind::Dependencies) => return Some(Enter::Go(into)),
+                Some(SectionKind::Used) => return Some(Enter::Docs(cursor)),
+                Some(kind) if kind.is_relation() => {
+                    if matches!(node.kind, NodeKind::Dependency) {
+                        return Some(Enter::Go(into));
+                    }
+                    let parent = node.parent.unwrap_or(Model::ROOT);
+                    return Some(Enter::Go(Place {
+                        focus: parent,
+                        cursor,
+                        section: 0,
+                        camera: None,
+                    }));
+                }
+                _ => {}
             }
             let path = model.root.join(model.path(cursor));
             let line = node.span.map(|span| span.start.0 as usize);
             match node.kind {
                 NodeKind::File { .. } | NodeKind::Type | NodeKind::Member { .. } => {
-                    Some(Ok((path, line)))
+                    Some(Enter::Open(path, line))
                 }
-                _ => None,
+                _ => Some(Enter::Down),
             }
         })
         .flatten();
-        match opened {
-            Some(Ok((path, line))) => KeyResult::Open(path, line),
-            Some(Err(place)) => {
+        match entered {
+            Some(Enter::Open(path, line)) => KeyResult::Open(path, line),
+            Some(Enter::Go(place)) => {
                 self.go(place);
                 KeyResult::Consumed
             }
-            None => {
+            Some(Enter::Docs(part)) => {
+                self.show_docs(part, cx);
+                KeyResult::Consumed
+            }
+            Some(Enter::Down) | None => {
                 self.down();
                 KeyResult::Consumed
             }
         }
     }
+
+    /// The documentation of the used part `part` of a package, in a popup: the server's hover
+    /// at a place of the repository that uses it, else at its definition in the package.
+    fn show_docs(&self, part: NodeId, cx: &mut crate::commands::Context) {
+        let editor = &*cx.editor;
+        let asked = session::with(|session| {
+            let model = session.model.as_ref()?;
+            let place = model.part_place(part)?;
+            let place = place
+                .site
+                .clone()
+                .unwrap_or_else(|| place.definition.clone());
+            let client = session::client_for(editor, &place.path, Ask::Hover)?;
+            Some((place, client))
+        })
+        .flatten();
+        let Some((place, client)) = asked else {
+            cx.editor.set_error("no server for documentation");
+            return;
+        };
+        let open = cx
+            .editor
+            .document_by_path(&place.path)
+            .map(|doc| doc.text().to_string());
+        let hidden = cx.editor.language_servers.hidden_documents.clone();
+        let language = {
+            let loader = cx.editor.syn_loader.load();
+            vortex_codex::documents::language_id(&loader, &place.path).unwrap_or_default()
+        };
+        cx.jobs.callback(async move {
+            let uri = vortex_lsp::lsp::Url::from_file_path(&place.path)
+                .map_err(|_| anyhow::anyhow!("not a file"))?;
+            // the editor's buffer is open on the server already; a file is opened for the
+            // time of the request
+            let _document = match open {
+                Some(_) => None,
+                None => {
+                    let text = tokio::fs::read_to_string(&place.path).await?;
+                    Some(vortex_codex::documents::TempDocument::open(
+                        &client,
+                        &hidden,
+                        uri.clone(),
+                        language,
+                        &text,
+                    ))
+                }
+            };
+            let hover = vortex_codex::lsp::hover(&client, &uri, place.at).await?;
+            let name = client.name().to_string();
+            let call =
+                move |editor: &mut Editor, compositor: &mut crate::compositor::Compositor| {
+                    let Some(hover) = hover else {
+                        editor.set_status("no documentation");
+                        return;
+                    };
+                    use crate::ui::{lsp::hover::Hover, Popup};
+                    let contents = Hover::new(vec![(name, hover)], editor.syn_loader.clone());
+                    let popup = Popup::new(Hover::ID, contents).auto_close(true);
+                    compositor.replace_or_push(Hover::ID, popup);
+                };
+            Ok(crate::job::Callback::EditorCompositor(Box::new(call)))
+        });
+    }
+}
+
+/// The relation a section of the Bibliography shows.
+fn relation_of(kind: SectionKind) -> Option<Relation> {
+    Some(match kind {
+        SectionKind::Implementations => Relation::Implementations,
+        SectionKind::Definition => Relation::Definition,
+        SectionKind::TypeDefinition => Relation::TypeDefinition,
+        SectionKind::References => Relation::References,
+        _ => return None,
+    })
 }

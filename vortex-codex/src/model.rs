@@ -110,6 +110,9 @@ pub struct Node {
     /// captures): its links out before, and without, a language server; `None` until counted
     /// (and again once the file changes).
     pub sites: Option<u32>,
+    /// A trait or an interface (the server's symbol kind says so): it has implementations, and
+    /// so do its methods.
+    pub interface: bool,
 }
 
 /// Whether a folder holds another repository (a submodule, or a repository cloned inside this
@@ -221,6 +224,8 @@ pub struct Symbol {
     /// Whether it is visible outside its file or module (`pub`, exported, capitalized...), when
     /// the language's tags query says (`@public`).
     pub public: Option<bool>,
+    /// A trait or an interface (`SymbolKind::INTERFACE`).
+    pub interface: bool,
     pub children: Vec<Symbol>,
 }
 
@@ -234,7 +239,82 @@ pub enum Target {
         /// known.
         at: Option<(u32, u32)>,
     },
-    Dependency(String),
+    /// A package outside the repository, and the part of it the location is in (what the import
+    /// site names, or the word at the location).
+    Dependency { name: String, part: Option<Part> },
+}
+
+/// A part of a package outside the repository that the repository uses (a type, a function, a
+/// module): a node under the package, named by what the repository calls it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Part {
+    pub name: String,
+    /// Its file, inside the package's folder (`src/de/mod.rs`): with the name, what tells two
+    /// parts apart.
+    pub file: String,
+    /// Where it is defined, on disk.
+    pub path: PathBuf,
+    pub at: (u32, u32),
+    /// Where the file that found it uses it (an import site), to ask for its docs there.
+    pub site: Option<(u32, u32)>,
+}
+
+/// What the Bibliography asks of one symbol at its name (this fork), each answered on demand
+/// and kept until a file of the repository changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Relation {
+    /// `textDocument/implementation`: what implements a trait or an interface (or a method of
+    /// one).
+    Implementations,
+    /// `textDocument/definition` at the symbol's own name: shown where it leads elsewhere (a
+    /// re-export).
+    Definition,
+    /// `textDocument/typeDefinition`: the type of a field, a variable, a constant.
+    TypeDefinition,
+    /// `textDocument/references`, streamed.
+    References,
+}
+
+/// A place an answer points at.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Place {
+    pub path: PathBuf,
+    pub at: (u32, u32),
+}
+
+/// One symbol's answer to one [`Relation`]: the places in the repository, the parts of packages
+/// outside it (definitions only), and whether it is all in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Related {
+    places: Vec<Place>,
+    outside: Vec<NodeId>,
+    done: bool,
+    failed: Option<String>,
+}
+
+/// Where a [`Relation`] of a symbol is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RelatedState {
+    NotAsked,
+    /// Asked; `count` places in so far (references stream in).
+    Loading {
+        count: usize,
+    },
+    Ready,
+    Failed(String),
+}
+
+/// The walk of the history for change coupling (see [`crate::coupling`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum History {
+    #[default]
+    NotAsked,
+    /// Under way: how many commits so far.
+    Walking { walked: usize },
+    /// Done, over `walked` commits from HEAD at `head`.
+    Done { walked: usize, head: String },
+    /// No history (no repository, no git support).
+    Failed(String),
 }
 
 /// An edge from a file (or a symbol of it, by position) as an answer gives it.
@@ -285,6 +365,23 @@ pub enum Update {
         generation: u64,
         request: Request,
         error: String,
+    },
+    /// What one symbol of a file relates to ([`Relation`]), at its name: places in the
+    /// repository (bound to the innermost symbol around them when their file's symbols are
+    /// known, else to the file) and parts of packages outside it. References stream in: each
+    /// batch is an update, `done` on the last. `error` when the server failed to answer.
+    Related {
+        file: PathBuf,
+        generation: u64,
+        /// Where the symbol's name is.
+        symbol: (u32, u32),
+        relation: Relation,
+        places: Vec<Place>,
+        outside: Vec<Target>,
+        /// The first batch of an answer: what an earlier, dropped answer left goes.
+        first: bool,
+        done: bool,
+        error: Option<String>,
     },
     /// The callers of one function of a file (asked on demand: the function under the cursor
     /// and the ones shown, nearest first): kept until each caller's file has its symbols, then
@@ -361,6 +458,25 @@ pub struct Model {
     callers_known: std::collections::HashSet<NodeId>,
     callers_failed: std::collections::HashSet<NodeId>,
     callers_pending: HashMap<NodeId, Vec<Caller>>,
+    /// The used parts of packages, by package, file and name; and where the repository uses
+    /// each (a file and an import site, for its docs) or where it is defined.
+    parts: HashMap<(NodeId, String, String), NodeId>,
+    part_places: HashMap<NodeId, PartPlace>,
+    /// What symbols relate to, as asked ([`Update::Related`]).
+    related: HashMap<(NodeId, Relation), Related>,
+    /// The walk of the history, and what it found: each file's coupled files with the commits
+    /// they shared, and each such file's commits in the window.
+    history: History,
+    coupled: HashMap<NodeId, Vec<(NodeId, u32)>>,
+    commits: HashMap<NodeId, u32>,
+}
+
+/// Where to ask for the docs of a used part of a package: a site in a file of the repository
+/// that uses it, and where it is defined.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartPlace {
+    pub site: Option<Place>,
+    pub definition: Place,
 }
 
 /// A file's modification time and size on disk.
@@ -392,6 +508,7 @@ impl Model {
                 gone: false,
                 nested: Nested::No,
                 sites: None,
+                interface: false,
             }],
             edges: Vec::new(),
             edge_index: None,
@@ -403,6 +520,12 @@ impl Model {
             callers_known: Default::default(),
             callers_failed: Default::default(),
             callers_pending: HashMap::new(),
+            parts: HashMap::new(),
+            part_places: HashMap::new(),
+            related: HashMap::new(),
+            history: History::NotAsked,
+            coupled: HashMap::new(),
+            commits: HashMap::new(),
         }
     }
 
@@ -424,6 +547,7 @@ impl Model {
             gone: false,
             nested: Nested::No,
             sites: None,
+            interface: false,
         });
         self.nodes[parent.index()].children.push(id);
         id
@@ -574,6 +698,108 @@ impl Model {
         files
     }
 
+    /// Where the answer of `relation` for the symbol `id` is.
+    pub fn related_state(&self, id: NodeId, relation: Relation) -> RelatedState {
+        match self.related.get(&(id, relation)) {
+            None => RelatedState::NotAsked,
+            Some(Related {
+                failed: Some(error),
+                ..
+            }) => RelatedState::Failed(error.clone()),
+            Some(related) if related.done => RelatedState::Ready,
+            Some(related) => RelatedState::Loading {
+                count: related.places.len() + related.outside.len(),
+            },
+        }
+    }
+
+    /// Marks `relation` of the symbol `id` asked for.
+    pub fn ask_related(&mut self, id: NodeId, relation: Relation) {
+        self.related.entry((id, relation)).or_default();
+    }
+
+    /// Forgets `relation` of `id` when it was asked and not all answered (its request was
+    /// dropped): it is asked again when shown.
+    pub fn drop_related(&mut self, id: NodeId, relation: Relation) {
+        if self
+            .related
+            .get(&(id, relation))
+            .is_some_and(|related| !related.done)
+        {
+            self.related.remove(&(id, relation));
+        }
+    }
+
+    /// The node a place in the repository is in: the innermost symbol around it when its file's
+    /// symbols are known, else the file.
+    pub fn bind(&self, place: &Place) -> Option<NodeId> {
+        let file = self.file(&place.path)?;
+        Some(self.symbol_at(file, place.at).unwrap_or(file))
+    }
+
+    /// The first reference to `target` inside `node` (the node a References entry stands for),
+    /// to open the editor there.
+    pub fn reference_in(&self, target: NodeId, node: NodeId) -> Option<&Place> {
+        self.related
+            .get(&(target, Relation::References))?
+            .places
+            .iter()
+            .filter(|place| self.bind(place) == Some(node))
+            .min_by_key(|place| place.at)
+    }
+
+    /// The package outside the repository named `name`, once an answer pointed into it.
+    pub fn package(&self, name: &str) -> Option<NodeId> {
+        self.dependencies.get(name).copied()
+    }
+
+    /// The names of the packages outside the repository known so far, sorted.
+    pub fn packages(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self.dependencies.keys().map(String::as_str).collect();
+        names.sort_unstable();
+        names
+    }
+
+    /// Where to ask for the docs of the used part `part` of a package.
+    pub fn part_place(&self, part: NodeId) -> Option<&PartPlace> {
+        self.part_places.get(&part)
+    }
+
+    /// The walk of the history for change coupling.
+    pub fn history(&self) -> &History {
+        &self.history
+    }
+
+    pub fn set_history(&mut self, history: History) {
+        self.history = history;
+    }
+
+    /// The result of the walk of the history, its paths relative to `workdir` (the repository's
+    /// working tree): files outside the model's root, or gone, are left out.
+    pub fn set_coupling(&mut self, coupling: &crate::coupling::Coupling, workdir: &Path) {
+        let mut coupled = HashMap::new();
+        let mut commits = HashMap::new();
+        let id = |path: &Path| self.file(&workdir.join(path));
+        for (path, list) in &coupling.coupled {
+            let Some(from) = id(path) else {
+                continue;
+            };
+            let to: Vec<(NodeId, u32)> = list
+                .iter()
+                .filter_map(|(path, shared)| Some((id(path)?, *shared)))
+                .collect();
+            if to.is_empty() {
+                continue;
+            }
+            coupled.insert(from, to);
+            if let Some(&count) = coupling.commits.get(path) {
+                commits.insert(from, count);
+            }
+        }
+        self.coupled = coupled;
+        self.commits = commits;
+    }
+
     /// The symbols of a file, depth first, in their order in the file.
     pub fn symbols(&self, file: NodeId) -> Vec<NodeId> {
         let mut out = Vec::new();
@@ -585,6 +811,7 @@ impl Model {
     /// Forgets what was asked and not answered (the task that would answer is gone): it is
     /// asked again next time. What was answered stays.
     pub fn reset_loading(&mut self) {
+        self.related.retain(|_, related| related.done);
         for state in self.files.values_mut() {
             for load in [&mut state.symbols, &mut state.imports, &mut state.calls] {
                 if *load == Load::Loading {
@@ -751,7 +978,19 @@ impl Model {
             .and_then(|at| self.symbol_at(file, at))
             .unwrap_or(file);
         let (to, to_symbol) = match found.to {
-            Target::Dependency(name) => (self.dependency(&name), None),
+            Target::Dependency { name, part } => {
+                let package = self.dependency(&name);
+                match part {
+                    Some(part) => {
+                        let site = part.site.map(|at| Place {
+                            path: self.root.join(self.path(file)),
+                            at,
+                        });
+                        (self.part(package, &part, site), None)
+                    }
+                    None => (package, None),
+                }
+            }
             Target::File { path, at } => match self.file(&path) {
                 Some(file) => match at.and_then(|at| self.symbol_at(file, at)) {
                     Some(symbol) => (symbol, self.symbol_path(symbol)),
@@ -965,6 +1204,51 @@ impl Model {
                     Changed::Edges
                 }
             }
+            Update::Related {
+                file,
+                generation,
+                symbol,
+                relation,
+                places,
+                outside,
+                first,
+                done,
+                error,
+            } => {
+                let Some(id) = self.current(&file, generation) else {
+                    return Changed::Nothing;
+                };
+                let Some(symbol) = self.symbol_at(id, symbol) else {
+                    return Changed::Nothing;
+                };
+                let nodes = self.nodes.len();
+                let outside: Vec<NodeId> = outside
+                    .into_iter()
+                    .filter_map(|target| match target {
+                        Target::Dependency { name, part } => {
+                            let package = self.dependency(&name);
+                            Some(match part {
+                                Some(part) => self.part(package, &part, None),
+                                None => package,
+                            })
+                        }
+                        Target::File { .. } => None,
+                    })
+                    .collect();
+                let related = self.related.entry((symbol, relation)).or_default();
+                if first {
+                    *related = Related::default();
+                }
+                related.places.extend(places);
+                related.outside.extend(outside);
+                related.done |= done || error.is_some();
+                related.failed = error;
+                if self.nodes.len() > nodes {
+                    Changed::Nodes
+                } else {
+                    Changed::Edges
+                }
+            }
             Update::Callers {
                 file,
                 generation,
@@ -1040,6 +1324,32 @@ impl Model {
         id
     }
 
+    /// The node of a used part of `package`, made the first time it is found; `site`, a place in
+    /// the repository that uses it, is kept for its docs (the first one found).
+    fn part(&mut self, package: NodeId, part: &Part, site: Option<Place>) -> NodeId {
+        let key = (package, part.file.clone(), part.name.clone());
+        let id = match self.parts.get(&key) {
+            Some(&id) => id,
+            None => {
+                let id = self.push(package, NodeKind::Member { callable: false }, &part.name, 0);
+                self.nodes[id.index()].detail = Some(part.file.clone());
+                self.parts.insert(key, id);
+                id
+            }
+        };
+        let place = self.part_places.entry(id).or_insert_with(|| PartPlace {
+            site: None,
+            definition: Place {
+                path: part.path.clone(),
+                at: part.at,
+            },
+        });
+        if place.site.is_none() {
+            place.site = site;
+        }
+        id
+    }
+
     fn add_symbol(&mut self, parent: NodeId, symbol: &Symbol) {
         let kind = if symbol.container && !symbol.children.is_empty() {
             NodeKind::Type
@@ -1052,6 +1362,7 @@ impl Model {
         self.nodes[id.index()].span = Some(symbol.span);
         self.nodes[id.index()].detail = symbol.detail.clone();
         self.nodes[id.index()].public = symbol.public;
+        self.nodes[id.index()].interface = symbol.interface;
         for child in &symbol.children {
             self.add_symbol(id, child);
         }
@@ -1149,6 +1460,8 @@ impl Model {
     /// add or remove a caller of any function: every function's callers are asked again when
     /// shown (the edges they made stay, and answering again only confirms them).
     pub fn invalidate(&mut self, path: &Path, why: Why) {
+        // places elsewhere may have moved: what symbols relate to is asked again when shown
+        self.related.clear();
         self.callers_known.clear();
         self.callers_failed.clear();
         self.callers_pending.clear();
@@ -1204,7 +1517,62 @@ impl Model {
             };
             graph.edge(from, to, edge.kind, edge.count, edge.incomplete.is_some());
         }
+        self.related_to_graph(&mut graph, &ids);
+        for (&from, list) in &self.coupled {
+            let Some(&from_id) = ids.get(&from) else {
+                continue;
+            };
+            graph.set_commits(from_id, self.commits.get(&from).copied().unwrap_or(0));
+            for &(to, shared) in list {
+                if let Some(&to) = ids.get(&to) {
+                    graph.edge(from_id, to, EdgeKind::ChangesWith, shared, false);
+                }
+            }
+        }
         (graph, ids)
+    }
+
+    /// The edges of what symbols relate to, bound now (a place to the innermost symbol around
+    /// it, or its file while its symbols aren't known): implementations and references into the
+    /// symbol, definitions out of it (where they lead elsewhere).
+    fn related_to_graph(&self, graph: &mut Graph, ids: &HashMap<NodeId, GraphId>) {
+        let mut keys: Vec<&(NodeId, Relation)> = self.related.keys().collect();
+        keys.sort();
+        for key @ &(symbol, relation) in keys {
+            let related = &self.related[key];
+            let Some(&symbol_id) = ids.get(&symbol) else {
+                continue;
+            };
+            let bound = related
+                .places
+                .iter()
+                .filter_map(|place| Some((ids.get(&self.bind(place)?).copied()?, place.at.0)))
+                .chain(
+                    related
+                        .outside
+                        .iter()
+                        .filter_map(|id| Some((ids.get(id).copied()?, 0))),
+                );
+            for (other, line) in bound {
+                if other == symbol_id {
+                    continue;
+                }
+                match relation {
+                    Relation::Implementations => {
+                        graph.edge(other, symbol_id, EdgeKind::Implements, 1, false)
+                    }
+                    Relation::References => {
+                        graph.edge_at(other, symbol_id, EdgeKind::References, 1, line)
+                    }
+                    Relation::Definition => {
+                        graph.edge(symbol_id, other, EdgeKind::Definition, 1, false)
+                    }
+                    Relation::TypeDefinition => {
+                        graph.edge(symbol_id, other, EdgeKind::TypeDefinition, 1, false)
+                    }
+                }
+            }
+        }
     }
 
     /// Adds the children of `id` under `parent`, the graph's node of `id` (or of the type it is
@@ -1296,6 +1664,7 @@ impl Model {
                 matches!(node.kind, NodeKind::Member { callable: true }),
             );
             graph.set_unscanned(new, node.nested == Nested::Unscanned);
+            graph.set_interface(new, node.interface);
             ids.insert(child, new);
             self.add_to_graph(child, new, graph, ids);
         }
@@ -1341,6 +1710,7 @@ mod tests {
             name_at: (start, 3),
             detail: None,
             public: None,
+            interface: false,
             children: Vec::new(),
         }
     }
@@ -1487,7 +1857,10 @@ mod tests {
             source: Source::Definition,
             found: vec![Found {
                 from: None,
-                to: Target::Dependency("serde".into()),
+                to: Target::Dependency {
+                    name: "serde".into(),
+                    part: None,
+                },
                 count: 2,
                 incomplete: Some(Incomplete::Unresolved { sites: 1 }),
             }],

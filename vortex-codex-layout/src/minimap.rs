@@ -351,14 +351,8 @@ fn relations(graph: &Graph, facts: &Facts, view: &MinimapView) -> Minimap {
     let mut map = Minimap::new(Mode::Relations, width, height);
     let hovered = view.hovered;
     let (into, out) = sections::relations(graph, facts, hovered).unwrap_or((
-        Section {
-            kind: SectionKind::Callers,
-            items: Vec::new(),
-        },
-        Section {
-            kind: SectionKind::Callees,
-            items: Vec::new(),
-        },
+        Section::new(SectionKind::Callers, Vec::new()),
+        Section::new(SectionKind::Callees, Vec::new()),
     ));
     caption(
         &mut map,

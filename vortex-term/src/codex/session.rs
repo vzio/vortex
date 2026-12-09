@@ -15,6 +15,9 @@
 //!   every [`REBUILD`] while answers stream in, in the background (the screen draws the last
 //!   map meanwhile, so nothing Codex does blocks the editor); the layout only when nodes
 //!   changed (a file's symbols: files and folders never move).
+//! - **The history** (the Bibliography's "Changes with") is walked in the background the first
+//!   time a file's Bibliography shows it, over `editor.codex.history-commits` commits; walked
+//!   again when HEAD moved since (checked when Codex opens). Only the counts are kept.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -23,8 +26,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc, watch};
+use vortex_codex::coupling::Counter;
 use vortex_codex::lsp::{self as asks, Ask};
-use vortex_codex::model::{Changed, Load, Model, Nested, NodeId, NodeKind, Request, Why};
+use vortex_codex::model::{
+    Changed, History, Load, Model, Nested, NodeId, NodeKind, RelatedState, Relation, Request, Why,
+};
 use vortex_codex_layout::{Facts, Graph, Layout, NodeId as GraphId};
 use vortex_lsp::Client;
 use vortex_view::Editor;
@@ -38,6 +44,9 @@ pub const REBUILD: Duration = Duration::from_millis(150);
 /// each rebuild, so the next ones follow, and making it costs the same on a repository of a
 /// hundred thousand files as on a small one.
 pub const IMPORTS_AHEAD: usize = 256;
+
+/// The history walk reports how far it is every this many commits.
+const HISTORY_STEP: usize = 250;
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
@@ -130,6 +139,8 @@ pub struct Session {
     /// Counts the plans all done while imports remained: the screen makes a new one.
     pub planned: u64,
     pub opened: Instant,
+    /// What the history walk needs: the editor's VCS providers and whether git is trusted.
+    vcs: Option<(Arc<vortex_vcs::DiffProviderRegistry>, bool, usize)>,
 }
 
 /// Held by each open Codex screen: the last one dropped stops the gathering.
@@ -198,6 +209,7 @@ impl Session {
             plan: Arc::default(),
             planned: 0,
             opened: Instant::now(),
+            vcs: None,
         }
     }
 
@@ -208,6 +220,29 @@ impl Session {
         let sender = self.sender.clone();
         let root = self.root.clone();
         self.opened = Instant::now();
+        let trust = editor
+            .workspace_trust
+            .query(
+                &vortex_loader::find_workspace_in(&root).0,
+                vortex_loader::workspace_trust::TrustQuery::Git,
+            )
+            .is_trusted();
+        let providers = Arc::new(editor.diff_providers.clone());
+        self.vcs = Some((
+            providers.clone(),
+            trust,
+            editor.config().codex.history_commits,
+        ));
+        // the history walked when Codex was open before: walked again if HEAD moved since
+        if let Some(History::Done { head, .. }) = self.model.as_ref().map(Model::history) {
+            let (head, sender, root) = (head.clone(), self.sender.clone(), root.clone());
+            tokio::task::spawn_blocking(move || {
+                if providers.head_id(&root, trust).ok().as_ref() != Some(&head) {
+                    let _ = sender.send(Message::HeadMoved);
+                    vortex_event::request_redraw();
+                }
+            });
+        }
         match &self.model {
             None => {
                 let loader = loader.clone();
@@ -375,6 +410,35 @@ impl Session {
                     self.dirty_nodes = true;
                     self.recount = true;
                 }
+                Message::Walking(walked) => {
+                    if let Some(model) = &mut self.model {
+                        if matches!(model.history(), History::Walking { .. }) {
+                            model.set_history(History::Walking { walked });
+                        }
+                    }
+                }
+                Message::Walked(walked) => {
+                    let Some(model) = &mut self.model else {
+                        continue;
+                    };
+                    match *walked {
+                        Ok((coupling, head, workdir)) => {
+                            model.set_coupling(&coupling, &workdir);
+                            model.set_history(History::Done {
+                                walked: coupling.walked,
+                                head,
+                            });
+                        }
+                        Err(error) => model.set_history(History::Failed(error)),
+                    }
+                    self.dirty_edges = true;
+                }
+                Message::HeadMoved => {
+                    // walked again when a file's Bibliography shows it; the counts stay meanwhile
+                    if let Some(model) = &mut self.model {
+                        model.set_history(History::NotAsked);
+                    }
+                }
                 Message::Built(map) => {
                     self.map = Some(*map);
                     self.version += 1;
@@ -481,10 +545,62 @@ impl Session {
         });
     }
 
-    /// Sends the task a new plan, if it differs from the last one.
+    /// Walks the history for the Bibliography's "Changes with", in the background, if it isn't
+    /// walked yet: a file's Bibliography shows it.
+    pub fn want_history(&mut self) {
+        let (Some(model), Some((providers, trust, most))) = (&mut self.model, &self.vcs) else {
+            return;
+        };
+        if *model.history() != History::NotAsked {
+            return;
+        }
+        if *most == 0 {
+            model.set_history(History::Failed("off".to_string()));
+            return;
+        }
+        model.set_history(History::Walking { walked: 0 });
+        let (providers, trust, most) = (providers.clone(), *trust, *most);
+        let (sender, root) = (self.sender.clone(), self.root.clone());
+        let runtime = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || {
+            let mut counter = Counter::default();
+            let walked = providers.for_each_commit_files(&root, trust, most, |files| {
+                counter.add(&files);
+                if counter.walked % HISTORY_STEP == 0 {
+                    let _ = sender.send(Message::Walking(counter.walked));
+                    let _runtime = runtime.enter();
+                    vortex_event::request_redraw();
+                }
+                // the session is gone (another repository): nobody waits
+                !sender.is_closed()
+            });
+            let walked = walked
+                .map(|(head, workdir)| (counter.coupling(), head, workdir))
+                .map_err(|error| error.to_string());
+            let _ = sender.send(Message::Walked(Box::new(walked)));
+            let _runtime = runtime.enter();
+            vortex_event::request_redraw();
+        });
+    }
+
+    /// Sends the task a new plan, if it differs from the last one. The relations the last plan
+    /// asked and the new one doesn't, not all answered, are forgotten (their requests stop):
+    /// asked again when shown.
     pub fn send_plan(&mut self, plan: Plan) {
         if plan == *self.plan {
             return;
+        }
+        if let Some(model) = &mut self.model {
+            for job in &self.plan.jobs {
+                if let Job::Related {
+                    symbol, relation, ..
+                } = job
+                {
+                    if !self.done.contains(job) && !plan.jobs.contains(job) {
+                        model.drop_related(*symbol, *relation);
+                    }
+                }
+            }
         }
         let plan = Arc::new(plan);
         self.plan = plan.clone();
@@ -540,7 +656,7 @@ impl Session {
             let index = match job {
                 Job::Symbols { .. } => 0,
                 Job::Calls { .. } => 1,
-                Job::Callers { .. } => 2,
+                Job::Callers { .. } | Job::Related { .. } => 2,
                 // counted over the whole repository: the plan holds only the next few
                 Job::Imports { .. } => continue,
             };
@@ -564,11 +680,30 @@ pub struct Wants {
     pub callers: Vec<NodeId>,
     /// Files whose imports to show, nearest the cursor first.
     pub imports: Vec<NodeId>,
+    /// The relations of symbols the Bibliography shows (the focus's and the cursor's).
+    pub related: Vec<(NodeId, Relation)>,
+}
+
+/// The server request that answers `relation`.
+pub fn ask_of(relation: Relation) -> Ask {
+    match relation {
+        Relation::Implementations => Ask::Implementation,
+        Relation::Definition => Ask::Definition,
+        Relation::TypeDefinition => Ask::TypeDefinition,
+        Relation::References => Ask::References,
+    }
 }
 
 /// Whether a running server answers `ask` for the file at `path` (its language's servers).
 pub fn answers(editor: &Editor, path: &Path, ask: Ask) -> bool {
     server_for(editor, path, ask, &mut Vec::new()).is_some()
+}
+
+/// The first running server that answers `ask` for files of `path`'s language.
+pub fn client_for(editor: &Editor, path: &Path, ask: Ask) -> Option<Arc<Client>> {
+    let mut servers = Vec::new();
+    let index = server_for(editor, path, ask, &mut servers)?;
+    servers.into_iter().nth(index)
 }
 
 /// The servers running that answer `ask` for files of `path`'s language, the first one.
@@ -709,6 +844,37 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
             });
         }
     }
+    let mut related = Vec::new();
+    for &(symbol, relation) in &wants.related {
+        let Some(file) = model.file_of(symbol) else {
+            continue;
+        };
+        let ready = model
+            .state(file)
+            .is_some_and(|state| matches!(state.symbols, Load::Ready { .. }));
+        if !ready {
+            continue;
+        }
+        let Some(server) = server(model, file, ask_of(relation), &mut plan.servers) else {
+            continue;
+        };
+        match model.related_state(symbol, relation) {
+            RelatedState::NotAsked => model.ask_related(symbol, relation),
+            RelatedState::Loading { .. } => {}
+            RelatedState::Ready | RelatedState::Failed(_) => continue,
+        }
+        let (Some(path), Some(state)) = (model.symbol_path(symbol), model.state(file)) else {
+            continue;
+        };
+        related.push(Job::Related {
+            file: root.join(model.path(file)),
+            generation: state.generation,
+            symbol,
+            path,
+            relation,
+            server,
+        });
+    }
     let mut imports = Vec::new();
     let (mut answered, mut answerable) = (0, 0);
     for &file in &wants.imports {
@@ -736,10 +902,11 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
         }
     }
     plan.imports = (answered, answerable);
-    // the focus's symbols, the callers and calls on screen (each function's two together,
-    // nearest the cursor first), the drawn files' symbols, the imports
+    // the focus's symbols, the Bibliography's relations, the callers and calls on screen (each
+    // function's two together, nearest the cursor first), the drawn files' symbols, the imports
     let mut symbols = symbols.into_iter();
     plan.jobs.extend(symbols.next());
+    plan.jobs.extend(related);
     let (mut callers, mut calls) = (callers.into_iter(), calls.into_iter());
     loop {
         let (caller, call) = (callers.next(), calls.next());

@@ -1,4 +1,4 @@
-focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > authenticate | 200x50 | minimap 115x50 | Crumbs block 5 entries 5 items, Middle full 9 entries 6 items, Right full 8 entries 6 items
+focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > authenticate | 200x50 | minimap 115x50 | Crumbs block 5 entries 5 items, Middle full 13 entries 6 items, Right full 10 entries 6 items
 ■ demo         Symbols (2)                     Callers (3)                          │relations of authenticate()
 ■ src/         ┌ 1 authenticate() ───────────┐ ┌ 1 handle_login() ────────────────┐ │
 ■ modules/     │ 40 loc                      │ │ .../server/http/routes/api.rs    │ │
@@ -21,18 +21,18 @@ focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > authentic
                ┌ 1 api.rs ───────────────────┐ │ .../src/logging/audit.rs         │ │
                │ .../src/server/http/routes/ │ │ 9 loc                            │ │
                │ 400 loc                     │ └──────────────────────────────────┘ │
-               │ fn handle_login             │                                      │
-               │ 1 import, 0 importers       │                                      │
+               │ fn handle_login             │ References                           │
+               │ 1 import, 0 importers       │   none                               │
                ├ 2 main.rs ──────────────────┤                                      │handle_login() - .../routes/api.rs ───┐  ┌──────────────────────────────┐  ┌─>lookup_user() - .../account/user.rs
                │ .../src/cli/                │                                      │run() - .../src/cli/main.rs ──────────┼─>│ authenticate()               │──┼─>open_session() - .../auth/session.rs
                │ 90 loc                      │                                      │verify() - .../modules/auth/login.rs ─┘  │ .../modules/auth/login.rs    │  └─>record() - .../src/logging/audit.rs
                │ fn run                      │                                      │                                         └──────────────────────────────┘
                │ 1 import, 0 importers       │                                      │
                └─────────────────────────────┘                                      │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
+               Dependencies                                                         │
+                 none                                                               │
+               Changes with                                                         │
+                 none                                                               │
                                                                                     │
                                                                                     │
                                                                                     │

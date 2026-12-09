@@ -60,11 +60,13 @@ pub struct Facts {
     imports_out: Vec<u32>,
     calls_in: Vec<u32>,
     calls_out: Vec<u32>,
-    /// The import and call edges by the node they leave (`from`) and the node they enter
-    /// (`to`): each node's edges are `edges[starts[id]..starts[id + 1]]` (indices into the
-    /// graph's edges), for the Index's sections and the minimap's relations.
+    /// The edges by the node they leave (`from`) and the node they enter (`to`): each node's
+    /// edges are `edges[starts[id]..starts[id + 1]]` (indices into the graph's edges), for the
+    /// Index's sections and the minimap's relations.
     from: Links,
     to: Links,
+    /// The import cycles between files (the Bibliography's `(cycle dependency)` marks).
+    pub cycles: crate::cycles::Cycles,
     /// The weights of the Atlas's cards that don't depend on its focus, counted once
     /// per graph ([`Weights::refocused`], [`Weights::around`]).
     pub weights: Weights,
@@ -81,9 +83,7 @@ impl Links {
     fn new(graph: &Graph, end: impl Fn(&crate::graph::Edge) -> NodeId) -> Self {
         let len = graph.len();
         let mut starts = vec![0u32; len + 1];
-        let linked =
-            |edge: &crate::graph::Edge| matches!(edge.kind, EdgeKind::Imports | EdgeKind::Calls);
-        for edge in graph.edges().iter().filter(|edge| linked(edge)) {
+        for edge in graph.edges() {
             starts[end(edge).index() + 1] += 1;
         }
         for i in 0..len {
@@ -92,11 +92,9 @@ impl Links {
         let mut next = starts.clone();
         let mut edges = vec![0u32; starts[len] as usize];
         for (at, edge) in graph.edges().iter().enumerate() {
-            if linked(edge) {
-                let slot = &mut next[end(edge).index()];
-                edges[*slot as usize] = at as u32;
-                *slot += 1;
-            }
+            let slot = &mut next[end(edge).index()];
+            edges[*slot as usize] = at as u32;
+            *slot += 1;
         }
         Self { starts, edges }
     }
@@ -120,6 +118,7 @@ impl Facts {
             calls_out: vec![0; len],
             from: Links::new(graph, |edge| edge.from),
             to: Links::new(graph, |edge| edge.to),
+            cycles: crate::cycles::Cycles::new(graph),
             weights: Weights::default(),
         };
         for edge in graph.edges() {

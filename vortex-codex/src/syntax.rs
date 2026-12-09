@@ -171,6 +171,7 @@ fn nest(
             name_at: definition.name_at,
             detail: None,
             public: None,
+            interface: definition.kind == "interface",
             children,
         });
     }

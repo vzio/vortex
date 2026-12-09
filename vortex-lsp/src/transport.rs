@@ -40,10 +40,24 @@ enum ServerMessage {
     Call(jsonrpc::Call),
 }
 
+/// Where the partial results of requests under way go (`$/progress` notifications whose token
+/// is a request's partial result token, this fork), by token.
+pub type PartialResults = Arc<parking_lot::Mutex<HashMap<String, UnboundedSender<Value>>>>;
+
+/// A progress token as the key of [`PartialResults`].
+pub fn token_key(token: &Value) -> Option<String> {
+    match token {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
 #[derive(Debug)]
 pub struct Transport {
     id: LanguageServerId,
     name: String,
+    partial: PartialResults,
     pending_requests: Mutex<HashMap<jsonrpc::Id, Sender<Result<Value>>>>,
     shutdown_requested: AtomicBool,
     inject_tx: UnboundedSender<Payload>,
@@ -64,6 +78,7 @@ impl Transport {
         UnboundedSender<Payload>,
         Arc<Notify>,
         Arc<Notify>,
+        PartialResults,
     ) {
         let (client_tx, rx) = unbounded_channel();
         let (tx, client_rx) = unbounded_channel();
@@ -71,9 +86,11 @@ impl Transport {
         let notify = Arc::new(Notify::new());
         let shutdown_flushed = Arc::new(Notify::new());
 
+        let partial = PartialResults::default();
         let transport = Self {
             id,
             name,
+            partial: partial.clone(),
             pending_requests: Mutex::new(HashMap::default()),
             shutdown_requested: AtomicBool::new(false),
             inject_tx,
@@ -97,7 +114,7 @@ impl Transport {
             notify.clone(),
         ));
 
-        (rx, tx, notify, shutdown_flushed)
+        (rx, tx, notify, shutdown_flushed, partial)
     }
 
     async fn recv_server_message(
@@ -243,6 +260,9 @@ impl Transport {
                         },
                     )));
             }
+            ServerMessage::Call(jsonrpc::Call::Notification(ref notification))
+                if notification.method == lsp::notification::Progress::METHOD
+                    && self.partial_result(notification) => {}
             ServerMessage::Call(call) => {
                 client_tx
                     .send((self.id, call))
@@ -250,6 +270,23 @@ impl Transport {
             }
         };
         Ok(())
+    }
+
+    /// Hands a `$/progress` notification to the request whose partial result token it carries;
+    /// false when it is no partial result (a work done progress: the editor's).
+    fn partial_result(&self, notification: &jsonrpc::Notification) -> bool {
+        let Ok(Value::Object(mut params)) = serde_json::to_value(&notification.params) else {
+            return false;
+        };
+        let Some(key) = params.get("token").and_then(token_key) else {
+            return false;
+        };
+        let partial = self.partial.lock();
+        let Some(sender) = partial.get(&key) else {
+            return false;
+        };
+        let _ = sender.send(params.remove("value").unwrap_or(Value::Null));
+        true
     }
 
     async fn process_request_response(

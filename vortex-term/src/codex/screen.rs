@@ -46,6 +46,7 @@ use vortex_view::{
 use super::session::{self, Lease, Map, Wants};
 use crate::ui::keyhelp::KeyHelp;
 use vortex_codex_layout::index::{Index, IndexView};
+use vortex_codex_layout::sections::SectionKind;
 
 mod index;
 
@@ -61,6 +62,11 @@ pub enum Target {
     /// A file's folder (`Space V`): the closest folder with more than one child, the cursor on
     /// the file.
     Folder(PathBuf),
+    /// A file's Bibliography at its Dependencies (`:codex-browse`).
+    Dependencies(PathBuf),
+    /// A package outside the repository, as a node (`:codex-browse <package>`): its importers
+    /// and the parts used. Until an answer points into it, `file`'s Dependencies.
+    Package { name: String, file: Option<PathBuf> },
 }
 
 /// A focus, its cursor and its camera: a history entry.
@@ -121,6 +127,11 @@ pub struct Codex {
     minimap: bool,
     /// The last minimap drawn.
     minimap_cache: Option<index::MinimapCache>,
+    /// The section of the focus the cursor goes to once it has an item (`:codex-browse`).
+    want_section: Option<vortex_codex_layout::sections::SectionKind>,
+    /// A package asked for and not known yet, and the place shown meanwhile: the package's
+    /// node once an answer points into it, if the place is still that one.
+    package: Option<(String, Place)>,
 }
 
 impl Codex {
@@ -152,6 +163,8 @@ impl Codex {
             settle: index::Settle::default(),
             minimap: true,
             minimap_cache: None,
+            want_section: None,
+            package: None,
         }
     }
 
@@ -233,6 +246,27 @@ impl Codex {
                     place(id, id)
                 }
                 None => place(Model::ROOT, Model::ROOT),
+            },
+            Target::Dependencies(file) => match model.file(&file) {
+                Some(id) => {
+                    self.want_section = Some(SectionKind::Dependencies);
+                    place(id, id)
+                }
+                None => place(Model::ROOT, Model::ROOT),
+            },
+            Target::Package { name, file } => match model.package(&name) {
+                Some(id) => place(id, id),
+                None => {
+                    let at = match file.as_deref().and_then(|file| model.file(file)) {
+                        Some(id) => {
+                            self.want_section = Some(SectionKind::Dependencies);
+                            place(id, id)
+                        }
+                        None => place(Model::ROOT, Model::ROOT),
+                    };
+                    self.package = Some((name, at));
+                    at
+                }
             },
             Target::Folder(file) => match model.find(&file) {
                 Some(id) => {
@@ -698,7 +732,7 @@ impl Codex {
             return KeyResult::Ignored;
         }
         if !self.expanded {
-            if let Some(result) = self.index_key(key) {
+            if let Some(result) = self.index_key(key, cx) {
                 return result;
             }
         }

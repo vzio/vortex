@@ -1,7 +1,7 @@
 use crate::{
     file_operations::FileOperationsInterest,
     find_lsp_workspace, jsonrpc,
-    transport::{Payload, Transport},
+    transport::{PartialResults, Payload, Transport},
     Call, Error, LanguageServerId, OffsetEncoding, Result,
 };
 use log::info;
@@ -73,6 +73,23 @@ pub struct Client {
     shutdown_flushed: Arc<Notify>,
     /// workspace folders added while the server is still initializing
     req_timeout: u64,
+    /// The partial results of requests under way, by token (see [`Client::partial_results`]).
+    partial: PartialResults,
+}
+
+/// The partial results of one request (this fork): what the server sends in `$/progress` for
+/// its partial result token while the request runs. Dropping it forgets the token.
+pub struct Partial {
+    pub token: lsp::ProgressToken,
+    key: String,
+    partial: PartialResults,
+    pub results: UnboundedReceiver<Value>,
+}
+
+impl Drop for Partial {
+    fn drop(&mut self) {
+        self.partial.lock().remove(&self.key);
+    }
 }
 
 impl Client {
@@ -248,7 +265,7 @@ impl Client {
         let reader = BufReader::new(process.stdout.take().expect("Failed to open stdout"));
         let stderr = BufReader::new(process.stderr.take().expect("Failed to open stderr"));
 
-        let (server_rx, server_tx, initialize_notify, shutdown_flushed) =
+        let (server_rx, server_tx, initialize_notify, shutdown_flushed, partial) =
             Transport::start(reader, writer, stderr, id, name.clone());
 
         let workspace_folders = root_uri
@@ -267,6 +284,7 @@ impl Client {
             config,
             config_overlay: Mutex::new(None),
             req_timeout,
+            partial,
             root_path,
             root_uri,
             workspace_folders: Mutex::new(workspace_folders),
@@ -602,6 +620,22 @@ impl Client {
             // disarm: the request finished, so Drop must not send a cancel
             guard.id.take();
             result
+        }
+    }
+
+    /// A partial result token for a request to send (its `partialResultToken`), and where the
+    /// server's partial results for it arrive: a server that streams its answer (references
+    /// on a big repository) sends them as it goes, the response then holds the rest.
+    pub fn partial_results(&self) -> Partial {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let key = format!("vortex-partial-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+        let (sender, results) = tokio::sync::mpsc::unbounded_channel();
+        self.partial.lock().insert(key.clone(), sender);
+        Partial {
+            token: lsp::NumberOrString::String(key.clone()),
+            key,
+            partial: self.partial.clone(),
+            results,
         }
     }
 
