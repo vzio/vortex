@@ -827,7 +827,7 @@ async fn measure() {
         .unwrap_or(vortex_codex_layout::Graph::ROOT);
     let mut renders = serde_json::Map::new();
     let facts = vortex_codex_layout::Facts::new(&full);
-    // the constellation from the repository down to the focus file, one view per level
+    // the Atlas from the repository down to the focus file, one view per level
     let levels: Vec<_> = full.ancestors(focus_id).collect();
     for level in levels.into_iter().rev() {
         let start = Instant::now();

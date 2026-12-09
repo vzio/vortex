@@ -6,7 +6,7 @@
 //!
 //! Also checked on that graph: the spiral and the drawings are deterministic; a node's place
 //! doesn't depend on the edges or the symbols known (they stream in) nor on the zoom (it only
-//! scales the world); children sit near their parent; the constellation draws belonging only
+//! scales the world); children sit near their parent; the Atlas draws belonging only
 //! (tree lines, with diagonals, and cards: no edge) and its cells carry their top folder.
 
 use std::path::PathBuf;
@@ -48,7 +48,7 @@ fn views(graph: &Graph, world: &Layout, file: NodeId) -> Vec<(String, View)> {
         if closest {
             view.camera = view.camera.zoomed(0.0, f64::MAX);
         }
-        out.push((format!("{level}-constellation"), view));
+        out.push((format!("{level}-atlas"), view));
     }
     out
 }

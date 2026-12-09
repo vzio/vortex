@@ -65,7 +65,7 @@ pub struct Facts {
     /// graph's edges), for the Index's sections and the minimap's relations.
     from: Links,
     to: Links,
-    /// The weights of the constellation's cards that don't depend on its focus, counted once
+    /// The weights of the Atlas's cards that don't depend on its focus, counted once
     /// per graph ([`Weights::refocused`], [`Weights::around`]).
     pub weights: Weights,
 }

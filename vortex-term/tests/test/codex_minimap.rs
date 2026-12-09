@@ -702,7 +702,7 @@ async fn keys_do_the_same_with_the_minimap_on_and_off() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn e_toggles_the_constellation_with_the_minimap_on_and_back() {
+async fn e_toggles_the_atlas_with_the_minimap_on_and_back() {
     let (_dir, root) = repo();
     let mut session = open_index(&root, "src", "src/net").await;
     assert!(screen(&session).minimap().is_some());
@@ -718,6 +718,38 @@ async fn e_toggles_the_constellation_with_the_minimap_on_and_back() {
         place(&session),
         Some(("src".to_string(), "src/net".to_string()))
     );
+}
+
+/// The Atlas has an older name: the name must not come back where users see it
+/// (the `?` help of the Index and of the Atlas, the status text, the minimap's caption).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_old_name_of_the_atlas_is_nowhere_on_screen() {
+    let (_dir, root) = repo();
+    let mut session = open_index(&root, "src", "src/net").await;
+    let old = concat!("constel", "lation");
+    let seen = |session: &Session| {
+        let rows = screen_rows(&session.app).join("\n").to_lowercase();
+        let caption = minimap(session).to_text().to_lowercase();
+        (rows, caption, screen(session).status().to_lowercase())
+    };
+    let check = |session: &Session, what: &str| {
+        let (rows, caption, status) = seen(session);
+        for text in [&rows, &caption, &status] {
+            assert!(!text.contains(old), "{what}: {text}");
+        }
+    };
+    check(&session, "the Index");
+    session.keys("?").await;
+    let help = screen_rows(&session.app).join("\n").to_lowercase();
+    assert!(!help.contains(old), "the Index's help: {help}");
+    session.keys("<esc>e").await;
+    session.run_for(Duration::from_millis(100)).await;
+    assert!(screen(&session).expanded());
+    assert!(screen(&session).status().contains("atlas"));
+    session.keys("?").await;
+    let help = screen_rows(&session.app).join("\n").to_lowercase();
+    assert!(!help.contains(old), "the Atlas's help: {help}");
+    assert!(help.contains("atlas"), "{help}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

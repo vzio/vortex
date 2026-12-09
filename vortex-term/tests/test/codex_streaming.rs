@@ -256,7 +256,7 @@ async fn calls_into_a_dependency_add_a_node_the_map_places_at_the_next_rebuild()
     let dep = Dependency::new();
     // (the answers come after the map with the symbols was made: the server holds them 600 ms)
     let mut fixture = dependency_fixture(&dep, 600).await;
-    // the constellation (`e`) is the view that asks for calls
+    // the Atlas (`e`) is the view that asks for calls
     fixture.keys("Ve").await;
     fixture
         .until_model("the package in the model", |model, _| {

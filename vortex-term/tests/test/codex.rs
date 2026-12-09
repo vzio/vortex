@@ -189,7 +189,7 @@ async fn enter_goes_in_and_esc_goes_out_then_leaves() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn in_the_constellation_moving_the_cursor_moves_neither_the_focus_nor_the_zoom() {
+async fn in_the_atlas_moving_the_cursor_moves_neither_the_focus_nor_the_zoom() {
     let (_dir, root) = repo();
     let mut session = open_src(&root).await;
     let scale = codex(&session).unwrap().scale();
@@ -225,7 +225,7 @@ async fn enter_on_a_function_opens_the_editor_at_its_line() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn in_the_constellation_zoom_search_history_and_toggles() {
+async fn in_the_atlas_zoom_search_history_and_toggles() {
     let (_dir, root) = repo();
     let mut session = open_src(&root).await;
     let fit = codex(&session).unwrap().scale().unwrap();
@@ -316,7 +316,7 @@ async fn files_without_code_show_their_size() {
 }
 
 /// Opens Codex on `src` of the repository (the Index puts the cursor on `src/net`, its first
-/// item), expands it to the constellation (`e`) and lets it draw.
+/// item), expands it to the Atlas (`e`) and lets it draw.
 async fn open_src(root: &std::path::Path) -> Session {
     let mut session = open_at(root, "src/main.rs", 1);
     session

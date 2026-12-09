@@ -905,10 +905,10 @@
  column and the minimap show its callers and callees. Press l to
  go into it, Enter on a caller to go there, and ga to come back.
 
- The expanded view, the constellation, shows the whole
+ The expanded view, the Atlas, shows the whole
  repository as cards:
 
-  e              switch between the Index and the constellation
+  e              switch between the Index and the Atlas
   h j k l        the cursor to the nearest card
   H J K L        the cursor to the next group
   + -            closer, farther

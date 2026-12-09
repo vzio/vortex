@@ -3813,10 +3813,15 @@ The debugger doesn't change text, so it has no `:practice` exercise; debug mode 
 
 ## Codex
 
+Codex has named parts: Codex (the book), the Index (three columns), the Atlas (the repository drawn
+as a place), the Bibliography (what each file and symbol cites and is cited by), Folios (coming:
+pages where you investigate a few chosen files and symbols) and the Archive (later: the
+repository's history).
+
 Codex is the book of a codebase: one screen that shows the repository, its folders, its files,
 their types and their functions. Its default view is the **Index**, the way you find your way in
 it: columns of what is where, numbered by weight, a file tree laid sideways. Its expanded view, the
-**constellation** (`e`), is the skim of the whole repository. The constellation shows belonging
+**Atlas** (`e`), is the skim of the whole repository. The Atlas shows belonging
 only (which folder holds which file, which file which function) and draws no import or call
 lines; the Index lists a node's imports, importers, callers and callees, and its **minimap** draws
 them as a small graph of the node under the cursor. Facts only,
@@ -3852,7 +3857,7 @@ Keys in the Index:
 | `m` | Shows or hides the [minimap](#the-minimap) |
 | `Esc` | Drops a partial number; else up a level; out of Codex at the top |
 
-Keys in the constellation:
+Keys in the Atlas:
 
 | Key | What it does |
 | --- | --- |
@@ -3868,14 +3873,14 @@ Keys in both:
 
 | Key | What it does |
 | --- | --- |
-| `e` | Switches between the Index and the constellation |
+| `e` | Switches between the Index and the Atlas |
 | `s` | Find a node by name: a `codex:` prompt with completion |
 | `ga` | Back to the last place; every change of focus is an entry |
 | `V` | Leaves Codex |
 | `?` | The keys |
 
 The info line at the bottom describes the cursor's node: its name, path, lines of code, imports in
-and out, callers and callees (in the constellation), and `possibly incomplete (N sites)` when
+and out, callers and callees (in the Atlas), and `possibly incomplete (N sites)` when
 tree-sitter found call or import sites that the language server didn't resolve. A card whose facts
 may be incomplete is named with a ` ?` after it. While the facts stream in, the header counts how
 many are done. The digits typed so far show on the right of Codex's status line, as `#1_`.
@@ -3947,15 +3952,15 @@ entries of the Imports, Imported by, Callers and Callees sections, and the minim
 
 ### The minimap
 
-The constellation beside the three columns, a picture of where the cursor is. It is shown when at
+The Atlas beside the three columns, a picture of where the cursor is. It is shown when at
 least 40 columns are left after the three columns and a one-column separator (`│`), is on by
 default, and `m` shows or hides it. It follows the cursor and never takes a key. The hovered item
 is highlighted and centered; the zoom follows the depth: at the repository's root the whole
-constellation fits, deeper the current folder's cluster. It is drawn dimmed: only the hovered
+Atlas fits, deeper the current folder's cluster. It is drawn dimmed: only the hovered
 card, its chain of parents and their tree lines are bright, and the cards its edges cut are left
 out. A caption in the top left corner names the mode. It has two:
 
-- **Structure**, on a folder (caption `structure`): the constellation as the expanded view draws
+- **Structure**, on a folder (caption `structure`): the Atlas as the expanded view draws
   it, with its tree lines and a tint per top folder.
 - **Relations**, on a file, a type or a function (caption `relations of <name>`): a small graph of
   the hovered node alone. The node is in a box in the middle. For a file, its importers are on
@@ -3972,7 +3977,7 @@ Drawing it takes no debounce; see Cost, below.
 **Not in the Index yet:** implementations, references, dependencies, change coupling and cycle
 marks.
 
-### The constellation
+### The Atlas
 
 `e` expands the Index to the whole repository as a spiral of cards. It is one view at every level:
 you zoom, and the same places get more detail. It shows belonging only, with no import or call
@@ -4044,7 +4049,7 @@ stream in. What is gathered:
 
 - **Symbols** of what is shown: the focus file's first, then the drawn files'.
 - **Callees**, from `callHierarchy/outgoingCalls`: in the Index on demand for the functions it
-  shows, as callers below; in the constellation for the focus file (the nearest functions first).
+  shows, as callers below; in the Atlas for the focus file (the nearest functions first).
 - **Callers**, from `callHierarchy/incomingCalls`, only when the server advertises call
   hierarchy, and only on demand for the functions the Index shows: the focus's, the cursor's, then
   the middle column's nearest the cursor, at most 64. They are cached in the model; an edit to a
@@ -4089,7 +4094,7 @@ Nothing runs when Codex isn't open, and nothing is saved to disk or sent over th
 | Import sites | A separate background pass after the scan, and again for changed files | Counting ~600 files takes ~4.4 s single-threaded, so it runs on half the cores; the Index opens weighted by lines and import sites |
 | Imports (importers) | In the background across the repository, at low priority; the Index settles once they arrive | One definition request per import site, to the language server that already runs |
 | Symbols | For the files shown | One document-symbols request per file |
-| Calls | Callees: in the Index for the functions it shows (at most 64, nearest the cursor), in the constellation for the focus file | One call-hierarchy request per function |
+| Calls | Callees: in the Index for the functions it shows (at most 64, nearest the cursor), in the Atlas for the focus file | One call-hierarchy request per function |
 | Callers | On demand, for the functions the Index shows (at most 64, nearest the cursor), when the server advertises call hierarchy | One `incomingCalls` request per function |
 | Minimap | Each keystroke that moves the cursor or changes what it shows, no debounce | At most about 5 ms on a generated repository of 240 000 nodes (the columns alone about 1 ms there), well under 1 ms on Vortex |
 
@@ -4118,7 +4123,7 @@ waits for 250 ms of quiet before going on, so your completions, hovers and defin
   minutes to resolve while the Index stays usable.
 - The servers Codex asks take 0.1 to 7.8 GB and compete with your own requests while it is open
   (imports yield to yours, see Cost, below).
-- Entering a submodule scans it and its contents take room: the constellation is laid out again
+- Entering a submodule scans it and its contents take room: the Atlas is laid out again
   once, so the cards move that one time (the focus stays where it is).
 - A repository inside the repository that appeared after the session's first scan (cloned while
   Codex was open) shows on the next reopen walk, not at once.
@@ -4429,7 +4434,7 @@ doesn't browse packages.
 ### Measurements and snapshots
 
 The layout crate's drawings are committed in `vortex-codex-layout/tests/snapshots/*.txt` (10
-files, `{load,editor,render}-{repo,folder,file,closest}-constellation.txt`, with `repo` only for
+files, `{load,editor,render}-{repo,folder,file,closest}-atlas.txt`, with `repo` only for
 `load`, and the Index's `index-{docs,many,narrow,root,symbols}.txt`), made
 from a graph of Vortex that the harness exported (`vortex-codex-layout/tests/fixtures/vortex.graph`).
 `vortex-codex-layout/tests/snapshots.rs` compares them and also tests that the spiral is
@@ -4456,7 +4461,7 @@ cargo run --release -p vortex-codex-layout --example frame
 
 A frame takes 0.6 ms median and 1.0 ms at most (release build). The harness also times the Index
 and the minimap on a generated repository of 240 000 nodes: the minimap costs at most about 5 ms
-per keystroke there (the columns alone about 1 ms). The constellation's card weights are counted
+per keystroke there (the columns alone about 1 ms). The Atlas's card weights are counted
 once per map, so its full-screen frame at the root of that repository went from about 140 ms to
 about 17 ms.
 

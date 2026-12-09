@@ -323,7 +323,7 @@ async fn calls_fixture() -> Fixture {
         Position::new(9, 4),
     )
     .await;
-    // the calls are the constellation's: the Index asks for none
+    // the calls are the Atlas's: the Index asks for none
     fixture.keys("Ve").await;
     fixture
         .until_model("a call edge from third", |model, root| {
@@ -453,7 +453,7 @@ async fn incomplete_fixture(lib: &'static str, resolved: bool) -> Fixture {
         Position::new(1, 4),
     )
     .await;
-    // the calls are the constellation's: the Index asks for none
+    // the calls are the Atlas's: the Index asks for none
     fixture.keys("Ve").await;
     fixture
         .until_model("the calls of twice asked", |model, root| {

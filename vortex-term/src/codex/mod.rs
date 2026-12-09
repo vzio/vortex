@@ -1,4 +1,4 @@
-//! Codex (this fork): the repository as a constellation, from its folders down to one file's
+//! Codex (this fork): the repository as an Atlas, from its folders down to one file's
 //! functions and their calls, and the browser of its symbols. Facts only: what the code and the
 //! language servers say, never a guess.
 //!

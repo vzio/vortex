@@ -1,6 +1,6 @@
 //! The world: one fixed point per node, from the hierarchy alone.
 //!
-//! Codex is a constellation: every node (the repository, a folder, a file, a type, a function) is
+//! Codex is an Atlas: every node (the repository, a folder, a file, a type, a function) is
 //! a point of its own, never drawn inside another. Each node's children are placed around it on a
 //! spiral, largest first, as close to it as they fit without overlapping, and each child's
 //! children around that child, and so on: a folder's files cluster around it like a star system,

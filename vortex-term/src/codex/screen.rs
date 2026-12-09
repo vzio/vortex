@@ -2,10 +2,10 @@
 //!
 //! - **The Index** (the default, [`index`]): Miller columns of the focus's children, numbered by
 //!   weight, with its parents on the left and the cursor's children on the right.
-//! - **The constellation** (`e`, the expanded view): the whole repository drawn from the focus,
+//! - **The Atlas** (`e`, the expanded view): the whole repository drawn from the focus,
 //!   as below.
 //!
-//! In the constellation:
+//! In the Atlas:
 //!
 //! - **Focus and cursor**: the focus is the node whose system the view fits (its children
 //!   around it); the cursor is the card the info line describes. `h` `j` `k` `l` move the cursor
@@ -14,7 +14,7 @@
 //!   (re-centred, re-weighed: one level in), or opens the editor on a function, or on the focused
 //!   file; `Esc` focuses the parent (one level out) and leaves at the repository; `V` leaves from
 //!   anywhere.
-//! - **The view**: the constellation, the whole repository drawn from the focus at the camera's
+//! - **The view**: the Atlas, the whole repository drawn from the focus at the camera's
 //!   scale, belonging only (tree lines and cards: no import or call lines, which belong to the
 //!   Folio, a later view). It pans when the cursor reaches the edge.
 //! - **Zoom**: `+` `-` scale the view around the focus (the world never moves: a zoom is a scale).
@@ -107,7 +107,7 @@ pub struct Codex {
     wants: Option<((u64, u64), Place, Wants)>,
     search: Rc<RefCell<Option<String>>>,
     opened: Instant,
-    /// The constellation (`e`) in place of the Index.
+    /// The Atlas (`e`) in place of the Index.
     expanded: bool,
     /// The last Index: the map's version, the view it was made for, the columns.
     index: Option<(u64, IndexView, Index)>,
@@ -188,7 +188,7 @@ impl Codex {
         (self.tree_lines, self.tint)
     }
 
-    /// Whether the constellation (`e`) shows in place of the Index.
+    /// Whether the Atlas (`e`) shows in place of the Index.
     pub fn expanded(&self) -> bool {
         self.expanded
     }
@@ -706,7 +706,7 @@ impl Codex {
             KeyCode::Char('V') => return KeyResult::Close,
             KeyCode::Char('e') => {
                 self.expanded = !self.expanded;
-                // the views ask different things (the constellation, calls): plan again
+                // the views ask different things (the Atlas, calls): plan again
                 self.wants = None;
                 return KeyResult::Consumed;
             }
@@ -815,11 +815,7 @@ impl Codex {
             let missing = width.saturating_sub(self.digits.len());
             return format!("#{}{}", self.digits, "_".repeat(missing));
         }
-        let view = if self.expanded {
-            "constellation"
-        } else {
-            "index"
-        };
+        let view = if self.expanded { "atlas" } else { "index" };
         session::with(|session| {
             let model = session.model.as_ref()?;
             let kind = match model.node(Self::alive(model, self.place.focus)).kind {
@@ -924,7 +920,7 @@ pub fn help() -> KeyHelp {
                 ],
             ),
             (
-                "constellation",
+                "atlas",
                 vec![
                     ("h j k l", "the cursor to the nearest card"),
                     ("H J K L", "the cursor to the next group"),
@@ -938,7 +934,7 @@ pub fn help() -> KeyHelp {
             (
                 "both",
                 vec![
-                    ("e", "the Index / the constellation"),
+                    ("e", "the Index / the Atlas"),
                     ("s", "find a node by name"),
                     ("ga", "back to the last place"),
                     ("V", "out of Codex"),

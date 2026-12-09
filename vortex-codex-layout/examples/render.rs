@@ -4,7 +4,7 @@
 //! cargo run -p vortex-codex-layout --example render -- graph.txt src/main.rs 160 48 [zoom]
 //! ```
 //!
-//! The constellation of the focus's system; `zoom` (a factor, default 1) scales it, `0` for the
+//! The Atlas of the focus's system; `zoom` (a factor, default 1) scales it, `0` for the
 //! closest.
 
 use vortex_codex_layout::{layout, render, Facts, Graph, View};
