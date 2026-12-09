@@ -164,7 +164,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
 | Codex `:codex-browse` | `vortex-term/src/codex/browse/` (`mod.rs` the browser: the tree, its tasks and their cancellation; `load.rs` the providers; `node.rs` the nodes; `vortex-codex/src/documents.rs` temporary documents; `tags.rs` the tree-sitter skeleton; `picker.rs` `:codex-browse`), `Client::cancellable_call` and `Client::set_config_overlay` in `vortex-lsp/src/client.rs`, `HiddenDocuments` in `vortex-lsp/src/lib.rs`, `vortex-term/tests/fake_lsp/main.rs` (a scripted fake language server), `vortex-term/tests/test/fake_lsp.rs`, `vortex-term/tests/test/codex_browse.rs`, `vortex-term/tests/test/codex_report.rs` (the measurements against real servers) |
-| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves, `index.rs` the Index: columns, tiers, numbers, overflow; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests, `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `screen/index.rs` the Index on the screen (its place, keys, numbers and settling), `session.rs` the session cache, the background layout and scans (import sites too), and the plan, `gather.rs` the task that asks the language servers), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` (`Client::requests_sent`), `vortex-term/src/ui/editor.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints and the cursor: `CODEX_TINTS`, `codex_cursor`), `theme.toml` and `matrix_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
+| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves, `index.rs` the Index: the three columns, tiers, numbers, overflow; `sections.rs` what is below a node, in sections (children, symbols, imports, callers...); `minimap.rs` the minimap, structure and relations; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests (incoming calls too), `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `screen/index.rs` the Index on the screen (its place, keys, numbers, settling and the minimap), `session.rs` the session cache, the background layout and scans (import sites too), and the plan, `gather.rs` the task that asks the language servers, callers on demand), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` (`Client::requests_sent`), `vortex-term/src/ui/editor.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints, the cursor and the relations: `CODEX_TINTS`, `codex_cursor`, `codex_relation`), `theme.toml` and `matrix_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
 | Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
@@ -318,7 +318,7 @@ handler dropping hidden documents' diagnostics and the configuration answer in
 `commands/lsp.rs`; `autotests = false` and the test targets listed in `vortex-term/Cargo.toml`, for
 the fake server's binary.
 
-Codex changes core files: `ScreenKind::Codex` in `vortex-view/src/screen.rs`; `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`; the Codex arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS` and `Theme::codex_tint`, `codex_cursor` in `vortex-view/src/theme.rs`, with the `ui.codex.tint.*` and `ui.codex.cursor` scopes, set in `theme.toml` and `matrix_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in `vortex-codex/src/documents.rs`; `Client::requests_sent` and the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`); the mouse wheel over a screen's window in `vortex-term/src/ui/editor.rs`; the type hierarchy in the client's capabilities and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
+Codex changes core files: `ScreenKind::Codex` in `vortex-view/src/screen.rs`; `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`; the Codex arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS` and `Theme::codex_tint`, `codex_cursor`, `codex_relation` in `vortex-view/src/theme.rs`, with the `ui.codex.tint.*` and `ui.codex.cursor` scopes (and `ui.codex.relation`, which falls back to `keyword` and is set by no built-in theme), set in `theme.toml` and `matrix_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in `vortex-codex/src/documents.rs`; `Client::requests_sent` and the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`); the mouse wheel over a screen's window in `vortex-term/src/ui/editor.rs`; the type hierarchy in the client's capabilities and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
 
 The hex view changes core files: `ScreenKind::Hex` in `vortex-view/src/screen.rs`; binary files
 opening with `open_binary` in `Editor::open` (`vortex-view/src/editor.rs`); `is_binary`, moved from
@@ -3816,9 +3816,10 @@ The debugger doesn't change text, so it has no `:practice` exercise; debug mode 
 Codex is the book of a codebase: one screen that shows the repository, its folders, its files,
 their types and their functions. Its default view is the **Index**, the way you find your way in
 it: columns of what is where, numbered by weight, a file tree laid sideways. Its expanded view, the
-**constellation** (`e`), is the skim of the whole repository. Both show belonging only (which
-folder holds which file, which file which function) and draw no import or call lines; connections
-belong to the Folio, a later view that will show a node's imports and calls on demand. Facts only,
+**constellation** (`e`), is the skim of the whole repository. The constellation shows belonging
+only (which folder holds which file, which file which function) and draws no import or call
+lines; the Index lists a node's imports, importers, callers and callees, and its **minimap** draws
+them as a small graph of the node under the cursor. Facts only,
 never AI: everything on it comes from the language servers' answers and the tree-sitter queries in
 `runtime/queries/`, chosen by what a server advertises and what a query captures, never by the
 language's name. Nothing of it runs or loads until it is opened, and it never starts a language
@@ -3843,11 +3844,12 @@ Keys in the Index:
 
 | Key | What it does |
 | --- | --- |
-| `j` `k` | The cursor down / up the focus column |
+| `j` `k` | The cursor down / up the middle column, across its sections |
 | `h` | Up a level |
-| `l` | Into the item under the cursor |
-| `Enter` | Opens a file or a symbol in the editor at its line; on a folder, as `l` |
-| `0`-`9` | An index number: the cursor goes to that item on the last digit |
+| `l` | Into the item under the cursor: the right column becomes the middle |
+| `Enter` | On an import, importer, caller or callee: goes to that node, which becomes the cursor among its siblings (an entry for `ga`). On a file or a symbol: opens it in the editor at its line. On a folder: as `l` |
+| `0`-`9` | An index number within the cursor's section: the cursor goes to that item on the last digit |
+| `m` | Shows or hides the [minimap](#the-minimap) |
 | `Esc` | Drops a partial number; else up a level; out of Codex at the top |
 
 Keys in the constellation:
@@ -3880,16 +3882,24 @@ many are done. The digits typed so far show on the right of Codex's status line,
 
 ### The Index
 
-**Columns.** Miller columns, left to right:
+**Columns.** Exactly three, left to right:
 
 | Column | Holds | Width |
 | --- | --- | --- |
-| Parents | The focus's parent's children with the focus marked, then further ancestors: one column when narrow, more as the screen widens | 20 to 28 cells each |
-| Focus | The focus's children: a folder's folders and files, a file's types and functions | 26 to 40 cells |
-| Children | The children of the item under the cursor | 22 to 36 cells |
+| Breadcrumbs | Every ancestor from the repository's root down to the current level's parent, stacked, one line each with its full name; the parent (the focus) is highlighted | 14 to 32 cells |
+| Current level | The focus's sections: a folder's folders and files; a file's Symbols, then Imports and Imported by; a function's Callers and Callees; a type's Members, then Callers and Callees | 26 to 40 cells each |
+| Right | The same sections for the item under the cursor | 22 to 36 cells |
 
-The focus is the focus column's parent; the cursor is one of its items. `l` and `h` move the
-focus down and up; `j` and `k` the cursor.
+The focus is the node whose sections the middle column lists; the cursor is one of its items. `l`
+and `h` move the focus down and up; `j` and `k` the cursor, from one section into the next.
+
+**Sections.** A folder's children are one section without a heading. Every other section has a
+heading with its count (`Imports (3)`) and its own numbering. An empty section says why: `loading...`
+while its facts are on their way, `no server for calls` (or imports) when no running
+server could answer, else `none`. Imports and Imported by list the files of the repository; Callers
+and Callees the functions of the repository (calls into a package outside it are left out). An
+entry of a relation says where it lives, trimmed to what the column shows (`login() -
+.../auth/login.rs`).
 
 **Order and weight.** Folders first, then files, then symbols, each heaviest first (then the
 largest on disk, then by name). An item's weight is its lines of code plus its import sites
@@ -3908,18 +3918,18 @@ one tier per column:
 There are no blips. Data and prose files count no lines of code (a language is code when its tags
 query names functions or methods) and show their size, `14 KB`; binary files show it too.
 
-**Overflow.** The focus column flows into sub-columns of blocks while there is width. Past that,
-every column scrolls, keeping the cursor visible, with `^ N more` and `v N more` at the cut edges
-and the position (`12 / 214`).
+**Overflow.** The middle column flows into sub-columns while there is width (taken from the
+minimap, down to its least). Past that, every column scrolls, keeping the cursor visible, with
+`^ N more` and `v N more` at the cut edges and the position (`12 / 214`).
 
-**Index numbers.** Every item is numbered in weight order, zero-padded to the column's width
-(`1` to `4`, `01` to `45`, `001` to `250`), so `1` is always the heaviest. Sub-columns continue
-the numbering. Typing a number moves the cursor to that item on its last digit: a hover, not an
-open. There is no timeout and no Enter. The digits typed so far show on the right of the status
+**Index numbers.** Every section numbers its items in weight order, zero-padded to the section's
+width (`1` to `4`, `01` to `45`, `001` to `250`), so `1` is always the heaviest of that section.
+Sub-columns continue the numbering. Typing a number moves the cursor to that item of its own
+section on its last digit: a hover, not an open. There is no timeout and no Enter. The digits typed so far show on the right of the status
 line as `#1_`; `Esc` drops a partial number, and so does any other key. In the Index digits are
 numbers, never counts.
 
-**Settling.** The focus column's order follows the weights as they stream in, so the heaviest
+**Settling.** The middle column's order follows the weights as they stream in, so the heaviest
 rises to `01`. It holds, so that numbers don't shift under you, once the weights are in (every
 file's import sites counted, every file's importers known, the focus file's symbols in, and a
 Codex layout built since), or as soon as you move in the column (`j`, `k`, a number). It holds
@@ -3927,12 +3937,40 @@ until the focus changes.
 
 **Colors.** The cursor is a background, the scope `ui.codex.cursor` (falling back to
 `ui.selection`; `Theme::codex_cursor`), whose contrast with `ui.text` and `ui.text.directory` a
-test checks in both built-in themes. The way down in the parent columns is `ui.cursorline`; the
+test checks in both built-in themes. The focus in the breadcrumbs is `ui.cursorline`; the
 numbers are `ui.linenr`; folders `ui.text.directory`; names `ui.text`; borders and secondary text
-`ui.text.inactive`. Nothing is colored by kind.
+`ui.text.inactive`. Nothing is colored by kind. The minimap's relations have a scope of their own,
+`ui.codex.relation` (below).
 
-**No connections.** The Index draws no edges, stubs, markers or connections panel. The data is
-kept: the cards still say how many imports and importers a file has.
+**No connections in the columns.** The columns draw no edges, stubs or markers: relations are
+entries of the Imports, Imported by, Callers and Callees sections, and the minimap draws them.
+
+### The minimap
+
+The constellation beside the three columns, a picture of where the cursor is. It is shown when at
+least 40 columns are left after the three columns and a one-column separator (`│`), is on by
+default, and `m` shows or hides it. It follows the cursor and never takes a key. The hovered item
+is highlighted and centered; the zoom follows the depth: at the repository's root the whole
+constellation fits, deeper the current folder's cluster. It is drawn dimmed: only the hovered
+card, its chain of parents and their tree lines are bright, and the cards its edges cut are left
+out. A caption in the top left corner names the mode. It has two:
+
+- **Structure**, on a folder (caption `structure`): the constellation as the expanded view draws
+  it, with its tree lines and a tint per top folder.
+- **Relations**, on a file, a type or a function (caption `relations of <name>`): a small graph of
+  the hovered node alone. The node is in a box in the middle. For a file, its importers are on
+  the left and its imports on the right; for a function, its callers on the left and its callees
+  on the right. Entries go in role, then weight, order; their names are trimmed to their common
+  ancestor (`.../modules/auth/login.rs`), and a function shows its trimmed file path. What
+  doesn't fit says how many more (`+12 callers`). The lines are solid, end in `>` arrows and are
+  drawn in the theme scope `ui.codex.relation` (falling back to the `keyword` color;
+  `Theme::codex_relation`), a different hue from the dimmed structure. The nodes it shows are
+  exactly the right column's entries of those sections.
+
+Drawing it takes no debounce; see Cost, below.
+
+**Not in the Index yet:** implementations, references, dependencies, change coupling and cycle
+marks.
 
 ### The constellation
 
@@ -4004,18 +4042,23 @@ The first open scans the repository (files, lines, sizes, ignore files applied):
 as soon as the scan and the first layout are done, and the header counts progress while the facts
 stream in. What is gathered:
 
-- **Symbols** of what is shown: the focus file's first, then the drawn files'. No calls are
-  gathered for the Index; the constellation still asks for the focus file's calls (the nearest
-  functions first), and the Folios will ask on demand later.
+- **Symbols** of what is shown: the focus file's first, then the drawn files'.
+- **Callees**, from `callHierarchy/outgoingCalls`: in the Index on demand for the functions it
+  shows, as callers below; in the constellation for the focus file (the nearest functions first).
+- **Callers**, from `callHierarchy/incomingCalls`, only when the server advertises call
+  hierarchy, and only on demand for the functions the Index shows: the focus's, the cursor's, then
+  the middle column's nearest the cursor, at most 64. They are cached in the model; an edit to a
+  file drops them with its other facts.
 - **Imports**, resolved across the repository in the background, at low priority, those nearest
-  the cursor first. They give a file's importers, which weigh in the Index.
+  the cursor first. They give a file's importers (the minimap's left side for a file), which weigh
+  in the Index.
 - **Import sites**, found by tree-sitter in a separate background pass (see Cost, below), which
   weigh a file in the Index until the servers resolve its imports.
 
 Capability decides, never the language: a job goes to a running, initialized language server
 configured for the file's language that advertises the request: `documentSymbolProvider` for
 symbols, `definitionProvider` for imports (the definition of each import site tree-sitter finds),
-`callHierarchyProvider` for calls. With no such server, a file's symbols come from its `tags.scm`
+`callHierarchyProvider` for calls (outgoing and incoming). With no such server, a file's symbols come from its `tags.scm`
 query and it has no importers. Codex never starts a language server. Open buffers' text is used as
 it is; other files are opened on the server as temporary hidden documents for the time of the
 request (their diagnostics are dropped, as in the [browser](#codex-browse)).
@@ -4046,7 +4089,9 @@ Nothing runs when Codex isn't open, and nothing is saved to disk or sent over th
 | Import sites | A separate background pass after the scan, and again for changed files | Counting ~600 files takes ~4.4 s single-threaded, so it runs on half the cores; the Index opens weighted by lines and import sites |
 | Imports (importers) | In the background across the repository, at low priority; the Index settles once they arrive | One definition request per import site, to the language server that already runs |
 | Symbols | For the files shown | One document-symbols request per file |
-| Calls | Only in the constellation, for the focus file | One call-hierarchy request per function |
+| Calls | Callees: in the Index for the functions it shows (at most 64, nearest the cursor), in the constellation for the focus file | One call-hierarchy request per function |
+| Callers | On demand, for the functions the Index shows (at most 64, nearest the cursor), when the server advertises call hierarchy | One `incomingCalls` request per function |
+| Minimap | Each keystroke that moves the cursor or changes what it shows, no debounce | At most about 5 ms on a generated repository of 240 000 nodes (the columns alone about 1 ms there), well under 1 ms on Vortex |
 
 **Yielding to the editor.** Before each imports job the task checks whether the editor sent the
 same language server a request since the task's own last job (`Client::requests_sent`). If so, it
@@ -4409,7 +4454,11 @@ snapshot views:
 cargo run --release -p vortex-codex-layout --example frame
 ```
 
-A frame takes 0.6 ms median and 1.0 ms at most (release build).
+A frame takes 0.6 ms median and 1.0 ms at most (release build). The harness also times the Index
+and the minimap on a generated repository of 240 000 nodes: the minimap costs at most about 5 ms
+per keystroke there (the columns alone about 1 ms). The constellation's card weights are counted
+once per map, so its full-screen frame at the root of that repository went from about 140 ms to
+about 17 ms.
 
 ### Running the harness
 

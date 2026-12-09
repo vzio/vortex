@@ -60,16 +60,67 @@ pub struct Facts {
     imports_out: Vec<u32>,
     calls_in: Vec<u32>,
     calls_out: Vec<u32>,
+    /// The import and call edges by the node they leave (`from`) and the node they enter
+    /// (`to`): each node's edges are `edges[starts[id]..starts[id + 1]]` (indices into the
+    /// graph's edges), for the Index's sections and the minimap's relations.
+    from: Links,
+    to: Links,
+    /// The weights of the constellation's cards that don't depend on its focus, counted once
+    /// per graph ([`Weights::refocused`], [`Weights::around`]).
+    pub weights: Weights,
+}
+
+/// Edge indices grouped by one end.
+#[derive(Debug, Clone, Default)]
+struct Links {
+    starts: Vec<u32>,
+    edges: Vec<u32>,
+}
+
+impl Links {
+    fn new(graph: &Graph, end: impl Fn(&crate::graph::Edge) -> NodeId) -> Self {
+        let len = graph.len();
+        let mut starts = vec![0u32; len + 1];
+        let linked =
+            |edge: &crate::graph::Edge| matches!(edge.kind, EdgeKind::Imports | EdgeKind::Calls);
+        for edge in graph.edges().iter().filter(|edge| linked(edge)) {
+            starts[end(edge).index() + 1] += 1;
+        }
+        for i in 0..len {
+            starts[i + 1] += starts[i];
+        }
+        let mut next = starts.clone();
+        let mut edges = vec![0u32; starts[len] as usize];
+        for (at, edge) in graph.edges().iter().enumerate() {
+            if linked(edge) {
+                let slot = &mut next[end(edge).index()];
+                edges[*slot as usize] = at as u32;
+                *slot += 1;
+            }
+        }
+        Self { starts, edges }
+    }
+
+    fn of(&self, id: NodeId) -> &[u32] {
+        match (self.starts.get(id.index()), self.starts.get(id.index() + 1)) {
+            (Some(&start), Some(&end)) => &self.edges[start as usize..end as usize],
+            _ => &[],
+        }
+    }
 }
 
 impl Facts {
     pub fn new(graph: &Graph) -> Self {
         let len = graph.len();
+        let weights = Weights::shared(graph, &[EdgeKind::Imports, EdgeKind::Calls]);
         let mut facts = Self {
             imports_in: vec![0; len],
             imports_out: vec![0; len],
             calls_in: vec![0; len],
             calls_out: vec![0; len],
+            from: Links::new(graph, |edge| edge.from),
+            to: Links::new(graph, |edge| edge.to),
+            weights: Weights::default(),
         };
         for edge in graph.edges() {
             let (ins, outs) = match edge.kind {
@@ -78,19 +129,12 @@ impl Facts {
                 _ => continue,
             };
             // every node an edge leaves or enters, up to the one holding both ends
-            for node in graph.ancestors(edge.from) {
-                if graph.contains(node, edge.to) {
-                    break;
-                }
-                outs[node.index()] += 1;
-            }
-            for node in graph.ancestors(edge.to) {
-                if graph.contains(node, edge.from) {
-                    break;
-                }
-                ins[node.index()] += 1;
-            }
+            weights.up_to_common(edge.from, edge.to, |from_side, node| match from_side {
+                true => outs[node.index()] += 1,
+                false => ins[node.index()] += 1,
+            });
         }
+        facts.weights = weights;
         facts
     }
 
@@ -108,6 +152,35 @@ impl Facts {
             self.calls_in.get(id.index()).copied().unwrap_or(0),
             self.calls_out.get(id.index()).copied().unwrap_or(0),
         )
+    }
+
+    /// The edges of `kind` leaving `id` itself (not what is under it), as indices into the
+    /// graph's edges.
+    pub fn edges_out<'a>(
+        &'a self,
+        graph: &'a Graph,
+        id: NodeId,
+        kind: EdgeKind,
+    ) -> impl Iterator<Item = &'a crate::graph::Edge> + 'a {
+        self.from
+            .of(id)
+            .iter()
+            .map(|&at| &graph.edges()[at as usize])
+            .filter(move |edge| edge.kind == kind)
+    }
+
+    /// The edges of `kind` entering `id` itself.
+    pub fn edges_in<'a>(
+        &'a self,
+        graph: &'a Graph,
+        id: NodeId,
+        kind: EdgeKind,
+    ) -> impl Iterator<Item = &'a crate::graph::Edge> + 'a {
+        self.to
+            .of(id)
+            .iter()
+            .map(|&at| &graph.edges()[at as usize])
+            .filter(move |edge| edge.kind == kind)
     }
 }
 

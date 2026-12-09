@@ -1,0 +1,51 @@
+focus vortex-term/src | cursor 0:vortex-term/src/ui | 200x50 | minimap 115x50 | Crumbs block 3 entries 3 items, Middle block 40 entries 40 items, Right block 28 entries 28 items
+■ vortex       01 ■ ui/ - 23 files               01 ■ explorer/ - 5 files           │structure
+■ vortex-term/ 02 ■ commands/ - 14 files         02 ■ picker/ - 3 files             │                                                                                     ╭────────────────────╮
+■ src/         03 ■ debug/ - 16 files            03 ■ text_decorations/ - 4 files   │                                                                                     │ vortex-term/       │
+               04 ■ dashboard/ - 8 files         04 ■ lsp/ - 2 files                │                                                                                     │ 3 folders, 2 files │
+               05 ■ practice/ - 6 files          05 ■ document/ - 1 file            │                                                                                     │ 132.1k loc         │
+               06 ■ handlers/ - 15 files         06 ■ editor.rs - 2176 loc          │            ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│ src/ 81.6k         │╌╌╌╌╌╌╌╌
+               07 ■ markdown_view/ - 5 files     07 ■ picker.rs - 1955 loc          │                                                                                     │ tests/ 50.3k       │
+               08 ■ codex/ - 1 folder            08 ■ diff_view.rs ? - 1800 loc     │                                                                                     │ benches/ 135       │
+               09 ■ terminal/ - 9 files          09 ■ explorer.rs ? - 1035 loc      │                                                 ╭─────────╮                         │ build.rs 9         │
+               10 ■ markdown_links/ - 6 files    10 ■ modebar.rs - 865 loc          │                                                 │ keymap/ │   ■                     ╰────────────────────╯
+               11 ■ markdown_writing/ - 4 files  11 ■ mod.rs ? - 748 loc            │ ╎╲     ╲╌                                       │ 2 files │   ■                     ╌╱
+               12 ■ macros/ - 5 files            12 ■ prompt.rs - 695 loc           │  ╲       ╲╌                                ■■╲  ╰─────────╯   ╎    ╭────────────╮ ╌╱
+               13 ■ keymap/ - 2 files            13 ■ statusline.rs - 690 loc       │  ╎╲        ╲╌                                 ╌╲       ╲      ╲    │ dashboard/ │╱
+               14 ■ commands.rs ? - 6867 loc     14 ■ glitch.rs - 675 loc           │   ╲          ╲╌                 ■╲  ╱■          ╌╲  ╭──────────╮   ╰────────────╯    ■ markdown_writing/ - 4 files
+               15 ■ watch.rs - 1487 loc          15 ■ completion.rs - 609 loc       │   ╎╲           ╲╌                 ╌■╌╲       ■╲   ╌╲│ codex/   │       ╱╌   ╌╱              ╱╌╌╌╌
+               16 ■ markdown_view.rs - 1354 loc  16 ■ document.rs - 576 loc         │    ╲             ╲╌                   ╌╌╌╌╲    ╌╌╲  │ 1 folder │      ╱   ╌╱           ╱╌╌╌╌■ watch.rs - 1487 loc
+               17 ■ application.rs - 1324 loc    17 ■ hex_view.rs - 525 loc         │                    ╲╌      ╭────────────────────╮ ╌╌╰──────────╯     ╱  ╌╱      ■╌╱■╌╌╌    ╱╌╌╌╌╌╌╌
+               18 ■ keymap.rs - 841 loc          18 ■ menu.rs - 359 loc             │                      ╲╌    │ handlers/          │╌╌╲ ╌╌╌╲╌╲ ╌╲ ╲    ╱ ╌╱     ╱╌╌╌╌ ╱╌╌╌╌╌╌╌
+               19 ■ screens.rs - 620 loc         19 ■ popup.rs - 344 loc            │                        ╲╌  │ 1 folder, 15 files │   ╭──────────────────────╮╱╌■╌╌╌■ commands/ - 14 files
+               20 ■ history.rs - 592 loc         20 ■ markdown.rs - 345 loc         │                          ╲╌│ 3495 loc           │╌╌╲│ src/                 │╌╌╌╌╌╌╌╌╌╌╌╌╌╱╌╱  ╲╌
+               21 ■ codex_spike.rs - 563 loc     21 ■ text_decorations.rs - 168 loc │                            │ completion/ 927    │   │ 13 folders, 27 files │    ■╌╌╱╌╌■ git_log.rs - 1001 loc
+               22 ■ diagram.rs - 474 loc         22 ■ keyhelp.rs - 153 loc          │                            ╰────────────────────╯   ╰──────────────────────╯╲╌╌╌╌╌■╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+               23 ■ dashboard.rs - 392 loc       23 ■ overlay.rs - 72 loc           │                               ╲╌                  ╌╌╌╌╌╱     ╱  ╎ ╲╲╌╲╌╌╌
+               24 ■ health.rs - 388 loc          24 ■ select.rs - 89 loc            │       ╎                         ╲╌          ╌┏━━━━━━━━━━━━━━━━━━━━━┓ ╲╌  ╲╌╭────────────────╮
+               25 ■ compositor.rs ? - 278 loc    25 ■ spinner.rs - 62 loc           │        ╲                    ╭───────────╮╌╌╱ ┃ ui/                 ┃╌■ ╲╌  │ debug/         │
+               26 ■ args.rs - 319 loc            26 ■ text.rs - 58 loc              │        ╎                    │ practice/ │  ■╌┃ 5 folders, 23 files ┃  ╲  ╲╌│ 16 files       │
+               27 ■ config.rs - 299 loc          27 ■ info.rs - 51 loc              │         ╲                   ╰───────────╯    ┗━━━━━━━━━━━━━━━━━━━━━┛   ╲   │ 8646 loc       │
+               28 ■ job.rs - 166 loc             28 ■ lsp.rs - 2 loc                │         ╎                               ╲╌             ╎  ╲    ╎        ■  │ engine.rs 1533 │
+               29 ■ live.rs - 158 loc                                               │          ╲                                ╲╌          ■    ■   ╎           │ bar.rs 915     │
+               30 ■ main.rs - 144 loc                                               │          ╎                                  ╲╌                 ╎           ╰────────────────╯
+               31 ■ yank_place.rs - 133 loc                                         │           ╲                                   ╲╌               ■                   ╲╌
+               32 ■ modes.rs - 133 loc                                              │           ╎                                     ╲╌                    ■╌╌■ markdown_view/ - 5 files
+               33 ■ lib.rs - 109 loc                                                │           ╎                                       ╲╌
+               34 ■ logging.rs ? - 108 loc                                          │            ╲                                        ╲╌
+               35 ■ handlers.rs - 82 loc                                            │            ╎                                          ╲╌
+               36 ■ markdown_writing.rs - 53 loc                                    │             ╲                                       ╭──────────────────╮
+               37 ■ events.rs - 28 loc                                              │             ╎                                       │ xtask/           │
+               38 ■ builtin_actions.rs - 32 loc                                     │              ╲                                      │ 1 folder, 1 file │
+               39 ■ practice.rs - 21 loc                                            │              ╎                                      │ 549 loc          │
+               40 ■ markdown_links.rs - 21 loc                                      │               ╲                                     │ src/ 549         │
+                                                                                    │               ╎                                     ╰──────────────────╯
+                                                                                    │         ╭──────────────╮
+                                                                                    │         │ tests/       │
+                                                                                    │         │ 2 folders    │
+                                                                                    │         │ 2176 loc     │
+                                                                                    │         │ indent/ 1603 │
+                                                                                    │         │ query/ 573   │
+                                                                                    │         ╰──────────────╯
+                                                                                    │                   ╲
+                                                                                    │

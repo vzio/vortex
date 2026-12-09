@@ -547,6 +547,18 @@ impl Theme {
     }
 
     /// The background of Codex's cursor: `ui.codex.cursor`, or else the selection's.
+    /// Codex's relations (the minimap's lines of imports and calls): `ui.codex.relation`, else
+    /// `keyword`'s color: a hue of its own, not the tree lines' grey nor a tint.
+    pub fn codex_relation(&self) -> Style {
+        let style = self
+            .try_get_exact("ui.codex.relation")
+            .unwrap_or_else(|| self.get("keyword"));
+        Style {
+            fg: style.fg,
+            ..Style::default()
+        }
+    }
+
     pub fn codex_cursor(&self) -> Style {
         let style = self
             .try_get_exact("ui.codex.cursor")

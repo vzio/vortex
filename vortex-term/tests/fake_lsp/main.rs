@@ -23,6 +23,8 @@
 //!                                 "range": { ... }, "selectionRange": { ... } } } ],
 //!   "outgoing_calls": [ { "name": "f", "uri_suffix": "a.rs",
 //!                         "result": [ { "to": { <CallHierarchyItem> }, "fromRanges": [ ... ] } ] } ],
+//!   "incoming_calls": [ { "name": "f", "uri_suffix": "a.rs",
+//!                         "result": [ { "from": { <CallHierarchyItem> }, "fromRanges": [ ... ] } ] } ],
 //!   "code_actions": [ { "uri_suffix": "..", "uri_contains": "..", "result": [ { "title": "Fix it" } ] } ],
 //!   "diagnostics_on_open": false,
 //!   "delays_ms": { "workspace/symbol": 500 },
@@ -55,6 +57,8 @@
 //!   `{"isIncomplete": false, "items": []}`.
 //! * `completionItem/resolve`: the `result` of the first `resolve` entry whose `label` equals
 //!   the item's `label`; no match: the item is echoed back unchanged.
+//! * `callHierarchy/incomingCalls`: like `outgoingCalls`, from the `incoming_calls` entries
+//!   (an array of `CallHierarchyIncomingCall`); no match: `[]`.
 //! * `textDocument/hover`: the first `hover` entry that matches answers
 //!   `{"contents": {"kind": "markdown", "value": <result>}}`; no match: `null`.
 //! * `textDocument/definition`: the first `definition` entry that matches answers its `result`
@@ -449,6 +453,19 @@ fn handle_request(
             let item_uri = params["item"]["uri"].as_str().unwrap_or("");
             Ok(server
                 .list("outgoing_calls")
+                .into_iter()
+                .find(|e| {
+                    e["name"] == params["item"]["name"]
+                        && e["uri_suffix"]
+                            .as_str()
+                            .is_none_or(|suffix| item_uri.ends_with(suffix))
+                })
+                .map_or(json!([]), |e| e["result"].clone()))
+        }
+        "callHierarchy/incomingCalls" => {
+            let item_uri = params["item"]["uri"].as_str().unwrap_or("");
+            Ok(server
+                .list("incoming_calls")
                 .into_iter()
                 .find(|e| {
                     e["name"] == params["item"]["name"]

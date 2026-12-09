@@ -1,45 +1,51 @@
-focus . | cursor vortex-term | 160x44 | parent -, focus block 45, children full 5
-01 ■ vortex-term/ - 2 files              24 ■ default.nix - 73 loc                ┌ 1 src/ ──────────────────────────┐
-02 ■ vortex-view/ - 1 file               25 ■ shell.nix - 8 loc                   │ 13 folders, 27 files             │
-03 ■ vortex-core/ - 1 file               26 ■ FORK.md - 368 KB                    │ 81.6k loc                        │
-04 ■ vortex-lsp-types/ - 3 files         27 ■ screenshot.png - 359 KB             │ ui/ 17.4k                        │
-05 ■ vortex-vcs/ - 1 file                28 ■ CHANGELOG.md - 273 KB               │ commands/ 13.7k                  │
-06 ■ vortex-tui/ - 2 files               29 ■ languages.toml - 163 KB             │ debug/ 8646                      │
-07 ■ vortex-lsp/ - 1 file                30 ■ Cargo.lock - 92 KB                  │ commands.rs ? 6867               │
-08 ■ vortex-codex/ - 1 file              31 ■ LICENSE - 16 KB                     ├ 2 tests/ ────────────────────────┤
-09 ■ vortex-codex-layout/ - 1 file       32 ■ matrix_theme.toml - 16 KB           │ 2 folders, 3 files               │
-10 ■ tests/ - 2 folders                  33 ■ theme.toml - 15 KB                  │ 50.3k loc                        │
-11 ■ vortex-dap/ - 1 file                34 ■ CLAUDE.md - 11 KB                   │ test/ 49.5k                      │
-12 ■ vortex-stdx/ - 1 file               35 ■ MORNING.md - 8 KB                   │ fake_lsp/ 449                    │
-13 ■ vortex-terminal/ - 1 file           36 ■ helix_theme.toml - 4 KB             │ status_line_guard.rs 158         │
-14 ■ vortex-loader/ - 2 files            37 ■ Cargo.toml - 3 KB                   │ name_guard.rs 145                │
-15 ■ vortex-dap-types/ - 1 file          38 ■ logo_dark.svg - 3 KB                ├ 3 benches/ ──────────────────────┤
-16 ■ vortex-event/ - 1 file              39 ■ logo_light.svg - 3 KB               │ 1 file                           │
-17 ■ xtask/ - 1 file                     40 ■ base16_theme.toml - 2 KB            │ 135 loc                          │
-18 ■ vortex-parsec/ - 1 file             41 ■ flake.lock - 1 KB                   │ explorer.rs ? 135                │
-19 ■ contrib/ - 3 files                  42 ■ AGENTS.md - 161 B                   ├ 4 build.rs ──────────────────────┤
-20 ■ docs/ - 4 files                     43 ■ rust-toolchain.toml - 79 B          │ 9 loc                            │
-21 ■ runtime/ - 1 file                   44 ■ README.md - 4 B                     │ 1 import, 0 importers            │
-22 ■ grammars.nix - 117 loc              45 ■ rustfmt.toml - 0 B                  ├ 5 Cargo.toml ────────────────────┤
-23 ■ flake.nix - 88 loc                                                           │ 4 KB                             │
-                                                                                  └──────────────────────────────────┘
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+focus . | cursor 0:vortex-term | 200x50 | minimap 120x50 | Crumbs block 1 entries 1 items, Middle block 45 entries 45 items, Right full 5 entries 5 items
+■ vortex       01 ■ vortex-term/ - 2 files        ┌ 1 src/ ──────────────────┐ │structure
+               02 ■ vortex-view/ - 1 file         │ 13 folders, 27 files     │ │
+               03 ■ vortex-core/ - 1 file         │ 81.6k loc                │ │
+               04 ■ vortex-lsp-types/ - 3 files   │ ui/ 17.4k                │ │
+               05 ■ vortex-vcs/ - 1 file          │ commands/ 13.7k          │ │
+               06 ■ vortex-tui/ - 2 files         │ debug/ 8646              │ │
+               07 ■ vortex-lsp/ - 1 file          │ commands.rs ? 6867       │ │
+               08 ■ vortex-codex/ - 1 file        ├ 2 tests/ ────────────────┤ │
+               09 ■ vortex-codex-layout/ - 1 file │ 2 folders, 3 files       │ │
+               10 ■ tests/ - 2 folders            │ 50.3k loc                │ │
+               11 ■ vortex-dap/ - 1 file          │ test/ 49.5k              │ │
+               12 ■ vortex-stdx/ - 1 file         │ fake_lsp/ 449            │ │
+               13 ■ vortex-terminal/ - 1 file     │ status_line_guard.rs 158 │ │
+               14 ■ vortex-loader/ - 2 files      │ name_guard.rs 145        │ │
+               15 ■ vortex-dap-types/ - 1 file    ├ 3 benches/ ──────────────┤ │
+               16 ■ vortex-event/ - 1 file        │ 1 file                   │ │
+               17 ■ xtask/ - 1 file               │ 135 loc                  │ │                                       ■ vortex-core/ - 1 file
+               18 ■ vortex-parsec/ - 1 file       │ explorer.rs ? 135        │ │
+               19 ■ contrib/ - 3 files            ├ 4 build.rs ──────────────┤ │                       ╭───────────────────╮    ■  ■ vortex-parsec/ - 1 file
+               20 ■ docs/ - 4 files               │ 9 loc                    │ │                       │ vortex-view/      │
+               21 ■ runtime/ - 1 file             │ 1 import, 0 importers    │ │                       │ 3 folders, 1 file │
+               22 ■ grammars.nix - 117 loc        ├ 5 Cargo.toml ────────────┤ │                       │ 27.5k loc         │
+               23 ■ flake.nix - 88 loc            │ 4 KB                     │ │                  ■╌■  │ src/ 27.4k        │
+               24 ■ default.nix - 73 loc          └──────────────────────────┘ │                       │ benches/ 53       │     ┏━━━━━━━━━━━━━━━━━━━━┓
+               25 ■ shell.nix - 8 loc                                          │                       ╰───────────────────╯     ┃ vortex-term/       ┃
+               26 ■ FORK.md - 368 KB                                           │                                                 ┃ 3 folders, 2 files ┃   ■ test/ - 48 files
+               27 ■ screenshot.png - 359 KB                                    │          ■╌■╌╌■ vortex-vcs/ - 1 file            ┗━━━━━━━━━━━━━━━━━━━━┛
+               28 ■ CHANGELOG.md - 273 KB                                      │                                                             ╲
+               29 ■ languages.toml - 163 KB                                    │                                                     ■ src/ - 27 files
+               30 ■ Cargo.lock - 92 KB                                         │                     ■
+               31 ■ LICENSE - 16 KB                                            │                          ■            ■ vortex-dap-types/ - 1 file
+               32 ■ matrix_theme.toml - 16 KB                                  │                                ■
+               33 ■ theme.toml - 15 KB                                         │                                      ╭────────╮
+               34 ■ CLAUDE.md - 11 KB                                          │                                      │ tests/ │
+               35 ■ MORNING.md - 8 KB                                          │                                      ╰────────╯
+               36 ■ helix_theme.toml - 4 KB                                    │
+               37 ■ Cargo.toml - 3 KB                                          │
+               38 ■ logo_dark.svg - 3 KB                                       │
+               39 ■ logo_light.svg - 3 KB                                      │
+               40 ■ base16_theme.toml - 2 KB                                   │
+               41 ■ flake.lock - 1 KB                                          │
+               42 ■ AGENTS.md - 161 B                                          │
+               43 ■ rust-toolchain.toml - 79 B                                 │
+               44 ■ README.md - 4 B                                            │
+               45 ■ rustfmt.toml - 0 B                                         │
+                                                                               │
+                                                                               │
+                                                                               │
+                                                                               │
+                                                                               │

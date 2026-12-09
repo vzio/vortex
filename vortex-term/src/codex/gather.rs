@@ -4,8 +4,8 @@
 //! - **The plan** comes through a `watch` channel: the screen makes it again when what it shows
 //!   changes (the focus, the cursor, the zoom, new nodes), and the task always takes the first
 //!   job of the latest plan it hasn't done. A job is a file's symbols, its imports, or the
-//!   calls of one function; it carries the generation its answer must have (an older one is
-//!   dropped by the model).
+//!   calls or the callers of one function; it carries the generation its answer must have (an
+//!   older one is dropped by the model).
 //! - **Capability decides, never the language**: each job names the language server to ask
 //!   (the screen picked one that is running and answers that request); a file's symbols with no
 //!   such server come from its tags query. No server is ever started.
@@ -22,7 +22,7 @@ use std::time::Instant;
 use tokio::sync::{mpsc::UnboundedSender, watch};
 use vortex_codex::documents::{language_id, TempDocument};
 use vortex_codex::lsp as asks;
-use vortex_codex::model::{EdgeKind, Request, Source, Symbol, Update};
+use vortex_codex::model::{Caller, EdgeKind, Request, Source, Symbol, Update};
 use vortex_core::syntax::Loader;
 use vortex_core::Rope;
 use vortex_lsp::{lsp, Client, HiddenDocuments, LanguageServerId, OffsetEncoding};
@@ -48,6 +48,25 @@ pub enum Job {
         generation: u64,
         server: usize,
     },
+    /// The callers of the function whose symbol path is `function`.
+    Callers {
+        file: PathBuf,
+        generation: u64,
+        function: String,
+        server: usize,
+    },
+}
+
+impl Job {
+    /// The file the job asks about.
+    pub fn file(&self) -> &Path {
+        match self {
+            Job::Symbols { file, .. }
+            | Job::Calls { file, .. }
+            | Job::Imports { file, .. }
+            | Job::Callers { file, .. } => file,
+        }
+    }
 }
 
 /// The jobs in the order the screen wants them, with what they need.
@@ -175,6 +194,26 @@ impl Gather {
         Ok(symbols)
     }
 
+    /// The symbol of the function at `function` (`Type > method`) in `file`, with its name's
+    /// place: from the symbols this task got, else asked again (they came from an earlier
+    /// task).
+    async fn function(
+        &self,
+        client: &Arc<Client>,
+        file: &Path,
+        generation: u64,
+        function: &str,
+        plan: &Plan,
+        symbols_of: &mut HashMap<(PathBuf, u64), Vec<Symbol>>,
+    ) -> Option<Symbol> {
+        let key = (file.to_path_buf(), generation);
+        if !symbols_of.contains_key(&key) {
+            let symbols = self.symbols(Some(client), file, &plan.texts).await.ok()?;
+            symbols_of.insert(key.clone(), symbols);
+        }
+        find(&symbols_of[&key], function).cloned()
+    }
+
     async fn run_job(
         &self,
         job: &Job,
@@ -217,15 +256,10 @@ impl Gather {
                 let Some(client) = plan.servers.get(*server) else {
                     return;
                 };
-                let key = (file.clone(), *generation);
-                if !symbols_of.contains_key(&key) {
-                    // the symbols came from an earlier task: ask again for the names' places
-                    let Ok(symbols) = self.symbols(Some(client), file, &plan.texts).await else {
-                        return;
-                    };
-                    symbols_of.insert(key.clone(), symbols);
-                }
-                let Some(symbol) = find(&symbols_of[&key], function) else {
+                let Some(symbol) = self
+                    .function(client, file, *generation, function, plan, symbols_of)
+                    .await
+                else {
                     return;
                 };
                 let (Some(text), Some(config)) =
@@ -245,7 +279,7 @@ impl Gather {
                 .unwrap_or_default();
                 let alone = Symbol {
                     children: Vec::new(),
-                    ..symbol.clone()
+                    ..symbol
                 };
                 let update = match asks::calls(
                     client,
@@ -260,7 +294,7 @@ impl Gather {
                     Ok(found) => Update::Calls {
                         file: file.clone(),
                         generation: *generation,
-                        function: symbol.name_at,
+                        function: alone.name_at,
                         found,
                         took: start.elapsed(),
                     },
@@ -272,6 +306,56 @@ impl Gather {
                     },
                 };
                 self.send(Message::Update(update));
+            }
+            Job::Callers {
+                file,
+                generation,
+                function,
+                server,
+            } => {
+                let Some(client) = plan.servers.get(*server) else {
+                    return;
+                };
+                let Some(symbol) = self
+                    .function(client, file, *generation, function, plan, symbols_of)
+                    .await
+                else {
+                    return;
+                };
+                let Some(text) = self.text(file, &plan.texts).await else {
+                    return;
+                };
+                let Some((uri, _document)) = self.document(client, file, &text, &plan.texts) else {
+                    return;
+                };
+                let (callers, error) = match asks::incoming_calls(client, &uri, symbol.name_at)
+                    .await
+                {
+                    Ok(found) => {
+                        let callers = found
+                            .into_iter()
+                            .filter_map(|(location, count)| {
+                                let path = location.uri.to_file_path().ok()?;
+                                // the repository's callers only: others are no place of it
+                                path.starts_with(&self.root).then_some(Caller {
+                                    path,
+                                    at: (location.range.start.line, location.range.start.character),
+                                    count,
+                                })
+                            })
+                            .collect();
+                        (callers, None)
+                    }
+                    Err(error) => (Vec::new(), Some(error.to_string())),
+                };
+                self.send(Message::Update(Update::Callers {
+                    file: file.clone(),
+                    generation: *generation,
+                    function: symbol.name_at,
+                    callers,
+                    error,
+                    took: start.elapsed(),
+                }));
             }
             Job::Imports {
                 file,
@@ -372,7 +456,9 @@ impl Gather {
             log::debug!("codex: {job:?}");
             self.run_job(&job, &plan, &mut symbols_of).await;
             let server = match &job {
-                Job::Imports { server, .. } | Job::Calls { server, .. } => Some(*server),
+                Job::Imports { server, .. }
+                | Job::Calls { server, .. }
+                | Job::Callers { server, .. } => Some(*server),
                 Job::Symbols { server, .. } => *server,
             };
             if let Some(client) = server.and_then(|server| plan.servers.get(server)) {

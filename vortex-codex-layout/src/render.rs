@@ -15,7 +15,7 @@
 //!   line has its child's.
 
 use crate::cards::{place, title, Facts, Form, Placement, Scene, BLIP};
-use crate::graph::{EdgeKind, Graph, Kind, NodeId};
+use crate::graph::{Graph, Kind, NodeId};
 use crate::layout::{Layout, Rect};
 use crate::zoom::{Camera, Weights};
 
@@ -139,12 +139,23 @@ pub struct Drawing {
 /// Draws `view`.
 pub fn render(graph: &Graph, layout: &Layout, facts: &Facts, view: &View) -> Drawing {
     // links still weigh: a node with many gets a richer card, though no link is drawn
-    let weights = Weights::new(graph, view.focus, &[EdgeKind::Imports, EdgeKind::Calls]);
+    let weights = facts.weights.refocused(graph, view.focus);
+    render_with(graph, layout, facts, &weights, view)
+}
+
+/// [`render`] with the weights given (the minimap's, around its hovered item).
+pub fn render_with(
+    graph: &Graph,
+    layout: &Layout,
+    facts: &Facts,
+    weights: &Weights,
+    view: &View,
+) -> Drawing {
     let placement = place(&Scene {
         graph,
         layout,
         facts,
-        weights: &weights,
+        weights,
         camera: view.camera,
         width: view.width.max(1),
         height: view.height.max(1),
@@ -270,7 +281,7 @@ pub fn paint(graph: &Graph, layout: &Layout, placement: Placement, view: &View) 
 }
 
 /// The cells of a tree line from `a` to `b` (Bresenham), with the glyph of each step.
-fn line_cells(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32, char)> {
+pub(crate) fn line_cells(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32, char)> {
     let (dx, dy) = ((b.0 - a.0).abs(), -(b.1 - a.1).abs());
     let (sx, sy) = (
         if a.0 < b.0 { 1 } else { -1 },
@@ -309,6 +320,7 @@ fn line_cells(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32, char)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::graph::EdgeKind;
     use crate::layout::layout;
 
     #[test]

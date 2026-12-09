@@ -502,15 +502,21 @@ impl Session {
 
     /// Whether the plan still has a job, not done, for a file under `under` (a path on disk):
     /// its facts are not all in yet.
+    /// Calls and callers don't weigh: only symbols and imports count.
     pub fn pending_under(&self, under: &Path) -> bool {
         self.plan.jobs.iter().any(|job| {
-            let file = match job {
-                Job::Symbols { file, .. } | Job::Calls { file, .. } | Job::Imports { file, .. } => {
-                    file
-                }
-            };
-            file.starts_with(under) && !self.done.contains(job)
+            matches!(job, Job::Symbols { .. } | Job::Imports { .. })
+                && job.file().starts_with(under)
+                && !self.done.contains(job)
         })
+    }
+
+    /// Whether the plan has a job for `job`'s request not done yet (asked and not answered).
+    pub fn is_pending(&self, matches: impl Fn(&Job) -> bool) -> bool {
+        self.plan
+            .jobs
+            .iter()
+            .any(|job| matches(job) && !self.done.contains(job))
     }
 
     /// How many maps from now hold everything that arrived: 0 when the map has it all, 1 when
@@ -525,21 +531,23 @@ impl Session {
         }
     }
 
-    /// How many of the plan's jobs of each kind are done: `(symbols, calls, imports)`, each as
-    /// `(done, total)`; the imports over the whole repository (the files a server can answer).
-    pub fn progress(&self) -> [(usize, usize); 3] {
-        let mut counts = [(0, 0); 3];
+    /// How many of the plan's jobs of each kind are done: `(symbols, calls, callers,
+    /// imports)`, each as `(done, total)`; the imports over the whole repository (the files a
+    /// server can answer).
+    pub fn progress(&self) -> [(usize, usize); 4] {
+        let mut counts = [(0, 0); 4];
         for job in &self.plan.jobs {
             let index = match job {
                 Job::Symbols { .. } => 0,
                 Job::Calls { .. } => 1,
+                Job::Callers { .. } => 2,
                 // counted over the whole repository: the plan holds only the next few
                 Job::Imports { .. } => continue,
             };
             counts[index].1 += 1;
             counts[index].0 += self.done.contains(job) as usize;
         }
-        counts[2] = self.plan.imports;
+        counts[3] = self.plan.imports;
         counts
     }
 }
@@ -549,11 +557,18 @@ impl Session {
 pub struct Wants {
     /// Files whose symbols to show (the focus's first, then the drawn ones nearest the cursor).
     pub symbols: Vec<NodeId>,
-    /// The file whose functions' calls to show, and its functions in order (the ones on screen
-    /// nearest the cursor first, then the rest of the file).
-    pub calls: Option<(NodeId, Vec<NodeId>)>,
+    /// Functions whose calls (callees) to show, in order (the cursor's first, then the ones on
+    /// screen nearest it).
+    pub calls: Vec<NodeId>,
+    /// Functions whose callers to show, in the same order: asked only for what is shown.
+    pub callers: Vec<NodeId>,
     /// Files whose imports to show, nearest the cursor first.
     pub imports: Vec<NodeId>,
+}
+
+/// Whether a running server answers `ask` for the file at `path` (its language's servers).
+pub fn answers(editor: &Editor, path: &Path, ask: Ask) -> bool {
+    server_for(editor, path, ask, &mut Vec::new()).is_some()
 }
 
 /// The servers running that answer `ask` for files of `path`'s language, the first one.
@@ -608,7 +623,7 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
         let load = match request {
             Request::Symbols => &state.symbols,
             Request::Imports => &state.imports,
-            Request::Calls => &state.calls,
+            Request::Calls | Request::Callers => &state.calls,
         };
         match load {
             Load::NotAsked => Some(model.ask(file, request)),
@@ -620,7 +635,17 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
         matches!(model.node(file).kind, NodeKind::File { code: true, .. })
     };
     let mut symbols = Vec::new();
-    for &file in &wants.symbols {
+    // the files answered callers wait for (their symbols bind them), after the focus's
+    let waiting = model.callers_waiting();
+    let wanted: Vec<NodeId> = wants
+        .symbols
+        .iter()
+        .take(1)
+        .chain(waiting.iter())
+        .chain(wants.symbols.iter().skip(1))
+        .copied()
+        .collect();
+    for &file in &wanted {
         if !code(model, file) {
             continue;
         }
@@ -633,29 +658,55 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
             });
         }
     }
-    let mut calls = Vec::new();
-    if let Some((file, functions)) = &wants.calls {
+    // a function's calls and callers: its file's symbols known (the names' places), a
+    // server that answers the call hierarchy
+    let mut function_job = |model: &Model, function: NodeId, servers: &mut Vec<Arc<Client>>| {
+        let file = model.file_of(function)?;
         let ready = model
-            .state(*file)
+            .state(file)
             .is_some_and(|state| matches!(state.symbols, Load::Ready { .. }));
-        if let (true, Some(server)) = (
-            ready,
-            server(model, *file, Ask::CallHierarchy, &mut plan.servers),
-        ) {
-            let generation = model.state(*file).map_or(0, |state| state.generation);
-            for &function in functions {
-                if model.calls_known(function) {
-                    continue;
-                }
-                if let Some(path) = model.symbol_path(function) {
-                    calls.push(Job::Calls {
-                        file: root.join(model.path(*file)),
-                        generation,
-                        function: path,
-                        server,
-                    });
-                }
-            }
+        if !ready {
+            return None;
+        }
+        let server = server(model, file, Ask::CallHierarchy, servers)?;
+        let generation = model.state(file).map_or(0, |state| state.generation);
+        Some((
+            root.join(model.path(file)),
+            generation,
+            model.symbol_path(function)?,
+            server,
+        ))
+    };
+    let mut calls = Vec::new();
+    for &function in &wants.calls {
+        if model.calls_known(function) {
+            continue;
+        }
+        if let Some((file, generation, function, server)) =
+            function_job(model, function, &mut plan.servers)
+        {
+            calls.push(Job::Calls {
+                file,
+                generation,
+                function,
+                server,
+            });
+        }
+    }
+    let mut callers = Vec::new();
+    for &function in &wants.callers {
+        if model.callers_answered(function) {
+            continue;
+        }
+        if let Some((file, generation, function, server)) =
+            function_job(model, function, &mut plan.servers)
+        {
+            callers.push(Job::Callers {
+                file,
+                generation,
+                function,
+                server,
+            });
         }
     }
     let mut imports = Vec::new();
@@ -685,10 +736,19 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
         }
     }
     plan.imports = (answered, answerable);
-    // the focus's symbols, the calls on screen, the drawn files' symbols, the imports
+    // the focus's symbols, the callers and calls on screen (each function's two together,
+    // nearest the cursor first), the drawn files' symbols, the imports
     let mut symbols = symbols.into_iter();
     plan.jobs.extend(symbols.next());
-    plan.jobs.extend(calls);
+    let (mut callers, mut calls) = (callers.into_iter(), calls.into_iter());
+    loop {
+        let (caller, call) = (callers.next(), calls.next());
+        if caller.is_none() && call.is_none() {
+            break;
+        }
+        plan.jobs.extend(caller);
+        plan.jobs.extend(call);
+    }
     plan.jobs.extend(symbols);
     plan.jobs.extend(imports);
     for doc in editor.documents() {

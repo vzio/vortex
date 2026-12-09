@@ -407,12 +407,12 @@ async fn submodules_are_nodes_scanned_only_when_focused() {
     );
     // the map places them (the drawn text has its folders), and the server is never asked about
     // a file of another submodule, nor of the nested repository inside this one
-    // (the drawn text says `21 folders`: the 20 `lib`s and `inner`)
+    // (the drawn text lists the `lib`s and, under them, their `mod` folders)
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         fixture.harness.pump_for(Duration::from_millis(50)).await;
         let rows = fixture.rows().join("\n");
-        if rows.contains("21 folders") && rows.contains("lib") {
+        if rows.contains("lib1") && rows.contains("mod0/") {
             break;
         }
         assert!(Instant::now() < deadline, "{rows}");
