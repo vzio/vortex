@@ -951,6 +951,59 @@
 
 
 =================================================================
+=                        23 FOLIO (FORK)                        =
+=================================================================
+
+ The Index can show everything. A Folio shows only what you
+ chose, and only the relations among it: a few cards and the
+ lines between them. There is one per session, kept in memory
+ and gone when you quit. It needs the language servers for
+ calls, references, implementations and types.
+
+ In Codex:
+
+  f              send the item under the cursor to the Folio:
+                 a file, a function, an entry of a section
+  b              on an entry of a section (a caller, say): send
+                 both ends, the entry and the node it belongs to
+  U              send a symbol with its users, the functions
+                 that use it (its references)
+  C  O           send a symbol with its callers, its callees
+  I              send an interface with its implementations
+  F              show the Folio, beside the Index
+
+ :folio shows it too, and :folio-add [path] sends a file or a
+ symbol (src/auth.rs > Session > open), or the one under the
+ cursor. Items already marked on the Folio are bold in the
+ Index and the Atlas.
+
+ On the Folio:
+
+  h j k l        the cursor to the nearest card that way
+  Enter          the card's file in the editor, at its line
+  i              the card in Codex's Index; ga goes back
+  d              take the card off the Folio
+  D              clear the Folio
+  U  C  O  I     bring the card's users, callers, callees,
+                 implementations
+  ?              the keys
+  Esc            close the window; the Folio stays
+
+ Lines show how cards relate: a plain line for imports and
+ calls, dashed for uses, double for implements, heavy for the
+ type of a field, with an arrow toward what is imported, called
+ or used. A legend under the drawing says which is which. A
+ page bigger than the window scrolls: "v 2 more" says what is
+ cut.
+
+ Try it: in Codex put the cursor on a file and press f, then on
+ a function and press f. On an entry of its Callers press b.
+ Then on a struct press U and watch its users arrive. Press F,
+ move with h j k l, Enter to open a card, and Esc to close.
+
+
+
+=================================================================
 =                           THE END                             =
 =================================================================
 
