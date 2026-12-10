@@ -1,51 +1,51 @@
-focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > authenticate | 200x50 | minimap 115x50 | Crumbs block 5 entries 5 items, Middle full 13 entries 6 items, Right full 10 entries 6 items
-■ demo         Symbols (2)                     Callers (3)                          │relations of authenticate()
-■ src/         ┌ 1 authenticate() ───────────┐ ┌ 1 handle_login() ────────────────┐ │
-■ modules/     │ 40 loc                      │ │ .../server/http/routes/api.rs    │ │
-■ auth/        ├ 2 verify() ─────────────────┤ │ 30 loc                           │ │
-■ login.rs     │ 12 loc                      │ ├ 2 run() ─────────────────────────┤ │
-               └─────────────────────────────┘ │ .../src/cli/main.rs              │ │
-               Imports (2)                     │ 25 loc                           │ │
-               ┌ 1 user.rs ──────────────────┐ ├ 3 verify() ──────────────────────┤ │
-               │ .../src/modules/account/    │ │ .../src/modules/auth/login.rs    │ │
-               │ 180 loc                     │ │ 12 loc                           │ │
-               │ fn lookup_user              │ └──────────────────────────────────┘ │
-               │ 0 imports, 1 importer       │ Callees (3)                          │
-               ├ 2 session.rs ───────────────┤ ┌ 1 lookup_user() ─────────────────┐ │
-               │ .../src/modules/auth/       │ │ .../src/modules/account/user.rs  │ │
-               │ 140 loc                     │ │ 22 loc                           │ │
-               │ fn open_session             │ ├ 2 open_session() ────────────────┤ │
-               │ 0 imports, 1 importer       │ │ .../src/modules/auth/session.rs  │ │
-               └─────────────────────────────┘ │ 18 loc                           │ │
-               Imported by (2)                 ├ 3 record() ──────────────────────┤ │
-               ┌ 1 api.rs ───────────────────┐ │ .../src/logging/audit.rs         │ │
-               │ .../src/server/http/routes/ │ │ 9 loc                            │ │
-               │ 400 loc                     │ └──────────────────────────────────┘ │
-               │ fn handle_login             │ References                           │
-               │ 1 import, 0 importers       │   none                               │
-               ├ 2 main.rs ──────────────────┤                                      │handle_login() - .../routes/api.rs ───┐  ┌──────────────────────────────┐  ┌─>lookup_user() - .../account/user.rs
-               │ .../src/cli/                │                                      │run() - .../src/cli/main.rs ──────────┼─>│ authenticate()               │──┼─>open_session() - .../auth/session.rs
-               │ 90 loc                      │                                      │verify() - .../modules/auth/login.rs ─┘  │ .../modules/auth/login.rs    │  └─>record() - .../src/logging/audit.rs
-               │ fn run                      │                                      │                                         └──────────────────────────────┘
-               │ 1 import, 0 importers       │                                      │
-               └─────────────────────────────┘                                      │
-               Dependencies                                                         │
-                 none                                                               │
-               Changes with                                                         │
-                 none                                                               │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
-                                                                                    │
+focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > authenticate | 200x50 | minimap 106x50 | Crumbs block 5 entries 5 items, Middle compact 17 entries 12 items, Right full 12 entries 9 items
+■ demo         Symbols (3)                              Callers (3)                          │relations of authenticate()
+■ src/         ┌ 1 authenticate() ────────────────────┐ ┌ 1 handle_login() ────────────────┐ │
+■ modules/     │ 40 loc                               │ │ .../server/http/routes/api.rs    │ │
+■ auth/        ├ 2 verify() ──────────────────────────┤ │ 30 loc                           │ │
+■ login.rs     │ 12 loc                               │ ├ 2 run() ─────────────────────────┤ │
+               ├ 3 Authenticator ─────────────────────┤ │ .../src/cli/main.rs              │ │
+               │ 8 loc                                │ │ 25 loc                           │ │
+               └──────────────────────────────────────┘ ├ 3 verify() ──────────────────────┤ │
+               Imports (2)                              │ .../src/modules/auth/login.rs    │ │
+               ┌ 1 user.rs ───────────────────────────┐ │ 12 loc                           │ │
+               │ .../src/modules/account/             │ └──────────────────────────────────┘ │
+               ├ 2 session.rs ────────────────────────┤ Callees (3)                          │
+               │ .../modules/auth/ (cycle dependency) │ ┌ 1 lookup_user() ─────────────────┐ │
+               └──────────────────────────────────────┘ │ .../src/modules/account/user.rs  │ │
+               Imported by (3)                          │ 22 loc                           │ │
+               ┌ 1 api.rs ────────────────────────────┐ ├ 2 open_session() ────────────────┤ │
+               │ .../src/server/http/routes/          │ │ .../src/modules/auth/session.rs  │ │
+               ├ 2 session.rs ────────────────────────┤ │ 18 loc                           │ │
+               │ .../modules/auth/ (cycle dependency) │ ├ 3 record() ──────────────────────┤ │
+               ├ 3 main.rs ───────────────────────────┤ │ .../src/logging/audit.rs         │ │
+               │ .../src/cli/                         │ │ 9 loc                            │ │
+               └──────────────────────────────────────┘ └──────────────────────────────────┘ │
+               Dependencies (2)                         References (4)                       │
+               ┌ 1 serde ─────────────────────────────┐ ┌ 1 handle_login() ────────────────┐ │
+               │ 2 sites                              │ │ .../api.~, 2 times, from line 42 │ │handle_login() - .../routes/api.rs ┐  ┌────────────────────────────┐  ┌─>lookup_user() - .../user.rs
+               ├ 2 tokio ─────────────────────────────┤ │ 30 loc                           │ │run() - .../src/cli/main.rs ───────┼─>│ authenticate()             │──┼─>open_session() - .../session.rs
+               │ 1 site                               │ ├ 2 run() ─────────────────────────┤ │verify() - .../auth/login.rs ──────┘  │ .../modules/auth/login.rs  │  └─>record() - .../logging/audit.rs
+               └──────────────────────────────────────┘ │ .../src/cli/main.rs, line 13     │ │                                      └────────────────────────────┘
+               Changes with (2)                         │ 25 loc                           │ │
+               ┌ 1 session.rs ────────────────────────┐ ├ 3 verify() ──────────────────────┤ │
+               │ .../modules/auth/, 7 of 12 commits   │ │ .../auth/login.rs, line 89       │ │
+               ├ 2 api.rs ────────────────────────────┤ │ 12 loc                           │ │
+               │ .../http/routes/, 4 of 12 commits    │ └──────────────────────────────────┘ │
+               └──────────────────────────────────────┘                                      │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │

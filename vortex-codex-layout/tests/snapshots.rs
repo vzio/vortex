@@ -454,8 +454,46 @@ fn synthetic() -> Graph {
     ] {
         graph.edge(from, to, EdgeKind::Calls, count, false);
     }
-    for (from, to) in [(api, login), (cli, login), (login, session), (login, user)] {
+    // session.rs imports login.rs back: a cycle
+    for (from, to) in [
+        (api, login),
+        (cli, login),
+        (login, session),
+        (login, user),
+        (session, login),
+    ] {
         graph.edge(from, to, EdgeKind::Imports, 1, false);
+    }
+    // packages outside the repository, by their import sites
+    let serde = graph.dependency("serde");
+    let tokio = graph.dependency("tokio");
+    let serialize = graph.symbol(serde, Kind::Member, "Serialize", 0);
+    let deserialize = graph.symbol(serde, Kind::Member, "Deserialize", 0);
+    let spawn = graph.symbol(tokio, Kind::Member, "spawn", 0);
+    for (from, to) in [
+        (login, serialize),
+        (login, deserialize),
+        (login, spawn),
+        (session, serialize),
+    ] {
+        graph.edge(from, to, EdgeKind::Imports, 1, false);
+    }
+    // the git history: login.rs in 12 commits, 7 of them with session.rs, 4 with api.rs
+    graph.set_commits(login, 12);
+    graph.edge(login, session, EdgeKind::ChangesWith, 7, false);
+    graph.edge(login, api, EdgeKind::ChangesWith, 4, false);
+    // references to authenticate, by line
+    graph.edge_at(handle, authenticate, EdgeKind::References, 1, 41);
+    graph.edge_at(handle, authenticate, EdgeKind::References, 1, 57);
+    graph.edge_at(run, authenticate, EdgeKind::References, 1, 12);
+    graph.edge_at(verify, authenticate, EdgeKind::References, 1, 88);
+    // a trait with two implementations
+    let authenticator = graph.symbol(login, Kind::Type, "Authenticator", 8);
+    graph.set_interface(authenticator, true);
+    let password = graph.symbol(session, Kind::Type, "PasswordAuth", 30);
+    let token = graph.symbol(api, Kind::Type, "TokenAuth", 24);
+    for implementation in [password, token] {
+        graph.edge(implementation, authenticator, EdgeKind::Implements, 1, false);
     }
     graph
 }
@@ -485,6 +523,10 @@ fn index_cases(graph: &Graph, facts: &Facts) -> Vec<IndexCase> {
     let authenticate = small
         .find("src/modules/auth/login.rs > authenticate")
         .unwrap();
+    let auth = small.find("src/modules/auth").unwrap();
+    let authenticator = small
+        .find("src/modules/auth/login.rs > Authenticator")
+        .unwrap();
     vec![
         IndexCase {
             name: "index-root",
@@ -505,6 +547,16 @@ fn index_cases(graph: &Graph, facts: &Facts) -> Vec<IndexCase> {
             name: "index-function",
             synthetic: true,
             view: at(login, Some((0, authenticate)), (200, 50), true),
+        },
+        IndexCase {
+            name: "index-bibliography-file",
+            synthetic: true,
+            view: at(auth, Some((0, login)), (200, 50), true),
+        },
+        IndexCase {
+            name: "index-bibliography-trait",
+            synthetic: true,
+            view: at(login, Some((0, authenticator)), (200, 50), true),
         },
         IndexCase {
             name: "index-docs",
