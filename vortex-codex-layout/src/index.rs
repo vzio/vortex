@@ -92,6 +92,8 @@ pub enum Paint {
     Heading,
     /// The line between the columns and the minimap.
     Separator,
+    /// The name and square of an item that is on the Folio.
+    Folio,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,6 +183,9 @@ pub struct IndexView {
     /// The sections no language server can fill, by node: left out (no server, no
     /// References).
     pub absent: Vec<(NodeId, SectionKind)>,
+    /// The nodes on the Folio: their rows are marked (their name and square in
+    /// [`Paint::Folio`]).
+    pub on_folio: Vec<NodeId>,
 }
 
 impl IndexView {
@@ -195,6 +200,7 @@ impl IndexView {
             notes: Vec::new(),
             minimap: false,
             absent: Vec::new(),
+            on_folio: Vec::new(),
         }
     }
 }
@@ -1059,10 +1065,40 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
             height as i32,
         )
     });
+    mark_folio(&mut sheet, &columns, &view.on_folio);
     Index {
         sheet,
         columns,
         minimap,
+    }
+}
+
+/// The rows of the items on the Folio: their names and squares in [`Paint::Folio`].
+fn mark_folio(sheet: &mut Sheet, columns: &[Column], on_folio: &[NodeId]) {
+    if on_folio.is_empty() {
+        return;
+    }
+    for column in columns {
+        for entry in column.shown.clone() {
+            let (Some((_, id)), Some(rect)) = (column.item(entry), column.rect(entry)) else {
+                continue;
+            };
+            if !on_folio.contains(&id) {
+                continue;
+            }
+            for y in rect.y.max(0)..rect.bottom() {
+                for x in rect.x.max(0)..rect.right() {
+                    let (x, y) = (x as usize, y as usize);
+                    if x >= sheet.width || y >= sheet.height {
+                        continue;
+                    }
+                    let glyph = sheet.get(x, y);
+                    if matches!(glyph.paint, Paint::Name | Paint::Folder | Paint::Mark) {
+                        sheet.put(x, y, glyph.ch, Paint::Folio);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1411,6 +1447,42 @@ mod tests {
 
     fn names(graph: &Graph, ids: &[NodeId]) -> Vec<String> {
         ids.iter().map(|&id| graph.node(id).name.clone()).collect()
+    }
+
+    #[test]
+    fn the_items_on_the_folio_are_marked() {
+        let graph = files(4);
+        let facts = Facts::new(&graph);
+        let src = graph.find("src").unwrap();
+        let marked = graph.find("src/f001.rs").unwrap();
+        let mut view = IndexView::new(src, 160, 44);
+        let plain = index(&graph, &facts, &view);
+        let all = |sheet: &Sheet| -> Vec<(usize, usize)> {
+            (0..sheet.height)
+                .flat_map(|y| (0..sheet.width).map(move |x| (x, y)))
+                .filter(|&(x, y)| sheet.get(x, y).paint == Paint::Folio)
+                .collect()
+        };
+        assert!(all(&plain.sheet).is_empty());
+        view.on_folio = vec![marked];
+        let drawn = index(&graph, &facts, &view);
+        let column = drawn.middle().unwrap();
+        let entry = column
+            .shown
+            .clone()
+            .find(|&e| column.item(e).map(|(_, id)| id) == Some(marked))
+            .unwrap();
+        let rect = column.rect(entry).unwrap();
+        let folio = all(&drawn.sheet);
+        assert!(!folio.is_empty());
+        // only the marked row, and the same characters as without the mark
+        for &(x, y) in &folio {
+            assert!(
+                rect.contains(x as i32, y as i32),
+                "{x},{y} outside {rect:?}"
+            );
+            assert_eq!(drawn.sheet.get(x, y).ch, plain.sheet.get(x, y).ch);
+        }
     }
 
     #[test]

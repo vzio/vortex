@@ -59,6 +59,9 @@ pub enum ScreenKind {
     DebugPanel,
     /// Codex (`crate::codex`): the repository as a map, from its folders down to functions.
     Codex,
+    /// The Folio (`crate::codex::folio`): what was chosen from Codex, with the relations among
+    /// it. A window of its own, beside Codex.
+    Folio,
 }
 
 impl ScreenKind {
@@ -71,6 +74,7 @@ impl ScreenKind {
             ScreenKind::Markdown => "page",
             ScreenKind::DebugPanel => "debug",
             ScreenKind::Codex => "codex",
+            ScreenKind::Folio => "folio",
         }
     }
 
@@ -526,6 +530,7 @@ impl Editor {
             ScreenKind::Hex | ScreenKind::Diff | ScreenKind::Markdown | ScreenKind::Codex => {
                 Placement::Cover
             }
+            ScreenKind::Folio => Placement::Split(Layout::Vertical),
         };
         Some(self.open_screen(screen, placement))
     }

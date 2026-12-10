@@ -2,7 +2,7 @@
 //!
 //! This is the Atlas, the skim of the repository. It shows **belonging only**: which
 //! folder holds which file, which file which function. It draws no import and no call lines, no
-//! arrow tip, no count: connections belong to the Folio, a later view, and a skim stays calm
+//! arrow tip, no count: connections belong to the Folio, and a skim stays calm
 //! without them.
 //!
 //! - **Characters**: ASCII and the box-drawing and block characters the fork already draws.
@@ -39,6 +39,8 @@ pub enum Class {
     Blip,
     /// A tree line.
     Tree,
+    /// The name or square of a card that is on the Folio.
+    Folio,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,6 +143,26 @@ pub fn render(graph: &Graph, layout: &Layout, facts: &Facts, view: &View) -> Dra
     // links still weigh: a node with many gets a richer card, though no link is drawn
     let weights = facts.weights.refocused(graph, view.focus);
     render_with(graph, layout, facts, &weights, view)
+}
+
+/// Marks the cards of the nodes on the Folio: their names and blocks in [`Class::Folio`].
+pub fn mark_folio(drawing: &mut Drawing, on_folio: &[NodeId]) {
+    for &id in on_folio {
+        let Some(card) = drawing.placement.card(id) else {
+            continue;
+        };
+        let rect = card.rect;
+        for y in rect.y..rect.bottom() {
+            for x in rect.x..rect.right() {
+                if let Some(index) = drawing.canvas.at(x, y) {
+                    let cell = &mut drawing.canvas.cells[index];
+                    if matches!(cell.class, Class::Title | Class::FocusTitle | Class::Block) {
+                        cell.class = Class::Folio;
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// [`render`] with the weights given (the minimap's, around its hovered item).
@@ -369,6 +391,31 @@ mod tests {
             "{}",
             drawing.canvas.to_text()
         );
+    }
+
+    #[test]
+    fn the_cards_on_the_folio_are_marked() {
+        let graph = graph();
+        let world = layout(&graph);
+        let facts = Facts::new(&graph);
+        let lib = graph.find("src/lib.rs").unwrap();
+        let view = View::expanded(&world, Graph::ROOT, 120, 40);
+        let plain = render(&graph, &world, &facts, &view);
+        let mut drawing = plain.clone();
+        mark_folio(&mut drawing, &[lib]);
+        let rect = drawing.placement.card(lib).unwrap().rect;
+        let mut marked = 0;
+        for (index, cell) in drawing.canvas.cells.iter().enumerate() {
+            let (x, y) = (index % drawing.canvas.width, index / drawing.canvas.width);
+            if cell.class == Class::Folio {
+                marked += 1;
+                assert!(rect.contains(x as i32, y as i32));
+                assert_eq!(cell.ch, plain.canvas.cells[index].ch);
+            } else {
+                assert_eq!(*cell, plain.canvas.cells[index]);
+            }
+        }
+        assert!(marked > 0, "{}", drawing.canvas.to_text());
     }
 
     #[test]

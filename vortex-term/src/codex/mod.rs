@@ -5,6 +5,8 @@
 //! - [`screen`]: the screen, its cursor, focus, zoom and keys.
 //! - [`session`]: what Codex knows, kept in memory for the session, invalidated per file.
 //! - [`gather`]: the task that asks the language servers, in the order the screen needs.
+//! - [`folio`]: the Folio, what was chosen from Codex with the relations among it, in a
+//!   window beside it.
 //! - [`browse`]: `:codex-browse [package]` opens Codex on a package outside the repository (its
 //!   importers and the parts used), or the buffer's file's Dependencies.
 //!
@@ -12,6 +14,7 @@
 //! editor's cursor), `Space V` (the file's folder), `:codex [path]`, the dashboard's `c`, and
 //! `vx --codex [path]`.
 
+pub mod folio;
 mod gather;
 pub mod screen;
 pub mod session;

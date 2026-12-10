@@ -15,6 +15,9 @@
 //!   every [`REBUILD`] while answers stream in, in the background (the screen draws the last
 //!   map meanwhile, so nothing Codex does blocks the editor); the layout only when nodes
 //!   changed (a file's symbols: files and folders never move).
+//! - **Wants per screen**: the Index and the Folio each say what they want asked
+//!   ([`Session::want`]); the task gets one plan for both, the Folio's items' imports first.
+//!   A screen whose lease drops takes its wants with it.
 //! - **The history** (the Bibliography's "Changes with") is walked in the background the first
 //!   time a file's Bibliography shows it, over `editor.codex.history-commits` commits; walked
 //!   again when HEAD moved since (checked when Codex opens). Only the counts are kept.
@@ -141,10 +144,26 @@ pub struct Session {
     pub opened: Instant,
     /// What the history walk needs: the editor's VCS providers and whether git is trusted.
     vcs: Option<(Arc<vortex_vcs::DiffProviderRegistry>, bool, usize)>,
+    /// What each kind of screen wants asked ([`Owner`]), merged into one plan.
+    wants: [Option<Wants>; 2],
+    /// Counts the times the screens must say again what they want: the task started again,
+    /// or a screen's wants were dropped.
+    pub restarts: u64,
+    /// The Folio, from the first time it opens or something is sent to it, until the session
+    /// ends (see [`super::folio`]).
+    pub folio: Option<super::folio::FolioState>,
 }
 
-/// Held by each open Codex screen: the last one dropped stops the gathering.
-pub struct Lease(());
+/// Who wants something asked: the Index (or the Atlas) of a Codex screen, or the Folio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    Index = 0,
+    Folio = 1,
+}
+
+/// Held by each open Codex screen and the Folio: the last one dropped stops the gathering. The
+/// wants of its owner go with it.
+pub struct Lease(Owner);
 
 impl Drop for Lease {
     fn drop(&mut self) {
@@ -155,6 +174,7 @@ impl Drop for Lease {
                 return;
             };
             if let Some(session) = session.as_mut() {
+                session.drop_wants(self.0);
                 session.leases = session.leases.saturating_sub(1);
                 if session.leases == 0 {
                     session.stop();
@@ -167,6 +187,11 @@ impl Drop for Lease {
 /// A lease on the session of the repository at `root`, made (with its scan started) when
 /// Codex opens on it the first time; the session of another repository is dropped.
 pub fn acquire(editor: &Editor, root: &Path) -> Lease {
+    acquire_for(editor, root, Owner::Index)
+}
+
+/// [`acquire`] for `owner`.
+pub fn acquire_for(editor: &Editor, root: &Path, owner: Owner) -> Lease {
     SESSION.with(|cell| {
         let mut cell = cell.borrow_mut();
         if cell.as_ref().is_none_or(|session| session.root != root) {
@@ -179,7 +204,12 @@ pub fn acquire(editor: &Editor, root: &Path) -> Lease {
         }
         session.sync(editor);
     });
-    Lease(())
+    Lease(owner)
+}
+
+/// The repository of the session, if Codex or the Folio opened in this editor.
+pub fn root() -> Option<PathBuf> {
+    with(|session| session.root.clone())
 }
 
 impl Session {
@@ -210,6 +240,9 @@ impl Session {
             planned: 0,
             opened: Instant::now(),
             vcs: None,
+            wants: [None, None],
+            restarts: 0,
+            folio: None,
         }
     }
 
@@ -275,6 +308,31 @@ impl Session {
         self.done.clear();
         self.plan = Arc::default();
         self.task = Some(Task { handle, plans });
+        self.restarts += 1;
+    }
+
+    /// What the screens' wants were made for: the screens make them again when it changed
+    /// (the map was made again, a plan is all done, the task started again).
+    pub fn epoch(&self) -> (u64, u64) {
+        (self.version, self.planned + self.restarts)
+    }
+
+    /// `owner` wants `wants` asked: the task gets a plan for it and the other screens' wants.
+    pub fn want(&mut self, owner: Owner, editor: &Editor, wants: Wants) {
+        self.wants[owner as usize] = Some(wants);
+        let merged = merge(&self.wants);
+        let Some(model) = self.model.as_mut() else {
+            return;
+        };
+        let plan = plan(editor, model, &merged);
+        self.send_plan(plan);
+    }
+
+    /// `owner` wants nothing any more (its screen closed): the others say again what they want.
+    pub fn drop_wants(&mut self, owner: Owner) {
+        if self.wants[owner as usize].take().is_some() {
+            self.restarts += 1;
+        }
     }
 
     /// Stops the gathering task: what it was asked and didn't answer is asked again next time.
@@ -682,6 +740,37 @@ pub struct Wants {
     pub imports: Vec<NodeId>,
     /// The relations of symbols the Bibliography shows (the focus's and the cursor's).
     pub related: Vec<(NodeId, Relation)>,
+}
+
+/// The wants of the screens as one: the Index's symbols, calls, callers and relations first (it
+/// follows the cursor), then the Folio's; the Folio's imports first (a few files), then the
+/// Index's (every file of the repository, in the background).
+fn merge(wants: &[Option<Wants>; 2]) -> Wants {
+    let [index, folio] = wants;
+    let (index, folio) = (index.as_ref(), folio.as_ref());
+    if folio.is_none() {
+        return index.cloned().unwrap_or_default();
+    }
+    if index.is_none() {
+        return folio.cloned().unwrap_or_default();
+    }
+    fn join<T: Clone + Eq + std::hash::Hash>(first: &[T], then: &[T]) -> Vec<T> {
+        let mut seen: HashSet<T> = HashSet::with_capacity(first.len() + then.len());
+        first
+            .iter()
+            .chain(then)
+            .filter(|item| seen.insert((*item).clone()))
+            .cloned()
+            .collect()
+    }
+    let (index, folio) = (index.expect("both"), folio.expect("both"));
+    Wants {
+        symbols: join(&index.symbols, &folio.symbols),
+        calls: join(&index.calls, &folio.calls),
+        callers: join(&index.callers, &folio.callers),
+        imports: join(&folio.imports, &index.imports),
+        related: join(&index.related, &folio.related),
+    }
 }
 
 /// The server request that answers `relation`.

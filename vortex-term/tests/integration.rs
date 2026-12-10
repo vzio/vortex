@@ -21,6 +21,7 @@ mod test {
     mod codex;
     mod codex_bibliography;
     mod codex_facts;
+    mod codex_folio;
     mod codex_index;
     mod codex_minimap;
     mod codex_streaming;

@@ -162,7 +162,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Markdown writing helpers | `vortex-term/src/markdown_writing.rs` and `vortex-term/src/markdown_writing/` (`lists.rs` list continuation and renumbering, `actions.rs` the Markdown actions, `format.rs` format on save and its fallback, `tables.rs` the table alignment), `vortex-term/src/builtin_actions.rs` (the built-in actions of `space a`), `vortex-term/tests/test/markdown_writing.rs` |
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
-| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves, `index.rs` the Index: the three columns, tiers, numbers, overflow; `sections.rs` what is below a node, in sections (the Bibliography: children, symbols, imports, callers, implementations, references, changes with, used...), their labels and their order; `cycles.rs` import cycles (strongly connected components); `minimap.rs` the minimap, structure and relations; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model (relations, history, coupling, used parts, packages), `coupling.rs` the change-coupling rules, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests (incoming calls, implementation, type definition, streamed references, hover, used parts), `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `screen/index.rs` the Index on the screen (its place, keys, numbers, settling and the minimap), `session.rs` the session cache, the background layout and scans (import sites too), the history walk, and the plan, `gather.rs` the task that asks the language servers (callers and the symbol relations on demand, streamed references), the `codex_package` completer in `vortex-term/src/ui/mod.rs`), `vortex-vcs/src/git/history.rs` (`for_each_commit_files`, `head_id`: the walk of the newest commits) and the `DiffProviderRegistry` methods that reach it, partial results in `vortex-lsp` (`Client::partial_results`, `Partial`, and `$/progress` with a registered token routed to its request in `transport.rs`), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-view/src/editor.rs` (`CodexConfig`, `[editor.codex] history-commits`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` and `transport.rs` (`Client::requests_sent`, partial results), `vortex-vcs/src/lib.rs` (the history walk), `vortex-core/src/syntax/config.rs` (the five picker keys are gone), `vortex-term/src/ui/editor.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints, the cursor and the relations: `CODEX_TINTS`, `codex_cursor`, `codex_relation`), `theme.toml` and `matrix_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
+| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves, `index.rs` the Index: the three columns, tiers, numbers, overflow; `folio.rs` the Folio's model, the relations among its items, layout, routing and drawing; `sections.rs` what is below a node, in sections (the Bibliography: children, symbols, imports, callers, implementations, references, changes with, used...), their labels and their order; `cycles.rs` import cycles (strongly connected components); `minimap.rs` the minimap, structure and relations; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model (relations, history, coupling, used parts, packages), `coupling.rs` the change-coupling rules, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests (incoming calls, implementation, type definition, streamed references, hover, used parts), `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `screen/index.rs` the Index on the screen (its place, keys, numbers, settling and the minimap), `session.rs` the session cache, the background layout and scans (import sites too), the history walk, and the plan, `gather.rs` the task that asks the language servers (callers and the symbol relations on demand, streamed references), `folio.rs` the Folio's screen, its state in the session, sending, stories and commands, the `codex_package` completer in `vortex-term/src/ui/mod.rs`), `vortex-vcs/src/git/history.rs` (`for_each_commit_files`, `head_id`: the walk of the newest commits) and the `DiffProviderRegistry` methods that reach it, partial results in `vortex-lsp` (`Client::partial_results`, `Partial`, and `$/progress` with a registered token routed to its request in `transport.rs`), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_folio.rs` (the Folio: sending, stories with the fake server, relations, drawing, keys), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-view/src/editor.rs` (`CodexConfig`, `[editor.codex] history-commits`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` and `transport.rs` (`Client::requests_sent`, partial results), `vortex-vcs/src/lib.rs` (the history walk), `vortex-core/src/syntax/config.rs` (the five picker keys are gone), `vortex-term/src/ui/editor.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints, the cursor and the relations: `CODEX_TINTS`, `codex_cursor`, `codex_relation`), `theme.toml` and `matrix_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
 | Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
@@ -311,7 +311,7 @@ The `@public` captures of `runtime/queries/rust/tags.scm` and the definitions ad
 documents' diagnostics and `jump_to_position` made `pub(crate)` in `commands/lsp.rs`; `autotests =
 false` and the test targets listed in `vortex-term/Cargo.toml`, for the fake server's binary.
 
-Codex changes core files: `ScreenKind::Codex` in `vortex-view/src/screen.rs`; `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`; the Codex arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS` and `Theme::codex_tint`, `codex_cursor`, `codex_relation` in `vortex-view/src/theme.rs`, with the `ui.codex.tint.*` and `ui.codex.cursor` scopes (and `ui.codex.relation`, which falls back to `keyword` and is set by no built-in theme), set in `theme.toml` and `matrix_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in `vortex-codex/src/documents.rs`; `Client::requests_sent` and the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`); the mouse wheel over a screen's window in `vortex-term/src/ui/editor.rs`; the type hierarchy in the client's capabilities and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
+Codex changes core files: `ScreenKind::Codex` and `ScreenKind::Folio` in `vortex-view/src/screen.rs` (and the Folio's placement in `show_screen`); `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`, and the `:folio*` commands there with the `folio_story` completer in `ui/mod.rs`; the Codex and Folio arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS` and `Theme::codex_tint`, `codex_cursor`, `codex_relation` in `vortex-view/src/theme.rs`, with `Theme::codex_folio` and the `ui.codex.folio` scope (falling back to `info`), and the `ui.codex.tint.*` and `ui.codex.cursor` scopes (and `ui.codex.relation`, which falls back to `keyword` and is set by no built-in theme), set in `theme.toml` and `matrix_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in `vortex-codex/src/documents.rs`; `Client::requests_sent` and the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`); the mouse wheel over a screen's window in `vortex-term/src/ui/editor.rs`; the type hierarchy in the client's capabilities and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
 
 The hex view changes core files: `ScreenKind::Hex` in `vortex-view/src/screen.rs`; binary files
 opening with `open_binary` in `Editor::open` (`vortex-view/src/editor.rs`); `is_binary`, moved from
@@ -3812,7 +3812,7 @@ Codex is the book of a repository. Its parts:
 - the **Atlas**: the minimap beside the Index and the full-screen view on `e`;
 - the **Bibliography**: what a file or a symbol cites and is cited by, as numbered sections in the
   Index's right column (and the middle one once you go into the node);
-- **Folios**: pages where you investigate a few chosen files and symbols (planned);
+- **Folios**: pages where you investigate a few chosen files and symbols, with only the relations among them (see [Folios](#folios));
 - the **Archive**: the repository's history (planned).
 
 Codex is the book of a codebase: one screen that shows the repository, its folders, its files,
@@ -3852,6 +3852,7 @@ Keys in the Index:
 | `Enter` | On an entry of a [Bibliography](#the-bibliography) section: see [Enter](#enter-on-an-entry). On a file or a symbol elsewhere: opens it in the editor at its line. On a folder: as `l` |
 | `0`-`9` | An index number within the cursor's section: the cursor goes to that item on the last digit |
 | `m` | Shows or hides the [minimap](#the-minimap) |
+| `f` `b` `U` `C` `O` `I` `F` | The [Folio](#folios): send the item, both ends of a relation, a symbol's users, callers, callees or implementations; show it |
 | `Esc` | Drops a partial number; else up a level; out of Codex at the top |
 
 Keys in the Atlas:
@@ -3865,6 +3866,7 @@ Keys in the Atlas:
 | `+` `-` (`=` too) | Closer or farther, around the focus |
 | `t` | Tree lines on or off (on by default) |
 | `c` | Tints per top folder on or off (on by default) |
+| `f` `b` `U` `C` `O` `I` `F` | The [Folio](#folios), as in the Index |
 
 Keys in both:
 
@@ -4064,6 +4066,116 @@ then shows:
 `Enter` on a used part opens its documentation: the server's hover at a place in the repository that
 uses it, else at its definition in the package, opened as a temporary document. No network is used.
 `:codex-browse <package>` opens Codex on a package directly.
+
+### Folios
+
+The Index can show everything. A Folio shows only what you chose, and only the relations among it:
+five cards and the lines between them, where the Index would list a thousand connections. It is
+the page where you investigate a few files and symbols side by side.
+
+**What it is.** There is one Folio per session. It lives in memory and nothing of it is written to
+disk: it is kept until you clear it, open Codex on another repository, or quit. Its model is a
+plain list of items plus the relations among them with their slots on the page, tied to no screen,
+so that a later Folio can be a Markdown document with diagram blocks.
+
+**Opening it.** It is a window of its own: beside Codex's Index when Codex is open, alone when it
+isn't.
+
+| Key or command | What it does |
+| --- | --- |
+| `F` (in Codex) | Shows the Folio beside the Index |
+| `:folio` | The same; without Codex, the Folio alone |
+| `Esc`, `:q` | Close the window. The Folio stays and shows again as it was |
+
+**Sending items.** Anything you send is added, and one that is already there is left as it is.
+
+| Key or command | Sends |
+| --- | --- |
+| `f` (in Codex) | The item under the cursor, on any row: a file, a symbol, a Bibliography entry, a package or its used part |
+| `:folio-add [path]` | A file, or a symbol by its path (`src/auth.rs > Session > open`). With none: Codex's cursor's item, else the buffer's symbol under the cursor |
+| `b` (in Codex) | Both ends of the relation: on an entry of a relation section, the entry and the node whose section it is |
+| `:folio-both` | The same as `b` |
+
+**A symbol's story.** A symbol can come with the ones around it. The answers stream in and the
+cards are added as they arrive, until the relation is answered.
+
+| Key | Command | Brings |
+| --- | --- | --- |
+| `U` | `:folio-story users` | Its users: its references, grouped into the functions (or the files) that contain them |
+| `C` | `:folio-story callers` | Its callers |
+| `O` | `:folio-story callees` | Its callees |
+| `I` | `:folio-story implementations` | An interface's implementations |
+
+The keys work in Codex on the cursor's symbol and on the Folio on the card under its cursor.
+`:folio-story` takes the story's name (it completes) and works on Codex's cursor, the Folio's card
+or the buffer's symbol under the cursor. `:folio-remove [path]` and `:folio-clear` are `d` and `D`
+as commands.
+
+**Cards.** All of one size, so that the page reads as a grid:
+
+- a **file**: its name, its path trimmed at whole segments, its lines of code;
+- a **symbol**: its name and kind, its signature cut to the card, its file trimmed, its lines;
+- a **package** or **part**: its name and its package.
+
+With few cards (at most 6) that fit, they are **full**: the kind's name and more text. Otherwise
+they are **compact**. Both tiers are one size across the page.
+
+**Relations.** Only among the items on the Folio, found when asked and not before:
+
+| Relation | Line | Meaning |
+| --- | --- | --- |
+| imports | `──` | a file imports a file or a package |
+| calls | `──` | a function calls a function |
+| implements | `══` | a type implements an interface |
+| uses | `┄┄` | any other reference: a file importing a symbol, a call made from a type |
+| type of | `━━` | a field's or a constant's type |
+| changes with | `┈┈` | files changed in the same commits (no arrow) |
+
+The arrow points toward what is imported, called, implemented or used. A **legend** under the
+drawing names the styles in use. An edge counts for the innermost item on the Folio that holds
+each of its ends (a reference made in a function on the Folio is the function's, else its
+file's). One line is drawn per pair: the most telling relation wins (a call is a reference too).
+
+They are asked per item, for the items on the Folio only, and only when a language server answers
+that request: an item's file's symbols, a file's imports, a function's calls (a type's methods'
+too), a symbol's references, an interface's implementations, a field's or a constant's type. The
+header says what is loading.
+
+**Layout.** Columns follow the direction of the relations: callers and importers on the left, what
+they use on the right, implementations to the left of what they implement. Rows put a card near
+its neighbours; new cards take their rows heaviest first (the most relations on the Folio, and
+among cards with none, the most lines). Cards never overlap and lines are routed around them. Each card's slot is kept in
+the model, so that adding a card moves the fewest. A page larger than the window scrolls rather
+than shrinking the cards, with `^ N more`, `v N more`, `< N more` and `> N more` at the cut edges.
+
+**Marks.** An item on the Folio is marked in the Index and in the Atlas, in bold, in the theme
+scope `ui.codex.folio` (falling back to `info`; `Theme::codex_folio`).
+
+Keys on the Folio:
+
+| Key | What it does |
+| --- | --- |
+| `h` `j` `k` `l` | The cursor to the nearest card that way |
+| `Enter` | The card's file in the editor, at the item's line. A Codex that covers the window closes first (kept for `ga`); else it opens in the window for documents |
+| `i` | The card in Codex's Index (`ga` there goes back) |
+| `d` | Takes the card off the Folio |
+| `D` | Clears the Folio |
+| `U` `C` `O` `I` | The card's story, as above |
+| `?` | The keys |
+| `Esc` | Closes the window (the Folio stays) |
+
+Codex's own keys for it are `f`, `b`, `U`, `C`, `O`, `I` and `F`, above.
+
+**Limitations.**
+
+- Nothing is saved: a Folio ends with the session.
+- You cannot edit the diagram by hand: no moving cards, no text, no export yet.
+- Calls, references, implementations and types need a language server that answers them; imports
+  need one too.
+- A type's calls are asked for at most 32 of its methods, and its fields' type definitions for at
+  most 32 fields.
+- References inside a file whose symbols aren't known yet wait for them.
+- A symbol that a later edit removed stays as a dimmed card until it is back.
 
 ### The minimap
 

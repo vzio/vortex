@@ -94,7 +94,7 @@ fn middle_says(app: &Application, text: &str) -> bool {
     middle_text(app).contains(text)
 }
 
-fn cursor_is(app: &Application, want: &str) -> bool {
+pub(super) fn cursor_is(app: &Application, want: &str) -> bool {
     place_of(app).is_some_and(|(_, cursor)| cursor == want)
 }
 
@@ -104,7 +104,7 @@ fn place_is(app: &Application, focus: &str, cursor: &str) -> bool {
 
 /// Moves the cursor to the item of the middle column called `want` (as `focus_and_cursor` names
 /// it): `j` down, then `k` up, pumping the editor after each key.
-async fn cursor_to(fixture: &mut Fixture, want: &str) {
+pub(super) async fn cursor_to(fixture: &mut Fixture, want: &str) {
     cursor_where(fixture, want, |cursor| cursor == want).await
 }
 
@@ -129,7 +129,7 @@ async fn cursor_where(fixture: &mut Fixture, what: &str, is: impl Fn(&str) -> bo
 }
 
 /// `:codex <root>/<path>`.
-async fn open_codex(fixture: &mut Fixture, path: &str) {
+pub(super) async fn open_codex(fixture: &mut Fixture, path: &str) {
     let root = fixture.root.clone();
     fixture
         .keys(&format!(":codex {}/{path}<ret>", root.display()))
@@ -137,7 +137,7 @@ async fn open_codex(fixture: &mut Fixture, path: &str) {
 }
 
 /// A `DocumentSymbol`: `lines` is the range, `name_at` the selection (line, from, to).
-fn symbol(
+pub(super) fn symbol(
     name: &str,
     kind: u32,
     lines: (u32, u32),
@@ -154,12 +154,12 @@ fn symbol(
     })
 }
 
-const FUNCTION: u32 = 12;
-const METHOD: u32 = 6;
+pub(super) const FUNCTION: u32 = 12;
+pub(super) const METHOD: u32 = 6;
 const FIELD: u32 = 8;
-const INTERFACE: u32 = 11;
+pub(super) const INTERFACE: u32 = 11;
 const CONSTANT: u32 = 14;
-const STRUCT: u32 = 23;
+pub(super) const STRUCT: u32 = 23;
 
 /// The requests of a method the server got.
 fn asked(fixture: &Fixture, method: &str) -> usize {
@@ -167,7 +167,7 @@ fn asked(fixture: &Fixture, method: &str) -> usize {
 }
 
 /// The editor's cursor line (0-based) and the file of the buffer in front.
-fn editor_place(app: &Application) -> (String, usize) {
+pub(super) fn editor_place(app: &Application) -> (String, usize) {
     let (view, doc) = vortex_view::current_ref!(app.editor);
     let text = doc.text().slice(..);
     let line = text.char_to_line(doc.selection(view.id).primary().cursor(text));
@@ -495,7 +495,7 @@ const MODEL: &str = "pub struct Holder {\n    pub shape: Circle,\n}\npub const O
 
 /// A trait with two implementors and a caller, and a struct with a field and a constant whose
 /// types are elsewhere.
-fn traits_script(root: &Path, references: bool) -> Script {
+pub(super) fn traits_script(root: &Path, references: bool) -> Script {
     let mut capabilities = json!({
         "documentSymbolProvider": true,
         "definitionProvider": true,
@@ -581,7 +581,7 @@ fn traits_script(root: &Path, references: bool) -> Script {
         )
 }
 
-async fn traits_fixture(references: bool, open: &str) -> Fixture {
+pub(super) async fn traits_fixture(references: bool, open: &str) -> Fixture {
     let script = move |root: &Path| traits_script(root, references);
     Fixture::start(
         &[

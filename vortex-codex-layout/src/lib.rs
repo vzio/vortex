@@ -13,12 +13,15 @@
 //! - [`cards`]: forms by weight (box, block, blip) and what each card says.
 //! - [`render`]: the whole repository drawn into cells (the Atlas, the expanded
 //!   view): tree lines and cards, belonging only. No import or call lines: connections belong
-//!   to the Folio, a later view.
+//!   to the Folio.
 //! - [`index`]: the Index, columns of a folder's (or a file's) children, numbered by weight.
 //! - [`navigate`]: the cursor's moves between cards, and the info line.
+//! - [`folio`]: a Folio, the items chosen and only the relations among them, laid out by
+//!   their direction and drawn with orthogonal lines.
 
 pub mod cards;
 pub mod cycles;
+pub mod folio;
 pub mod graph;
 pub mod index;
 pub mod layout;

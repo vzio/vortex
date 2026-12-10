@@ -104,6 +104,8 @@ pub struct Codex {
     tint: bool,
     /// The last drawing, for the keys: the map's version and the view it was made for.
     drawing: Option<(u64, View, Drawing)>,
+    /// The Folio's version the last drawing marked its items for.
+    drawn_marks: Option<u64>,
     /// The cursor's card in the last drawing's graph.
     cursor: GraphId,
     /// The canvas's size at the last draw.
@@ -151,6 +153,7 @@ impl Codex {
             tree_lines: true,
             tint: true,
             drawing: None,
+            drawn_marks: None,
             cursor: Graph::ROOT,
             size: (80, 24),
             wants: None,
@@ -361,19 +364,26 @@ impl Codex {
                 return Some((header, header_progress, info));
             }
             let version = session.version;
-            let asked = (version, session.planned);
+            let asked = session.epoch();
+            let marks = super::folio::marks(session);
             let map = session.map.as_ref()?;
             let model = session.model.as_ref()?;
             let view = self.view(map, model, width, height);
             self.cursor = Self::graph_id(map, model, self.place.cursor);
-            if self
-                .drawing
-                .as_ref()
-                .is_none_or(|(v, old, _)| *v != version || *old != view)
+            let marked = marks.as_ref().map(|(at, _)| *at);
+            if self.drawn_marks != marked
+                || self
+                    .drawing
+                    .as_ref()
+                    .is_none_or(|(v, old, _)| *v != version || *old != view)
             {
-                let drawing =
+                let mut drawing =
                     vortex_codex_layout::render(&map.graph, &map.layout, &map.facts, &view);
+                if let Some((_, ids)) = &marks {
+                    vortex_codex_layout::render::mark_folio(&mut drawing, ids);
+                }
                 self.drawing = Some((version, view, drawing));
+                self.drawn_marks = marked;
             }
             let info = describe(&map.graph, &map.facts, self.cursor);
             let mut header = map.graph.path(view.focus);
@@ -388,9 +398,7 @@ impl Codex {
             {
                 let wants = self.wants(map, model);
                 self.wants = Some((asked, self.place, wants.clone()));
-                let model = session.model.as_mut()?;
-                let plan = session::plan(editor, model, &wants);
-                session.send_plan(plan);
+                session.want(session::Owner::Index, editor, wants);
             }
             Some((header, header_progress, info))
         })
@@ -461,6 +469,7 @@ impl Codex {
             Class::Block => tint.unwrap_or(text),
             Class::Blip => tint.unwrap_or_else(|| theme.get("ui.text.inactive")),
             Class::Tree => theme.get("ui.virtual.indent-guide"),
+            Class::Folio => theme.codex_folio(),
         }
     }
 
@@ -562,6 +571,70 @@ impl Codex {
             self.back.push(self.place);
             self.place = place;
         }
+    }
+
+    /// The Index at `node` (a card of the Folio), the cursor on it; recorded for `ga`.
+    pub fn go_to(&mut self, node: NodeId) {
+        let parent = session::with(|session| {
+            let model = session.model.as_ref()?;
+            Some(model.node(node).parent.unwrap_or(Model::ROOT))
+        })
+        .flatten()
+        .unwrap_or(Model::ROOT);
+        self.expanded = false;
+        self.go(Place {
+            focus: parent,
+            cursor: node,
+            section: 0,
+            camera: None,
+        });
+    }
+
+    /// What the Folio's commands send from Codex: the cursor's node, and the focus when the
+    /// cursor is on an entry of its Bibliography (the other end of the relation).
+    pub fn folio_target(&self) -> (NodeId, Option<NodeId>) {
+        let relation = !self.expanded
+            && self.place.cursor != self.place.focus
+            && self
+                .index_section_kind()
+                .is_some_and(|kind| kind.is_relation());
+        (self.place.cursor, relation.then_some(self.place.focus))
+    }
+
+    /// The Folio's keys: `f` sends the cursor's item, `b` both ends of the cursor's relation
+    /// (an entry of the focus's Bibliography and the focus), `U` `C` `O` `I` a symbol with
+    /// its users, callers, callees or implementations, `F` shows the Folio.
+    fn folio_key(&mut self, c: char, cx: &mut crate::commands::Context) -> KeyResult {
+        use super::folio;
+        let cursor = session::with(|session| {
+            let model = session.model.as_ref()?;
+            Some(Self::alive(model, self.place.cursor))
+        })
+        .flatten();
+        let Some(cursor) = cursor else {
+            return KeyResult::Consumed;
+        };
+        let sent = match c {
+            'f' => folio::send(cx.editor, cursor),
+            'b' => match self.folio_target().1 {
+                Some(focus) => folio::send_both(cx.editor, focus, cursor),
+                None => Err(anyhow::anyhow!(
+                    "Not a relation: the cursor is on an item, not on an entry of the Bibliography"
+                )),
+            },
+            'F' => {
+                folio::show(cx.editor, false);
+                Ok(())
+            }
+            c => match folio::story_of_key(c) {
+                Some(story) => folio::send_story(cx.editor, cursor, story),
+                None => Ok(()),
+            },
+        };
+        if let Err(error) = sent {
+            cx.editor.set_error(error.to_string());
+        }
+        KeyResult::Consumed
     }
 
     /// `ga`: swaps with the last place. Returns whether there was one.
@@ -755,6 +828,9 @@ impl Codex {
             KeyCode::Char('?') => {
                 cx.callback.push(help().push());
                 return KeyResult::Consumed;
+            }
+            KeyCode::Char(c @ ('f' | 'b' | 'F' | 'U' | 'C' | 'O' | 'I')) => {
+                return self.folio_key(c, cx);
             }
             _ if !self.expanded => return KeyResult::Ignored,
             _ => {}
@@ -974,6 +1050,21 @@ pub fn help() -> KeyHelp {
                     ("+ / -", "closer / farther, around the focus"),
                     ("t", "tree lines on / off"),
                     ("c", "tints per top folder on / off"),
+                ],
+            ),
+            (
+                "the Folio",
+                vec![
+                    ("f", "send the item under the cursor to the Folio"),
+                    (
+                        "b",
+                        "on an entry of a section: send both ends of the relation",
+                    ),
+                    ("U", "send a symbol with its users (the functions using it)"),
+                    ("C", "send a symbol with its callers"),
+                    ("O", "send a symbol with its callees"),
+                    ("I", "send an interface with its implementations"),
+                    ("F", "show the Folio"),
                 ],
             ),
             (

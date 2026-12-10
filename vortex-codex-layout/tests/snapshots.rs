@@ -729,3 +729,71 @@ fn index_columns_are_uniform_and_numbered() {
         }
     }
 }
+
+/// A Folio of the synthetic graph, as a story brings it: `center` first, then `others`
+/// together; drawn for a view of 200 by 50, with its header and legend.
+fn draw_folio(graph: &Graph, center: &str, others: &[&str]) -> String {
+    use vortex_codex_layout::folio::{self, Folio};
+    let find = |path: &str| graph.find(path).unwrap_or_else(|| panic!("{path}"));
+    let mut folio = Folio::new();
+    folio.add(graph, find(center));
+    let others: Vec<NodeId> = others.iter().map(|path| find(path)).collect();
+    folio.add_all(graph, &others);
+    let page = folio::page(&folio, 200, 50);
+    format!(
+        "{} cards | {} relations | {:?} | {}x{} | {}\n{}",
+        folio.len(),
+        folio.links.len(),
+        page.tier,
+        page.sheet.width,
+        page.sheet.height,
+        folio::legend(&page),
+        page.sheet.to_text()
+    )
+}
+
+#[test]
+fn snapshots_of_folios() {
+    let graph = synthetic();
+    let cases = [
+        (
+            // a function with its callers and its callees
+            "folio-function",
+            draw_folio(
+                &graph,
+                "src/modules/auth/login.rs > authenticate",
+                &[
+                    "src/server/http/routes/api.rs > handle_login",
+                    "src/cli/main.rs > run",
+                    "src/modules/auth/login.rs > verify",
+                    "src/modules/auth/session.rs > open_session",
+                    "src/modules/account/user.rs > lookup_user",
+                    "src/logging/audit.rs > record",
+                ],
+            ),
+        ),
+        (
+            // a trait with its implementations, and the files they are in
+            "folio-trait",
+            draw_folio(
+                &graph,
+                "src/modules/auth/login.rs > Authenticator",
+                &[
+                    "src/modules/auth/session.rs > PasswordAuth",
+                    "src/server/http/routes/api.rs > TokenAuth",
+                    "src/modules/auth/login.rs",
+                    "src/cli/main.rs",
+                ],
+            ),
+        ),
+    ];
+    let failures: Vec<String> = cases
+        .iter()
+        .filter_map(|(name, drawn)| check(name, drawn))
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "{}\n(UPDATE_SNAPSHOTS=1 to accept)",
+        failures.join("\n")
+    );
+}

@@ -545,6 +545,15 @@ pub mod completers {
             .collect()
     }
 
+    /// What `:folio-story` brings (this fork's Folio).
+    pub fn folio_story(_editor: &Editor, input: &str) -> Vec<Completion> {
+        let stories = ["users", "callers", "callees", "implementations"];
+        fuzzy_match(input, stories.iter().map(|s| s.to_string()), false)
+            .into_iter()
+            .map(|(name, _)| ((0..), name.into()))
+            .collect()
+    }
+
     pub fn setting(_editor: &Editor, input: &str) -> Vec<Completion> {
         static KEYS: LazyLock<Vec<String>> = LazyLock::new(|| {
             let mut keys = Vec::new();

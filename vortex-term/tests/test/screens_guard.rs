@@ -785,8 +785,9 @@ fn messages(kind: Kind, focused: bool) -> (Vec<&'static str>, Vec<&'static str>)
             "'write': a terminal's lines aren't a file: they can't be written",
             "a terminal has no text to edit",
         ],
-        // the Index's `Enter` (of `/a`) opened b.md, which has a language server
-        (Kind::Codex, true) => vec![theme],
+        // the Index's `Enter` (of `/a`) opened b.md, which has a language server; in Codex `U`
+        // sends the users of the symbol under the cursor to the Folio, and a folder has none
+        (Kind::Codex, true) => vec![theme, "Only a symbol of the repository has users"],
         (Kind::DebugPanel, true) => vec![
             lsp,
             theme,
