@@ -23,6 +23,8 @@ use gix::{Commit, ObjectId, Repository, ThreadSafeRepository};
 use crate::{CommitInfo, FileChange};
 
 #[cfg(test)]
+mod history_test;
+#[cfg(test)]
 mod line_history_test;
 #[cfg(test)]
 mod log_test;

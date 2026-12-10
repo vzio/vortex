@@ -1,0 +1,98 @@
+//! The walk of HEAD's history for Codex's change coupling (this fork).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::test::{create_commit_with_message, empty_git_repo, exec_git_args};
+use crate::git;
+
+fn write(repo: &Path, path: &str, text: &str) {
+    let path = repo.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+fn walk(repo: &Path, most: usize) -> (Vec<Vec<PathBuf>>, String, PathBuf) {
+    let mut commits = Vec::new();
+    let (head, workdir) = git::for_each_commit_files(repo, true, most, |files| {
+        commits.push(files);
+        true
+    })
+    .unwrap();
+    (commits, head, workdir)
+}
+
+fn paths(files: &[PathBuf]) -> Vec<String> {
+    files
+        .iter()
+        .map(|file| file.to_string_lossy().replace('\\', "/"))
+        .collect()
+}
+
+#[test]
+fn each_commit_gives_the_files_it_changed_and_merges_are_skipped() {
+    let tmp = empty_git_repo();
+    let repo = tmp.path();
+    write(repo, "src/a.rs", "a");
+    write(repo, "src/b.rs", "b");
+    create_commit_with_message(repo, true, "first");
+    write(repo, "src/a.rs", "a2");
+    write(repo, "docs/c.md", "c");
+    create_commit_with_message(repo, true, "second");
+    // a branch merged back with a merge commit: its commit counts, the merge doesn't
+    exec_git_args(&["checkout", "-b", "side"], repo);
+    write(repo, "src/b.rs", "b2");
+    create_commit_with_message(repo, true, "side");
+    exec_git_args(&["checkout", "main"], repo);
+    write(repo, "src/d.rs", "d");
+    create_commit_with_message(repo, true, "main");
+    exec_git_args(&["merge", "--no-ff", "-m", "merge", "side"], repo);
+    // a deletion is a change too
+    fs::remove_file(repo.join("docs/c.md")).unwrap();
+    create_commit_with_message(repo, true, "delete");
+
+    let (commits, head, workdir) = walk(repo, 100);
+    let mut all: Vec<Vec<String>> = commits.iter().map(|files| paths(files)).collect();
+    all.sort();
+    assert_eq!(
+        all,
+        [
+            vec!["docs/c.md"],
+            vec!["docs/c.md", "src/a.rs"],
+            vec!["src/a.rs", "src/b.rs"],
+            vec!["src/b.rs"],
+            vec!["src/d.rs"],
+        ]
+    );
+    assert_eq!(head, git::head_id(repo, true).unwrap());
+    assert_eq!(
+        workdir.canonicalize().unwrap(),
+        repo.canonicalize().unwrap()
+    );
+}
+
+#[test]
+fn the_walk_stops_at_its_window_or_when_asked() {
+    let tmp = empty_git_repo();
+    let repo = tmp.path();
+    for n in 0..5 {
+        write(repo, "a.txt", &n.to_string());
+        create_commit_with_message(repo, true, &format!("commit {n}"));
+    }
+    // at most three commits
+    assert_eq!(walk(repo, 3).0.len(), 3);
+    // stopped after the second
+    let mut seen = 0;
+    git::for_each_commit_files(repo, true, 100, |_| {
+        seen += 1;
+        seen < 2
+    })
+    .unwrap();
+    assert_eq!(seen, 2);
+}
+
+#[test]
+fn no_repository_is_an_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(git::for_each_commit_files(tmp.path(), true, 10, |_| true).is_err());
+}
