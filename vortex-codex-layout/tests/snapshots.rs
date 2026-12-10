@@ -493,7 +493,13 @@ fn synthetic() -> Graph {
     let password = graph.symbol(session, Kind::Type, "PasswordAuth", 30);
     let token = graph.symbol(api, Kind::Type, "TokenAuth", 24);
     for implementation in [password, token] {
-        graph.edge(implementation, authenticator, EdgeKind::Implements, 1, false);
+        graph.edge(
+            implementation,
+            authenticator,
+            EdgeKind::Implements,
+            1,
+            false,
+        );
     }
     graph
 }
