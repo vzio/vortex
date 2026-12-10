@@ -3032,6 +3032,62 @@ fn codex(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow
     crate::codex::open(cx.editor, target)
 }
 
+fn folio(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::codex::folio::show(cx.editor, false);
+    Ok(())
+}
+
+fn folio_add(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    let path = (!args.is_empty()).then(|| args.join(" "));
+    crate::codex::folio::command_add(cx.editor, path.as_deref())
+}
+
+fn folio_both(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::codex::folio::command_both(cx.editor)
+}
+
+fn folio_story(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::codex::folio::command_story(cx.editor, args.first().unwrap_or_default())
+}
+
+fn folio_remove(
+    cx: &mut compositor::Context,
+    args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    let _ = cx;
+    let path = (!args.is_empty()).then(|| args.join(" "));
+    crate::codex::folio::remove(path.as_deref())
+}
+
+fn folio_clear(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    let _ = cx;
+    crate::codex::folio::clear();
+    Ok(())
+}
+
 fn watch(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
     if event != PromptEvent::Validate {
         return Ok(());
@@ -4849,6 +4905,72 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
             positionals: (0, Some(1)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio",
+        aliases: &[],
+        doc: "Show the Folio: what was sent from Codex, with the relations among it. Beside Codex when it is open.",
+        fun: folio,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-add",
+        aliases: &[],
+        doc: "Send to the Folio a file or a symbol (`src/auth.rs > Session > open`); without one, Codex's cursor's item, or the buffer's symbol under the cursor.",
+        fun: folio_add,
+        completer: CommandCompleter::all(completers::filename),
+        signature: Signature {
+            positionals: (0, None),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-both",
+        aliases: &[],
+        doc: "Send to the Folio both ends of the relation under Codex's cursor (an entry of the Bibliography and its node).",
+        fun: folio_both,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-story",
+        aliases: &[],
+        doc: "Send to the Folio a symbol with its users, callers, callees or implementations: Codex's cursor's, the Folio's card's, or the buffer's under the cursor.",
+        fun: folio_story,
+        completer: CommandCompleter::positional(&[completers::folio_story]),
+        signature: Signature {
+            positionals: (1, Some(1)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-remove",
+        aliases: &[],
+        doc: "Take a card off the Folio: the one under its cursor, or the one at a path.",
+        fun: folio_remove,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, None),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-clear",
+        aliases: &[],
+        doc: "Clear the Folio.",
+        fun: folio_clear,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
     },

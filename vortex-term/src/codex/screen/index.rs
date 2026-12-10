@@ -248,8 +248,11 @@ impl Codex {
         height: usize,
     ) -> Option<String> {
         let version = session.version;
-        let asked = (version, session.planned);
+        let asked = session.epoch();
         let behind = session.maps_behind();
+        let on_folio = super::super::folio::marks(session)
+            .map(|(_, ids)| ids)
+            .unwrap_or_default();
         let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
         // the focus lists the cursor, else the cursor's parent is the focus
         let (focus, cursor) = (
@@ -328,6 +331,7 @@ impl Codex {
             view.cursor = Some((self.place.section, cursor));
             view.scroll = self.scroll;
             view.minimap = self.minimap;
+            view.on_folio = on_folio.clone();
             view.order = self.settle.order.as_ref().map(|order| {
                 order
                     .iter()
@@ -425,9 +429,7 @@ impl Codex {
         {
             let wants = self.index_wants(map, model);
             self.wants = Some((asked, self.place, wants.clone()));
-            let model = session.model.as_mut()?;
-            let plan = session::plan(editor, model, &wants);
-            session.send_plan(plan);
+            session.want(session::Owner::Index, editor, wants);
         }
         Some(info)
     }
@@ -841,6 +843,11 @@ impl Codex {
             Some((items, at))
         })
         .flatten()
+    }
+
+    /// The kind of the cursor's section in the Index.
+    pub(super) fn index_section_kind(&self) -> Option<SectionKind> {
+        self.section_kind(self.place.section)
     }
 
     /// The kind of section `section` of the middle column.

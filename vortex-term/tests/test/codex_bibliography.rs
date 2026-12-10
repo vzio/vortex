@@ -94,7 +94,7 @@ fn middle_says(app: &Application, text: &str) -> bool {
     middle_text(app).contains(text)
 }
 
-fn cursor_is(app: &Application, want: &str) -> bool {
+pub(super) fn cursor_is(app: &Application, want: &str) -> bool {
     place_of(app).is_some_and(|(_, cursor)| cursor == want)
 }
 
@@ -104,7 +104,7 @@ fn place_is(app: &Application, focus: &str, cursor: &str) -> bool {
 
 /// Moves the cursor to the item of the middle column called `want` (as `focus_and_cursor` names
 /// it): `j` down, then `k` up, pumping the editor after each key.
-async fn cursor_to(fixture: &mut Fixture, want: &str) {
+pub(super) async fn cursor_to(fixture: &mut Fixture, want: &str) {
     cursor_where(fixture, want, |cursor| cursor == want).await
 }
 
@@ -129,7 +129,7 @@ async fn cursor_where(fixture: &mut Fixture, what: &str, is: impl Fn(&str) -> bo
 }
 
 /// `:codex <root>/<path>`.
-async fn open_codex(fixture: &mut Fixture, path: &str) {
+pub(super) async fn open_codex(fixture: &mut Fixture, path: &str) {
     let root = fixture.root.clone();
     fixture
         .keys(&format!(":codex {}/{path}<ret>", root.display()))
@@ -581,7 +581,7 @@ fn traits_script(root: &Path, references: bool) -> Script {
         )
 }
 
-async fn traits_fixture(references: bool, open: &str) -> Fixture {
+pub(super) async fn traits_fixture(references: bool, open: &str) -> Fixture {
     let script = move |root: &Path| traits_script(root, references);
     Fixture::start(
         &[

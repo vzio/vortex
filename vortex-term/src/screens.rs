@@ -82,6 +82,13 @@ pub fn render(
                 codex.render(editor, area, surface)
             });
         }
+        ScreenKind::Folio => {
+            with_state::<crate::codex::folio::FolioScreen, _>(
+                editor,
+                view.screen,
+                |folio, editor| folio.render(editor, area, surface),
+            );
+        }
     }
     if !own_status_row(kind) {
         render_statusline(editor, view, surface, focused);
@@ -150,7 +157,8 @@ fn kept_by_history(screen: &mut Screen) -> bool {
             }
             true
         }
-        ScreenKind::Terminal | ScreenKind::DebugPanel => false,
+        // a window of its own: the Folio stays in the session
+        ScreenKind::Terminal | ScreenKind::DebugPanel | ScreenKind::Folio => false,
     }
 }
 
@@ -188,7 +196,11 @@ pub fn reopen(editor: &mut Editor, screen: Screen) -> bool {
                 diff.returned(editor)
             });
         }
-        ScreenKind::Hex | ScreenKind::Terminal | ScreenKind::DebugPanel | ScreenKind::Codex => {}
+        ScreenKind::Hex
+        | ScreenKind::Terminal
+        | ScreenKind::DebugPanel
+        | ScreenKind::Codex
+        | ScreenKind::Folio => {}
     }
     let view = editor.open_screen(id, Placement::Cover);
     if kind == ScreenKind::Hex {
@@ -309,6 +321,11 @@ fn status_of(editor: &Editor, screen: ScreenId) -> String {
             .state::<crate::codex::Codex>(screen)
             .map(|codex| codex.status())
             .unwrap_or_default(),
+        Some(ScreenKind::Folio) => editor
+            .screens
+            .state::<crate::codex::folio::FolioScreen>(screen)
+            .map(|folio| folio.status())
+            .unwrap_or_default(),
         _ => String::new(),
     }
 }
@@ -324,7 +341,8 @@ pub fn cursor(editor: &Editor) -> Option<(Option<Position>, CursorKind)> {
         | ScreenKind::Diff
         | ScreenKind::Markdown
         | ScreenKind::DebugPanel
-        | ScreenKind::Codex => Some((None, CursorKind::Hidden)),
+        | ScreenKind::Codex
+        | ScreenKind::Folio => Some((None, CursorKind::Hidden)),
     }
 }
 
@@ -445,6 +463,37 @@ fn handle_key(
                 }
             }
         }
+        ScreenKind::Folio => {
+            if !idle {
+                return None;
+            }
+            use crate::codex::folio::{FolioScreen, KeyResult};
+            let mut state = cx.editor.screens.take_state(screen)?;
+            let (result, callback) = with_commands(cx, |ccx| {
+                state
+                    .downcast_mut::<FolioScreen>()
+                    .map(|folio| folio.handle_key(key, ccx))
+            });
+            cx.editor.screens.put_state(screen, state);
+            match result? {
+                KeyResult::Ignored => None,
+                KeyResult::Consumed => Some(EventResult::Consumed(callback)),
+                KeyResult::Close => {
+                    close(cx.editor, view);
+                    Some(EventResult::Consumed(callback))
+                }
+                KeyResult::Open(path, line) => {
+                    crate::codex::folio::open_item(cx.editor, &path, line);
+                    Some(EventResult::Consumed(callback))
+                }
+                KeyResult::Index(node) => {
+                    if let Err(error) = crate::codex::folio::show_in_index(cx.editor, node) {
+                        cx.editor.set_error(error.to_string());
+                    }
+                    Some(EventResult::Consumed(callback))
+                }
+            }
+        }
         ScreenKind::Hex => {
             // its own keys; not while keys are pending (a register for `y` is not pending)
             if !idle && cx.editor.selected_register.is_none() {
@@ -561,7 +610,11 @@ fn handle_mouse(editor: &mut Editor, mouse: &MouseEvent) -> bool {
             commands::hex::handle_mouse(editor, mouse);
         }
         Some(
-            ScreenKind::Diff | ScreenKind::DebugPanel | ScreenKind::Terminal | ScreenKind::Codex,
+            ScreenKind::Diff
+            | ScreenKind::DebugPanel
+            | ScreenKind::Terminal
+            | ScreenKind::Codex
+            | ScreenKind::Folio,
         )
         | None => {}
     }
