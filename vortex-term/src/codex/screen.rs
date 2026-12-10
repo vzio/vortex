@@ -461,6 +461,7 @@ impl Codex {
             Class::Block => tint.unwrap_or(text),
             Class::Blip => tint.unwrap_or_else(|| theme.get("ui.text.inactive")),
             Class::Tree => theme.get("ui.virtual.indent-guide"),
+            Class::Folio => theme.codex_folio(),
         }
     }
 

@@ -1,0 +1,24 @@
+5 cards | 3 relations | Full | 79x23 | ══ implements  ── imports
+
+
+  ┌ PasswordAuth ──────────── type ┐       ┌ Authenticator ────── interface ┐
+  │ src/modules/auth/session.rs    │       │ src/modules/auth/login.rs      │
+  │ 30 loc                         ├══════>│ 8 loc                          │
+  │                                │     ╔>│                                │
+  └────────────────────────────────┘     ║ └────────────────────────────────┘
+                                         ║
+                                         ║
+  ┌ TokenAuth ─────────────── type ┐     ║ ┌ login.rs ──────────────── file ┐
+  │ src/server/http/routes/api.rs  ├═════╝ │ src/modules/auth/              │
+  │ 24 loc                         │       │ 220 loc, 2 functions, 1 type   │
+  │                                │     ┌>│                                │
+  └────────────────────────────────┘     │ └────────────────────────────────┘
+                                         │
+                                         │
+  ┌ main.rs ───────────────── file ┐     │
+  │ src/cli/                       ├─────┘
+  │ 90 loc, 1 function             │
+  │                                │
+  └────────────────────────────────┘
+
+

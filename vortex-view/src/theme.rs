@@ -559,6 +559,18 @@ impl Theme {
         }
     }
 
+    /// The items on the Folio, marked in Codex: `ui.codex.folio`, else `info`, bold.
+    pub fn codex_folio(&self) -> Style {
+        let style = self
+            .try_get_exact("ui.codex.folio")
+            .unwrap_or_else(|| self.get("info"));
+        Style {
+            fg: style.fg,
+            ..Style::default()
+        }
+        .add_modifier(Modifier::BOLD)
+    }
+
     pub fn codex_cursor(&self) -> Style {
         let style = self
             .try_get_exact("ui.codex.cursor")

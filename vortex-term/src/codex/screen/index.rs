@@ -725,6 +725,7 @@ impl Codex {
                 .get("ui.text")
                 .patch(Style::default().add_modifier(Modifier::BOLD)),
             Paint::Separator => theme.get("ui.window"),
+            Paint::Folio => theme.codex_folio(),
         }
     }
 
