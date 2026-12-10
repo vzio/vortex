@@ -4054,7 +4054,7 @@ computed again with every map of the graph, so the marks appear as the imports r
 #### Dependencies as nodes
 
 A package outside the repository (named by its nearest root marker) is a node you can go into.
-`Enter` on an entry of Dependencies goes into it (`l` does too, `h` comes back); the middle column
+`Enter` on an entry of Dependencies goes into it (so does `l` when the cursor is on it; `ga` comes back); the middle column
 then shows:
 
 - **Imported by**: the files that import it, each with its sites;
