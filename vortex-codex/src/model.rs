@@ -2054,4 +2054,240 @@ mod tests {
         let x = model.symbol_at(file, (2, 3)).unwrap();
         assert_eq!(ids[&x], shape);
     }
+
+    fn related(
+        model: &mut Model,
+        file: &str,
+        symbol: (u32, u32),
+        relation: Relation,
+        places: Vec<(&str, (u32, u32))>,
+        first: bool,
+        done: bool,
+    ) -> Changed {
+        let id = model.file(Path::new(file)).unwrap();
+        let generation = model.state(id).unwrap().generation;
+        model.apply(Update::Related {
+            file: PathBuf::from(file),
+            generation,
+            symbol,
+            relation,
+            places: places
+                .into_iter()
+                .map(|(path, at)| Place {
+                    path: PathBuf::from(path),
+                    at,
+                })
+                .collect(),
+            outside: Vec::new(),
+            first,
+            done,
+            error: None,
+        })
+    }
+
+    #[test]
+    fn references_stream_in_bind_to_their_symbols_and_go_with_a_change() {
+        let mut model = model();
+        symbols(&mut model, "src/a.rs", vec![member("run", 0, 9)]);
+        symbols(
+            &mut model,
+            "src/b.rs",
+            vec![member("main", 0, 9), member("help", 10, 19)],
+        );
+        let (a, b) = (
+            model.file(Path::new("src/a.rs")).unwrap(),
+            model.file(Path::new("src/b.rs")).unwrap(),
+        );
+        let run = model.symbol_at(a, (0, 3)).unwrap();
+        let main = model.symbol_at(b, (0, 3)).unwrap();
+        model.ask_related(run, Relation::References);
+        assert_eq!(
+            model.related_state(run, Relation::References),
+            RelatedState::Loading { count: 0 }
+        );
+        // two batches, then the end
+        let first = vec![("/repo/src/b.rs", (4, 8)), ("/repo/src/b.rs", (2, 8))];
+        related(
+            &mut model,
+            "src/a.rs",
+            (0, 3),
+            Relation::References,
+            first,
+            true,
+            false,
+        );
+        let second = vec![("/repo/src/b.rs", (12, 1)), ("/repo/README.md", (1, 0))];
+        related(
+            &mut model,
+            "src/a.rs",
+            (0, 3),
+            Relation::References,
+            second,
+            false,
+            false,
+        );
+        assert_eq!(
+            model.related_state(run, Relation::References),
+            RelatedState::Loading { count: 4 }
+        );
+        related(
+            &mut model,
+            "src/a.rs",
+            (0, 3),
+            Relation::References,
+            vec![],
+            false,
+            true,
+        );
+        assert_eq!(
+            model.related_state(run, Relation::References),
+            RelatedState::Ready
+        );
+        // the first reference inside main, to open the editor there
+        assert_eq!(model.reference_in(run, main).unwrap().at, (2, 8));
+        // in the graph: an edge from each symbol (or file) holding references, at its first line
+        let (graph, ids) = model.graph();
+        let edges: Vec<(String, u32, Option<u32>)> = graph
+            .edges()
+            .iter()
+            .filter(|edge| edge.kind == EdgeKind::References && edge.to == ids[&run])
+            .map(|edge| (graph.path(edge.from), edge.count, edge.line))
+            .collect();
+        assert_eq!(edges.len(), 3, "{edges:?}");
+        assert!(
+            edges.contains(&("src/b.rs > main".to_string(), 2, Some(2))),
+            "{edges:?}"
+        );
+        assert!(
+            edges.contains(&("README.md".to_string(), 1, Some(1))),
+            "{edges:?}"
+        );
+        // a dropped answer is asked again; the next answer's first batch starts afresh
+        model.drop_related(run, Relation::References);
+        assert_eq!(
+            model.related_state(run, Relation::References),
+            RelatedState::Ready
+        );
+        model.invalidate(Path::new("src/b.rs"), Why::Edited { lines: 3 });
+        assert_eq!(
+            model.related_state(run, Relation::References),
+            RelatedState::NotAsked
+        );
+        model.ask_related(run, Relation::References);
+        let again = vec![("/repo/src/b.rs", (12, 1))];
+        related(
+            &mut model,
+            "src/a.rs",
+            (0, 3),
+            Relation::References,
+            again,
+            false,
+            false,
+        );
+        model.drop_related(run, Relation::References);
+        assert_eq!(
+            model.related_state(run, Relation::References),
+            RelatedState::NotAsked
+        );
+        let fresh = vec![("/repo/src/b.rs", (12, 1))];
+        related(
+            &mut model,
+            "src/a.rs",
+            (0, 3),
+            Relation::References,
+            fresh,
+            true,
+            true,
+        );
+        assert_eq!(
+            model.related_state(run, Relation::References),
+            RelatedState::Ready
+        );
+    }
+
+    #[test]
+    fn coupled_files_become_edges_with_their_commits() {
+        let mut model = model();
+        let mut counter = crate::coupling::Counter::default();
+        for _ in 0..4 {
+            counter.add(&[PathBuf::from("src/a.rs"), PathBuf::from("src/b.rs")]);
+        }
+        counter.add(&[PathBuf::from("src/a.rs"), PathBuf::from("gone.rs")]);
+        model.set_coupling(&counter.coupling(), Path::new("/repo"));
+        model.set_history(History::Done {
+            walked: 5,
+            head: "abc".into(),
+        });
+        let (graph, ids) = model.graph();
+        let a = ids[&model.file(Path::new("src/a.rs")).unwrap()];
+        let b = ids[&model.file(Path::new("src/b.rs")).unwrap()];
+        let coupled: Vec<(NodeId, u32)> = Vec::new();
+        let _ = coupled;
+        let edge = graph
+            .edges()
+            .iter()
+            .find(|edge| edge.kind == EdgeKind::ChangesWith && edge.from == a)
+            .unwrap();
+        assert_eq!((edge.to, edge.count), (b, 4));
+        assert_eq!(graph.node(a).commits, 5);
+        // a file not in the model is left out
+        assert_eq!(
+            graph
+                .edges()
+                .iter()
+                .filter(|edge| edge.kind == EdgeKind::ChangesWith)
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_definition_outside_the_repository_is_a_used_part_of_its_package() {
+        let mut model = model();
+        let field = Symbol {
+            callable: false,
+            ..member("config", 0, 1)
+        };
+        symbols(&mut model, "src/a.rs", vec![field]);
+        let a = model.file(Path::new("src/a.rs")).unwrap();
+        let config = model.symbol_at(a, (0, 3)).unwrap();
+        let generation = model.state(a).unwrap().generation;
+        model.apply(Update::Related {
+            file: PathBuf::from("src/a.rs"),
+            generation,
+            symbol: (0, 3),
+            relation: Relation::TypeDefinition,
+            places: Vec::new(),
+            outside: vec![Target::Dependency {
+                name: "serde".into(),
+                part: Some(Part {
+                    name: "Value".into(),
+                    file: "src/value.rs".into(),
+                    path: PathBuf::from("/cargo/serde/src/value.rs"),
+                    at: (10, 4),
+                    site: None,
+                }),
+            }],
+            first: true,
+            done: true,
+            error: None,
+        });
+        assert_eq!(model.packages(), ["serde"]);
+        let serde = model.package("serde").unwrap();
+        let (graph, ids) = model.graph();
+        let part = graph.find(" > serde > Value");
+        let edge = graph
+            .edges()
+            .iter()
+            .find(|edge| edge.kind == EdgeKind::TypeDefinition)
+            .unwrap();
+        assert_eq!(edge.from, ids[&config]);
+        assert_eq!(Some(edge.to), part, "{}", graph.path(edge.to));
+        assert_eq!(graph.node(edge.to).parent, Some(ids[&serde]));
+        // its docs are asked at its definition, there being no site in the repository
+        let part = model.node(serde).children[0];
+        let place = model.part_place(part).unwrap();
+        assert!(place.site.is_none());
+        assert_eq!(place.definition.at, (10, 4));
+    }
 }
