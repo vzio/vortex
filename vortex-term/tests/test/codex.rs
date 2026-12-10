@@ -313,6 +313,15 @@ async fn files_without_code_show_their_size() {
         .await;
     let rows = screen_rows(&session.app);
     assert!(rows.iter().any(|row| row.contains("2 KB")), "{rows:#?}");
+    // what is below a data file: only the files that change with it (no git here)
+    assert!(
+        rows.iter().any(|row| row.contains("Changes with")),
+        "{rows:#?}"
+    );
+    assert!(
+        rows.iter().any(|row| row.contains("no git history")),
+        "{rows:#?}"
+    );
 }
 
 /// Opens Codex on `src` of the repository (the Index puts the cursor on `src/net`, its first

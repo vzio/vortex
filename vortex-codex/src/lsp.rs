@@ -534,8 +534,8 @@ fn word_at(path: &Path, at: (u32, u32)) -> Option<String> {
 /// What an import site names, as a used part of a package: its last segment
 /// (`serde::Deserialize` is `Deserialize`, `"lodash/debounce"` is `debounce`).
 pub fn part_name(site: &str) -> String {
-    let site = site.trim_matches(|c| c == '"' || c == '\'' || c == '`');
-    site.rsplit(|c| c == ':' || c == '/' || c == '.')
+    let site = site.trim_matches(['"', '\'', '`']);
+    site.rsplit([':', '/', '.'])
         .find(|segment| !segment.is_empty())
         .unwrap_or(site)
         .to_string()

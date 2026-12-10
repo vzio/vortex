@@ -220,7 +220,7 @@ pub struct Column {
     pub sections: Vec<Section>,
     /// Its rows: headings, items and notes, in order.
     pub entries: Vec<Entry>,
-    /// What it says when it has no sections (a data file, a field).
+    /// What it says when it has no sections (a field), or above them (a data file's size).
     pub note: Option<String>,
     pub tier: Tier,
     /// Its left edge and the width of each sub-column.
@@ -718,9 +718,12 @@ fn draft(
         places.push(place);
         labels.push(label);
     }
-    let note = sections
-        .is_empty()
-        .then(|| sections::nothing_below(graph, id));
+    // a data or prose file says what it is above the files that change with it
+    let data_file = graph.node(id).kind == Kind::File
+        && !sections
+            .iter()
+            .any(|section| section.kind == SectionKind::Symbols);
+    let note = (sections.is_empty() || data_file).then(|| sections::nothing_below(graph, id));
     Draft {
         role,
         parent: id,

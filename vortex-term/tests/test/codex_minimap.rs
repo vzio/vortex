@@ -146,7 +146,7 @@ async fn on_a_file_the_right_column_has_symbols_imports_and_importers_each_numbe
     let crumbs = index.column(Role::Crumbs).unwrap();
     assert_eq!(crumbs.items().count(), 3);
     assert!(crumbs.marked_item().is_some());
-    // the right column: the file's three sections, in this order, with their headings
+    // the right column: the file's Bibliography, in this order, with its headings
     let right = index.column(Role::Right).unwrap();
     let kinds: Vec<SectionKind> = right.sections.iter().map(|section| section.kind).collect();
     assert_eq!(
@@ -154,11 +154,13 @@ async fn on_a_file_the_right_column_has_symbols_imports_and_importers_each_numbe
         [
             SectionKind::Symbols,
             SectionKind::Imports,
-            SectionKind::ImportedBy
+            SectionKind::ImportedBy,
+            SectionKind::Dependencies,
+            SectionKind::ChangesWith,
         ]
     );
     let text = index.sheet.to_text();
-    for heading in ["Imports", "Imported by"] {
+    for heading in ["Imports", "Imported by", "Dependencies", "Changes with"] {
         assert!(text.contains(heading), "{heading}:\n{text}");
     }
     // each section with items is numbered from 1 (a heading's section has its own count)

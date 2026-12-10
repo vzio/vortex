@@ -42,8 +42,11 @@ fn symbol(name: &str, from: u32, to: u32) -> Value {
 
 /// Whether the model has a package outside the repository called `name`.
 fn has_dependency(model: &Model, name: &str) -> bool {
-    model.edges().any(|edge| {
-        matches!(model.node(edge.to).kind, NodeKind::Dependency) && model.node(edge.to).name == name
+    // an edge into the package or into a part of it (what the repository uses of it)
+    model.package(name).is_some_and(|package| {
+        model
+            .edges()
+            .any(|edge| edge.to == package || model.node(edge.to).parent == Some(package))
     })
 }
 
@@ -66,14 +69,12 @@ fn dependency_mapped(name: &str) -> bool {
         let (Some(model), Some(map)) = (s.model.as_ref(), s.map.as_ref()) else {
             return false;
         };
-        model.edges().any(|edge| {
-            model.node(edge.to).name == name
-                && matches!(model.node(edge.to).kind, NodeKind::Dependency)
-                && map
-                    .to_graph
-                    .get(&edge.to)
+        has_dependency(model, name)
+            && model.package(name).is_some_and(|package| {
+                map.to_graph
+                    .get(&package)
                     .is_some_and(|&id| map.layout.contains(id))
-        })
+            })
     })
     .unwrap_or(false)
 }
