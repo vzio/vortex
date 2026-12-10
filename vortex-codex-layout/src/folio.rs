@@ -20,7 +20,8 @@
 //!   implementations left of, and next to, what they implement); an item keeps its slot unless a
 //!   relation says it must be further right (cycles aside), so adding a card moves the fewest. A
 //!   new item goes right of what it uses... left of what uses it, near the rows of its
-//!   neighbours; one with no relation, in the column with the fewest cards.
+//!   neighbours; one with no relation, in the column with the fewest cards. Weight comes second:
+//!   new items take their rows heaviest first (relations on the Folio; without any, lines).
 //! - **Drawing** ([`page`], [`view`]): cards of one size (full when there are very few and they
 //!   fit, compact otherwise), lines sharp and orthogonal routed around the cards (a search over
 //!   the cells that pays for bends, crossings and running along another line, but not for
@@ -545,7 +546,19 @@ impl Folio {
                 });
             }
         }
-        // then the new items' rows, once the columns hold: near their neighbours'
+        // then the new items' rows, once the columns hold: near their neighbours', the heaviest
+        // first (the most relations on the Folio; among cards with none, the most lines), so
+        // that they get the rows they want and the lighter ones make room. Ties keep the order
+        // the items came in, which follows the relations as they were sent.
+        fresh.sort_by_key(|&at| {
+            let relations = neighbours[at].len();
+            let lines = if relations == 0 {
+                self.items[at].lines
+            } else {
+                0
+            };
+            Reverse((relations, lines))
+        });
         for at in fresh {
             let Some(Slot { column, .. }) = self.items[at].slot else {
                 continue;
@@ -1976,6 +1989,43 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
             assert_eq!((old.column + 1, old.row), (new.column, new.row));
         }
         assert_eq!(column(&folio, "src/main.rs > main"), 0);
+    }
+
+    #[test]
+    fn new_cards_take_their_rows_heaviest_first() {
+        let mut graph = Graph::parse(
+            "repo\tdemo\nfile\ta.rs\t90\nmember\ta.rs > small\t5\tf\n\
+             member\ta.rs > big\t60\tf\nmember\ta.rs > hub\t5\tf\n\
+             member\ta.rs > user\t5\tf\nmember\ta.rs > other\t5\tf\n",
+        )
+        .unwrap();
+        let find = |graph: &Graph, path: &str| graph.find(path).unwrap();
+        // no relations: the bigger takes the first row, though it came second
+        let mut folio = Folio::new();
+        folio.add_all(
+            &graph,
+            &[find(&graph, "a.rs > small"), find(&graph, "a.rs > big")],
+        );
+        let row = |folio: &Folio, path: &str| {
+            folio.items[folio.position(path).unwrap()].slot.unwrap().row
+        };
+        assert!(row(&folio, "a.rs > big") < row(&folio, "a.rs > small"));
+        // the one with more relations on the Folio before the one with more lines
+        let (hub, user, other) = (
+            find(&graph, "a.rs > hub"),
+            find(&graph, "a.rs > user"),
+            find(&graph, "a.rs > other"),
+        );
+        graph.edge(user, hub, EdgeKind::Calls, 1, false);
+        graph.edge(other, hub, EdgeKind::Calls, 1, false);
+        let mut folio = Folio::new();
+        folio.add_all(&graph, &[user, other]);
+        folio.add_all(&graph, &[find(&graph, "a.rs > big"), hub]);
+        assert_eq!(
+            column(&folio, "a.rs > hub"),
+            column(&folio, "a.rs > user") + 1
+        );
+        assert!(row(&folio, "a.rs > hub") <= row(&folio, "a.rs > big"));
     }
 
     #[test]
