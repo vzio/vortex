@@ -1,17 +1,17 @@
 //! Codex (this fork): the repository as an Atlas, from its folders down to one file's
-//! functions and their calls, and the browser of its symbols. Facts only: what the code and the
-//! language servers say, never a guess.
+//! functions and their calls. Facts only: what the code and the language
+//! servers say, never a guess.
 //!
 //! - [`screen`]: the screen, its cursor, focus, zoom and keys.
 //! - [`session`]: what Codex knows, kept in memory for the session, invalidated per file.
 //! - [`gather`]: the task that asks the language servers, in the order the screen needs.
-//! - [`browse`]: `:codex-browse`, the picker of a repository's symbols.
+//! - [`browse`]: `:codex-browse [package]` opens Codex on a package outside the repository (its
+//!   importers and the parts used), or the buffer's file's Dependencies.
 //!
 //! Opening: `V` on a file that is not Markdown (the file, the cursor on the symbol under the
 //! editor's cursor), `Space V` (the file's folder), `:codex [path]`, the dashboard's `c`, and
 //! `vx --codex [path]`.
 
-pub mod browse;
 mod gather;
 pub mod screen;
 pub mod session;

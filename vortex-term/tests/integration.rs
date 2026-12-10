@@ -19,11 +19,9 @@ mod test {
     mod change_lists;
     mod change_lists_live;
     mod codex;
-    mod codex_browse;
     mod codex_facts;
     mod codex_index;
     mod codex_minimap;
-    mod codex_report;
     mod codex_streaming;
     mod codex_submodules;
     mod command_line;

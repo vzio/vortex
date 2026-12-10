@@ -1,13 +1,11 @@
 //! Temporary documents: opened on a language server with `didOpen`, never written to disk, and
-//! closed with `didClose` when dropped (a request done, its task aborted, the map or the browser
-//! closed). While open, and [`HiddenDocuments::LINGER`] after, the diagnostics the server sends
-//! for them are dropped (`Application`'s `publishDiagnostics`).
+//! closed with `didClose` when dropped (a request done, its task aborted, the map closed). While
+//! open, and [`HiddenDocuments::LINGER`] after, the diagnostics the server sends for them are
+//! dropped (`Application`'s `publishDiagnostics`).
 //!
-//! Codex's map and its browser share them. They open two kinds: probes from the templates of
-//! `codex-probe` (under a virtual path no file has) and real files the editor doesn't have open
-//! (with their text on disk, see [`open_file`]), for the servers that answer only about open
-//! documents. A file the editor has open is never opened again: its buffer is the user's.
-
+//! They open real files the editor doesn't have open (with their text on disk, see
+//! [`open_file`]), for the servers that answer only about open documents. A file the editor has
+//! open is never opened again: its buffer is the user's.
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
