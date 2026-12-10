@@ -163,6 +163,42 @@ impl DiffProviderRegistry {
         });
     }
 
+    /// The files each commit of HEAD's history changed, newest first, for at most `most`
+    /// commits (merges skipped), blocking: what Codex's change coupling counts (this fork).
+    /// Stops when `f` returns `false`. Returns HEAD's id and the working tree.
+    pub fn for_each_commit_files(
+        &self,
+        cwd: &Path,
+        trust_full: bool,
+        most: usize,
+        mut f: impl FnMut(Vec<PathBuf>) -> bool,
+    ) -> Result<(String, PathBuf)> {
+        let mut first_err = None;
+        for provider in &self.providers {
+            match provider.for_each_commit_files(cwd, trust_full, most, &mut f) {
+                Ok(walked) => return Ok(walked),
+                Err(err) => {
+                    first_err.get_or_insert(err);
+                }
+            }
+        }
+        Err(first_err.unwrap_or_else(|| anyhow!("no diff provider returns success")))
+    }
+
+    /// HEAD's id, in hex.
+    pub fn head_id(&self, cwd: &Path, trust_full: bool) -> Result<String> {
+        let mut first_err = None;
+        for provider in &self.providers {
+            match provider.head_id(cwd, trust_full) {
+                Ok(head) => return Ok(head),
+                Err(err) => {
+                    first_err.get_or_insert(err);
+                }
+            }
+        }
+        Err(first_err.unwrap_or_else(|| anyhow!("no diff provider returns success")))
+    }
+
     /// The whole commit log of HEAD in sections, like `for_each_log_entry` but blocking until it
     /// is all read.
     pub fn log_entries(&self, cwd: &Path, trust_full: bool) -> Result<Vec<LogEntry>> {
@@ -416,6 +452,31 @@ impl DiffProvider {
         match self {
             #[cfg(feature = "git")]
             Self::Git => git::for_each_log_entry(cwd, trust_full, f),
+            Self::None => bail!("No diff support compiled in"),
+        }
+    }
+
+    fn for_each_commit_files(
+        &self,
+        cwd: &Path,
+        trust_full: bool,
+        most: usize,
+        f: impl FnMut(Vec<PathBuf>) -> bool,
+    ) -> Result<(String, PathBuf)> {
+        match self {
+            #[cfg(feature = "git")]
+            Self::Git => git::for_each_commit_files(cwd, trust_full, most, f),
+            Self::None => {
+                let _ = (cwd, trust_full, most, f);
+                bail!("No diff support compiled in")
+            }
+        }
+    }
+
+    fn head_id(&self, cwd: &Path, trust_full: bool) -> Result<String> {
+        match self {
+            #[cfg(feature = "git")]
+            Self::Git => git::head_id(cwd, trust_full),
             Self::None => bail!("No diff support compiled in"),
         }
     }

@@ -5,18 +5,20 @@
 //! servers), `vortex-term` puts the cells on a screen.
 //!
 //! - [`graph`]: the input, a tree (repository, folders, files, types, members, dependencies) and
-//!   weighted edges (imports, calls, references, implements).
-//! - [`layout`]: a constellation: one fixed point per node, children on a spiral around their
+//!   weighted edges (imports, calls, references, implements, changes with, definitions).
+//! - [`cycles`]: the import cycles between files.
+//! - [`layout`]: an Atlas: one fixed point per node, children on a spiral around their
 //!   parent, from the hierarchy alone.
 //! - [`zoom`]: the camera (a center and a scale over the fixed world) and the weights.
 //! - [`cards`]: forms by weight (box, block, blip) and what each card says.
-//! - [`render`]: the whole repository drawn into cells (the constellation, the expanded
+//! - [`render`]: the whole repository drawn into cells (the Atlas, the expanded
 //!   view): tree lines and cards, belonging only. No import or call lines: connections belong
 //!   to the Folio, a later view.
 //! - [`index`]: the Index, columns of a folder's (or a file's) children, numbered by weight.
 //! - [`navigate`]: the cursor's moves between cards, and the info line.
 
 pub mod cards;
+pub mod cycles;
 pub mod graph;
 pub mod index;
 pub mod layout;

@@ -47,6 +47,10 @@ name = "integration"
 path = "tests/integration.rs"
 
 [[test]]
+name = "atlas_guard"
+path = "tests/atlas_guard.rs"
+
+[[test]]
 name = "name_guard"
 path = "tests/name_guard.rs"
 

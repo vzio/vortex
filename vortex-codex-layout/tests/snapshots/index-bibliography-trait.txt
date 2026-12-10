@@ -1,0 +1,51 @@
+focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > Authenticator | 200x50 | minimap 106x50 | Crumbs block 5 entries 5 items, Middle compact 17 entries 12 items, Right full 11 entries 2 items
+■ demo         Symbols (3)                              Members                              │relations of Authenticator
+■ src/         ┌ 1 authenticate() ────────────────────┐   none                               │
+■ modules/     │ 40 loc                               │ Callers                              │
+■ auth/        ├ 2 verify() ──────────────────────────┤   none                               │
+■ login.rs     │ 12 loc                               │ Callees                              │
+               ├ 3 Authenticator ─────────────────────┤   none                               │
+               │ 8 loc                                │ Implementations (2)                  │
+               └──────────────────────────────────────┘ ┌ 1 PasswordAuth ──────────────────┐ │
+               Imports (2)                              │ .../src/modules/auth/session.rs  │ │
+               ┌ 1 user.rs ───────────────────────────┐ │ 30 loc                           │ │
+               │ .../src/modules/account/             │ ├ 2 TokenAuth ─────────────────────┤ │
+               ├ 2 session.rs ────────────────────────┤ │ .../server/http/routes/api.rs    │ │
+               │ .../modules/auth/ (cycle dependency) │ │ 24 loc                           │ │
+               └──────────────────────────────────────┘ └──────────────────────────────────┘ │
+               Imported by (3)                          References                           │
+               ┌ 1 api.rs ────────────────────────────┐   none                               │
+               │ .../src/server/http/routes/          │                                      │
+               ├ 2 session.rs ────────────────────────┤                                      │
+               │ .../modules/auth/ (cycle dependency) │                                      │
+               ├ 3 main.rs ───────────────────────────┤                                      │
+               │ .../src/cli/                         │                                      │
+               └──────────────────────────────────────┘                                      │
+               Dependencies (2)                                                              │
+               ┌ 1 serde ─────────────────────────────┐                                      │
+               │ 2 sites                              │                                      │                    ┌────────────────────────────┐  ┌─>PasswordAuth - .../src/modules/auth/session.rs
+               ├ 2 tokio ─────────────────────────────┤                                      │      no callers    │ Authenticator              │──┴─>TokenAuth - .../src/server/http/routes/api.rs
+               │ 1 site                               │                                      │                    │ .../modules/auth/login.rs  │
+               └──────────────────────────────────────┘                                      │                    └────────────────────────────┘
+               Changes with (2)                                                              │
+               ┌ 1 session.rs ────────────────────────┐                                      │
+               │ .../modules/auth/, 7 of 12 commits   │                                      │
+               ├ 2 api.rs ────────────────────────────┤                                      │
+               │ .../http/routes/, 4 of 12 commits    │                                      │
+               └──────────────────────────────────────┘                                      │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │
+                                                                                             │

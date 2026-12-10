@@ -20,12 +20,12 @@ ignore = "0.4"
 log = "0.4"
 futures-util.workspace = true
 tokio = { version = "1", features = ["fs", "time"] }
+serde_json = "1.0"
 
 [dev-dependencies]
 vortex-loader = { path = "../vortex-loader" }
 arc-swap.workspace = true
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "macros", "sync"] }
 tokio-stream.workspace = true
-serde_json = "1.0"
 parking_lot.workspace = true
 toml.workspace = true

@@ -1,11 +1,11 @@
-//! The minimap: the constellation beside the Index's columns, a picture of where the cursor is.
+//! The minimap: the Atlas beside the Index's columns, a picture of where the cursor is.
 //! It follows the cursor and never takes it; its lines change meaning with what the cursor is
 //! on.
 //!
-//! - **Structure, on a folder**: the constellation as the expanded view draws it
+//! - **Structure, on a folder**: the Atlas as the expanded view draws it
 //!   ([`crate::render`]: cards, diagonal dashed tree lines, tints by top folder), centred on the
 //!   hovered item, its zoom by depth: the scale fits the current level's whole disk around the
-//!   hovered item (at the repository's root, the whole constellation; deeper, the current
+//!   hovered item (at the repository's root, the whole Atlas; deeper, the current
 //!   folder's cluster). Calm: every cell is dimmed but the hovered card (heavy, as the
 //!   expanded view's focus), the cards of its parent chain and the tree lines between them.
 //! - **Relations, on a file, a function or a type**: the directory layout is left entirely; a
@@ -28,7 +28,7 @@ use crate::zoom::{fit_scale, Camera};
 /// What the minimap shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// The constellation and its tree lines: the repository's layout.
+    /// The Atlas and its tree lines: the repository's layout.
     Structure,
     /// The hovered node and its relations, ignoring where things live.
     Relations,
@@ -39,7 +39,7 @@ pub enum Mode {
 pub enum Tone {
     #[default]
     Blank,
-    /// Structure: the rest of the constellation (a card's border, its text, a tree line).
+    /// Structure: the rest of the Atlas (a card's border, its text, a tree line).
     Dim,
     /// Structure: a tree line of the rest.
     DimLine,
@@ -175,7 +175,7 @@ fn placed(graph: &Graph, layout: &Layout, id: NodeId) -> NodeId {
         .unwrap_or(Graph::ROOT)
 }
 
-/// Structure: the constellation centred on the hovered item, the current level's disk fitted
+/// Structure: the Atlas centred on the hovered item, the current level's disk fitted
 /// around it, dimmed but for the hovered item, its parent chain and the lines between them.
 fn structure(graph: &Graph, layout: &Layout, facts: &Facts, view: &MinimapView) -> Minimap {
     let (width, height) = (view.width.max(1), view.height.max(1));
@@ -351,14 +351,8 @@ fn relations(graph: &Graph, facts: &Facts, view: &MinimapView) -> Minimap {
     let mut map = Minimap::new(Mode::Relations, width, height);
     let hovered = view.hovered;
     let (into, out) = sections::relations(graph, facts, hovered).unwrap_or((
-        Section {
-            kind: SectionKind::Callers,
-            items: Vec::new(),
-        },
-        Section {
-            kind: SectionKind::Callees,
-            items: Vec::new(),
-        },
+        Section::new(SectionKind::Callers, Vec::new()),
+        Section::new(SectionKind::Callees, Vec::new()),
     ));
     caption(
         &mut map,

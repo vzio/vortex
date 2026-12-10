@@ -2,10 +2,10 @@
 //!
 //! - **The Index** (the default, [`index`]): Miller columns of the focus's children, numbered by
 //!   weight, with its parents on the left and the cursor's children on the right.
-//! - **The constellation** (`e`, the expanded view): the whole repository drawn from the focus,
+//! - **The Atlas** (`e`, the expanded view): the whole repository drawn from the focus,
 //!   as below.
 //!
-//! In the constellation:
+//! In the Atlas:
 //!
 //! - **Focus and cursor**: the focus is the node whose system the view fits (its children
 //!   around it); the cursor is the card the info line describes. `h` `j` `k` `l` move the cursor
@@ -14,7 +14,7 @@
 //!   (re-centred, re-weighed: one level in), or opens the editor on a function, or on the focused
 //!   file; `Esc` focuses the parent (one level out) and leaves at the repository; `V` leaves from
 //!   anywhere.
-//! - **The view**: the constellation, the whole repository drawn from the focus at the camera's
+//! - **The view**: the Atlas, the whole repository drawn from the focus at the camera's
 //!   scale, belonging only (tree lines and cards: no import or call lines, which belong to the
 //!   Folio, a later view). It pans when the cursor reaches the edge.
 //! - **Zoom**: `+` `-` scale the view around the focus (the world never moves: a zoom is a scale).
@@ -46,6 +46,7 @@ use vortex_view::{
 use super::session::{self, Lease, Map, Wants};
 use crate::ui::keyhelp::KeyHelp;
 use vortex_codex_layout::index::{Index, IndexView};
+use vortex_codex_layout::sections::SectionKind;
 
 mod index;
 
@@ -61,6 +62,11 @@ pub enum Target {
     /// A file's folder (`Space V`): the closest folder with more than one child, the cursor on
     /// the file.
     Folder(PathBuf),
+    /// A file's Bibliography at its Dependencies (`:codex-browse`).
+    Dependencies(PathBuf),
+    /// A package outside the repository, as a node (`:codex-browse <package>`): its importers
+    /// and the parts used. Until an answer points into it, `file`'s Dependencies.
+    Package { name: String, file: Option<PathBuf> },
 }
 
 /// A focus, its cursor and its camera: a history entry.
@@ -107,7 +113,7 @@ pub struct Codex {
     wants: Option<((u64, u64), Place, Wants)>,
     search: Rc<RefCell<Option<String>>>,
     opened: Instant,
-    /// The constellation (`e`) in place of the Index.
+    /// The Atlas (`e`) in place of the Index.
     expanded: bool,
     /// The last Index: the map's version, the view it was made for, the columns.
     index: Option<(u64, IndexView, Index)>,
@@ -121,6 +127,11 @@ pub struct Codex {
     minimap: bool,
     /// The last minimap drawn.
     minimap_cache: Option<index::MinimapCache>,
+    /// The section of the focus the cursor goes to once it has an item (`:codex-browse`).
+    want_section: Option<vortex_codex_layout::sections::SectionKind>,
+    /// A package asked for and not known yet, and the place shown meanwhile: the package's
+    /// node once an answer points into it, if the place is still that one.
+    package: Option<(String, Place)>,
 }
 
 impl Codex {
@@ -152,6 +163,8 @@ impl Codex {
             settle: index::Settle::default(),
             minimap: true,
             minimap_cache: None,
+            want_section: None,
+            package: None,
         }
     }
 
@@ -188,7 +201,7 @@ impl Codex {
         (self.tree_lines, self.tint)
     }
 
-    /// Whether the constellation (`e`) shows in place of the Index.
+    /// Whether the Atlas (`e`) shows in place of the Index.
     pub fn expanded(&self) -> bool {
         self.expanded
     }
@@ -211,7 +224,7 @@ impl Codex {
     }
 
     /// The opening target, once the model knows the repository.
-    fn resolve_target(&mut self, model: &Model) {
+    fn resolve_target(&mut self, model: &Model, map: &Map) {
         let Some(target) = self.target.take() else {
             return;
         };
@@ -233,6 +246,31 @@ impl Codex {
                     place(id, id)
                 }
                 None => place(Model::ROOT, Model::ROOT),
+            },
+            Target::Dependencies(file) => match model.file(&file) {
+                Some(id) => {
+                    self.want_section = Some(SectionKind::Dependencies);
+                    place(id, id)
+                }
+                None => place(Model::ROOT, Model::ROOT),
+            },
+            // (a package the map has no card for yet is waited for: it is not a place to show)
+            Target::Package { name, file } => match model
+                .package(&name)
+                .filter(|id| map.to_graph.contains_key(id))
+            {
+                Some(id) => place(id, id),
+                None => {
+                    let at = match file.as_deref().and_then(|file| model.file(file)) {
+                        Some(id) => {
+                            self.want_section = Some(SectionKind::Dependencies);
+                            place(id, id)
+                        }
+                        None => place(Model::ROOT, Model::ROOT),
+                    };
+                    self.package = Some((name, at));
+                    at
+                }
             },
             Target::Folder(file) => match model.find(&file) {
                 Some(id) => {
@@ -285,10 +323,10 @@ impl Codex {
             session.sync(editor);
             session.poll();
             let header_progress = progress(session);
-            let (Some(model), Some(_)) = (session.model.as_mut(), session.map.as_ref()) else {
+            let (Some(model), Some(map)) = (session.model.as_mut(), session.map.as_ref()) else {
                 return None;
             };
-            self.resolve_target(model);
+            self.resolve_target(model, map);
             self.place.focus = Self::alive(model, self.place.focus);
             self.place.cursor = Self::alive(model, self.place.cursor);
             // a repository inside this one (a submodule) is scanned when focused
@@ -698,7 +736,7 @@ impl Codex {
             return KeyResult::Ignored;
         }
         if !self.expanded {
-            if let Some(result) = self.index_key(key) {
+            if let Some(result) = self.index_key(key, cx) {
                 return result;
             }
         }
@@ -706,7 +744,7 @@ impl Codex {
             KeyCode::Char('V') => return KeyResult::Close,
             KeyCode::Char('e') => {
                 self.expanded = !self.expanded;
-                // the views ask different things (the constellation, calls): plan again
+                // the views ask different things (the Atlas, calls): plan again
                 self.wants = None;
                 return KeyResult::Consumed;
             }
@@ -815,11 +853,7 @@ impl Codex {
             let missing = width.saturating_sub(self.digits.len());
             return format!("#{}{}", self.digits, "_".repeat(missing));
         }
-        let view = if self.expanded {
-            "constellation"
-        } else {
-            "index"
-        };
+        let view = if self.expanded { "atlas" } else { "index" };
         session::with(|session| {
             let model = session.model.as_ref()?;
             let kind = match model.node(Self::alive(model, self.place.focus)).kind {
@@ -916,15 +950,22 @@ pub fn help() -> KeyHelp {
                     ("j k", "the cursor down / up the middle column"),
                     ("h", "up a level (the left column)"),
                     ("l", "into the item under the cursor (the right column)"),
-                    ("Enter", "an import, importer, caller or callee: go to it"),
-                    ("Enter", "a file or a symbol in the editor; a folder, as l"),
+                    ("Enter", "an entry of a section: go to that node (ga back)"),
+                    (
+                        "Enter",
+                        "a dependency: into the package; a used part: its docs",
+                    ),
+                    (
+                        "Enter",
+                        "a reference: the editor there; a file or symbol: the editor",
+                    ),
                     ("0-9", "the item with that number in its section"),
                     ("Esc", "drop a partial number; up a level; out at the top"),
                     ("m", "the minimap on / off (when there is room)"),
                 ],
             ),
             (
-                "constellation",
+                "atlas",
                 vec![
                     ("h j k l", "the cursor to the nearest card"),
                     ("H J K L", "the cursor to the next group"),
@@ -938,7 +979,7 @@ pub fn help() -> KeyHelp {
             (
                 "both",
                 vec![
-                    ("e", "the Index / the constellation"),
+                    ("e", "the Index / the Atlas"),
                     ("s", "find a node by name"),
                     ("ga", "back to the last place"),
                     ("V", "out of Codex"),

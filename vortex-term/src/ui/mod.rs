@@ -537,6 +537,14 @@ pub mod completers {
             .collect()
     }
 
+    /// The packages Codex knows of (this fork's `:codex-browse`).
+    pub fn codex_package(_editor: &Editor, input: &str) -> Vec<Completion> {
+        fuzzy_match(input, crate::codex::packages(), false)
+            .into_iter()
+            .map(|(name, _)| ((0..), name.into()))
+            .collect()
+    }
+
     pub fn setting(_editor: &Editor, input: &str) -> Vec<Completion> {
         static KEYS: LazyLock<Vec<String>> = LazyLock::new(|| {
             let mut keys = Vec::new();

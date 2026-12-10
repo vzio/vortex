@@ -1,6 +1,6 @@
 //! Codex (this fork), the Index: its columns, its keys (`j` `k` `h` `l`, `Enter`, `Esc`), the
 //! index numbers typed with digits, the settling of the focus column's order, no calls asked
-//! and no connection lines drawn, and `e` to the constellation and back.
+//! and no connection lines drawn, and `e` to the Atlas and back.
 //!
 //! The repositories are small and made for each test. What the language server gives (imports,
 //! calls) comes from the scripted fake server of `codex_facts.rs`; every wait has a deadline.
@@ -581,7 +581,7 @@ async fn the_index_asks_calls_only_for_the_functions_it_shows() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_index_draws_no_connection_lines() {
-    // the constellation's connection glyphs: arrows, heavy and double lines
+    // the Atlas's connection glyphs: arrows, heavy and double lines
     const GLYPHS: &str = "→←↑↓━┃═║";
     let mut fixture = imports_fixture(0).await;
     let root = fixture.root.clone();
@@ -626,7 +626,7 @@ async fn the_index_draws_no_connection_lines() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn e_toggles_the_constellation_and_back() {
+async fn e_toggles_the_atlas_and_back() {
     let (_dir, root) = repo();
     let mut session = open_index(&root, "src", "src/net").await;
     assert!(!codex(&session).unwrap().expanded());
@@ -634,8 +634,8 @@ async fn e_toggles_the_constellation_and_back() {
     session.keys("e").await;
     assert!(codex(&session).unwrap().expanded());
     session.run_for(Duration::from_millis(60)).await;
-    assert_eq!(codex_status(&session), "constellation, folder");
-    // the constellation is drawn
+    assert_eq!(codex_status(&session), "atlas, folder");
+    // the Atlas is drawn
     assert!(codex(&session).unwrap().drawing().is_some());
     // the place is the same
     assert_eq!(

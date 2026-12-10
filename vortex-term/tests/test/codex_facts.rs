@@ -71,6 +71,18 @@ impl Fixture {
         open: &str,
         at: Position,
     ) -> Self {
+        Self::start_with(files, script, open, at, |_| {}).await
+    }
+
+    /// Like [`Fixture::start`], with `prepare` run on the root (with its empty `.git` folder
+    /// and the files) before the editor starts: to make a real git repository of it.
+    pub(super) async fn start_with(
+        files: &[(&str, &str)],
+        script: Option<&dyn Fn(&Path) -> Script>,
+        open: &str,
+        at: Position,
+        prepare: impl FnOnce(&Path),
+    ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = std::fs::canonicalize(dir.path()).unwrap();
         std::fs::create_dir_all(root.join(".git")).unwrap();
@@ -79,6 +91,7 @@ impl Fixture {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         }
+        prepare(&root);
         let aux = tempfile::tempdir().unwrap();
         let mut config = test_config();
         let loader = match script {
@@ -323,7 +336,7 @@ async fn calls_fixture() -> Fixture {
         Position::new(9, 4),
     )
     .await;
-    // the calls are the constellation's: the Index asks for none
+    // the calls are the Atlas's: the Index asks for none
     fixture.keys("Ve").await;
     fixture
         .until_model("a call edge from third", |model, root| {
@@ -453,7 +466,7 @@ async fn incomplete_fixture(lib: &'static str, resolved: bool) -> Fixture {
         Position::new(1, 4),
     )
     .await;
-    // the calls are the constellation's: the Index asks for none
+    // the calls are the Atlas's: the Index asks for none
     fixture.keys("Ve").await;
     fixture
         .until_model("the calls of twice asked", |model, root| {

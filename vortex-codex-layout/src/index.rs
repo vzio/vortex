@@ -178,6 +178,9 @@ pub struct IndexView {
     pub notes: Vec<(NodeId, SectionKind, String)>,
     /// Leave room for the minimap when there is enough.
     pub minimap: bool,
+    /// The sections no language server can fill, by node: left out (no server, no
+    /// References).
+    pub absent: Vec<(NodeId, SectionKind)>,
 }
 
 impl IndexView {
@@ -191,6 +194,7 @@ impl IndexView {
             height,
             notes: Vec::new(),
             minimap: false,
+            absent: Vec::new(),
         }
     }
 }
@@ -216,7 +220,7 @@ pub struct Column {
     pub sections: Vec<Section>,
     /// Its rows: headings, items and notes, in order.
     pub entries: Vec<Entry>,
-    /// What it says when it has no sections (a data file, a field).
+    /// What it says when it has no sections (a field), or above them (a data file's size).
     pub note: Option<String>,
     pub tier: Tier,
     /// Its left edge and the width of each sub-column.
@@ -568,18 +572,51 @@ struct Draft {
     full: Vec<usize>,
     /// Where each entry of a relation lives (`.../auth/login.rs`), empty for the others.
     places: Vec<String>,
+    /// What each entry says after its place (`7 of 12 commits`), mostly empty.
+    labels: Vec<String>,
     /// What each section says when empty.
     notes: Vec<String>,
+    /// What each section with entries says after its heading (`loading...`).
+    more: Vec<Option<String>>,
     note: Option<String>,
 }
 
-/// A section's heading as drawn: `Imports (3)`, or the heading alone while it is empty.
-fn heading_text(section: &Section) -> String {
+/// A section's heading as drawn: `Imports (3)`, or the heading alone while it is empty; what
+/// it says while it still loads after it (`References (12) loading...`).
+fn heading_text(section: &Section, more: Option<&str>) -> String {
     let heading = section.kind.heading().unwrap_or_default();
-    match section.items.len() {
+    let heading = match section.items.len() {
         0 => heading.to_string(),
-        n => format!("{heading} ({n})"),
+        _ => format!("{heading} ({})", section.count()),
+    };
+    match more {
+        Some(more) if !section.items.is_empty() => format!("{heading} {more}"),
+        _ => heading,
     }
+}
+
+/// An entry's place and label together: `src/, (cycle dependency)` reads `src/ (cycle
+/// dependency)`, `.../auth/login.rs, line 42`.
+fn joined(place: &str, label: &str) -> String {
+    match (place.is_empty(), label.is_empty()) {
+        (_, true) => place.to_string(),
+        (true, false) => label.to_string(),
+        (false, false) if label.starts_with('(') => format!("{place} {label}"),
+        (false, false) => format!("{place}, {label}"),
+    }
+}
+
+/// [`joined`] in `room` characters: the place cut at a folder to leave the label whole.
+fn joined_cut(place: &str, label: &str, room: usize) -> String {
+    let full = joined(place, label);
+    if full.chars().count() <= room || place.is_empty() {
+        return cards::cut(&full, room);
+    }
+    let rest = full.chars().count() - place.chars().count();
+    if rest + 4 >= room {
+        return cards::cut(&full, room);
+    }
+    joined(&sections::cut_path(place, room - rest), label)
 }
 
 /// The entries of `sections`: each one's heading (if it has one), then its items, or a note
@@ -609,28 +646,34 @@ fn draft(
     order: Option<&[Vec<NodeId>]>,
 ) -> Draft {
     let mut sections = sections::sections(graph, facts, id);
+    sections.retain(|section| !view.absent.contains(&(id, section.kind)));
     if let Some(order) = order {
         for (section, held) in sections.iter_mut().zip(order) {
             section.items = settled(graph, facts, std::mem::take(&mut section.items), held);
         }
     }
     let entries = entries_of(&sections);
+    let note_of = |section: &Section| {
+        view.notes
+            .iter()
+            .find(|(node, kind, _)| *node == id && *kind == section.kind)
+            .map(|(_, _, note)| note.clone())
+    };
     let notes = sections
         .iter()
-        .map(|section| {
-            view.notes
-                .iter()
-                .find(|(node, kind, _)| *node == id && *kind == section.kind)
-                .map_or_else(|| "none".to_string(), |(_, _, note)| note.clone())
-        })
+        .map(|section| note_of(section).unwrap_or_else(|| "none".to_string()))
         .collect();
-    // the places of the relations' entries, trimmed together with the node itself
+    let more = sections.iter().map(note_of).collect();
+    // the places of the relations' entries in the repository (not packages), trimmed together
+    // with the node itself
+    let in_repository = |node: NodeId| graph.file_of(node).is_some();
     let related: Vec<NodeId> = std::iter::once(id)
         .chain(
             sections
                 .iter()
                 .filter(|section| section.kind.is_relation())
-                .flat_map(|section| section.items.iter().copied()),
+                .flat_map(|section| section.items.iter().copied())
+                .filter(|&node| in_repository(node)),
         )
         .collect();
     let trimmed = if related.len() > 1 {
@@ -651,10 +694,12 @@ fn draft(
     }
     let mut full = Vec::with_capacity(entries.len());
     let mut places = Vec::with_capacity(entries.len());
+    let mut labels = Vec::with_capacity(entries.len());
     for entry in &entries {
         let Entry::Item(section, index) = *entry else {
             full.push(0);
             places.push(String::new());
+            labels.push(String::new());
             continue;
         };
         let item = sections[section].items[index];
@@ -663,13 +708,22 @@ fn draft(
         } else {
             String::new()
         };
-        let lines = full_lines_of(graph, facts, item).len() + usize::from(!place.is_empty());
+        let label = sections[section]
+            .label(item)
+            .unwrap_or_default()
+            .to_string();
+        let said = !place.is_empty() || !label.is_empty();
+        let lines = full_lines_of(graph, facts, item).len() + usize::from(said);
         full.push(lines.clamp(1, MAX_LINES));
         places.push(place);
+        labels.push(label);
     }
-    let note = sections
-        .is_empty()
-        .then(|| sections::nothing_below(graph, id));
+    // a data or prose file says what it is above the files that change with it
+    let data_file = graph.node(id).kind == Kind::File
+        && !sections
+            .iter()
+            .any(|section| section.kind == SectionKind::Symbols);
+    let note = (sections.is_empty() || data_file).then(|| sections::nothing_below(graph, id));
     Draft {
         role,
         parent: id,
@@ -678,7 +732,9 @@ fn draft(
         marked: None,
         full,
         places,
+        labels,
         notes,
+        more,
         note,
     }
 }
@@ -748,29 +804,31 @@ fn plan(draft: &Draft, tier: Tier, height: usize, most: usize) -> Plan {
     }
 }
 
-/// The line of an item as a block: where a relation's entry lives, else what says most of it.
-fn block_text(graph: &Graph, facts: &Facts, id: NodeId, place: &str) -> String {
-    if place.is_empty() {
+/// The line of an item as a block: where a relation's entry lives and its label, else what
+/// says most of it.
+fn block_text(graph: &Graph, facts: &Facts, id: NodeId, place: &str, label: &str) -> String {
+    if place.is_empty() && label.is_empty() {
         cards::block_line(graph, facts, id)
     } else {
-        format!("{} - {place}", cards::title(graph, id))
+        format!("{} - {}", cards::title(graph, id), joined(place, label))
     }
 }
 
-/// A compact card's line: where a relation's entry lives, else [`compact_line`].
-fn compact_text(graph: &Graph, id: NodeId, place: &str) -> String {
-    if place.is_empty() {
+/// A compact card's line: where a relation's entry lives and its label, else
+/// [`compact_line`].
+fn compact_text(graph: &Graph, id: NodeId, place: &str, label: &str) -> String {
+    if place.is_empty() && label.is_empty() {
         compact_line(graph, id)
     } else {
-        place.to_string()
+        joined(place, label)
     }
 }
 
-/// A full card's lines: where a relation's entry lives first.
-fn full_text(graph: &Graph, facts: &Facts, id: NodeId, place: &str) -> Vec<String> {
+/// A full card's lines: where a relation's entry lives (and its label) first.
+fn full_text(graph: &Graph, facts: &Facts, id: NodeId, place: &str, label: &str) -> Vec<String> {
     let mut lines = Vec::new();
-    if !place.is_empty() {
-        lines.push(place.to_string());
+    if !place.is_empty() || !label.is_empty() {
+        lines.push(joined(place, label));
     }
     lines.extend(full_lines_of(graph, facts, id));
     lines
@@ -782,17 +840,20 @@ fn need(graph: &Graph, facts: &Facts, draft: &Draft, tier: Tier) -> usize {
     let mut widest = draft.note.as_deref().map_or(0, length);
     for (at, entry) in draft.entries.iter().enumerate() {
         let width = match *entry {
-            Entry::Heading(section) => length(&heading_text(&draft.sections[section])),
+            Entry::Heading(section) => length(&heading_text(
+                &draft.sections[section],
+                draft.more[section].as_deref(),
+            )),
             Entry::Note(section) => 2 + length(&draft.notes[section]),
             Entry::Item(section, index) => {
                 let id = draft.sections[section].items[index];
                 let digits = digits(draft.sections[section].items.len());
-                let place = &draft.places[at];
+                let (place, label) = (&draft.places[at], &draft.labels[at]);
                 match tier {
-                    Tier::Block => digits + 3 + length(&block_text(graph, facts, id, place)),
+                    Tier::Block => digits + 3 + length(&block_text(graph, facts, id, place, label)),
                     Tier::Compact => (digits + 5 + length(&cards::title(graph, id)))
-                        .max(4 + length(&compact_text(graph, id, place))),
-                    Tier::Full => full_text(graph, facts, id, place)
+                        .max(4 + length(&compact_text(graph, id, place, label))),
+                    Tier::Full => full_text(graph, facts, id, place, label)
                         .iter()
                         .take(draft.full[at])
                         .map(|line| 4 + length(line))
@@ -816,15 +877,14 @@ fn crumbs_draft(graph: &Graph, focus: NodeId) -> Draft {
     Draft {
         role: Role::Crumbs,
         parent: focus,
-        sections: vec![Section {
-            kind: SectionKind::Children,
-            items: chain,
-        }],
+        sections: vec![Section::new(SectionKind::Children, chain)],
         entries,
         marked: count.checked_sub(1),
         full: vec![0; count],
         places: vec![String::new(); count],
+        labels: vec![String::new(); count],
         notes: vec![String::new()],
+        more: vec![None],
         note: None,
     }
 }
@@ -901,10 +961,15 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
                 .or_else(|| (0..middle.sections.len()).find_map(|section| at(section, id)))
         })
         .or_else(|| {
-            middle
-                .entries
-                .iter()
-                .position(|entry| matches!(entry, Entry::Item(..)))
+            // the cursor's section's first item (the cursor waits on the focus), else the first
+            let section = view.cursor.map_or(0, |(section, _)| section);
+            let first_in = |wanted: Option<usize>| {
+                middle.entries.iter().position(|entry| match entry {
+                    Entry::Item(section, _) => wanted.is_none_or(|wanted| *section == wanted),
+                    _ => false,
+                })
+            };
+            first_in(Some(section)).or_else(|| first_in(None))
         });
     let cursor = middle.marked.and_then(|entry| match middle.entries[entry] {
         Entry::Item(section, index) => Some(middle.sections[section].items[index]),
@@ -1097,7 +1162,8 @@ fn place(
             rects.push(Rect::new(left as i32, y as i32, width as i32, rows as i32));
             match *entry {
                 Entry::Heading(section) => {
-                    let text = heading_text(&draft.sections[section]);
+                    let text =
+                        heading_text(&draft.sections[section], draft.more[section].as_deref());
                     sheet.text(left, y, &text, width, Paint::Heading);
                 }
                 Entry::Note(section) => {
@@ -1112,11 +1178,12 @@ fn place(
                 Entry::Item(section, index) => {
                     let id = draft.sections[section].items[index];
                     let number = number(index, digits(draft.sections[section].items.len()));
-                    let place = &draft.places[at];
+                    let (place, label) = (&draft.places[at], &draft.labels[at]);
                     match plan.tier {
                         Tier::Block => {
-                            let line = block_text(graph, facts, id, place);
-                            block(sheet, graph, id, &line, place, &number, left, y, width);
+                            let line = block_text(graph, facts, id, place, label);
+                            let said = (place.as_str(), label.as_str());
+                            block(sheet, graph, id, &line, said, &number, left, y, width);
                         }
                         tier => {
                             let corners = if index == 0 {
@@ -1126,15 +1193,15 @@ fn place(
                             };
                             header(sheet, graph, id, &number, left, y, width, corners);
                             let lines = match tier {
-                                Tier::Full => full_text(graph, facts, id, place),
-                                _ => vec![compact_text(graph, id, place)],
+                                Tier::Full => full_text(graph, facts, id, place, label),
+                                _ => vec![compact_text(graph, id, place, label)],
                             };
                             for line in 0..rows - 1 {
                                 let text = lines.get(line).map_or("", String::as_str);
-                                if line == 0 && !place.is_empty() {
+                                if line == 0 && !(place.is_empty() && label.is_empty()) {
                                     // where it lives: cut at a folder
                                     let room = width.saturating_sub(4);
-                                    let text = sections::cut_path(text, room);
+                                    let text = joined_cut(place, label, room);
                                     content(sheet, &text, left, y + 1 + line, width);
                                 } else {
                                     content(sheet, text, left, y + 1 + line, width);
@@ -1230,7 +1297,7 @@ fn block(
     graph: &Graph,
     id: NodeId,
     line: &str,
-    place: &str,
+    (place, label): (&str, &str),
     number: &str,
     x: usize,
     y: usize,
@@ -1251,9 +1318,10 @@ fn block(
     write(sheet, " ", Paint::Blank, &mut at, &mut room);
     let title = cards::title(graph, id);
     let title_length = title.chars().count();
-    let line = if !place.is_empty() && line.chars().count() > room && title_length + 4 < room {
+    let said = !(place.is_empty() && label.is_empty());
+    let line = if said && line.chars().count() > room && title_length + 4 < room {
         let keep = room - title_length - 3;
-        format!("{title} - {}", sections::cut_path(place, keep))
+        format!("{title} - {}", joined_cut(place, label, keep))
     } else {
         cards::cut(line, room)
     };
@@ -1440,7 +1508,8 @@ mod tests {
         for line in ["■ demo", "■ src/", "■ ui/", "■ widgets/"] {
             assert!(text.contains(line), "{line}\n{text}");
         }
-        // a file's right column: its symbols, then imports and importers, each with a heading
+        // a file's right column: its symbols, then imports, importers, dependencies and the
+        // files changing with it, each with a heading
         let right = drawn.column(Role::Right).unwrap();
         let kinds: Vec<SectionKind> = right.sections.iter().map(|section| section.kind).collect();
         assert_eq!(
@@ -1448,7 +1517,9 @@ mod tests {
             [
                 SectionKind::Symbols,
                 SectionKind::Imports,
-                SectionKind::ImportedBy
+                SectionKind::ImportedBy,
+                SectionKind::Dependencies,
+                SectionKind::ChangesWith,
             ]
         );
         assert!(text.contains("Symbols (1)"), "{text}");

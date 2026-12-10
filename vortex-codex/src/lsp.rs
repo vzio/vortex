@@ -8,7 +8,7 @@ use anyhow::Result;
 use vortex_core::syntax::config::RootMarkers;
 use vortex_lsp::{lsp, Client};
 
-use crate::model::{Found, Incomplete, Span, Symbol, Target};
+use crate::model::{Found, Incomplete, Part, Span, Symbol, Target};
 use crate::syntax::Site;
 
 /// The requests Codex uses.
@@ -19,6 +19,13 @@ pub enum Ask {
     CallHierarchy,
     References,
     TypeHierarchy,
+    /// `textDocument/implementation`: the implementations of a trait, an interface, or a method
+    /// of one (the Bibliography's Implementations).
+    Implementation,
+    /// `textDocument/typeDefinition` (the Bibliography's Type definition).
+    TypeDefinition,
+    /// `textDocument/hover`: a used part's documentation.
+    Hover,
 }
 
 /// Whether the server advertises `ask`.
@@ -39,6 +46,27 @@ pub fn supports(client: &Client, ask: Ask) -> bool {
             Some(
                 lsp::CallHierarchyServerCapability::Simple(true)
                     | lsp::CallHierarchyServerCapability::Options(_)
+            )
+        ),
+        Ask::Implementation => matches!(
+            capabilities.implementation_provider,
+            Some(
+                lsp::ImplementationProviderCapability::Simple(true)
+                    | lsp::ImplementationProviderCapability::Options(_)
+            )
+        ),
+        Ask::TypeDefinition => matches!(
+            capabilities.type_definition_provider,
+            Some(
+                lsp::TypeDefinitionProviderCapability::Simple(true)
+                    | lsp::TypeDefinitionProviderCapability::Options(_)
+            )
+        ),
+        Ask::Hover => matches!(
+            capabilities.hover_provider,
+            Some(
+                lsp::HoverProviderCapability::Simple(true)
+                    | lsp::HoverProviderCapability::Options(_)
             )
         ),
         Ask::TypeHierarchy => !matches!(
@@ -114,6 +142,7 @@ pub async fn document_symbols(client: &Client, uri: &lsp::Url) -> Result<Vec<Sym
             ),
             detail: symbol.detail.filter(|detail| !detail.is_empty()),
             public: None,
+            interface: symbol.kind == lsp::SymbolKind::INTERFACE,
             children,
         }
     }
@@ -127,6 +156,7 @@ pub async fn document_symbols(client: &Client, uri: &lsp::Url) -> Result<Vec<Sym
                 .into_iter()
                 .filter(|symbol| symbol.location.uri == *uri)
                 .map(|symbol| Symbol {
+                    interface: symbol.kind == lsp::SymbolKind::INTERFACE,
                     container: container(symbol.kind),
                     callable: callable(symbol.kind),
                     span: span(symbol.location.range),
@@ -164,6 +194,119 @@ fn nest_flat(flat: Vec<Symbol>) -> Vec<Symbol> {
     take(&mut flat.into_iter().peekable(), None)
 }
 
+fn locations(answer: Option<lsp::GotoDefinitionResponse>) -> Vec<lsp::Location> {
+    match answer {
+        None => Vec::new(),
+        Some(lsp::GotoDefinitionResponse::Scalar(location)) => vec![location],
+        Some(lsp::GotoDefinitionResponse::Array(locations)) => locations,
+        Some(lsp::GotoDefinitionResponse::Link(links)) => links
+            .into_iter()
+            .map(|link| lsp::Location {
+                uri: link.target_uri,
+                range: link.target_selection_range,
+            })
+            .collect(),
+    }
+}
+
+/// The implementations of what is at `at` (a trait, an interface, a method of one).
+pub async fn implementations(
+    client: &Client,
+    uri: &lsp::Url,
+    at: (u32, u32),
+) -> Result<Vec<lsp::Location>> {
+    let answer = client
+        .cancellable_call::<lsp::request::GotoImplementation>(&lsp::GotoDefinitionParams {
+            text_document_position_params: lsp::TextDocumentPositionParams {
+                text_document: document(uri),
+                position: position(at),
+            },
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await?;
+    Ok(locations(answer))
+}
+
+/// Where the type of what is at `at` is defined.
+pub async fn type_definition(
+    client: &Client,
+    uri: &lsp::Url,
+    at: (u32, u32),
+) -> Result<Vec<lsp::Location>> {
+    let answer = client
+        .cancellable_call::<lsp::request::GotoTypeDefinition>(&lsp::GotoDefinitionParams {
+            text_document_position_params: lsp::TextDocumentPositionParams {
+                text_document: document(uri),
+                position: position(at),
+            },
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await?;
+    Ok(locations(answer))
+}
+
+/// The places that refer to what is at `at` (its declaration left out), streamed: `batch` gets
+/// each part of the answer as it arrives, the server's partial results (`$/progress` for the
+/// request's partial result token) and then the rest with the response. A server that doesn't
+/// stream gives it all at the end.
+pub async fn references_streamed(
+    client: &Client,
+    uri: &lsp::Url,
+    at: (u32, u32),
+    mut batch: impl FnMut(Vec<lsp::Location>),
+) -> Result<()> {
+    let mut partial = client.partial_results();
+    let request = client.cancellable_call::<lsp::request::References>(&lsp::ReferenceParams {
+        text_document_position: lsp::TextDocumentPositionParams {
+            text_document: document(uri),
+            position: position(at),
+        },
+        context: lsp::ReferenceContext {
+            include_declaration: false,
+        },
+        work_done_progress_params: Default::default(),
+        partial_result_params: lsp::PartialResultParams {
+            partial_result_token: Some(partial.token.clone()),
+        },
+    });
+    tokio::pin!(request);
+    loop {
+        tokio::select! {
+            biased;
+            Some(value) = partial.results.recv() => {
+                if let Ok(locations) = serde_json::from_value::<Vec<lsp::Location>>(value) {
+                    batch(locations);
+                }
+            }
+            answer = &mut request => {
+                // partial results sent before the response arrive before it
+                while let Ok(value) = partial.results.try_recv() {
+                    if let Ok(locations) = serde_json::from_value::<Vec<lsp::Location>>(value) {
+                        batch(locations);
+                    }
+                }
+                batch(answer?.unwrap_or_default());
+                return Ok(());
+            }
+        }
+    }
+}
+
+/// The documentation of what is at `at`, as Markdown.
+pub async fn hover(client: &Client, uri: &lsp::Url, at: (u32, u32)) -> Result<Option<lsp::Hover>> {
+    Ok(client
+        .cancellable_call::<lsp::request::HoverRequest>(&lsp::HoverParams {
+            text_document_position_params: lsp::TextDocumentPositionParams {
+                text_document: document(uri),
+                position: position(at),
+            },
+            work_done_progress_params: Default::default(),
+        })
+        .await?)
+}
+
 /// Where the definition of what is at `at` is.
 pub async fn definition(
     client: &Client,
@@ -180,18 +323,7 @@ pub async fn definition(
             partial_result_params: Default::default(),
         })
         .await?;
-    Ok(match answer {
-        None => Vec::new(),
-        Some(lsp::GotoDefinitionResponse::Scalar(location)) => vec![location],
-        Some(lsp::GotoDefinitionResponse::Array(locations)) => locations,
-        Some(lsp::GotoDefinitionResponse::Link(links)) => links
-            .into_iter()
-            .map(|link| lsp::Location {
-                uri: link.target_uri,
-                range: link.target_selection_range,
-            })
-            .collect(),
-    })
+    Ok(locations(answer))
 }
 
 /// The calls made by the function at `at`: each callee's place, and how many call sites.
@@ -350,19 +482,67 @@ pub async fn type_hierarchy(
 
 /// Where a location is for the map: a file of the repository at `root`, or a package outside
 /// it, named after the nearest folder holding one of `roots` (the language's root markers,
-/// `Cargo.toml`, `package.json`, from `languages.toml`), else its folder.
-pub fn target(root: &Path, location: &lsp::Location, roots: &RootMarkers) -> Option<Target> {
+/// `Cargo.toml`, `package.json`, from `languages.toml`), else its folder. A package's part is
+/// named `name` when given (what the import site says), else after the word at the location.
+pub fn target(
+    root: &Path,
+    location: &lsp::Location,
+    roots: &RootMarkers,
+    name: Option<&str>,
+) -> Option<Target> {
     let path = location.uri.to_file_path().ok()?;
+    let at = (location.range.start.line, location.range.start.character);
     if path.starts_with(root) {
-        return Some(Target::File {
-            path,
-            at: Some((location.range.start.line, location.range.start.character)),
-        });
+        return Some(Target::File { path, at: Some(at) });
     }
-    Some(Target::Dependency(dependency_name(&path, roots)))
+    let (package, folder) = dependency_name(&path, roots);
+    let name = match name {
+        Some(name) => Some(name.to_string()),
+        None => word_at(&path, at),
+    };
+    let part = name.filter(|name| !name.is_empty()).map(|name| Part {
+        name,
+        file: folder
+            .as_deref()
+            .and_then(|folder| path.strip_prefix(folder).ok())
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/"),
+        path: path.clone(),
+        at,
+        site: None,
+    });
+    Some(Target::Dependency {
+        name: package,
+        part,
+    })
 }
 
-fn dependency_name(path: &Path, roots: &RootMarkers) -> String {
+/// The word (an identifier) at `at` in the file at `path`, read from disk; `at`'s column in
+/// characters (close enough for a name's start in every encoding on an ASCII line).
+fn word_at(path: &Path, at: (u32, u32)) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let line = text.lines().nth(at.0 as usize)?;
+    let word: String = line
+        .chars()
+        .skip(at.1 as usize)
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    (!word.is_empty()).then_some(word)
+}
+
+/// What an import site names, as a used part of a package: its last segment
+/// (`serde::Deserialize` is `Deserialize`, `"lodash/debounce"` is `debounce`).
+pub fn part_name(site: &str) -> String {
+    let site = site.trim_matches(['"', '\'', '`']);
+    site.rsplit([':', '/', '.'])
+        .find(|segment| !segment.is_empty())
+        .unwrap_or(site)
+        .to_string()
+}
+
+/// A package's name (its folder's name) and its folder, for a file of it.
+fn dependency_name(path: &Path, roots: &RootMarkers) -> (String, Option<PathBuf>) {
     thread_local! {
         /// Folders found to hold a root marker or not: a package's files share them.
         static MARKED: std::cell::RefCell<std::collections::HashMap<(usize, PathBuf), bool>> =
@@ -389,10 +569,11 @@ fn dependency_name(path: &Path, roots: &RootMarkers) -> String {
         .skip(1)
         .find(|dir| marked(dir))
         .or_else(|| path.parent());
-    package
+    let name = package
         .and_then(|dir| dir.file_name())
         .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string())
+        .unwrap_or_else(|| path.display().to_string());
+    (name, package.map(Path::to_path_buf))
 }
 
 /// A file's imports resolved, one request per import site: the files (or packages) they lead
@@ -409,18 +590,26 @@ pub async fn imports(
     for site in sites {
         let locations = definition(client, uri, site.at).await?;
         let own = uri.to_file_path().ok();
+        let name = part_name(&site.text);
         let Some(to) = locations
             .iter()
             .filter(|location| location.uri.to_file_path().ok() != own)
-            .find_map(|location| target(root, location, roots))
+            .find_map(|location| target(root, location, roots, Some(&name)))
         else {
             unresolved += 1;
             continue;
         };
-        // an import of a file counts once per name, whatever the symbol
+        // an import of a file counts once per name, whatever the symbol; an import of a
+        // package's part says where the file uses it (to ask for its docs there)
         let to = match to {
             Target::File { path, .. } => Target::File { path, at: None },
-            other => other,
+            Target::Dependency { name, part } => Target::Dependency {
+                name,
+                part: part.map(|part| Part {
+                    site: Some(site.at),
+                    ..part
+                }),
+            },
         };
         match found.iter_mut().find(|edge| edge.to == to) {
             Some(edge) => edge.count += 1,
@@ -468,7 +657,7 @@ pub async fn calls(
         });
         let before = found.len();
         for (location, count) in calls {
-            let Some(to) = target(root, &location, roots) else {
+            let Some(to) = target(root, &location, roots, None) else {
                 continue;
             };
             found.push(Found {
@@ -518,6 +707,7 @@ mod tests {
             name_at: (start, 0),
             detail: None,
             public: None,
+            interface: false,
             children: Vec::new(),
         }
     }
@@ -537,6 +727,15 @@ mod tests {
     }
 
     #[test]
+    fn a_used_part_is_named_after_the_last_segment_of_its_site() {
+        assert_eq!(part_name("Deserialize"), "Deserialize");
+        assert_eq!(part_name("serde::de::Error"), "Error");
+        assert_eq!(part_name("\"net/http\""), "http");
+        assert_eq!(part_name("lodash/debounce"), "debounce");
+        assert_eq!(part_name("react"), "react");
+    }
+
+    #[test]
     fn a_dependency_is_named_after_its_package_folder() {
         let dir = std::env::temp_dir().join(format!("codex-dep-{}", std::process::id()));
         let file = dir.join("serde-1.0.0/src/de/mod.rs");
@@ -546,11 +745,11 @@ mod tests {
             serde_json::from_value(serde_json::json!(globs)).unwrap()
         };
         assert_eq!(
-            dependency_name(&file, &markers(&["Cargo.toml"])),
+            dependency_name(&file, &markers(&["Cargo.toml"])).0,
             "serde-1.0.0"
         );
         assert_eq!(
-            dependency_name(&file.with_file_name("x.rs"), &markers(&[])),
+            dependency_name(&file.with_file_name("x.rs"), &markers(&[])).0,
             "de"
         );
         let _ = std::fs::remove_dir_all(dir);

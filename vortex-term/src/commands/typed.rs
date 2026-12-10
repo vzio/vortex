@@ -3012,19 +3012,13 @@ fn worktrees(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> a
 
 fn codex_browse(
     cx: &mut compositor::Context,
-    _args: Args,
+    args: Args,
     event: PromptEvent,
 ) -> anyhow::Result<()> {
     if event != PromptEvent::Validate {
         return Ok(());
     }
-    cx.jobs.callback(async move {
-        let call = |editor: &mut Editor, compositor: &mut Compositor| {
-            crate::codex::browse::picker::open(editor, compositor);
-        };
-        Ok(Callback::EditorCompositor(Box::new(call)))
-    });
-    Ok(())
+    crate::codex::browse(cx.editor, args.first())
 }
 
 fn codex(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow::Result<()> {
@@ -4839,11 +4833,11 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "codex-browse",
         aliases: &[],
-        doc: "Browse what the buffer's language server knows: the codebase, what is in scope at the cursor, the packages and the standard library (in progress).",
+        doc: "Open Codex at a package outside the repository: who imports it and the parts of it used. Without one, the buffer's file's Dependencies.",
         fun: codex_browse,
-        completer: CommandCompleter::none(),
+        completer: CommandCompleter::positional(&[completers::codex_package]),
         signature: Signature {
-            positionals: (0, Some(0)),
+            positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
     },

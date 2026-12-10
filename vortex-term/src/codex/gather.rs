@@ -11,6 +11,9 @@
 //!   such server come from its tags query. No server is ever started.
 //! - **Texts**: an open buffer's text (the server has it open already), else the file's text
 //!   from disk, opened on the server as a temporary document for the time of the request.
+//! - **The Bibliography's relations** of a symbol (implementations, definitions, references)
+//!   are jobs too. References stream in (the server's partial results) and run beside the other
+//!   jobs, one at a time: a references job no longer in the plan is cancelled.
 //! - The task ends when the session drops it (the last Codex screen closed): its requests are
 //!   cancelled and its documents closed.
 
@@ -22,7 +25,9 @@ use std::time::Instant;
 use tokio::sync::{mpsc::UnboundedSender, watch};
 use vortex_codex::documents::{language_id, TempDocument};
 use vortex_codex::lsp as asks;
-use vortex_codex::model::{Caller, EdgeKind, Request, Source, Symbol, Update};
+use vortex_codex::model::{
+    Caller, EdgeKind, NodeId, Place, Relation, Request, Source, Symbol, Target, Update,
+};
 use vortex_core::syntax::Loader;
 use vortex_core::Rope;
 use vortex_lsp::{lsp, Client, HiddenDocuments, LanguageServerId, OffsetEncoding};
@@ -55,6 +60,15 @@ pub enum Job {
         function: String,
         server: usize,
     },
+    /// One relation of the symbol `symbol` (in the model) whose symbol path is `path`.
+    Related {
+        file: PathBuf,
+        generation: u64,
+        symbol: NodeId,
+        path: String,
+        relation: Relation,
+        server: usize,
+    },
 }
 
 impl Job {
@@ -64,8 +78,40 @@ impl Job {
             Job::Symbols { file, .. }
             | Job::Calls { file, .. }
             | Job::Imports { file, .. }
-            | Job::Callers { file, .. } => file,
+            | Job::Callers { file, .. }
+            | Job::Related { file, .. } => file,
         }
+    }
+
+    /// The server it asks, if any.
+    fn server(&self) -> Option<usize> {
+        match self {
+            Job::Imports { server, .. }
+            | Job::Calls { server, .. }
+            | Job::Callers { server, .. }
+            | Job::Related { server, .. } => Some(*server),
+            Job::Symbols { server, .. } => *server,
+        }
+    }
+
+    /// Runs beside the other jobs (it streams, and may take long).
+    fn is_streamed(&self) -> bool {
+        matches!(
+            self,
+            Job::Related {
+                relation: Relation::References,
+                ..
+            }
+        )
+    }
+}
+
+/// A task aborted when dropped: the references in flight end with the gathering task.
+struct Running(Job, tokio::task::JoinHandle<()>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.1.abort();
     }
 }
 
@@ -114,6 +160,13 @@ pub enum Message {
     Done(Job),
     /// The map, made again from the model in the background.
     Built(Box<super::session::Map>),
+    /// The history walk is this many commits in.
+    Walking(usize),
+    /// The history walk is done: the coupling, HEAD's id and the working tree its paths are
+    /// relative to; or why there is no history.
+    Walked(Box<Result<(vortex_codex::coupling::Coupling, String, PathBuf), String>>),
+    /// HEAD moved since the history was walked.
+    HeadMoved,
 }
 
 pub struct Gather {
@@ -406,13 +459,141 @@ impl Gather {
                 };
                 self.send(Message::Update(update));
             }
+            Job::Related {
+                file,
+                generation,
+                path,
+                relation,
+                server,
+                ..
+            } => {
+                let Some(client) = plan.servers.get(*server) else {
+                    return;
+                };
+                let Some(symbol) = self
+                    .function(client, file, *generation, path, plan, symbols_of)
+                    .await
+                else {
+                    return;
+                };
+                let Some(text) = self.text(file, &plan.texts).await else {
+                    return;
+                };
+                let Some((uri, _document)) = self.document(client, file, &text, &plan.texts) else {
+                    return;
+                };
+                let at = symbol.name_at;
+                let answer = match relation {
+                    Relation::Implementations => asks::implementations(client, &uri, at).await,
+                    Relation::Definition => asks::definition(client, &uri, at).await,
+                    Relation::TypeDefinition => asks::type_definition(client, &uri, at).await,
+                    Relation::References => {
+                        return self
+                            .references(client, &uri, file, *generation, at, *relation)
+                            .await
+                    }
+                };
+                let (places, outside, error) = match answer {
+                    Ok(locations) => {
+                        let (places, outside) = self.split(file, *relation, locations);
+                        (places, outside, None)
+                    }
+                    Err(error) => (Vec::new(), Vec::new(), Some(error.to_string())),
+                };
+                self.send(Message::Update(Update::Related {
+                    file: file.clone(),
+                    generation: *generation,
+                    symbol: at,
+                    relation: *relation,
+                    places,
+                    outside,
+                    first: true,
+                    done: true,
+                    error,
+                }));
+            }
         }
+    }
+
+    /// The places of an answer in the repository, and (for a definition) the parts of packages
+    /// outside it.
+    fn split(
+        &self,
+        file: &Path,
+        relation: Relation,
+        locations: Vec<lsp::Location>,
+    ) -> (Vec<Place>, Vec<Target>) {
+        let config = self.config(file);
+        let roots = config.as_ref().map(|config| &config.roots);
+        let (mut places, mut outside) = (Vec::new(), Vec::new());
+        for location in locations {
+            let Ok(path) = location.uri.to_file_path() else {
+                continue;
+            };
+            let at = (location.range.start.line, location.range.start.character);
+            if path.starts_with(&self.root) {
+                places.push(Place { path, at });
+            } else if matches!(relation, Relation::Definition | Relation::TypeDefinition) {
+                if let Some(target) =
+                    roots.and_then(|roots| asks::target(&self.root, &location, roots, None))
+                {
+                    outside.push(target);
+                }
+            }
+        }
+        (places, outside)
+    }
+
+    /// The references to the symbol whose name is at `at`, each batch of the server's partial
+    /// results sent as it comes.
+    async fn references(
+        &self,
+        client: &Arc<Client>,
+        uri: &lsp::Url,
+        file: &Path,
+        generation: u64,
+        at: (u32, u32),
+        relation: Relation,
+    ) {
+        let mut first = true;
+        let result = asks::references_streamed(client, uri, at, |locations| {
+            let (places, _) = self.split(file, relation, locations);
+            if places.is_empty() && !first {
+                return;
+            }
+            self.send(Message::Update(Update::Related {
+                file: file.to_path_buf(),
+                generation,
+                symbol: at,
+                relation,
+                places,
+                outside: Vec::new(),
+                first: std::mem::take(&mut first),
+                done: false,
+                error: None,
+            }));
+        })
+        .await;
+        self.send(Message::Update(Update::Related {
+            file: file.to_path_buf(),
+            generation,
+            symbol: at,
+            relation,
+            places: Vec::new(),
+            outside: Vec::new(),
+            first,
+            done: true,
+            error: result.err().map(|error| error.to_string()),
+        }));
     }
 
     /// Runs the first job of the latest plan not done yet, again and again; waits for another
     /// plan when all are done. Ends when the plan's sender is gone.
     pub async fn run(self, mut plans: watch::Receiver<Arc<Plan>>) {
+        let gather = Arc::new(self);
         let mut done: HashSet<Job> = HashSet::new();
+        // the references in flight, beside the other jobs
+        let mut running: Option<Running> = None;
         let mut symbols_of = HashMap::new();
         // the plan being worked through, and where in it the jobs before are all done (a plan
         // holds every file's imports: tens of thousands of jobs on a big repository)
@@ -425,9 +606,19 @@ impl Gather {
                 plan = plans.borrow_and_update().clone();
                 from = 0;
             }
+            // the references in flight: done when finished, cancelled when no longer planned
+            if let Some(Running(job, handle)) = &running {
+                if handle.is_finished() {
+                    done.insert(job.clone());
+                    running = None;
+                } else if !plan.jobs.contains(job) {
+                    running = None;
+                }
+            }
+            let in_flight = running.as_ref().map(|Running(job, _)| job);
             let next = plan.jobs[from..]
                 .iter()
-                .position(|job| !done.contains(job))
+                .position(|job| !done.contains(job) && Some(job) != in_flight)
                 .map(|offset| from + offset);
             let Some(index) = next else {
                 if plans.changed().await.is_err() {
@@ -454,18 +645,22 @@ impl Gather {
                 }
             }
             log::debug!("codex: {job:?}");
-            self.run_job(&job, &plan, &mut symbols_of).await;
-            let server = match &job {
-                Job::Imports { server, .. }
-                | Job::Calls { server, .. }
-                | Job::Callers { server, .. } => Some(*server),
-                Job::Symbols { server, .. } => *server,
-            };
-            if let Some(client) = server.and_then(|server| plan.servers.get(server)) {
+            if job.is_streamed() {
+                // the one before is cancelled: one references request at a time
+                let (gather, plan, streamed) = (gather.clone(), plan.clone(), job.clone());
+                let handle = tokio::spawn(async move {
+                    gather.run_job(&streamed, &plan, &mut HashMap::new()).await;
+                    gather.send(Message::Done(streamed));
+                });
+                running = Some(Running(job, handle));
+                continue;
+            }
+            gather.run_job(&job, &plan, &mut symbols_of).await;
+            if let Some(client) = job.server().and_then(|server| plan.servers.get(server)) {
                 ours.insert(client.id(), client.requests_sent());
             }
             done.insert(job.clone());
-            self.send(Message::Done(job));
+            gather.send(Message::Done(job));
         }
     }
 }
@@ -514,6 +709,7 @@ mod tests {
             name_at: (0, 0),
             detail: None,
             public: None,
+            interface: false,
             children,
         }
     }

@@ -6,7 +6,7 @@
 //!
 //! Also checked on that graph: the spiral and the drawings are deterministic; a node's place
 //! doesn't depend on the edges or the symbols known (they stream in) nor on the zoom (it only
-//! scales the world); children sit near their parent; the constellation draws belonging only
+//! scales the world); children sit near their parent; the Atlas draws belonging only
 //! (tree lines, with diagonals, and cards: no edge) and its cells carry their top folder.
 
 use std::path::PathBuf;
@@ -48,7 +48,7 @@ fn views(graph: &Graph, world: &Layout, file: NodeId) -> Vec<(String, View)> {
         if closest {
             view.camera = view.camera.zoomed(0.0, f64::MAX);
         }
-        out.push((format!("{level}-constellation"), view));
+        out.push((format!("{level}-atlas"), view));
     }
     out
 }
@@ -454,8 +454,52 @@ fn synthetic() -> Graph {
     ] {
         graph.edge(from, to, EdgeKind::Calls, count, false);
     }
-    for (from, to) in [(api, login), (cli, login), (login, session), (login, user)] {
+    // session.rs imports login.rs back: a cycle
+    for (from, to) in [
+        (api, login),
+        (cli, login),
+        (login, session),
+        (login, user),
+        (session, login),
+    ] {
         graph.edge(from, to, EdgeKind::Imports, 1, false);
+    }
+    // packages outside the repository, by their import sites
+    let serde = graph.dependency("serde");
+    let tokio = graph.dependency("tokio");
+    let serialize = graph.symbol(serde, Kind::Member, "Serialize", 0);
+    let deserialize = graph.symbol(serde, Kind::Member, "Deserialize", 0);
+    let spawn = graph.symbol(tokio, Kind::Member, "spawn", 0);
+    for (from, to) in [
+        (login, serialize),
+        (login, deserialize),
+        (login, spawn),
+        (session, serialize),
+    ] {
+        graph.edge(from, to, EdgeKind::Imports, 1, false);
+    }
+    // the git history: login.rs in 12 commits, 7 of them with session.rs, 4 with api.rs
+    graph.set_commits(login, 12);
+    graph.edge(login, session, EdgeKind::ChangesWith, 7, false);
+    graph.edge(login, api, EdgeKind::ChangesWith, 4, false);
+    // references to authenticate, by line
+    graph.edge_at(handle, authenticate, EdgeKind::References, 1, 41);
+    graph.edge_at(handle, authenticate, EdgeKind::References, 1, 57);
+    graph.edge_at(run, authenticate, EdgeKind::References, 1, 12);
+    graph.edge_at(verify, authenticate, EdgeKind::References, 1, 88);
+    // a trait with two implementations
+    let authenticator = graph.symbol(login, Kind::Type, "Authenticator", 8);
+    graph.set_interface(authenticator, true);
+    let password = graph.symbol(session, Kind::Type, "PasswordAuth", 30);
+    let token = graph.symbol(api, Kind::Type, "TokenAuth", 24);
+    for implementation in [password, token] {
+        graph.edge(
+            implementation,
+            authenticator,
+            EdgeKind::Implements,
+            1,
+            false,
+        );
     }
     graph
 }
@@ -485,6 +529,10 @@ fn index_cases(graph: &Graph, facts: &Facts) -> Vec<IndexCase> {
     let authenticate = small
         .find("src/modules/auth/login.rs > authenticate")
         .unwrap();
+    let auth = small.find("src/modules/auth").unwrap();
+    let authenticator = small
+        .find("src/modules/auth/login.rs > Authenticator")
+        .unwrap();
     vec![
         IndexCase {
             name: "index-root",
@@ -505,6 +553,16 @@ fn index_cases(graph: &Graph, facts: &Facts) -> Vec<IndexCase> {
             name: "index-function",
             synthetic: true,
             view: at(login, Some((0, authenticate)), (200, 50), true),
+        },
+        IndexCase {
+            name: "index-bibliography-file",
+            synthetic: true,
+            view: at(auth, Some((0, login)), (200, 50), true),
+        },
+        IndexCase {
+            name: "index-bibliography-trait",
+            synthetic: true,
+            view: at(login, Some((0, authenticator)), (200, 50), true),
         },
         IndexCase {
             name: "index-docs",
@@ -628,7 +686,13 @@ fn index_columns_are_uniform_and_numbered() {
         let drawn = index(&graph, &facts, &case.view);
         assert_eq!(drawn.columns.len(), 3, "{}", case.name);
         for column in &drawn.columns {
-            for rect in &column.rects {
+            // the items' cards (a heading or a note is a row)
+            let items = column
+                .shown
+                .clone()
+                .zip(&column.rects)
+                .filter(|&(entry, _)| column.item(entry).is_some());
+            for (_, rect) in items {
                 let ok = match column.tier {
                     Tier::Block => rect.h == 1,
                     Tier::Compact => rect.h == 2,

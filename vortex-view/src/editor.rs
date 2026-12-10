@@ -283,6 +283,24 @@ pub struct ExplorerConfig {
     _auto_reveal: Ignored,
 }
 
+/// Codex's options (fork feature).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default, deny_unknown_fields)]
+pub struct CodexConfig {
+    /// The newest commits of HEAD the Bibliography's "Changes with" counts, walked in the
+    /// background the first time a file's Bibliography shows it; 0 turns it off. Defaults to
+    /// 5000.
+    pub history_commits: usize,
+}
+
+impl Default for CodexConfig {
+    fn default() -> Self {
+        Self {
+            history_commits: 5000,
+        }
+    }
+}
+
 impl Default for ExplorerConfig {
     fn default() -> Self {
         Self {
@@ -675,6 +693,8 @@ pub struct Config {
     pub file_explorer: FileExplorerConfig,
     /// File tree overlay, opened with `space e` and `space E` (fork feature).
     pub explorer: ExplorerConfig,
+    /// Codex, the book of the repository (fork feature).
+    pub codex: CodexConfig,
     /// Whether `vx` and `vx <folder>` open on the dashboard rather than an empty buffer or the
     /// file picker (fork feature): `"auto"` (in a local terminal, not under SSH nor on the Linux
     /// console), `true` or `false`. `:dashboard` shows it either way. Defaults to `"auto"`.
@@ -1579,6 +1599,7 @@ impl Default for Config {
             file_picker: FilePickerConfig::default(),
             file_explorer: FileExplorerConfig::default(),
             explorer: ExplorerConfig::default(),
+            codex: CodexConfig::default(),
             dashboard: DashboardStartup::Auto,
             markdown_view: MarkdownViewStartup::Browse,
             markdown_width: 100,

@@ -82,7 +82,7 @@ async fn wait_until(session: &mut Session, what: &str, check: impl Fn(&Session) 
 }
 
 /// The same on a fixture.
-async fn until(fixture: &mut Fixture, what: &str, check: impl Fn(&Application) -> bool) {
+pub(super) async fn until(fixture: &mut Fixture, what: &str, check: impl Fn(&Application) -> bool) {
     let deadline = Instant::now() + DEADLINE;
     loop {
         fixture.harness.step(Duration::from_millis(50)).await;
@@ -109,7 +109,7 @@ fn columns_end(index: &Index) -> usize {
         .unwrap_or(0)
 }
 
-fn sheet_of(app: &Application) -> String {
+pub(super) fn sheet_of(app: &Application) -> String {
     codex_of(app)
         .and_then(Codex::index)
         .map(|index| index.sheet.to_text())
@@ -117,7 +117,7 @@ fn sheet_of(app: &Application) -> String {
 }
 
 /// Whether the middle column has a section of `kind` with `count` items.
-fn middle_has(app: &Application, kind: SectionKind, count: usize) -> bool {
+pub(super) fn middle_has(app: &Application, kind: SectionKind, count: usize) -> bool {
     codex_of(app)
         .and_then(Codex::index)
         .and_then(Index::middle)
@@ -146,7 +146,7 @@ async fn on_a_file_the_right_column_has_symbols_imports_and_importers_each_numbe
     let crumbs = index.column(Role::Crumbs).unwrap();
     assert_eq!(crumbs.items().count(), 3);
     assert!(crumbs.marked_item().is_some());
-    // the right column: the file's three sections, in this order, with their headings
+    // the right column: the file's Bibliography, in this order, with its headings
     let right = index.column(Role::Right).unwrap();
     let kinds: Vec<SectionKind> = right.sections.iter().map(|section| section.kind).collect();
     assert_eq!(
@@ -154,11 +154,13 @@ async fn on_a_file_the_right_column_has_symbols_imports_and_importers_each_numbe
         [
             SectionKind::Symbols,
             SectionKind::Imports,
-            SectionKind::ImportedBy
+            SectionKind::ImportedBy,
+            SectionKind::Dependencies,
+            SectionKind::ChangesWith,
         ]
     );
     let text = index.sheet.to_text();
-    for heading in ["Imports", "Imported by"] {
+    for heading in ["Imports", "Imported by", "Dependencies", "Changes with"] {
         assert!(text.contains(heading), "{heading}:\n{text}");
     }
     // each section with items is numbered from 1 (a heading's section has its own count)
@@ -268,7 +270,7 @@ const ONE: &str = "use crate::b::two;\n\npub fn one() {}\n";
 const TWO: &str = "pub fn two() {}\n";
 
 /// `src/a/one.rs` imports `src/b/two.rs`; the server resolves the import.
-async fn imports_fixture() -> Fixture {
+pub(super) async fn imports_fixture() -> Fixture {
     let script = |root: &Path| {
         Script::new()
             .capabilities(json!({"definitionProvider": true}))
@@ -477,7 +479,7 @@ async fn enter_on_a_caller_and_on_a_callee_goes_to_that_function() {
 }
 
 /// Whether the right column has a section of `kind` with `count` items.
-fn right_has(app: &Application, kind: SectionKind, count: usize) -> bool {
+pub(super) fn right_has(app: &Application, kind: SectionKind, count: usize) -> bool {
     codex_of(app)
         .and_then(Codex::index)
         .and_then(|index| index.column(Role::Right))
@@ -702,7 +704,7 @@ async fn keys_do_the_same_with_the_minimap_on_and_off() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn e_toggles_the_constellation_with_the_minimap_on_and_back() {
+async fn e_toggles_the_atlas_with_the_minimap_on_and_back() {
     let (_dir, root) = repo();
     let mut session = open_index(&root, "src", "src/net").await;
     assert!(screen(&session).minimap().is_some());
@@ -718,6 +720,38 @@ async fn e_toggles_the_constellation_with_the_minimap_on_and_back() {
         place(&session),
         Some(("src".to_string(), "src/net".to_string()))
     );
+}
+
+/// The Atlas has an older name: the name must not come back where users see it
+/// (the `?` help of the Index and of the Atlas, the status text, the minimap's caption).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_old_name_of_the_atlas_is_nowhere_on_screen() {
+    let (_dir, root) = repo();
+    let mut session = open_index(&root, "src", "src/net").await;
+    let old = concat!("constel", "lation");
+    let seen = |session: &Session| {
+        let rows = screen_rows(&session.app).join("\n").to_lowercase();
+        let caption = minimap(session).to_text().to_lowercase();
+        (rows, caption, screen(session).status().to_lowercase())
+    };
+    let check = |session: &Session, what: &str| {
+        let (rows, caption, status) = seen(session);
+        for text in [&rows, &caption, &status] {
+            assert!(!text.contains(old), "{what}: {text}");
+        }
+    };
+    check(&session, "the Index");
+    session.keys("?").await;
+    let help = screen_rows(&session.app).join("\n").to_lowercase();
+    assert!(!help.contains(old), "the Index's help: {help}");
+    session.keys("<esc>e").await;
+    session.run_for(Duration::from_millis(100)).await;
+    assert!(screen(&session).expanded());
+    assert!(screen(&session).status().contains("atlas"));
+    session.keys("?").await;
+    let help = screen_rows(&session.app).join("\n").to_lowercase();
+    assert!(!help.contains(old), "the Atlas's help: {help}");
+    assert!(help.contains("atlas"), "{help}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -824,7 +858,7 @@ async fn crowd_fixture() -> Fixture {
     .await
 }
 
-fn minimap_of(app: &Application) -> Option<&Minimap> {
+pub(super) fn minimap_of(app: &Application) -> Option<&Minimap> {
     codex_of(app).and_then(Codex::minimap)
 }
 

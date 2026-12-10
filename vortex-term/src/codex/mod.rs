@@ -1,17 +1,17 @@
-//! Codex (this fork): the repository as a constellation, from its folders down to one file's
-//! functions and their calls, and the browser of its symbols. Facts only: what the code and the
-//! language servers say, never a guess.
+//! Codex (this fork): the repository as an Atlas, from its folders down to one file's
+//! functions and their calls. Facts only: what the code and the language
+//! servers say, never a guess.
 //!
 //! - [`screen`]: the screen, its cursor, focus, zoom and keys.
 //! - [`session`]: what Codex knows, kept in memory for the session, invalidated per file.
 //! - [`gather`]: the task that asks the language servers, in the order the screen needs.
-//! - [`browse`]: `:codex-browse`, the picker of a repository's symbols.
+//! - [`browse`]: `:codex-browse [package]` opens Codex on a package outside the repository (its
+//!   importers and the parts used), or the buffer's file's Dependencies.
 //!
 //! Opening: `V` on a file that is not Markdown (the file, the cursor on the symbol under the
 //! editor's cursor), `Space V` (the file's folder), `:codex [path]`, the dashboard's `c`, and
 //! `vx --codex [path]`.
 
-pub mod browse;
 mod gather;
 pub mod screen;
 pub mod session;
@@ -44,9 +44,11 @@ fn root_of(path: Option<&Path>) -> PathBuf {
 pub fn open(editor: &mut Editor, target: Target) -> anyhow::Result<()> {
     let path = match &target {
         Target::Repo => None,
-        Target::Path(path) | Target::Folder(path) | Target::Place { file: path, .. } => {
-            Some(path.clone())
-        }
+        Target::Path(path)
+        | Target::Folder(path)
+        | Target::Dependencies(path)
+        | Target::Place { file: path, .. } => Some(path.clone()),
+        Target::Package { file, .. } => file.clone(),
     };
     let path = match path {
         Some(path) => {
@@ -69,6 +71,8 @@ pub fn open(editor: &mut Editor, target: Target) -> anyhow::Result<()> {
         (Target::Path(_), Some(path)) => Target::Path(path),
         (Target::Folder(_), Some(path)) => Target::Folder(path),
         (Target::Place { at, .. }, Some(path)) => Target::Place { file: path, at },
+        (Target::Dependencies(_), Some(path)) => Target::Dependencies(path),
+        (Target::Package { name, .. }, path) => Target::Package { name, file: path },
         (target, _) => target,
     };
     let lease = session::acquire(editor, &root);
@@ -122,6 +126,41 @@ pub fn folder(editor: &mut Editor) -> anyhow::Result<()> {
         Some(path) => open(editor, Target::Folder(path)),
         None => open(editor, Target::Repo),
     }
+}
+
+/// `:codex-browse [package]`: Codex at a package outside the repository, as a node (who
+/// imports it, the parts of it used); without one, the buffer's file's Bibliography at its
+/// Dependencies.
+pub fn browse(editor: &mut Editor, package: Option<&str>) -> anyhow::Result<()> {
+    let file = editor
+        .tree
+        .try_get(editor.tree.focus)
+        .and_then(|view| editor.document(view.doc))
+        .and_then(|doc| doc.path().map(Path::to_path_buf));
+    match (package, file) {
+        (Some(name), file) => open(
+            editor,
+            Target::Package {
+                name: name.to_string(),
+                file,
+            },
+        ),
+        (None, Some(file)) => open(editor, Target::Dependencies(file)),
+        (None, None) => anyhow::bail!("The buffer has no file: name a package"),
+    }
+}
+
+/// The packages outside the repository Codex knows of (for `:codex-browse`'s completion):
+/// those an answer pointed into this session.
+pub fn packages() -> Vec<String> {
+    session::with(|session| {
+        session
+            .model
+            .as_ref()
+            .map(|model| model.packages().into_iter().map(String::from).collect())
+    })
+    .flatten()
+    .unwrap_or_default()
 }
 
 /// Opens `path` in the focused window, the cursor at the start of `line` (from 0).

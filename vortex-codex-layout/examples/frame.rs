@@ -1,5 +1,5 @@
 //! Times drawing a frame (`render`) of the snapshot views of Vortex's own graph, the ten
-//! constellation views, then the Index per keystroke (its columns, with and without the
+//! Atlas views, then the Index per keystroke (its columns, with and without the
 //! minimap) at the root, a folder, a file and a function, of Vortex and of a big generated
 //! repository:
 //!
@@ -54,7 +54,7 @@ fn main() {
             times.sort();
             let median = times[runs / 2];
             all.push(median);
-            println!("{focus} {level} constellation: {median:?}");
+            println!("{focus} {level} Atlas: {median:?}");
         }
     }
     all.sort();

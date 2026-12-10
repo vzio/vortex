@@ -1,7 +1,7 @@
 use crate::{
     file_operations::FileOperationsInterest,
     find_lsp_workspace, jsonrpc,
-    transport::{Payload, Transport},
+    transport::{PartialResults, Payload, Transport},
     Call, Error, LanguageServerId, OffsetEncoding, Result,
 };
 use log::info;
@@ -62,9 +62,6 @@ pub struct Client {
     pub(crate) capabilities: OnceCell<lsp::ServerCapabilities>,
     pub(crate) file_operation_interest: OnceLock<FileOperationsInterest>,
     config: Option<Value>,
-    /// Settings merged over `config` while a feature needs them (the API browser raises result
-    /// limits this way), see [`Client::set_config_overlay`].
-    config_overlay: Mutex<Option<Value>>,
     root_path: std::path::PathBuf,
     root_uri: Option<lsp::Url>,
     workspace_folders: Mutex<Vec<lsp::WorkspaceFolder>>,
@@ -73,6 +70,23 @@ pub struct Client {
     shutdown_flushed: Arc<Notify>,
     /// workspace folders added while the server is still initializing
     req_timeout: u64,
+    /// The partial results of requests under way, by token (see [`Client::partial_results`]).
+    partial: PartialResults,
+}
+
+/// The partial results of one request (this fork): what the server sends in `$/progress` for
+/// its partial result token while the request runs. Dropping it forgets the token.
+pub struct Partial {
+    pub token: lsp::ProgressToken,
+    key: String,
+    partial: PartialResults,
+    pub results: UnboundedReceiver<Value>,
+}
+
+impl Drop for Partial {
+    fn drop(&mut self) {
+        self.partial.lock().remove(&self.key);
+    }
 }
 
 impl Client {
@@ -248,7 +262,7 @@ impl Client {
         let reader = BufReader::new(process.stdout.take().expect("Failed to open stdout"));
         let stderr = BufReader::new(process.stderr.take().expect("Failed to open stderr"));
 
-        let (server_rx, server_tx, initialize_notify, shutdown_flushed) =
+        let (server_rx, server_tx, initialize_notify, shutdown_flushed, partial) =
             Transport::start(reader, writer, stderr, id, name.clone());
 
         let workspace_folders = root_uri
@@ -265,8 +279,8 @@ impl Client {
             capabilities: OnceCell::new(),
             file_operation_interest: OnceLock::new(),
             config,
-            config_overlay: Mutex::new(None),
             req_timeout,
+            partial,
             root_path,
             root_uri,
             workspace_folders: Mutex::new(workspace_folders),
@@ -436,35 +450,9 @@ impl Client {
             .unwrap_or_default()
     }
 
-    /// The server's settings: its configuration in `languages.toml`, with the overlay of
-    /// [`Client::set_config_overlay`] merged over it.
+    /// The server's settings: its configuration in `languages.toml`.
     pub fn config(&self) -> Option<Value> {
-        let overlay = self.config_overlay.lock();
-        match (&self.config, overlay.as_ref()) {
-            (config, None) => config.clone(),
-            (None, Some(overlay)) => Some(overlay.clone()),
-            (Some(config), Some(overlay)) => {
-                let mut merged = config.clone();
-                merge_json(&mut merged, overlay);
-                Some(merged)
-            }
-        }
-    }
-
-    /// Merges `overlay` over the server's settings (or takes the overlay away with `None`) and
-    /// tells the server they changed, so that it asks for them again (`workspace/configuration`)
-    /// or reads them from the notification. Nothing is written anywhere: the overlay lives as
-    /// long as the client, or until it is taken away.
-    pub fn set_config_overlay(&self, overlay: Option<Value>) {
-        let changed = {
-            let mut current = self.config_overlay.lock();
-            let changed = *current != overlay;
-            *current = overlay;
-            changed
-        };
-        if changed && self.is_initialized() {
-            self.did_change_configuration(self.config().unwrap_or(Value::Null));
-        }
+        self.config.clone()
     }
 
     pub async fn workspace_folders(
@@ -602,6 +590,22 @@ impl Client {
             // disarm: the request finished, so Drop must not send a cancel
             guard.id.take();
             result
+        }
+    }
+
+    /// A partial result token for a request to send (its `partialResultToken`), and where the
+    /// server's partial results for it arrive: a server that streams its answer (references
+    /// on a big repository) sends them as it goes, the response then holds the rest.
+    pub fn partial_results(&self) -> Partial {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let key = format!("vortex-partial-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+        let (sender, results) = tokio::sync::mpsc::unbounded_channel();
+        self.partial.lock().insert(key.clone(), sender);
+        Partial {
+            token: lsp::NumberOrString::String(key.clone()),
+            key,
+            partial: self.partial.clone(),
+            results,
         }
     }
 
@@ -1920,35 +1924,5 @@ impl Client {
         self.notify::<lsp::notification::DidChangeWatchedFiles>(lsp::DidChangeWatchedFilesParams {
             changes,
         })
-    }
-}
-
-/// Merges `overlay` into `base`: objects key by key, anything else replaced.
-fn merge_json(base: &mut Value, overlay: &Value) {
-    match (base, overlay) {
-        (Value::Object(base), Value::Object(overlay)) => {
-            for (key, value) in overlay {
-                match base.get_mut(key) {
-                    Some(existing) => merge_json(existing, value),
-                    None => {
-                        base.insert(key.clone(), value.clone());
-                    }
-                }
-            }
-        }
-        (base, overlay) => *base = overlay.clone(),
-    }
-}
-
-#[cfg(test)]
-mod overlay_tests {
-    use super::merge_json;
-    use serde_json::json;
-
-    #[test]
-    fn an_overlay_merges_objects_key_by_key() {
-        let mut base = json!({"a": {"b": 1, "c": 2}, "d": [1]});
-        merge_json(&mut base, &json!({"a": {"c": 3, "e": 4}, "d": [2]}));
-        assert_eq!(base, json!({"a": {"b": 1, "c": 3, "e": 4}, "d": [2]}));
     }
 }

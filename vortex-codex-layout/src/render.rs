@@ -1,6 +1,6 @@
 //! A view of the whole repository drawn into character cells: tree lines and cards.
 //!
-//! This is the constellation, the skim of the repository. It shows **belonging only**: which
+//! This is the Atlas, the skim of the repository. It shows **belonging only**: which
 //! folder holds which file, which file which function. It draws no import and no call lines, no
 //! arrow tip, no count: connections belong to the Folio, a later view, and a skim stays calm
 //! without them.
