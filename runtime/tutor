@@ -421,11 +421,8 @@
  :lsp-restart restarts the servers, and :log-open shows what
  went wrong.
 
- :codex-browse browses what the server knows, one level at a
- time: the codebase's files and their symbols, what is in scope
- at the cursor, the packages, the standard library. l opens an
- item, h goes back, Enter goes to its definition, and ? lists
- the keys. For a map of the whole repository, see chapter 22.
+ For a map of the whole repository and what each file and
+ symbol cites, see chapter 22.
 
 
 
@@ -868,13 +865,13 @@
  where, each item numbered from the heaviest (lines, imports)
  down. The left column is the way down from the repository's
  root to where you are; the middle one the current level (a
- folder's files, a file's symbols, imports and importers, a
- function's callers and callees); the right one the same for the
- item under the cursor. Beside them, when the screen is wide
- enough, the minimap draws where the cursor is: the repository's
- shape on a folder, a small graph of imports or calls on a file
- or a function. Everything on it comes from the language servers
- and the syntax queries, never from a guess, and opening it
+ folder's files, a file's symbols and its Bibliography); the
+ right one the same for the item under the cursor. Beside them,
+ when the screen is wide enough, the minimap (the Atlas in
+ small) draws where the cursor is: the repository's shape on a
+ folder, a small graph of what cites what on a file or a
+ function. Everything on it comes from the language servers,
+ the syntax queries and git, never from a guess, and opening it
  starts no server.
 
   V              Codex at the file, on the function under the
@@ -890,9 +887,9 @@
   j k            the cursor down, up the middle column
   h              up a level
   l              into the item under the cursor
-  Enter          open a file or a function; on an import,
-                 importer, caller or callee, go to that node; on
-                 a folder, as l
+  Enter          open a file or a function in the editor; on a
+                 folder, as l; on an entry of the Bibliography,
+                 see below
   0-9            type an item's number in its section: the
                  cursor goes to it on the last digit (digits are
                  numbers here, not counts)
@@ -900,10 +897,37 @@
   Esc            drop a half-typed number; else up a level; at
                  the top, leave Codex
 
+ The Bibliography is what a file or a symbol cites and is cited
+ by, as numbered sections after its own children. A file has
+ Symbols, Imports, Imported by, Dependencies (the packages it
+ uses, with how many places) and Changes with (the files that
+ change in the same commits: "7 of 12 commits"). A function or
+ a type has Callers, Callees, Implementations, Definition, Type
+ definition and References. A section that no running server can
+ answer is left out, and an empty one says why. "(cycle
+ dependency)" marks a file that imports one that imports it
+ back, directly or through others.
+
+  Enter          on an entry of a section: go to that node, and
+                 ga to come back
+  Enter          on a Dependencies entry: go into the package,
+                 which lists who imports it and the parts of it
+                 that are used
+  Enter          on a used part: its documentation, in a popup
+  Enter          on a reference: the editor, at the first
+                 reference in that entry
+
+ :codex-browse [package] opens Codex on a package, or, without
+ one, on the file's Dependencies. Changes with reads git's
+ newest commits in the background the first time it is needed;
+ [editor.codex] history-commits sets how many (0 turns it off).
+
  Try it: put the cursor on a function and press V. The Index
  opens on its file with the cursor on the function; the right
  column and the minimap show its callers and callees. Press l to
  go into it, Enter on a caller to go there, and ga to come back.
+ Then press l twice more on a file's Dependencies, Enter on a
+ package, and Enter on a used part.
 
  The expanded view, the Atlas, shows the whole
  repository as cards:

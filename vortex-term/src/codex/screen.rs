@@ -946,8 +946,15 @@ pub fn help() -> KeyHelp {
                     ("j k", "the cursor down / up the middle column"),
                     ("h", "up a level (the left column)"),
                     ("l", "into the item under the cursor (the right column)"),
-                    ("Enter", "an import, importer, caller or callee: go to it"),
-                    ("Enter", "a file or a symbol in the editor; a folder, as l"),
+                    ("Enter", "an entry of a section: go to that node (ga back)"),
+                    (
+                        "Enter",
+                        "a dependency: into the package; a used part: its docs",
+                    ),
+                    (
+                        "Enter",
+                        "a reference: the editor there; a file or symbol: the editor",
+                    ),
                     ("0-9", "the item with that number in its section"),
                     ("Esc", "drop a partial number; up a level; out at the top"),
                     ("m", "the minimap on / off (when there is room)"),
