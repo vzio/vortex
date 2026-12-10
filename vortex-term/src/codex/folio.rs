@@ -191,27 +191,49 @@ fn symbols_ready(model: &Model, file: NodeId) -> bool {
     )
 }
 
-/// The node a user of a symbol stands for: the function its reference is in, else its file.
-/// `None` for a file whose symbols aren't known yet (its references bind to functions once they
-/// are) and for what is outside the repository.
-fn user_of(map: &Map, model: &Model, mut id: GraphId) -> Option<GraphId> {
+/// Whether a story may take the file `id` (an entry bound to a file, not to a symbol of it):
+/// a file whose symbols aren't known yet waits for them (its entries bind to its functions once
+/// they are), and so does one whose symbols the map doesn't hold yet (`behind`).
+fn file_entry(map: &Map, model: &Model, behind: u64, id: GraphId) -> bool {
+    let Some(&file) = map.to_model.get(&id) else {
+        return false;
+    };
+    !is_code(model, file) || (symbols_ready(model, file) && behind == 0)
+}
+
+/// The node a user of a symbol stands for: the function its reference is in, else its file
+/// (see [`file_entry`]). `None` for what is outside the repository.
+fn user_of(map: &Map, model: &Model, behind: u64, mut id: GraphId) -> Option<GraphId> {
     let graph = &map.graph;
     loop {
         let node = graph.node(id);
         match node.kind {
             Kind::Member if node.callable => return Some(id),
-            Kind::File => {
-                let file = *map.to_model.get(&id)?;
-                return symbols_ready(model, file).then_some(id);
-            }
+            Kind::File => return file_entry(map, model, behind, id).then_some(id),
             Kind::Repo | Kind::Folder | Kind::Dependency => return None,
             Kind::Type | Kind::Member => id = node.parent?,
         }
     }
 }
 
+/// The section a story takes its entries from (users: the references, grouped).
+fn story_section(story: Story) -> Option<SectionKind> {
+    match story {
+        Story::Callers => Some(SectionKind::Callers),
+        Story::Callees => Some(SectionKind::Callees),
+        Story::Implementations => Some(SectionKind::Implementations),
+        Story::Users => None,
+    }
+}
+
 /// The items a story brings so far (the symbol first), in the graph.
-fn story_items(map: &Map, model: &Model, symbol: NodeId, story: Story) -> Vec<GraphId> {
+fn story_items(
+    map: &Map,
+    model: &Model,
+    behind: u64,
+    symbol: NodeId,
+    story: Story,
+) -> Vec<GraphId> {
     let Some(&id) = map.to_graph.get(&symbol) else {
         return Vec::new();
     };
@@ -222,21 +244,18 @@ fn story_items(map: &Map, model: &Model, symbol: NodeId, story: Story) -> Vec<Gr
             items.push(item);
         }
     };
-    match story {
-        Story::Callers | Story::Callees | Story::Implementations => {
-            let kind = match story {
-                Story::Callers => SectionKind::Callers,
-                Story::Callees => SectionKind::Callees,
-                _ => SectionKind::Implementations,
-            };
+    match story_section(story) {
+        Some(kind) => {
             for item in sections::section(graph, facts, id, kind).items {
-                push(item);
+                if graph.node(item).kind != Kind::File || file_entry(map, model, behind, item) {
+                    push(item);
+                }
             }
         }
-        Story::Users => {
+        None => {
             let mut users: Vec<GraphId> = facts
                 .edges_in(graph, id, EdgeKind::References)
-                .filter_map(|edge| user_of(map, model, edge.from))
+                .filter_map(|edge| user_of(map, model, behind, edge.from))
                 .filter(|&user| user != id && !graph.contains(id, user))
                 .collect();
             users.sort_unstable();
@@ -249,17 +268,24 @@ fn story_items(map: &Map, model: &Model, symbol: NodeId, story: Story) -> Vec<Gr
     items
 }
 
-/// The files whose symbols the users of `symbol` wait for (their references bind to their
-/// functions once they are known).
-fn users_waiting(map: &Map, model: &Model, symbol: NodeId) -> Vec<NodeId> {
+/// The files whose symbols a story waits for: entries bound to a file whose symbols aren't
+/// known (they bind to its functions once they are).
+fn story_waiting(map: &Map, model: &Model, symbol: NodeId, story: Story) -> Vec<NodeId> {
     let Some(&id) = map.to_graph.get(&symbol) else {
         return Vec::new();
     };
-    let mut files: Vec<NodeId> = map
-        .facts
-        .edges_in(&map.graph, id, EdgeKind::References)
-        .filter(|edge| map.graph.node(edge.from).kind == Kind::File)
-        .filter_map(|edge| map.to_model.get(&edge.from).copied())
+    let (graph, facts) = (&map.graph, &map.facts);
+    let entries: Vec<GraphId> = match story_section(story) {
+        Some(kind) => sections::section(graph, facts, id, kind).items,
+        None => facts
+            .edges_in(graph, id, EdgeKind::References)
+            .map(|edge| edge.from)
+            .collect(),
+    };
+    let mut files: Vec<NodeId> = entries
+        .into_iter()
+        .filter(|&entry| graph.node(entry).kind == Kind::File)
+        .filter_map(|entry| map.to_model.get(&entry).copied())
         .filter(|&file| is_code(model, file) && !symbols_ready(model, file))
         .collect();
     files.sort_unstable();
@@ -274,8 +300,8 @@ fn answers(editor: &Editor, model: &Model, id: NodeId, ask: Ask) -> bool {
         .is_some_and(|file| session::answers(editor, &model.root.join(model.path(file)), ask))
 }
 
-/// Whether the story is all in: its relation answered (or no server answers it), the files of
-/// its users' references known, and a map made since holding it.
+/// Whether the story is all in: its relation answered (or no server answers it), the symbols of
+/// its entries' files known, and a map made since holding it.
 fn story_done(
     map: &Map,
     model: &Model,
@@ -307,14 +333,12 @@ fn story_done(
             model.related_state(symbol, Relation::Implementations),
             RelatedState::Ready | RelatedState::Failed(_)
         ),
-        Story::Users => {
-            matches!(
-                model.related_state(symbol, Relation::References),
-                RelatedState::Ready | RelatedState::Failed(_)
-            ) && users_waiting(map, model, symbol).is_empty()
-        }
+        Story::Users => matches!(
+            model.related_state(symbol, Relation::References),
+            RelatedState::Ready | RelatedState::Failed(_)
+        ),
     };
-    answered && behind == 0
+    answered && behind == 0 && story_waiting(map, model, symbol, story).is_empty()
 }
 
 /// Inside the session: what was sent before the map was there, the relations and facts after
@@ -364,7 +388,7 @@ pub fn advance(session: &mut Session, editor: &Editor) {
     }
     let mut ended = Vec::new();
     for &(symbol, story) in &state.stories {
-        let items = story_items(map, model, symbol, story);
+        let items = story_items(map, model, behind, symbol, story);
         if state.folio.add_all(&map.graph, &items) > 0 {
             state.version += 1;
         }
@@ -446,12 +470,19 @@ fn wants(map: &Map, model: &Model, state: &FolioState) -> Wants {
                 }
             }
             Story::Implementations => push(&mut wants.related, (symbol, Relation::Implementations)),
-            Story::Users => {
-                push(&mut wants.related, (symbol, Relation::References));
-                for file in users_waiting(map, model, symbol) {
-                    push(&mut wants.symbols, file);
-                }
-            }
+            Story::Users => push(&mut wants.related, (symbol, Relation::References)),
+        }
+        for file in story_waiting(map, model, symbol, story) {
+            push(&mut wants.symbols, file);
+        }
+    }
+    // what was sent from a buffer, with a place in its file: the file's symbols
+    for pending in &state.pending {
+        if let Some(file) = model
+            .file(&pending.file)
+            .filter(|&file| is_code(model, file))
+        {
+            push(&mut wants.symbols, file);
         }
     }
     wants
@@ -1019,6 +1050,7 @@ pub fn send_buffer(editor: &mut Editor, symbol: bool, story: Option<Story>) -> a
             at,
             story,
         });
+        state.version += 1;
     });
     Ok(())
 }
@@ -1051,6 +1083,7 @@ pub fn send_path(editor: &mut Editor, path: &str) -> anyhow::Result<()> {
                     at: None,
                     story: None,
                 });
+                state.version += 1;
             });
             Ok(())
         }
