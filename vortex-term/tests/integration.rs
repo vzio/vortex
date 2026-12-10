@@ -19,6 +19,7 @@ mod test {
     mod change_lists;
     mod change_lists_live;
     mod codex;
+    mod codex_bibliography;
     mod codex_facts;
     mod codex_index;
     mod codex_minimap;

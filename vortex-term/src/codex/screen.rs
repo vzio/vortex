@@ -224,7 +224,7 @@ impl Codex {
     }
 
     /// The opening target, once the model knows the repository.
-    fn resolve_target(&mut self, model: &Model) {
+    fn resolve_target(&mut self, model: &Model, map: &Map) {
         let Some(target) = self.target.take() else {
             return;
         };
@@ -254,7 +254,11 @@ impl Codex {
                 }
                 None => place(Model::ROOT, Model::ROOT),
             },
-            Target::Package { name, file } => match model.package(&name) {
+            // (a package the map has no card for yet is waited for: it is not a place to show)
+            Target::Package { name, file } => match model
+                .package(&name)
+                .filter(|id| map.to_graph.contains_key(id))
+            {
                 Some(id) => place(id, id),
                 None => {
                     let at = match file.as_deref().and_then(|file| model.file(file)) {
@@ -319,10 +323,10 @@ impl Codex {
             session.sync(editor);
             session.poll();
             let header_progress = progress(session);
-            let (Some(model), Some(_)) = (session.model.as_mut(), session.map.as_ref()) else {
+            let (Some(model), Some(map)) = (session.model.as_mut(), session.map.as_ref()) else {
                 return None;
             };
-            self.resolve_target(model);
+            self.resolve_target(model, map);
             self.place.focus = Self::alive(model, self.place.focus);
             self.place.cursor = Self::alive(model, self.place.cursor);
             // a repository inside this one (a submodule) is scanned when focused

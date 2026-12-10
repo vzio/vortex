@@ -276,7 +276,10 @@ impl Codex {
         if let Some((name, at)) = &self.package {
             if *at != self.place {
                 self.package = None;
-            } else if let Some(package) = model.package(name) {
+            } else if let Some(package) = model
+                .package(name)
+                .filter(|id| map.to_graph.contains_key(id))
+            {
                 self.place = Place {
                     focus: package,
                     cursor: package,
@@ -310,6 +313,9 @@ impl Codex {
             {
                 // the cursor waits on the focus, in that section
                 self.place.section = at;
+                if let Some((_, waiting)) = &mut self.package {
+                    *waiting = self.place;
+                }
             }
         }
         let focus = Self::graph_id(map, model, self.place.focus);

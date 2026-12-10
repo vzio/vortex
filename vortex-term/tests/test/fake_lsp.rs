@@ -19,6 +19,9 @@ pub struct Script {
     resolve: Vec<Value>,
     hover: Vec<Value>,
     definition: Vec<Value>,
+    implementation: Vec<Value>,
+    type_definition: Vec<Value>,
+    references: Vec<Value>,
     code_actions: Vec<Value>,
     call_items: Vec<Value>,
     outgoing_calls: Vec<Value>,
@@ -97,6 +100,37 @@ impl Script {
         self
     }
 
+    /// A `textDocument/implementation` entry; `matcher` as for [`Script::hover`], `result` the
+    /// Location or array of Locations answered.
+    pub fn implementation(mut self, matcher: Value, result: Value) -> Self {
+        self.implementation.push(entry(matcher, result));
+        self
+    }
+
+    /// A `textDocument/typeDefinition` entry, like [`Script::implementation`].
+    pub fn type_definition(mut self, matcher: Value, result: Value) -> Self {
+        self.type_definition.push(entry(matcher, result));
+        self
+    }
+
+    /// A `textDocument/references` entry; `matcher` as for [`Script::hover`], `result` the array
+    /// of Locations.
+    pub fn references(mut self, matcher: Value, result: Value) -> Self {
+        self.references.push(entry(matcher, result));
+        self
+    }
+
+    /// Like [`Script::references`], streamed: each of `batches` (an array of arrays of Locations)
+    /// is sent as a `$/progress` notification (`gap_ms` apart) when the request has a
+    /// `partialResultToken`, then the request is answered with no more locations.
+    pub fn references_streamed(mut self, matcher: Value, batches: Value, gap_ms: u64) -> Self {
+        let mut e = entry(matcher, json!([]));
+        e["partial"] = batches;
+        e["delay_between_ms"] = json!(gap_ms);
+        self.references.push(e);
+        self
+    }
+
     /// A `textDocument/codeAction` entry; `matcher` holds the matching fields (`uri_suffix`,
     /// `uri_contains`), `actions` the array answered (`Command`s or `CodeAction`s).
     pub fn code_action(mut self, matcher: Value, actions: Value) -> Self {
@@ -168,6 +202,9 @@ impl Script {
             "resolve": self.resolve,
             "hover": self.hover,
             "definition": self.definition,
+            "implementation": self.implementation,
+            "type_definition": self.type_definition,
+            "references": self.references,
             "code_actions": self.code_actions,
             "call_items": self.call_items,
             "outgoing_calls": self.outgoing_calls,

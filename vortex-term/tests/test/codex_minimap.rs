@@ -82,7 +82,7 @@ async fn wait_until(session: &mut Session, what: &str, check: impl Fn(&Session) 
 }
 
 /// The same on a fixture.
-async fn until(fixture: &mut Fixture, what: &str, check: impl Fn(&Application) -> bool) {
+pub(super) async fn until(fixture: &mut Fixture, what: &str, check: impl Fn(&Application) -> bool) {
     let deadline = Instant::now() + DEADLINE;
     loop {
         fixture.harness.step(Duration::from_millis(50)).await;
@@ -109,7 +109,7 @@ fn columns_end(index: &Index) -> usize {
         .unwrap_or(0)
 }
 
-fn sheet_of(app: &Application) -> String {
+pub(super) fn sheet_of(app: &Application) -> String {
     codex_of(app)
         .and_then(Codex::index)
         .map(|index| index.sheet.to_text())
@@ -117,7 +117,7 @@ fn sheet_of(app: &Application) -> String {
 }
 
 /// Whether the middle column has a section of `kind` with `count` items.
-fn middle_has(app: &Application, kind: SectionKind, count: usize) -> bool {
+pub(super) fn middle_has(app: &Application, kind: SectionKind, count: usize) -> bool {
     codex_of(app)
         .and_then(Codex::index)
         .and_then(Index::middle)
@@ -270,7 +270,7 @@ const ONE: &str = "use crate::b::two;\n\npub fn one() {}\n";
 const TWO: &str = "pub fn two() {}\n";
 
 /// `src/a/one.rs` imports `src/b/two.rs`; the server resolves the import.
-async fn imports_fixture() -> Fixture {
+pub(super) async fn imports_fixture() -> Fixture {
     let script = |root: &Path| {
         Script::new()
             .capabilities(json!({"definitionProvider": true}))
@@ -479,7 +479,7 @@ async fn enter_on_a_caller_and_on_a_callee_goes_to_that_function() {
 }
 
 /// Whether the right column has a section of `kind` with `count` items.
-fn right_has(app: &Application, kind: SectionKind, count: usize) -> bool {
+pub(super) fn right_has(app: &Application, kind: SectionKind, count: usize) -> bool {
     codex_of(app)
         .and_then(Codex::index)
         .and_then(|index| index.column(Role::Right))
@@ -858,7 +858,7 @@ async fn crowd_fixture() -> Fixture {
     .await
 }
 
-fn minimap_of(app: &Application) -> Option<&Minimap> {
+pub(super) fn minimap_of(app: &Application) -> Option<&Minimap> {
     codex_of(app).and_then(Codex::minimap)
 }
 

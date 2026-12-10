@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use vortex_codex::model::{Model, NodeKind};
+use vortex_codex::model::Model;
 use vortex_core::Position;
 use vortex_term::application::Application;
 use vortex_term::codex::{session, Codex};
@@ -31,7 +31,7 @@ pub(super) fn place_of(app: &Application) -> Option<(String, String)> {
 }
 
 /// A `DocumentSymbol` of a function over the lines `from..=to`.
-fn symbol(name: &str, from: u32, to: u32) -> Value {
+pub(super) fn symbol(name: &str, from: u32, to: u32) -> Value {
     json!({
         "name": name,
         "kind": 12,
@@ -184,17 +184,17 @@ async fn v_before_the_symbols_arrive_ends_on_the_function_under_the_cursor() {
     fixture.finish().await;
 }
 
-const DEP_LIB: &str = "use serde_like::thing;\n\npub fn first() {\n    thing();\n}\n\npub fn second() {\n    thing();\n}\n";
+pub(super) const DEP_LIB: &str = "use serde_like::thing;\n\npub fn first() {\n    thing();\n}\n\npub fn second() {\n    thing();\n}\n";
 
 /// A package outside the repository: `serde_like/src/lib.rs` with a `Cargo.toml` next to the
 /// `src` folder, in a folder of its own. The directory is deleted when this is dropped.
-struct Dependency {
+pub(super) struct Dependency {
     _dir: tempfile::TempDir,
-    root: PathBuf,
+    pub(super) root: PathBuf,
 }
 
 impl Dependency {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = std::fs::canonicalize(dir.path())
             .unwrap()
@@ -212,7 +212,7 @@ impl Dependency {
 
 /// Codex on `src/lib.rs` of a repository whose functions call into `dep` and whose `use` leads
 /// there, the server answering after `delay_ms`; the editor's cursor is in `first`.
-async fn dependency_fixture(dep: &Dependency, delay_ms: u64) -> Fixture {
+pub(super) async fn dependency_fixture(dep: &Dependency, delay_ms: u64) -> Fixture {
     let dep_root = dep.root.clone();
     let script = move |root: &Path| {
         let thing = Fixture::item(&dep_root, "src/lib.rs", "thing", 0, 7, 12);

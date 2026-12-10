@@ -18,6 +18,12 @@
 //!                "before": "let x", "result": "markdown text" } ],
 //!   "definition": [ { "uri_suffix": "..", "uri_contains": "..", "line": 3, "character": 4,
 //!                     "before": "..", "result": { "uri": "file:///a.rs", "range": { ... } } } ],
+//!   "implementation": [ { "uri_suffix": "..", "uri_contains": "..", "line": 3, "character": 4,
+//!                          "before": "..", "result": [ { "uri": "file:///a.rs", "range": { ... } } ] } ],
+//!   "type_definition": [ { "uri_suffix": "..", "line": 3, "result": { "uri": "file:///a.rs", "range": { ... } } } ],
+//!   "references": [ { "uri_suffix": "..", "uri_contains": "..", "line": 3, "character": 4,
+//!                      "partial": [ [ <Location>, .. ], [ <Location>, .. ] ], "delay_between_ms": 300,
+//!                      "result": [ <Location>, .. ] } ],
 //!   "call_items": [ { "uri_suffix": "..", "uri_contains": "..", "line": 3, "character": 4,
 //!                     "result": { "name": "f", "kind": 12, "uri": "file:///a.rs",
 //!                                 "range": { ... }, "selectionRange": { ... } } } ],
@@ -63,6 +69,17 @@
 //!   `{"contents": {"kind": "markdown", "value": <result>}}`; no match: `null`.
 //! * `textDocument/definition`: the first `definition` entry that matches answers its `result`
 //!   verbatim (a Location, or an array); no match: `null`.
+//! * `textDocument/implementation` and `textDocument/typeDefinition`: like `definition`, from
+//!   the `implementation` and `type_definition` entries (the `result` is a Location or an array);
+//!   no match: `null`.
+//! * `textDocument/references`: the first `references` entry that matches (same fields as
+//!   `definition`). When the request carries a `partialResultToken` and the entry has `partial`
+//!   (an array of batches, each an array of Locations), the server first sends one `$/progress`
+//!   notification `{"token": <token>, "value": <batch>}` per batch (waiting `delay_between_ms`,
+//!   default 0, before each batch but the first), then (after the `delays_ms` delay for the
+//!   method) responds with the entry's `result` (default `[]`). Without a token it responds at
+//!   once with all batches concatenated plus `result`. No match: `[]`. A `$/cancelRequest` stops
+//!   the batches that were not sent yet.
 //! * `textDocument/codeAction`: the first `code_actions` entry whose `uri_suffix` / `uri_contains`
 //!   (when given) match the request's uri answers its `result` verbatim (an array of `Command`
 //!   or `CodeAction` objects); no match: `[]`.
@@ -392,6 +409,8 @@ fn handle_request(
     let open_text = documents.get(uri);
     let before = open_text.map(|t| line_before(t, line as usize, character as usize));
 
+    // `$/progress` batches to send before the answer: (token, batches, ms between them).
+    let mut partial: Option<(Value, Vec<Value>, u64)> = None;
     let answer: Result<Value, (i64, &str)> = match method {
         "initialize" => Ok(json!({
             "capabilities": server.script.get("capabilities").cloned().unwrap_or(json!({})),
@@ -444,6 +463,43 @@ fn handle_request(
             .into_iter()
             .find(|e| entry_matches(e, uri, line, character, before.as_deref()))
             .map_or(Value::Null, |e| e["result"].clone())),
+        "textDocument/implementation" => Ok(server
+            .list("implementation")
+            .into_iter()
+            .find(|e| entry_matches(e, uri, line, character, before.as_deref()))
+            .map_or(Value::Null, |e| e["result"].clone())),
+        "textDocument/typeDefinition" => Ok(server
+            .list("type_definition")
+            .into_iter()
+            .find(|e| entry_matches(e, uri, line, character, before.as_deref()))
+            .map_or(Value::Null, |e| e["result"].clone())),
+        "textDocument/references" => {
+            let entry = server
+                .list("references")
+                .into_iter()
+                .find(|e| entry_matches(e, uri, line, character, before.as_deref()));
+            match entry {
+                None => Ok(json!([])),
+                Some(e) => {
+                    let batches = e["partial"].as_array().cloned().unwrap_or_default();
+                    let rest = e["result"].as_array().cloned().unwrap_or_default();
+                    match params.get("partialResultToken").filter(|t| !t.is_null()) {
+                        Some(token) if !batches.is_empty() => {
+                            let gap = e["delay_between_ms"].as_u64().unwrap_or(0);
+                            partial = Some((token.clone(), batches, gap));
+                            Ok(Value::Array(rest))
+                        }
+                        _ => Ok(Value::Array(
+                            batches
+                                .iter()
+                                .flat_map(|b| b.as_array().cloned().unwrap_or_default())
+                                .chain(rest)
+                                .collect(),
+                        )),
+                    }
+                }
+            }
+        }
         "textDocument/prepareCallHierarchy" => Ok(server
             .list("call_items")
             .into_iter()
@@ -497,19 +553,35 @@ fn handle_request(
             Err((code, message)) => server.error(&id, code, message),
         }
     };
-    match delay {
-        None => reply(),
-        Some(ms) => {
-            let key = id.to_string();
-            server.waiting.lock().unwrap().insert(key.clone(), ());
-            let server = Arc::clone(server);
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(ms));
-                // Still waiting (not cancelled meanwhile): answer.
-                if server.waiting.lock().unwrap().remove(&key).is_some() {
-                    reply();
-                }
-            });
-        }
+    if delay.is_none() && partial.is_none() {
+        return reply();
     }
+    let key = id.to_string();
+    server.waiting.lock().unwrap().insert(key.clone(), ());
+    let server = Arc::clone(server);
+    std::thread::spawn(move || {
+        let waiting = |server: &Server| server.waiting.lock().unwrap().contains_key(&key);
+        if let Some((token, batches, gap)) = partial {
+            for (at, batch) in batches.into_iter().enumerate() {
+                if at > 0 && gap > 0 {
+                    std::thread::sleep(Duration::from_millis(gap));
+                }
+                if !waiting(&server) {
+                    return;
+                }
+                server.send(&json!({
+                    "jsonrpc": "2.0",
+                    "method": "$/progress",
+                    "params": {"token": token, "value": batch},
+                }));
+            }
+        }
+        if let Some(ms) = delay {
+            std::thread::sleep(Duration::from_millis(ms));
+        }
+        // Still waiting (not cancelled meanwhile): answer.
+        if server.waiting.lock().unwrap().remove(&key).is_some() {
+            reply();
+        }
+    });
 }
