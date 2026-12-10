@@ -169,7 +169,14 @@ pub struct Edge {
     /// When the edge leads to a symbol: its path in its file (`Type > method`), so that it can
     /// be bound again after the file's symbols were dropped and reloaded.
     pub to_symbol: Option<String>,
+    /// When the edge leads to a place in a file whose symbols weren't known: the place, so that
+    /// it is bound to the symbol there once they are.
+    pub to_at: Option<(u32, u32)>,
 }
+
+/// What makes two edges the same edge: their counts add up. Edges into different places of a
+/// file whose symbols aren't known yet stay apart, as they may lead to different symbols.
+type EdgeKey = (NodeId, NodeId, EdgeKind, Source, Option<(u32, u32)>);
 
 /// What of a file has been asked for and answered.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -443,7 +450,7 @@ pub struct Model {
     edges: Vec<Edge>,
     /// Each edge by its ends, kind and source, for [`Model::add_edge`]; made again when
     /// `edges` changed otherwise (`None`).
-    edge_index: Option<HashMap<(NodeId, NodeId, EdgeKind, Source), usize>>,
+    edge_index: Option<HashMap<EdgeKey, usize>>,
     /// Folders and files by path relative to the root; dependencies by name.
     by_path: HashMap<PathBuf, NodeId>,
     dependencies: HashMap<String, NodeId>,
@@ -844,9 +851,10 @@ impl Model {
             .keys()
             .map(|path| path.as_os_str().len() + size_of::<PathBuf>() + size_of::<NodeId>())
             .sum();
-        let edge_index = self.edge_index.as_ref().map_or(0, |index| {
-            index.capacity() * size_of::<((NodeId, NodeId, EdgeKind, Source), usize)>()
-        });
+        let edge_index = self
+            .edge_index
+            .as_ref()
+            .map_or(0, |index| index.capacity() * size_of::<(EdgeKey, usize)>());
         nodes
             + edges
             + edge_index
@@ -977,7 +985,7 @@ impl Model {
             .from
             .and_then(|at| self.symbol_at(file, at))
             .unwrap_or(file);
-        let (to, to_symbol) = match found.to {
+        let (to, to_symbol, to_at) = match found.to {
             Target::Dependency { name, part } => {
                 let package = self.dependency(&name);
                 match part {
@@ -986,18 +994,25 @@ impl Model {
                             path: self.root.join(self.path(file)),
                             at,
                         });
-                        (self.part(package, &part, site), None)
+                        (self.part(package, &part, site), None, None)
                     }
-                    None => (package, None),
+                    None => (package, None, None),
                 }
             }
             Target::File { path, at } => match self.file(&path) {
                 Some(file) => match at.and_then(|at| self.symbol_at(file, at)) {
-                    Some(symbol) => (symbol, self.symbol_path(symbol)),
-                    None => (file, None),
+                    Some(symbol) => (symbol, self.symbol_path(symbol), None),
+                    // the file's symbols not known yet: bound to the symbol there once they are
+                    None => {
+                        let unknown = !matches!(
+                            self.state(file).map(|state| &state.symbols),
+                            Some(Load::Ready { .. })
+                        );
+                        (file, None, at.filter(|_| unknown))
+                    }
                 },
                 // into another repository not scanned yet: its folder
-                None => (self.unscanned_holding(&path)?, None),
+                None => (self.unscanned_holding(&path)?, None, None),
             },
         };
         // sites the server resolved to nothing say the file (or the function) may have more
@@ -1020,6 +1035,7 @@ impl Model {
             source,
             incomplete,
             to_symbol,
+            to_at,
         })
     }
 
@@ -1031,12 +1047,12 @@ impl Model {
             let mut index = HashMap::new();
             for (at, other) in edges.iter().enumerate() {
                 index
-                    .entry((other.from, other.to, other.kind, other.source))
+                    .entry((other.from, other.to, other.kind, other.source, other.to_at))
                     .or_insert(at);
             }
             index
         });
-        let key = (edge.from, edge.to, edge.kind, edge.source);
+        let key = (edge.from, edge.to, edge.kind, edge.source, edge.to_at);
         if let Some(&at) = index.get(&key) {
             let same = &mut self.edges[at];
             same.count = same.count.max(edge.count);
@@ -1096,6 +1112,7 @@ impl Model {
                     source: Source::CallHierarchy,
                     incomplete: None,
                     to_symbol: to_symbol.clone(),
+                    to_at: None,
                 });
                 added = true;
             }
@@ -1185,10 +1202,9 @@ impl Model {
                     else {
                         continue;
                     };
-                    match merged
-                        .iter_mut()
-                        .find(|other| other.from == edge.from && other.to == edge.to)
-                    {
+                    match merged.iter_mut().find(|other| {
+                        other.from == edge.from && other.to == edge.to && other.to_at == edge.to_at
+                    }) {
                         Some(other) => other.count += edge.count,
                         None => merged.push(edge),
                     }
@@ -1299,12 +1315,12 @@ impl Model {
             let mut index = HashMap::new();
             for (at, other) in edges.iter().enumerate() {
                 index
-                    .entry((other.from, other.to, other.kind, other.source))
+                    .entry((other.from, other.to, other.kind, other.source, other.to_at))
                     .or_insert(at);
             }
             index
         });
-        let key = (edge.from, edge.to, edge.kind, edge.source);
+        let key = (edge.from, edge.to, edge.kind, edge.source, edge.to_at);
         if let Some(&at) = index.get(&key) {
             let same = &mut self.edges[at];
             same.count += edge.count;
@@ -1420,7 +1436,8 @@ impl Model {
         self.merge_duplicate_edges();
     }
 
-    /// Edges into `file` that remember a symbol point at it again when it is back.
+    /// Edges into `file` that remember a symbol point at it again when it is back; those that
+    /// remember a place in it (found before its symbols were known) point at the symbol there.
     fn bind_symbols(&mut self, file: NodeId) {
         let mut by_path = HashMap::new();
         let mut symbols = Vec::new();
@@ -1430,14 +1447,35 @@ impl Model {
                 by_path.insert(path, id);
             }
         }
+        let places: Vec<(usize, NodeId, Option<String>)> = self
+            .edges
+            .iter()
+            .enumerate()
+            .filter(|(_, edge)| edge.to == file && edge.to_symbol.is_none())
+            .filter_map(|(at, edge)| {
+                let symbol = self.symbol_at(file, edge.to_at?)?;
+                (symbol != edge.from).then(|| (at, symbol, self.symbol_path(symbol)))
+            })
+            .collect();
         self.edge_index = None;
+        let mut placed = false;
         for edge in &mut self.edges {
             if edge.to == file {
                 if let Some(symbol) = edge.to_symbol.as_ref().and_then(|path| by_path.get(path)) {
                     edge.to = *symbol;
                 }
+                placed |= edge.to_at.take().is_some();
             }
         }
+        if !placed {
+            return;
+        }
+        for (at, symbol, path) in places {
+            let edge = &mut self.edges[at];
+            edge.to = symbol;
+            edge.to_symbol = path;
+        }
+        self.merge_duplicate_edges();
     }
 
     fn merge_duplicate_edges(&mut self) {
@@ -1788,6 +1826,28 @@ mod tests {
         assert_eq!(model.node(edges[0].to).name, "go");
         assert_eq!(edges[0].count, 3);
         assert_eq!(edges[0].to_symbol.as_deref(), Some("go"));
+    }
+
+    #[test]
+    fn calls_into_a_file_without_symbols_bind_to_the_symbol_once_they_arrive() {
+        let mut model = model();
+        symbols(&mut model, "src/a.rs", vec![member("run", 1, 10)]);
+        calls(&mut model, "src/a.rs", 3, "src/b.rs", 2, 1);
+        calls(&mut model, "src/a.rs", 4, "src/b.rs", 8, 1);
+        let b = model.file(Path::new("src/b.rs")).unwrap();
+        assert!(model.edges().all(|edge| edge.to == b));
+        symbols(
+            &mut model,
+            "src/b.rs",
+            vec![member("go", 0, 5), member("stop", 6, 12)],
+        );
+        let mut targets: Vec<(&str, Option<&str>)> = model
+            .edges()
+            .map(|edge| (model.node(edge.to).name.as_str(), edge.to_symbol.as_deref()))
+            .collect();
+        targets.sort();
+        assert_eq!(targets, [("go", Some("go")), ("stop", Some("stop"))]);
+        assert!(model.edges().all(|edge| edge.to_at.is_none()));
     }
 
     #[test]

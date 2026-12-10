@@ -137,7 +137,7 @@ pub(super) async fn open_codex(fixture: &mut Fixture, path: &str) {
 }
 
 /// A `DocumentSymbol`: `lines` is the range, `name_at` the selection (line, from, to).
-fn symbol(
+pub(super) fn symbol(
     name: &str,
     kind: u32,
     lines: (u32, u32),
@@ -154,12 +154,12 @@ fn symbol(
     })
 }
 
-const FUNCTION: u32 = 12;
-const METHOD: u32 = 6;
+pub(super) const FUNCTION: u32 = 12;
+pub(super) const METHOD: u32 = 6;
 const FIELD: u32 = 8;
-const INTERFACE: u32 = 11;
+pub(super) const INTERFACE: u32 = 11;
 const CONSTANT: u32 = 14;
-const STRUCT: u32 = 23;
+pub(super) const STRUCT: u32 = 23;
 
 /// The requests of a method the server got.
 fn asked(fixture: &Fixture, method: &str) -> usize {
@@ -167,7 +167,7 @@ fn asked(fixture: &Fixture, method: &str) -> usize {
 }
 
 /// The editor's cursor line (0-based) and the file of the buffer in front.
-fn editor_place(app: &Application) -> (String, usize) {
+pub(super) fn editor_place(app: &Application) -> (String, usize) {
     let (view, doc) = vortex_view::current_ref!(app.editor);
     let text = doc.text().slice(..);
     let line = text.char_to_line(doc.selection(view.id).primary().cursor(text));
@@ -495,7 +495,7 @@ const MODEL: &str = "pub struct Holder {\n    pub shape: Circle,\n}\npub const O
 
 /// A trait with two implementors and a caller, and a struct with a field and a constant whose
 /// types are elsewhere.
-fn traits_script(root: &Path, references: bool) -> Script {
+pub(super) fn traits_script(root: &Path, references: bool) -> Script {
     let mut capabilities = json!({
         "documentSymbolProvider": true,
         "definitionProvider": true,

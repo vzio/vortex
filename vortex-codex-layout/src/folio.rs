@@ -247,12 +247,21 @@ impl RelationKind {
         }
     }
 
+    /// What the end a line leaves from does (`calls`): its label, but a constant is *of type*
+    /// the type its line points to.
+    pub fn forward(self) -> &'static str {
+        match self {
+            RelationKind::TypeOf => "of type",
+            kind => kind.label(),
+        }
+    }
+
     /// What the other end does, seen from the end a line points to (`called by`).
     pub fn inverse(self) -> &'static str {
         match self {
             RelationKind::Implements => "implemented by",
             RelationKind::Calls => "called by",
-            RelationKind::TypeOf => "the type of",
+            RelationKind::TypeOf => "type of",
             RelationKind::Imports => "imported by",
             RelationKind::Uses => "used by",
             RelationKind::ChangesWith => "changes with",
@@ -1732,7 +1741,7 @@ pub fn describe(folio: &Folio, at: usize) -> String {
     let mut relations: BTreeMap<String, usize> = BTreeMap::new();
     for link in &folio.links {
         let word = if link.from == item.path {
-            link.kind.label()
+            link.kind.forward()
         } else if link.to == item.path {
             link.kind.inverse()
         } else {
@@ -1742,7 +1751,7 @@ pub fn describe(folio: &Folio, at: usize) -> String {
     }
     let mut words: Vec<(usize, String)> = RelationKind::ALL
         .iter()
-        .flat_map(|kind| [kind.label(), kind.inverse()])
+        .flat_map(|kind| [kind.forward(), kind.inverse()])
         .enumerate()
         .filter_map(|(order, word)| relations.get(word).map(|n| (order, format!("{word} {n}"))))
         .collect();
@@ -1818,7 +1827,7 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
         folio
             .links
             .iter()
-            .map(|link| format!("{} {} {}", link.from, link.kind.label(), link.to))
+            .map(|link| format!("{} {} {}", link.from, link.kind.forward(), link.to))
             .collect()
     }
 
@@ -1866,7 +1875,7 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
             // a file importing a symbol uses it
             "src/auth/login.rs uses src/model.rs > User",
             // a field's type
-            "src/auth/session.rs > Session type of src/model.rs > User",
+            "src/auth/session.rs > Session of type src/model.rs > User",
             "src/model.rs > Password implements src/model.rs > Auth",
         ] {
             assert!(found.contains(&want.to_string()), "{want} in {found:?}");
@@ -1895,7 +1904,7 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
         let with_file = folio(&graph, &["src/auth/session.rs", "src/model.rs > User"]);
         assert_eq!(
             links(&with_file),
-            vec!["src/auth/session.rs type of src/model.rs > User"]
+            vec!["src/auth/session.rs of type src/model.rs > User"]
         );
     }
 
@@ -2160,6 +2169,23 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
         assert_eq!(
             describe(&folio, at),
             "src/auth/login.rs > authenticate · function · 42 loc · calls 1, called by 1"
+        );
+        // a field's line points to its type: the type is the field's type
+        let typed = self::folio(
+            &graph,
+            &["src/auth/session.rs > Session", "src/model.rs > User"],
+        );
+        let user = typed.position("src/model.rs > User").unwrap();
+        assert!(
+            describe(&typed, user).ends_with("type of 1"),
+            "{}",
+            describe(&typed, user)
+        );
+        let session = typed.position("src/auth/session.rs > Session").unwrap();
+        assert!(
+            describe(&typed, session).ends_with("of type 1"),
+            "{}",
+            describe(&typed, session)
         );
     }
 }
