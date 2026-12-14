@@ -5763,6 +5763,19 @@ the curriculum isn't finished, then a daily kata drawn from the date (one exerci
 harder kinds more likely; everyone with the same exercises gets the same set on the same day). It
 is computed from your progress and the local date, nothing is saved. Code: `practice/daily.rs`.
 
+**Katas.** The exercises are katas: hard to work out the first few times, then repeated, faster
+each time, until the keys are muscle memory. Typing text in insert mode builds no memory of keys,
+so an exercise types as little as it can: the text its goal needs is already in the start (another
+line, a nearby block, a comment, the other half of a pair), and the kata is getting it there with
+yanks, pastes, many cursors, text objects, case changes, surround and repeats. Typing stays where it
+is the point: the first chapter teaches inserting, `.` repeats what was typed, `<C-r>` and `<A-c>`
+type around a register. Each exercise is also checked for a faster path that skips its feature
+(like `%s` and one edit over lines that are all alike); the replay tests keep the ones that were
+closed closed (`shortcuts_past_the_feature_do_not_beat_par`). The multi-cursor chapter teaches that a
+register holds one value per selection ("Each cursor its own", "Fill the fields"): yank with three
+cursors and paste with three, each gets its own; with fewer values than cursors, the cursors past
+the last value get the last one; extra values are left out.
+
 Typing metric: exercises should teach editing keys, not typing text. The attempt also counts the
 characters typed in insert mode (`Attempt::typed`: characters, `Enter` and `Tab`; not deleting, a
 key that is the argument of a command, or a paste) and the characters typed into prompts other than
@@ -5770,7 +5783,11 @@ the command line (`prompt_typed`: the regex of `/` and `s`, the command of `|`).
 ` · typed N` after the keys while `typed` is above 0. Each chapter of `index.toml` has a `typing`
 limit, the most characters the `teach` solution of its exercises may type in insert mode; an
 exercise that needs more says why in its own `typing` field (one line, at most 80 characters). The
-replay test checks both ways and prints the `typed` and `prompt` columns.
+replay test checks both ways and prints the `typed` and `prompt` columns. The limits: 16 in the
+first chapter (it teaches inserting), 12 in undo and repeat (`.` repeats an insert typed once), 8 in
+macros (a recorded insert is typed once), 6 in motions, yank and paste, search, many selections,
+text objects and the syntax tree, and 0 in lines and characters, surround and shell. Prompt input
+has no limit: a regex is a skill, not boilerplate.
 
 The exercise opens in a scratch buffer in the current view. A panel shows the exercise's number
 and chapter in its border (`3. 2/10 · Words, lines and counts`), its title, then labelled

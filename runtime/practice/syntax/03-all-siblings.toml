@@ -30,7 +30,7 @@ red = clamp(0, 255, red)
 hints = [
   "The value to clamp moves from first to last, in the definition and in every call.",
   "With the cursor on a parameter or an argument, `<A-a>` selects all of them, one selection each. `<A-(>` rotates their contents back by one: the first goes last.",
-  "`f(l<A-a><A-(>` for the definition. Then `,` back to one cursor, `4j` and `f(l<A-a><A-(>` for the first call; for each of the others `,`, `jgh` and the same `f(l<A-a><A-(>`.",
+  "`f(l<A-a><A-(>` for the definition. Then `,` (back to one cursor), `4jgh` to the first call and `f(l<A-a><A-(>` again; for each of the other two calls `,jgh` and the same keys.",
 ]
-teach = "f(l<A-a><A-(>,4jf(l<A-a><A-(>,jghf(l<A-a><A-(>,jghf(l<A-a><A-(>"
+teach = "f(l<A-a><A-(>,4jghf(l<A-a><A-(>,jghf(l<A-a><A-(>,jghf(l<A-a><A-(>"
 naive = "TODO"

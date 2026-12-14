@@ -237,6 +237,70 @@ async fn the_word_that_stays_is_not_beaten_by_multiple_cursors() -> anyhow::Resu
     Ok(())
 }
 
+/// The exercise of the runtime directory with this id.
+fn runtime_exercise(id: &str) -> anyhow::Result<Exercise> {
+    let dir = practice::exercise::exercises_dir()?;
+    practice::load_exercises_from(&dir)?
+        .into_iter()
+        .find(|exercise| exercise.id == id)
+        .ok_or_else(|| anyhow::anyhow!("no exercise {id}"))
+}
+
+/// Faster paths that skip what an exercise teaches were closed when the exercises became katas:
+/// each of these either doesn't reach the goal, or takes at least par keys.
+#[tokio::test(flavor = "multi_thread")]
+async fn shortcuts_past_the_feature_do_not_beat_par() -> anyhow::Result<()> {
+    let shortcuts = [
+        // every single quote replaced with `r`, without `mr`: the apostrophes of the comment
+        // would turn into double quotes too
+        ("surround/02-replace-quotes", "%s'<ret>r\""),
+        // a cursor on every `todo!()`: the decoy arm `other => todo!()` gets filled too
+        (
+            "multi-cursor/15-fill-the-fields",
+            "jjglhBy%stodo!..<ret>Rgseyf\"leR",
+        ),
+        // the names yanked with one cursor and pasted with three: one value, three cursors,
+        // every line gets the first name
+        ("multi-cursor/13-each-its-own", "jjjjgseyCCf{p"),
+        // a cursor copied down each line instead of splitting the selection
+        ("multi-cursor/02-split-into-lines", "CCCCCCCI/<esc>"),
+    ];
+    let progress_dir = tempfile::tempdir()?;
+    let mut failures = Vec::new();
+    for (id, keys) in shortcuts {
+        let exercise = runtime_exercise(id)?;
+        let par = exercise.par();
+        let count = parse_macro(keys)?.len();
+        if replay(&exercise, keys, progress_dir.path().join("p.toml"))
+            .await
+            .is_ok()
+            && count < par
+        {
+            failures.push(format!("{id}: {keys} solves it in {count} keys, par {par}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    Ok(())
+}
+
+/// "Fill the fields" is solved by its teach, which works only because a register holds a value
+/// per selection; selecting every `todo!()`, the decoy one included, ends with the decoy filled.
+#[tokio::test(flavor = "multi_thread")]
+async fn fill_the_fields_fails_when_every_todo_is_selected() -> anyhow::Result<()> {
+    let exercise = runtime_exercise("multi-cursor/15-fill-the-fields")?;
+    let progress_dir = tempfile::tempdir()?;
+    let progress = || progress_dir.path().join("p.toml");
+    replay(&exercise, &exercise.teach, progress())
+        .await
+        .map_err(|err| anyhow::anyhow!("teach: {err}"))?;
+    let careless = "jjglhBy%stodo!..<ret>Rgseyf\"leR";
+    let err = replay(&exercise, careless, progress())
+        .await
+        .expect_err("every todo!() selected solves it");
+    assert!(err.contains("other => t.get(\\\"other\\\")"), "{err}");
+    Ok(())
+}
+
 /// What a replayed solution recorded.
 struct Replayed {
     commands: Vec<String>,

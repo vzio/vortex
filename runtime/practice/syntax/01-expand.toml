@@ -23,7 +23,7 @@ def notify(user, event):
 hints = [
   "Each variable is used once, right below: inline it. Its whole call moves into the line below, in place of the name.",
   "`<A-o>` grows the selection from wherever the cursor is inside a call, a step at a time, until it is the whole call; from one letter of a name, one `<A-o>` selects the name. `<A-d>` deletes without yanking, `R` replaces with the yank.",
-  "`<A-o><A-o>y` yanks the call, `x<A-d>` deletes its line. `f(l<A-o>R` puts it in place of `msg`. Then `jf(h<A-o><A-o>y`, `x<A-d>` and `f(l<A-o>R` again for `record`.",
+  "`<A-o><A-o>y` yanks the call, `x<A-d>` deletes its line. `f(l<A-o>R` puts it in place of `msg`. Then `jghf(h<A-o><A-o>y`, `x<A-d>` and `f(l<A-o>R` again for `record`.",
 ]
-teach = "<A-o><A-o>yx<A-d>f(l<A-o>Rjf(h<A-o><A-o>yx<A-d>f(l<A-o>R"
+teach = "<A-o><A-o>yx<A-d>f(l<A-o>Rjghf(h<A-o><A-o>yx<A-d>f(l<A-o>R"
 naive = "TODO"
