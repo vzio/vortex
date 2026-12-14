@@ -18,7 +18,7 @@ use vortex_view::screen::ScreenKind;
 
 use super::codex::{codex, open_at, place, repo};
 use super::debug::harness::Harness;
-use super::fake_lsp::{fake_languages_toml, Log, Script};
+use super::fake_lsp::{fake_languages_toml, languages_toml, Log, Script};
 use super::git_log::{screen_rows, Session};
 use super::helpers::{test_config, test_syntax_loader, AppBuilder};
 
@@ -83,6 +83,21 @@ impl Fixture {
         at: Position,
         prepare: impl FnOnce(&Path),
     ) -> Self {
+        Self::build(files, script, None, open, at, prepare, |_| {}).await
+    }
+
+    /// [`Fixture::start_with`], the server's `command` in place of the fake server's binary
+    /// (still given the script), and the configuration changed by `configure`. The editor waits
+    /// for the server to attach to the buffer only when it is the fake one and `open` is rust.
+    pub(super) async fn build(
+        files: &[(&str, &str)],
+        script: Option<&dyn Fn(&Path) -> Script>,
+        command: Option<&str>,
+        open: &str,
+        at: Position,
+        prepare: impl FnOnce(&Path),
+        configure: impl FnOnce(&mut vortex_term::config::Config),
+    ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = std::fs::canonicalize(dir.path()).unwrap();
         std::fs::create_dir_all(root.join(".git")).unwrap();
@@ -98,16 +113,20 @@ impl Fixture {
             Some(script) => {
                 config.editor.lsp.enable = true;
                 let path = script(&root).write(aux.path());
-                test_syntax_loader(Some(fake_languages_toml(&path, "rust")))
+                test_syntax_loader(Some(match command {
+                    Some(command) => languages_toml(command, &path, "rust"),
+                    None => fake_languages_toml(&path, "rust"),
+                }))
             }
             None => test_syntax_loader(None),
         };
+        configure(&mut config);
         let builder = AppBuilder::new()
             .with_config(config)
             .with_lang_loader(loader)
             .with_file(root.join(open), Some(at));
         let mut harness = Harness::new(builder).unwrap();
-        if script.is_some() {
+        if script.is_some() && command.is_none() && open.ends_with(".rs") {
             harness
                 .until("the fake server is initialized and attached", |app| {
                     app.editor

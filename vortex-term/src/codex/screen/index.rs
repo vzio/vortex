@@ -88,6 +88,11 @@ impl Codex {
         let path = |file: NodeId| model.root.join(model.path(file));
         let answers =
             |ask: Ask| file.is_some_and(|file| session::answers(editor, &path(file), ask));
+        // why nothing answers, and what to do about it
+        let no_server = |what: &str| match file {
+            Some(file) => session::no_server(editor, session.servers_started, &path(file), what),
+            None => format!("no server for {what}"),
+        };
         let callable =
             |id: NodeId| matches!(model.node(id).kind, NodeKind::Member { callable: true });
         // a function, or a type's methods
@@ -122,7 +127,7 @@ impl Codex {
             SectionKind::Members => return None,
             SectionKind::Imports => {
                 if !answers(Ask::Definition) {
-                    "no server for imports".to_string()
+                    no_server("imports")
                 } else {
                     match model.state(id).map(|state| &state.imports) {
                         Some(Load::Ready { .. }) => return None,
@@ -139,7 +144,7 @@ impl Codex {
             }
             SectionKind::Dependencies => {
                 if !answers(Ask::Definition) {
-                    "no server for imports".to_string()
+                    no_server("imports")
                 } else {
                     match model.state(id).map(|state| &state.imports) {
                         Some(Load::Ready { .. }) => return None,
@@ -161,7 +166,7 @@ impl Codex {
             | SectionKind::References => {
                 let relation = relation_of(kind)?;
                 if !answers(session::ask_of(relation)) {
-                    return Some("no server".to_string());
+                    return Some(no_server(relation_name(relation)));
                 }
                 match model.related_state(id, relation) {
                     RelatedState::Ready => return None,
@@ -171,7 +176,7 @@ impl Codex {
             }
             SectionKind::Callers | SectionKind::Callees => {
                 if !answers(Ask::CallHierarchy) {
-                    return Some("no server for calls".to_string());
+                    return Some(no_server("calls"));
                 }
                 let functions = functions();
                 let known = |function: NodeId| match kind {
@@ -459,6 +464,9 @@ impl Codex {
         ) {
             for kind in [into, out] {
                 if let Some(note) = Self::section_note(session, editor, model, id, kind) {
+                    // the minimap's sides are narrow: why, without what to do (the Index's
+                    // section says it)
+                    let note = note.lines().next().unwrap_or_default();
                     view.notes.push((kind, format!("{} {note}", kind.noun())));
                 }
             }
@@ -1028,7 +1036,25 @@ impl Codex {
         })
         .flatten();
         let Some((place, client)) = asked else {
-            cx.editor.set_error("no server for documentation");
+            let message = session::with(|session| {
+                let model = session.model.as_ref()?;
+                let place = model.part_place(part)?;
+                let path = place
+                    .site
+                    .as_ref()
+                    .unwrap_or(&place.definition)
+                    .path
+                    .clone();
+                Some(vortex_codex_layout::index::one_line(&session::no_server(
+                    editor,
+                    session.servers_started,
+                    &path,
+                    "documentation",
+                )))
+            })
+            .flatten()
+            .unwrap_or_else(|| "no server for documentation".to_string());
+            cx.editor.set_error(message);
             return;
         };
         let open = cx
@@ -1077,6 +1103,16 @@ impl Codex {
 }
 
 /// The relation a section of the Bibliography shows.
+/// What a relation's request is called in a note (`no server answers implementations`).
+fn relation_name(relation: Relation) -> &'static str {
+    match relation {
+        Relation::Implementations => "implementations",
+        Relation::Definition => "definitions",
+        Relation::TypeDefinition => "type definitions",
+        Relation::References => "references",
+    }
+}
+
 fn relation_of(kind: SectionKind) -> Option<Relation> {
     Some(match kind {
         SectionKind::Implementations => Relation::Implementations,

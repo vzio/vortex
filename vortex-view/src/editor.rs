@@ -291,12 +291,18 @@ pub struct CodexConfig {
     /// background the first time a file's Bibliography shows it; 0 turns it off. Defaults to
     /// 5000.
     pub history_commits: usize,
+    /// When Codex opens on a repository, start the language servers of the code languages its
+    /// scan found, in the background, as opening a file of each would (its configuration, roots
+    /// and workspace trust), so that its sections fill without opening a file first. Defaults
+    /// to true.
+    pub start_servers: bool,
 }
 
 impl Default for CodexConfig {
     fn default() -> Self {
         Self {
             history_commits: 5000,
+            start_servers: true,
         }
     }
 }

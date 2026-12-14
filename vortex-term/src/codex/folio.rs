@@ -617,6 +617,7 @@ impl FolioScreen {
 
     pub fn render(&mut self, editor: &mut Editor, area: Rect, surface: &mut Surface) {
         self.ensure_lease(editor);
+        session::start_servers(editor);
         let theme = editor.theme.clone();
         let inactive = theme.get("ui.text.inactive");
         if area.height < 5 || area.width < 20 {

@@ -24,6 +24,7 @@ mod test {
     mod codex_folio;
     mod codex_index;
     mod codex_minimap;
+    mod codex_servers;
     mod codex_streaming;
     mod codex_submodules;
     mod command_line;

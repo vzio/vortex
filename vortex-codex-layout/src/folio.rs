@@ -2162,10 +2162,7 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
             "{}",
             page.sheet.to_text()
         );
-        assert_ne!(
-            RelationKind::Imports.sample(),
-            RelationKind::Calls.sample()
-        );
+        assert_ne!(RelationKind::Imports.sample(), RelationKind::Calls.sample());
     }
 
     #[test]
