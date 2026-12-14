@@ -189,6 +189,8 @@ pub fn leave_mode(editor: &mut Editor) {
     if let Some(session) = editor.watch.active() {
         session.leave();
         crate::modes::restore_editing(editor);
+        // what was committed while watching is no longer uncommitted in git's gutter
+        crate::handlers::diff_base::refresh_all(editor);
     }
 }
 
@@ -279,6 +281,7 @@ pub fn stop(editor: &mut Editor) -> Option<usize> {
     session.stop();
     let count = session.change_count();
     crate::modes::restore_editing(editor);
+    crate::handlers::diff_base::refresh_all(editor);
     Some(count)
 }
 

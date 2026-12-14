@@ -21,6 +21,7 @@ mod code_action_hint;
 pub mod completion;
 pub mod conflicts;
 pub mod diagnostics;
+pub mod diff_base;
 pub mod disk;
 mod document_colors;
 mod document_highlight;
