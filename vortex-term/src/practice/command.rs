@@ -214,10 +214,14 @@ fn daily(cx: &mut compositor::Context) -> anyhow::Result<()> {
     }
     let day = daily::today();
     let set = daily::daily_set(&exercises, &progress, day);
-    let info = if daily::is_incomplete(&exercises, &progress) {
-        format!("next {} unsolved", daily::DAILY_SIZE)
-    } else {
-        format!("kata of {}", daily::date_text(day))
+    let unsolved = set
+        .iter()
+        .filter(|&&index| progress.status(&exercises[index]) == Status::Unsolved)
+        .count();
+    let info = match unsolved {
+        0 => format!("kata of {}", daily::date_text(day)),
+        n if n == set.len() => format!("next {n} unsolved"),
+        n => format!("next {n} unsolved, {} of {}", set.len() - n, daily::date_text(day)),
     };
     let mut rows = rows(&exercises, &progress);
     rows.retain(|row| set.contains(&row.index));

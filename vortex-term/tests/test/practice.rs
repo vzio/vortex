@@ -1187,7 +1187,7 @@ async fn the_characters_typed_are_counted_apart_from_the_keys() -> anyhow::Resul
     let cases: &[(&str, (usize, usize))] = &[
         // insert mode: characters (shifted too), enter and tab count, deleting doesn't
         ("ifoo<ret>bar<esc>", (7, 0)),
-        ("iFoo<tab><backspace><delete><esc>", (4, 0)),
+        ("iFoo<tab><backspace><del><esc>", (4, 0)),
         ("ia<left>b<C-w><esc>", (2, 0)),
         // the argument of a command is not typed text
         ("i<C-r>a<esc>", (0, 0)),

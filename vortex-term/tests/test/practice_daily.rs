@@ -26,6 +26,7 @@ fn exercise(n: usize) -> Exercise {
         chapter_title: "Chapter a".to_owned(),
         number: n,
         chapter_len: 7,
+        typing: None,
     }
 }
 
