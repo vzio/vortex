@@ -3088,6 +3088,18 @@ fn folio_clear(
     Ok(())
 }
 
+fn folio_restore(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    let _ = cx;
+    crate::codex::folio::restore()
+}
+
 fn watch(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
     if event != PromptEvent::Validate {
         return Ok(());
@@ -4968,6 +4980,17 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         aliases: &[],
         doc: "Clear the Folio.",
         fun: folio_clear,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-restore",
+        aliases: &[],
+        doc: "Bring back the Folio as it was before the last clear.",
+        fun: folio_restore,
         completer: CommandCompleter::none(),
         signature: Signature {
             positionals: (0, Some(0)),
