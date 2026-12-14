@@ -91,6 +91,14 @@ struct Pending {
     story: Option<Story>,
 }
 
+/// A cleared Folio, which `u` brings back.
+#[derive(Debug)]
+struct Cleared {
+    folio: Folio,
+    cursor: Option<String>,
+    scroll: (usize, usize),
+}
+
 /// The Folio, kept in the Codex session.
 #[derive(Debug, Default)]
 pub struct FolioState {
@@ -107,6 +115,8 @@ pub struct FolioState {
     pub scroll: (usize, usize),
     /// The map the Folio was last refreshed with.
     refreshed: u64,
+    /// The Folio as it was before the last clear (`D`), with its cursor and scroll, for `u`.
+    cleared: Option<Cleared>,
     /// The items' nodes in the graph, for the marks in Codex: for the map's version and the
     /// Folio's.
     marks: Option<((u64, u64), Vec<GraphId>)>,
@@ -607,6 +617,7 @@ impl FolioScreen {
 
     pub fn render(&mut self, editor: &mut Editor, area: Rect, surface: &mut Surface) {
         self.ensure_lease(editor);
+        session::start_servers(editor);
         let theme = editor.theme.clone();
         let inactive = theme.get("ui.text.inactive");
         if area.height < 5 || area.width < 20 {
@@ -759,6 +770,12 @@ impl FolioScreen {
                 clear();
                 KeyResult::Consumed
             }
+            KeyCode::Char('u') => {
+                if let Err(error) = restore() {
+                    cx.editor.set_error(error.to_string());
+                }
+                KeyResult::Consumed
+            }
             KeyCode::Char(c @ ('U' | 'C' | 'O' | 'I')) => {
                 let story = story_of_key(c).expect("a story key");
                 if let Some(node) = self.cursor_node() {
@@ -862,6 +879,7 @@ pub fn help() -> KeyHelp {
                     ("i", "the card in Codex's Index (ga there goes back)"),
                     ("d", "take the card off the Folio"),
                     ("D", "clear the Folio"),
+                    ("u", "bring back the Folio as it was before the last clear"),
                 ],
             ),
             (
@@ -1169,10 +1187,18 @@ fn remove_cursor() {
     });
 }
 
-/// `D`, `:folio-clear`: nothing on the Folio, nothing coming in.
+/// `D`, `:folio-clear`: nothing on the Folio, nothing coming in. What it held is kept for `u`
+/// (clearing an empty Folio keeps the one cleared before).
 pub fn clear() {
     session::with(|session| {
         if let Some(state) = session.folio.as_mut() {
+            if !state.folio.is_empty() {
+                state.cleared = Some(Cleared {
+                    folio: std::mem::take(&mut state.folio),
+                    cursor: state.cursor.take(),
+                    scroll: state.scroll,
+                });
+            }
             state.folio.clear();
             state.stories.clear();
             state.pending.clear();
@@ -1181,6 +1207,28 @@ pub fn clear() {
             state.version += 1;
         }
     });
+}
+
+/// `u`, `:folio-restore`: the Folio as it was before the last clear, cards, places, cursor and
+/// scroll. What is on it now, if anything, takes the cleared one's place, so `u` again comes back
+/// to it; the stories that were still coming in when it was cleared don't start again.
+pub fn restore() -> anyhow::Result<()> {
+    session::with(|session| {
+        let state = session.folio.as_mut()?;
+        let cleared = state.cleared.take()?;
+        let now = Cleared {
+            folio: std::mem::replace(&mut state.folio, cleared.folio),
+            cursor: std::mem::replace(&mut state.cursor, cleared.cursor),
+            scroll: std::mem::replace(&mut state.scroll, cleared.scroll),
+        };
+        state.cleared = (!now.folio.is_empty()).then_some(now);
+        state.stories.clear();
+        state.pending.clear();
+        state.version += 1;
+        Some(())
+    })
+    .flatten()
+    .ok_or_else(|| anyhow::anyhow!("No cleared Folio to bring back"))
 }
 
 /// `:folio-remove`: the Folio's cursor's card, or the card of `path`.

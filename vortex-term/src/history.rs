@@ -29,6 +29,92 @@ pub fn toggle(cx: &mut Context) {
     }));
 }
 
+/// `C-o`: one place back in the focused window's history, `history_forward` one forward: a walk
+/// through the places, see `vortex_view::history`.
+pub fn back(cx: &mut Context) {
+    let count = cx.count();
+    cx.callback.push(Box::new(move |compositor, cx| {
+        walk(compositor, cx.editor, false, count);
+    }));
+}
+
+/// `history_forward`, no default key.
+pub fn forward(cx: &mut Context) {
+    let count = cx.count();
+    cx.callback.push(Box::new(move |compositor, cx| {
+        walk(compositor, cx.editor, true, count);
+    }));
+}
+
+/// A step of a walk through the focused window's history (`C-o`, `history_forward`), like [`step`]
+/// from the editor, a diff or the hex view, but one place at a time, with no place recorded in
+/// the walked place's stead: the present stays in the list until the walk ends. From a screen
+/// that covers the window, the first step back closes it (what the window held is shown; with
+/// no walk on, that is the step, as for `ga`); a screen shown again over its source is reached
+/// like any other place. Returns whether it moved; it says why not.
+pub fn walk(compositor: &mut Compositor, editor: &mut Editor, forward: bool, count: usize) -> bool {
+    let name = if forward {
+        "history_forward"
+    } else {
+        "history_back"
+    };
+    if !crate::watch::before_command(editor, name) {
+        return false;
+    }
+    let _ = compositor;
+    if forward && !editor.history_walking() {
+        editor.set_status("No jumps to go forward to");
+        return false;
+    }
+    let focus = editor.tree.focus;
+    let mut from_screen = None;
+    if editor.is_screen_view(focus) {
+        if editor.tree.under(focus).is_none() {
+            editor.set_status("A screen's window has no history");
+            return false;
+        }
+        let walking = editor.history_walking();
+        let arrived = editor.focused_screen().is_some_and(|screen| screen.arrived);
+        if arrived {
+            // it keeps its place in the list, if it came from there
+            if let Some((_, mut screen)) = crate::screens::leave(editor, focus) {
+                let kind = screen.kind;
+                let name = screen.name.clone();
+                from_screen = Some(Place::Screen(match screen.place.take() {
+                    Some(stash) => {
+                        *stash.borrow_mut() = Some(screen);
+                        vortex_view::history::Screen { kind, name, stash }
+                    }
+                    None => vortex_view::history::Screen::stashed(screen),
+                }));
+            }
+        } else {
+            crate::screens::close(editor, focus);
+            if !walking {
+                return true;
+            }
+        }
+    }
+    let leaving_screen = from_screen.is_some();
+    let here = from_screen.unwrap_or_else(|| editor.place());
+    let place = match editor.history_walk(forward, count, &here) {
+        Ok(place) => place,
+        Err(message) => {
+            editor.set_status(message);
+            return false;
+        }
+    };
+    // a screen shown over the window it was left from covers `here`: `ga` on it closes it
+    let covers_here = match (&place, &here) {
+        (Place::Screen(screen), Place::Text { doc, .. }) if !leaving_screen => {
+            screen.source().is_none_or(|source| source == *doc)
+        }
+        _ => false,
+    };
+    show(editor, place, !covers_here);
+    true
+}
+
 /// `ga` from the editor, a diff or the hex view: goes to the place of the focused window's
 /// history `count` back, recording the place it leaves in its stead, so that `ga` again comes
 /// back. From a screen that covers the window (a diff, a page, the hex view), `ga` shows what
@@ -44,6 +130,8 @@ pub fn step(compositor: &mut Compositor, editor: &mut Editor, count: usize) -> b
         return false;
     }
     let _ = compositor;
+    // a walk (`C-o`) ends first: the places are in the order of the toggle again
+    editor.end_history_walk();
     let focus = editor.tree.focus;
     // Codex keeps its own places: `ga` swaps with the last one, while there is one
     if let Some(screen) = editor.tree.focused_screen() {
@@ -242,6 +330,8 @@ pub fn open_history_picker(compositor: &mut Compositor, editor: &mut Editor, her
     if !crate::watch::before_command(editor, "history_picker") {
         return;
     }
+    // the picker lists the places in the order of the toggle: a walk (`C-o`) ends
+    editor.end_history_walk();
     let present = here.clone().unwrap_or_else(|| editor.place());
     let rows = history_rows(editor, &present);
     if rows.iter().all(|row| row.index.is_none()) {

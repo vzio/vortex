@@ -9,25 +9,25 @@ apart: `"=y` stores it, and `"=P` in a recording replays that exact text,
 whatever any register holds when the macro runs.
 """
 start = '''
-# url: #[postgres://app@db.internal:5432/main|]#
-db_primary = TBD
-db_replica = TBD
-db_reports = TBD
-db_billing = TBD
-db_audit = TBD
+# pooler: #[pool.lan:6432|]#
+api    = db1 db2 db3 db4 db5
+jobs   = db5 db3 db1 db2 db4
+search = db2 db4 db3 db5 db1
+mail   = db3 db1 db4 db2 db5
+auth   = db1 db3 db2 db5 db4
 '''
 goal = '''
-# url: postgres://app@db.internal:5432/main
-db_primary = postgres://app@db.internal:5432/main
-db_replica = postgres://app@db.internal:5432/main
-db_reports = postgres://app@db.internal:5432/main
-db_billing = postgres://app@db.internal:5432/main
-db_audit = postgres://app@db.internal:5432/main
+# pooler: pool.lan:6432
+api    = db1 pool.lan:6432 db3 db4 db5 # was db2
+jobs   = pool.lan:6432 db3 db1 db2 db4 # was db5
+search = db2 db4 db3 db5 pool.lan:6432 # was db1
+mail   = db3 db1 pool.lan:6432 db2 db5 # was db4
+auth   = db1 pool.lan:6432 db2 db5 db4 # was db3
 '''
 hints = [
-  "Every `TBD` is replaced by the address in the comment. Deleting `TBD` puts it in the default register, so pasting from there would bring `TBD` back.",
-  "The literal register `=` holds the address apart from the default register: yank into it with `\"=y`, then paste from it with `\"=P` inside the recording.",
-  "`\"=y` yanks the address into `=`, then `j`. Record with `Q`: `gl` and `b` select `TBD`, `d` deletes it, `\"=P` pastes the address, `j` goes down, `Q` stops. Then `4q` fills the other four lines.",
+  "On each line a different host moves behind the pooler, and its old name goes into a comment. Getting to the host differs per line; what happens there is the same every time.",
+  "Deleting the host puts it in the default register, which the comment needs, so the address can't live there: yank it into the literal register `=` with `\"=y`, and paste it with `\"=P` while recording.",
+  "Go to the first host by hand, then record with `Q` only what is the same on every line: delete the word, paste the address, append the comment from the default register (`C-r \"` in insert mode). On each other line, go to its host and replay with `q`.",
 ]
-teach = "\"=yjQglbd\"=PjQ4q"
-naive = "jglbcpostgres://app@db.internal:5432/main<esc>jglbcpostgres://app@db.internal:5432/main<esc>jglbcpostgres://app@db.internal:5432/main<esc>jglbcpostgres://app@db.internal:5432/main<esc>jglbcpostgres://app@db.internal:5432/main<esc>"
+teach = "\"=yjF2Qmiwd\"=PA # was <C-r>\"<esc>QjF5qjF1qjF4qjF3q"
+naive = "jF2miwcpool.lan:6432<esc>A # was db2<esc>jF5miwcpool.lan:6432<esc>A # was db5<esc>jF1miwcpool.lan:6432<esc>A # was db1<esc>jF4miwcpool.lan:6432<esc>A # was db4<esc>jF3miwcpool.lan:6432<esc>A # was db3<esc>"

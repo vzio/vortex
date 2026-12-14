@@ -1,8 +1,8 @@
-focus vortex-codex-layout/src/render.rs | scale 1.00 | 45 cards (0 covered, 3 hidden)
+focus vortex-codex-layout/src/render.rs | scale 1.00 | 44 cards (0 covered, 4 hidden)
      └──────────────────────────────────┘              ╲
                                                         ╲
                                                          ╲
-                                                          ╲                                                                   ■ State - 0 methods
+                                                          ╲                                                                   ■ State - 7 fields
                                                            ╲                                                                     ╱╌╌╌
                                                             ╲                                      ┌──────────────────────────────────┐
                                                       ┌──────────────────────────────────┐         │ cycles                           │
@@ -11,16 +11,16 @@ focus vortex-codex-layout/src/render.rs | scale 1.00 | 45 cards (0 covered, 3 hi
                                                       └──────────────────────────────────┘         └──────────────────────────────────┘                       ┌─
                                                                   ╲      ╎                                    ╱╌                                              │
                                              ■╲                 ┌──────────────────────────────────┐        ╱╌                                                │
-                                               ┌──────────┐     │ render ?                         │      ╱╌                                                  └─
-                                               │ Summary  │     │ fn( graph: &Graph, layout: &Lay~ │   ╱╌╌                                               ╱╌╌╌╌╌╌
+                                               ┌──────────┐     │ render ?                         │      ╱╌                                                  │
+                                               │ Summary  │     │ fn( graph: &Graph, layout: &Lay~ │   ╱╌╌                                               ╱╌╌╌╌└─
                                                │ 9 fields │     │ 280 loc                          │ ╱╌                                           ╱╌╌╌╌╌╌
                                                └──────────┘     └──────────────────────────────────┘╌                                      ╱╌╌╌╌╌╌
                                                           ╌╲            ╲   ╎    ╎               ╱╌                                 ╱╌╌╌╌╌╌
-                                                            ╌╌╲          ╲ ■ Line - 0 methods  ╱╌                            ╱╌╌╌╌╌╌
-                                                               ╌╌╲        ╲  ╎   ╎ ╎        ╱╌╌                        ╱╌╌╌╌╌
-                                                                  ╌╲       ╲ ╲   ╎ ╱      ╱╌                    ╱╌╌╌╌╌╌
-                                                                    ╌╌╲     ╲ ╎  ╎■ Class - 0 methods    ╱╌╌╌╌╌╌
-                                                              ┌────────┐╌╲   ╲╲  ╱╱   ╱╌╌╌        ╱╌╌╌╌╌╌
+                                                            ╌╌╲          ╲ ■ Line - 7 fields   ╱╌                            ╱╌╌╌╌╌╌
+                                                               ╌╌╲        ╲  ╎   ╎ ╱        ╱╌╌                        ╱╌╌╌╌╌
+                                                                  ╌╲       ╲ ╲   ╎╎       ╱╌                    ╱╌╌╌╌╌╌
+                                                                    ╌╌╲     ╲ ╎  ╎■ Class - 11 fields    ╱╌╌╌╌╌╌
+                                                              ┌────────┐╌╲   ╲╲  ╱    ╱╌╌╌        ╱╌╌╌╌╌╌
                                                               │ S      │  ┏━━━━━━━━━━━┓    ╱╌╌╌╌╌╌ ┌────────┐
                                                               │ u8     │╌╲┃ render.rs ┃╌╌╌╌ ╱╌╌╌╌╌╌│ Cell   │╌╌╌╌╌■ default - 6 loc
                                                               └────────┘  ┃ 1034 loc  ┃╌╌╌╌╌       └────────┘

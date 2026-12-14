@@ -10,18 +10,18 @@ focus vortex-view/src/editor.rs | scale 1.00 | 31 cards (6 covered, 12 hidden)
 
                                   ┌─────────────────────┐
                                   │ impl CursorCache    │
+                                  │ 21 loc              │
                                   │ 1 caller, 7 callees │
                                   └─────────────────────┘
-                                                  ╌╲
                                                     ╌╌╲
                                              ┌────────┐╌╌╲
                                              │ Action │   ╌╲
-                      ┌────────────────────┐ └────────┘╲    ╌╌╲                           ■ CatchUpPace - 0 methods
-                      │ try_restore_indent │            ╌■╲╲   ╌╌╲            ■                   ╱╌╌
-                      └────────────────────┘╲             ■╌╲╌╲╲ ■╌╲       ■  ╲    ■  ■  ╱■    ╱╌╌
-                                             ╌╌╌╌╌╌╌╲        ╌■╌╲╌╲╌╌╌■╲   ■╲  ╎  ╎  ╱ ╱╌  ╱╌╌╌■ Breakpoint - 0 methods
+                      ┌────────────────────┐ └────────┘╲    ╌╌╲                           ■ CatchUpPace - 1 field
+                      │ try_restore_indent │            ╌■╲╲   ╌╌╲            ■                  ╱╌╌
+                      └────────────────────┘╲             ■╌╲╌╲╲ ■╌╲       ■  ╲    ■  ■  ╱■   ╱╌╌
+                                             ╌╌╌╌╌╌╌╲        ╌■╌╲╌╲╌╌╌■╲   ■╲  ╎  ╎  ╱ ╱╌  ╱╌╌ ■ Breakpoint - 11 fields
                                                 ■╌╌╌╌╌╌╌╌╌╌╌╲    ╌╌╌╌╲╌╌╌╲  ╲╲ ╎  ╱╱╌╱╌ ╱╌╌      ╱╌╌╌╌╌╌
-                                                      ╌╌╌╌╌╌╌■╌╌╌╌╌╌■╌╌╲╌┏━━━━━━━━━━━━━┓  ■ InlineBlameConfig - 0 methods
+                                                      ╌╌╌╌╌╌╌■╌╌╌╌╌╌■╌╌╲╌┏━━━━━━━━━━━━━┓  ■ InlineBlameConfig - 4 fields
                                                              ■╌╌╌╌╌╌╌■╌╌╌┃ editor.rs ? ┃╌╌╌╌╌╌╌╌╌╌╌
                                                                        ╌╌┃ 3215 loc    ┃
                                                                   ■╌╌■╌╌╌┗━━━━━━━━━━━━━┛

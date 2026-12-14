@@ -673,6 +673,8 @@ pub(crate) fn acts_on_windows(name: &str) -> bool {
         "command_mode",
         "command_palette",
         "history_toggle",
+        "history_back",
+        "history_forward",
         "history_picker",
         "bookmark_picker",
         "next_bookmark",

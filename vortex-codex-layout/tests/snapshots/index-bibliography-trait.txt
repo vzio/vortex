@@ -1,9 +1,9 @@
 focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > Authenticator | 200x50 | minimap 106x50 | Crumbs block 5 entries 5 items, Middle compact 17 entries 12 items, Right full 11 entries 2 items
 ■ demo         Symbols (3)                              Members                              │relations of Authenticator
-■ src/         ┌ 1 authenticate() ────────────────────┐   none                               │
-■ modules/     │ 40 loc                               │ Callers                              │
-■ auth/        ├ 2 verify() ──────────────────────────┤   none                               │
-■ login.rs     │ 12 loc                               │ Callees                              │
+■ src/         ┌ 1 authenticate() ────────────────────┐   none                               │                    ┌────────────────────────────┐  ┌─>PasswordAuth - .../src/modules/auth/session.rs
+■ modules/     │ 40 loc                               │ Callers                              │      no callers    │ Authenticator              │──┴─>TokenAuth - .../src/server/http/routes/api.rs
+■ auth/        ├ 2 verify() ──────────────────────────┤   none                               │                    │ .../modules/auth/login.rs  │
+■ login.rs     │ 12 loc                               │ Callees                              │                    └────────────────────────────┘
                ├ 3 Authenticator ─────────────────────┤   none                               │
                │ 8 loc                                │ Implementations (2)                  │
                └──────────────────────────────────────┘ ┌ 1 PasswordAuth ──────────────────┐ │
@@ -23,10 +23,10 @@ focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > Authentic
                └──────────────────────────────────────┘                                      │
                Dependencies (2)                                                              │
                ┌ 1 serde ─────────────────────────────┐                                      │
-               │ 2 sites                              │                                      │                    ┌────────────────────────────┐  ┌─>PasswordAuth - .../src/modules/auth/session.rs
-               ├ 2 tokio ─────────────────────────────┤                                      │      no callers    │ Authenticator              │──┴─>TokenAuth - .../src/server/http/routes/api.rs
-               │ 1 site                               │                                      │                    │ .../modules/auth/login.rs  │
-               └──────────────────────────────────────┘                                      │                    └────────────────────────────┘
+               │ 2 sites                              │                                      │
+               ├ 2 tokio ─────────────────────────────┤                                      │
+               │ 1 site                               │                                      │
+               └──────────────────────────────────────┘                                      │
                Changes with (2)                                                              │
                ┌ 1 session.rs ────────────────────────┐                                      │
                │ .../modules/auth/, 7 of 12 commits   │                                      │

@@ -703,6 +703,7 @@ mod tests {
     fn symbol(name: &str, children: Vec<Symbol>) -> Symbol {
         Symbol {
             name: name.into(),
+            what: Default::default(),
             container: !children.is_empty(),
             callable: children.is_empty(),
             span: Span::default(),

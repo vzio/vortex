@@ -33,13 +33,14 @@ fn text(app: &Application) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_literal_paste_replays_what_was_yanked_when_recording() -> anyhow::Result<()> {
     // yank "one" to the literal register, record a macro that pastes it at the end of the line,
-    // then yank "two" into the same register and replay on the next line
+    // then yank "two" into the same register and replay on the next line (charwise text pasted
+    // after a selection that ends on a line break goes before the break)
     let mut app = app_with_speed("#[one|]#\ntwo\n", 0)?;
     test_key_sequence(
         &mut app,
         // yank "one", record pasting it, yank the line "two" over it, replay
         Some("\"=yQ\"=pQjx\"=yq"),
-        Some(&|app| assert_eq!(text(app), "oneone\ntwo\none")),
+        Some(&|app| assert_eq!(text(app), "oneone\ntwoone\n")),
         false,
     )
     .await
@@ -774,9 +775,9 @@ async fn a_literal_replay_adds_no_auto_pairs() -> anyhow::Result<()> {
         vec![
             (Some("\"=yQ\"=pQ"), None),
             (
-                // (the second line gets the text from the macro)
+                // (the empty second line gets the text from the macro)
                 Some("jq"),
-                Some(&|app| assert_eq!(text(app), "f(af(a\n\nf(a")),
+                Some(&|app| assert_eq!(text(app), "f(af(a\nf(a\n")),
             ),
         ],
         false,

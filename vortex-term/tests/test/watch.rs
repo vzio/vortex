@@ -3759,3 +3759,90 @@ async fn y_yanks_the_line_before_a_removed_hunk() {
     assert_eq!(status(&session.app), "yanked b.txt:4");
     assert_eq!(clipboard(&session.app).as_deref(), Some("b.txt:4"));
 }
+
+/// The hunks of git's gutter (the buffer against `HEAD`) of the open file `name`.
+fn git_gutter(app: &Application, name: &str) -> Option<u32> {
+    let path = vortex_stdx::path::canonicalize(cwd().join(name));
+    let doc = app.editor.document_by_path(&path)?;
+    Some(doc.diff_handle().map_or(0, |diff| diff.load().len()))
+}
+
+/// Whether `git status` lists `name` as changed (staged or not).
+fn git_lists(name: &str) -> bool {
+    git(&cwd(), "", &["status", "--porcelain"])
+        .lines()
+        .any(|line| line.ends_with(name))
+}
+
+impl Session {
+    /// An agent's write of `a.txt`, followed, then staged and committed by the agent.
+    async fn change_stage_and_commit(&mut self) {
+        self.change_and_follow("a.txt", 3, "a3 agent").await;
+        self.wait_watch("git's gutter on a.txt", |app| {
+            git_gutter(app, "a.txt") == Some(1)
+        })
+        .await;
+        git(&cwd(), "", &["add", "a.txt"]);
+        git(&cwd(), "", &["commit", "-q", "-m", "Agent"]);
+        assert!(!git_lists("a.txt"));
+    }
+
+    /// Waits for git's gutter on `a.txt` to agree with `git status`: nothing uncommitted.
+    async fn wait_for_clean_gutter(&mut self, when: &str) {
+        self.wait_watch(&format!("no hunk in git's gutter of a.txt {when}"), |app| {
+            git_gutter(app, "a.txt") == Some(0)
+        })
+        .await;
+    }
+}
+
+/// Commits made while watching move `HEAD`, the base of git's gutter, without changing the files:
+/// the gutters follow, and agree with `git status` once watch mode is left.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_gutters_match_git_status_after_leaving() {
+    let Some(_) = enter("the_gutters_match_git_status_after_leaving") else {
+        return;
+    };
+    let mut session = Session::new();
+    session.start_watch().await;
+    session.change_stage_and_commit().await;
+    session.keys("<esc>").await;
+    assert!(!session.watching());
+    session.wait_for_clean_gutter("after Esc").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_gutters_match_git_status_after_watch_stop() {
+    let Some(_) = enter("the_gutters_match_git_status_after_watch_stop") else {
+        return;
+    };
+    let mut session = Session::new();
+    session.start_watch().await;
+    session.change_stage_and_commit().await;
+    session.keys(":watch-stop<ret>").await;
+    session.wait_for_clean_gutter("after :watch-stop").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_gutters_match_git_status_with_a_left_session_recording() {
+    let Some(_) = enter("the_gutters_match_git_status_with_a_left_session_recording") else {
+        return;
+    };
+    let mut session = Session::new();
+    session.start_watch().await;
+    session.keys(":open a.txt<ret>").await;
+    session.keys("<esc>").await;
+    assert!(!session.watching());
+    assert!(session.app.editor.watch.live().is_some());
+    // the agent writes, stages and commits while the session is left, recording
+    edit("a.txt", 3, "a3 agent");
+    session
+        .wait_watch("a.txt in the session and git's gutter", |app| {
+            file(app, "a.txt").is_some() && git_gutter(app, "a.txt") == Some(1)
+        })
+        .await;
+    git(&cwd(), "", &["add", "a.txt"]);
+    git(&cwd(), "", &["commit", "-q", "-m", "Agent"]);
+    assert!(!git_lists("a.txt"));
+    session.wait_for_clean_gutter("with the session left").await;
+}

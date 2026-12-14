@@ -152,6 +152,10 @@ pub struct Session {
     /// The Folio, from the first time it opens or something is sent to it, until the session
     /// ends (see [`super::folio`]).
     pub folio: Option<super::folio::FolioState>,
+    /// Codex started the language servers of the languages the scan found ([`start_servers`]).
+    pub servers_started: bool,
+    /// The running servers that are initialized, last seen: one more and the screens ask again.
+    ready_servers: usize,
 }
 
 /// Who wants something asked: the Index (or the Atlas) of a Codex screen, or the Folio.
@@ -207,6 +211,99 @@ pub fn acquire_for(editor: &Editor, root: &Path, owner: Owner) -> Lease {
     Lease(owner)
 }
 
+/// `editor.codex.start-servers`: once the scan is in, starts the language servers of the code
+/// languages it found, as opening a file of each would: the server configuration of the
+/// language, its roots from the file (the one nearest the repository's root) and the workspace
+/// trust. In the background (a server initializes on its own; [`Session::sync`] sees it ready),
+/// once per session, and only while a Codex screen draws. A server that isn't installed or
+/// fails to start is logged, as for a file, and its sections say why ([`no_server`]).
+pub fn start_servers(editor: &mut Editor) {
+    let config = editor.config();
+    if !config.codex.start_servers || !config.lsp.enable {
+        return;
+    }
+    let (snippets, root_dirs) = (config.lsp.snippets, config.workspace_lsp_roots.clone());
+    drop(config);
+    let Some(files) = with(|session| {
+        if session.servers_started {
+            return None;
+        }
+        let model = session.model.as_ref()?;
+        session.servers_started = true;
+        Some(representatives(model))
+    })
+    .flatten() else {
+        return;
+    };
+    let loader = editor.syn_loader.load();
+    for path in files {
+        let Some(language) = loader.language_for_filename(&path) else {
+            continue;
+        };
+        let language = loader.language(language).config().clone();
+        let workspace = path
+            .parent()
+            .map(|dir| vortex_loader::find_workspace_in(dir).0)
+            .unwrap_or_default();
+        let trusted = editor
+            .workspace_trust
+            .query(&workspace, vortex_loader::workspace_trust::TrustQuery::Lsp)
+            .is_trusted();
+        if !trusted {
+            continue;
+        }
+        for (name, started) in
+            editor
+                .language_servers
+                .get(&language, Some(&path), &root_dirs, snippets)
+        {
+            match started {
+                Ok(_) => {}
+                Err(vortex_lsp::Error::ExecutableNotFound(err)) => {
+                    log::debug!("Codex: language server not found for `{name}`: {err}");
+                }
+                Err(err) => {
+                    log::error!("Codex: failed to start the language server `{name}`: {err}");
+                }
+            }
+        }
+    }
+}
+
+/// One code file of each language in `model`, the nearest the repository's root (the fewest
+/// folders, then by path): what a language's servers are started for.
+fn representatives(model: &Model) -> Vec<PathBuf> {
+    let mut by_language: HashMap<&str, PathBuf> = HashMap::new();
+    for file in model.files() {
+        let NodeKind::File {
+            language: Some(language),
+            code: true,
+        } = &model.node(file).kind
+        else {
+            continue;
+        };
+        if model.node(file).gone {
+            continue;
+        }
+        let path = model.path(file);
+        let key = |path: &Path| (path.components().count(), path.to_path_buf());
+        by_language
+            .entry(language.as_str())
+            .and_modify(|best| {
+                if key(&path) < key(best) {
+                    *best = path.to_path_buf();
+                }
+            })
+            .or_insert_with(|| path.to_path_buf());
+    }
+    let mut files: Vec<PathBuf> = by_language
+        .into_values()
+        .map(|path| model.root.join(path))
+        .collect();
+    files.sort();
+    files
+}
+
 /// The repository of the session, if Codex or the Folio opened in this editor.
 pub fn root() -> Option<PathBuf> {
     with(|session| session.root.clone())
@@ -243,6 +340,8 @@ impl Session {
             wants: [None, None],
             restarts: 0,
             folio: None,
+            servers_started: false,
+            ready_servers: 0,
         }
     }
 
@@ -348,8 +447,18 @@ impl Session {
         self.task.is_some()
     }
 
-    /// Invalidates the files whose buffers changed since they were last seen.
+    /// Invalidates the files whose buffers changed since they were last seen; a language server
+    /// that became ready since makes the screens say again what they want, for it to answer.
     pub fn sync(&mut self, editor: &Editor) {
+        let ready = editor
+            .language_servers
+            .iter_clients()
+            .filter(|client| client.is_initialized())
+            .count();
+        if ready != self.ready_servers {
+            self.ready_servers = ready;
+            self.restarts += 1;
+        }
         let Some(model) = &mut self.model else {
             return;
         };
@@ -786,6 +895,65 @@ pub fn ask_of(relation: Relation) -> Ask {
 /// Whether a running server answers `ask` for the file at `path` (its language's servers).
 pub fn answers(editor: &Editor, path: &Path, ask: Ask) -> bool {
     server_for(editor, path, ask, &mut Vec::new()).is_some()
+}
+
+/// Why no running server answers what was asked for the file at `path` (`what`: `imports`,
+/// `calls`), on the first line, and what to do about it on the next ones: a note of the Index,
+/// or one line ([`vortex_codex_layout::index::one_line`]) for an error. `started` says Codex
+/// already started the language's servers: opening a file wouldn't help.
+pub fn no_server(editor: &Editor, started: bool, path: &Path, what: &str) -> String {
+    if !editor.config().lsp.enable {
+        return format!("no server for {what}\nlanguage servers are off\n(lsp.enable)");
+    }
+    let loader = editor.syn_loader.load();
+    let Some(language) = loader.language_for_filename(path) else {
+        return format!("no server for {what}\nno language for this file");
+    };
+    let config = loader.language(language).config().clone();
+    let lang = &config.language_id;
+    let health = format!("see vx --health {lang}");
+    if config.language_servers.is_empty() {
+        return format!("no {lang} server configured\n{health}");
+    }
+    let running: Vec<Arc<Client>> = config
+        .language_servers
+        .iter()
+        .flat_map(|features| {
+            editor
+                .language_servers
+                .iter_clients()
+                .filter(|client| client.name() == features.name)
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if let Some(client) = running.iter().find(|client| client.is_initialized()) {
+        return format!("{} doesn't answer {what}", client.name());
+    }
+    if let Some(client) = running.first() {
+        return format!("starting {}...", client.name());
+    }
+    let workspace = path
+        .parent()
+        .map(|dir| vortex_loader::find_workspace_in(dir).0)
+        .unwrap_or_default();
+    let trusted = editor
+        .workspace_trust
+        .query(&workspace, vortex_loader::workspace_trust::TrustQuery::Lsp)
+        .is_trusted();
+    if !trusted {
+        return format!("no {lang} server\nthe workspace isn't trusted\nsee :workspace-trust");
+    }
+    if started {
+        return format!("no {lang} server running\n{health}");
+    }
+    let open = match path.extension().and_then(|ext| ext.to_str()) {
+        Some(ext) => format!("a .{ext} file"),
+        None => path.file_name().map_or("a file".to_string(), |name| {
+            name.to_string_lossy().into_owned()
+        }),
+    };
+    format!("no {lang} server running\nopen {open}, or\n{health}")
 }
 
 /// The first running server that answers `ask` for files of `path`'s language.

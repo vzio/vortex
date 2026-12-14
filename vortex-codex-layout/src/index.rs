@@ -176,7 +176,9 @@ pub struct IndexView {
     pub scroll: usize,
     pub width: usize,
     pub height: usize,
-    /// What an empty section says, by its node and kind (`loading...`); `none` otherwise.
+    /// What an empty section says, by its node and kind (`loading...`); `none` otherwise. A
+    /// note of several lines says why on its first and what to do on the next ones: on one
+    /// line each where cards have room, else on one line ([`one_line`]).
     pub notes: Vec<(NodeId, SectionKind, String)>,
     /// Leave room for the minimap when there is enough.
     pub minimap: bool,
@@ -469,15 +471,12 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
         }
         Kind::File => parts.push(cards::size(node.bytes)),
         Kind::Type => {
-            let methods = node
-                .children
-                .iter()
-                .filter(|&&child| graph.node(child).callable)
-                .count() as u64;
-            if methods > 0 {
-                parts.push(plural(methods, "method", "methods"));
+            if let Some(holds) = cards::holds(graph, id) {
+                parts.push(holds);
             } else if let Some(detail) = &node.detail {
                 parts.push(detail.clone());
+            } else if !node.what.label().is_empty() {
+                parts.push(node.what.label().to_string());
             }
             if node.lines > 1 {
                 parts.push(loc(node.lines as u64));
@@ -505,13 +504,12 @@ pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     if let Some(detail) = &node.detail {
         lines.push(detail.clone());
     }
-    let methods = node
-        .children
-        .iter()
-        .filter(|&&child| graph.node(child).callable)
-        .count() as u64;
-    if methods > 0 {
-        lines.push(plural(methods, "method", "methods"));
+    match cards::holds(graph, id) {
+        Some(holds) => lines.push(holds),
+        None if node.detail.is_none() && !node.what.label().is_empty() => {
+            lines.push(node.what.label().to_string())
+        }
+        None => {}
     }
     if node.lines > 0 {
         lines.push(format!("{} loc", cards::count(node.lines as u64)));
@@ -619,10 +617,22 @@ fn joined_cut(place: &str, label: &str, room: usize) -> String {
         return cards::cut(&full, room);
     }
     let rest = full.chars().count() - place.chars().count();
-    if rest + 4 >= room {
+    if rest >= room {
         return cards::cut(&full, room);
     }
-    joined(&sections::cut_path(place, room - rest), label)
+    joined(&cards::trim_path(place, room - rest), label)
+}
+
+/// A note of several lines on one: its first line (why), `: `, the next ones (what to do).
+pub fn one_line(note: &str) -> String {
+    let mut lines = note.lines();
+    let first = lines.next().unwrap_or("");
+    let rest: Vec<&str> = lines.collect();
+    if rest.is_empty() {
+        first.to_string()
+    } else {
+        format!("{first}: {}", rest.join(" "))
+    }
 }
 
 /// The entries of `sections`: each one's heading (if it has one), then its items, or a note
@@ -669,7 +679,10 @@ fn draft(
         .iter()
         .map(|section| note_of(section).unwrap_or_else(|| "none".to_string()))
         .collect();
-    let more = sections.iter().map(note_of).collect();
+    let more = sections
+        .iter()
+        .map(|section| note_of(section).map(|note| one_line(&note)))
+        .collect();
     // the places of the relations' entries in the repository (not packages), trimmed together
     // with the node itself
     let in_repository = |node: NodeId| graph.file_of(node).is_some();
@@ -754,6 +767,9 @@ fn rows(draft: &Draft, tier: Tier) -> (Vec<usize>, usize) {
         .map(|(at, entry)| match (entry, tier) {
             (Entry::Item(..), Tier::Full) => 1 + draft.full[at],
             (Entry::Item(..), Tier::Compact) => 2,
+            (Entry::Note(section), Tier::Full | Tier::Compact) => {
+                draft.notes[*section].lines().count().max(1)
+            }
             _ => 1,
         })
         .collect();
@@ -850,7 +866,10 @@ fn need(graph: &Graph, facts: &Facts, draft: &Draft, tier: Tier) -> usize {
                 &draft.sections[section],
                 draft.more[section].as_deref(),
             )),
-            Entry::Note(section) => 2 + length(&draft.notes[section]),
+            Entry::Note(section) => match tier {
+                Tier::Block => 2 + length(&one_line(&draft.notes[section])),
+                _ => 2 + draft.notes[section].lines().map(length).max().unwrap_or(0),
+            },
             Entry::Item(section, index) => {
                 let id = draft.sections[section].items[index];
                 let digits = digits(draft.sections[section].items.len());
@@ -1203,13 +1222,20 @@ fn place(
                     sheet.text(left, y, &text, width, Paint::Heading);
                 }
                 Entry::Note(section) => {
-                    sheet.text(
-                        left + 2,
-                        y,
-                        &draft.notes[section],
-                        width.saturating_sub(2),
-                        Paint::Text,
-                    );
+                    let note = &draft.notes[section];
+                    let lines = match plan.tier {
+                        Tier::Block => vec![one_line(note)],
+                        _ => note.lines().map(str::to_string).collect(),
+                    };
+                    for (line, text) in lines.iter().take(rows.max(1)).enumerate() {
+                        sheet.text(
+                            left + 2,
+                            y + line,
+                            text,
+                            width.saturating_sub(2),
+                            Paint::Text,
+                        );
+                    }
                 }
                 Entry::Item(section, index) => {
                     let id = draft.sections[section].items[index];
@@ -1770,5 +1796,26 @@ mod tests {
         let graph = files(12);
         let text = draw(&graph, "src", 120, 40).sheet.to_text();
         assert!(text.contains("┌ 01 f000.rs ─"), "{text}");
+    }
+
+    #[test]
+    fn a_reference_keeps_whole_segments_and_its_label_in_a_narrow_card() {
+        let place = ".../server/http/api.rs";
+        let label = "2 times";
+        assert_eq!(
+            joined_cut(place, label, 40),
+            ".../server/http/api.rs, 2 times"
+        );
+        assert_eq!(joined_cut(place, label, 26), ".../http/api.rs, 2 times");
+        assert_eq!(joined_cut(place, label, 19), ".../api.rs, 2 times");
+        // no room for `.../`: the name alone, never `.../api.~`
+        assert_eq!(joined_cut(place, label, 18), "api.rs, 2 times");
+        // from the name alone and the label up, a name is never cut
+        for room in 15..40 {
+            let text = joined_cut(place, label, room);
+            assert!(text.chars().count() <= room, "{text}");
+            assert!(!text.contains("api.~"), "{text}");
+            assert!(text.ends_with(label), "{room}: {text}");
+        }
     }
 }

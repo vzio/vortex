@@ -76,8 +76,11 @@ impl RepoWatch {
         // the job queue belongs to the runtime (one per test in integration tests), which the
         // watcher's thread isn't part of
         let runtime = tokio::runtime::Handle::current();
+        let head_dir = git_dir.clone();
         let watcher = Watcher::spawn(config, move |paths| {
             let bump = bump.clone();
+            // `HEAD`, the index, a ref: a commit, a checkout or a reset may have moved `HEAD`
+            let git_changed = paths.iter().any(|path| path.starts_with(&head_dir));
             let then = tap.as_ref().map(|tap| tap(&paths));
             let _runtime = runtime.enter();
             job::dispatch_blocking(move |editor, _| {
@@ -86,6 +89,10 @@ impl RepoWatch {
                 crate::handlers::disk::check_paths(editor, &paths);
                 // a merge, rebase or cherry-pick may have started or ended
                 crate::handlers::conflicts::refresh(editor);
+                // the base of git's gutter is the file at `HEAD`
+                if git_changed {
+                    crate::handlers::diff_base::refresh_all(editor);
+                }
                 if let Some(then) = then {
                     then(editor);
                 }

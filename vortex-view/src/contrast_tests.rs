@@ -433,6 +433,25 @@ fn contrast_of_codex_tints_is_enough_in_both_themes() {
     }
 }
 
+/// Codex's relations (the minimap's lines) are set in both built-in themes, not left to the
+/// keyword's color, and read on the background.
+#[test]
+fn contrast_of_codex_relations_is_enough_in_both_themes() {
+    for name in [DEFAULT_THEME_NAME, MATRIX_THEME_NAME] {
+        let theme = Loader::new(&[]).load(name).unwrap();
+        assert!(
+            theme.try_get_exact("ui.codex.relation").is_some(),
+            "{name}: ui.codex.relation is not set"
+        );
+        let relation = theme.codex_relation().fg.expect("a color");
+        let background = bg(&theme, "ui.background");
+        let ratio = ratio(relation, background);
+        assert!(ratio >= 4.5, "{name}: relations {ratio:.2} < 4.5");
+        // and it is not the dimmed structure's grey, nor the cursor
+        assert_ne!(Some(relation), theme.get("ui.text.inactive").fg, "{name}");
+    }
+}
+
 /// Codex's cursor (the Index's too) is a background: the text and the directories' color read
 /// on it, in both built-in themes.
 #[test]

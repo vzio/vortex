@@ -33,7 +33,7 @@ use vortex_vcs::{FileChange, Hunk};
 
 use vortex_core::{
     char_idx_at_visual_offset,
-    chars::char_is_word,
+    chars::{char_is_line_ending, char_is_word},
     command_line::{self, Args},
     comment,
     doc_formatter::TextFormat,
@@ -571,6 +571,8 @@ impl MappableCommand {
         select_all_siblings, "Select all siblings of the current node",
         select_all_children, "Select all children of the current node",
         history_toggle, "Go to the last place in history, and back",
+        history_back, "Go one place back in history, one at a time; a count goes further",
+        history_forward, "Go one place forward in history, after going back; the newest ends the walk",
         backlinks_picker, "Open the files that link to this one",
         history_picker, "Open the history picker: the jumps, newest first",
         markdown_view, "Toggle the Markdown render mode: the buffer rendered, read-only",
@@ -5426,8 +5428,17 @@ fn paste_impl(
             }
             // paste insert
             (Paste::Before, false) => range.from(),
-            // paste append
-            (Paste::After, false) => range.to(),
+            // paste append (this fork): right after the cursor's visible character, so on a
+            // line's end (its line break) before the break, at the end of that line
+            (Paste::After, false) => {
+                let to = range.to();
+                let last = to.saturating_sub(1);
+                if to > range.from() && char_is_line_ending(text.char(last)) {
+                    line_end_char_index(&text.slice(..), text.char_to_line(last))
+                } else {
+                    to
+                }
+            }
             // paste at cursor
             (Paste::Cursor, _) => range.cursor(text.slice(..)),
         };
@@ -6392,6 +6403,14 @@ fn history_toggle(cx: &mut Context) {
     crate::history::toggle(cx);
 }
 
+fn history_back(cx: &mut Context) {
+    crate::history::back(cx);
+}
+
+fn history_forward(cx: &mut Context) {
+    crate::history::forward(cx);
+}
+
 fn backlinks_picker(cx: &mut Context) {
     crate::markdown_links::scan::backlinks_picker(cx);
 }
@@ -6458,6 +6477,9 @@ fn swap_view_down(cx: &mut Context) {
 
 fn toggle_terminal(cx: &mut Context) {
     crate::terminal::window::toggle_scratch(cx.editor);
+    // the popups belong to the window that was left
+    cx.callback
+        .push(Box::new(|compositor, _| compositor.close_popups()));
 }
 
 fn rerun_last_command(cx: &mut Context) {

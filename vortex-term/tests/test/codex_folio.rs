@@ -1454,6 +1454,44 @@ async fn d_removes_the_card_and_its_lines_and_capital_d_clears() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn u_brings_back_the_folio_capital_d_cleared() {
+    let mut fixture = calls_folio().await;
+    fixture.keys("F").await;
+    until_drawn(&mut fixture).await;
+    let all = set(&[START_PATH, RUN_PATH, FIRST_PATH, SECOND_PATH]);
+    let links = folio_links();
+    // nothing was cleared yet: an error, and the Folio stays
+    fixture.keys("u").await;
+    settle(&mut fixture, 100).await;
+    let app = &fixture.harness.app;
+    assert!(app.editor.is_err(), "{:?}", app.editor.get_status());
+    assert_eq!(folio_set(), all);
+    fixture.keys("j").await;
+    let cursor = folio_cursor();
+    fixture.keys("D").await;
+    until(&mut fixture, "an empty Folio", |_| folio_paths().is_empty()).await;
+    // `u`: the cards, their lines and the cursor come back
+    fixture.keys("u").await;
+    until(&mut fixture, "the Folio back", |_| folio_set() == all).await;
+    assert_eq!(folio_links(), links);
+    assert_eq!(folio_cursor(), cursor);
+    until_drawn(&mut fixture).await;
+    assert_drawing_sane(&fixture.harness.app);
+    // an empty Folio isn't kept: `u` again has nothing to bring back
+    fixture.keys("u").await;
+    settle(&mut fixture, 100).await;
+    let app = &fixture.harness.app;
+    assert!(app.editor.is_err(), "{:?}", app.editor.get_status());
+    assert_eq!(folio_set(), all);
+    // `:folio-clear` can be brought back too
+    fixture.keys(":folio-clear<ret>").await;
+    until(&mut fixture, "cleared", |_| folio_paths().is_empty()).await;
+    fixture.keys(":folio-restore<ret>").await;
+    until(&mut fixture, "restored", |_| folio_set() == all).await;
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_story_key_on_the_folio_brings_the_stories_of_the_card_under_the_cursor() {
     let mut fixture = calls_codex().await;
     fixture.keys("f").await;

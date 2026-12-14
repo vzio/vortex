@@ -609,13 +609,19 @@ async fn m_toggles_the_minimap_and_the_columns_widen() {
     assert_eq!(columns_end(index(&session)), with);
 }
 
-/// Where the middle of the hovered card is, from the middle of the minimap, in cells.
-fn off_center(map: &Minimap) -> (i64, i64) {
+/// A relations graph sits in the middle across and at the top, its first row right under the
+/// caption.
+fn assert_at_the_top_and_centered(map: &Minimap) {
     let hovered = map.hovered.expect("a hovered card");
-    (
-        i64::from(hovered.x) + i64::from(hovered.w) / 2 - map.width as i64 / 2,
-        i64::from(hovered.y) + i64::from(hovered.h) / 2 - map.height as i64 / 2,
-    )
+    let dx = i64::from(hovered.x) + i64::from(hovered.w) / 2 - map.width as i64 / 2;
+    let first = (1..map.height)
+        .find(|&y| (0..map.width).any(|x| map.get(x, y).ch != ' '))
+        .expect("a graph");
+    assert!(
+        dx.abs() <= 4 && first == 1,
+        "{dx}, first row {first}\n{}",
+        map.to_text()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -623,12 +629,7 @@ async fn the_minimap_follows_the_cursor_and_keeps_it_centered() {
     let (_dir, root) = repo();
     let mut session = open_index(&root, "src/net", "src/net/http.rs").await;
     let first = minimap(&session).clone();
-    let (dx, dy) = off_center(&first);
-    assert!(
-        dx.abs() <= 4 && dy.abs() <= 4,
-        "{dx},{dy}\n{}",
-        first.to_text()
-    );
+    assert_at_the_top_and_centered(&first);
     session.keys("j").await;
     session.wait_for_place("src/net", "src/net/tcp.rs").await;
     wait_until(&mut session, "the minimap of tcp.rs", |session| {
@@ -638,12 +639,7 @@ async fn the_minimap_follows_the_cursor_and_keeps_it_centered() {
     })
     .await;
     let second = minimap(&session);
-    let (dx, dy) = off_center(second);
-    assert!(
-        dx.abs() <= 4 && dy.abs() <= 4,
-        "{dx},{dy}\n{}",
-        second.to_text()
-    );
+    assert_at_the_top_and_centered(second);
     assert!(second.to_text().contains("tcp.rs"), "{}", second.to_text());
 }
 

@@ -24,6 +24,7 @@ mod test {
     mod codex_folio;
     mod codex_index;
     mod codex_minimap;
+    mod codex_servers;
     mod codex_streaming;
     mod codex_submodules;
     mod command_line;
@@ -53,6 +54,7 @@ mod test {
     mod move_lines;
     mod movement;
     mod palette;
+    mod paste_line_end;
     mod picker_modes;
     mod practice;
     mod practice_panel;
@@ -64,6 +66,7 @@ mod test {
     mod splits;
     mod stale_buffers;
     mod terminal;
+    mod terminal_popup;
     mod uncommitted;
     mod watch;
     mod worktrees;

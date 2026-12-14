@@ -189,6 +189,8 @@ pub fn leave_mode(editor: &mut Editor) {
     if let Some(session) = editor.watch.active() {
         session.leave();
         crate::modes::restore_editing(editor);
+        // what was committed while watching is no longer uncommitted in git's gutter
+        crate::handlers::diff_base::refresh_all(editor);
     }
 }
 
@@ -279,6 +281,7 @@ pub fn stop(editor: &mut Editor) -> Option<usize> {
     session.stop();
     let count = session.change_count();
     crate::modes::restore_editing(editor);
+    crate::handlers::diff_base::refresh_all(editor);
     Some(count)
 }
 
@@ -750,7 +753,7 @@ const MOVE: &[&str] = &[
 ];
 
 /// The `goto_*` static commands that may open another buffer: they end watch mode. History
-/// (`history_toggle`, `history_picker`) and the bookmarks' `next_bookmark`,
+/// (`history_toggle`, `history_back`, `history_forward`, `history_picker`) and the bookmarks' `next_bookmark`,
 /// `prev_bookmark` and `bookmark_picker` end it too, as any command in no list does.
 const OPENS: &[&str] = &[
     "goto_definition",
@@ -1497,6 +1500,8 @@ mod tests {
         assert_eq!(effect("toggle_bookmark"), Effect::None);
         for name in [
             "history_toggle",
+            "history_back",
+            "history_forward",
             "history_picker",
             "next_bookmark",
             "prev_bookmark",

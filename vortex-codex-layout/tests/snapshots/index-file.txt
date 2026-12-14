@@ -1,18 +1,18 @@
 focus vortex-codex-layout/src | cursor 0:vortex-codex-layout/src/render.rs | 200x50 | minimap 112x50 | Crumbs block 3 entries 3 items, Middle full 5 entries 5 items, Right block 32 entries 26 items
 ■ vortex               ┌ 1 render.rs ───────────┐ Symbols (17)                         │relations of render.rs
-■ vortex-codex-layout/ │ 1034 loc               │ 01 ■ render ? - 280 loc              │
-■ src/                 │ Class, Cell, Canvas +7 │ 02 ■ cycles - 0 methods              │
-                       │ 6 imports, 3 importers │ 03 ■ glyph ? - 29 loc                │
-                       ├ 2 layout.rs ───────────┤ 04 ■ tests - 0 methods               │
-                       │ 460 loc                │ 05 ■ Class - 0 methods               │
-                       │ 1 import, 5 importers  │ 06 ■ Summary - 0 methods             │
-                       ├ 3 graph.rs ────────────┤ 07 ■ Painter - 0 methods             │
-                       │ 452 loc                │ 08 ■ Drawing - 0 methods             │
-                       │ 2 imports, 7 importers │ 09 ■ Options - 0 methods             │
-                       ├ 4 zoom.rs ─────────────┤ 10 ■ Line - 0 methods                │
+■ vortex-codex-layout/ │ 1034 loc               │ 01 ■ render ? - 280 loc              │  vortex-term/src/codex_spike.rs ────────┐  ┌──────────────────────────┐  ┌─>vortex-codex-layout/src/layout.rs
+■ src/                 │ Class, Cell, Canvas +7 │ 02 ■ cycles - fn( edges: &BTreeMap<~ │  vortex-codex-layout/tests/snapshots.rs ┼─>│ render.rs                │──┼─>vortex-codex-layout/src/graph.rs
+                       │ 3 imports, 3 importers │ 03 ■ glyph ? - 29 loc                │  vortex-codex-layout/src/lib.rs ────────┘  │ vortex-codex-layout/src/ │  └─>vortex-codex-layout/src/zoom.rs
+                       ├ 2 layout.rs ───────────┤ 04 ■ tests - 28 loc                  │                                            └──────────────────────────┘
+                       │ 460 loc                │ 05 ■ Class - 11 fields               │
+                       │ 1 import, 5 importers  │ 06 ■ Summary - 9 fields              │
+                       ├ 3 graph.rs ────────────┤ 07 ■ Painter - 8 fields              │
+                       │ 452 loc                │ 08 ■ Drawing - 5 fields              │
+                       │ 0 imports, 7 importers │ 09 ■ Options - 5 fields              │
+                       ├ 4 zoom.rs ─────────────┤ 10 ■ Line - 7 fields                 │
                        │ 251 loc                │ 11 ■ ring - 8 loc                    │
-                       │ 2 imports, 4 importers │ 12 ■ Canvas - 0 methods              │
-                       ├ 5 lib.rs ──────────────┤ 13 ■ Cell - 0 methods                │
+                       │ 2 imports, 4 importers │ 12 ■ Canvas - 3 fields               │
+                       ├ 5 lib.rs ──────────────┤ 13 ■ Cell - 2 fields                 │
                        │ 19 loc                 │ 14 ■ E - 1 loc                       │
                        │ 4 imports, 0 importers │ 15 ■ N - 1 loc                       │
                        └────────────────────────┘ 16 ■ S - 1 loc                       │
@@ -23,10 +23,10 @@ focus vortex-codex-layout/src | cursor 0:vortex-codex-layout/src/render.rs | 200
                                                   3 ■ zoom.rs - .../src/               │
                                                   Imported by (3)                      │
                                                   1 ■ codex_spike.rs - .../src/        │
-                                                  2 ■ snapshots.rs - .../tests/        │  vortex-term/src/codex_spike.rs ────────┐  ┌──────────────────────────┐  ┌─>vortex-codex-layout/src/layout.rs
-                                                  3 ■ lib.rs - .../src/                │  vortex-codex-layout/tests/snapshots.rs ┼─>│ render.rs                │──┼─>vortex-codex-layout/src/graph.rs
-                                                  Dependencies (3)                     │  vortex-codex-layout/src/lib.rs ────────┘  │ vortex-codex-layout/src/ │  └─>vortex-codex-layout/src/zoom.rs
-                                                  1 ■ alloc - 2 sites                  │                                            └──────────────────────────┘
+                                                  2 ■ snapshots.rs - .../tests/        │
+                                                  3 ■ lib.rs - .../src/                │
+                                                  Dependencies (3)                     │
+                                                  1 ■ alloc - 2 sites                  │
                                                   2 ■ std - 1 site                     │
                                                   3 ■ core - 1 site                    │
                                                   Changes with                         │

@@ -112,9 +112,59 @@ impl EdgeKind {
     }
 }
 
+/// What a symbol is, as the language server's symbol kind or the tags query's capture says:
+/// [`Kind`] only tells containers from members, and a module or a constant would lose what it
+/// was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SymbolKind {
+    #[default]
+    Unknown,
+    Module,
+    Class,
+    Struct,
+    Enum,
+    Interface,
+    /// A type alias.
+    TypeAlias,
+    /// A server's object (an impl block in some of them).
+    Object,
+    Constant,
+    Variable,
+    Field,
+    Function,
+    Method,
+    Macro,
+    Section,
+}
+
+impl SymbolKind {
+    /// The word for it on a card; empty when unknown.
+    pub fn label(self) -> &'static str {
+        match self {
+            SymbolKind::Unknown => "",
+            SymbolKind::Module => "module",
+            SymbolKind::Class => "class",
+            SymbolKind::Struct => "struct",
+            SymbolKind::Enum => "enum",
+            SymbolKind::Interface => "interface",
+            SymbolKind::TypeAlias => "type",
+            SymbolKind::Object => "object",
+            SymbolKind::Constant => "constant",
+            SymbolKind::Variable => "variable",
+            SymbolKind::Field => "field",
+            SymbolKind::Function => "function",
+            SymbolKind::Method => "method",
+            SymbolKind::Macro => "macro",
+            SymbolKind::Section => "section",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node {
     pub kind: Kind,
+    /// What a symbol is (unknown for anything else, and for a symbol whose source didn't say).
+    pub what: SymbolKind,
     /// Its own name: a path segment, a symbol's name.
     pub name: String,
     pub parent: Option<NodeId>,
@@ -181,6 +231,7 @@ impl Graph {
         Self {
             nodes: vec![Node {
                 kind: Kind::Repo,
+                what: SymbolKind::Unknown,
                 name: name.to_string(),
                 parent: None,
                 children: Vec::new(),
@@ -208,6 +259,7 @@ impl Graph {
         let id = NodeId(self.nodes.len() as u32);
         self.nodes.push(Node {
             kind,
+            what: SymbolKind::Unknown,
             name: name.to_string(),
             parent: Some(parent),
             children: Vec::new(),
@@ -311,6 +363,10 @@ impl Graph {
         let index = self.edge_index[&(from, to, kind)];
         let edge = &mut self.edges[index];
         edge.line = Some(edge.line.map_or(line, |first| first.min(line)));
+    }
+
+    pub fn set_what(&mut self, id: NodeId, what: SymbolKind) {
+        self.nodes[id.index()].what = what;
     }
 
     pub fn set_interface(&mut self, id: NodeId, interface: bool) {

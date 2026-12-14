@@ -1368,6 +1368,12 @@ impl Application {
         self.terminal.backend().buffer()
     }
 
+    /// The compositor, for integration tests that look at its layers (popups, menus).
+    #[cfg(feature = "integration")]
+    pub fn compositor_mut(&mut self) -> &mut Compositor {
+        &mut self.compositor
+    }
+
     /// Runs `f` on the focused Markdown page, with the editor, for integration tests.
     #[cfg(feature = "integration")]
     pub fn with_markdown<R>(

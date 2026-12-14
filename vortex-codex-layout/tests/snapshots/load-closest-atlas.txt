@@ -1,4 +1,4 @@
-focus vortex-term/src/codex/browse/load.rs | scale 1.00 | 53 cards (6 covered, 9 hidden)
+focus vortex-term/src/codex/browse/load.rs | scale 1.00 | 53 cards (7 covered, 8 hidden)
 
                                                          ┌────────────────────┐
                                                       ■  │ probe_completion ? │

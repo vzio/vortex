@@ -1,4 +1,4 @@
-focus vortex-codex-layout/src/render.rs | scale 2.36 | 25 cards (18 covered, 7 hidden)
+focus vortex-codex-layout/src/render.rs | scale 2.36 | 25 cards (19 covered, 6 hidden)
 
 
 
@@ -17,13 +17,13 @@ focus vortex-codex-layout/src/render.rs | scale 2.36 | 25 cards (18 covered, 7 h
                                                                       ╲                    ┌────────┐
                                                                        ╌╲                  │ cycles │╌╌╌■ ┌──────────────────────┐
                                                                          ╲                 └────────┘     │ tests                │
-                                                                 ■        ╲┌──────────┐    ╱╌             │ 0 callers, 3 callees │
-                                                                  ╌╲       │ render ? │  ╱╌               └──────────────────────┘
-                                                                    ■╲     └──────────┘╱╌              ╱╌╌╌╌╌
+                                                                 ■        ╲┌──────────┐    ╱╌             │ 28 loc               │
+                                                                  ╌╲       │ render ? │  ╱╌               │ 0 callers, 3 callees │
+                                                                    ■╲     └──────────┘╱╌              ╱╌╌└──────────────────────┘
                                                                       ╌╌╲    ╲   ╱   ╱╌         ╱╌╌╌╌╌╌
                                                                          ╌┏━━━━━━━━━━━┓   ╱╌╌╌╌╌
-                                                                          ┃ render.rs ┃╌╌╌■ Cell - 0 methods
-                                                         ┌──────────┐     ┃ 1034 loc  ┃╌╌╌
+                                                                          ┃ render.rs ┃╌╌╌■ Cell - 2 fields
+                                                         ┌──────────┐     ┃ 1034 loc  ┃╌╌
                                                          │ Options  │╌╌╌╌╌┗━━━━━━━━━━━┛╌╌╌┌────────┐
                                                          │ 5 fields │          ╱ ╎        │ ring   │
                                                          └──────────┘        ┌──────────┐ └────────┘

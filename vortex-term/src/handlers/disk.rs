@@ -44,12 +44,15 @@ pub fn check_paths(editor: &mut Editor, paths: &[PathBuf]) {
 }
 
 /// Checks all open documents. Called when the editor regains focus, so it also looks at which
-/// files git reports as unmerged: a merge may have started or ended in the meantime.
+/// files git reports as unmerged (a merge may have started or ended in the meantime) and at the
+/// bases of git's gutter (a commit may have moved `HEAD`).
 pub fn check_all(editor: &mut Editor) {
     let docs: Vec<_> = editor.documents().map(|doc| doc.id()).collect();
     check_docs(editor, docs);
     check_hex(editor, None);
     super::conflicts::refresh(editor);
+    // and `HEAD` may have moved: the base of git's gutter
+    super::diff_base::refresh_all(editor);
 }
 
 /// Checks the hex views of files (those of `paths`, canonical, when given): one that changed on

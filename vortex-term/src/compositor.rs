@@ -154,6 +154,14 @@ impl Compositor {
         Some(self.layers.remove(idx))
     }
 
+    /// Closes the popups (hover, signature help, code actions...) that float over a window (this
+    /// fork: switching to or from the terminal leaves the window they belong to). Pickers,
+    /// prompts and menus stay.
+    pub fn close_popups(&mut self) {
+        self.layers
+            .retain(|layer| !layer.type_name().contains("::popup::Popup<"));
+    }
+
     pub fn remove_type<T: 'static>(&mut self) {
         let type_name = std::any::type_name::<T>();
         self.layers

@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+use vortex_codex_layout::SymbolKind;
 use vortex_core::syntax::config::RootMarkers;
 use vortex_lsp::{lsp, Client};
 
@@ -107,6 +108,35 @@ fn container(kind: lsp::SymbolKind) -> bool {
     )
 }
 
+/// What a server's symbol kind says a symbol is.
+fn what(kind: lsp::SymbolKind) -> SymbolKind {
+    match kind {
+        lsp::SymbolKind::MODULE | lsp::SymbolKind::NAMESPACE | lsp::SymbolKind::PACKAGE => {
+            SymbolKind::Module
+        }
+        lsp::SymbolKind::CLASS => SymbolKind::Class,
+        lsp::SymbolKind::STRUCT => SymbolKind::Struct,
+        lsp::SymbolKind::ENUM => SymbolKind::Enum,
+        lsp::SymbolKind::INTERFACE => SymbolKind::Interface,
+        lsp::SymbolKind::OBJECT => SymbolKind::Object,
+        lsp::SymbolKind::CONSTANT | lsp::SymbolKind::ENUM_MEMBER => SymbolKind::Constant,
+        lsp::SymbolKind::VARIABLE
+        | lsp::SymbolKind::STRING
+        | lsp::SymbolKind::NUMBER
+        | lsp::SymbolKind::BOOLEAN
+        | lsp::SymbolKind::ARRAY
+        | lsp::SymbolKind::KEY
+        | lsp::SymbolKind::NULL => SymbolKind::Variable,
+        lsp::SymbolKind::FIELD | lsp::SymbolKind::PROPERTY | lsp::SymbolKind::EVENT => {
+            SymbolKind::Field
+        }
+        lsp::SymbolKind::FUNCTION | lsp::SymbolKind::OPERATOR => SymbolKind::Function,
+        lsp::SymbolKind::METHOD | lsp::SymbolKind::CONSTRUCTOR => SymbolKind::Method,
+        lsp::SymbolKind::TYPE_PARAMETER => SymbolKind::TypeAlias,
+        _ => SymbolKind::Unknown,
+    }
+}
+
 fn callable(kind: lsp::SymbolKind) -> bool {
     matches!(
         kind,
@@ -132,6 +162,7 @@ pub async fn document_symbols(client: &Client, uri: &lsp::Url) -> Result<Vec<Sym
             .collect();
         Symbol {
             name: symbol.name,
+            what: what(symbol.kind),
             // an impl block is an OBJECT or a NAMESPACE in some servers: anything with members
             container: container(symbol.kind) || !children.is_empty(),
             callable: callable(symbol.kind),
@@ -157,6 +188,7 @@ pub async fn document_symbols(client: &Client, uri: &lsp::Url) -> Result<Vec<Sym
                 .filter(|symbol| symbol.location.uri == *uri)
                 .map(|symbol| Symbol {
                     interface: symbol.kind == lsp::SymbolKind::INTERFACE,
+                    what: what(symbol.kind),
                     container: container(symbol.kind),
                     callable: callable(symbol.kind),
                     span: span(symbol.location.range),
@@ -698,6 +730,7 @@ mod tests {
     fn symbol(name: &str, start: u32, end: u32) -> Symbol {
         Symbol {
             name: name.to_string(),
+            what: SymbolKind::Function,
             container: false,
             callable: true,
             span: Span {
@@ -753,5 +786,18 @@ mod tests {
             "de"
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_servers_symbol_kind_says_what_a_symbol_is() {
+        assert_eq!(what(lsp::SymbolKind::MODULE), SymbolKind::Module);
+        assert_eq!(what(lsp::SymbolKind::NAMESPACE), SymbolKind::Module);
+        assert_eq!(what(lsp::SymbolKind::STRUCT), SymbolKind::Struct);
+        assert_eq!(what(lsp::SymbolKind::CONSTANT), SymbolKind::Constant);
+        assert_eq!(what(lsp::SymbolKind::VARIABLE), SymbolKind::Variable);
+        assert_eq!(what(lsp::SymbolKind::FIELD), SymbolKind::Field);
+        assert_eq!(what(lsp::SymbolKind::INTERFACE), SymbolKind::Interface);
+        assert_eq!(what(lsp::SymbolKind::METHOD), SymbolKind::Method);
+        assert_eq!(what(lsp::SymbolKind::FILE), SymbolKind::Unknown);
     }
 }

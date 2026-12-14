@@ -18,7 +18,7 @@
 
 use std::collections::HashMap;
 
-use crate::graph::{EdgeKind, Graph, Kind, NodeId};
+use crate::graph::{EdgeKind, Graph, Kind, NodeId, SymbolKind};
 use crate::layout::{Layout, Rect};
 use crate::zoom::{Camera, Weights};
 
@@ -340,27 +340,17 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
                     names.join(", ")
                 });
             }
-            let (importers, imports) = facts.imports(id);
-            if imports + importers > 0 {
-                lines.push(format!(
-                    "{}, {}",
-                    plural(imports as u64, "import", "imports"),
-                    plural(importers as u64, "importer", "importers")
-                ));
-            }
+            lines.extend(import_line(graph, facts, id));
         }
         Kind::File => lines.push(size(node.bytes)),
         Kind::Type => {
             if let Some(detail) = &node.detail {
                 lines.push(detail.clone());
             }
-            let methods = node
-                .children
-                .iter()
-                .filter(|&&child| graph.node(child).callable)
-                .count() as u64;
-            if methods > 0 {
-                lines.push(plural(methods, "method", "methods"));
+            match holds(graph, id) {
+                Some(holds) => lines.push(holds),
+                None if node.detail.is_none() => lines.push(kind_and_lines(graph, id)),
+                None => {}
             }
             let (callers, callees) = facts.calls(id);
             if callers + callees > 0 {
@@ -383,7 +373,8 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
                     plural(callees as u64, "callee", "callees")
                 ));
             }
-            if node.lines > 1 {
+            // a constant or a field says its type; without one, its lines
+            if node.lines > 1 || (node.detail.is_none() && !node.callable) {
                 lines.push(format!("{} loc", count(node.lines as u64)));
             }
         }
@@ -397,6 +388,65 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     }
     lines.retain(|line| !line.is_empty());
     lines
+}
+
+/// A code file's links by import, counted as the Bibliography's sections list them: the
+/// distinct files that import it, and the distinct files it imports (`Ok`) once any import is
+/// resolved; until then only tree-sitter's import sites are known (`Err`).
+pub fn import_links(graph: &Graph, facts: &Facts, file: NodeId) -> (u64, Result<u64, u64>) {
+    let importers = crate::sections::importers(graph, facts, file).len() as u64;
+    let imports = if crate::sections::imports_resolved(graph, facts, file) {
+        Ok(crate::sections::imports(graph, facts, file).len() as u64)
+    } else {
+        Err(graph.node(file).sites as u64)
+    };
+    (importers, imports)
+}
+
+/// What a code file's card says of its imports: `3 imports, 1 importer`, or, while only
+/// the import sites are known, `6 import sites` (so they are never taken for the section's
+/// count of files). `None` when there is nothing to say.
+pub fn import_line(graph: &Graph, facts: &Facts, file: NodeId) -> Option<String> {
+    let (importers, imports) = import_links(graph, facts, file);
+    let imports = match imports {
+        Ok(0) | Err(0) if importers == 0 => return None,
+        Ok(files) => plural(files, "import", "imports"),
+        Err(0) => plural(0, "import", "imports"),
+        Err(sites) => plural(sites, "import site", "import sites"),
+    };
+    Some(format!(
+        "{imports}, {}",
+        plural(importers, "importer", "importers")
+    ))
+}
+
+/// What a container holds, when it says so: a module its items (`module, 3 items`), a type its
+/// methods (`4 methods`); `None` for a type without methods (never `0 methods`).
+pub fn holds(graph: &Graph, id: NodeId) -> Option<String> {
+    let node = graph.node(id);
+    if node.what == SymbolKind::Module {
+        let items = node.children.len() as u64;
+        return Some(match items {
+            0 => "module".to_string(),
+            n => format!("module, {}", plural(n, "item", "items")),
+        });
+    }
+    let methods = node
+        .children
+        .iter()
+        .filter(|&&child| graph.node(child).callable)
+        .count() as u64;
+    (methods > 0).then(|| plural(methods, "method", "methods"))
+}
+
+/// What a symbol is and how long: `struct, 12 loc`, or `12 loc` when its kind is unknown.
+pub fn kind_and_lines(graph: &Graph, id: NodeId) -> String {
+    let node = graph.node(id);
+    let lines = format!("{} loc", count(node.lines as u64));
+    match node.what.label() {
+        "" => lines,
+        what => format!("{what}, {lines}"),
+    }
 }
 
 /// A block's one line: the name and the one thing that says most of it.
@@ -423,14 +473,9 @@ pub fn block_line(graph: &Graph, facts: &Facts, id: NodeId) -> String {
         }
         Kind::File if node.lines > 0 => format!("{} loc", count(node.lines as u64)),
         Kind::File => size(node.bytes),
-        Kind::Type => {
-            let methods = node
-                .children
-                .iter()
-                .filter(|&&child| graph.node(child).callable)
-                .count() as u64;
-            plural(methods, "method", "methods")
-        }
+        Kind::Type => holds(graph, id)
+            .or_else(|| node.detail.clone())
+            .unwrap_or_else(|| kind_and_lines(graph, id)),
         Kind::Member if node.callable => {
             let (callers, _) = facts.calls(id);
             plural(callers as u64, "caller", "callers")
@@ -449,6 +494,33 @@ pub fn cut(text: &str, width: usize) -> String {
     let mut out: String = text.chars().take(width.saturating_sub(1)).collect();
     out.push(CUT);
     out
+}
+
+/// The mark that leading folders were dropped from a path.
+pub const MORE: &str = ".../";
+
+/// A path trimmed to `width` characters at whole segments: the leading folders give way to
+/// `.../` (`.../auth/login.rs`), as many trailing ones kept as fit, and the last one (the file's
+/// name, or the folder's) always whole. When not even `.../name` fits, the name alone; only
+/// when the name alone is wider than `width` is it cut, at its end, with [`CUT`]. A trailing
+/// `/` (a folder) and a leading `.../` (an already trimmed path) are kept as they are.
+pub fn trim_path(path: &str, width: usize) -> String {
+    let length = |text: &str| text.chars().count();
+    if length(path) <= width {
+        return path.to_string();
+    }
+    let bare = path.strip_prefix(MORE).unwrap_or(path);
+    let tail = if bare.ends_with('/') { "/" } else { "" };
+    let parts: Vec<&str> = bare.trim_end_matches('/').split('/').collect();
+    // the most trailing segments that fit after `.../`, at least the last
+    for from in 1..parts.len() {
+        let rest = parts[from..].join("/") + tail;
+        if length(MORE) + length(&rest) <= width {
+            return format!("{MORE}{rest}");
+        }
+    }
+    let name = parts.last().copied().unwrap_or("").to_string() + tail;
+    cut(&name, width)
 }
 
 /// A box's lines (name and up to `content` lines) and its size in cells.
@@ -835,5 +907,162 @@ mod tests {
         }
         let roomy = scene_cards(&small, Graph::ROOT, 160, 48);
         assert!(roomy.cards.iter().all(|c| c.form == Form::Box), "{roomy:?}");
+    }
+
+    #[test]
+    fn a_card_counts_the_files_its_section_lists_and_the_sites_until_then() {
+        use crate::sections::{section, SectionKind};
+        let mut graph = Graph::new("demo");
+        let main = graph.file("src/main.rs", 100);
+        let a = graph.file("src/a.rs", 50);
+        let b = graph.file("src/b.rs", 50);
+        let c = graph.file("src/c.rs", 50);
+        let a_one = graph.symbol(a, Kind::Member, "one", 3);
+        let a_two = graph.symbol(a, Kind::Member, "two", 3);
+        let b_one = graph.symbol(b, Kind::Member, "one", 3);
+        graph.set_sites(main, 6);
+        // only tree-sitter's sites so far
+        let facts = Facts::new(&graph);
+        assert_eq!(
+            import_line(&graph, &facts, main).unwrap(),
+            "6 import sites, 0 importers"
+        );
+        // six sites resolve to three files (two of them to symbols of the same file)
+        for (to, count) in [(a_one, 2), (a_two, 1), (b_one, 1), (c, 2)] {
+            graph.edge(main, to, EdgeKind::Imports, count, false);
+        }
+        let facts = Facts::new(&graph);
+        assert_eq!(
+            import_line(&graph, &facts, main).unwrap(),
+            "3 imports, 0 importers"
+        );
+        assert_eq!(
+            section(&graph, &facts, main, SectionKind::Imports).count(),
+            3
+        );
+        assert_eq!(
+            contents(&graph, &facts, main),
+            ["100 loc", "3 imports, 0 importers"].map(String::from)
+        );
+        // importers likewise: distinct files, not edges
+        assert_eq!(
+            import_line(&graph, &facts, a).unwrap(),
+            "0 imports, 1 importer"
+        );
+        assert_eq!(
+            describe_importers(&graph, &facts, a),
+            section(&graph, &facts, a, SectionKind::ImportedBy).count() as u64
+        );
+    }
+
+    fn describe_importers(graph: &Graph, facts: &Facts, file: NodeId) -> u64 {
+        import_links(graph, facts, file).0
+    }
+
+    #[test]
+    fn trimmed_paths_drop_whole_segments_and_keep_the_name() {
+        let path = "vortex-term/src/codex/screen.rs";
+        assert_eq!(trim_path(path, 40), path);
+        assert_eq!(trim_path(path, 31), path);
+        assert_eq!(trim_path(path, 30), ".../src/codex/screen.rs");
+        assert_eq!(trim_path(path, 23), ".../src/codex/screen.rs");
+        assert_eq!(trim_path(path, 22), ".../codex/screen.rs");
+        assert_eq!(trim_path(path, 19), ".../codex/screen.rs");
+        assert_eq!(trim_path(path, 18), ".../screen.rs");
+        assert_eq!(trim_path(path, 13), ".../screen.rs");
+        // not even `.../name`: the name alone, whole
+        assert_eq!(trim_path(path, 12), "screen.rs");
+        assert_eq!(trim_path(path, 9), "screen.rs");
+        // a name longer than the width is cut at its end, as a last resort
+        assert_eq!(trim_path(path, 8), "screen.~");
+        assert_eq!(
+            trim_path("a/averyveryverylongname.rs", 14),
+            "averyveryvery~"
+        );
+        assert_eq!(trim_path("a/b/c.rs", 1), "~");
+        // a trimmed path trims again, a folder keeps its slash
+        assert_eq!(
+            trim_path(".../src/modules/auth/login.rs", 24),
+            ".../auth/login.rs"
+        );
+        assert_eq!(trim_path("vortex-codex-layout/src/", 12), ".../src/");
+        assert_eq!(trim_path("vortex-codex-layout/src/", 5), "src/");
+        // never a name cut in the middle of a path
+        for width in 1..40 {
+            let text = trim_path(path, width);
+            assert!(text.chars().count() <= width, "{text}");
+            assert!(!text.contains(".../") || !text.contains(CUT), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_module_says_what_it_holds_and_never_zero_methods() {
+        let mut graph = Graph::new("demo");
+        let file = graph.file("src/lib.rs", 200);
+        let module = graph.symbol(file, Kind::Type, "cycles", 60);
+        graph.set_what(module, SymbolKind::Module);
+        for name in ["one", "two", "three"] {
+            graph.symbol(module, Kind::Member, name, 5);
+        }
+        let facts = Facts::new(&graph);
+        assert!(contents(&graph, &facts, module).contains(&"module, 3 items".to_string()));
+        assert_eq!(
+            block_line(&graph, &facts, module),
+            "cycles - module, 3 items"
+        );
+        // a struct without methods: its detail, or its kind and lines
+        let plain = graph.symbol(file, Kind::Type, "Plain", 12);
+        graph.set_what(plain, SymbolKind::Struct);
+        let typed = graph.symbol(file, Kind::Type, "Typed", 12);
+        graph.set_detail(typed, Some("struct Typed".into()));
+        let unknown = graph.symbol(file, Kind::Type, "Odd", 4);
+        let facts = Facts::new(&graph);
+        assert_eq!(contents(&graph, &facts, plain), ["struct, 12 loc"]);
+        assert_eq!(block_line(&graph, &facts, plain), "Plain - struct, 12 loc");
+        assert_eq!(contents(&graph, &facts, typed), ["struct Typed"]);
+        assert_eq!(block_line(&graph, &facts, typed), "Typed - struct Typed");
+        assert_eq!(contents(&graph, &facts, unknown), ["4 loc"]);
+        assert_eq!(block_line(&graph, &facts, unknown), "Odd - 4 loc");
+        // a type with methods: unchanged
+        let app = graph.symbol(file, Kind::Type, "App", 40);
+        graph.set_what(app, SymbolKind::Struct);
+        for name in ["new", "run"] {
+            let method = graph.symbol(app, Kind::Member, name, 5);
+            graph.set_callable(method, true);
+        }
+        let facts = Facts::new(&graph);
+        assert_eq!(contents(&graph, &facts, app), ["2 methods"]);
+        assert_eq!(block_line(&graph, &facts, app), "App - 2 methods");
+        for id in [module, plain, typed, unknown, app] {
+            assert!(!contents(&graph, &facts, id).join(" ").contains("0 methods"));
+            assert!(!block_line(&graph, &facts, id).contains("0 methods"));
+            assert!(!crate::index::compact_line(&graph, id).contains("0 methods"));
+            assert!(!crate::index::full_lines_of(&graph, &facts, id)
+                .join(" ")
+                .contains("0 methods"));
+        }
+        assert_eq!(
+            crate::index::compact_line(&graph, module),
+            "module, 3 items, 60 loc"
+        );
+        assert_eq!(crate::index::compact_line(&graph, plain), "struct, 12 loc");
+    }
+
+    #[test]
+    fn a_constant_shows_its_type_or_else_its_lines() {
+        let mut graph = Graph::new("demo");
+        let file = graph.file("src/lib.rs", 200);
+        let typed = graph.symbol(file, Kind::Member, "MAX", 1);
+        graph.set_what(typed, SymbolKind::Constant);
+        graph.set_detail(typed, Some("usize".into()));
+        let bare = graph.symbol(file, Kind::Member, "NAMES", 4);
+        graph.set_what(bare, SymbolKind::Constant);
+        let one = graph.symbol(file, Kind::Member, "ONE", 1);
+        graph.set_what(one, SymbolKind::Constant);
+        let facts = Facts::new(&graph);
+        assert_eq!(contents(&graph, &facts, typed), ["usize"]);
+        assert_eq!(contents(&graph, &facts, bare), ["4 loc"]);
+        assert_eq!(contents(&graph, &facts, one), ["1 loc"]);
+        assert_eq!(block_line(&graph, &facts, bare), "NAMES - 4 loc");
     }
 }

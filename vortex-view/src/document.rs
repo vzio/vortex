@@ -2233,6 +2233,11 @@ impl Document {
         }
     }
 
+    /// Drops the differ: the file has no base any more (it left `HEAD`).
+    pub fn clear_diff_base(&mut self) {
+        self.diff_handle = None;
+    }
+
     /// The diff against the baseline of the watch session: its hunks are the changes of the
     /// session.
     pub fn watch_diff(&self) -> Option<&DiffHandle> {
