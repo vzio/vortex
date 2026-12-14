@@ -876,8 +876,9 @@
  small) draws where the cursor is: the repository's shape on a
  folder, a small graph of what cites what on a file or a
  function. Everything on it comes from the language servers,
- the syntax queries and git, never from a guess, and opening it
- starts no server.
+ the syntax queries and git, never from a guess. When it opens
+ it starts the servers of the code languages it finds, in the
+ background (editor.codex start-servers, on by default).
 
   V              Codex at the file, on the function under the
                  cursor
@@ -909,7 +910,8 @@
  change in the same commits: "7 of 12 commits"). A function or
  a type has Callers, Callees, Implementations, Definition, Type
  definition and References. A section that no running server can
- answer is left out, and an empty one says why. "(cycle
+ answer is left out, and an empty one says why and what to do
+ (no rust server running, see vx --health rust). "(cycle
  dependency)" marks a file that imports one that imports it
  back, directly or through others.
 
@@ -988,15 +990,17 @@
   Enter          the card's file in the editor, at its line
   i              the card in Codex's Index; ga goes back
   d              take the card off the Folio
-  D              clear the Folio
+  D              clear the Folio (u brings it back)
+  u              bring back the Folio D cleared: its cards,
+                 cursor and scroll (:folio-restore)
   U  C  O  I     bring the card's users, callers, callees,
                  implementations
   ?              the keys
   Esc            close the window; the Folio stays
 
- Lines show how cards relate: a plain line for imports and
- calls, dashed for uses, double for implements, heavy for the
- type of a field, with an arrow toward what is imported, called
+ Lines show how cards relate: dashed for imports, a plain line
+ for calls, fine dashes for uses, double for implements, heavy for
+ the type of a field, with an arrow toward what is imported, called
  or used. A legend under the drawing says which is which. A
  page bigger than the window scrolls: "v 2 more" says what is
  cut.

@@ -106,6 +106,7 @@ which can be older than `rust-version`. Notable in the bump:
 - [File tree overlay](#file-tree-overlay)
 - [Inline git blame](#inline-git-blame)
 - [`x` on an empty line](#x-on-an-empty-line)
+- [`p` at the end of a line](#p-at-the-end-of-a-line)
 - [Move lines](#move-lines)
 - [Soft wrap for Markdown](#soft-wrap-for-markdown)
 - [Selective soft wrap](#selective-soft-wrap)
@@ -146,12 +147,13 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Commit log | `vortex-term/src/commands/git_log.rs` (also the background reading of a commit's changes), `vortex-vcs/src/commit.rs`, `vortex-vcs/src/git/log.rs`, `range_changes` and `for_each_range_file` in `vortex-vcs/src/git.rs` (the files of a commit or range, read with one repository open) |
 | Line history | `vortex-vcs/src/line_history.rs` (mapping lines through a diff, the merge rule), `vortex-vcs/src/git/line_history.rs` (the walk through the repository), `vortex-term/src/commands/line_history.rs` (from the buffer to HEAD, the search on its thread and its status line, the rows and their preview, `Enter`), `vortex-vcs/src/git/line_history_test.rs`, `vortex-term/tests/test/line_history.rs`, `vortex-term/tests/test/repo_gen.rs` (big repositories for performance tests) |
 | Uncommitted changes, live views | `vortex-term/src/commands/uncommitted.rs` (the list of uncommitted hunks, their marks, unsaved edits), `vortex-term/src/commands/changes.rs` (the lists of changes of the uncommitted changes and of commits: hunk rows, file dividers, `+`/`-` marks, lockfiles), `with_groups` and `with_section_keys` in `vortex-term/src/ui/picker.rs` (dividers that head groups, `w`/`b` between them), `with_drawn_preview` in `vortex-term/src/ui/picker.rs` (a preview drawn by its owner), `vortex-term/src/live.rs` (the shared watch, background refreshes), `vortex-view/src/watcher.rs` (the reusable watcher), `RepoState` and `log_entries` in `vortex-vcs/src/lib.rs`, `[editor.changes]` in `vortex-view/src/editor.rs`, `vortex-term/tests/test/uncommitted.rs`, `vortex-term/tests/test/change_lists.rs` |
-| Files changed on disk | `vortex-term/src/handlers/disk.rs`, the disk state of `Document` in `vortex-view/src/document.rs`, `vortex-term/tests/test/stale_buffers.rs` |
+| Files changed on disk | `vortex-term/src/handlers/disk.rs`, `vortex-term/src/handlers/diff_base.rs` (the git gutter's base read again when `HEAD` moves), the disk state of `Document` in `vortex-view/src/document.rs`, `vortex-term/tests/test/stale_buffers.rs` |
 | Conflict diagnostics | `vortex-vcs/src/conflict.rs` (finding the blocks), `conflicted_files` in `vortex-vcs/src/git.rs` (the unmerged files), `vortex-term/src/handlers/conflicts.rs` (when to look, the documents' state), `vortex-term/tests/test/conflicts.rs` |
 | Staged files, commit diffs | `vortex-vcs/src/git.rs`, `vortex-vcs/src/lib.rs`, `vortex-vcs/src/status.rs` |
 | File tree | `vortex-term/src/ui/explorer.rs`, `vortex-term/src/ui/explorer/`, `vortex-term/benches/explorer.rs` |
 | Inline blame | `vortex-vcs/src/git/blame.rs`, `vortex-vcs/src/git/blame/ignore_revs.rs`, `vortex-vcs/src/blame_stub.rs`, `vortex-vcs/benches/blame.rs`, `vortex-stdx/src/time.rs`, `vortex-view/src/blame.rs`, `vortex-term/src/handlers/blame.rs`, `vortex-term/src/commands/blame.rs`, `vortex-term/src/ui/text_decorations/blame.rs` |
 | `x` on an empty line | `vortex-term/src/handlers/line_select.rs` |
+| `p` at the end of a line | `paste_impl` in `vortex-term/src/commands.rs`, `vortex-term/tests/test/paste_line_end.rs` |
 | Move lines | `vortex-term/src/commands/move_lines.rs` |
 | `gw` with case | `label_index` and `label_target` in `vortex-term/src/commands.rs` (`jump_to_label`), `vortex-term/tests/test/goto_word.rs` |
 | Yank `file:lines` | `vortex-term/src/yank_place.rs` (the places and the clipboard); the commands in `vortex-term/src/commands.rs`, `Space :` in `keymap/default.rs`; `C-y` in the lists of changes (`commands/changes.rs`), the line history (`commands/git_log.rs`, `LineRow::places` in `commands/line_history.rs`), the bookmark and history pickers (`vortex-term/src/history.rs`) and the file tree (`ui/explorer.rs`); tests in `vortex-term/tests/test/yank_place.rs` |
@@ -162,11 +164,11 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Markdown writing helpers | `vortex-term/src/markdown_writing.rs` and `vortex-term/src/markdown_writing/` (`lists.rs` list continuation and renumbering, `actions.rs` the Markdown actions, `format.rs` format on save and its fallback, `tables.rs` the table alignment), `vortex-term/src/builtin_actions.rs` (the built-in actions of `space a`), `vortex-term/tests/test/markdown_writing.rs` |
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
-| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves, `index.rs` the Index: the three columns, tiers, numbers, overflow; `folio.rs` the Folio's model, the relations among its items, layout, routing and drawing; `sections.rs` what is below a node, in sections (the Bibliography: children, symbols, imports, callers, implementations, references, changes with, used...), their labels and their order; `cycles.rs` import cycles (strongly connected components); `minimap.rs` the minimap, structure and relations; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model (relations, history, coupling, used parts, packages), `coupling.rs` the change-coupling rules, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests (incoming calls, implementation, type definition, streamed references, hover, used parts), `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `screen/index.rs` the Index on the screen (its place, keys, numbers, settling and the minimap), `session.rs` the session cache, the background layout and scans (import sites too), the history walk, and the plan, `gather.rs` the task that asks the language servers (callers and the symbol relations on demand, streamed references), `folio.rs` the Folio's screen, its state in the session, sending, stories and commands, the `codex_package` completer in `vortex-term/src/ui/mod.rs`), `vortex-vcs/src/git/history.rs` (`for_each_commit_files`, `head_id`: the walk of the newest commits) and the `DiffProviderRegistry` methods that reach it, partial results in `vortex-lsp` (`Client::partial_results`, `Partial`, and `$/progress` with a registered token routed to its request in `transport.rs`), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_folio.rs` (the Folio: sending, stories with the fake server, relations, drawing, keys), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-view/src/editor.rs` (`CodexConfig`, `[editor.codex] history-commits`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` and `transport.rs` (`Client::requests_sent`, partial results), `vortex-vcs/src/lib.rs` (the history walk), `vortex-core/src/syntax/config.rs` (the five picker keys are gone), `vortex-term/src/ui/editor.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints, the cursor and the relations: `CODEX_TINTS`, `codex_cursor`, `codex_relation`), `theme.toml` and `matrix_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
+| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves, `index.rs` the Index: the three columns, tiers, numbers, overflow; `folio.rs` the Folio's model, the relations among its items, layout, routing and drawing; `sections.rs` what is below a node, in sections (the Bibliography: children, symbols, imports, callers, implementations, references, changes with, used...), their labels and their order; `cycles.rs` import cycles (strongly connected components); `minimap.rs` the minimap, structure and relations; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model (relations, history, coupling, used parts, packages), `coupling.rs` the change-coupling rules, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests (incoming calls, implementation, type definition, streamed references, hover, used parts), `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `screen/index.rs` the Index on the screen (its place, keys, numbers, settling and the minimap), `session.rs` the session cache, the background layout and scans (import sites too), the history walk, the plan, starting the servers and the "no server" notes (`start_servers`, `no_server`), `gather.rs` the task that asks the language servers (callers and the symbol relations on demand, streamed references), `folio.rs` the Folio's screen, its state in the session, sending, stories and commands, the `codex_package` completer in `vortex-term/src/ui/mod.rs`), `vortex-vcs/src/git/history.rs` (`for_each_commit_files`, `head_id`: the walk of the newest commits) and the `DiffProviderRegistry` methods that reach it, partial results in `vortex-lsp` (`Client::partial_results`, `Partial`, and `$/progress` with a registered token routed to its request in `transport.rs`), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_servers.rs` (starting the servers, the notes), `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_folio.rs` (the Folio: sending, stories with the fake server, relations, drawing, keys), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-view/src/editor.rs` (`CodexConfig`, `[editor.codex] history-commits` and `start-servers`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` and `transport.rs` (`Client::requests_sent`, partial results), `vortex-vcs/src/lib.rs` (the history walk), `vortex-core/src/syntax/config.rs` (the five picker keys are gone), `vortex-term/src/ui/editor.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints, the cursor and the relations: `CODEX_TINTS`, `codex_cursor`, `codex_relation`), `theme.toml` and `matrix_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
 | Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
-| Watch mode | `vortex-view/src/watch.rs` (the session: the baseline, the files and hunks numbered in the order they changed, following, `n`/`N`, the new count), `vortex-term/src/watch.rs` (`:watch` and the other commands, the keys of the mode, reading the changed files on the watcher's thread, following, the flash, which commands are held, the mode bar's rows, the statusline element and its blinking, catching up, review (`watch_accept`, `watch_reject`, `watch_yank`), the `:watch-changes` picker), `RepoWatch::start_tapped` in `vortex-term/src/live.rs`, the session's gutter markers and review marks (`reviews`) in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/watch.rs` |
+| Watch mode | `vortex-view/src/watch.rs` (the session: the baseline, the files and hunks numbered in the order they changed, following, `n`/`N`, the new count), `vortex-term/src/watch.rs` (`:watch` and the other commands, the keys of the mode, reading the changed files on the watcher's thread, following, the flash, which commands are held, the mode bar's rows, the statusline element and its blinking, catching up, review (`watch_accept`, `watch_reject`, `watch_yank`), the `:watch-changes` picker), `RepoWatch::start_tapped` in `vortex-term/src/live.rs`, `vortex-term/src/handlers/diff_base.rs` (the git gutter's base read again), the session's gutter markers and review marks (`reviews`) in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/watch.rs` |
 | History and bookmarks | `vortex-view/src/history.rs` (what records a jump, `Editor::record_jump`, the places of a view, the toggle), `vortex-view/src/bookmarks.rs` (the bookmarks of a buffer, mapped through its changes; the closed files' bookmarks; the ring), `vortex-term/src/history.rs` (`ga`, the toggle, the history picker, showing a screen again, the bookmark commands and picker), the `bookmarks` gutter in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/history.rs` |
 | The vortex theme | `theme.toml` (the theme), `helix_theme.toml` (upstream's default theme), the built-in themes in `vortex-view/src/theme.rs` |
 | Theme effects | `vortex-view/src/effects.rs` (the `[effects]` table: parsing, validation, inheritance), `vortex-term/src/ui/glitch.rs` (the glitch and its wake-ups), `vortex-term/src/dashboard/charset.rs` (blocks or the measured ASCII ramp), `vortex-term/src/terminal/phosphor.rs` (the phosphor filter), the glitch over error diagnostics in `vortex-term/src/ui/text_decorations/diagnostics.rs` (where the ghost text of errors is) and `glitch_diagnostics` in `vortex-term/src/ui/editor.rs` |
@@ -311,7 +313,7 @@ The `@public` captures of `runtime/queries/rust/tags.scm` and the definitions ad
 documents' diagnostics and `jump_to_position` made `pub(crate)` in `commands/lsp.rs`; `autotests =
 false` and the test targets listed in `vortex-term/Cargo.toml`, for the fake server's binary.
 
-Codex changes core files: `ScreenKind::Codex` and `ScreenKind::Folio` in `vortex-view/src/screen.rs` (and the Folio's placement in `show_screen`); `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`, and the `:folio*` commands there with the `folio_story` completer in `ui/mod.rs`; the Codex and Folio arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS` and `Theme::codex_tint`, `codex_cursor`, `codex_relation` in `vortex-view/src/theme.rs`, with `Theme::codex_folio` and the `ui.codex.folio` scope (falling back to `info`), and the `ui.codex.tint.*` and `ui.codex.cursor` scopes (and `ui.codex.relation`, which falls back to `keyword` and is set by no built-in theme), set in `theme.toml` and `matrix_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in `vortex-codex/src/documents.rs`; `Client::requests_sent` and the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`); the mouse wheel over a screen's window in `vortex-term/src/ui/editor.rs`; the type hierarchy in the client's capabilities and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
+Codex changes core files: `ScreenKind::Codex` and `ScreenKind::Folio` in `vortex-view/src/screen.rs` (and the Folio's placement in `show_screen`); `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`, and the `:folio*` commands there with the `folio_story` completer in `ui/mod.rs`; the Codex and Folio arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS` and `Theme::codex_tint`, `codex_cursor`, `codex_relation` in `vortex-view/src/theme.rs`, with `Theme::codex_folio` and the `ui.codex.folio` scope (falling back to `info`), and the `ui.codex.tint.*` and `ui.codex.cursor` scopes and `ui.codex.relation` (which falls back to `keyword`), all set in `theme.toml` and `matrix_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in `vortex-codex/src/documents.rs`; `Client::requests_sent` and the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`); the mouse wheel over a screen's window in `vortex-term/src/ui/editor.rs`; the type hierarchy in the client's capabilities and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
 
 The hex view changes core files: `ScreenKind::Hex` in `vortex-view/src/screen.rs`; binary files
 opening with `open_binary` in `Editor::open` (`vortex-view/src/editor.rs`); `is_binary`, moved from
@@ -373,7 +375,7 @@ History and bookmarks change core files: the jumplist in `vortex-view/src/view.r
 (`debug/panel.rs`) and the debugger's stops not recording (`handlers/dap.rs`); the opening of each
 diff (`commands/diff_view.rs`); the keys in `keymap/default.rs`; `ui.gutter.bookmark` in both
 themes. With watch mode: its command lists (`vortex-term/src/watch.rs`) know the new commands
-(`history_toggle`, `history_picker`), and
+(`history_toggle`, `history_back`, `history_forward`, `history_picker`), and
 its following and `n`/`N` run without recording.
 
 The mode bar changes core files: `EditorView::render` takes its rows from the bottom of the editor's
@@ -1338,6 +1340,13 @@ depends on the buffer:
 | has no unsaved changes | It is reloaded silently, as one undoable step (`u` brings the old text back). Cursors and selections are mapped through the change, so they stay on the same text when it is still there |
 | has unsaved changes | The statusline warns once, `<file> changed on disk`. `:write` (and `:wq`, `:wa`...) refuses with the same message until `:reload` (the disk wins, undoable) or `:write!` (the buffer wins) |
 
+**The git gutter's base** (the file at `HEAD`) is read again at the same moments as the disk check,
+when the editor gets the focus back, and when `HEAD` moves under a watcher of the working tree
+(see [Watch mode](#watch-mode)). A commit made by another program (an agent, say) moves `HEAD`
+without changing the file, so without this the gutter would keep showing as uncommitted what was
+just committed. The bases of the open files are read in the background and replaced only when
+they differ (`vortex-term/src/handlers/diff_base.rs`).
+
 A change is a change of content: the modification time and size are compared first, and when they
 differ the file is read and hashed, so `touch` or a checkout that rewrites the same bytes changes
 nothing. A file that was deleted is left alone (writing creates it again), and so is a buffer
@@ -1629,7 +1638,8 @@ with blame off or not computed yet, it yanks nothing and the error says why.
 - The blame of a file is computed in the background (at most one computation per file and two
   at once) and cached per document. It's refreshed on save, `:reload`, terminal focus and when
   turned on; a refresh only reads `HEAD` (~0.3 ms) unless a commit was made, and then it also
-  updates the diff base so the git gutter follows external commits.
+  updates the diff base so the git gutter follows external commits (the base is also read again on
+  its own, see [Files changed on disk](#files-changed-on-disk)).
 - Commits listed in [`.git-blame-ignore-revs`](.git-blame-ignore-revs) at the root of the
   working tree, or in a file named by git's `blame.ignoreRevsFile` setting, are passed over like
   `git blame --ignore-revs-file` does: their lines show the commit their parent blamed them on
@@ -1667,6 +1677,19 @@ pressing `x` again extends by one line as usual (`xx` selects 2 lines, `xxx` 3).
   edit: `x`, `k`, `j`, `x` on an empty line selects just that line, but a selection that moved and
   came back is a cursor again. An empty line selected by another command (`X`, for example) is a
   cursor to `x` too.
+
+## `p` at the end of a line
+
+The cursor can stand on a line's end, the line break. Upstream's `p` (`paste_after`) pastes after
+the selection, so charwise text pasted there lands after the break, at the start of the next line.
+In this fork `p` pastes right after the cursor's visible character: on a line's end, at the end of
+that line, before the break.
+
+- Only charwise text (not ending in a newline) is affected. Linewise text (ending in a newline)
+  still goes on the next line, and `P` is unchanged.
+- It is the same for every cursor, and for the clipboard paste (`space p`).
+- The change is in `paste_impl` in `vortex-term/src/commands.rs`; the test is
+  `vortex-term/tests/test/paste_line_end.rs`.
 
 ## Move lines
 
@@ -2381,8 +2404,9 @@ macro overwrite the default register, so a text yanked before recording would be
 ### Practice
 
 The literal register has an exercise, "The word that stays"
-(`runtime/practice/macros/05-the-fixed-word.toml`), a challenge of the Macros chapter: a macro deletes a placeholder, which fills the default register, and
-must paste an address yanked before recording, with `"=y` and `"=P`. Saving and the playback speed
+(`runtime/practice/macros/05-the-fixed-word.toml`), a challenge of the Macros chapter: on each line a different host moves behind the pooler and its
+old name goes into a comment. Deleting the host fills the default register, which the comment
+needs, so the macro must paste an address yanked before recording, with `"=y` and `"=P`. Saving and the playback speed
 change no text, so they are in the [tutor](#tutor), section 21.
 
 ### Keys
@@ -2706,6 +2730,9 @@ like an old monochrome monitor, with `terminal-phosphor` in its [effects](#the-p
   first prompt (bash and zsh drop what is typed while they start), 3 seconds at most.
 - The disk checks of [files changed on disk](#files-changed-on-disk) run when focus leaves a
   terminal.
+- Switching to or from a terminal (`Ctrl+Space`) closes the popups of the window it leaves (hover,
+  signature help...; pickers and prompts stay). A hover shows only in the window it was asked in:
+  one a slow server answers after the focus moved shows nothing.
 
 ### Windows that aren't documents
 
@@ -3824,8 +3851,8 @@ lines; the Index lists a node's imports, importers, callers and callees, and its
 them as a small graph of the node under the cursor. Facts only,
 never AI: everything on it comes from the language servers' answers and the tree-sitter queries in
 `runtime/queries/`, chosen by what a server advertises and what a query captures, never by the
-language's name. Nothing of it runs or loads until it is opened, and it never starts a language
-server.
+language's name. Nothing of it runs or loads until it is opened. Once open, it starts the language
+servers of the code languages it found (`start-servers`, below).
 
 ### Usage
 
@@ -3899,7 +3926,8 @@ and `h` move the focus down and up; `j` and `k` the cursor, from one section int
 
 **Sections.** A folder's children are one section without a heading. Every other section is part of
 the [Bibliography](#the-bibliography): it has a heading with its count (`Imports (3)`) and its own
-numbering. An empty section says why (`loading...`, `no server`, `no answer`, `none`...). An entry of a
+numbering. An empty section says why, then what to do (`loading...`, `no rust server running`, `no answer`, `none`...,
+see [No server](#no-server)). An entry of a
 relation says where it lives, trimmed to what the column shows (`login() - .../auth/login.rs`).
 
 **Order and weight.** Folders first, then files, then symbols, each heaviest first (then the
@@ -3911,7 +3939,12 @@ one tier per column:
 
 - a **full card**: all its text. A folder's: its counts, its lines of code, its heaviest children.
   A file's: its lines, its symbols, its imports and importers. Each card is as tall as its own
-  text, at most 6 lines;
+  text, at most 6 lines. A file's imports and importers are counted like its Imports and Imported
+  by sections list them, in distinct files (`3 imports, 1 importer`); until the imports are
+  resolved it says the sites tree-sitter found (`6 import sites`). A symbol keeps the kind its
+  language server or `tags.scm` gives it: a module says `module, 3 items`, a type with methods
+  `4 methods`, a type without methods its detail or its kind and lines (`struct, 12 loc`), a
+  constant or a field its type or its lines. `0 methods` never shows;
 - a **compact card**: the name and one line (lines of code, or the size of a data file, plus a
   symbol's detail);
 - a **block**: one line, `07 ■ auth.rs - 124 loc`.
@@ -3972,8 +4005,8 @@ Sections go heaviest first unless stated below.
 **Headings and empty sections.** A heading counts its entries (`Imports (3)`); References counts the
 references, not the entries, and says `loading...` after the count while more arrive
 (`References (12) loading...`). An empty section says why: `loading...`, `loading... (1250 commits)`
-(the history walk), `no server`, `no server for imports`, `no answer`, `no git history`,
-`off (history-commits = 0)` or `none`.
+(the history walk), a note on why no server answers (see [No server](#no-server)), `no answer`,
+`no git history`, `off (history-commits = 0)` or `none`.
 
 **Labels after an entry**, joined to its place with `, ` (or a space before a parenthesis):
 
@@ -3995,7 +4028,8 @@ itself before its symbols are known, or for references at the top level), once p
 what a server advertises, never by the language. They are asked only for the focus and the node under
 the cursor (the middle and right columns), after the focus's symbols and before the callers, callees,
 symbols and imports of other files. A section whose request no running server answers for that file
-is left out (Implementations, References) and never asked; no server is ever started. The requests
+is left out (Implementations, References) and never asked. Servers are started once, when Codex
+opens (see [Starting the servers](#starting-the-servers)). The requests
 are `textDocument/implementation`, `textDocument/definition` (at the symbol's own name),
 `textDocument/typeDefinition` and `textDocument/references` (without the declaration). Answers are
 cached in the model until any file of the repository changes, like callers, and invalidated per file
@@ -4044,7 +4078,45 @@ The files that change in the same commits as a file, under **Changes with**. The
 ```toml
 [editor.codex]
 history-commits = 5000   # the newest commits Changes with counts; 0 turns it off
+start-servers = true     # start the language servers of the repository's code languages when Codex opens
 ```
+
+#### Starting the servers
+
+Codex asks language servers for imports, calls and relations. With `start-servers = true` (the
+default), when Codex opens and its scan is in, it starts the servers of the code languages the scan
+found, in the background, as opening a file of each would: the language's server configuration,
+the roots found from the file nearest the repository's root, `lsp.enable` and the workspace trust
+(an untrusted workspace starts nothing). It happens once per session, and only while a Codex screen
+draws: nothing runs while Codex is closed. Data languages (JSON, TOML, Markdown) are not started:
+Codex asks nothing of them. A server that becomes ready makes the screens ask again, so the
+sections fill without reopening anything. A server that isn't installed or fails to start is
+logged, as for a file, and its sections say why. With `start-servers = false`, Codex only uses
+servers that already run (opening a file starts its language's).
+
+#### No server
+
+An empty section says why on its first line, then what to do, on lines of their own:
+
+```
+no rust server running
+open a .rs file, or
+see vx --health rust
+```
+
+| Note | When |
+| --- | --- |
+| `no <lang> server running`, `open a .<ext> file, or`, `see vx --health <lang>` | no server of the language runs yet |
+| `no <lang> server running`, `see vx --health <lang>` | Codex already started the servers: opening a file wouldn't help |
+| `no <lang> server configured`, `see vx --health <lang>` | the language has no server in its configuration |
+| `starting <server>...` | the server is starting |
+| `<server> doesn't answer calls` (or `imports`...) | the server runs and doesn't answer that request |
+| `no <lang> server`, `the workspace isn't trusted`, `see :workspace-trust` | untrusted workspace |
+| `no server for imports`, `language servers are off`, `(lsp.enable)` | `lsp.enable` is off |
+
+Where the cards lack the room the note goes on one line, `why: what to do`. The documentation
+error (`d` on a package part) says the same on one line, and the minimap's narrow sides say only
+why.
 
 #### Cycle marks
 
@@ -4109,11 +4181,17 @@ cards are added as they arrive, until the relation is answered.
 The keys work in Codex on the cursor's symbol and on the Folio on the card under its cursor.
 `:folio-story` takes the story's name (it completes) and works on Codex's cursor, the Folio's card
 or the buffer's symbol under the cursor. `:folio-remove [path]` and `:folio-clear` are `d` and `D`
-as commands.
+as commands, and `:folio-restore` is `u`.
+
+**Clearing is not final.** `D` (or `:folio-clear`) keeps the Folio it cleared, with its cursor and
+scroll, and `u` (or `:folio-restore`) brings it back. A Folio that wasn't empty when it is brought
+back takes the cleared one's place, so `u` again returns to it. The kept Folio lives in the
+session, like the Folio itself: nothing is saved to disk.
 
 **Cards.** All of one size, so that the page reads as a grid:
 
-- a **file**: its name, its path trimmed at whole segments, its lines of code;
+- a **file**: its name, its path trimmed at whole segments (`.../codex/screen.rs`, then the name
+  alone), its lines of code;
 - a **symbol**: its name and kind, its signature cut to the card, its file trimmed, its lines;
 - a **package** or **part**: its name and its package.
 
@@ -4124,8 +4202,8 @@ they are **compact**. Both tiers are one size across the page.
 
 | Relation | Line | Meaning |
 | --- | --- | --- |
-| imports | `──` | a file imports a file or a package |
-| calls | `──` | a function calls a function |
+| imports | `╌╌` | a file imports a file or a package (dashed: `╌` and `╎` on straight runs) |
+| calls | `──` | a function calls a function (solid) |
 | implements | `══` | a type implements an interface |
 | uses | `┄┄` | any other reference: a file importing a symbol, a call made from a type |
 | type of | `━━` | a field's or a constant's type |
@@ -4159,7 +4237,8 @@ Keys on the Folio:
 | `Enter` | The card's file in the editor, at the item's line. A Codex that covers the window closes first (kept for `ga`); else it opens in the window for documents |
 | `i` | The card in Codex's Index (`ga` there goes back) |
 | `d` | Takes the card off the Folio |
-| `D` | Clears the Folio |
+| `D` | Clears the Folio; the cleared one is kept |
+| `u` | Brings back the Folio `D` cleared: its cards, cursor and scroll |
 | `U` `C` `O` `I` | The card's story, as above |
 | `?` | The keys |
 | `Esc` | Closes the window (the Folio stays) |
@@ -4168,7 +4247,7 @@ Codex's own keys for it are `f`, `b`, `U`, `C`, `O`, `I` and `F`, above.
 
 **Limitations.**
 
-- Nothing is saved: a Folio ends with the session.
+- Nothing is saved: a Folio, and the one `D` cleared, end with the session.
 - You cannot edit the diagram by hand: no moving cards, no text, no export yet.
 - Calls, references, implementations and types need a language server that answers them; imports
   need one too.
@@ -4190,13 +4269,14 @@ out. A caption in the top left corner names the mode. It has two:
 - **Structure**, on a folder (caption `structure`): the Atlas as the expanded view draws
   it, with its tree lines and a tint per top folder.
 - **Relations**, on a file, a type or a function (caption `relations of <name>`): a small graph of
-  the hovered node alone. The node is in a box in the middle. For a file, its importers are on
+  the hovered node alone, starting on the row under the caption. The node is in a box in the middle. For a file, its importers are on
   the left and its imports on the right; for a function, its callers on the left and its callees
-  on the right. Entries go in role, then weight, order; their names are trimmed to their common
-  ancestor (`.../modules/auth/login.rs`), and a function shows its trimmed file path. What
+  on the right. Entries go in role, then weight, order; their paths drop whole leading folders
+  (`.../auth/login.rs`), then show the name alone, and a function shows its trimmed file path. What
   doesn't fit says how many more (`+12 callers`). The lines are solid, end in `>` arrows and are
   drawn in the theme scope `ui.codex.relation` (falling back to the `keyword` color;
-  `Theme::codex_relation`), a different hue from the dimmed structure. The nodes it shows are
+  `Theme::codex_relation`; the vortex theme sets it to its main purple and matrix to its brightest
+  green, a contrast test checks it), a different hue from the dimmed structure. The nodes it shows are
   exactly the right column's entries of those sections.
 
 Drawing it takes no debounce; see Cost, below.
@@ -4295,7 +4375,8 @@ symbols, `definitionProvider` for imports (the definition of each import site tr
 `callHierarchyProvider` for calls (outgoing and incoming), `implementationProvider`,
 `definitionProvider` and `typeDefinitionProvider` and `referencesProvider` for the symbol sections of the
 [Bibliography](#the-bibliography). With no such server, a file's symbols come from its `tags.scm`
-query and it has no importers. Codex never starts a language server. Open buffers' text is used as
+query and it has no importers. Codex starts servers only as [Starting the servers](#starting-the-servers)
+says. Open buffers' text is used as
 it is; other files are opened on the server as temporary hidden documents for the time of the
 request (their diagnostics are dropped).
 
@@ -4317,13 +4398,15 @@ file's calls; about 4 MB with everything loaded, next to rust-analyzer's 2.3 to 
 
 ### Cost
 
-Nothing runs when Codex isn't open, and nothing is saved to disk or sent over the network. No
-language server is started, and no crate was added.
+Nothing runs when Codex isn't open, and nothing is saved to disk or sent over the network. Codex
+starts language servers only when it is open and `start-servers` is on, once per session, and no
+crate was added.
 
 | Work | When | What it costs |
 | --- | --- | --- |
 | Scan | When Codex first opens, and on reopening for what changed | One walk of the disk, in a thread of its own |
 | Import sites | A separate background pass after the scan, and again for changed files | Counting ~600 files takes ~4.4 s single-threaded, so it runs on half the cores; the Index opens weighted by lines and import sites |
+| Language servers | Once per session, when a Codex screen draws after its scan, for the code languages found (`start-servers`) | One server process per language, as opening a file of it would start |
 | Imports (importers) | In the background across the repository, at low priority; the Index settles once they arrive | One definition request per import site, to the language server that already runs |
 | Symbols | For the files shown | One document-symbols request per file |
 | Calls | Callees: in the Index for the functions it shows (at most 64, nearest the cursor), in the Atlas for the focus file | One call-hierarchy request per function |
@@ -4675,7 +4758,7 @@ held, `ga` does the same and history keeps it, and the buffer picker lists it (`
 | `:w` | Write the overwritten bytes, in place |
 
 `:`, `space` and the keys with `Ctrl` or `Alt` the view doesn't use go to the keymap as in any
-buffer: `:q`, `:w`, the pickers, the windows (`Ctrl-w`), the bookmarks (`Ctrl-o`/`Ctrl-i`)... Any
+buffer: `:q`, `:w`, the pickers, the windows (`Ctrl-w`), the bookmarks (`Tab`/`Shift-Tab`)... Any
 other character is refused in read-only mode with `read-only` (`?` lists the keys: `i` overwrites).
 
 ### Overwrite mode
@@ -5187,7 +5270,7 @@ are only marked.
 `gg`, `C-d`, `/`, ...) do nothing: the bar says that `v` looks around. While looking around they
 work as usual, and `/`, `?`, `*` search (but `n`/`N` stay the changes'). Keys that would edit or
 open something else (insert mode, `d`, `o`, a paste, a picker, `gf`, `gd`, a buffer switch,
-[history](#history-and-bookmarks)'s `ga`/`gA`, the bookmarks' `C-i`/`C-o`/`space j`, a split) do
+[history](#history-and-bookmarks)'s `ga`/`gA`, `C-o`, the bookmarks' `C-i`/`S-tab`/`space j`, a split) do
 nothing in either state: the bar says that `Esc` leaves watch mode first. The command line (`:`),
 the palette, the [terminals](#terminals) (`C-space`: an agent can run in one while
 its changes are followed in the window next to it), moving the focus between windows
@@ -5415,6 +5498,12 @@ that file; the others are still followed. Its markers compare the buffer with th
 - Watch mode and the commit log's live views each have a watcher on the working tree when both are
   on.
 - A session left with `Esc` keeps its watcher until `:watch-stop`, `:watch-clear` or quitting.
+- **The git gutter follows commits made meanwhile.** When the git directory changes under the
+  watcher (also while a left session records, and in the commit log's live views), when the editor
+  or a terminal window gives the focus back to the text, and when watch mode is left or stopped
+  (`:watch-stop`), the open files' diff bases (their file at `HEAD`) are read again in the
+  background and replaced when they differ. So a commit an agent makes while you watch takes its
+  lines out of the gutter. (`vortex-term/src/handlers/diff_base.rs`)
 - A rejected change's mark stays on its line number while the file changes later: it doesn't move
   with later edits.
 - Accepting stages the git hunks that touch the change's lines: in a file already dirty with nearby
@@ -5427,7 +5516,7 @@ that file; the others are still followed. Its markers compare the buffer with th
 Upstream's jumplist mixes two things: an automatic "where I was" and the places marked by hand
 with `Ctrl-s`. It records so much that `Ctrl-o` can't be trusted. This fork splits it in two:
 **history**, automatic and invisible, on `ga` and `gA`; and **bookmarks**, set by hand, on
-`Ctrl-s`, `Ctrl-i`/`Ctrl-o` and `Space j`.
+`Ctrl-s`, `Ctrl-i` (`Tab`)/`Shift-Tab` and `Space j`. `Ctrl-o` walks through the history.
 
 ### History
 
@@ -5439,9 +5528,21 @@ times). With places (newest first) 20, 10, 4 and you on 30, `2ga` goes to 10 and
 30, 20, 4. A count past the oldest goes to the oldest. After a new jump, `ga` toggles between the
 new place and where the jump came from. `gA` opens the history picker.
 
+`Ctrl-o` is the walk, for when the toggle is not enough: it goes one place back at a time, and
+again goes to the one before; a count goes further (`2 Ctrl-o`). The first step records the present
+as the newest place, so the walk can come back, and the present is kept in the list while the
+walk lasts. `history_forward` walks forward again; it has no default key (`Ctrl-i` is the byte of
+`Tab`, the next bookmark), find it in the command palette (`Space ?`) or bind it. The newest
+place, where the walk started, ends the walk. Any other history operation ends the walk first and
+puts the places back in the toggle's order, most recently left first: so after `Ctrl-o`, `ga`
+goes to the place the last `Ctrl-o` came from, which fixes an overshoot, and a new jump during a
+walk drops nothing. With no walk to go forward in, `history_forward` says `No jumps to go forward to`.
+
 | Key | Does |
 | --- | --- |
-| `ga` | Toggle with the last place; a count goes to that place of the history, and the place left becomes the newest. With no place yet it says `No jumps to go back to` |
+| `ga` | Toggle with the last place; a count goes to that place of the history, and the place left becomes the newest. With no place yet it says `No jumps to go back to`. Right after `Ctrl-o`, it goes to the place the last `Ctrl-o` came from |
+| `Ctrl-o` | `history_back`: one place back, a count goes further; a count past the oldest goes to the oldest |
+| (no key) | `history_forward`: one place forward during a walk |
 | `gA` | The history picker: the present, then the places of this view, newest first |
 
 **The history picker** lists the focused view's places in three columns: a mark, `file:line` (the
@@ -5483,7 +5584,7 @@ rule in `vortex_view::history::records`):
   - the Markdown page (`V`, a link followed from another page);
   - the hex view and a debugged program's memory: they are buffers, so they are places like any
     buffer;
-- going to a bookmark (`Ctrl-i`, `Ctrl-o`, `Space j`).
+- going to a bookmark (`Ctrl-i`, `Shift-Tab`, `Space j`).
 
 **What never records**: the motions through the text around the cursor (`hjkl`, `w`/`b`/`e`,
 `f`/`t`, `}`/`{`, `%`, `gh`/`gl`/`gs`, `gt`/`gc`/`gb`, `g|`, the syntax tree's `]f`, `]t`, `]a`...
@@ -5521,12 +5622,12 @@ in the order it was built.
 | --- | --- |
 | `Ctrl-s` | Sets a bookmark on the cursor's line, or removes the one there; with several cursors, on each cursor's line. Normal and select mode (in insert mode it is still the undo checkpoint) |
 | `Ctrl-i` (`Tab`) | The next bookmark, in the order they were set; past the last, the first |
-| `Ctrl-o` | The previous bookmark |
+| `Shift-Tab` | The previous bookmark; before the first, the last |
 | `Space j` | The bookmark picker: number, file and line, the line's text, in the order they were set. It opens in normal mode like the fork's other lists (`s` filters, `?` lists the keys); `Enter` goes to one, `Ctrl-x` removes it |
 
 - **The order is the order they were set**, not file and line: the ring goes the way the working
   set was built, across files. A bookmark's number is its rank, so removing one closes the gap
-  (remove 2, and 3 becomes 2). `Ctrl-i`/`Ctrl-o` go on from the bookmark on the cursor's line, or
+  (remove 2, and 3 becomes 2). `Tab`/`Shift-Tab` go on from the bookmark on the cursor's line, or
   else from the last one gone to or set (even if it was removed since: from where it was).
 - Going to a bookmark puts the cursor on the line's first non-blank character and is a history
   jump: `ga` comes back.
@@ -5552,7 +5653,8 @@ scope: `ui.gutter.bookmark` (falls back to `ui.linenr.selected`).
 
 ### Removed
 
-- `Ctrl-o`, `Ctrl-i` and `Tab` as jumplist keys, and the commands `jump_backward`, `jump_forward`;
+- `Ctrl-o`, `Ctrl-i` and `Tab` as jumplist keys, and the commands `jump_backward`, `jump_forward`
+  (`Ctrl-o` is now `history_back`, `Tab` and `Shift-Tab` the bookmarks);
 - `Ctrl-s` `save_selection`, which put the selection on the jumplist;
 - `Space j` `jumplist_picker`;
 - `ga` as `goto_last_accessed_file`: a buffer switch is a jump, so `ga` goes back to the previous
@@ -5563,11 +5665,12 @@ screen" is this: screens are places.
 
 ### Decisions
 
-- **`ga` toggles; there is no walk.** `ga ga ga` used to walk all the way to the start of the
-  history, and getting back meant going forward again (`history_forward`, which had no key). The
-  toggle replaced the walk, as alt-tab does for windows: `ga` swaps the two most recent places, a
-  count goes deeper, and the command is `history_toggle` (formerly `history_back`);
-  `history_forward` is gone.
+- **`ga` toggles; the walk is `Ctrl-o`.** `ga ga ga` used to walk all the way to the start of the
+  history, and getting back meant going forward again. The toggle replaced the walk, as alt-tab
+  does for windows: `ga` swaps the two most recent places, a count goes deeper, and the command is
+  `history_toggle`. The walk came back as `history_back` (`Ctrl-o`) and `history_forward` (no
+  key), on top of the toggle: it records the present when it starts, and any other operation ends
+  it and restores the toggle's order, so `ga` after `Ctrl-o` undoes an overshoot.
 - **The picker's `Enter` records no jump.** Going to a place of the history is history's own step,
   like `ga` with a count: the place is taken out and the place left becomes the newest. The picker
   itself doesn't record the pick as other pickers do (`without_jumps`, as the command palette).
@@ -5592,7 +5695,7 @@ screen" is this: screens are places.
 - **A bookmark is a line**, stored as the start of the line: text typed at the very start of the
   line, or a line opened above it, leaves it on its line. Of two bookmarks joined onto one line
   (`J`), the older stays.
-- **In watch mode**, `ga`, `gA`, `C-i`, `C-o` and `space j` do nothing until
+- **In watch mode**, `ga`, `gA`, `C-o`, `C-i`, `S-tab` and `space j` do nothing until
   `Esc` leaves watch mode, as opening a file yourself does (also from the keys that bypass the
   keymap: the hex view, a diff on top); `C-s` changes nothing.
 - **`Ctrl-x` removes a bookmark** in the picker: no picker or prompt key uses it.
