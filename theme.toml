@@ -144,8 +144,10 @@
 "ui.selection" = { bg = "selection" }
 "ui.selection.primary" = { bg = "selection_primary" }
 
-# Codex: the cursor's background (the tints are the theme's syntax colors)
+# Codex: the cursor's background (the tints are the theme's syntax colors), and the minimap's
+# relation lines in the main color, a hue of their own next to the dimmed structure (6.7)
 "ui.codex.cursor" = { bg = "codex_cursor" }
+"ui.codex.relation" = { fg = "purple_light" }
 
 "ui.cursor" = { fg = "n_11", bg = "cursor_dim" }
 "ui.cursor.primary" = { fg = "n_11", bg = "cursor", modifiers = ["bold"] }

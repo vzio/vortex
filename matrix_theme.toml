@@ -146,8 +146,10 @@
 "ui.selection" = { bg = "sel" }
 "ui.selection.primary" = { bg = "sel_primary" }
 
-# Codex: the cursor's background
+# Codex: the cursor's background, and the minimap's relation lines in the brightest green, apart
+# from the dim structure (16.7)
 "ui.codex.cursor" = { bg = "sel_primary" }
+"ui.codex.relation" = { fg = "bright" }
 
 "ui.cursor" = { fg = "black", bg = "mid" }
 "ui.cursor.primary" = { fg = "black", bg = "bright", modifiers = ["bold"] }
