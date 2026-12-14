@@ -1,4 +1,4 @@
-5 cards | 3 relations | Full | 79x23 | ══ implements  ── imports
+5 cards | 3 relations | Full | 79x23 | ══ implements  ╌╌ imports
 
 
   ┌ PasswordAuth ──────────── type ┐       ┌ Authenticator ────── interface ┐
@@ -12,11 +12,11 @@
   │ src/server/http/routes/api.rs  ├═════╝ │ src/modules/auth/              │
   │ 24 loc                         │       │ 220 loc, 2 functions, 1 type   │
   │                                │     ┌>│                                │
-  └────────────────────────────────┘     │ └────────────────────────────────┘
-                                         │
-                                         │
-  ┌ main.rs ───────────────── file ┐     │
-  │ src/cli/                       ├─────┘
+  └────────────────────────────────┘     ╎ └────────────────────────────────┘
+                                         ╎
+                                         ╎
+  ┌ main.rs ───────────────── file ┐     ╎
+  │ src/cli/                       ├╌╌╌╌╌┘
   │ 90 loc, 1 function             │
   │                                │
   └────────────────────────────────┘

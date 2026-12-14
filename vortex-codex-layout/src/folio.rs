@@ -26,9 +26,9 @@
 //!   fit, compact otherwise), lines sharp and orthogonal routed around the cards (a search over
 //!   the cells that pays for bends, crossings and running along another line, but not for
 //!   sharing a trunk with a line from the same card or to the same card), an arrow toward what is
-//!   imported, called, implemented or used, a style per kind (light, `┄` uses, `═` implements, `━`
-//!   type of, `┈` changes with) named by the legend. A page larger than the view scrolls, with
-//!   markers (`^ 3 more`) as the Index's columns.
+//!   imported, called, implemented or used, a style per kind (light calls, `╌` imports, `┄` uses,
+//!   `═` implements, `━` type of, `┈` changes with) named by the legend. A page larger than the
+//!   view scrolls, with markers (`^ 3 more`) as the Index's columns.
 //!
 //! Pure and deterministic, as the rest of the crate.
 
@@ -281,7 +281,8 @@ impl RelationKind {
             RelationKind::Implements => "══",
             RelationKind::TypeOf => "━━",
             RelationKind::ChangesWith => "┈┈",
-            RelationKind::Calls | RelationKind::Imports => "──",
+            RelationKind::Imports => "╌╌",
+            RelationKind::Calls => "──",
         }
     }
 
@@ -1188,9 +1189,9 @@ fn horizontal(bit: u8) -> bool {
     bit == LEFT || bit == RIGHT
 }
 
-/// The glyph of a line through a cell with `bits`, in `style`'s set: light (calls, imports;
-/// and any cell where kinds meet), heavy (type of), double (implements); uses and changes with
-/// are dashed and dotted on their straight runs, light at corners.
+/// The glyph of a line through a cell with `bits`, in `style`'s set: light (calls; and any cell
+/// where kinds meet), heavy (type of), double (implements); imports, uses and changes with are
+/// dashed (`╌`, `┄`) and dotted on their straight runs, light at corners.
 fn glyph(bits: u8, style: Option<RelationKind>) -> char {
     const LIGHT: [char; 16] = [
         ' ', '│', '─', '└', '│', '│', '┌', '├', '─', '┘', '─', '┴', '┐', '┤', '┬', '┼',
@@ -1205,6 +1206,8 @@ fn glyph(bits: u8, style: Option<RelationKind>) -> char {
     match style {
         Some(RelationKind::TypeOf) => HEAVY[bits],
         Some(RelationKind::Implements) => DOUBLE[bits],
+        Some(RelationKind::Imports) if bits == 5 || bits == 1 || bits == 4 => '╎',
+        Some(RelationKind::Imports) if bits == 10 || bits == 2 || bits == 8 => '╌',
         Some(RelationKind::Uses) if bits == 5 || bits == 1 || bits == 4 => '┆',
         Some(RelationKind::Uses) if bits == 10 || bits == 2 || bits == 8 => '┄',
         Some(RelationKind::ChangesWith) if bits == 5 || bits == 1 || bits == 4 => '┊',
@@ -2165,6 +2168,31 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
             ".../codex/screen.rs"
         );
         assert_eq!(trim_path("a/averyveryverylongname.rs", 10), "...");
+    }
+
+    #[test]
+    fn imports_and_calls_have_their_own_line_styles() {
+        let graph = graph();
+        let folio = folio(&graph, &["src/main.rs", "src/auth/login.rs"]);
+        let page = drawn(&folio, Tier::Compact);
+        assert_eq!(page.legend, vec![RelationKind::Imports]);
+        assert_eq!(legend(&page), "╌╌ imports");
+        let lines: String = (0..page.sheet.height)
+            .flat_map(|y| (0..page.sheet.width).map(move |x| (x, y)))
+            .filter(|&(x, y)| matches!(page.sheet.get(x, y).ink, Ink::Line(_)))
+            .map(|(x, y)| page.sheet.get(x, y).ch)
+            .collect();
+        assert!(!lines.is_empty(), "{}", page.sheet.to_text());
+        // dashed on its straight runs, never the calls' solid line
+        assert!(
+            lines.chars().all(|ch| !matches!(ch, '─' | '│')),
+            "{}",
+            page.sheet.to_text()
+        );
+        assert_ne!(
+            RelationKind::Imports.sample(),
+            RelationKind::Calls.sample()
+        );
     }
 
     #[test]
