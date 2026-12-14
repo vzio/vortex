@@ -161,6 +161,50 @@ async fn the_solutions_of_all_exercises_solve_them_in_exactly_their_keys() -> an
     Ok(())
 }
 
+/// The challenge of the literal register (`macros/05-the-fixed-word`) isn't beaten by multiple
+/// cursors: the old shortcut (yank the address, select every placeholder with `%s`, `R`) no
+/// longer applies, and selecting the hosts to replace with cursors takes more keys than par.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_word_that_stays_is_not_beaten_by_multiple_cursors() -> anyhow::Result<()> {
+    let dir = practice::exercise::exercises_dir()?;
+    let exercise = practice::load_exercises_from(&dir)?
+        .into_iter()
+        .find(|exercise| exercise.id == "macros/05-the-fixed-word")
+        .expect("the exercise of the literal register");
+    let par = exercise.par();
+    let progress_dir = tempfile::tempdir()?;
+    let progress = || progress_dir.path().join("p.toml");
+
+    // the shortcut of the old exercise, where every line had the same placeholder
+    let shortcut = "y%sTBD<ret>R";
+    assert!(
+        replay(&exercise, shortcut, progress()).await.is_err(),
+        "{shortcut} solves it"
+    );
+
+    // all the hosts as cursors, the ones that stay dropped: it works, in more keys than par
+    let mut cursors = String::from("\"ay%sdb\\d<ret>");
+    // the hosts in order, five a line; the one to replace in each line
+    let targets = [1, 5, 14, 17, 21];
+    for host in 0..25 {
+        cursors.push_str(if targets.contains(&host) {
+            ")"
+        } else {
+            "<A-,>"
+        });
+    }
+    cursors.push_str("d\"aPA # was <C-r>\"<esc>");
+    replay(&exercise, &cursors, progress())
+        .await
+        .map_err(|err| anyhow::anyhow!("the solution with cursors: {err}"))?;
+    let keys = parse_macro(&cursors)?.len();
+    assert!(
+        keys > par,
+        "with cursors in {keys} keys, the par is {par}: {cursors}"
+    );
+    Ok(())
+}
+
 /// Types `keys` into a fresh application that has just started `exercise`, and returns the
 /// commands that were recorded.
 async fn replay(exercise: &Exercise, keys: &str, progress: PathBuf) -> Result<Vec<String>, String> {
