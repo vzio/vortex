@@ -1,4 +1,4 @@
-//! History (`ga`, the history picker `gA`) and bookmarks (`C-s`, `C-i`, `C-o`, `space j`), end to
+//! History (`ga`, `C-o`, the history picker `gA`) and bookmarks (`C-s`, `Tab`, `S-tab`, `space j`), end to
 //! end through the key events of the application, with real files where several buffers matter.
 
 use std::{
@@ -547,7 +547,7 @@ async fn a_count_goes_deeper_and_the_place_left_becomes_the_last() -> anyhow::Re
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn ga_is_history_toggle_and_the_walking_commands_are_gone() -> anyhow::Result<()> {
+async fn ga_is_history_toggle_and_c_o_is_history_back() -> anyhow::Result<()> {
     let keymap = vortex_term::keymap::default();
     assert_eq!(
         keymap[&Mode::Normal].reverse_map().get("history_toggle"),
@@ -559,7 +559,22 @@ async fn ga_is_history_toggle_and_the_walking_commands_are_gone() -> anyhow::Res
     assert!(keymap[&Mode::Normal]
         .reverse_map()
         .contains_key("history_picker"));
-    for name in ["history_back", "history_forward", "history_menu"] {
+    // `C-o` walks back; `history_forward` has no key (Ctrl-I is Tab), `S-tab` is the bookmarks'
+    assert_eq!(
+        keymap[&Mode::Normal].reverse_map().get("history_back"),
+        Some(&vec![vortex_view::input::parse_macro("<C-o>").unwrap()])
+    );
+    assert!(!keymap[&Mode::Normal]
+        .reverse_map()
+        .contains_key("history_forward"));
+    assert_eq!(
+        keymap[&Mode::Normal].reverse_map().get("prev_bookmark"),
+        Some(&vec![vortex_view::input::parse_macro("<S-tab>").unwrap()])
+    );
+    assert!(vortex_term::commands::MappableCommand::STATIC_COMMAND_LIST
+        .iter()
+        .any(|command| command.name() == "history_forward"));
+    for name in ["history_menu"] {
         assert!(
             vortex_term::commands::MappableCommand::STATIC_COMMAND_LIST
                 .iter()
@@ -568,6 +583,141 @@ async fn ga_is_history_toggle_and_the_walking_commands_are_gone() -> anyhow::Res
         );
     }
     Ok(())
+}
+
+/// Runs `history_forward`, which has no key, from the command palette.
+async fn forward(h: &mut H) {
+    h.pick("<space>?", "history_forward").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn c_o_walks_back_one_place_at_a_time_and_with_a_count() -> anyhow::Result<()> {
+    let (_dir, mut h) = forty()?;
+    three_jumps(&mut h).await;
+    // the first step records the present as the newest place, and the walk is at it
+    h.keys("<C-o>").await;
+    assert_eq!(h.line(), 19);
+    assert_eq!(h.history(), [3, 9, 19, 29]);
+    h.keys("<C-o>").await;
+    assert_eq!(h.line(), 9);
+    h.keys("<C-o>").await;
+    assert_eq!(h.line(), 3);
+    assert_eq!(h.history(), [3, 9, 19, 29], "no jump is recorded");
+    h.keys("<C-o>").await;
+    assert_eq!(h.status(), "No jumps to go back to");
+    assert_eq!(h.line(), 3);
+    h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn c_o_with_a_count_goes_that_many_places_back() -> anyhow::Result<()> {
+    let (_dir, mut h) = forty()?;
+    three_jumps(&mut h).await;
+    h.keys("2<C-o>").await;
+    assert_eq!(h.line(), 9);
+    // a count past the oldest goes to the oldest
+    h.keys("9<C-o>").await;
+    assert_eq!(h.line(), 3);
+    assert_eq!(h.history(), [3, 9, 19, 29]);
+    h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn c_o_with_no_history_says_so() -> anyhow::Result<()> {
+    let (_dir, mut h) = forty()?;
+    h.keys("<C-o>").await;
+    assert_eq!(h.status(), "No jumps to go back to");
+    assert_eq!(h.line(), 0);
+    assert!(h.history().is_empty());
+    forward(&mut h).await;
+    assert_eq!(h.status(), "No jumps to go forward to");
+    h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn history_forward_walks_back_to_the_present_and_ends_the_walk() -> anyhow::Result<()> {
+    let (_dir, mut h) = forty()?;
+    three_jumps(&mut h).await;
+    // outside a walk there is nothing newer
+    forward(&mut h).await;
+    assert_eq!(h.status(), "No jumps to go forward to");
+    assert_eq!(h.line(), 29);
+
+    h.keys("3<C-o>").await;
+    assert_eq!(h.line(), 3);
+    forward(&mut h).await;
+    assert_eq!(h.line(), 9);
+    forward(&mut h).await;
+    assert_eq!(h.line(), 19);
+    assert_eq!(h.history(), [3, 9, 19, 29], "still walking");
+    forward(&mut h).await;
+    assert_eq!(h.line(), 29, "the present again");
+    assert_eq!(
+        h.history(),
+        [3, 9, 19],
+        "the walk ended: the present left the list"
+    );
+    forward(&mut h).await;
+    assert_eq!(h.status(), "No jumps to go forward to");
+    h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ga_after_c_o_c_o_goes_to_where_the_last_c_o_came_from() -> anyhow::Result<()> {
+    let (_dir, mut h) = forty()?;
+    three_jumps(&mut h).await;
+    h.keys("<C-o><C-o>").await;
+    assert_eq!(h.line(), 9);
+    // `ga` ends the walk: the newest place is the one the last `C-o` came from
+    h.keys("ga").await;
+    assert_eq!(h.line(), 19);
+    assert_eq!(h.history(), [3, 29, 9]);
+    h.keys("ga").await;
+    assert_eq!(h.line(), 9, "and ga again comes back");
+    assert_eq!(h.history(), [3, 29, 19]);
+
+    // after a step forward the place it came from is the newest
+    h.keys("<C-o>").await;
+    h.keys("<C-o>").await;
+    forward(&mut h).await;
+    assert_eq!(h.line(), 19);
+    // the place the step came from, 29, is the newest
+    h.keys("ga").await;
+    assert_eq!(h.line(), 29);
+    assert_eq!(h.history(), [3, 9, 19]);
+    h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_jump_during_a_walk_keeps_every_place() -> anyhow::Result<()> {
+    let (_dir, mut h) = forty()?;
+    three_jumps(&mut h).await;
+    h.keys("<C-o><C-o>").await;
+    assert_eq!(h.line(), 9);
+    h.keys("ge").await;
+    let end = h.line();
+    assert!(end > 29);
+    // 9 is the newest; nothing was dropped
+    assert_eq!(h.history(), [3, 29, 19, 9]);
+    h.keys("ga").await;
+    assert_eq!(h.line(), 9);
+    h.keys("ga").await;
+    assert_eq!(h.line(), end);
+    h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_history_picker_ends_a_walk() -> anyhow::Result<()> {
+    let (_dir, mut h) = forty()?;
+    three_jumps(&mut h).await;
+    h.keys("<C-o><C-o>gA").await;
+    // the rows are the toggle's: the present, then the places newest first
+    let rows: Vec<String> = h.picker().into_iter().map(|row| row.2).collect();
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    assert_eq!(rows[1], "line 20");
+    h.keys("<esc>").await;
+    assert_eq!(h.history(), [3, 29, 19]);
+    h.finish().await
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -980,7 +1130,7 @@ async fn bookmarks_are_numbered_in_creation_order_across_files() -> anyhow::Resu
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_ring_wraps_with_ctrl_i_and_ctrl_o_and_tab_is_ctrl_i() -> anyhow::Result<()> {
+async fn the_ring_wraps_with_tab_and_shift_tab_and_tab_is_ctrl_i() -> anyhow::Result<()> {
     let f = files()?;
     let mut h = H::file(&f.alpha)?;
     h.keys("5j<C-s>").await;
@@ -1009,15 +1159,15 @@ async fn the_ring_wraps_with_ctrl_i_and_ctrl_o_and_tab_is_ctrl_i() -> anyhow::Re
     h.keys("<C-i>").await;
     assert_eq!(h.at(), "alpha.txt:6");
 
-    // backwards: 1 -> 3 (wraps) -> 2 -> 1
-    h.keys("<C-o>").await;
+    // backwards with Shift-Tab: 1 -> 3 (wraps) -> 2 -> 1
+    h.keys("<S-tab>").await;
     assert_eq!(
         (h.at().as_str(), h.status().as_str()),
         ("alpha.txt:4", "Bookmark 3 of 3")
     );
-    h.keys("<C-o>").await;
+    h.keys("<S-tab>").await;
     assert_eq!(h.at(), "beta.txt:3");
-    h.keys("<C-o>").await;
+    h.keys("<S-tab>").await;
     assert_eq!(h.at(), "alpha.txt:6");
 
     // Tab does what C-i does
@@ -1049,7 +1199,7 @@ async fn no_bookmarks_says_so() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
     h.keys("<C-i>").await;
     assert_eq!(h.status(), "No bookmarks");
-    h.keys("<C-o>").await;
+    h.keys("<S-tab>").await;
     assert_eq!(h.status(), "No bookmarks");
     h.keys("<space>j").await;
     assert_eq!(h.status(), "No bookmarks");
@@ -1263,10 +1413,10 @@ async fn ctrl_s_in_select_mode_toggles_too() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_removed_jumplist_keys_and_commands_are_gone() -> anyhow::Result<()> {
     let (_dir, mut h) = forty()?;
-    // C-o and C-i with no bookmarks are the ring, not a jumplist: nothing moves
+    // Tab and Shift-Tab with no bookmarks are the ring, not a jumplist: nothing moves
     h.keys("ge").await;
     let end = h.line();
-    h.keys("<C-o>").await;
+    h.keys("<S-tab>").await;
     assert_eq!(h.line(), end);
     h.keys("<C-i>").await;
     assert_eq!(h.line(), end);

@@ -233,6 +233,8 @@
 
   ga             toggle with the last place, like alt-tab: again,
                  and you are back (3ga goes to the third place)
+  C-o            one place back in history, again for the one
+                 before: a walk (2C-o goes two places back)
   gA             the history picker: the present marked with a
                  dot, then your jumps, newest first (j and k
                  move, s filters, ? lists the keys); Enter
@@ -243,7 +245,10 @@
  shows the screen again. A terminal or the debug panel has a window
  of its own, and no history.
 
- ga never walks deeper: pressing it again comes back. A jump
+ ga never walks deeper: pressing it again comes back; C-o is
+ the walk, and ga after it goes to the place the last C-o left.
+ history_forward (no key; Space ? finds it) walks forward again,
+ and the newest place ends the walk. A jump
  to somewhere new makes ga toggle between it and where you
  came from. Going somewhere from gA is not a new jump.
 
@@ -259,7 +264,7 @@
                  cursor's line)
   C-i  (Tab)     the next bookmark, in the order they were set;
                  past the last, the first again
-  C-o            the previous bookmark
+  S-tab          the previous bookmark
   space j        the bookmarks in a list: Enter goes to one,
                  C-x removes it
 
@@ -269,7 +274,7 @@
  quits. Removing one renumbers the ones after it.
 
  Try it: C-s on three lines in two files, then C-i C-i C-i and
- C-o to go round them; then space j, C-x on number 2, and see
+ S-tab to go round them; then space j, C-x on number 2, and see
  3 become 2 in the gutter. C-i records a jump too: ga is back.
 
 

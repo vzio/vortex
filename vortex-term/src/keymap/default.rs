@@ -248,7 +248,8 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
 
         // bookmarks (this fork); tab is C-i without the kitty keyboard protocol
         "C-i" | "tab" => next_bookmark,
-        "C-o" => prev_bookmark,
+        "S-tab" => prev_bookmark,
+        "C-o" => history_back,
         "C-s" => toggle_bookmark,
 
         "space" => { "Space"

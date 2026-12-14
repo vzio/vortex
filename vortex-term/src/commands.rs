@@ -571,6 +571,8 @@ impl MappableCommand {
         select_all_siblings, "Select all siblings of the current node",
         select_all_children, "Select all children of the current node",
         history_toggle, "Go to the last place in history, and back",
+        history_back, "Go one place back in history, one at a time; a count goes further",
+        history_forward, "Go one place forward in history, after going back; the newest ends the walk",
         backlinks_picker, "Open the files that link to this one",
         history_picker, "Open the history picker: the jumps, newest first",
         markdown_view, "Toggle the Markdown render mode: the buffer rendered, read-only",
@@ -6399,6 +6401,14 @@ fn markdown_view_vsplit(cx: &mut Context) {
 
 fn history_toggle(cx: &mut Context) {
     crate::history::toggle(cx);
+}
+
+fn history_back(cx: &mut Context) {
+    crate::history::back(cx);
+}
+
+fn history_forward(cx: &mut Context) {
+    crate::history::forward(cx);
 }
 
 fn backlinks_picker(cx: &mut Context) {
