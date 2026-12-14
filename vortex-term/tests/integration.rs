@@ -57,6 +57,7 @@ mod test {
     mod paste_line_end;
     mod picker_modes;
     mod practice;
+    mod practice_daily;
     mod practice_panel;
     mod repo_gen;
     mod screen_windows;

@@ -9,29 +9,31 @@ puts the cursor at the start instead of the end, and `aB` takes the WORD
 around the word, up to the spaces, as `W` is to `w`; `AB` does both.
 """
 start = '''
-#!/bin/sh
-set -eu
-cargo build --release --locked
-cp target/release/vx ~/.local/bin/vx
-strip ~/.local/bin/vx
-tar czf dist/vx.tar.gz -C target/release vx
-sha256sum dist/vx.tar.gz > dist/SUMS
-gh release upload v1.2.0 dist/vx.tar.gz
+# Vortex
+
+A modal text editor written in rust. It runs
+in any terminal on linux, macOS and windows.
+Its config is a single toml file, read as
+utf-8, and it starts in a few milliseconds.
+
+Install it with cargo, or download a build
+from the releases page.
 '''
 goal = '''
-#!/bin/sh
-set -eu
-cargo build --release --locked
-cp $root/target/release/vx $bin/vx
-strip $bin/vx
-tar czf dist/vx-$v.tar.gz -C target/release vx
-sha256sum dist/vx-$v.tar.gz > dist/SHA256SUMS
-gh release upload v$v dist/vx-$v.tar.gz
+# Vortex
+
+A modal text editor written in Rust. It runs
+in any terminal on Linux, macOS and Windows.
+Its config is a single TOML file, read as
+UTF-8, and it starts in a few milliseconds.
+
+Install it with cargo, or download a build
+from the releases page.
 '''
 hints = [
-  "Eight edits all over the script: paths that become `$root/...` and `$bin/vx`, `-$v` after `vx`, `SHA256` before `SUMS`, `v$v`.",
-  "`gw` and a label selects that word. `aB` (second letter uppercase) takes the whole path around it, ready for `c`; `Ab` and `AB` put the cursor at the start, where `i` types.",
-  "`gwAK` and `i$root/<esc>`; `gwaE` and `c$bin/vx<esc>`, `gwaC` and the same; `gwag` and `a-$v<esc>`, `gwao` likewise; `gwAg` and `iSHA256<esc>`; `gwaG` and `cv$v<esc>`; `gwac` and `a-$v<esc>`.",
+  "Five words need their case fixed: three names get a capital first letter, and two get all capitals, one of them with its `-8`.",
+  "`gw` and a label selects that word. `Ab` (first letter uppercase) leaves the cursor at its start, so `;` keeps just the first letter for `~`; `aB` takes the WORD around it, up to the spaces, for `` <A-`> ``.",
+  "`gwAg;~` for `rust`, `gwAm;~` for `linux`, `gwAe;~` for `windows`; `gwai` and `` <A-`> `` for `toml`; `gwaG` and `` <A-`> `` for `utf-8`.",
 ]
-teach = "gwAKi$root/<esc>gwaEc$bin/vx<esc>gwaCc$bin/vx<esc>gwaga-$v<esc>gwaoa-$v<esc>gwAgiSHA256<esc>gwaGcv$v<esc>gwaca-$v<esc>"
-naive = "jjjghllli$root/<esc>ghllllllllllllllllllllllllllldddddddddddddddi$bin/vx<esc>jghlllllldddddddddddddddi$bin/vx<esc>jghlllllllllllllla-$v<esc>jghlllllllllllllllla-$v<esc>ghllllllllllllllllllllllllllllllllllliSHA256<esc>jghllllllllllllllllllddddddiv$v<esc>ghlllllllllllllllllllllllllllla-$v<esc>"
+teach = "gwAg;~gwAm;~gwAe;~gwai<A-`>gwaG<A-`>"
+naive = "jjlllllllllllllllllllllllllllllll~jhhhhhhhhhhhh~lllllllllllllllll~jhhhhhhhhhhhhh~l~l~l~jhhhhhhhhhhhhhhhhhhhhhhhhhh~l~l~"

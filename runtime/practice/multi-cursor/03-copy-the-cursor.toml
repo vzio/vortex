@@ -5,31 +5,31 @@ feature = "C copies the cursor to the next line, Alt-C to the line above"
 lesson = """
 `C` adds a copy of the selection on the next line, in the same column, and
 `<A-C>` on the line above. Press them a few times for a column of cursors,
-then type once: every row gets the same edit at the same place.
+then edit once: every row gets the same edit at the same place.
 """
 language = "sql"
 start = '''
+INSERT INTO plans (id, name, price, seats)
+VALUES
+  (1, 'free',           0,   1),
+  (2, 'solo',         900,   1),
+  (#[|3]#, 'team',        4900,  10),
+  (4, 'business',   19900,  50),
+  (5, 'enterprise', 99900, 500);
+'''
+goal = '''
 INSERT INTO plans (name, price, seats)
 VALUES
   ('free',           0,   1),
   ('solo',         900,   1),
-  (#[|']#team',        4900,  10),
+  ('team',        4900,  10),
   ('business',   19900,  50),
   ('enterprise', 99900, 500);
 '''
-goal = '''
-INSERT INTO plans (active, name, price, seats)
-VALUES
-  (true, 'free',           0,   1),
-  (true, 'solo',         900,   1),
-  (true, 'team',        4900,  10),
-  (true, 'business',   19900,  50),
-  (true, 'enterprise', 99900, 500);
-'''
 hints = [
-  "Every row gets the same new first value, in the same column; the column list gets its name.",
-  "`C` puts a copy of the cursor on the line below, same column, and `<A-C>` on the line above. With five cursors, `i` types in all five rows.",
-  "`CC<A-C><A-C>` for a cursor in each row, `itrue, <esc>`. Then `,` back to one cursor, `gg`, `f(a` and `active, <esc>` for the header.",
+  "The database numbers the plans itself: every row loses its first value, in the same column, and the column list loses `id`.",
+  "`C` puts a copy of the cursor on the line below, same column, and `<A-C>` on the line above. With five cursors, one `t'` selects up to the quote in all five rows.",
+  "`CC<A-C><A-C>` for a cursor in each row, `t'd`. Then `,` back to one cursor, `gg`, `f(l` onto `id`, `tnd`.",
 ]
-teach = "CC<A-C><A-C>itrue, <esc>,ggf(aactive, <esc>"
-naive = "kkkklllllllllllllllliactive, <esc>jjhhhhhhhhhhhhhhhhhhhhhhhhitrue, <esc>jhhhhhhitrue, <esc>jhhhhhhitrue, <esc>jhhhhhhitrue, <esc>jhhhhhhitrue, <esc>"
+teach = "CC<A-C><A-C>t'd,ggf(ltnd"
+naive = "dddkdddkdddjjjdddjdddkkkkkklllllllllllllllllldddd"

@@ -23,5 +23,6 @@ hints = [
   "`I` types at the start of the line, `A` at its end; neither cares where the cursor is.",
   "On each line: `I`, `static `, `<esc>`, `A`, `;`, `<esc>`, then `j`.",
 ]
+typing = "this chapter teaches inserting"
 teach = "Istatic <esc>A;<esc>jIstatic <esc>A;<esc>jIstatic <esc>A;<esc>jIstatic <esc>A;<esc>"
 naive = "istatic <esc>lllllllllllllllllllllllllllllllllllla;<esc>llistatic <esc>lllllllllllllllllllllllllllllllllllla;<esc>llistatic <esc>lllllllllllllllllllllllllllllllla;<esc>llistatic <esc>llllllllllllllllllllllllllllllla;<esc>"

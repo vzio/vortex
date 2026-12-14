@@ -22,12 +22,12 @@ const defaults = {
   mute: [],
   sources: ["hn", "lobsters", "reddit"],
 };
-init(defaults);
+init();
 '''
 hints = [
-  "Two lists are emptied, and the call keeps only its first argument.",
+  "Two lists are emptied, and the call loses all its arguments: the defaults are what it uses anyway.",
   "`mi[` selects the inside of the brackets around the cursor, `mi(` the inside of the parentheses, skipping the braces nested in them.",
-  "`jf\"mi[d` empties the tags, `jmi[d` the mutes (the cursor is still between the brackets). `jjj` down to the call, `mi(cdefaults<esc>`.",
+  "`jf\"mi[d` empties the tags, `jmi[d` the mutes (the cursor is still between the brackets). `jjj` down to the call, where the cursor is between its parentheses: `mi(d`.",
 ]
-teach = "jf\"mi[djmi[djjjmi(cdefaults<esc>"
-naive = "jlllllllllddddddddddddddddddddddddddddddddjdddddddddddddddddddddddddddddddjjjllllddddddddddddddddddddddddddddddddd"
+teach = "jf\"mi[djmi[djjjmi(d"
+naive = "jlllllllllddddddddddddddddddddddddddddddddjdddddddddddddddddddddddddddddddjjjlllldddddddddddddddddddddddddddddddddddddddddd"

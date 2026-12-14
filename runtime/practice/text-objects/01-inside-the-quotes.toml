@@ -5,27 +5,32 @@ feature = "mi\" selects inside quotes, ma\" around them"
 lesson = """
 `mi` selects inside a pair and `ma` around it: `mi\"` is the text between two
 quotes, `ma\"` includes the quotes. The cursor only has to be in the string or
-on one of its quotes, so `gl` (the closing quote at the end) is enough.
+on one of its quotes, so `gl` (the closing quote at the end) is enough. What
+is selected can be deleted, yanked or replaced like any selection.
 """
 language = "python"
 start = '''
 APP_NAME = "fetchd"
 TAGLINE = "Never miss a post again, from anywhere"
 SUPPORT_EMAIL = "help@fetchd.example.com"
+REPLY_TO = "noreply@legacy.fetchd.example.org"
 DEFAULT_THEME = "solarized-light-high-contrast"
+PROXY = None
 SENTRY_DSN = "https://4f2c@o1.ingest.sentry.io/77"
 '''
 goal = '''
 APP_NAME = "fetchd"
-TAGLINE = "Your feeds, on time"
+TAGLINE = ""
 SUPPORT_EMAIL = "help@fetchd.example.com"
-DEFAULT_THEME = "auto"
+REPLY_TO = "help@fetchd.example.com"
+DEFAULT_THEME = ""
+PROXY = None
 SENTRY_DSN = None
 '''
 hints = [
-  "Two strings get new, shorter text; the last one stops being a string at all.",
-  "`mi\"` selects the text between the quotes and `ma\"` the quotes too; `gl` puts the cursor on the closing quote, which is all they need.",
-  "`jglmi\"cYour feeds, on time<esc>`, `jjglmi\"cauto<esc>`, `jglma\"cNone<esc>`.",
+  "Two strings are emptied, the reply address becomes the support address, and the last value stops being a string, like `PROXY`.",
+  "`mi\"` selects the text between the quotes and `ma\"` the quotes too; `gl` puts the cursor on the closing quote, which is all they need. `d` empties, `y` yanks and `R` replaces with the yank.",
+  "`jglmi\"d` empties the tagline, `jglmi\"y` yanks the address, `jglmi\"R` puts it in `REPLY_TO`, `jglmi\"d` empties the theme. `jglb` selects `None`, `y`; `jglma\"R`.",
 ]
-teach = "jglmi\"cYour feeds, on time<esc>jjglmi\"cauto<esc>jglma\"cNone<esc>"
-naive = "jlllllllllllddddddddddddddddddddddddddddddddddddddiYour feeds, on time<esc>jjhhhhhhhhhhhhhdddddddddddddddddddddddddddddiauto<esc>jhhhhhhhhdddddddddddddddddddddddddddddddddddddiNone<esc>"
+teach = "jglmi\"djglmi\"yjglmi\"Rjglmi\"djglbyjglma\"R"
+naive = "TODO"

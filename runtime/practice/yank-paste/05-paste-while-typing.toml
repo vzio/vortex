@@ -5,7 +5,7 @@ feature = "Ctrl-r in insert mode pastes a register"
 lesson = """
 In insert mode `<C-r>` followed by a register name pastes that register right
 where you type, without leaving insert mode: `<C-r>"` is the last yank. Yank
-the long part once, type the short parts around it.
+the part that repeats once, type only what is new.
 """
 language = "markdown"
 start = '''
@@ -27,8 +27,9 @@ goal = '''
 '''
 hints = [
   "Each entry gets a link line like the first one; only the issue number differs.",
-  "Yank the part of the link that repeats. In insert mode `<C-r>\"` pastes it where you are typing.",
-  "`jf(l` puts the cursor on `h`, `t4y` yanks up to the number. Then for each entry `jo`, two spaces, `(`, `<C-r>\"`, the number, `)`, `<esc>`.",
+  "Yank the part of the link line that repeats, from its indentation to the number. In insert mode `<C-r>\"` pastes it where you are typing.",
+  "`j` to the link line, `t4y` yanks from its start up to the number. Then for each entry `jo`, `<C-r>\"`, the number, `)`, `<esc>`.",
 ]
-teach = "jf(lt4yjo  (<C-r>\"418)<esc>jo  (<C-r>\"421)<esc>jo  (<C-r>\"430)<esc>"
+typing = "Ctrl-r pastes while you type: the issue numbers are new text"
+teach = "jt4yjo<C-r>\"418)<esc>jo<C-r>\"421)<esc>jo<C-r>\"430)<esc>"
 naive = "jjo  (https://github.com/fetchd/fetchd/issues/418)<esc>jo  (https://github.com/fetchd/fetchd/issues/421)<esc>jo  (https://github.com/fetchd/fetchd/issues/430)<esc>"

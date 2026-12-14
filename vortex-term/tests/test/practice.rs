@@ -20,10 +20,14 @@ use super::*;
 /// - the commands recorded while `teach` and `naive` run are all keys of the chapter of the
 ///   exercise or of a chapter before it,
 /// - every key a chapter lists is recorded in the `teach` or `gold` of one of its exercises,
-/// - `CURRICULUM.md` agrees with `index.toml` (see `practice::validate`).
+/// - `CURRICULUM.md` agrees with `index.toml` (see `practice::validate`),
+/// - the typing metric: the characters `teach` types in insert mode (`typed`, a column of the
+///   table, next to `prompt`, the characters it types into prompts such as the regex of `s`)
+///   are at most the `typing` of the chapter, unless the exercise has a `typing` reason, and an
+///   exercise that has a reason does exceed it.
 ///
-/// All failures are collected and reported together. A table of the numbers of keys is printed:
-/// run it with `--nocapture` to see it.
+/// All failures are collected and reported together. A table of the numbers of keys is printed,
+/// and after it the total of `typed`: run it with `--nocapture` to see it.
 ///
 /// For authoring, two environment variables:
 ///
@@ -56,9 +60,10 @@ async fn the_solutions_of_all_exercises_solve_them_in_exactly_their_keys() -> an
     let mut used: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
 
     println!(
-        "{:<44} {:<9} {:>3} {:>4} {:>5} {:>6} {:>5}",
-        "id", "kind", "par", "gold", "naive", "retype", "n/par"
+        "{:<44} {:<9} {:>3} {:>4} {:>5} {:>6} {:>5} {:>5} {:>6}",
+        "id", "kind", "par", "gold", "naive", "retype", "n/par", "typed", "prompt"
     );
+    let mut total_typed = 0;
     let progress_dir = tempfile::tempdir()?;
     for exercise in &exercises {
         if filter
@@ -70,7 +75,7 @@ async fn the_solutions_of_all_exercises_solve_them_in_exactly_their_keys() -> an
         let par = exercise.par();
         let naive = exercise.naive_keys();
         let retype = exercise.goal.chars().count() + 3;
-        println!(
+        let mut row = format!(
             "{:<44} {:<9} {:>3} {:>4} {:>5} {:>6} {:>5.1}",
             exercise.id,
             exercise.kind.name(),
@@ -82,6 +87,7 @@ async fn the_solutions_of_all_exercises_solve_them_in_exactly_their_keys() -> an
             retype,
             naive as f64 / par.max(1) as f64
         );
+        let mut teach_typing = None;
         if naive < 2 * par {
             failures.push(format!(
                 "{}: naive has {naive} keys, at least 2 x par ({par}) = {}",
@@ -110,13 +116,17 @@ async fn the_solutions_of_all_exercises_solve_them_in_exactly_their_keys() -> an
         ] {
             let Some(keys) = keys else { continue };
             let progress = progress_dir.path().join("p.toml");
-            let commands = match replay(exercise, keys, progress).await {
-                Ok(commands) => commands,
+            let replayed = match replay(exercise, keys, progress).await {
+                Ok(replayed) => replayed,
                 Err(failure) => {
                     failures.push(format!("{} [{name}: {keys}]: {failure}", exercise.id));
                     continue;
                 }
             };
+            if name == "teach" {
+                teach_typing = Some((replayed.typed, replayed.prompt_typed));
+            }
+            let commands = replayed.commands;
             if name != "gold" {
                 let unknown: BTreeSet<&str> = commands
                     .iter()
@@ -136,7 +146,29 @@ async fn the_solutions_of_all_exercises_solve_them_in_exactly_their_keys() -> an
                     .extend(commands);
             }
         }
+
+        match teach_typing {
+            Some((typed, prompt_typed)) => {
+                row.push_str(&format!(" {typed:>5} {prompt_typed:>6}"));
+                total_typed += typed;
+                let max = chapters[exercise.chapter_number - 1].typing;
+                match (&exercise.typing, typed > max) {
+                    (None, true) => failures.push(format!(
+                        "{}: teach types {typed} characters in insert mode, the chapter allows {max}; type less or give a `typing` reason",
+                        exercise.id
+                    )),
+                    (Some(_), false) => failures.push(format!(
+                        "{}: has a `typing` reason but types only {typed}, within the chapter's {max}",
+                        exercise.id
+                    )),
+                    _ => (),
+                }
+            }
+            None => row.push_str(&format!(" {:>5} {:>6}", "?", "?")),
+        }
+        println!("{row}");
     }
+    println!("total typed in insert mode by the teach solutions: {total_typed}");
 
     if filter.is_none() {
         for chapter in &chapters {
@@ -205,9 +237,18 @@ async fn the_word_that_stays_is_not_beaten_by_multiple_cursors() -> anyhow::Resu
     Ok(())
 }
 
-/// Types `keys` into a fresh application that has just started `exercise`, and returns the
-/// commands that were recorded.
-async fn replay(exercise: &Exercise, keys: &str, progress: PathBuf) -> Result<Vec<String>, String> {
+/// What a replayed solution recorded.
+struct Replayed {
+    commands: Vec<String>,
+    /// Characters typed in insert mode.
+    typed: usize,
+    /// Characters typed into prompts other than the command line.
+    prompt_typed: usize,
+}
+
+/// Types `keys` into a fresh application that has just started `exercise`, and returns what was
+/// recorded.
+async fn replay(exercise: &Exercise, keys: &str, progress: PathBuf) -> Result<Replayed, String> {
     let _ = std::fs::remove_file(&progress);
     practice::reset_session();
     practice::set_progress_file(progress);
@@ -217,7 +258,7 @@ async fn replay(exercise: &Exercise, keys: &str, progress: PathBuf) -> Result<Ve
     practice::start_exercise(&mut app.editor, &exercise.id).map_err(|e| e.to_string())?;
 
     let expected = parse_macro(keys).map_err(|e| e.to_string())?.len();
-    let outcome = RefCell::new(Ok(Vec::new()));
+    let outcome = RefCell::new(Err(String::new()));
     test_key_sequence(
         &mut app,
         Some(keys),
@@ -235,7 +276,11 @@ async fn replay(exercise: &Exercise, keys: &str, progress: PathBuf) -> Result<Ve
                 Some(_) if !exercise.is_goal(&text) => {
                     Err(format!("solved, but the text is {text:?}"))
                 }
-                Some(_) => Ok(attempt.commands),
+                Some(_) => Ok(Replayed {
+                    commands: attempt.commands,
+                    typed: attempt.typed,
+                    prompt_typed: attempt.prompt_typed,
+                }),
             };
         }),
         false,
@@ -266,6 +311,7 @@ fn exercise(id: &str, start: &str, goal: &str, teach: &str) -> Exercise {
             .to_vec(),
         teach: teach.to_owned(),
         gold: None,
+        typing: None,
         naive: teach.to_owned(),
         // (set by `exercises`)
         chapter_number: 0,
@@ -926,6 +972,8 @@ async fn only_keys_and_pastes_count() -> anyhow::Result<()> {
     assert_eq!(keys(), 1 + 5);
     driver.keys("<esc>").await;
     assert_eq!(keys(), 1 + 5 + 1);
+    // the pasted characters are not typed
+    assert_eq!(practice::attempt().unwrap().typed, 0);
 
     driver.close().await;
     Ok(())
@@ -1110,6 +1158,91 @@ async fn the_keys_are_named_by_the_state_before_them() -> anyhow::Result<()> {
         assert_eq!(&recorded(keys).await?, expected, "{keys}");
     }
     Ok(())
+}
+
+/// The characters typed in insert mode and in prompts after `:practice<ret>` and `keys`.
+async fn typed_after(keys: &str) -> anyhow::Result<(usize, usize)> {
+    let dir = tempfile::tempdir()?;
+    practice::reset_session();
+    practice::set_progress_file(dir.path().join("practice.toml"));
+    practice::set_exercises(sandbox());
+    let mut app = AppBuilder::new().build()?;
+    let typed = RefCell::new((0, 0));
+    let keys = format!(":practice<ret>{keys}");
+    test_key_sequence(
+        &mut app,
+        Some(&keys),
+        Some(&|_| {
+            let attempt = practice::attempt().expect("an attempt is running");
+            *typed.borrow_mut() = (attempt.typed, attempt.prompt_typed);
+        }),
+        false,
+    )
+    .await?;
+    Ok(typed.into_inner())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_characters_typed_are_counted_apart_from_the_keys() -> anyhow::Result<()> {
+    let cases: &[(&str, (usize, usize))] = &[
+        // insert mode: characters (shifted too), enter and tab count, deleting doesn't
+        ("ifoo<ret>bar<esc>", (7, 0)),
+        ("iFoo<tab><backspace><delete><esc>", (4, 0)),
+        ("ia<left>b<C-w><esc>", (2, 0)),
+        // the argument of a command is not typed text
+        ("i<C-r>a<esc>", (0, 0)),
+        ("ix<C-r>ay<esc>", (2, 0)),
+        ("fo", (0, 0)),
+        ("rx", (0, 0)),
+        ("wfora", (0, 0)),
+        // prompts other than the command line
+        ("%sq<ret>", (0, 1)),
+        ("/bar<ret>", (0, 3)),
+        ("/ba<backspace>r<esc>", (0, 3)),
+        ("%s(o+)<ret>", (0, 4)),
+        // the command line counts for neither
+        (":sort -r<ret>", (0, 0)),
+        (":foo<esc>", (0, 0)),
+        (":practice hint<ret>", (0, 0)),
+        // insert mode after a prompt
+        ("/foo<ret>cx<esc>", (1, 3)),
+    ];
+    for (keys, expected) in cases {
+        assert_eq!(&typed_after(keys).await?, expected, "{keys}");
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_typed_counts_freeze_when_solved() -> anyhow::Result<()> {
+    let (_dir, mut app) = setup();
+    let counts = || {
+        let attempt = practice::attempt().unwrap();
+        (attempt.typed, attempt.prompt_typed)
+    };
+    test_key_sequences(
+        &mut app,
+        vec![
+            // `b/01-third` is solved by `ay<esc>`
+            (
+                Some(":practice b<ret>ay"),
+                Some(&|_| assert_eq!(counts(), (1, 0))),
+            ),
+            (
+                Some("<esc>"),
+                Some(&|_| {
+                    assert_eq!(practice::attempt().unwrap().solved_at, Some(3));
+                    assert_eq!(counts(), (1, 0));
+                }),
+            ),
+            (
+                Some("ixyz<esc>/abc<ret>"),
+                Some(&|_| assert_eq!(counts(), (1, 0))),
+            ),
+        ],
+        false,
+    )
+    .await
 }
 
 #[tokio::test(flavor = "multi_thread")]

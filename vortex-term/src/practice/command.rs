@@ -4,6 +4,7 @@ use vortex_core::command_line::Args;
 use vortex_core::fuzzy::fuzzy_match;
 use vortex_view::Editor;
 
+use super::daily;
 use super::exercise::Exercise;
 use super::progress::{Progress, Status};
 use super::session::{self, exercises, start_index};
@@ -16,10 +17,10 @@ pub const DOC: &str = "\
 Practice with exercises that count your keystrokes: each teaches a feature, then you can come \
 back and solve it with fewer keys. Without an argument it continues with the first exercise that \
 is not solved yet. Arguments: a chapter name (its first unsolved exercise), list (pick an \
-exercise), hint (reveal the next hint), reset (start the exercise again), next, prev, lesson \
+exercise), daily (today's five exercises), hint (reveal the next hint), reset (start the exercise again), next, prev, lesson \
 (show or hide the lesson panel).";
 
-const SUBCOMMANDS: [&str; 6] = ["list", "hint", "reset", "next", "prev", "lesson"];
+const SUBCOMMANDS: [&str; 7] = ["list", "daily", "hint", "reset", "next", "prev", "lesson"];
 
 /// One line of the list of exercises.
 pub struct Row {
@@ -108,6 +109,7 @@ pub fn practice(
     match args.first() {
         None => resume(cx.editor, None),
         Some("list") => list(cx),
+        Some("daily") => daily(cx),
         Some("hint") => hint(cx.editor),
         Some("reset") => {
             let attempt = running(cx.editor)?;
@@ -193,6 +195,40 @@ fn list(cx: &mut compositor::Context) -> anyhow::Result<()> {
         Ok(Callback::EditorCompositor(Box::new(
             move |_editor, compositor| {
                 compositor.push(Box::new(overlaid(picker(rows, initial))));
+            },
+        )))
+    });
+    Ok(())
+}
+
+/// `:practice daily`: the exercises of the day in the picker of the list.
+fn daily(cx: &mut compositor::Context) -> anyhow::Result<()> {
+    let exercises = exercises()?;
+    if exercises.is_empty() {
+        anyhow::bail!("there are no exercises");
+    }
+    let (progress, error) = session::load_progress();
+    if let Some(error) = error {
+        cx.editor
+            .set_error(format!("progress is not saved: {error}"));
+    }
+    let day = daily::today();
+    let set = daily::daily_set(&exercises, &progress, day);
+    let info = if daily::is_incomplete(&exercises, &progress) {
+        format!("next {} unsolved", daily::DAILY_SIZE)
+    } else {
+        format!("kata of {}", daily::date_text(day))
+    };
+    let mut rows = rows(&exercises, &progress);
+    rows.retain(|row| set.contains(&row.index));
+    let initial = rows
+        .iter()
+        .position(|row| row.status != Status::AtPar)
+        .unwrap_or(0);
+    cx.jobs.callback(async move {
+        Ok(Callback::EditorCompositor(Box::new(
+            move |_editor, compositor| {
+                compositor.push(Box::new(overlaid(picker(rows, initial).with_info(info))));
             },
         )))
     });

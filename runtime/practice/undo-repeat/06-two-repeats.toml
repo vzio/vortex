@@ -33,5 +33,6 @@ hints = [
   "`.` repeats only the last insert. Do all lines of one kind first, then all of the other kind.",
   "`gli.unwrap_or_default()<esc>`, then `jjgl.` three times. `5k` up to the `port` line, `gli.context(\"missing\")?<esc>`, and `jjgl.` three times.",
 ]
+typing = "two different inserts, each typed once and repeated by ."
 teach = "gli.unwrap_or_default()<esc>jjgl.jjgl.jjgl.5kgli.context(\"missing\")?<esc>jjgl.jjgl.jjgl."
 naive = "gli.unwrap_or_default()<esc>jgli.context(\"missing\")?<esc>jgli.unwrap_or_default()<esc>jgli.context(\"missing\")?<esc>jgli.unwrap_or_default()<esc>jgli.context(\"missing\")?<esc>jgli.unwrap_or_default()<esc>jgli.context(\"missing\")?<esc>"

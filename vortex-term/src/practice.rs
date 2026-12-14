@@ -9,11 +9,13 @@
 
 pub mod command;
 pub mod coverage;
+pub mod daily;
 pub mod exercise;
 pub mod panel;
 pub mod progress;
 pub mod session;
 
+pub use daily::{daily_set, DAILY_SIZE};
 pub use exercise::{load_exercise_file, load_exercises, load_exercises_from, validate, Exercise};
 pub use panel::render;
 pub use progress::{set_progress_file, Progress, Status};

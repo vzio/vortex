@@ -54,6 +54,9 @@ pub struct Chapter {
     /// The commands the chapter introduces, in the key names of the replay test (`w`, `gh`,
     /// `count`, `<A-.>`, ...).
     pub keys: Vec<String>,
+    /// The most characters the `teach` solution of an exercise of this chapter may type in insert
+    /// mode, unless the exercise has a `typing` reason.
+    pub typing: usize,
 }
 
 /// What an exercise is for. The exercises of a chapter go from `Learn` to `Challenge`.
@@ -117,6 +120,8 @@ pub struct Exercise {
     pub teach: String,
     /// The shortest known solution, strictly shorter than `teach`.
     pub gold: Option<String>,
+    /// Why this exercise types more in insert mode than its chapter allows. One line.
+    pub typing: Option<String>,
     /// What a beginner types without the feature, in the same notation.
     pub naive: String,
     /// 1-based position of the chapter in the index. Set by the loader.
@@ -146,6 +151,7 @@ struct RawExercise {
     hints: Vec<String>,
     teach: String,
     gold: Option<String>,
+    typing: Option<String>,
     naive: String,
 }
 
@@ -222,6 +228,7 @@ impl Exercise {
             hints: Vec::new(),
             teach: teach.into(),
             gold: None,
+            typing: None,
             naive: String::new(),
             chapter_number: 1,
             chapter_title: "Chapter".into(),
@@ -246,6 +253,7 @@ impl Exercise {
             hints: raw.hints,
             teach: raw.teach,
             gold: raw.gold,
+            typing: raw.typing,
             naive: raw.naive,
             chapter_number: 0,
             chapter_title: String::new(),
@@ -506,6 +514,7 @@ fn check_lines(
 /// - `start`, `goal` and the `before` texts have no markup left (`start` has its selection
 ///   markup only), and `start` and `goal` differ
 /// - `teach`, `gold` and `naive` parse, and `gold` has strictly fewer keys than `teach`
+/// - `typing`, when there, is one non-empty line of at most 80 characters
 /// - `language` is a language of `loader`
 /// - `CURRICULUM.md` agrees with the index, see [`check_curriculum`]
 pub fn validate(exercises: &[Exercise], dir: &Path, loader: &syntax::Loader) -> Vec<String> {
@@ -789,6 +798,14 @@ pub fn validate(exercises: &[Exercise], dir: &Path, loader: &syntax::Loader) -> 
             }
         }
 
+        if let Some(typing) = &exercise.typing {
+            if typing.trim().is_empty() || typing.contains('\n') || typing.chars().count() > 80 {
+                problems.push(format!(
+                    "{id}: `typing` is one non-empty line of at most 80 characters"
+                ));
+            }
+        }
+
         if let Some(language) = &exercise.language {
             if loader.language_for_name(language.as_str()).is_none() {
                 problems.push(format!("{id}: unknown language `{language}`"));
@@ -826,7 +843,7 @@ naive = "dwwwd"
 "#;
 
     const INDEX: &str =
-        "[[chapters]]\ndir = \"motions\"\ntitle = \"Motions\"\nkeys = [\"w\", \"d\"]\n";
+        "[[chapters]]\ndir = \"motions\"\ntitle = \"Motions\"\ntyping = 10\nkeys = [\"w\", \"d\"]\n";
 
     /// `GOOD` as the last exercise of its chapter.
     fn challenge() -> String {
@@ -989,7 +1006,9 @@ naive = "dwwwd"
     }
 
     fn chapter(dir: &str, keys: &str) -> String {
-        format!("[[chapters]]\ndir = \"{dir}\"\ntitle = \"The {dir}\"\nkeys = [{keys}]\n")
+        format!(
+            "[[chapters]]\ndir = \"{dir}\"\ntitle = \"The {dir}\"\ntyping = 10\nkeys = [{keys}]\n"
+        )
     }
 
     #[test]
@@ -1153,7 +1172,8 @@ naive = "dwwwd"
 
     #[test]
     fn chapters_in_the_index() {
-        let index = |chapter: &str| format!("[[chapters]]\ndir = \"motions\"\n{chapter}");
+        let index =
+            |chapter: &str| format!("[[chapters]]\ndir = \"motions\"\ntyping = 10\n{chapter}");
         let run = |index: String| {
             case(
                 vec![
@@ -1370,6 +1390,27 @@ naive = "dwwwd"
         );
         let out = first(before(&format!("[\"{}\"]", "a\\n".repeat(17))));
         assert!(out.contains("before text 1 has 17 lines"), "{out}");
+    }
+
+    #[test]
+    fn the_typing_reason_is_one_short_line() {
+        assert_eq!(first(|t| format!("{t}typing = \"A whole sentence\"\n")), "");
+        for bad in [
+            "\"\"",
+            "\"  \"",
+            "\"a\\nb\"",
+            &format!("\"{}\"", "x".repeat(81)),
+        ] {
+            let out = first(|t| format!("{t}typing = {bad}\n"));
+            assert!(
+                out.contains("`typing` is one non-empty line"),
+                "{bad}: {out}"
+            );
+        }
+        assert_eq!(
+            first(|t| format!("{t}typing = \"{}\"\n", "x".repeat(80))),
+            ""
+        );
     }
 
     #[test]

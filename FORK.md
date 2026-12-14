@@ -175,7 +175,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | The Matrix theme | `matrix_theme.toml` (the theme and its effects), built in by `vortex-view/src/theme.rs`, `vortex-view/src/contrast_tests.rs` (the contrast test) |
 | A theme per language | `vortex-view/src/language_theme.rs` (which theme to show, the themes loaded, the toggle); `theme` on `LanguageConfiguration` in `vortex-core/src/syntax/config.rs`; `language_themes` and `theme_swapped` in `vortex-view/src/editor.rs`; the call before each frame in `Application::render` (`vortex-term/src/application.rs`, with `EditorView::has_dashboard`); `:theme` and `:language-themes` in `commands/typed.rs`; tests in `vortex-term/tests/test/language_theme.rs` |
 | Saved macros, the literal register, playback | `vortex-view/src/key_macro.rs` (the recording with its literal steps, the macro text and its parsing, `Playback`, `UndoBase`), `vortex-term/src/macros/` (`mod.rs`; `saved.rs` the TOML files, `:save-macro` and `:delete-macro`, trust, `.git/info/exclude`; `actions.rs` the provider of `space a`; `literal.rs` the literal paste; `play.rs` stepping, the timer, `Esc`, the mode bar's row, `frames` for tests), `History::squash` in `vortex-core/src/history.rs`, `vortex-term/tests/test/macros.rs`, `runtime/practice/macros/05-the-fixed-word.toml` |
-| Practice | `vortex-term/src/practice.rs`, `vortex-term/src/practice/`, `runtime/practice/`, `vortex-term/tests/test/practice.rs` |
+| Practice | `vortex-term/src/practice.rs`, `vortex-term/src/practice/`, `runtime/practice/`, `vortex-term/tests/test/practice.rs`, `vortex-term/tests/test/practice_daily.rs` |
 
 Hooks into core files: commands and keys in `vortex-term/src/commands.rs`,
 `vortex-term/src/commands/typed.rs` and `vortex-term/src/keymap/default.rs`; `C-g`, the hooks the
@@ -5752,10 +5752,25 @@ nothing else: no timers, no leaderboards, no extra modes.
 | `:practice` | Continue with the first exercise that is not solved yet |
 | `:practice <chapter>` | The first unsolved exercise of a chapter (`Tab` completes them) |
 | `:practice list` | Pick any exercise; shows its status, par and your best |
+| `:practice daily` | The day's set of five exercises (the same picker) |
 | `:practice hint` | Reveal the next hint (three per exercise, from vague to the keys) |
 | `:practice reset` | Start the exercise again |
 | `:practice next`, `:practice prev` | The next or previous exercise |
 | `:practice lesson` | Hide or show the lesson panel |
+
+`:practice daily` opens the picker with five exercises for today: the next five unsolved ones while
+the curriculum isn't finished, then a daily kata drawn from the date (one exercise per chapter,
+harder kinds more likely; everyone with the same exercises gets the same set on the same day). It
+is computed from your progress and the local date, nothing is saved. Code: `practice/daily.rs`.
+
+Typing metric: exercises should teach editing keys, not typing text. The attempt also counts the
+characters typed in insert mode (`Attempt::typed`: characters, `Enter` and `Tab`; not deleting, a
+key that is the argument of a command, or a paste) and the characters typed into prompts other than
+the command line (`prompt_typed`: the regex of `/` and `s`, the command of `|`). The panel shows
+` · typed N` after the keys while `typed` is above 0. Each chapter of `index.toml` has a `typing`
+limit, the most characters the `teach` solution of its exercises may type in insert mode; an
+exercise that needs more says why in its own `typing` field (one line, at most 80 characters). The
+replay test checks both ways and prints the `typed` and `prompt` columns.
 
 The exercise opens in a scratch buffer in the current view. A panel shows the exercise's number
 and chapter in its border (`3. 2/10 · Words, lines and counts`), its title, then labelled

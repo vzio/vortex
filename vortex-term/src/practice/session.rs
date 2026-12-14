@@ -48,6 +48,12 @@ pub struct Attempt {
     /// `insert:<C-w>`, `:sort`, ...), see [`key_name`] and the table in the format description.
     /// Frozen when solved.
     pub commands: Vec<String>,
+    /// Characters typed in insert mode so far (`Enter` and `Tab` count one each, deleting
+    /// doesn't, nor does the argument of a command). Frozen when solved.
+    pub typed: usize,
+    /// Characters typed into a prompt other than the command line (the regex of `/`, `s`, `K`,
+    /// the command of `|`, ...). Frozen when solved.
+    pub prompt_typed: usize,
 }
 
 #[derive(Default)]
@@ -198,6 +204,8 @@ pub fn start_index(editor: &mut Editor, index: usize) -> anyhow::Result<()> {
             hints: 0,
             best,
             commands: Vec::new(),
+            typed: 0,
+            prompt_typed: 0,
         });
         session.pending_keys.clear();
         session.commands_before_prompt = None;
@@ -326,15 +334,32 @@ enum Class {
     Sequence(String),
 }
 
-fn classify(key: &KeyEvent, editor: &Editor, compositor: &mut Compositor) -> Class {
+/// Text a key types, which the metric counts apart from the keys.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Typed {
+    No,
+    /// A character in insert mode.
+    Insert,
+    /// A character in a prompt that is not the command line.
+    Prompt,
+}
+
+fn classify(key: &KeyEvent, editor: &Editor, compositor: &mut Compositor) -> (Class, Typed) {
     use vortex_view::keyboard::KeyCode::*;
+    let shifted = key.modifiers.difference(KeyModifiers::SHIFT).is_empty();
     if let Some(prompt) = compositor.find::<Prompt>() {
+        let command_line = prompt.history_register() == Some(':');
         let plain_enter = key.code == Enter && key.modifiers.is_empty();
-        if prompt.history_register() == Some(':') && plain_enter {
+        if command_line && plain_enter {
             let word = prompt.line().split_whitespace().next().unwrap_or_default();
-            return Class::Command(format!(":{word}"));
+            return (Class::Command(format!(":{word}")), Typed::No);
         }
-        return Class::Nothing;
+        let typed = if !command_line && matches!(key.code, Char(_)) && shifted {
+            Typed::Prompt
+        } else {
+            Typed::No
+        };
+        return (Class::Nothing, typed);
     }
     let (awaits_char, idle) = compositor
         .find::<EditorView>()
@@ -342,26 +367,32 @@ fn classify(key: &KeyEvent, editor: &Editor, compositor: &mut Compositor) -> Cla
             (view.awaits_char(), view.keymaps.pending().is_empty())
         });
     if awaits_char {
-        return Class::Nothing;
+        return (Class::Nothing, Typed::No);
     }
     match editor.mode {
-        Mode::Insert => {
-            let shifted = key.modifiers.difference(KeyModifiers::SHIFT).is_empty();
-            match key.code {
-                Esc if key.modifiers.is_empty() => Class::Command(key_name(key)),
-                Char(_) if shifted => Class::Nothing,
-                Enter | Tab | Backspace | Delete if key.modifiers.is_empty() => Class::Nothing,
-                _ => Class::Command(format!("insert:{}", key_name(key))),
-            }
-        }
-        Mode::Normal | Mode::Select => match key.code {
-            Char(digit @ '0'..='9')
-                if idle && key.modifiers.is_empty() && (digit != '0' || editor.count.is_some()) =>
-            {
-                Class::Count
-            }
-            _ => Class::Sequence(key_name(key)),
+        Mode::Insert => match key.code {
+            Esc if key.modifiers.is_empty() => (Class::Command(key_name(key)), Typed::No),
+            Char(_) if shifted => (Class::Nothing, Typed::Insert),
+            Enter | Tab if key.modifiers.is_empty() => (Class::Nothing, Typed::Insert),
+            Backspace | Delete if key.modifiers.is_empty() => (Class::Nothing, Typed::No),
+            _ => (
+                Class::Command(format!("insert:{}", key_name(key))),
+                Typed::No,
+            ),
         },
+        Mode::Normal | Mode::Select => {
+            let class = match key.code {
+                Char(digit @ '0'..='9')
+                    if idle
+                        && key.modifiers.is_empty()
+                        && (digit != '0' || editor.count.is_some()) =>
+                {
+                    Class::Count
+                }
+                _ => Class::Sequence(key_name(key)),
+            };
+            (class, Typed::No)
+        }
     }
 }
 
@@ -382,9 +413,9 @@ pub fn before_event(event: &Event, editor: &mut Editor, compositor: &mut Composi
             _ => 0,
         }
     };
-    let class = match event {
+    let (class, typed) = match event {
         Event::Key(key) if !picker => classify(key, editor, compositor),
-        _ => Class::Nothing,
+        _ => (Class::Nothing, Typed::No),
     };
     with(|session| {
         let attempt = session.attempt.as_mut().unwrap();
@@ -392,6 +423,11 @@ pub fn before_event(event: &Event, editor: &mut Editor, compositor: &mut Composi
         session.commands_before_key = attempt.commands.len();
         if attempt.solved_at.is_none() {
             attempt.keys += keys;
+            match typed {
+                Typed::No => (),
+                Typed::Insert => attempt.typed += 1,
+                Typed::Prompt => attempt.prompt_typed += 1,
+            }
             match class {
                 Class::Nothing => (),
                 Class::Command(name) => attempt.commands.push(name),

@@ -71,6 +71,7 @@ vortex-event = { path = "../vortex-event" }
 vortex-view = { path = "../vortex-view" }
 vortex-lsp = { path = "../vortex-lsp" }
 vortex-dap = { path = "../vortex-dap" }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 vortex-vcs = { path = "../vortex-vcs" }
 vortex-loader = { path = "../vortex-loader" }
 vortex-codex = { path = "../vortex-codex" }

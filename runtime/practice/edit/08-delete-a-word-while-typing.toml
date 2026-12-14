@@ -1,30 +1,32 @@
-title = "Retype the value"
+title = "Drop the last column"
 chapter = "edit"
 kind = "learn"
 feature = "Ctrl-w in insert mode deletes the word before the cursor"
 lesson = """
 In insert mode `<C-w>` deletes the word before the cursor in one key, where
-backspace takes one key per letter. `A<C-w>` therefore replaces the last word
-of a line: append, wipe it, type the new one.
+backspace takes one key per letter. It fixes a word you just mistyped, and
+`A<C-w>` removes the last word of a line: append, wipe, leave.
 """
 start = '''
-APP_ENV=development_local
-LOG_LEVEL=verbose_tracing
-CACHE_BACKEND=in_memory_default
-QUEUE_DRIVER=synchronous_inline
-MAILER=log_to_stdout
+id,email,role,imported_from
+1,ada@example.com,admin,crm_export_2019
+2,linus@example.com,dev,ldap_sync_legacy
+3,grace@example.com,dev,manual_entry
+4,ken@example.com,ops,crm_export_2021
+5,barbara@example.com,ops,spreadsheet_v2
 '''
 goal = '''
-APP_ENV=prod
-LOG_LEVEL=warn
-CACHE_BACKEND=redis
-QUEUE_DRIVER=sqs
-MAILER=smtp
+id,email,role
+1,ada@example.com,admin
+2,linus@example.com,dev
+3,grace@example.com,dev
+4,ken@example.com,ops
+5,barbara@example.com,ops
 '''
 hints = [
-  "Every value after the `=` is replaced, and each is a single long word.",
-  "`A` starts typing at the end of the line, and `<C-w>` then deletes the whole word before the cursor.",
-  "On each line: `A`, `<C-w>`, the new value, `<esc>`, then `j` (no `j` after the last line).",
+  "Every line loses its last field and the comma before it, whatever the field says.",
+  "`A` starts insert mode at the end of the line. `<C-w>` deletes the word before the cursor: once for the field, once more for the comma.",
+  "On each line: `A`, `<C-w>`, `<C-w>`, `<esc>`, then `j` (no `j` after the last line).",
 ]
-teach = "A<C-w>prod<esc>jA<C-w>warn<esc>jA<C-w>redis<esc>jA<C-w>sqs<esc>jA<C-w>smtp<esc>"
-naive = "A<backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace>prod<esc>jA<backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace>warn<esc>jA<backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace>redis<esc>jA<backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace>sqs<esc>jA<backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace>smtp<esc>"
+teach = "A<C-w><C-w><esc>jA<C-w><C-w><esc>jA<C-w><C-w><esc>jA<C-w><C-w><esc>jA<C-w><C-w><esc>jA<C-w><C-w><esc>"
+naive = "A<backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><esc>jA<backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><esc>jA<backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><esc>jA<backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><esc>jA<backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><esc>jA<backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><backspace><esc>"

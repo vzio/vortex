@@ -16,14 +16,14 @@ def notify_overdue(customers, today):
 '''
 goal = '''
 def notify_overdue(customers, today):
-    for customer in customers:
-        if customer.due < today:
-            send_reminder(customer)
+    for c in customers:
+        if c.due < today:
+            send_reminder(c)
 '''
 hints = [
-  "The same long name appears three times, and each time the whole word is replaced.",
+  "The same long name appears three times, and each time the whole word becomes just `c`.",
   "`c` deletes the selection and starts typing. `e` selects to the end of a word and `b` back to its start, so `eb` selects exactly the word the cursor is in.",
-  "`jee` reaches the end of the name on the `for` line, `b` selects all of it, `ccustomer<esc>`. Then `jebccustomer<esc>` on the `if` line and `jeeeccustomer<esc>` on the last one (the third `e` passes the parenthesis).",
+  "`jee` reaches the end of the name on the `for` line, `b` selects all of it, `c`, the new name `c`, `<esc>`. Then `jeebcc<esc>` on the `if` line and `jeeebcc<esc>` on the last one (the third `e` passes the parenthesis).",
 ]
-teach = "jeebccustomer<esc>jebccustomer<esc>jeeeccustomer<esc>"
-naive = "jlllllllldddddddddddddddddddddddicustomer<esc>jhhhhhdddddddddddddddddddddddicustomer<esc>jllllllldddddddddddddddddddddddicustomer<esc>"
+teach = "jeebcc<esc>jeebcc<esc>jeeebcc<esc>"
+naive = "jlllllllldddddddddddddddddddddddic<esc>jlldddddddddddddddddddddddic<esc>jlllllllllllllldddddddddddddddddddddddic<esc>"

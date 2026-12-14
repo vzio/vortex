@@ -44,5 +44,6 @@ hints = [
   "`%s^\\(` puts a cursor on the paren that opens each form; `mm` jumps each one to the paren that closes it; `i` inserts before it.",
   "`%s^\\(<ret>`, `mm`, `i :defer t<esc>`.",
 ]
+typing = "the one insert lands at every cursor that mm put in place"
 teach = "%s^\\(<ret>mmi :defer t<esc>"
 naive = "jlllllllllllllllllllllllllllllllli :defer t<esc>jjjjhi :defer t<esc>jjjjhi :defer t<esc>jjjhi :defer t<esc>"

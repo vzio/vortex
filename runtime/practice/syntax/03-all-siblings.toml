@@ -1,33 +1,36 @@
-title = "Every parameter"
+title = "Reorder the parameters"
 chapter = "syntax"
 kind = "learn"
 feature = "Alt-a selects all siblings of the node"
 lesson = """
 `<A-a>` selects the node under the cursor and all its siblings, one selection
-each: every parameter of a function, every element of a list. Punctuation
-like commas is left out, so `a` appends to each item cleanly.
+each: every parameter of a function, every argument of a call. Punctuation
+like commas is left out, so rotating the selections (`<A-(>`, `<A-)>`) moves
+the items and leaves the commas where they are.
 """
 language = "python"
 start = '''
-def scale(width, height, factor):
-    return width * factor, height * factor
-
-
 def clamp(value, low, high):
     return max(low, min(value, high))
+
+
+level = clamp(gain, 0, 11)
+alpha = clamp(fade, 0.0, 1.0)
+red = clamp(red, 0, 255)
 '''
 goal = '''
-def scale(width: int, height: int, factor: int):
-    return width * factor, height * factor
-
-
-def clamp(value: float, low: float, high: float):
+def clamp(low, high, value):
     return max(low, min(value, high))
+
+
+level = clamp(0, 11, gain)
+alpha = clamp(0.0, 1.0, fade)
+red = clamp(0, 255, red)
 '''
 hints = [
-  "Every parameter gets a type: `int` in the first function, `float` in the second.",
-  "With the cursor on a parameter, `<A-a>` selects all the parameters, one selection each. `a` then types after each of them.",
-  "`f(l<A-a>a: int<esc>`. Then `,` back to one cursor, `4jgh` to the next `def`, and `f(l<A-a>a: float<esc>`.",
+  "The value to clamp moves from first to last, in the definition and in every call.",
+  "With the cursor on a parameter or an argument, `<A-a>` selects all of them, one selection each. `<A-(>` rotates their contents back by one: the first goes last.",
+  "`f(l<A-a><A-(>` for the definition. Then `,` back to one cursor, `4j` and `f(l<A-a><A-(>` for the first call; for each of the others `,`, `jgh` and the same `f(l<A-a><A-(>`.",
 ]
-teach = "f(l<A-a>a: int<esc>,4jghf(l<A-a>a: float<esc>"
-naive = "lllllllllllllla: int<esc>lllllllla: int<esc>lllllllla: int<esc>jjjjhhhhhhhhhhhhhha: float<esc>llllla: float<esc>lllllla: float<esc>"
+teach = "f(l<A-a><A-(>,4jf(l<A-a><A-(>,jghf(l<A-a><A-(>,jghf(l<A-a><A-(>"
+naive = "TODO"

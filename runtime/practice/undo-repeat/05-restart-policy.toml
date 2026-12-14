@@ -1,4 +1,4 @@
-title = "A restart policy for all"
+title = "An init process for all"
 chapter = "undo-repeat"
 kind = "apply"
 feature = ". repeats o and what was typed"
@@ -22,22 +22,22 @@ goal = '''
 services:
   api:
     image: shop/api:1.4
-    restart: unless-stopped
+    init: true
     ports: ["8080:8080"]
   worker:
     image: shop/worker:1.4
-    restart: unless-stopped
+    init: true
   cron:
     image: shop/cron:1.4
-    restart: unless-stopped
+    init: true
   mailer:
     image: shop/mailer:1.4
-    restart: unless-stopped
+    init: true
 '''
 hints = [
   "Every service gets the same line right below its image.",
   "`o` opens a line below with the same indentation; `.` repeats the whole `o` and its text from anywhere.",
-  "`jjorestart: unless-stopped<esc>`. Then `3j.`, `2j.` and `2j.`: each time to the next `image:` line, then `.`.",
+  "`jjoinit: true<esc>`. Then `3j.`, `2j.` and `2j.`: each time to the next `image:` line, then `.`.",
 ]
-teach = "jjorestart: unless-stopped<esc>3j.2j.2j."
-naive = "jjorestart: unless-stopped<esc>3jorestart: unless-stopped<esc>2jorestart: unless-stopped<esc>2jorestart: unless-stopped<esc>"
+teach = "jjoinit: true<esc>3j.2j.2j."
+naive = "jjoinit: true<esc>3joinit: true<esc>2joinit: true<esc>2joinit: true<esc>"

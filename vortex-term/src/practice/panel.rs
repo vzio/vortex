@@ -454,6 +454,9 @@ fn content(exercises: &[Exercise], attempt: &Attempt, width: usize, gap: usize) 
             if let Some(best) = attempt.best {
                 line.push_str(&format!(" · best {best}"));
             }
+            if attempt.typed > 0 {
+                line.push_str(&format!(" · typed {}", attempt.typed));
+            }
             blocks.push(Part {
                 rank: RANK_COUNT,
                 ellipsis: false,
@@ -829,6 +832,8 @@ mod tests {
             hints: 0,
             best: None,
             commands: Vec::new(),
+            typed: 0,
+            prompt_typed: 0,
         }
     }
 
@@ -885,6 +890,23 @@ mod tests {
             block_text(&content).last().unwrap(),
             "Keys 3 · par 2 · best 5"
         );
+    }
+
+    #[test]
+    fn the_count_line_shows_the_characters_typed_in_insert_mode() {
+        let mut attempt = attempt(0);
+        attempt.best = Some(5);
+        // nothing typed: no part; prompt input is not shown
+        attempt.prompt_typed = 4;
+        let content = super::content(&exercises(), &attempt, 60, 0);
+        assert!(block_text(&content).contains(&"Keys 3 · par 2 · best 5".to_owned()));
+        attempt.typed = 7;
+        let content = super::content(&exercises(), &attempt, 60, 0);
+        assert!(block_text(&content).contains(&"Keys 3 · par 2 · best 5 · typed 7".to_owned()));
+        // solved: the result line only
+        attempt.solved_at = Some(3);
+        let content = super::content(&exercises(), &attempt, 60, 0);
+        assert!(!block_text(&content).iter().any(|l| l.contains("typed")));
     }
 
     #[test]
