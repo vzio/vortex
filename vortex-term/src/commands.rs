@@ -6477,6 +6477,9 @@ fn swap_view_down(cx: &mut Context) {
 
 fn toggle_terminal(cx: &mut Context) {
     crate::terminal::window::toggle_scratch(cx.editor);
+    // the popups belong to the window that was left
+    cx.callback
+        .push(Box::new(|compositor, _| compositor.close_popups()));
 }
 
 fn rerun_last_command(cx: &mut Context) {

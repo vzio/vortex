@@ -66,6 +66,7 @@ mod test {
     mod splits;
     mod stale_buffers;
     mod terminal;
+    mod terminal_popup;
     mod uncommitted;
     mod watch;
     mod worktrees;

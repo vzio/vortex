@@ -1320,6 +1320,9 @@ pub fn hover(cx: &mut Context) {
             async move { anyhow::Ok((server_name, request.await?)) }
         })
         .collect();
+    // the window it was asked in: an answer that arrives after the focus left it (to the
+    // terminal, this fork) shows nothing
+    let asked_in = view.id;
 
     cx.jobs.callback(async move {
         let mut hovers: Vec<(String, lsp::Hover)> = Vec::new();
@@ -1333,6 +1336,9 @@ pub fn hover(cx: &mut Context) {
         }
 
         let call = move |editor: &mut Editor, compositor: &mut Compositor| {
+            if editor.tree.focus != asked_in || crate::terminal::focused(editor).is_some() {
+                return;
+            }
             if hovers.is_empty() {
                 editor.set_status("No hover results available.");
                 return;
