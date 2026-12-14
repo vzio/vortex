@@ -53,6 +53,7 @@ mod test {
     mod move_lines;
     mod movement;
     mod palette;
+    mod paste_line_end;
     mod picker_modes;
     mod practice;
     mod practice_panel;

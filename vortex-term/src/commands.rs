@@ -33,7 +33,7 @@ use vortex_vcs::{FileChange, Hunk};
 
 use vortex_core::{
     char_idx_at_visual_offset,
-    chars::char_is_word,
+    chars::{char_is_line_ending, char_is_word},
     command_line::{self, Args},
     comment,
     doc_formatter::TextFormat,
@@ -5426,8 +5426,17 @@ fn paste_impl(
             }
             // paste insert
             (Paste::Before, false) => range.from(),
-            // paste append
-            (Paste::After, false) => range.to(),
+            // paste append (this fork): right after the cursor's visible character, so on a
+            // line's end (its line break) before the break, at the end of that line
+            (Paste::After, false) => {
+                let to = range.to();
+                let last = to.saturating_sub(1);
+                if to > range.from() && char_is_line_ending(text.char(last)) {
+                    line_end_char_index(&text.slice(..), text.char_to_line(last))
+                } else {
+                    to
+                }
+            }
             // paste at cursor
             (Paste::Cursor, _) => range.cursor(text.slice(..)),
         };
