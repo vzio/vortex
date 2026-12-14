@@ -15,6 +15,8 @@ use vortex_core::syntax::{Loader, QueryMatchIterEvent};
 use vortex_core::{Rope, Syntax};
 use vortex_lsp::{util::pos_to_lsp_pos, OffsetEncoding};
 
+use vortex_codex_layout::SymbolKind;
+
 use crate::model::{Span, Symbol};
 
 /// A place tree-sitter found.
@@ -153,6 +155,26 @@ pub fn mark_public(symbols: &mut [Symbol], public: &std::collections::HashSet<(u
     }
 }
 
+/// What a tags query's `definition.<kind>` capture says a definition is.
+fn what(kind: &str) -> SymbolKind {
+    match kind {
+        "module" => SymbolKind::Module,
+        "class" => SymbolKind::Class,
+        "struct" => SymbolKind::Struct,
+        "enum" => SymbolKind::Enum,
+        "interface" => SymbolKind::Interface,
+        "type" => SymbolKind::TypeAlias,
+        "constant" => SymbolKind::Constant,
+        "variable" => SymbolKind::Variable,
+        "field" => SymbolKind::Field,
+        "function" => SymbolKind::Function,
+        "method" => SymbolKind::Method,
+        "macro" => SymbolKind::Macro,
+        "section" => SymbolKind::Section,
+        _ => SymbolKind::Unknown,
+    }
+}
+
 fn nest(
     definitions: &mut std::iter::Peekable<impl Iterator<Item = Definition>>,
     parent: Option<&std::ops::Range<u32>>,
@@ -165,6 +187,7 @@ fn nest(
         let callable = matches!(definition.kind.as_str(), "function" | "method" | "macro");
         symbols.push(Symbol {
             name: definition.name,
+            what: what(&definition.kind),
             container: !callable && !children.is_empty(),
             callable,
             span: definition.span,
@@ -294,5 +317,26 @@ mod tests {
             find(&found.definitions, "hidden").unwrap().public,
             Some(false)
         );
+    }
+
+    #[test]
+    fn a_definition_keeps_what_the_query_calls_it() {
+        let config = vortex_loader::config::default_lang_config();
+        let loader = Loader::new(config.try_into().unwrap()).unwrap();
+        let text = "mod cycles {\n    pub fn run() {}\n}\nconst MAX: usize = 3;\nstruct Point { x: i32 }\nenum Mode { A }\ntrait Shape {}\n";
+        let found = sites(
+            &loader,
+            Path::new("x.rs"),
+            &Rope::from(text),
+            OffsetEncoding::Utf8,
+        )
+        .unwrap();
+        let what = |name: &str| find(&found.definitions, name).unwrap().what;
+        assert_eq!(what("cycles"), SymbolKind::Module);
+        assert_eq!(what("run"), SymbolKind::Function);
+        assert_eq!(what("MAX"), SymbolKind::Constant);
+        assert_eq!(what("Point"), SymbolKind::Struct);
+        assert_eq!(what("Mode"), SymbolKind::Enum);
+        assert_eq!(what("Shape"), SymbolKind::Interface);
     }
 }

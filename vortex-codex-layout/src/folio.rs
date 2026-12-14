@@ -1054,23 +1054,6 @@ pub fn draw(folio: &Folio, tier: Tier) -> Page {
     }
 }
 
-/// A path cut to `width` at whole segments, the leading ones giving way to `.../`; `...` when
-/// not even the last fits.
-fn trim_path(path: &str, width: usize) -> String {
-    let length = |text: &str| text.chars().count();
-    if length(path) <= width {
-        return path.to_string();
-    }
-    let parts: Vec<&str> = path.split('/').collect();
-    for from in 1..parts.len() {
-        let rest = format!(".../{}", parts[from..].join("/"));
-        if length(&rest) <= width {
-            return rest;
-        }
-    }
-    "...".chars().take(width).collect()
-}
-
 /// Draws an item's card in `rect`.
 fn card(sheet: &mut Sheet, item: &Item, rect: Rect, tier: Tier) {
     let (x, y, w, h) = (rect.x, rect.y, rect.w as usize, rect.h as usize);
@@ -1131,7 +1114,7 @@ fn card(sheet: &mut Sheet, item: &Item, rect: Rect, tier: Tier) {
             let room = inner.saturating_sub(tail.chars().count() + 1);
             let place = match item.kind {
                 ItemKind::Package | ItemKind::Part => String::new(),
-                _ => trim_path(&item.place, room),
+                _ => cards::trim_path(&item.place, room),
             };
             let pad = inner.saturating_sub(place.chars().count() + tail.chars().count());
             vec![format!("{place}{}{tail}", " ".repeat(pad))]
@@ -1148,13 +1131,13 @@ fn card(sheet: &mut Sheet, item: &Item, rect: Rect, tier: Tier) {
                     lines.push(if item.place.is_empty() {
                         "./".to_string()
                     } else {
-                        trim_path(&format!("{}/", item.place), inner)
+                        cards::trim_path(&format!("{}/", item.place), inner)
                     });
                     lines.push(item.detail.clone().unwrap_or(size.clone()));
                 }
                 _ => {
                     lines.extend(item.detail.clone());
-                    lines.push(trim_path(&item.place, inner));
+                    lines.push(cards::trim_path(&item.place, inner));
                     if !size.is_empty() {
                         lines.push(size.clone());
                     }
@@ -2158,16 +2141,6 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
         );
         assert_eq!(page.legend, vec![RelationKind::Calls]);
         assert_eq!(legend(&page), "── calls");
-    }
-
-    #[test]
-    fn paths_are_cut_at_whole_segments() {
-        assert_eq!(trim_path("src/auth/login.rs", 40), "src/auth/login.rs");
-        assert_eq!(
-            trim_path("vortex-term/src/codex/screen.rs", 20),
-            ".../codex/screen.rs"
-        );
-        assert_eq!(trim_path("a/averyveryverylongname.rs", 10), "...");
     }
 
     #[test]

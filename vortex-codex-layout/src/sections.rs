@@ -23,7 +23,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::cards::{self, Facts};
+use crate::cards::Facts;
 use crate::graph::{EdgeKind, Graph, Kind, NodeId};
 use crate::index::{items_of, sort};
 
@@ -348,8 +348,21 @@ fn push_new(out: &mut Vec<NodeId>, seen: &mut HashSet<NodeId>, id: NodeId) {
     }
 }
 
+/// Whether any import of `file` (from anywhere in it) is resolved: an edge leaves it. Until
+/// then only tree-sitter's import sites are known.
+pub(crate) fn imports_resolved(graph: &Graph, facts: &Facts, file: NodeId) -> bool {
+    let mut all = Vec::new();
+    subtree(graph, file, &mut all);
+    all.iter().any(|&from| {
+        facts
+            .edges_out(graph, from, EdgeKind::Imports)
+            .next()
+            .is_some()
+    })
+}
+
 /// The files of the repository a file imports (from anywhere in it).
-fn imports(graph: &Graph, facts: &Facts, file: NodeId) -> Vec<NodeId> {
+pub(crate) fn imports(graph: &Graph, facts: &Facts, file: NodeId) -> Vec<NodeId> {
     let mut all = Vec::new();
     subtree(graph, file, &mut all);
     let (mut out, mut seen) = (Vec::new(), HashSet::new());
@@ -364,7 +377,7 @@ fn imports(graph: &Graph, facts: &Facts, file: NodeId) -> Vec<NodeId> {
 }
 
 /// The files that import a file (or something in it).
-fn importers(graph: &Graph, facts: &Facts, file: NodeId) -> Vec<NodeId> {
+pub(crate) fn importers(graph: &Graph, facts: &Facts, file: NodeId) -> Vec<NodeId> {
     importers_counted(graph, facts, file).into_keys().collect()
 }
 
@@ -570,33 +583,6 @@ fn folders_of(graph: &Graph, id: NodeId) -> Vec<NodeId> {
     folders
 }
 
-/// A path cut to `width` characters from the left at a folder: the leading folders give way to
-/// `.../` (`.../auth/login.rs`); when not even the last part fits after it, that part is cut at
-/// its end (its start says most).
-pub fn cut_path(path: &str, width: usize) -> String {
-    const MORE: &str = ".../";
-    let length = |text: &str| text.chars().count();
-    if length(path) <= width {
-        return path.to_string();
-    }
-    let bare = path.strip_prefix(MORE).unwrap_or(path);
-    let trailing = bare.ends_with('/');
-    let parts: Vec<&str> = bare.trim_end_matches('/').split('/').collect();
-    // the most trailing parts that fit after `.../`
-    for from in 1..parts.len() {
-        let rest = parts[from..].join("/") + if trailing { "/" } else { "" };
-        if length(MORE) + length(&rest) <= width {
-            return format!("{MORE}{rest}");
-        }
-    }
-    let last = parts.last().copied().unwrap_or("").to_string() + if trailing { "/" } else { "" };
-    if width > length(MORE) + 3 {
-        format!("{MORE}{}", cards::cut(&last, width - length(MORE)))
-    } else {
-        cards::cut(&last, width)
-    }
-}
-
 /// The paths of `ids` (files, or the files symbols are in) trimmed to the common ancestor of
 /// all of them: from that folder down, after `.../` (`.../modules/auth/login.rs`), or whole when
 /// they share no folder. Same order as `ids`.
@@ -637,22 +623,6 @@ pub fn trimmed(graph: &Graph, ids: &[NodeId]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn paths_are_cut_at_a_folder() {
-        assert_eq!(cut_path("src/auth/login.rs", 40), "src/auth/login.rs");
-        assert_eq!(cut_path("vortex-codex-layout/src/", 12), ".../src/");
-        assert_eq!(
-            cut_path(".../src/modules/auth/login.rs", 24),
-            ".../auth/login.rs"
-        );
-        assert_eq!(
-            cut_path(".../src/server/http/routes/api.rs", 32),
-            ".../server/http/routes/api.rs"
-        );
-        assert_eq!(cut_path("a/averyveryverylongname.rs", 14), ".../averyvery~");
-        assert!(cut_path("a/b/c.rs", 3).chars().count() <= 3);
-    }
 
     fn names(graph: &Graph, ids: &[NodeId]) -> Vec<String> {
         ids.iter().map(|&id| graph.node(id).name.clone()).collect()

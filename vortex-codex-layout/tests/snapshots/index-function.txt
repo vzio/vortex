@@ -1,9 +1,9 @@
 focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > authenticate | 200x50 | minimap 106x50 | Crumbs block 5 entries 5 items, Middle compact 17 entries 12 items, Right full 12 entries 9 items
 ■ demo         Symbols (3)                              Callers (3)                          │relations of authenticate()
-■ src/         ┌ 1 authenticate() ────────────────────┐ ┌ 1 handle_login() ────────────────┐ │
-■ modules/     │ 40 loc                               │ │ .../server/http/routes/api.rs    │ │
-■ auth/        ├ 2 verify() ──────────────────────────┤ │ 30 loc                           │ │
-■ login.rs     │ 12 loc                               │ ├ 2 run() ─────────────────────────┤ │
+■ src/         ┌ 1 authenticate() ────────────────────┐ ┌ 1 handle_login() ────────────────┐ │handle_login() - .../routes/api.rs ┐  ┌────────────────────────────┐  ┌─>lookup_user() - .../user.rs
+■ modules/     │ 40 loc                               │ │ .../server/http/routes/api.rs    │ │run() - .../src/cli/main.rs ───────┼─>│ authenticate()             │──┼─>open_session() - .../session.rs
+■ auth/        ├ 2 verify() ──────────────────────────┤ │ 30 loc                           │ │verify() - .../auth/login.rs ──────┘  │ .../modules/auth/login.rs  │  └─>record() - .../logging/audit.rs
+■ login.rs     │ 12 loc                               │ ├ 2 run() ─────────────────────────┤ │                                      └────────────────────────────┘
                ├ 3 Authenticator ─────────────────────┤ │ .../src/cli/main.rs              │ │
                │ 8 loc                                │ │ 25 loc                           │ │
                └──────────────────────────────────────┘ ├ 3 verify() ──────────────────────┤ │
@@ -23,10 +23,10 @@ focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > authentic
                └──────────────────────────────────────┘ └──────────────────────────────────┘ │
                Dependencies (2)                         References (4)                       │
                ┌ 1 serde ─────────────────────────────┐ ┌ 1 handle_login() ────────────────┐ │
-               │ 2 sites                              │ │ .../api.~, 2 times, from line 42 │ │handle_login() - .../routes/api.rs ┐  ┌────────────────────────────┐  ┌─>lookup_user() - .../user.rs
-               ├ 2 tokio ─────────────────────────────┤ │ 30 loc                           │ │run() - .../src/cli/main.rs ───────┼─>│ authenticate()             │──┼─>open_session() - .../session.rs
-               │ 1 site                               │ ├ 2 run() ─────────────────────────┤ │verify() - .../auth/login.rs ──────┘  │ .../modules/auth/login.rs  │  └─>record() - .../logging/audit.rs
-               └──────────────────────────────────────┘ │ .../src/cli/main.rs, line 13     │ │                                      └────────────────────────────┘
+               │ 2 sites                              │ │ api.rs, 2 times, from line 42    │ │
+               ├ 2 tokio ─────────────────────────────┤ │ 30 loc                           │ │
+               │ 1 site                               │ ├ 2 run() ─────────────────────────┤ │
+               └──────────────────────────────────────┘ │ .../src/cli/main.rs, line 13     │ │
                Changes with (2)                         │ 25 loc                           │ │
                ┌ 1 session.rs ────────────────────────┐ ├ 3 verify() ──────────────────────┤ │
                │ .../modules/auth/, 7 of 12 commits   │ │ .../auth/login.rs, line 89       │ │

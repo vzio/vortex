@@ -6,13 +6,13 @@ focus vortex-codex-layout/src | scale 4.92 | 23 cards (24 covered, 14 hidden)
                                                                    │ 8 fields               │
                                                                    │ 10 callers, 28 callees │
                                                                    └────────────────────────┘
-                                                                                   ╎
-                                                                                   ╲                 ┌────────┐
-                                                                          ┌────────────────────────┐ │ tests  │
+                                                                                   ╎                 ┌────────┐
+                                                                                   ╲                 │ tests  │
+                                                                          ┌────────────────────────┐ │ 28 loc │
                                                                           │ render.rs              │╌└────────┘
                                                                           │ 1034 loc               │
                                                                           │ Class, Cell, Canvas +7 │
-                                                                          │ 6 imports, 3 importers │
+                                                                          │ 3 imports, 3 importers │
                                                                           └────────────────────────┘
                                                                                      ╎
                                                                                      ╱
@@ -30,7 +30,7 @@ focus vortex-codex-layout/src | scale 4.92 | 23 cards (24 covered, 14 hidden)
                                                                       ╌┗━━━━━━━━━━━━━━━━┛   ┌────────────────────────┐
                                                                    ╌╌╱      ╎               │ graph.rs               │
                                                                  ╌╱         ╱               │ 452 loc                │
-                                              ┌───────────────────────┐    ╱                │ 2 imports, 7 importers │
+                                              ┌───────────────────────┐    ╱                │ 0 imports, 7 importers │
                                               │ layout.rs             │   ╎                 └────────────────────────┘
                                               │ 460 loc               │   ╱
                                               │ 1 import, 5 importers │  ╱

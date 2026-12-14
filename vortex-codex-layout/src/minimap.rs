@@ -16,7 +16,8 @@
 //!   relations' own color: nothing like structure's diagonal dashes. The nodes are exactly the
 //!   right column's section entries. Names carry their place ([`sections::trimmed`]); what
 //!   doesn't fit says how many more (`+12 callers`).
-//! - **A caption** in the top left corner: `structure`, or `relations of <name>`.
+//! - **A caption** in the top left corner: `structure`, or `relations of <name>`. In relations the
+//!   graph starts on the row right under it.
 
 use crate::cards::{self, Facts};
 use crate::graph::{Graph, Kind, NodeId};
@@ -329,7 +330,7 @@ fn write_label(
     let tail = |text: &str, room: usize| -> String {
         match room {
             0 => String::new(),
-            room => sections::cut_path(text, room),
+            room => cards::trim_path(text, room),
         }
     };
     if name.is_empty() {
@@ -358,8 +359,8 @@ fn relations(graph: &Graph, facts: &Facts, view: &MinimapView) -> Minimap {
         &mut map,
         &format!("relations of {}", cards::title(graph, hovered)),
     );
-    // rows for the nodes: under the caption and a blank
-    let top = 2.min(height);
+    // rows for the nodes: right under the caption, which the graph is the figure of
+    let top = 1.min(height);
     let rows = height.saturating_sub(top);
     // each side: the heaviest that fit, the last row saying how many more
     let fit = |section: &Section| -> (Vec<NodeId>, usize) {
@@ -397,8 +398,13 @@ fn relations(graph: &Graph, facts: &Facts, view: &MinimapView) -> Minimap {
     let box_width = inner + 4;
     let box_lines = if hovered_place.is_empty() { 1 } else { 2 };
     let box_height = box_lines + 2;
-    let middle_row = top + rows / 2;
-    let box_top = middle_row.saturating_sub(box_height / 2).max(top);
+    // the graph starts on the row after the caption: the box sits as far down as the taller
+    // side needs to reach up to it
+    let side_count = |ids: &[NodeId], more: usize| ids.len() + usize::from(more > 0);
+    let above = (side_count(&left, left_more) / 2)
+        .max(side_count(&right, right_more) / 2)
+        .max(1);
+    let box_top = top + above - 1;
     // the sides share what the box leaves (each with a connector of 4 cells: the trunk, the
     // line, the arrow), each its labels' need while both fit, else in proportion; the whole
     // centred
@@ -478,7 +484,7 @@ fn relations(graph: &Graph, facts: &Facts, view: &MinimapView) -> Minimap {
     );
     if box_lines == 2 {
         let place = &hovered_place;
-        let shown = sections::cut_path(place, inner);
+        let shown = cards::trim_path(place, inner);
         map.text(box_left + 2, center + 1, &shown, inner, Tone::Hovered);
     }
     map.hovered = Some(Rect::new(
@@ -766,13 +772,66 @@ mod tests {
             &view(&graph, "src/core.rs", "src", 90, 12),
         );
         let text = map.to_text();
-        // 10 rows for nodes: 9 importers and the count of the rest
-        assert_eq!(map.sides[0].0.len(), 9, "{text}");
-        assert_eq!(map.sides[0].1, 21);
-        assert!(text.contains("+21 importers"), "{text}");
+        // 11 rows for nodes, right under the caption: 10 importers and the count of the rest
+        assert_eq!(map.sides[0].0.len(), 10, "{text}");
+        assert_eq!(map.sides[0].1, 20);
+        assert!(text.contains("+20 importers"), "{text}");
         // the heaviest first
         assert!(text.contains("user29.rs"), "{text}");
         assert!(text.contains("no imports"), "{text}");
+    }
+
+    #[test]
+    fn the_relations_graph_starts_on_the_row_right_under_its_caption() {
+        let graph = repo();
+        let world = layout(&graph);
+        let facts = Facts::new(&graph);
+        for (hovered, level, height) in [
+            ("app/modules/auth/login.rs", "app/modules/auth", 20),
+            ("app/modules/auth/login.rs", "app/modules/auth", 40),
+            ("app/main.rs", "app", 30),
+            (
+                "app/modules/auth/login.rs > check",
+                "app/modules/auth/login.rs",
+                24,
+            ),
+        ] {
+            let map = minimap(
+                &graph,
+                &world,
+                &facts,
+                &view(&graph, hovered, level, 90, height),
+            );
+            assert_eq!(map.mode, Mode::Relations);
+            let text = map.to_text();
+            let first = (1..map.height)
+                .find(|&y| (0..map.width).any(|x| map.get(x, y).ch != ' '))
+                .expect("something is drawn");
+            assert_eq!(first, 1, "{text}");
+            // nothing sits between the caption and the graph, and nothing is drawn above it
+            assert!(text.starts_with("relations of"), "{text}");
+        }
+        // a taller side reaches up to the same row, the box in its middle
+        let mut graph = Graph::new("demo");
+        let target = graph.file("src/core.rs", 100);
+        for i in 0..5 {
+            let file = graph.file(&format!("src/user{i}.rs"), 10 + i);
+            graph.edge(file, target, EdgeKind::Imports, 1, false);
+        }
+        let world = layout(&graph);
+        let facts = Facts::new(&graph);
+        let map = minimap(
+            &graph,
+            &world,
+            &facts,
+            &view(&graph, "src/core.rs", "src", 90, 30),
+        );
+        let first = (1..map.height)
+            .find(|&y| (0..map.width).any(|x| map.get(x, y).ch != ' '))
+            .unwrap();
+        assert_eq!(first, 1, "{}", map.to_text());
+        let rect = map.hovered.unwrap();
+        assert!(rect.y > 1 && rect.y <= 3, "{}", map.to_text());
     }
 
     #[test]

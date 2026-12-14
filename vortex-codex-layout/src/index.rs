@@ -469,15 +469,12 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
         }
         Kind::File => parts.push(cards::size(node.bytes)),
         Kind::Type => {
-            let methods = node
-                .children
-                .iter()
-                .filter(|&&child| graph.node(child).callable)
-                .count() as u64;
-            if methods > 0 {
-                parts.push(plural(methods, "method", "methods"));
+            if let Some(holds) = cards::holds(graph, id) {
+                parts.push(holds);
             } else if let Some(detail) = &node.detail {
                 parts.push(detail.clone());
+            } else if !node.what.label().is_empty() {
+                parts.push(node.what.label().to_string());
             }
             if node.lines > 1 {
                 parts.push(loc(node.lines as u64));
@@ -505,13 +502,12 @@ pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     if let Some(detail) = &node.detail {
         lines.push(detail.clone());
     }
-    let methods = node
-        .children
-        .iter()
-        .filter(|&&child| graph.node(child).callable)
-        .count() as u64;
-    if methods > 0 {
-        lines.push(plural(methods, "method", "methods"));
+    match cards::holds(graph, id) {
+        Some(holds) => lines.push(holds),
+        None if node.detail.is_none() && !node.what.label().is_empty() => {
+            lines.push(node.what.label().to_string())
+        }
+        None => {}
     }
     if node.lines > 0 {
         lines.push(format!("{} loc", cards::count(node.lines as u64)));
@@ -619,10 +615,10 @@ fn joined_cut(place: &str, label: &str, room: usize) -> String {
         return cards::cut(&full, room);
     }
     let rest = full.chars().count() - place.chars().count();
-    if rest + 4 >= room {
+    if rest >= room {
         return cards::cut(&full, room);
     }
-    joined(&sections::cut_path(place, room - rest), label)
+    joined(&cards::trim_path(place, room - rest), label)
 }
 
 /// The entries of `sections`: each one's heading (if it has one), then its items, or a note
@@ -1770,5 +1766,26 @@ mod tests {
         let graph = files(12);
         let text = draw(&graph, "src", 120, 40).sheet.to_text();
         assert!(text.contains("┌ 01 f000.rs ─"), "{text}");
+    }
+
+    #[test]
+    fn a_reference_keeps_whole_segments_and_its_label_in_a_narrow_card() {
+        let place = ".../server/http/api.rs";
+        let label = "2 times";
+        assert_eq!(
+            joined_cut(place, label, 40),
+            ".../server/http/api.rs, 2 times"
+        );
+        assert_eq!(joined_cut(place, label, 26), ".../http/api.rs, 2 times");
+        assert_eq!(joined_cut(place, label, 19), ".../api.rs, 2 times");
+        // no room for `.../`: the name alone, never `.../api.~`
+        assert_eq!(joined_cut(place, label, 18), "api.rs, 2 times");
+        // from the name alone and the label up, a name is never cut
+        for room in 15..40 {
+            let text = joined_cut(place, label, room);
+            assert!(text.chars().count() <= room, "{text}");
+            assert!(!text.contains("api.~"), "{text}");
+            assert!(text.ends_with(label), "{room}: {text}");
+        }
     }
 }

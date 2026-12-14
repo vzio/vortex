@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub use vortex_codex_layout::EdgeKind;
-use vortex_codex_layout::{Graph, Kind as GraphKind, NodeId as GraphId};
+use vortex_codex_layout::{Graph, Kind as GraphKind, NodeId as GraphId, SymbolKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NodeId(u32);
@@ -113,6 +113,8 @@ pub struct Node {
     /// A trait or an interface (the server's symbol kind says so): it has implementations, and
     /// so do its methods.
     pub interface: bool,
+    /// What a symbol is (a module, a constant...), kept when it becomes a type for its members.
+    pub what: SymbolKind,
 }
 
 /// Whether a folder holds another repository (a submodule, or a repository cloned inside this
@@ -222,6 +224,9 @@ pub struct Caller {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Symbol {
     pub name: String,
+    /// What it is, as the server's symbol kind or the tags query's capture says (`container`
+    /// only tells what has members).
+    pub what: SymbolKind,
     pub container: bool,
     pub callable: bool,
     pub span: Span,
@@ -516,6 +521,7 @@ impl Model {
                 nested: Nested::No,
                 sites: None,
                 interface: false,
+                what: SymbolKind::Unknown,
             }],
             edges: Vec::new(),
             edge_index: None,
@@ -555,6 +561,7 @@ impl Model {
             nested: Nested::No,
             sites: None,
             interface: false,
+            what: SymbolKind::Unknown,
         });
         self.nodes[parent.index()].children.push(id);
         id
@@ -1379,6 +1386,7 @@ impl Model {
         self.nodes[id.index()].detail = symbol.detail.clone();
         self.nodes[id.index()].public = symbol.public;
         self.nodes[id.index()].interface = symbol.interface;
+        self.nodes[id.index()].what = symbol.what;
         for child in &symbol.children {
             self.add_symbol(id, child);
         }
@@ -1703,6 +1711,7 @@ impl Model {
             );
             graph.set_unscanned(new, node.nested == Nested::Unscanned);
             graph.set_interface(new, node.interface);
+            graph.set_what(new, node.what);
             ids.insert(child, new);
             self.add_to_graph(child, new, graph, ids);
         }
@@ -1742,6 +1751,7 @@ mod tests {
     fn member(name: &str, start: u32, end: u32) -> Symbol {
         Symbol {
             name: name.to_string(),
+            what: SymbolKind::Function,
             container: false,
             callable: true,
             span: span(start, end),
@@ -2113,6 +2123,38 @@ mod tests {
         let file = model.file(Path::new("src/a.rs")).unwrap();
         let x = model.symbol_at(file, (2, 3)).unwrap();
         assert_eq!(ids[&x], shape);
+    }
+
+    #[test]
+    fn a_symbol_keeps_what_it_is_when_it_becomes_a_type_for_its_members() {
+        let mut model = model();
+        let with = |what: SymbolKind, symbol: Symbol| Symbol { what, ..symbol };
+        let module = Symbol {
+            container: true,
+            callable: false,
+            children: vec![member("one", 2, 3), member("two", 4, 5)],
+            ..member("cycles", 1, 6)
+        };
+        let constant = Symbol {
+            callable: false,
+            detail: Some("usize".into()),
+            ..member("MAX", 7, 7)
+        };
+        symbols(
+            &mut model,
+            "src/a.rs",
+            vec![
+                with(SymbolKind::Module, module),
+                with(SymbolKind::Constant, constant),
+            ],
+        );
+        let (graph, _) = model.graph();
+        let cycles = graph.find("src/a.rs > cycles").unwrap();
+        assert_eq!(graph.node(cycles).kind, vortex_codex_layout::Kind::Type);
+        assert_eq!(graph.node(cycles).what, SymbolKind::Module);
+        let max = graph.find("src/a.rs > MAX").unwrap();
+        assert_eq!(graph.node(max).what, SymbolKind::Constant);
+        assert_eq!(graph.node(max).detail.as_deref(), Some("usize"));
     }
 
     fn related(

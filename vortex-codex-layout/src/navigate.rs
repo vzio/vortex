@@ -128,9 +128,22 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
             }
         }
     }
-    let (imports_in, imports_out) = facts.imports(id);
-    if imports_in + imports_out > 0 {
-        parts.push(format!("imports {imports_in} in, {imports_out} out"));
+    if node.kind == Kind::File {
+        // the Bibliography's counts: distinct files, or the import sites until resolved
+        match crate::cards::import_links(graph, facts, id) {
+            (importers, Ok(imports)) if imports + importers > 0 => {
+                parts.push(format!("imports {importers} in, {imports} out"))
+            }
+            (importers, Err(sites)) if sites + importers > 0 => {
+                parts.push(format!("{sites} import sites, {importers} importers"))
+            }
+            _ => {}
+        }
+    } else {
+        let (imports_in, imports_out) = facts.imports(id);
+        if imports_in + imports_out > 0 {
+            parts.push(format!("imports {imports_in} in, {imports_out} out"));
+        }
     }
     let (callers, callees) = facts.calls(id);
     if node.callable || callers + callees > 0 {
