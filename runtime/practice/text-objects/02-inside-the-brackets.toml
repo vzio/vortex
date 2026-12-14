@@ -30,4 +30,4 @@ hints = [
   "`jf\"mi[d` empties the tags, `jmi[d` the mutes (the cursor is still between the brackets). `jjj` down to the call, where the cursor is between its parentheses: `mi(d`.",
 ]
 teach = "jf\"mi[djmi[djjjmi(d"
-naive = "jlllllllllddddddddddddddddddddddddddddddddjdddddddddddddddddddddddddddddddjjjlllldddddddddddddddddddddddddddddddddddddddddd"
+naive = "jghlllllllllddddddddddddddddddddddddddddddddjghllllllllldddddddddddddddddddddddddddddddjjjghlllllddddddddddddddddddddddddddddddddddddddddd"

@@ -44,4 +44,4 @@ hints = [
   "`/ +#.*<ret>` selects the first note, `d` deletes it, then `nd` four times.",
 ]
 teach = "/ +#.*<ret>dndndndnd"
-naive = "jlllllllllllllllldddddddddddddddddddddddddjjhhhhdddddddddddddddddjjjjhdddddddddddddddddddddddddjjjjllllllllddddddddddddddddddddddddjdddddddddddddddddddddd"
+naive = "jghlllllllllllllllldddddddddddddddddddddddddjjghllllllllllldddddddddddddddddjjjjghllllllllldddddddddddddddddddddddddjjjjghllllllllllllllllddddddddddddddddddddddddjghllllllllllllllldddddddddddddddddddddd"

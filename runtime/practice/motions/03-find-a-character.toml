@@ -23,4 +23,4 @@ hints = [
   "`f,a <esc>`, then `<A-.>a <esc>` three times. `jj` to the last line: `T>i <esc>` puts a space after `>`, `F>i <esc>` one before it.",
 ]
 teach = "f,a <esc><A-.>a <esc><A-.>a <esc><A-.>a <esc>jjT<gt>i <esc>F<gt>i <esc>"
-naive = "llllllllla <esc>lllllla <esc>llllla <esc>lllllla <esc>jjhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhi <esc>a <esc>"
+naive = "llllllllla <esc>lllllla <esc>llllla <esc>lllllla <esc>jjglhha <esc>hi <esc>"

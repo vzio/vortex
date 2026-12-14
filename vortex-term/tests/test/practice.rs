@@ -302,6 +302,7 @@ async fn fill_the_fields_fails_when_every_todo_is_selected() -> anyhow::Result<(
 }
 
 /// What a replayed solution recorded.
+#[derive(Debug)]
 struct Replayed {
     commands: Vec<String>,
     /// Characters typed in insert mode.

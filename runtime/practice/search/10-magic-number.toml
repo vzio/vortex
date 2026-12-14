@@ -47,4 +47,4 @@ hints = [
   "`ggjjey` yanks the name. `glb` selects its `30` and `*` searches for it; then `nR` three times. `gexd` deletes the print.",
 ]
 teach = "ggjjeyglb*nRnRnRgexd"
-naive = "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiTIMEOUT_S = 30<ret><esc>llllllllllllllllllllllllllllllddiTIMEOUT_S<esc>jjjjhhhddiTIMEOUT_S<esc>jjjjhhhhhhhhhddiTIMEOUT_S<esc>jjjhhhhhhhhhhhhhhhhhhhhhhhhhddddddddddddddddddddddddd"
+naive = "ddiTIMEOUT_S<esc>kkkkghlllllllllllllllllllllllllllllllllllddiTIMEOUT_S<esc>kkkkghllllllllllllllllllllllllllllllddiTIMEOUT_S<esc>jjjjjjjjjjxdxd"

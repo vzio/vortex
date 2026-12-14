@@ -33,4 +33,4 @@ hints = [
   "`f(l<A-a><A-(>` for the definition. Then `,` (back to one cursor), `4jgh` to the first call and `f(l<A-a><A-(>` again; for each of the other two calls `,jgh` and the same keys.",
 ]
 teach = "f(l<A-a><A-(>,4jghf(l<A-a><A-(>,jghf(l<A-a><A-(>,jghf(l<A-a><A-(>"
-naive = "TODO"
+naive = "ghlllllllllldddddddlllllllla, value<esc>jjjjghllllllllllllllddddddlllla, gain<esc>jghllllllllllllllddddddllllllla, fade<esc>jghlllllllllllldddddllllla, red<esc>"

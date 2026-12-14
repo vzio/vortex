@@ -37,4 +37,4 @@ hints = [
   "`jjglhBy` yanks the call. `jxxx` selects the three field lines, `stodo!..<ret>` selects their `todo!()`s, `R`. Then `gsey` yanks the three names, `f\"le` selects each `version`, `R`.",
 ]
 teach = "jjglhByjxxxstodo!..<ret>Rgseyf\"leR"
-naive = "TODO"
+naive = "jjjghlllllllllllllllldddddddit.get(\"status\")<esc>jghllllllllllllllllldddddddit.get(\"headers\")<esc>jghlllllllllllllldddddddit.get(\"body\")<esc>"

@@ -26,4 +26,4 @@ hints = [
   "`<A-o><A-o>y` yanks the call, `x<A-d>` deletes its line. `f(l<A-o>R` puts it in place of `msg`. Then `jghf(h<A-o><A-o>y`, `x<A-d>` and `f(l<A-o>R` again for `record`.",
 ]
 teach = "<A-o><A-o>yx<A-d>f(l<A-o>Rjghf(h<A-o><A-o>yx<A-d>f(l<A-o>R"
-naive = "TODO"
+naive = "jghllllllllldddirender(user, event.kind)<esc>jjghllllllllllddddddientry(user.login, event, now())<esc>kxdkkxd"

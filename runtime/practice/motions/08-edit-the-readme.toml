@@ -27,4 +27,4 @@ hints = [
   "`4wd` deletes `really `. `j` then `ww` selects `Go `: `cRust <esc>`. `3j` to the last line and `gh` to its start, `4w` selects `having `, `vww` grows the selection to `having to add `, `d`.",
 ]
 teach = "4wdjwwcRust <esc>3jgh4wvwwd"
-naive = "llllllllllldddddddjlllddiRust<esc>jjjghllllllllllllllllllllllllldddddddddddddd"
+naive = "lllllllllllldddddddjghllllllllllllllddiRust<esc>jjjghlllllllllllllllllllllllldddddddddddddd"

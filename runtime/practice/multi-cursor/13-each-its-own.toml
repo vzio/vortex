@@ -33,4 +33,4 @@ hints = [
   "`jjjj` to the first variable, `CC` for a cursor on each of the three lines, `gse` selects each name, `y`. Then `f{` selects up to each brace and `p` pastes each name after its own.",
 ]
 teach = "jjjjCCgseyf{p"
-naive = "jjjjlllllllllllllllllllllaDATABASE_URL<esc>jhhhhhhhhhhhhhhhhhhhhaREDIS_URL<esc>jhhhhhhhaSECRET_KEY<esc>"
+naive = "jjjjlllllllllllllllllllllaDATABASE_URL<esc>jghllllllllllllllllllaREDIS_URL<esc>jghlllllllllllllllllllaSECRET_KEY<esc>"

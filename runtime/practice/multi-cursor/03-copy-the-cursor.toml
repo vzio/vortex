@@ -32,4 +32,4 @@ hints = [
   "`CC<A-C><A-C>` for a cursor in each row, `t'd`. Then `,` back to one cursor, `gg`, `f(l` onto `id`, `tnd`.",
 ]
 teach = "CC<A-C><A-C>t'd,ggf(ltnd"
-naive = "dddkdddkdddjjjdddjdddkkkkkklllllllllllllllllldddd"
+naive = "dddkdddkdddjjjdddjdddkkkkkkghllllllllllllllllllldddd"

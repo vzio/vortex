@@ -31,4 +31,4 @@ hints = [
   "`e<A-*>` searches for `user`, `v` starts select mode, seven `n` add the other matches, `cowner<esc>`.",
 ]
 teach = "e<A-*>vnnnnnnncowner<esc>"
-naive = "ddddiowner<esc>lllllllllllllllddddiowner<esc>jhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddddiowner<esc>lllllllllllllddddiowner<esc>llddddiowner<esc>jhhhhhhddddiowner<esc>jhhhhhhhddddiowner<esc>jhhhhhhddddiowner<esc>"
+naive = "ddddiowner<esc>llllllllllllllllddddiowner<esc>jghllllddddiowner<esc>llllllllllllllddddiowner<esc>lllddddiowner<esc>jghllllllllllllllllllddddiowner<esc>jghllllllllllllllllllddddiowner<esc>jghlllllllllllllllddddiowner<esc>"

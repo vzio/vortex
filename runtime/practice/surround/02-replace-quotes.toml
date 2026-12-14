@@ -31,4 +31,4 @@ hints = [
   "`%sfrom '<ret>` puts a cursor on the opening quote of every path, then `mr'\"`.",
 ]
 teach = "%sfrom '<ret>mr'\""
-naive = "llllllllllllllllllr\"llllllr\"jllllllllllllr\"llllllr\"jhhhhhhhr\"lllllr\"jlllllr\"llllllllllllr\"jhhhhhhhhhhhhhhhhhhhhr\"llllllllllllllllllllllr\""
+naive = "llllllllllllllllllr\"llllllr\"jghllllllllllllllllllllllllllllllllllllr\"llllllr\"jghlllllllllllllllllr\"lllllr\"jghlllllllllllllllllllllllllllr\"llllllllllllr\"jjghlllllllllllllllllllr\"llllllllllllllllllllllr\""

@@ -33,4 +33,4 @@ hints = [
   "`jglmi\"d` empties the tagline, `jglmi\"y` yanks the address, `jglmi\"R` puts it in `REPLY_TO`, `jglmi\"d` empties the theme. `jglb` selects `None`, `y`; `jglma\"R`.",
 ]
 teach = "jglmi\"djglmi\"yjglmi\"Rjglmi\"djglbyjglma\"R"
-naive = "TODO"
+naive = "jghlllllllllllddddddddddddddddddddddddddddddddddddddjjghlllllllllllldddddddddddddddddddddddddddddddddihelp@fetchd.example.com<esc>jghllllllllllllllllldddddddddddddddddddddddddddddjjghllllllllllllldddddddddddddddddddddddddddddddddddddiNone<esc>"
