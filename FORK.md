@@ -1685,6 +1685,8 @@ the selection, so charwise text pasted there lands after the break, at the start
 In this fork `p` pastes right after the cursor's visible character: on a line's end, at the end of
 that line, before the break.
 
+- The same holds for any selection that ends on a line break, a whole line selected with `x`
+  too: the text goes at the end of its last line, not at the start of the next.
 - Only charwise text (not ending in a newline) is affected. Linewise text (ending in a newline)
   still goes on the next line, and `P` is unchanged.
 - It is the same for every cursor, and for the clipboard paste (`space p`).
