@@ -391,3 +391,23 @@ fn a_wide_line_break_never_goes_past_the_edge() {
         ]
     );
 }
+
+#[test]
+fn a_wide_line_break_after_a_word_too_long_to_move_goes_alone() {
+    // a word of 16 cells, longer than `max_wrap`, in a 17 cell wide viewport: it stays where it
+    // is and a break 2 cells wide goes to the next visual line on its own, never past the edge
+    let text = "xxxxxxxxxxxxxxxx\n";
+    let positions = positions_with_wide_breaks(text, true, 2);
+    let last = positions[positions.len() - 4..positions.len() - 1].to_vec();
+    assert_eq!(
+        last,
+        vec![
+            ("x".into(), Position::new(0, 15)),
+            (".".into(), Position::new(1, 0)),
+            ("<2>".into(), Position::new(1, 1))
+        ]
+    );
+    // with a break of one cell, it fits
+    let positions = positions_with_wide_breaks(text, true, 1);
+    assert_eq!(positions[positions.len() - 2].1, Position::new(0, 16));
+}

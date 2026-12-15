@@ -72,6 +72,7 @@ mod test {
     mod uncommitted;
     mod watch;
     mod whitespace_fixes;
+    mod whitespace_render;
     mod worktrees;
     mod x_empty_line;
     mod yank_place;

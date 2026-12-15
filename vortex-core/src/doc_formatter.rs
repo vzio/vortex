@@ -479,16 +479,19 @@ impl<'t> DocumentFormatter<'t> {
                 return;
             };
             // a line break's glyph wider than a cell gets its room, never drawn past the edge
-            // (this fork): the word goes to the next visual line with it
+            // (this fork): the word goes to the next visual line with it, or, a word too long to
+            // move, ends here and the break goes alone (the next word, empty, is moved)
             if grapheme.is_newline()
                 && grapheme.width() > 1
                 && col + grapheme.width() > self.text_fmt.viewport_width as usize
                 && col > 0
                 && !wrapped_for_break
-                && word_width <= self.text_fmt.max_wrap as usize
             {
-                wrapped_for_break = true;
                 self.peeked_grapheme = Some(grapheme);
+                if word_width > self.text_fmt.max_wrap as usize {
+                    return;
+                }
+                wrapped_for_break = true;
                 word_width = self.wrap_word();
                 continue;
             }
