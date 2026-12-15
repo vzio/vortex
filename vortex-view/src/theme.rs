@@ -28,8 +28,17 @@ pub const BUILT_IN_THEMES: &[&str] = &[
     DEFAULT_THEME_NAME,
     UPSTREAM_THEME_NAME,
     MATRIX_THEME_NAME,
+    MONO_THEME_NAME,
     "base16_default",
 ];
+
+/// Vortex's own family of themes (this fork): the checks that cover them, like the contrast
+/// test, loop over this list, so a theme added here can't be forgotten there.
+pub const VORTEX_THEMES: &[&str] = &[DEFAULT_THEME_NAME, MATRIX_THEME_NAME, MONO_THEME_NAME];
+
+/// The name of the mono theme (`mono_theme.toml`): Alabaster Mono's sober greys, in Vortex's
+/// colors, with its reds as the only hue. It inherits the default theme.
+pub const MONO_THEME_NAME: &str = "vortex_mono";
 
 /// The name of the Matrix theme (`matrix_theme.toml`): phosphor green on black.
 pub const MATRIX_THEME_NAME: &str = "matrix";
@@ -60,6 +69,18 @@ pub static MATRIX_THEME_DATA: LazyLock<Value> = LazyLock::new(|| {
     toml::from_str(str::from_utf8(bytes).unwrap()).expect("Failed to parse the Matrix theme")
 });
 
+/// The mono theme's data merged over the default theme's, which it inherits: built only when
+/// the theme is loaded or inherited.
+pub static MONO_THEME_DATA: LazyLock<Value> = LazyLock::new(|| {
+    let bytes = include_bytes!("../../mono_theme.toml");
+    let mut mono: Value =
+        toml::from_str(str::from_utf8(bytes).unwrap()).expect("Failed to parse the mono theme");
+    if let Value::Table(table) = &mut mono {
+        table.remove("inherits");
+    }
+    Loader::merge_themes(DEFAULT_THEME_DATA.clone(), mono)
+});
+
 pub static BASE16_DEFAULT_THEME_DATA: LazyLock<Value> = LazyLock::new(|| {
     let bytes = include_bytes!("../../base16_theme.toml");
     toml::from_str(str::from_utf8(bytes).unwrap()).expect("Failed to parse base 16 default theme")
@@ -80,6 +101,11 @@ pub static MATRIX_THEME: LazyLock<Theme> = LazyLock::new(|| Theme {
     ..Theme::from(MATRIX_THEME_DATA.clone())
 });
 
+pub static MONO_THEME: LazyLock<Theme> = LazyLock::new(|| Theme {
+    name: MONO_THEME_NAME.into(),
+    ..Theme::from(MONO_THEME_DATA.clone())
+});
+
 pub static BASE16_DEFAULT_THEME: LazyLock<Theme> = LazyLock::new(|| Theme {
     name: "base16_default".into(),
     ..Theme::from(BASE16_DEFAULT_THEME_DATA.clone())
@@ -91,6 +117,7 @@ fn built_in(name: &str) -> Option<&'static LazyLock<Theme>> {
         DEFAULT_THEME_NAME | "default" => Some(&DEFAULT_THEME),
         UPSTREAM_THEME_NAME => Some(&UPSTREAM_THEME),
         MATRIX_THEME_NAME => Some(&MATRIX_THEME),
+        MONO_THEME_NAME => Some(&MONO_THEME),
         "base16_default" => Some(&BASE16_DEFAULT_THEME),
         _ => None,
     }
@@ -102,6 +129,7 @@ fn built_in_data(name: &str) -> Option<&'static LazyLock<Value>> {
         DEFAULT_THEME_NAME | "default" => Some(&DEFAULT_THEME_DATA),
         UPSTREAM_THEME_NAME => Some(&UPSTREAM_THEME_DATA),
         MATRIX_THEME_NAME => Some(&MATRIX_THEME_DATA),
+        MONO_THEME_NAME => Some(&MONO_THEME_DATA),
         "base16_default" => Some(&BASE16_DEFAULT_THEME_DATA),
         _ => None,
     }
@@ -229,7 +257,7 @@ impl Loader {
                 None => self.load_theme(parent_theme_name, visited_paths)?,
             };
 
-            self.merge_themes(parent_theme_toml, theme_toml)
+            Self::merge_themes(parent_theme_toml, theme_toml)
         } else {
             theme_toml
         };
@@ -253,7 +281,7 @@ impl Loader {
     }
 
     // merge one theme into the parent theme
-    fn merge_themes(&self, parent_theme_toml: Value, theme_toml: Value) -> Value {
+    fn merge_themes(parent_theme_toml: Value, theme_toml: Value) -> Value {
         let parent_palette = parent_theme_toml.get("palette");
         let palette = theme_toml.get("palette");
 
