@@ -392,6 +392,88 @@ fn contrast_of_the_phosphor_theme_meets_its_minimums() {
     assert!(short.is_empty(), "too little contrast: {short:#?}");
 }
 
+/// The phosphor theme's syntax, with Alabaster's restraint: punctuation and operators recede
+/// (5.8:1 on black, down from 7.8 and 8.3) but stay readable, on the cursor line too; every
+/// literal value reads on the strings' shade.
+const PHOSPHOR_SYNTAX_ROWS: &[Row] = &[
+    (
+        "punctuation on background",
+        ("punctuation", Fg),
+        ("ui.background", Bg),
+        4.5,
+    ),
+    (
+        "operator on background",
+        ("operator", Fg),
+        ("ui.background", Bg),
+        4.5,
+    ),
+    (
+        "punctuation on cursorline",
+        ("punctuation.bracket", Fg),
+        ("ui.cursorline.primary", Bg),
+        4.5,
+    ),
+    (
+        "constant on its shade",
+        ("constant", Fg),
+        ("constant", Bg),
+        4.5,
+    ),
+    (
+        "number on its shade",
+        ("constant.numeric", Fg),
+        ("constant.numeric", Bg),
+        4.5,
+    ),
+    (
+        "escape on its shade",
+        ("constant.character.escape", Fg),
+        ("constant.character.escape", Bg),
+        4.5,
+    ),
+    (
+        "function on background",
+        ("function", Fg),
+        ("ui.background", Bg),
+        7.0,
+    ),
+];
+
+#[test]
+fn the_phosphor_syntax_keeps_alabasters_order() {
+    let theme = Loader::new(&[]).load(PHOSPHOR_THEME_NAME).unwrap();
+    print_report(&theme, PHOSPHOR_SYNTAX_ROWS);
+    let short: Vec<_> = report(&theme, PHOSPHOR_SYNTAX_ROWS)
+        .into_iter()
+        .filter(|(_, _, _, pass)| !pass)
+        .map(|(description, ratio, minimum, _)| format!("{description}: {ratio:.2} < {minimum}"))
+        .collect();
+    assert!(short.is_empty(), "too little contrast: {short:#?}");
+
+    // punctuation below comments, comments below the text, the functions above it; keywords
+    // are bold at the text's brightness
+    let background = bg(&theme, "ui.background");
+    let of = |scope: &str| ratio(fg(&theme, scope), background);
+    let order = ["punctuation", "comment", "ui.text", "function"];
+    for pair in order.windows(2) {
+        assert!(
+            of(pair[0]) < of(pair[1]),
+            "{} {:.2} vs {} {:.2}",
+            pair[0],
+            of(pair[0]),
+            pair[1],
+            of(pair[1])
+        );
+    }
+    assert_eq!(fg(&theme, "keyword"), fg(&theme, "ui.text"));
+    assert!(theme.get("keyword").add_modifier.contains(Modifier::BOLD));
+    // strings and every literal value share one shade
+    for scope in ["constant", "constant.numeric", "constant.builtin"] {
+        assert_eq!(bg(&theme, scope), bg(&theme, "string"), "{scope}");
+    }
+}
+
 /// Reports, never asserts: the vortex theme is not to be changed.
 #[test]
 fn contrast_of_the_vortex_theme_is_reported() {

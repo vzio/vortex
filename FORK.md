@@ -3020,13 +3020,15 @@ theme = "vortex_phosphor"
 `theme = "matrix"`, the name it had before, still loads it (also in `inherits` and in a language's
 `theme`), but it isn't listed.
 
-- **Greens by brightness**: bright (`#7dff9b`) for keywords, functions and what matters, normal
-  (`#33dd66`) for text, dim (`#2fa84f`) for comments, line numbers and inactive things. The one
-  other hue is **red for errors** (`#ff3b3b`): error diagnostics, their gutter and statusline marks,
-  a failed shell or debug session.
-- **Style does the rest**: bold for keywords, definitions and what matters; italics for comments,
-  types, parameters and hints; tinted green backgrounds for strings, selections, search matches,
-  the current line, diagnostics and diff lines.
+- **Greens by brightness**, each step meaning one thing: bright (`#7dff9b`) for what leads
+  (functions, headings, the primary cursor), normal (`#33dd66`) for the code, a step below for
+  qualifiers (attributes, namespaces, labels), dim (`#2fa84f`) for comments, line numbers and
+  inactive things, and softer still (`#279a45`) for punctuation and operators. The one other hue
+  is **red for errors** (`#ff3b3b`): error diagnostics, their gutter and statusline marks, a
+  failed shell or debug session.
+- **Style does the rest**: bold for keywords, functions and what matters; italics for comments,
+  types, parameters and hints; tinted green backgrounds for strings and constants, selections,
+  search matches, the current line, diagnostics and diff lines.
 - Warnings, info and hints differ by brightness and weight only (bold with a curly underline,
   normal with a dotted one, dim italic). Diffs: additions bright, deletions dim, with the `+`/`-`
   marks; conflicts bright on a tinted background.
@@ -3036,6 +3038,25 @@ theme = "vortex_phosphor"
 - Its effects: the ASCII charset and the classic logo on the dashboard (runes and phosphor
   don't mix), a glitch on the logo (0.06), a slow one on the vortex (0.004), 0.02 on error
   diagnostics, and the terminals through a phosphor filter of its text green.
+
+**What it took from Alabaster.** tonsky's [Alabaster](https://tonsky.me/blog/syntax-highlighting/)
+highlights few things so that they stand out. The phosphor theme keeps its bolds and italics, its
+character, and takes Alabaster's discipline about what deserves attention:
+
+- *Not everything is highlighted*: only functions are bright and bold. Keywords stay bold at the
+  text's green, so the code's definitions and calls lead; constructors, enum variants, builtins,
+  macros, tags and `self` step down from bright to the text's green with their bold or italics.
+- *Strings and constants are one family*: numbers, constants, booleans and characters sit on the
+  strings' shade (`g_1`); escapes, regular expressions and special strings on the stronger
+  `g_2`.
+- *Punctuation and operators recede*: from 7.8:1 and 8.3:1, close to the text, to 5.8:1, below
+  the comments (6.8:1) and still readable on the current line.
+- *Comments are a second voice*: dim and italic, between the punctuation and the code.
+- *Few steps*: each green means one thing, written next to it in the palette. `special`, a syntax
+  capture too (Rust's `?`), is plain text; a picker's fuzzy match is `ui.picker.match`.
+
+`line` (3.1:1) for punctuation, Alabaster's own proportion, was tried and read worse: on pure
+black a lone `}` and the braces inside strings all but vanished.
 
 Markdown follows the same idea: headings go from bright to dim green as the level goes down, bold,
 and levels 1 to 3 sit on a dark green band. Strikethrough is crossed out and dim. The render mode
@@ -3048,7 +3069,10 @@ selections, strings) at least 4.5:1, the selection and the cursor distinguishabl
 and the background. Measured: text 11.7:1 on the background, comments and
 inactive text 6.8:1, text on the primary selection 5.1:1 (its lowest pair), errors 5.9:1, the
 selection 1.7:1 against the background and the cursor 16.7:1. The same rows run on the vortex
-theme too, printed only (`cargo test -p vortex-view contrast -- --nocapture`).
+theme too, printed only (`cargo test -p vortex-view contrast -- --nocapture`). Its syntax keeps
+Alabaster's order (punctuation below comments below the text below the functions, keywords at the
+text's green, literals on the strings' shade), with punctuation and operators at least 4.5:1, on
+the current line too, and literals 4.5:1 on their shade.
 
 ## The mono theme
 
@@ -3110,10 +3134,12 @@ white or a red:
   shade could be mistaken for; the cursor line, menus and popups keep their greys, and a menu's
   selected item is `red_fill`.
 - **The dashboard**: the title and the spinner `red`, the title's shadow `red_fill`, the keys white
-  on `red`; the vortex fades from the title's red at the eye into the text's grey at the rim. Its
-  languages take `ui.dashboard.language.1` to `.5`, reds and greys in turn, since the syntax they
-  would come from is one grey.
-- **Markdown**: headings 1 to 3 on a strong red band, a faint red band and a grey band.
+  on `red`; the vortex fades from the title's red at the eye into the black of the background at
+  the rim (`ui.dashboard.vortex.1` and `.2`), so its outer arms all but vanish. Its languages take
+  `ui.dashboard.language.1` to `.5`, reds and greys in turn, since the syntax they would come
+  from is one grey.
+- **Markdown**: headings 1 to 3 on a strong red band, a faint red band and a grey band; their
+  text goes from white down one grey step a level (`white`, `n_11`, `n_10`, `n_9`, `n_8`, `n_7`).
 - **Codex** (the cursor `red_shade`, the relations `red_light`, the tints of top folders greys and
   reds in turn), watch and debug mode (their screen a faint red, `red_screen`), the hex view, the
   terminals' and the debugger's statusline items, `:practice`, jump labels: greys, white and reds.
@@ -5929,7 +5955,7 @@ directory:
 | Theme | What it is | How it is built |
 | --- | --- | --- |
 | `vortex` | The default: greys with Vortex's reds and purples ([The vortex theme](#the-vortex-theme)) | `theme.toml` |
-| `vortex_phosphor` | Phosphor green on black, with its effects ([The phosphor theme](#the-phosphor-theme)) | `phosphor_theme.toml` |
+| `vortex_phosphor` | Phosphor green on black, with its effects; its syntax refined with Alabaster's restraint ([The phosphor theme](#the-phosphor-theme)) | `phosphor_theme.toml` |
 | `vortex_mono` | Alabaster Mono's sober greys; its only hue is `vortex`'s red, no purple anywhere ([The mono theme](#the-mono-theme)) | `mono_theme.toml`, inherits `vortex` |
 
 `:theme` lists them (with upstream's default theme, `helix`, and the 16-color `base16_default`).

@@ -1510,7 +1510,7 @@ pub(crate) mod tests {
     }
 
     /// The mono theme's syntax is one grey: the languages take the colors it sets in turn, and
-    /// the vortex fades from the title's red at the eye into the text's grey.
+    /// the vortex fades from the title's red at the eye into the background's black at the rim.
     #[test]
     fn the_mono_theme_colors_the_languages_and_the_vortex_red() {
         let loader = vortex_view::theme::Loader::new(&[]);
@@ -1525,7 +1525,7 @@ pub(crate) mod tests {
         assert_eq!(styles.vortex.gradient.first().copied(), red);
         assert_eq!(
             styles.vortex.gradient.last().copied(),
-            mono.get("ui.text").fg
+            mono.get("ui.background").bg
         );
         // a theme without them still takes the languages' colors from its syntax
         let vortex = loader.load(vortex_view::theme::DEFAULT_THEME_NAME).unwrap();

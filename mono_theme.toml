@@ -81,15 +81,16 @@ inherits = "vortex"
 
 # Markdown
 # --------
-# Headings plain and bold; levels 1 to 3 on bands: a strong red, a faint red, a grey
+# Headings bold, from white down a grey a level; levels 1 to 3 on bands: a strong red, a faint
+# red, a grey
 "markup.heading" = { fg = "n_11", modifiers = ["bold"] }
 "markup.heading.marker" = { fg = "n_7", modifiers = ["bold"] }
-"markup.heading.1" = { fg = "n_11", bg = "red_fill", modifiers = ["bold"] }
+"markup.heading.1" = { fg = "white", bg = "red_fill", modifiers = ["bold"] }
 "markup.heading.2" = { fg = "n_11", bg = "band_red", modifiers = ["bold"] }
-"markup.heading.3" = { fg = "n_11", bg = "n_3", modifiers = ["bold"] }
-"markup.heading.4" = { fg = "n_11", modifiers = ["bold"] }
-"markup.heading.5" = { fg = "text", modifiers = ["bold"] }
-"markup.heading.6" = { fg = "n_8", modifiers = ["bold"] }
+"markup.heading.3" = { fg = "text", bg = "n_3", modifiers = ["bold"] }
+"markup.heading.4" = { fg = "n_9", modifiers = ["bold"] }
+"markup.heading.5" = { fg = "n_8", modifiers = ["bold"] }
+"markup.heading.6" = { fg = "n_7", modifiers = ["bold"] }
 "markup.list" = "text"
 "markup.list.unnumbered" = "text"
 "markup.list.numbered" = "text"
@@ -211,11 +212,14 @@ conflict = { fg = "red_light", bg = "n_1" }
 "ui.hex.other" = "n_8"
 "ui.hex.match" = { fg = "white", bg = "red", modifiers = ["bold"] }
 
-# Dashboard: the title and the vortex red, fading into the text grey at the rim
+# Dashboard: the title red; the vortex red at the eye, fading into the black of the background at
+# the rim
 "ui.dashboard.logo" = { fg = "red", modifiers = ["bold"] }
 "ui.dashboard.logo.shadow" = "red_fill"
 "ui.dashboard.key" = { fg = "white", bg = "red", modifiers = ["bold"] }
 "ui.dashboard.spinner" = "red"
+"ui.dashboard.vortex.1" = "red"
+"ui.dashboard.vortex.2" = "background"
 # the languages bar, in turn (the syntax it would take them from is one grey here)
 "ui.dashboard.language.1" = "red"
 "ui.dashboard.language.2" = "n_10"

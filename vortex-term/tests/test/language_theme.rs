@@ -192,7 +192,7 @@ async fn the_theme_completer_never_lists_matrix() {
     for input in ["", "mat", "matrix"] {
         let names: Vec<String> = vortex_term::ui::completers::theme(editor, input)
             .into_iter()
-            .map(|(_, name)| name.to_string())
+            .map(|(_, name)| name.content.to_string())
             .collect();
         assert!(
             !names.iter().any(|name| name == "matrix"),
@@ -201,7 +201,7 @@ async fn the_theme_completer_never_lists_matrix() {
     }
     let names: Vec<String> = vortex_term::ui::completers::theme(editor, "")
         .into_iter()
-        .map(|(_, name)| name.to_string())
+        .map(|(_, name)| name.content.to_string())
         .collect();
     for name in ["vortex_phosphor", "vortex_mono"] {
         assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
