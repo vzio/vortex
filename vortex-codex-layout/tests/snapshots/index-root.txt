@@ -30,7 +30,7 @@ focus . | cursor 0:vortex-term | 200x50 | minimap 120x50 | Crumbs block 1 entrie
                29 ■ languages.toml - 163 KB                                    │                                                     ■ src/ - 27 files
                30 ■ Cargo.lock - 92 KB                                         │                     ■
                31 ■ LICENSE - 16 KB                                            │                          ■            ■ vortex-dap-types/ - 1 file
-               32 ■ matrix_theme.toml - 16 KB                                  │                                ■
+               32 ■ phosphor_theme.toml - 16 KB                                │                                ■
                33 ■ theme.toml - 15 KB                                         │                                      ╭────────╮
                34 ■ CLAUDE.md - 11 KB                                          │                                      │ tests/ │
                35 ■ MORNING.md - 8 KB                                          │                                      ╰────────╯

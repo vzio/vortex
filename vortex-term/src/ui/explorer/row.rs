@@ -132,7 +132,7 @@ impl<'a> Look<'a> {
                 .try_get("ui.explorer.ignored")
                 .or_else(|| theme.try_get("ui.text.inactive"))
                 .unwrap_or_else(|| Style::default().add_modifier(Modifier::DIM)),
-            matched: theme.get("special").add_modifier(Modifier::BOLD),
+            matched: theme.picker_match(),
         }
     }
 }

@@ -1,2 +1,239 @@
 # Vortex mono theme
+# -----------------
+# Author: vzio <github.com/vzio>
+# License: MIT License
+#
+# Alabaster Mono's sober greys in Vortex's colors. The syntax is almost all one grey: strings and
+# constants on a faint shade, comments dimmer, punctuation and operators dimmer still;
+# definitions, types, keywords and variables are plain text. Only errors, diffs and search
+# results get a hue, and that hue is Vortex's red: no purple anywhere.
+#
+# Inspired by tonsky's Alabaster (https://github.com/tonsky/sublime-scheme-alabaster) and its
+# Mono variant, and by Wolf's wolf-alabaster themes
+# (https://github.com/wolf/alabaster-for-helix); no file was copied.
+#
+# It inherits the vortex theme (theme.toml): its layout of scopes, backgrounds, greys, effects and
+# every fork scope. Here are its syntax and Markdown in Alabaster Mono's way, and every scope whose
+# color came from the vortex theme's purples moved to a grey, white or one of its reds.
+# --------------------
+# Sections:
+# - Syntax highlighting
+# - Markdown
+# - Diffs and diagnostics
+# - User interface
+# - Vortex fork screens
+# - Palette
+
 inherits = "vortex"
+
+# Syntax highlighting
+# -------------------
+# Plain text: definitions, types, keywords, variables, calls
+"attribute" = "text"
+"type" = "text"
+"type.builtin" = "text"
+"type.parameter" = "text"
+"type.enum.variant" = "text"
+"constructor" = "text"
+"variable" = "text"
+"variable.parameter" = "text"
+"variable.builtin" = "text"
+"variable.other.member" = "text"
+"label" = "text"
+"keyword" = "text"
+"keyword.operator" = "text"
+"keyword.directive" = "text"
+"keyword.storage.modifier" = "text"
+"function" = "text"
+"function.builtin" = "text"
+"function.macro" = "text"
+"tag" = "text"
+"namespace" = "text"
+
+# Strings and constants on a faint shade; escapes and special strings on a slightly stronger one
+"string" = { fg = "text", bg = "n_3" }
+"string.regexp" = { fg = "text", bg = "n_3" }
+"string.special" = { fg = "text", bg = "n_4" }
+"string.special.url" = { fg = "text", bg = "n_4" }
+"string.special.path" = { fg = "text", bg = "n_4" }
+"string.special.symbol" = { fg = "text", bg = "n_4" }
+"constant" = { fg = "text", bg = "n_3" }
+"constant.builtin" = { fg = "text", bg = "n_3" }
+"constant.numeric" = { fg = "text", bg = "n_3" }
+"constant.character" = { fg = "text", bg = "n_3" }
+"constant.character.escape" = { fg = "text", bg = "n_4" }
+
+# Comments dimmer, documentation too
+"comment" = "n_7"
+"comment.block.documentation" = "n_7"
+"comment.line.documentation" = "n_7"
+
+# Punctuation and operators dimmer still
+"punctuation" = "n_5"
+"punctuation.special" = "n_5"
+"punctuation.bracket" = "n_5"
+"punctuation.delimiter" = "n_5"
+"operator" = "n_5"
+
+# Rust's `?` and `derive`, and the other captures of `special`: plain text (pickers' fuzzy
+# matches have their own scope, below)
+"special" = "text"
+
+# Markdown
+# --------
+# Headings plain and bold; levels 1 to 3 on bands: a strong red, a faint red, a grey
+"markup.heading" = { fg = "n_11", modifiers = ["bold"] }
+"markup.heading.marker" = { fg = "n_7", modifiers = ["bold"] }
+"markup.heading.1" = { fg = "n_11", bg = "red_fill", modifiers = ["bold"] }
+"markup.heading.2" = { fg = "n_11", bg = "band_red", modifiers = ["bold"] }
+"markup.heading.3" = { fg = "n_11", bg = "n_3", modifiers = ["bold"] }
+"markup.heading.4" = { fg = "n_11", modifiers = ["bold"] }
+"markup.heading.5" = { fg = "text", modifiers = ["bold"] }
+"markup.heading.6" = { fg = "n_8", modifiers = ["bold"] }
+"markup.list" = "text"
+"markup.list.unnumbered" = "text"
+"markup.list.numbered" = "text"
+"markup.list.checked" = "n_7"
+"markup.list.unchecked" = "text"
+"markup.bold" = { fg = "text", modifiers = ["bold"] }
+"markup.italic" = { fg = "text", modifiers = ["italic"] }
+"markup.strikethrough" = { fg = "n_7", modifiers = ["crossed_out"] }
+"markup.link" = "text"
+"markup.link.url" = { fg = "text", bg = "n_3", modifiers = ["underlined"] }
+"markup.link.text" = "text"
+"markup.link.label" = "text"
+"markup.quote" = "n_7"
+"markup.raw" = { fg = "text", bg = "n_3" }
+"markup.raw.inline" = { fg = "text", bg = "n_3" }
+# a code block keeps the vortex theme's faint fill, so the strings in it still show their shade
+"markup.raw.block" = { fg = "text", bg = "code_block" }
+
+# Diffs and diagnostics
+# ---------------------
+# Additions are the brightest grey (the gutter's sign; the views' bands blend it into the
+# background); deletions red, changes faded red, conflicts light red
+"diff.plus" = "n_11"
+"diff.minus" = "red"
+"diff.delta" = "red_faded"
+"diff.delta.moved" = "n_8"
+"diff.delta.conflict" = "red_light"
+# an added line in a hunk's preview (the changes lists, the commit log): white on a faint band,
+# next to near-white code
+"diff.plus.line" = { bg = "n_3" }
+
+error = { fg = "red", bg = "n_1", modifiers = ["bold"] }
+warning = { fg = "red_faded", bg = "n_1" }
+info = { fg = "n_11", bg = "n_1" }
+hint = { fg = "n_8", bg = "n_1" }
+"diagnostic.info" = { underline = { color = "n_11", style = "dotted" } }
+# merge conflicts: their gutter mark, ghost text and statusline count
+conflict = { fg = "red_light", bg = "n_1" }
+
+# User interface
+# --------------
+# The modes: normal red, insert a dark red fill, select crimson
+"ui.statusline.normal" = { fg = "white", bg = "red", modifiers = ["bold"] }
+"ui.statusline.insert" = { fg = "n_11", bg = "red_fill", modifiers = ["bold"] }
+"ui.statusline.select" = { fg = "n_11", bg = "crimson", modifiers = ["bold"] }
+
+"ui.cursor" = { fg = "n_11", bg = "red_fill" }
+"ui.cursor.normal" = { fg = "n_11", bg = "red_fill" }
+"ui.cursor.primary" = { fg = "white", bg = "red", modifiers = ["bold"] }
+"ui.cursor.primary.normal" = { fg = "white", bg = "red", modifiers = ["bold"] }
+
+# Selections in dark red fills, never a string's grey shade
+"ui.selection" = { bg = "band_red" }
+"ui.selection.primary" = { bg = "red_shade" }
+
+"ui.background.mode" = { bg = "red_screen" }
+"ui.gutter.bookmark" = { fg = "n_11", modifiers = ["bold"] }
+"ui.info" = { fg = "text", bg = "n_1" }
+"ui.bufferline.active" = { fg = "n_10", bg = "n_2", underline = { color = "red", style = "line" } }
+"ui.text.focus" = { fg = "n_11", bg = "n_2", underline = { color = "red", style = "line" }, modifiers = ["bold"] }
+"ui.text.directory" = "n_11"
+"ui.virtual" = "n_5"
+"ui.virtual.inlay-hint" = "n_5"
+"ui.virtual.jump-label" = { fg = "white", bg = "red", modifiers = ["bold"] }
+"ui.highlight" = { fg = "n_11", bg = "n_1", underline = { color = "red", style = "line" }, modifiers = ["bold"] }
+"ui.menu.selected" = { fg = "n_11", bg = "red_fill", modifiers = ["bold"] }
+"ui.picker.header.column.active" = { fg = "n_11", modifiers = ["bold", "underlined"] }
+# what a picker's fuzzy match found: search results get the hue
+"ui.picker.match" = "red_light"
+"ui.debug.active" = "n_11"
+
+# Vortex fork screens
+# -------------------
+# Codex: the cursor a dark red fill, relations light red, the tints of top folders alternating
+# greys and reds (its syntax fallbacks are all one grey here)
+"ui.codex.cursor" = { bg = "red_shade" }
+"ui.codex.relation" = "red_light"
+"ui.codex.tint.1" = "n_11"
+"ui.codex.tint.2" = "red_light"
+"ui.codex.tint.3" = "n_9"
+"ui.codex.tint.4" = "red_faded"
+"ui.codex.tint.5" = "n_8"
+"ui.codex.tint.6" = "n_10"
+
+# Watch mode
+"ui.highlight.watch" = { bg = "red_shade" }
+"diff.watch.accepted" = "n_11"
+"ui.modebar.state" = { fg = "white", bg = "red", modifiers = ["bold"] }
+"ui.modebar.state.following" = { fg = "white", bg = "red", modifiers = ["bold"] }
+"ui.modebar.key" = { fg = "n_11", bg = "red_fill", modifiers = ["bold"] }
+
+# Debug mode's bar and lineline
+"ui.modebar.state.playing" = { fg = "white", bg = "red", modifiers = ["bold"] }
+"ui.modebar.state.paused" = { fg = "n_11", bg = "red_fill", modifiers = ["bold"] }
+"ui.modebar.state.loading" = { fg = "red_light", bg = "n_2", modifiers = ["bold"] }
+"ui.modebar.lineline" = { fg = "n_8", bg = "n_2" }
+"ui.modebar.lineline.pause" = "n_11"
+"ui.modebar.lineline.read" = "n_10"
+
+# Terminals' SH indicator
+"ui.statusline.shell.running" = { fg = "n_11", bg = "red_fill", modifiers = ["bold"] }
+"ui.statusline.shell.success" = { fg = "background", bg = "n_10", modifiers = ["bold"] }
+
+# Debugger
+"ui.highlight.frameline" = { bg = "red_shade" }
+"ui.debug.tab.active" = { fg = "n_11", bg = "red_fill", modifiers = ["bold"] }
+"ui.debug.console.input" = "n_11"
+"ui.statusline.debug.running" = { fg = "n_11", bg = "red_fill", modifiers = ["bold"] }
+"ui.statusline.debug.exited" = { fg = "background", bg = "n_10", modifiers = ["bold"] }
+"ui.statusline.debug.playing" = { fg = "background", bg = "red_light", modifiers = ["bold"] }
+"ui.debug.frozen" = "n_8"
+"ui.debug.memory" = "n_8"
+"ui.debug.loading" = "n_10"
+"ui.debug.loading.bar" = "red"
+"ui.debug.loading.glow" = { fg = "red_light", modifiers = ["bold"] }
+
+# Hex view
+"ui.hex.whitespace" = "n_6"
+"ui.hex.other" = "n_8"
+"ui.hex.match" = { fg = "white", bg = "red", modifiers = ["bold"] }
+
+# Dashboard: the title and the vortex red, fading into the text grey at the rim
+"ui.dashboard.logo" = { fg = "red", modifiers = ["bold"] }
+"ui.dashboard.logo.shadow" = "red_fill"
+"ui.dashboard.key" = { fg = "white", bg = "red", modifiers = ["bold"] }
+"ui.dashboard.spinner" = "red"
+# the languages bar, in turn (the syntax it would take them from is one grey here)
+"ui.dashboard.language.1" = "red"
+"ui.dashboard.language.2" = "n_10"
+"ui.dashboard.language.3" = "red_light"
+"ui.dashboard.language.4" = "n_7"
+"ui.dashboard.language.5" = "red_dusty"
+
+# :practice
+"ui.practice.goal" = { fg = "n_11", modifiers = ["bold"] }
+"ui.practice.key" = { fg = "red_light", modifiers = ["bold"] }
+"ui.practice.solved" = { fg = "n_11", modifiers = ["bold"] }
+
+[palette]
+# Alabaster Mono's text step: n_10 (11.3:1 on the background, its 11.8:1)
+text = "#c6c6c9"
+
+# Added for this theme, contrast on the background in comments
+white = "#ffffff"         # 19.1 text on the red fills (5.1:1 on red)
+red_fill = "#5a1a22"      # 1.47 insert mode, secondary cursors, menus, heading 1's band
+red_shade = "#4a141c"     # 1.29 the primary selection, Codex's cursor, the debugger's line
+red_screen = "#1a1011"    # 1.03 the screen of watch and debug mode: a faint red, not a buffer

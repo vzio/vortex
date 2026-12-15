@@ -1380,16 +1380,16 @@ async fn a_click_on_the_lineline_seeks_and_a_click_on_the_last_column_goes_live(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn with_the_matrix_theme_the_lineline_is_ascii() -> anyhow::Result<()> {
+async fn with_the_phosphor_theme_the_lineline_is_ascii() -> anyhow::Result<()> {
     let mut e = env(|p| run(p, 12)).await?;
     e.start().await?;
     e.enter().await?;
-    let matrix =
+    let phosphor =
         e.h.app
             .editor
             .theme_loader
-            .load(vortex_view::theme::MATRIX_THEME_NAME)?;
-    e.h.app.editor.set_theme(matrix)?;
+            .load(vortex_view::theme::PHOSPHOR_THEME_NAME)?;
+    e.h.app.editor.set_theme(phosphor)?;
     assert_eq!(
         e.h.app.editor.theme.effects().dashboard_charset,
         DashboardCharset::Ascii

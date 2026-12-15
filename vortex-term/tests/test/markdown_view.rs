@@ -1344,7 +1344,7 @@ async fn ga_toggles_a_page_reached_by_a_link_and_the_page_left() {
 
 #[test]
 fn the_themes_have_what_the_page_needs() {
-    for name in ["vortex", "matrix"] {
+    for name in vortex_view::theme::VORTEX_THEMES.iter().copied() {
         let theme = Loader::new(&[]).load(name).unwrap();
         let strike = theme.try_get("markup.strikethrough").unwrap();
         assert!(

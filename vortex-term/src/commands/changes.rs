@@ -645,10 +645,20 @@ impl PreviewStyles {
         let data = RowData::new(editor, PathBuf::new());
         Self {
             text: editor.theme.get("ui.text"),
-            added: data.added,
+            added: added_line(editor, data.added),
             removed: data.removed,
             quiet: data.quiet,
         }
+    }
+}
+
+/// An added line of a hunk's preview: the sign's color, on `diff.plus.line`'s background when
+/// the theme sets it (this fork: a theme whose additions are white next to near-white code
+/// gives them a band).
+fn added_line(editor: &Editor, sign: Style) -> Style {
+    match editor.theme.try_get_exact("diff.plus.line") {
+        Some(line) => sign.patch(line),
+        None => sign,
     }
 }
 
@@ -694,7 +704,7 @@ pub(crate) fn draw_preview(
 ) {
     let styles = PreviewStyles {
         text: editor.theme.get("ui.text"),
-        added: data.added,
+        added: added_line(editor, data.added),
         removed: data.removed,
         quiet: data.quiet,
     };
