@@ -83,7 +83,10 @@ async fn on_an_empty_line_there_is_no_space() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn after_whitespace_there_is_no_second_space() -> anyhow::Result<()> {
     assert_eq!(text_after("#[ab|]# \ncd\n", "ygllp").await?, "ab ab\ncd\n");
-    assert_eq!(text_after("#[ab|]#\t\ncd\n", "ygllp").await?, "ab\tab\ncd\n");
+    assert_eq!(
+        text_after("#[ab|]#\t\ncd\n", "ygllp").await?,
+        "ab\tab\ncd\n"
+    );
     assert_eq!(text_after("ab #[\n|]#cd\n", "aX<esc>").await?, "ab X\ncd\n");
     Ok(())
 }
@@ -118,8 +121,14 @@ async fn after_a_line_selected_with_x() -> anyhow::Result<()> {
     assert_eq!(text_after("#[ab|]#\ncd\n", "yxp").await?, "ab ab\ncd\n");
     assert_eq!(text_after("#[ab|]#\ncd\n", "xaX<esc>").await?, "ab X\ncd\n");
     // several lines: the last one
-    assert_eq!(text_after("#[ab|]#\ncd\nef\n", "yxxp").await?, "ab\ncd ab\nef\n");
-    assert_eq!(text_after("#[ab|]#\ncd\nef\n", "xxaX<esc>").await?, "ab\ncd X\nef\n");
+    assert_eq!(
+        text_after("#[ab|]#\ncd\nef\n", "yxxp").await?,
+        "ab\ncd ab\nef\n"
+    );
+    assert_eq!(
+        text_after("#[ab|]#\ncd\nef\n", "xxaX<esc>").await?,
+        "ab\ncd X\nef\n"
+    );
     Ok(())
 }
 
@@ -130,7 +139,10 @@ async fn append_after_esc_keeps_typing_after_a_space() -> anyhow::Result<()> {
         text_after("#[\n|]#", "Afoo<esc>abar<esc>").await?,
         "foo bar\n"
     );
-    assert_eq!(text_after("#[\n|]#", "Afoo<esc>ibar<esc>").await?, "foobar\n");
+    assert_eq!(
+        text_after("#[\n|]#", "Afoo<esc>ibar<esc>").await?,
+        "foobar\n"
+    );
     Ok(())
 }
 
@@ -192,7 +204,10 @@ async fn replace_keeps_line_breaks() -> anyhow::Result<()> {
     // on a break: nothing to replace
     assert_eq!(text_after("#[ab|]#\ncd\n", "gllr-").await?, "ab\ncd\n");
     // over lines selected with `x`: every character but the breaks
-    assert_eq!(text_after("#[ab|]#\ncd\nef\n", "xxr-").await?, "--\n--\nef\n");
+    assert_eq!(
+        text_after("#[ab|]#\ncd\nef\n", "xxr-").await?,
+        "--\n--\nef\n"
+    );
     // `r<ret>` still turns characters into breaks
     assert_eq!(text_after("#[ab|]#\ncd\n", "r<ret>").await?, "\n\n\ncd\n");
     Ok(())
@@ -219,7 +234,13 @@ async fn surround_add_leaves_the_indentation_and_the_break_outside() -> anyhow::
     // only whitespace: wrapped as it is
     assert_eq!(text_after("#[ |]#   \nb\n", "xms(").await?, "(    \n)b\n");
     // every pair, `ms<ret>` too
-    assert_eq!(text_after("#[ |]# ab\nc\n", "xms<ret>").await?, "  \nab\n\nc\n");
-    assert_eq!(text_after("#[ |]# ab\nc\n", "xms\"").await?, "  \"ab\"\nc\n");
+    assert_eq!(
+        text_after("#[ |]# ab\nc\n", "xms<ret>").await?,
+        "  \nab\n\nc\n"
+    );
+    assert_eq!(
+        text_after("#[ |]# ab\nc\n", "xms\"").await?,
+        "  \"ab\"\nc\n"
+    );
     Ok(())
 }

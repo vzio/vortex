@@ -543,6 +543,18 @@ pub enum DashboardBackground {
     Off,
 }
 
+/// Where the whitespace fixes of a save apply: `editor.whitespace-fixes` (this fork).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WhitespaceFixes {
+    /// Only the lines that differ from git's `HEAD`, and the end of the file only if it
+    /// differs; a file not in `HEAD`, or outside git, is changed all over.
+    #[default]
+    ChangedLines,
+    /// The whole file, every save.
+    WholeFile,
+}
+
 /// Which lines get inline blame.
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -783,6 +795,10 @@ pub struct Config {
     /// Whether to automatically remove all whitespace characters preceding line-endings on write.
     /// Defaults to `false`.
     pub trim_trailing_whitespace: bool,
+    /// Where the whitespace fixes of a save apply (this fork): only to the lines that differ
+    /// from git's `HEAD` (the default), or to the whole file. Whether each fix runs is still
+    /// the settings above and `.editorconfig`'s.
+    pub whitespace_fixes: WhitespaceFixes,
     /// Enables smart tab
     pub smart_tab: Option<SmartTabConfig>,
     /// Draw border around popups.
@@ -1644,6 +1660,7 @@ impl Default for Config {
             atomic_save: true,
             trim_final_newlines: false,
             trim_trailing_whitespace: false,
+            whitespace_fixes: WhitespaceFixes::default(),
             smart_tab: Some(SmartTabConfig::default()),
             popup_border: PopupBorderConfig::None,
             indent_heuristic: IndentationHeuristic::default(),

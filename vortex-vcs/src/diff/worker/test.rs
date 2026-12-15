@@ -143,3 +143,20 @@ async fn update_base() {
         ]
     )
 }
+
+/// `changed_lines` never uses a stale diff: before the worker has run, and for a text the worker
+/// hasn't seen, it diffs right there (this fork).
+#[tokio::test]
+async fn changed_lines_are_of_the_text_given_never_a_stale_diff() {
+    let (differ, handle) = DiffHandle::new_test("a\nb\nc\nd\n", "a\nb\nc\nd\n");
+    // the worker hasn't diffed yet: an edit made since is still seen
+    let edited = Rope::from_str("a\nB\nc\nd\ne\n");
+    assert_eq!(differ.changed_lines(&edited), Some(vec![1..2, 4..5]));
+    // a new base, not yet diffed by the worker, is the one used
+    differ.update_diff_base(Rope::from_str("a\nB\nc\nd\n"));
+    assert_eq!(differ.changed_lines(&edited), Some(vec![4..5]));
+    // the unchanged text has no changed lines
+    let same = Rope::from_str("a\nB\nc\nd\n");
+    assert_eq!(differ.changed_lines(&same), Some(vec![]));
+    differ.into_diff(handle).await;
+}

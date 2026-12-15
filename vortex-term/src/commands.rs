@@ -53,8 +53,8 @@ use vortex_core::{
     text_annotations::{Overlay, TextAnnotations},
     textobject,
     unicode::width::UnicodeWidthChar,
-    visual_offset_from_block, Deletion, LineEnding, Position, Range, Rope, RopeReader, RopeSlice,
-    Assoc, Selection, SmallVec, Syntax, Tendril, Transaction,
+    visual_offset_from_block, Assoc, Deletion, LineEnding, Position, Range, Rope, RopeReader,
+    RopeSlice, Selection, SmallVec, Syntax, Tendril, Transaction,
 };
 use vortex_view::{
     document::{FormatterError, LineEndSpaces, Mode, SCRATCH_BUFFER_NAME},
@@ -3300,10 +3300,17 @@ fn append_mode(cx: &mut Context) {
         .map(|range| after_line_break(text, range))
         .collect();
     if ends.iter().any(|end| end.is_some_and(|end| end.space)) {
-        let spaces: Vec<usize> = ends.iter().flatten().filter(|end| end.space).map(|end| end.pos).collect();
+        let spaces: Vec<usize> = ends
+            .iter()
+            .flatten()
+            .filter(|end| end.space)
+            .map(|end| end.pos)
+            .collect();
         let transaction = Transaction::change(
             doc.text(),
-            spaces.iter().map(|&pos| (pos, pos, Some(Tendril::from(" ")))),
+            spaces
+                .iter()
+                .map(|&pos| (pos, pos, Some(Tendril::from(" ")))),
         );
         let changes = transaction.changes().clone();
         let selection = doc.selection(view.id).clone();
@@ -3339,7 +3346,8 @@ fn append_mode(cx: &mut Context) {
         .iter()
         .last()
         .expect("selection should always have at least one range");
-    if !last_range.is_empty() && last_range.to() == end && ends.last().is_some_and(Option::is_none) {
+    if !last_range.is_empty() && last_range.to() == end && ends.last().is_some_and(Option::is_none)
+    {
         let transaction = Transaction::change(
             doc.text(),
             [(end, end, Some(doc.line_ending.as_str().into()))].into_iter(),
