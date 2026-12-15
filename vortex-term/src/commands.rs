@@ -54,10 +54,10 @@ use vortex_core::{
     textobject,
     unicode::width::UnicodeWidthChar,
     visual_offset_from_block, Deletion, LineEnding, Position, Range, Rope, RopeReader, RopeSlice,
-    Selection, SmallVec, Syntax, Tendril, Transaction,
+    Assoc, Selection, SmallVec, Syntax, Tendril, Transaction,
 };
 use vortex_view::{
-    document::{FormatterError, Mode, SCRATCH_BUFFER_NAME},
+    document::{FormatterError, LineEndSpaces, Mode, SCRATCH_BUFFER_NAME},
     editor::{Action, Motion},
     expansion,
     history::{Jump, Place},
@@ -1949,12 +1949,17 @@ fn replace(cx: &mut Context) {
         if let Some(ch) = ch {
             let transaction = Transaction::change_by_selection(doc.text(), selection, |range| {
                 if !range.is_empty() {
-                    let text: Tendril = doc
-                        .text()
-                        .slice(range.from()..range.to())
-                        .graphemes()
-                        .map(|_g| ch)
-                        .collect();
+                    // a line break is a character you can see, but replacing it would join
+                    // two lines: breaks stay (this fork)
+                    let mut text = Tendril::new();
+                    for g in doc.text().slice(range.from()..range.to()).graphemes() {
+                        let g = Cow::from(g);
+                        text.push_str(if get_line_ending_of_str(&g).is_some() {
+                            &g
+                        } else {
+                            ch
+                        });
+                    }
                     (range.from(), range.to(), Some(text))
                 } else {
                     // No change.
@@ -3287,13 +3292,54 @@ fn append_mode(cx: &mut Context) {
 
     // Make sure there's room at the end of the document if the last
     // selection butts up against it.
+    // a line break is a space you can see (this fork): a range that ends on one appends at the
+    // end of its line, after a space that leaving insert mode takes back if no text follows it
+    let ends: SmallVec<[Option<LineBreakEnd>; 1]> = doc
+        .selection(view.id)
+        .iter()
+        .map(|range| after_line_break(text, range))
+        .collect();
+    if ends.iter().any(|end| end.is_some_and(|end| end.space)) {
+        let spaces: Vec<usize> = ends.iter().flatten().filter(|end| end.space).map(|end| end.pos).collect();
+        let transaction = Transaction::change(
+            doc.text(),
+            spaces.iter().map(|&pos| (pos, pos, Some(Tendril::from(" ")))),
+        );
+        let changes = transaction.changes().clone();
+        let selection = doc.selection(view.id).clone();
+        doc.apply(&transaction, view.id);
+        // the ranges as they were, now around their spaces
+        let ranges: SmallVec<[Range; 1]> = selection
+            .iter()
+            .map(|range| {
+                Range::new(
+                    changes.map_pos(range.from(), Assoc::Before),
+                    changes.map_pos(range.to(), Assoc::After),
+                )
+            })
+            .collect();
+        doc.set_selection(view.id, Selection::new(ranges, selection.primary_index()));
+        doc.line_end_spaces = Some(LineEndSpaces {
+            positions: spaces
+                .iter()
+                .map(|&pos| changes.map_pos(pos, Assoc::Before))
+                .collect(),
+            version: doc.version(),
+        });
+    } else {
+        doc.line_end_spaces = None;
+    }
+    let text = doc.text().slice(..);
+
+    // Make sure there's room at the end of the document if the last
+    // selection butts up against it (and doesn't end on a line break).
     let end = text.len_chars();
     let last_range = doc
         .selection(view.id)
         .iter()
         .last()
         .expect("selection should always have at least one range");
-    if !last_range.is_empty() && last_range.to() == end {
+    if !last_range.is_empty() && last_range.to() == end && ends.last().is_some_and(Option::is_none) {
         let transaction = Transaction::change(
             doc.text(),
             [(end, end, Some(doc.line_ending.as_str().into()))].into_iter(),
@@ -3301,13 +3347,46 @@ fn append_mode(cx: &mut Context) {
         doc.apply(&transaction, view.id);
     }
 
-    let selection = doc.selection(view.id).clone().transform(|range| {
-        Range::new(
-            range.from(),
-            graphemes::next_grapheme_boundary(doc.text().slice(..), range.to()),
-        )
-    });
-    doc.set_selection(view.id, selection);
+    let text = doc.text().slice(..);
+    let selection = doc.selection(view.id).clone();
+    let ranges: SmallVec<[Range; 1]> = selection
+        .iter()
+        .zip(&ends)
+        .map(|(range, end)| match end {
+            // typing goes right before the break
+            Some(_) => Range::new(range.from(), range.to()),
+            None => Range::new(
+                range.from(),
+                graphemes::next_grapheme_boundary(text, range.to()),
+            ),
+        })
+        .collect();
+    doc.set_selection(view.id, Selection::new(ranges, selection.primary_index()));
+}
+
+/// The end of a range that ends on a line break: see [`after_line_break`].
+#[derive(Clone, Copy)]
+pub(crate) struct LineBreakEnd {
+    /// The end of the line's text, right before the break.
+    pub pos: usize,
+    /// Whether text put after the break goes after a space first: not on an empty line, nor
+    /// after a line that already ends in a space or a tab.
+    pub space: bool,
+}
+
+/// A line break is a space you can see (this fork): text put after a range that ends on one
+/// (the cursor on a line's end, a line selected with `x`) goes at the end of that line, after
+/// a space, never at the start of the next line.
+pub(crate) fn after_line_break(text: RopeSlice, range: &Range) -> Option<LineBreakEnd> {
+    let to = range.to();
+    if to <= range.from() || !char_is_line_ending(text.char(to - 1)) {
+        return None;
+    }
+    let line = text.char_to_line(to - 1);
+    let pos = line_end_char_index(&text, line);
+    let start = text.line_to_char(line);
+    let space = pos > start && !matches!(text.char(pos - 1), ' ' | '\t');
+    Some(LineBreakEnd { pos, space })
 }
 
 fn file_picker(cx: &mut Context) {
@@ -5386,7 +5465,13 @@ fn paste_impl(
         return;
     }
 
-    if mode == Mode::Insert {
+    // a paste in insert mode is its own undo step, but a space `a` just put before a line break
+    // (this fork) goes with the text that follows it
+    let only_line_end_spaces = doc
+        .line_end_spaces
+        .as_ref()
+        .is_some_and(|spaces| spaces.version == doc.version());
+    if mode == Mode::Insert && !only_line_end_spaces {
         doc.append_changes_to_history(view);
     }
 
@@ -5418,6 +5503,8 @@ fn paste_impl(
     let mut ranges = SmallVec::with_capacity(selection.len());
 
     let mut transaction = Transaction::change_by_selection(text, selection, |range| {
+        // charwise text pasted after a line break goes after a space (this fork)
+        let mut space = false;
         let pos = match (action, linewise) {
             // paste linewise before
             (Paste::Before, true) => text.line_to_char(text.char_to_line(range.from())),
@@ -5428,32 +5515,39 @@ fn paste_impl(
             }
             // paste insert
             (Paste::Before, false) => range.from(),
-            // paste append (this fork): right after the cursor's visible character, so on a
-            // line's end (its line break) before the break, at the end of that line
-            (Paste::After, false) => {
-                let to = range.to();
-                let last = to.saturating_sub(1);
-                if to > range.from() && char_is_line_ending(text.char(last)) {
-                    line_end_char_index(&text.slice(..), text.char_to_line(last))
-                } else {
-                    to
+            // paste append (this fork): a line break is a space you can see, so after a range
+            // that ends on one, the text goes at the end of that line after a space
+            (Paste::After, false) => match after_line_break(text.slice(..), range) {
+                Some(end) => {
+                    space = end.space;
+                    end.pos
                 }
-            }
+                None => range.to(),
+            },
             // paste at cursor
             (Paste::Cursor, _) => range.cursor(text.slice(..)),
         };
 
-        let value = values.next();
+        let mut value = values.next();
 
         let value_len = value
             .as_ref()
             .map(|content| content.chars().count())
             .unwrap_or_default();
-        let anchor = offset + pos;
+        let space_len = usize::from(space && value_len > 0);
+        if space_len > 0 {
+            value = value.map(|content| {
+                let mut spaced = Tendril::from(" ");
+                spaced.push_str(&content);
+                spaced
+            });
+        }
+        // the pasted text is selected, not the space before it
+        let anchor = offset + pos + space_len;
 
         let new_range = Range::new(anchor, anchor + value_len).with_direction(range.direction());
         ranges.push(new_range);
-        offset += value_len;
+        offset += space_len + value_len;
 
         (pos, pos, value)
     });
@@ -6952,9 +7046,12 @@ fn surround_add(cx: &mut Context) {
         let mut ranges = SmallVec::with_capacity(selection.len());
         let mut offs = 0;
 
+        let text = doc.text().slice(..);
         for range in selection.iter() {
-            changes.push((range.from(), range.from(), Some(open.clone())));
-            changes.push((range.to(), range.to(), Some(close.clone())));
+            // the indentation before and the line break after stay outside the pair (this fork)
+            let (from, to) = surround_add_bounds(text, range);
+            changes.push((from, from, Some(open.clone())));
+            changes.push((to, to, Some(close.clone())));
 
             ranges.push(
                 Range::new(offs + range.from(), offs + range.to() + surround_len)
@@ -6974,6 +7071,32 @@ fn surround_add(cx: &mut Context) {
         "Surround selections with",
         &SURROUND_HELP_TEXT[1..],
     ));
+}
+
+/// Where `ms` puts its pair around a range (this fork): from the first line's text to the end of
+/// the last line's text, so the indentation the range starts in and the line break it ends on
+/// stay outside. Breaks inside the range stay in it, and a range of only whitespace is kept
+/// whole.
+fn surround_add_bounds(text: RopeSlice, range: &Range) -> (usize, usize) {
+    let (from, mut to) = (range.from(), range.to());
+    if to > from && char_is_line_ending(text.char(to - 1)) {
+        to = graphemes::prev_grapheme_boundary(text, to);
+    }
+    let line_start = text.line_to_char(text.char_to_line(from));
+    let in_indent = text
+        .slice(line_start..from)
+        .chars()
+        .all(|ch| matches!(ch, ' ' | '\t'));
+    let mut start = from;
+    if in_indent {
+        while start < to && matches!(text.char(start), ' ' | '\t') {
+            start += 1;
+        }
+    }
+    if start >= to {
+        return (from, range.to());
+    }
+    (start, to)
 }
 
 fn surround_replace(cx: &mut Context) {

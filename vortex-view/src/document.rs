@@ -197,6 +197,16 @@ struct UnwrappedKey {
     except: Box<[String]>,
 }
 
+/// See [`Document::line_end_spaces`].
+#[derive(Debug, Clone)]
+pub struct LineEndSpaces {
+    /// Where each space is.
+    pub positions: Vec<usize>,
+    /// The document's version right after the spaces went in: still the same while no text
+    /// followed them.
+    pub version: i32,
+}
+
 pub struct Document {
     pub(crate) id: DocumentId,
     text: Rope,
@@ -231,6 +241,11 @@ pub struct Document {
     has_bom: bool,
 
     pub restore_cursor: bool,
+
+    /// The spaces `a` put before line breaks (this fork: a line break is a space you can see),
+    /// at their positions in the text, mapped through every change. Leaving insert mode removes
+    /// those that no text followed ([`Document::remove_bare_line_end_spaces`]).
+    pub line_end_spaces: Option<LineEndSpaces>,
 
     /// Current indent style.
     pub indent_style: IndentStyle,
@@ -831,6 +846,7 @@ impl Document {
             editor_config: EditorConfig::default(),
             line_ending,
             restore_cursor: false,
+            line_end_spaces: None,
             syntax: None,
             language: None,
             changes,
@@ -1659,6 +1675,12 @@ impl Document {
         self.modified_since_accessed = true;
         self.version += 1;
 
+        if let Some(spaces) = &mut self.line_end_spaces {
+            for pos in &mut spaces.positions {
+                *pos = transaction.changes().map_pos(*pos, Assoc::After);
+            }
+        }
+
         for selection in self.selections.values_mut() {
             *selection = selection
                 .clone()
@@ -1852,6 +1874,34 @@ impl Document {
         }
         success
     }
+    /// Removes the spaces `a` put before line breaks that are still bare: followed by the break,
+    /// with no text after them (this fork). Composed into the pending changes, so a space and
+    /// the text after it are one undo step, and a bare one leaves no change at all.
+    pub fn remove_bare_line_end_spaces(&mut self, view_id: ViewId) {
+        let Some(spaces) = self.line_end_spaces.take() else {
+            return;
+        };
+        let text = self.text.slice(..);
+        let len = text.len_chars();
+        let mut bare: Vec<usize> = spaces
+            .positions
+            .into_iter()
+            .filter(|&pos| {
+                pos + 1 < len
+                    && text.char(pos) == ' '
+                    && vortex_core::chars::char_is_line_ending(text.char(pos + 1))
+            })
+            .collect();
+        if bare.is_empty() {
+            return;
+        }
+        bare.sort_unstable();
+        bare.dedup();
+        let transaction =
+            Transaction::change(&self.text, bare.into_iter().map(|pos| (pos, pos + 1, None)));
+        self.apply(&transaction, view_id);
+    }
+
     /// Apply a [`Transaction`] to the [`Document`] to change its text.
     pub fn apply(&mut self, transaction: &Transaction, view_id: ViewId) -> bool {
         self.apply_inner(transaction, view_id, true)

@@ -3454,6 +3454,10 @@ impl Editor {
             doc.set_selection(view.id, selection);
             doc.restore_cursor = false;
         }
+
+        // a line break is a space you can see (this fork): the spaces `a` put before breaks stay
+        // only once text followed them
+        doc.remove_bare_line_end_spaces(view.id);
     }
 
     /// The frame the editor shows the program at: the recorded one in rewind, else the
