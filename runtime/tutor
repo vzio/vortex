@@ -387,6 +387,15 @@
  register _ throws away what goes into it: "_d deletes and
  keeps the yank.
 
+ A line break is a space you can see, at the end of the line.
+ p and a act after it, so they put a space first: foo with
+ the cursor on its break, then p of bar, gives foo bar. P and
+ i act before it, at the end of the text. Nothing lands on the
+ next line by surprise. Afoo<esc> leaves the cursor on the
+ break, so a then types bar after a space, while i continues
+ the same word: foobar. The space is only kept if text
+ follows. (This fork.) The same goes for space p and space P.
+
  To point someone at code, yank where it is rather than what
  it is (this fork):
 
@@ -560,6 +569,10 @@
 
  In a prompt, C-r and a register name inserts the register, so
  C-r " pastes your yank into a search.
+
+ To see spaces, tabs and line breaks, put this in config.toml:
+ [editor.whitespace] render = "all"
+ or render = { newline = "all" } for the line breaks alone.
 
 
 

@@ -106,7 +106,9 @@ which can be older than `rust-version`. Notable in the bump:
 - [File tree overlay](#file-tree-overlay)
 - [Inline git blame](#inline-git-blame)
 - [`x` on an empty line](#x-on-an-empty-line)
-- [`p` at the end of a line](#p-at-the-end-of-a-line)
+- [A line break is a space you can see](#a-line-break-is-a-space-you-can-see)
+- [Saving touches only what you changed](#saving-touches-only-what-you-changed)
+- [Whitespace you can see](#whitespace-you-can-see)
 - [Move lines](#move-lines)
 - [Soft wrap for Markdown](#soft-wrap-for-markdown)
 - [Selective soft wrap](#selective-soft-wrap)
@@ -153,7 +155,9 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | File tree | `vortex-term/src/ui/explorer.rs`, `vortex-term/src/ui/explorer/`, `vortex-term/benches/explorer.rs` |
 | Inline blame | `vortex-vcs/src/git/blame.rs`, `vortex-vcs/src/git/blame/ignore_revs.rs`, `vortex-vcs/src/blame_stub.rs`, `vortex-vcs/benches/blame.rs`, `vortex-stdx/src/time.rs`, `vortex-view/src/blame.rs`, `vortex-term/src/handlers/blame.rs`, `vortex-term/src/commands/blame.rs`, `vortex-term/src/ui/text_decorations/blame.rs` |
 | `x` on an empty line | `vortex-term/src/handlers/line_select.rs` |
-| `p` at the end of a line | `paste_impl` in `vortex-term/src/commands.rs`, `vortex-term/tests/test/paste_line_end.rs` |
+| A line break is a space you can see | `after_line_break`, `append_mode`, `paste_impl`, `replace`, `surround_add_bounds` in `vortex-term/src/commands.rs`, `line_end_spaces` and `remove_bare_line_end_spaces` in `vortex-view/src/document.rs`, `enter_normal_mode` in `vortex-view/src/editor.rs`, `vortex-term/tests/test/paste_line_end.rs`, `vortex-term/tests/test/line_break_guard.rs` |
+| Saving touches only what you changed | `vortex-term/src/whitespace_fixes.rs`, the write paths in `vortex-term/src/commands/typed.rs`, `DiffHandle::changed_lines` and `diff_base` in `vortex-vcs/src/diff.rs`, `whitespace-fixes` in `vortex-view/src/editor.rs`, `vortex-term/tests/test/whitespace_fixes.rs` |
+| Whitespace you can see | `Grapheme::Newline` and `CarriageReturn` in `vortex-core/src/graphemes.rs`, `TextFormat::line_breaks` and `LineBreakWidths` in `vortex-core/src/doc_formatter.rs`, `line_break_widths` and `draws_whitespace` in `vortex-view/src/document.rs`, `WhitespaceCharacters` in `vortex-view/src/editor.rs`, `TextRenderer` in `vortex-term/src/ui/document.rs`, `vortex-term/tests/test/whitespace_render.rs` |
 | Move lines | `vortex-term/src/commands/move_lines.rs` |
 | `gw` with case | `label_index` and `label_target` in `vortex-term/src/commands.rs` (`jump_to_label`), `vortex-term/tests/test/goto_word.rs` |
 | Yank `file:lines` | `vortex-term/src/yank_place.rs` (the places and the clipboard); the commands in `vortex-term/src/commands.rs`, `Space :` in `keymap/default.rs`; `C-y` in the lists of changes (`commands/changes.rs`), the line history (`commands/git_log.rs`, `LineRow::places` in `commands/line_history.rs`), the bookmark and history pickers (`vortex-term/src/history.rs`) and the file tree (`ui/explorer.rs`); tests in `vortex-term/tests/test/yank_place.rs` |
@@ -1678,20 +1682,131 @@ pressing `x` again extends by one line as usual (`xx` selects 2 lines, `xxx` 3).
   came back is a cursor again. An empty line selected by another command (`X`, for example) is a
   cursor to `x` too.
 
-## `p` at the end of a line
+## A line break is a space you can see
 
-The cursor can stand on a line's end, the line break. Upstream's `p` (`paste_after`) pastes after
-the selection, so charwise text pasted there lands after the break, at the start of the next line.
-In this fork `p` pastes right after the cursor's visible character: on a line's end, at the end of
-that line, before the break.
+A line break is a character, drawn as a space at the end of its line. Edits treat it that way and
+never cross it by surprise: nothing lands at the start of the next line because the cursor was on a
+break. Upstream's `p` and `a` on a break put text on the next line.
 
-- The same holds for any selection that ends on a line break, a whole line selected with `x`
-  too: the text goes at the end of its last line, not at the start of the next.
-- Only charwise text (not ending in a newline) is affected. Linewise text (ending in a newline)
-  still goes on the next line, and `P` is unchanged.
-- It is the same for every cursor, and for the clipboard paste (`space p`).
-- The change is in `paste_impl` in `vortex-term/src/commands.rs`; the test is
-  `vortex-term/tests/test/paste_line_end.rs`.
+**The rule.** Acting before the break (`P`, `i`) works at the end of the line's text, right before
+the break. Acting after it (`p`, `a`) works after a space: the space becomes real, then the text
+follows. `foo` with the cursor on its break and `p` of `bar` gives `foo bar`; `P` gives `foobar`.
+
+- **Selections.** A selection that ends on a break (`x` selects a line with its break) acts after
+  a space at the end of its last line. This changes upstream's `xa`, which typed on the next line,
+  and this fork's earlier `p`, which pasted before the break with no space.
+- **Several cursors** each apply the rule on their own line.
+- **No double space.** An empty line gets no space: `p` and `P` put the text on the empty line, and
+  `a` types with no space. A line already ending in a space or tab gets no second one.
+- **Linewise pastes** (text ending in a newline) still go on the next line. `o` and `O` stay the
+  way to open a line.
+- **`A` then `a` or `i`.** `A...<esc>` leaves the cursor on the break, so `Afoo<esc>abar` gives
+  `foo bar` while `Afoo<esc>ibar` gives `foobar`.
+- **End of a file without a final newline** has no break: `a` on the last character works as before.
+- `space p`, `space P` follow `p`, `P`. `C-r` in insert mode after `a` pastes after the space.
+
+**The space is real only once text follows.** `a` puts the space in as it enters insert mode, so
+you see where your text goes. Leaving insert mode removes every such space that no text followed,
+even if you typed and deleted it. The removal is composed into the same pending changes: `a<esc>`
+leaves the line as it was, adds no history step and doesn't mark the document modified. Undo takes
+back the space and the text in one step, also with `C-r` in insert mode.
+
+**`ms` (surround add)** leaves the leading indentation (spaces and tabs) and the trailing break
+outside the pair: `x` then `ms(` on `    let a = 1;` gives `    (let a = 1;)`. With several lines the
+pair goes from the first line's text to the last line's text. Each cursor trims its own selection.
+A break inside a charwise selection stays inside. A selection of only whitespace wraps whole, still without its final
+break, and a lone break gets an empty pair before it. Every pair, `ms<ret>` too.
+
+**`r` keeps line breaks.** `r` on a break does nothing. Over a selection with breaks (`x`, then
+`r-`) every other character is replaced. `r<ret>` still turns characters into breaks.
+
+`d` on a break still deletes it, which joins the lines. `c` and `R` on a lone break are unchanged.
+
+The code is `after_line_break`, `append_mode`, `paste_impl`, `replace` and `surround_add_bounds` in
+`vortex-term/src/commands.rs`, `Document::line_end_spaces` and `remove_bare_line_end_spaces` in
+`vortex-view/src/document.rs`, and `enter_normal_mode` in `vortex-view/src/editor.rs`. The tests are
+`vortex-term/tests/test/paste_line_end.rs` and `line_break_guard.rs`.
+
+## Saving touches only what you changed
+
+On save, three fixes can run, each when the config or `.editorconfig` asks for it: trim trailing
+whitespace, trim extra final newlines, insert a final newline.
+
+- **Only your changes.** In a git repository, trailing whitespace is trimmed only on lines that
+  differ from `HEAD` (added or modified, the gutter's hunks). The final-newline fixes apply only if
+  the end of the file (its last line with text and the line endings after it) differs from `HEAD`.
+  A file not in `HEAD` (new, untracked) or outside git gets the fixes on the whole file.
+- **`:w --no-format` writes exactly what you see.** It skips all three fixes, and so do `:wa`,
+  `:x`, `:wq`, `:wqa` and the others with the flag. It is the flag, not the `auto-format` config:
+  `auto-format = false` doesn't turn the whitespace fixes off. Auto-save writes without formatting,
+  so it skips them too (it no longer trims the line you are typing on).
+- **The diff is never stale.** The gutter's diff is used when it is of the exact text being saved
+  and of the current base. When the gutter's worker lags (it is debounced), the same line diff is
+  computed at save, in memory. Save makes no git call and reads no file: the base is the one the
+  gutter already holds (read when the file opens, read again when `HEAD` moves). The base is loaded
+  even with the diff gutter turned off. A file too large to diff (the gutter's limit) gets no
+  fixes, rather than whole-file fixes.
+- **Setting.** `[editor] whitespace-fixes = "changed-lines"` (the default) or `"whole-file"`, which
+  restores whole-file fixes. `.editorconfig` still decides whether each fix runs; this setting
+  decides where.
+
+Formatters could later do the same through range formatting (LSP `rangeFormatting`); this is not
+built.
+
+The code is `vortex-term/src/whitespace_fixes.rs`, `DiffHandle::changed_lines` and `diff_base` in
+`vortex-vcs/src/diff.rs`, the write paths in `vortex-term/src/commands/typed.rs` and the
+`whitespace-fixes` option in `vortex-view/src/editor.rs`. The tests are
+`vortex-term/tests/test/whitespace_fixes.rs`.
+
+## Whitespace you can see
+
+Whitespace rendering is off by default (`[editor.whitespace] render = "none"`). Turn it on:
+
+```toml
+[editor.whitespace]
+render = "all"             # spaces, tabs, line breaks, no-break spaces
+
+# or per kind: "all" or "none" for each
+# render.newline = "all"   # line breaks only
+# render.tab, render.space, render.nbsp, render.nnbsp
+```
+
+| Kind | Default glyph |
+| --- | --- |
+| line break (LF) | `\n` |
+| line break in a CRLF file | `\r\n` |
+| tab | `\t`, then `tabpad` (a space) up to the tab's width; `→` for a tab only 1 cell wide, where `\t` can't fit and a lone `\` would look like a stray character |
+| carriage return that is not part of a CRLF break | `\r` |
+| space | `·` |
+| no-break space (`nbsp`) | `⍽` (U+237D, the ISO 9995 symbol for it: a space that isn't a space, unlike `·`) |
+| narrow no-break space (`nnbsp`) | `␣` |
+
+The glyphs are strings, set in `[editor.whitespace.characters]`: `space`, `nbsp`, `nnbsp`, `tab`,
+`tabpad`, `newline` and the new `crlf` and `cr`. A one-character string works as before. Each must
+be non-empty and at most 4 cells wide, `tabpad` exactly 1 cell; the config load checks it.
+
+- **Wider glyphs get their room and never overdraw.** The layout (the document formatter) knows a
+  line break's glyph width the way it knows tab widths. End-of-line virtual text (inline
+  diagnostics, inline blame, step times) starts after the glyph. A cursor or selection on a break
+  covers the whole glyph. Soft wrap moves a word to the next visual line rather than draw a break
+  past the edge. Vertical movement and mouse clicks use the same layout. Inlay hints at a line's
+  end are inline text before the break, so the glyph follows them.
+- **No cost when off.** With rendering off a break is 1 cell, as before.
+- **Drawn dim.** `ui.virtual.whitespace` styles every glyph. The vortex theme uses `n_3` for it
+  and the matrix theme `faint`, the indent guides' colors, so dotted indentation and `\n` on every
+  line read as quiet background. The contrast test checks a "quiet" bound: visible against the
+  background, at most half of `ui.text`'s contrast, no brighter than the indent guide.
+- **Where it is drawn:** text documents, the practice buffer and the previews of files in pickers.
+  **Where it is not:** terminal windows (their lines aren't text you edit), Codex screens, the hex
+  view, the rendered Markdown view, the dashboard, the practice lesson panel, popups, the picker
+  list rows and the command line.
+
+The code is `Grapheme::Newline { ending, width }` and `Grapheme::CarriageReturn` in
+`vortex-core/src/graphemes.rs`, `TextFormat::line_breaks`, `LineBreakWidths` and the wrap rule in
+`vortex-core/src/doc_formatter.rs`, `Document::line_break_widths` and `draws_whitespace` in
+`vortex-view/src/document.rs`, `WhitespaceCharacters` in `vortex-view/src/editor.rs` and
+`TextRenderer` in `vortex-term/src/ui/document.rs`. The tests are
+`vortex-term/tests/test/whitespace_render.rs`.
 
 ## Move lines
 
@@ -2229,7 +2344,8 @@ get built-in actions the same way.
 - It never blocks a save: the file is still written, and the `written` message ends with a short
   note: `'notes.md' written, 12L 340B (prettier not found: tables aligned)` or
   `(prettier failed: tables aligned)`.
-- `:w --no-format` (an existing flag, reused) skips both prettier and the fallback; so do
+- `:w --no-format` (an existing flag, reused) skips both prettier and the fallback, and the
+  [whitespace fixes](#saving-touches-only-what-you-changed) too; so do
   `auto-format = false` for Markdown and the editor's `auto-format = false`.
 - `:format` in a Markdown buffer without prettier aligns the tables too (status:
   `prettier not found: tables aligned`).
