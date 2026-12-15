@@ -874,8 +874,9 @@ fn foo() {
             e|]#
             f
             "},
+        // `r` keeps line breaks (this fork): replacing only breaks changes nothing
         "s\\n<ret>r,",
-        "a#[,|]#b#(,|)#c#(,|)#d#(,|)#e\nf\n",
+        "a#[\n|]#b#(\n|)#c#(\n|)#d#(\n|)#e\nf\n",
     ))
     .await?;
 
