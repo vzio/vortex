@@ -12,19 +12,19 @@ Vortex is a really fast, modal text editor. It
 is written in Go and runs in the terminal on
 Linux and macOS. It has built-in
 language server support, so you get completion
-and diagnostics without installing a plugin.
+and diagnostics without having to add a plugin.
 '''
 goal = '''
 Vortex is a fast, modal text editor. It
 is written in Rust and runs in the terminal on
 Linux and macOS. It has built-in
 language server support, so you get completion
-and diagnostics without any plugin.
+and diagnostics without a plugin.
 '''
 hints = [
-  "Three edits: a word goes, a word is replaced, and two words become one.",
-  "`4w` selects the fourth word from the cursor (with its space), and `d` or `c` act on it. In select mode (`v`), each `e` adds one more word to the selection.",
-  "`4wd` deletes `really `. `j` then `ww` selects `Go `: `cRust <esc>`. `3j` to the last line, `fi;` puts the cursor on `installing`, `vee` grows the selection to `installing a`, `cany<esc>`.",
+  "Three edits: a word goes, a word is replaced, and three words in a row go.",
+  "`4w` selects the fourth word from the cursor (with its space), and `d` or `c` act on it. In select mode (`v`), each `w` adds one more word to the selection.",
+  "`4wd` deletes `really `. `j` then `ww` selects `Go `: `cRust <esc>`. `3j` to the last line and `gh` to its start, `4w` selects `having `, `vww` grows the selection to `having to add `, `d`.",
 ]
-teach = "4wdjwwcRust <esc>3jfi;veecany<esc>"
-naive = "llllllllllldddddddjlllddiRust<esc>jjjllllllddddddddddddiany<esc>"
+teach = "4wdjwwcRust <esc>3jgh4wvwwd"
+naive = "lllllllllllldddddddjghllllllllllllllddiRust<esc>jjjghlllllllllllllllllllllllldddddddddddddd"

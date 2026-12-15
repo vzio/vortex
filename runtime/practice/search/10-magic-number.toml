@@ -1,18 +1,19 @@
 title = "Name the magic number"
 chapter = "search"
 kind = "challenge"
-feature = "Search, repeat, and the ends of the file"
+feature = "Search, replace with the yank, and the ends of the file"
 lesson = """
-The timeout `30` is spread over the file and some other numbers contain a 3
-or a 0. Give it a name: replace every `30` that is the timeout, define the
-constant at the top (`gg` goes there), and drop the debug line at the end
-(`ge`).
+The timeout `30` has a name at the top, but the code still spells it out, and
+some other numbers contain a 3 or a 0. Yank the name once (`gg` goes to the
+top), let a search find each `30` that is the timeout, and `R` puts the name
+there. Drop the debug line at the end on the way out (`ge`).
 """
 language = "python"
 start = '''
 import httpx
 
-client = httpx.Client(timeout=#[|3]#0)
+TIMEOUT_S = 30
+client = httpx.Client(timeout=30)
 
 
 def fetch(url):
@@ -20,7 +21,7 @@ def fetch(url):
 
 
 def fetch_all(urls, limit=300):
-    with httpx.Client(timeout=30) as c:
+    with httpx.Client(timeout=#[|3]#0) as c:
         return [c.get(u) for u in urls[:limit]]
 
 print("loaded", __name__)
@@ -41,9 +42,9 @@ def fetch_all(urls, limit=300):
         return [c.get(u) for u in urls[:limit]]
 '''
 hints = [
-  "Three timeouts are `30` as a whole number; `300` must stay. Then one new line at the top and one old line gone at the bottom.",
-  "`*` searches for the selection as a whole word, so it skips `300`. `.` repeats a change, `gg` and `ge` go to the first and last line.",
-  "`e*cTIMEOUT_S<esc>`, then `n.n.`. `ggjoTIMEOUT_S = 30<esc>` adds the constant; `gexd` deletes the print.",
+  "Three timeouts are `30` as a whole number; `300` must stay. The name they need is already at the top, and one old line goes at the bottom.",
+  "`*` searches for the selection as a whole word, so it skips `300`. `R` replaces a selection with the yank and keeps the yank for the next one. `gg` and `ge` go to the first and last line.",
+  "`ggjjey` yanks the name. `glb` selects its `30` and `*` searches for it; then `nR` three times. `gexd` deletes the print.",
 ]
-teach = "e*cTIMEOUT_S<esc>n.n.ggjoTIMEOUT_S = 30<esc>gexd"
-naive = "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiTIMEOUT_S = 30<ret><esc>llllllllllllllllllllllllllllllddiTIMEOUT_S<esc>jjjjhhhddiTIMEOUT_S<esc>jjjjhhhhhhhhhddiTIMEOUT_S<esc>jjjhhhhhhhhhhhhhhhhhhhhhhhhhddddddddddddddddddddddddd"
+teach = "ggjjeyglb*nRnRnRgexd"
+naive = "ddiTIMEOUT_S<esc>kkkkghlllllllllllllllllllllllllllllllllllddiTIMEOUT_S<esc>kkkkghllllllllllllllllllllllllllllllddiTIMEOUT_S<esc>jjjjjjjjjjxdxd"

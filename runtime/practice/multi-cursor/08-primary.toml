@@ -28,7 +28,7 @@ def load_user(user_id):
 hints = [
   "The parameter `id` shadows a builtin, so it becomes `user_id`. Three other `id`s stay: the keyword `id=`, the `\"id\"` key and the attribute `row.id`.",
   "`%s\\bid\\b` selects every whole word `id`, and the first is primary. `)` moves the primary to the next one, `(` to the previous one (from the first, that is the last), and `<A-,>` removes the primary.",
-  "`%s\\bid\\b<ret>`, `)<A-,>` drops `id=`, `((` reaches `row.id`, `<A-,><A-,>` drops it and the key before it, `cuser_id<esc>`.",
+  "`%s\\bid\\b<ret>`, `)<A-,>` drops `id=`, `((` reaches `row.id`, `<A-,><A-,>` drops it and the key before it, `iuser_<esc>` puts `user_` in front of the four that are left.",
 ]
-teach = "%s\\bid\\b<ret>)<A-,>((<A-,><A-,>cuser_id<esc>"
+teach = "%s\\bid\\b<ret>)<A-,>((<A-,><A-,>iuser_<esc>"
 naive = "llllllllllllllddiuser_id<esc>jllllllllddiuser_id<esc>jjhhddiuser_id<esc>jhhhddiuser_id<esc>"

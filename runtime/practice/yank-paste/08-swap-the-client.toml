@@ -27,5 +27,6 @@ hints = [
   "Yank `, timeout=(3.05, 27)` once. A plain `c` on `fetch` would yank `fetch` over it; `<A-c>` changes without yanking. `P` pastes before the selection, and `gl` selects the last character of the line.",
   "`f,f)y` yanks the timeout. Then on each line: `j`, `ghf.le` selects `fetch`, `<A-c>get<esc>`, `glP` pastes before the closing parenthesis.",
 ]
+typing = "Alt-c changes text into new text; the new name is typed"
 teach = "f,f)yjghf.le<A-c>get<esc>glPjghf.le<A-c>get<esc>glPjghf.le<A-c>get<esc>glPjghf.le<A-c>get<esc>glP"
 naive = "jghf.lecget<esc>gli, timeout=(3.05, 27)<esc>jghf.lecget<esc>gli, timeout=(3.05, 27)<esc>jghf.lecget<esc>gli, timeout=(3.05, 27)<esc>jghf.lecget<esc>gli, timeout=(3.05, 27)<esc>"

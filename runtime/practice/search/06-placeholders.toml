@@ -1,30 +1,31 @@
-title = "Fill in the placeholders"
+title = "Clear the TODO notes"
 chapter = "search"
 kind = "apply"
 feature = "Search to jump between places that need an edit"
 lesson = """
-A template full of `TODO`s. A search is the fastest way from one to the next,
-however far apart they are: `/TODO` once, then `n` for every other one.
+A config full of `# TODO` notes. A search is the fastest way from one to the
+next, however far apart they are: `/` with a regex once, then `n` for every
+other one. The match is selected, ready for `d`.
 """
 language = "toml"
 start = '''
 [server]
-host = "TODO"
-port = TODO
-workers = 4
+host = "0.0.0.0"  # TODO: localhost only?
+port = 8080
+workers = 4  # TODO: measure
 
 [database]
 url = "postgres://shop@db/shop"
-pool = TODO
+pool = 16  # TODO: tune under load
 
 [mail]
 from = "noreply@shop.test"
-smtp_host = "TODO"
-smtp_port = TODO
+smtp_host = "mx"  # TODO: the real relay
+smtp_port = 587  # TODO: 465 for TLS?
 '''
 goal = '''
 [server]
-host = "::"
+host = "0.0.0.0"
 port = 8080
 workers = 4
 
@@ -38,9 +39,9 @@ smtp_host = "mx"
 smtp_port = 587
 '''
 hints = [
-  "Five `TODO`s, each replaced by a short value.",
-  "`/TODO` and Enter selects the first one, `c` replaces it, `n` selects the next one.",
-  "`/TODO<ret>c::<esc>`, then `nc8080<esc>`, `nc16<esc>`, `ncmx<esc>`, `nc587<esc>`.",
+  "Five notes at the ends of lines go, with the spaces before them; the values stay.",
+  "`/` searches for a regex and selects the match: ` +#.*` is the spaces, the `#` and the rest of the line. `n` selects the next match.",
+  "`/ +#.*<ret>` selects the first note, `d` deletes it, then `nd` four times.",
 ]
-teach = "/TODO<ret>c::<esc>nc8080<esc>nc16<esc>ncmx<esc>nc587<esc>"
-naive = "jllllllllddddi::<esc>jhhhddddi8080<esc>jjjjjhhhhddddi16<esc>jjjjllllddddimx<esc>jhhhddddi587<esc>"
+teach = "/ +#.*<ret>dndndndnd"
+naive = "jghlllllllllllllllldddddddddddddddddddddddddjjghllllllllllldddddddddddddddddjjjjghllllllllldddddddddddddddddddddddddjjjjghllllllllllllllllddddddddddddddddddddddddjghllllllllllllllldddddddddddddddddddddd"

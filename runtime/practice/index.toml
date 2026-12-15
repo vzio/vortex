@@ -2,62 +2,77 @@
 # `keys` are the commands the chapter introduces. The `teach` and `naive` solutions of an exercise
 # may only use the keys of its chapter and of the chapters before it (the replay test checks this).
 
+# `typing` is the most characters the `teach` solution of an exercise of the chapter may type in
+# insert mode (the replay test checks it); an exercise that needs more says why in its own `typing`.
+
 [[chapters]]
 dir = "basics"
 title = "Modes and moving"
+typing = 16
 keys = ["h", "j", "k", "l", "i", "a", "I", "A", "o", "O", "<esc>"]
 
 [[chapters]]
 dir = "edit"
 title = "Lines and characters"
+typing = 0
 keys = ["d", "x", "~", "`", "<A-`>", "J", "<gt>", "<lt>", "<C-c>", "insert:<C-w>"]
 
 [[chapters]]
 dir = "motions"
 title = "Words, lines and counts"
+typing = 6
 keys = ["w", "b", "e", "W", "B", "E", "f", "t", "F", "T", "<A-.>", "c", "r", "gh", "gl", "gs", "v", ";", "count", "<C-a>", "<C-x>"]
 
 [[chapters]]
 dir = "yank-paste"
 title = "Yank, paste and move"
+typing = 6
 keys = ["y", "p", "P", "R", "\"", "<A-d>", "<A-c>", "insert:<C-r>", "M"]
 
 [[chapters]]
 dir = "undo-repeat"
 title = "Undo, redo and repeat"
+typing = 12
 keys = ["u", "U", ".", "insert:<right>"]
 
 [[chapters]]
 dir = "search"
 title = "Search and jump"
+typing = 6
 keys = ["/", "?", "n", "N", "*", "<A-*>", "ga", "gg", "ge", "gw", "<space>="]
 
 [[chapters]]
 dir = "multi-cursor"
 title = "Many selections"
+typing = 6
 keys = ["%", "s", "S", "C", "<A-C>", ",", "<A-s>", "K", "<A-K>", "&", "(", ")", "<A-,>", "<A-(>", "<A-)>", "<A-J>", "_"]
 
 [[chapters]]
 dir = "text-objects"
 title = "Text objects"
+typing = 6
 keys = ["mi", "ma", "mm", "<space>C"]
 
 [[chapters]]
 dir = "syntax"
 title = "The syntax tree"
+typing = 6
 keys = ["<A-o>", "<A-n>", "<A-p>", "<A-a>", "]f"]
 
 [[chapters]]
 dir = "surround"
 title = "Surround"
+typing = 0
 keys = ["ms", "mr", "md"]
 
 [[chapters]]
 dir = "macros"
 title = "Macros"
+typing = 8
 keys = ["Q", "q"]
 
 [[chapters]]
 dir = "shell"
 title = "Shell and commands"
+typing = 0
 keys = ["|", ":sort", ":reflow"]

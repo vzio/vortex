@@ -6,6 +6,24 @@ chapter and of earlier chapters, so you never meet a key the course hasn't taugh
 chapters and their keys live in `index.toml`. This file explains them, and the replay test
 checks that both agree.
 
+## Katas
+
+The exercises are **katas**: something that takes a while to work out the first few times, then
+something you repeat, faster each time, until the keys are muscle memory. Typing text in insert
+mode builds no memory of keys, it's only typing. So an exercise types as little as it can: the text
+the goal needs is already in the start (on another line, in a nearby block, in a comment, as the
+other half of a pair), and the kata is about getting it there with yanks, pastes, many cursors,
+text objects, case changes, surround and repeats. Some typing is on purpose: the first chapter
+teaches inserting, `.` repeats what was typed, `<C-r>` and `<A-c>` exist to type around a
+register. Each chapter has a limit in `index.toml` (`typing`), the most characters the `teach` of
+one of its exercises may type in insert mode; an exercise that needs more says why in its own
+`typing` field. What is typed into a prompt (the regex of `/` or `s`, the command of `|`) is
+counted apart and has no limit: a regex is a skill, not boilerplate.
+
+`:practice daily` makes a habit of it: five exercises a day. Until every exercise is solved, they
+are the next five you haven't solved; after that, five drawn from the date, mostly combine and
+challenge exercises from different chapters, the same for everyone on a given day.
+
 Each chapter runs in the same order:
 
 1. **learn**: the new keys on their own, in text where they clearly pay off.
@@ -147,6 +165,13 @@ Vortex's multiple selections. One edit applies to every selection at once:
 - `<A-J>` joins lines like `J` and selects the spaces it put in, so `c` can turn them into any
   separator.
 
+A register holds **one value per selection**, and this is what makes many cursors fluent. Yank
+with three cursors and the register keeps three values; paste or `R` with those three cursors and
+each gets its own back. With fewer values than cursors, the cursors past the last value get the
+last one, so one yank pasted with three cursors puts the same text three times; with more values
+than cursors, the extra values are left out. "Each cursor its own" shows the first case alone, and
+"Fill the fields" needs both, one after the other.
+
 From here on, many earlier exercises have a much shorter answer.
 
 Assumes: chapters 1-6 (regexes as in chapter 6).
@@ -240,6 +265,12 @@ this list:
   that sequence repeated (a macro's keys typed out for every record). It takes at least twice
   as many keys as par, and so does retyping the goal. Get there with repetition, several places
   to edit, or more text where the feature pays off.
+- **Type as little as possible.** It's a kata: the text the goal needs is already somewhere in
+  the start, and the solution brings it there. The chapter's `typing` limit in `index.toml` caps
+  what `teach` types in insert mode; going over it takes a `typing` reason in the exercise.
+- **No shortcut past the feature.** Look for a faster path that skips what the exercise teaches,
+  like `%s` and one edit on lines that are all alike, and close it with text that defeats it (a
+  look-alike that must stay, a value that differs per line).
 - **Mind auto-pairs and auto-indent.** Typing `(`, `[`, `{` or a quote can insert the closing
   one too, and a new line is indented like the one before. Replay every solution; don't
   reason about it.

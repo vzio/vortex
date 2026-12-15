@@ -26,6 +26,7 @@ fn exercise(id: &str, start: &str, goal: &str, teach: &str) -> Exercise {
             .to_vec(),
         teach: teach.to_owned(),
         gold: None,
+        typing: None,
         naive: teach.to_owned(),
         chapter_number: 1,
         chapter_title: format!("Chapter {chapter}"),

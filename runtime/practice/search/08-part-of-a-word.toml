@@ -19,16 +19,16 @@ def sync(api, db):
 '''
 goal = '''
 def sync(api, db):
-    account = api.current_account()
-    accounts = api.list_accounts(account.team)
-    for member in accounts:
-        db.upsert_account(member)
-    return len(accounts)
+    owner = api.current_owner()
+    owners = api.list_owners(owner.team)
+    for member in owners:
+        db.upsert_owner(member)
+    return len(owners)
 '''
 hints = [
-  "Every `user` becomes `account`, also inside longer names: eight in all.",
+  "Every `user` becomes `owner`, also inside longer names: eight in all.",
   "`*` on the word `user` would only find `user` alone. `<A-*>` searches for the selected text exactly, inside other words too. `v` and `n` add the matches.",
-  "`e<A-*>` searches for `user`, `v` starts select mode, seven `n` add the other matches, `caccount<esc>`.",
+  "`e<A-*>` searches for `user`, `v` starts select mode, seven `n` add the other matches, `cowner<esc>`.",
 ]
-teach = "e<A-*>vnnnnnnncaccount<esc>"
-naive = "ddddiaccount<esc>lllllllllllllllddddiaccount<esc>jhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddddiaccount<esc>lllllllllllllddddiaccount<esc>llddddiaccount<esc>jhhhhhhddddiaccount<esc>jhhhhhhhddddiaccount<esc>jhhhhhhddddiaccount<esc>"
+teach = "e<A-*>vnnnnnnncowner<esc>"
+naive = "ddddiowner<esc>lllllllllllllllddddiowner<esc>jghllllddddiowner<esc>lllllllllllllddddiowner<esc>llddddiowner<esc>jghllllllllllllllllllddddiowner<esc>jghllllllllllllllllllddddiowner<esc>jghlllllllllllllllddddiowner<esc>"

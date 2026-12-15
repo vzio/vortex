@@ -28,5 +28,6 @@ hints = [
   "`k` goes up a line, and `I` and `A` reach either end of it from anywhere in it.",
   "`k`, then on each field `Ipub <esc>A,<esc>k`, and on the struct line just `Ipub <esc>`.",
 ]
+typing = "this chapter teaches inserting"
 teach = "kIpub <esc>A,<esc>kIpub <esc>A,<esc>kIpub <esc>A,<esc>kIpub <esc>A,<esc>kIpub <esc>"
 naive = "kkkkkipub <esc>llllllllllllllllllllipub <esc>llllllllllla,<esc>llllllipub <esc>lllllllla,<esc>llllllipub <esc>lllllllllllla,<esc>llllllipub <esc>lllllllllla,<esc>"

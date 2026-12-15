@@ -1,0 +1,36 @@
+title = "Each cursor its own"
+chapter = "multi-cursor"
+kind = "apply"
+feature = "A register holds one value per selection: each cursor pastes its own"
+lesson = """
+A yank with three selections keeps three values, one per selection, in the
+same register. A paste with those three cursors then gives each cursor back
+its own value, not the first one or all three. So one `y` and one `p` copy a
+different word on every line.
+"""
+language = "yaml"
+start = '''
+services:
+  api:
+    image: shop/api:1.4
+    environment:
+      DATABASE_URL: ${}
+      REDIS_URL: ${}
+      SECRET_KEY: ${}
+'''
+goal = '''
+services:
+  api:
+    image: shop/api:1.4
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      SECRET_KEY: ${SECRET_KEY}
+'''
+hints = [
+  "Each variable passes through the one of the same name: its own name goes between its own braces.",
+  "With a cursor on each line, `y` yanks one name per cursor, and `p` pastes each cursor's own name back on its own line: the register holds three values, not one.",
+  "`jjjj` to the first variable, `CC` for a cursor on each of the three lines, `gse` selects each name, `y`. Then `f{` selects up to each brace and `p` pastes each name after its own.",
+]
+teach = "jjjjCCgseyf{p"
+naive = "jjjjlllllllllllllllllllllaDATABASE_URL<esc>jghllllllllllllllllllaREDIS_URL<esc>jghlllllllllllllllllllaSECRET_KEY<esc>"

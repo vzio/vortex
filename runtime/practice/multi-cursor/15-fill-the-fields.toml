@@ -1,0 +1,40 @@
+title = "Fill the fields"
+chapter = "multi-cursor"
+kind = "combine"
+feature = "The per-cursor register: one value for every cursor, then one value each"
+lesson = """
+A register holds one value per selection. With fewer values than cursors,
+the cursors past the last value get the last one: one yank, three cursors,
+the same text three times. With as many values as cursors, each gets its
+own. Here you need both, one after the other.
+"""
+language = "rust"
+start = '''
+match value {
+    Value::Table(t) => Ok(Response {
+        version: t.get("version"),
+        status: todo!(),
+        headers: todo!(),
+        body: todo!(),
+    }),
+    other => todo!(),
+}
+'''
+goal = '''
+match value {
+    Value::Table(t) => Ok(Response {
+        version: t.get("version"),
+        status: t.get("status"),
+        headers: t.get("headers"),
+        body: t.get("body"),
+    }),
+    other => todo!(),
+}
+'''
+hints = [
+  "Each field reads the key of its own name, like `version` does. The `other` arm is not a field: it keeps its `todo!()`.",
+  "The per-cursor register: yank `t.get(\"version\")` with one cursor and `R` with three gives all three the same call. Then yank each field's name with those three cursors, one value each, and `R` puts each name back in its own call.",
+  "`jjglhBy` yanks the call. `jxxx` selects the three field lines, `stodo!..<ret>` selects their `todo!()`s, `R`. Then `gsey` yanks the three names, `f\"le` selects each `version`, `R`.",
+]
+teach = "jjglhByjxxxstodo!..<ret>Rgseyf\"leR"
+naive = "jjjghlllllllllllllllldddddddit.get(\"status\")<esc>jghllllllllllllllllldddddddit.get(\"headers\")<esc>jghlllllllllllllldddddddit.get(\"body\")<esc>"
