@@ -3,6 +3,7 @@
 
 use crate::doc_formatter::{DocumentFormatter, TextFormat};
 use crate::text_annotations::{InlineAnnotation, Overlay, TextAnnotations};
+use crate::Position;
 
 impl TextFormat {
     fn new_test(softwrap: bool) -> Self {
@@ -17,6 +18,7 @@ impl TextFormat {
             viewport_width: 17,
             soft_wrap_at_text_width: false,
             unwrapped: Default::default(),
+            line_breaks: Default::default(),
         }
     }
 }
@@ -323,4 +325,69 @@ fn col_offset_applies_to_the_lines_that_dont_wrap() {
     text_fmt.soft_wrap = false;
     assert_eq!(text_fmt.col_offset(0, 7), 7);
     assert!(!text_fmt.is_selective());
+}
+
+/// The positions of the graphemes of `text`, its line breaks `lf` cells wide (this fork).
+fn positions_with_wide_breaks(text: &str, soft_wrap: bool, lf: u8) -> Vec<(String, Position)> {
+    let mut text_fmt = TextFormat::new_test(soft_wrap);
+    text_fmt.line_breaks.lf = lf;
+    text_fmt.line_breaks.crlf = lf + 2;
+    DocumentFormatter::new_at_prev_checkpoint(
+        text.into(),
+        &text_fmt,
+        &TextAnnotations::default(),
+        0,
+    )
+    .map(|grapheme| {
+        let shown = match grapheme.raw {
+            crate::graphemes::Grapheme::Newline { width, .. } => format!("<{width}>"),
+            ref raw => raw.to_string(),
+        };
+        (shown, grapheme.visual_pos)
+    })
+    .collect()
+}
+
+#[test]
+fn a_line_break_takes_the_cells_of_its_glyph() {
+    let positions = positions_with_wide_breaks("ab\ncd\r\n", false, 2);
+    let at = |row, col| Position::new(row, col);
+    assert_eq!(
+        positions,
+        vec![
+            ("a".into(), at(0, 0)),
+            ("b".into(), at(0, 1)),
+            ("<2>".into(), at(0, 2)),
+            ("c".into(), at(1, 0)),
+            ("d".into(), at(1, 1)),
+            ("<4>".into(), at(1, 2)),
+            // the end of the file
+            (" ".into(), at(2, 0)),
+        ]
+    );
+}
+
+#[test]
+fn a_wide_line_break_never_goes_past_the_edge() {
+    // 16 cells of text in a 17 cell wide viewport: a break 1 cell wide fits, one 2 cells wide
+    // goes to the next visual line with its word
+    let text = "xxxx xxxx xxxx x\n";
+    let last_two = |lf| {
+        let positions = positions_with_wide_breaks(text, true, lf);
+        positions[positions.len() - 3..positions.len() - 1].to_vec()
+    };
+    assert_eq!(
+        last_two(1),
+        vec![
+            ("x".into(), Position::new(0, 15)),
+            ("<1>".into(), Position::new(0, 16))
+        ]
+    );
+    assert_eq!(
+        last_two(2),
+        vec![
+            ("x".into(), Position::new(1, 1)),
+            ("<2>".into(), Position::new(1, 2))
+        ]
+    );
 }

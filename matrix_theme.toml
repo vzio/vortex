@@ -137,7 +137,7 @@
 
 "ui.virtual" = "dim"
 "ui.virtual.ruler" = { bg = "g_1" }
-"ui.virtual.whitespace" = "line"
+"ui.virtual.whitespace" = "faint"
 "ui.virtual.indent-guide" = "faint"
 "ui.virtual.wrap" = "line"
 "ui.virtual.inlay-hint" = { fg = "dim", modifiers = ["italic"] }
@@ -333,8 +333,8 @@ g_2 = "#0a2a12"           #      statusline, raw text, warnings
 g_3 = "#0f3a1a"           #      matches, conflicts, frame line
 sel = "#0d3b20"           #      secondary selections
 sel_primary = "#14532d"   #      primary selection
-faint = "#0f4a22"         # 2.0  indent guides, tracks (decor)
-line = "#17692f"          # 3.1  separators, whitespace (decor)
+faint = "#0f4a22"         # 2.0  indent guides, whitespace, tracks (decor)
+line = "#17692f"          # 3.1  separators (decor)
 dim = "#2fa84f"           # 6.8  comments, inactive, line numbers
 dim_up = "#34b457"        # 7.8  doc comments, punctuation
 soft = "#279a45"          # 5.8  Markdown heading 6

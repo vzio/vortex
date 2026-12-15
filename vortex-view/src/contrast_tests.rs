@@ -479,3 +479,31 @@ fn contrast_of_codex_cursor_is_enough_in_both_themes() {
         assert!(short.is_empty(), "{name}: {short:#?}");
     }
 }
+
+/// Whitespace rendering puts a glyph on every line and in every indent, so it must be quiet:
+/// visible when looked for (at least 1.3 against the background, the bar of a selection), well
+/// under the text (at most half the text's ratio) and no brighter than the indent guides, which
+/// it is as weighty as (at most 0.1 above them), in both built-in themes.
+#[test]
+fn contrast_of_whitespace_is_quiet_in_both_themes() {
+    for name in [DEFAULT_THEME_NAME, MATRIX_THEME_NAME] {
+        let theme = Loader::new(&[]).load(name).unwrap();
+        let background = bg(&theme, "ui.background");
+        let whitespace = ratio(fg(&theme, "ui.virtual.whitespace"), background);
+        let text = ratio(fg(&theme, "ui.text"), background);
+        let guide = ratio(fg(&theme, "ui.virtual.indent-guide"), background);
+        println!("{name}: whitespace {whitespace:.2}, guide {guide:.2}, text {text:.2}");
+        assert!(
+            whitespace >= 1.3,
+            "{name}: whitespace {whitespace:.2} < 1.3"
+        );
+        assert!(
+            whitespace <= text / 2.0,
+            "{name}: whitespace {whitespace:.2} > half of the text's {text:.2}"
+        );
+        assert!(
+            whitespace <= guide + 0.1,
+            "{name}: whitespace {whitespace:.2} is brighter than the indent guide {guide:.2}"
+        );
+    }
+}

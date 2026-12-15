@@ -106,6 +106,7 @@ impl InlineDiagnosticsConfig {
             viewport_width: width,
             soft_wrap_at_text_width: true,
             unwrapped: Default::default(),
+            line_breaks: Default::default(),
         }
     }
 }

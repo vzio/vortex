@@ -2786,6 +2786,32 @@ impl Document {
                 .and_then(|theme| theme.find_highlight("ui.virtual.wrap")),
             soft_wrap_at_text_width,
             unwrapped,
+            line_breaks: self.line_break_widths(),
+        }
+    }
+
+    /// Whether whitespace rendering may draw glyphs in this document (this fork): not in a
+    /// screen's lines, such as a terminal's, which aren't text you edit.
+    pub fn draws_whitespace(&self) -> bool {
+        self.lines_of.is_none()
+    }
+
+    /// How many cells line breaks take in this document's layout (this fork): the widths of their
+    /// glyphs when whitespace rendering draws line breaks, else 1.
+    pub fn line_break_widths(&self) -> vortex_core::doc_formatter::LineBreakWidths {
+        use crate::editor::{WhitespaceRenderValue, MAX_WHITESPACE_GLYPH_WIDTH};
+        use vortex_core::unicode::width::UnicodeWidthStr;
+
+        let config = self.config.load();
+        let whitespace = &config.whitespace;
+        if !self.draws_whitespace() || whitespace.render.newline() != WhitespaceRenderValue::All {
+            return Default::default();
+        }
+        let width = |glyph: &str| glyph.width().clamp(1, MAX_WHITESPACE_GLYPH_WIDTH) as u8;
+        vortex_core::doc_formatter::LineBreakWidths {
+            lf: width(&whitespace.characters.newline),
+            crlf: width(&whitespace.characters.crlf),
+            cr: width(&whitespace.characters.cr),
         }
     }
 

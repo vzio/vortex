@@ -8,7 +8,8 @@ use vortex_core::graphemes::Grapheme;
 use vortex_core::str_utils::char_to_byte_idx;
 use vortex_core::syntax::{self, HighlightEvent, Highlighter, OverlayHighlights};
 use vortex_core::text_annotations::TextAnnotations;
-use vortex_core::{visual_offset_from_block, Position, RopeSlice};
+use vortex_core::unicode::width::UnicodeWidthStr;
+use vortex_core::{visual_offset_from_block, LineEnding, Position, RopeSlice};
 use vortex_stdx::rope::RopeSliceExt;
 use vortex_view::editor::{WhitespaceConfig, WhitespaceRenderValue};
 use vortex_view::graphics::Rect;
@@ -201,10 +202,15 @@ pub struct TextRenderer<'a> {
     pub indent_guide_char: String,
     pub indent_guide_style: Style,
     pub newline: String,
+    /// The glyph of a line break in a CRLF file, and of a carriage return that isn't part of a
+    /// line break (this fork).
+    pub crlf: String,
+    pub cr: String,
     pub nbsp: String,
     pub nnbsp: String,
     pub space: String,
-    pub tab: String,
+    /// A tab's glyph and padding for each width a tab can have (index 0 for width 1).
+    pub tabs: Vec<String>,
     pub virtual_tab: String,
     pub indent_width: u16,
     pub starting_indent: usize,
@@ -237,36 +243,44 @@ impl<'a> TextRenderer<'a> {
             characters: ws_chars,
         } = &editor_config.whitespace;
 
-        let tab_width = doc.tab_width();
-        let tab = if ws_render.tab() == WhitespaceRenderValue::All {
-            std::iter::once(ws_chars.tab)
-                .chain(std::iter::repeat_n(ws_chars.tabpad, tab_width - 1))
-                .collect()
-        } else {
-            " ".repeat(tab_width)
-        };
-        let virtual_tab = " ".repeat(tab_width);
-        let newline = if ws_render.newline() == WhitespaceRenderValue::All {
-            ws_chars.newline.into()
-        } else {
-            " ".to_owned()
+        // a terminal's lines (this fork) draw no whitespace
+        let draws = doc.draws_whitespace();
+        let glyph = |value: WhitespaceRenderValue, glyph: &str| {
+            if draws && value == WhitespaceRenderValue::All {
+                glyph.to_owned()
+            } else {
+                " ".to_owned()
+            }
         };
 
-        let space = if ws_render.space() == WhitespaceRenderValue::All {
-            ws_chars.space.into()
-        } else {
-            " ".to_owned()
-        };
-        let nbsp = if ws_render.nbsp() == WhitespaceRenderValue::All {
-            ws_chars.nbsp.into()
-        } else {
-            " ".to_owned()
-        };
-        let nnbsp = if ws_render.nnbsp() == WhitespaceRenderValue::All {
-            ws_chars.nnbsp.into()
-        } else {
-            " ".to_owned()
-        };
+        let tab_width = doc.tab_width();
+        let tabs = (1..=tab_width.max(1))
+            .map(|width| {
+                if !draws || ws_render.tab() != WhitespaceRenderValue::All {
+                    return " ".repeat(width);
+                }
+                // the glyph, then the padding to the tab's width; a tab too narrow for the glyph
+                // (`\t` in 1 cell would read as a stray `\`) draws an arrow
+                let glyph_width = ws_chars.tab.width();
+                let (glyph, glyph_width) = if glyph_width <= width {
+                    (ws_chars.tab.as_str(), glyph_width)
+                } else {
+                    ("→", 1)
+                };
+                let mut tab = glyph.to_owned();
+                for _ in glyph_width..width {
+                    tab.push_str(&ws_chars.tabpad);
+                }
+                tab
+            })
+            .collect();
+        let virtual_tab = " ".repeat(tab_width);
+        let newline = glyph(ws_render.newline(), &ws_chars.newline);
+        let crlf = glyph(ws_render.newline(), &ws_chars.crlf);
+        let cr = glyph(ws_render.newline(), &ws_chars.cr);
+        let space = glyph(ws_render.space(), &ws_chars.space);
+        let nbsp = glyph(ws_render.nbsp(), &ws_chars.nbsp);
+        let nnbsp = glyph(ws_render.nnbsp(), &ws_chars.nnbsp);
 
         let text_style = theme.get("ui.text");
 
@@ -276,10 +290,12 @@ impl<'a> TextRenderer<'a> {
             surface,
             indent_guide_char: editor_config.indent_guides.character.into(),
             newline,
+            crlf,
+            cr,
             nbsp,
             nnbsp,
             space,
-            tab,
+            tabs,
             virtual_tab,
             whitespace_style: theme.get("ui.virtual.whitespace"),
             indent_width,
@@ -337,7 +353,7 @@ impl<'a> TextRenderer<'a> {
             }
             Grapheme::Other { ref g } if g == "\u{00A0}" => " ",
             Grapheme::Other { ref g } => g,
-            Grapheme::Newline => " ",
+            Grapheme::Newline { .. } | Grapheme::CarriageReturn { .. } => " ",
         };
 
         self.surface.set_string(
@@ -375,26 +391,39 @@ impl<'a> TextRenderer<'a> {
 
         let width = grapheme.width();
         let mut is_tab = false;
+        let mut is_glyph = false;
         let space = if is_virtual { " " } else { &self.space };
         let nbsp = if is_virtual { " " } else { &self.nbsp };
         let nnbsp = if is_virtual { " " } else { &self.nnbsp };
-        let tab = if is_virtual {
-            &self.virtual_tab
-        } else {
-            &self.tab
-        };
         let grapheme = match grapheme.raw {
+            Grapheme::Tab { width } if is_virtual => {
+                is_tab = true;
+                let grapheme_tab_width = char_to_byte_idx(&self.virtual_tab, width);
+                &self.virtual_tab[..grapheme_tab_width]
+            }
             Grapheme::Tab { width } => {
                 is_tab = true;
-                let grapheme_tab_width = char_to_byte_idx(tab, width);
-                &tab[..grapheme_tab_width]
+                &self.tabs[width.clamp(1, self.tabs.len()) - 1]
+            }
+            // a line break's glyph takes the cells the layout gave it (this fork)
+            Grapheme::Newline { ending, .. } => {
+                is_glyph = true;
+                match ending {
+                    LineEnding::Crlf => &self.crlf,
+                    #[cfg(feature = "unicode-lines")]
+                    LineEnding::CR => &self.cr,
+                    _ => &self.newline,
+                }
+            }
+            Grapheme::CarriageReturn { .. } => {
+                is_glyph = true;
+                &self.cr
             }
             // TODO special rendering for other whitespaces?
             Grapheme::Other { ref g } if g == " " && !grapheme.source.is_eof() => space,
             Grapheme::Other { ref g } if g == "\u{00A0}" => nbsp,
             Grapheme::Other { ref g } if g == "\u{202F}" => nnbsp,
             Grapheme::Other { ref g } => g,
-            Grapheme::Newline => &self.newline,
         };
 
         let in_bounds = self.column_in_bounds(position.col, width);
@@ -409,6 +438,12 @@ impl<'a> TextRenderer<'a> {
                 // `render-whitespace` pads. A single `set_grapheme` would pack
                 // them into one wide cell and leave the rest unstyled.
                 self.surface.set_tab(x, y, grapheme, style);
+            } else if is_glyph {
+                // every cell of the glyph gets the style (a cursor or a selection on the break
+                // covers all of it)
+                self.surface
+                    .set_style(Rect::new(x, y, width as u16, 1), style);
+                self.surface.set_stringn(x, y, grapheme, width, style);
             } else {
                 self.surface.set_grapheme(x, y, grapheme, width, style);
             }

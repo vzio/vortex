@@ -135,7 +135,7 @@
 
 "ui.virtual" = "n_6"
 "ui.virtual.ruler" = { bg = "n_1" }
-"ui.virtual.whitespace" = "n_4"
+"ui.virtual.whitespace" = "n_3"
 "ui.virtual.indent-guide" = "n_3"
 "ui.virtual.wrap" = "n_4"
 "ui.virtual.inlay-hint" = { fg = "n_6", modifiers = ["italic"] }
