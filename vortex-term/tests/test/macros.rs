@@ -34,13 +34,13 @@ fn text(app: &Application) -> String {
 async fn a_literal_paste_replays_what_was_yanked_when_recording() -> anyhow::Result<()> {
     // yank "one" to the literal register, record a macro that pastes it at the end of the line,
     // then yank "two" into the same register and replay on the next line (charwise text pasted
-    // after a selection that ends on a line break goes before the break)
+    // after a selection that ends on a line break goes at the end of its line, after a space)
     let mut app = app_with_speed("#[one|]#\ntwo\n", 0)?;
     test_key_sequence(
         &mut app,
         // yank "one", record pasting it, yank the line "two" over it, replay
         Some("\"=yQ\"=pQjx\"=yq"),
-        Some(&|app| assert_eq!(text(app), "oneone\ntwoone\n")),
+        Some(&|app| assert_eq!(text(app), "oneone\ntwo one\n")),
         false,
     )
     .await

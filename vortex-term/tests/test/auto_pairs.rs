@@ -480,8 +480,9 @@ async fn append_basic() -> anyhow::Result<()> {
         test((
             format!("#[{}|]#", LINE_END),
             format!("a{}", pair.0),
+            // an empty line: the pair goes on it, not at the start of the next line (this fork)
             format!(
-                "#[{eol}{open}{close}|]#{eol}",
+                "{open}#[{close}|]#{eol}",
                 open = pair.0,
                 close = pair.1,
                 eol = LINE_END

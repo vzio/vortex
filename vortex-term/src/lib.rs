@@ -27,6 +27,7 @@ pub mod screens;
 pub mod terminal;
 pub mod ui;
 pub mod watch;
+pub mod whitespace_fixes;
 pub mod yank_place;
 
 use std::env::var_os;

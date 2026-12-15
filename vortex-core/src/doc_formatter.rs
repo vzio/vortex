@@ -25,7 +25,7 @@ use crate::graphemes::{Grapheme, GraphemeStr};
 use crate::selective_wrap::UnwrappedLines;
 use crate::syntax::Highlight;
 use crate::text_annotations::TextAnnotations;
-use crate::{Position, RopeSlice};
+use crate::{LineEnding, Position, RopeSlice};
 
 #[derive(Debug, Clone, Copy)]
 pub enum GraphemeSource {
@@ -126,7 +126,7 @@ impl<'a> GraphemeWithSource<'a> {
     }
 
     fn is_newline(&self) -> bool {
-        matches!(self.grapheme, Grapheme::Newline)
+        matches!(self.grapheme, Grapheme::Newline { .. })
     }
 
     fn is_eof(&self) -> bool {
@@ -154,6 +154,42 @@ pub struct TextFormat {
     pub soft_wrap_at_text_width: bool,
     /// The lines that don't wrap although `soft_wrap` is on (this fork: selective soft wrap).
     pub unwrapped: UnwrappedLines,
+    /// How many cells line breaks take (this fork): their glyphs' widths when whitespace
+    /// rendering draws them, so the layout gives a glyph its room.
+    pub line_breaks: LineBreakWidths,
+}
+
+/// How many cells each kind of line break takes (this fork): 1 by default, the width of its glyph
+/// when whitespace rendering draws line breaks. A carriage return that isn't part of a break
+/// takes `cr` too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineBreakWidths {
+    /// A line feed, and the other line endings.
+    pub lf: u8,
+    pub crlf: u8,
+    pub cr: u8,
+}
+
+impl Default for LineBreakWidths {
+    fn default() -> Self {
+        LineBreakWidths {
+            lf: 1,
+            crlf: 1,
+            cr: 1,
+        }
+    }
+}
+
+impl LineBreakWidths {
+    /// The width of a line break ending with `ending`.
+    pub fn of(&self, ending: LineEnding) -> u8 {
+        match ending {
+            LineEnding::Crlf => self.crlf,
+            #[cfg(feature = "unicode-lines")]
+            LineEnding::CR => self.cr,
+            _ => self.lf,
+        }
+    }
 }
 
 impl TextFormat {
@@ -195,6 +231,7 @@ impl Default for TextFormat {
             wrap_indicator_highlight: None,
             soft_wrap_at_text_width: false,
             unwrapped: UnwrappedLines::default(),
+            line_breaks: LineBreakWidths::default(),
         }
     }
 }
@@ -319,7 +356,13 @@ impl<'t> DocumentFormatter<'t> {
                 });
             };
 
-        let grapheme = GraphemeWithSource::new(grapheme, col, self.text_fmt.tab_width, source);
+        let mut grapheme = GraphemeWithSource::new(grapheme, col, self.text_fmt.tab_width, source);
+        // a line break takes the cells of its glyph (this fork)
+        match &mut grapheme.grapheme {
+            Grapheme::Newline { ending, width } => *width = self.text_fmt.line_breaks.of(*ending),
+            Grapheme::CarriageReturn { width } => *width = self.text_fmt.line_breaks.cr,
+            _ => (),
+        }
 
         Some(grapheme)
     }
@@ -394,6 +437,7 @@ impl<'t> DocumentFormatter<'t> {
         self.word_buf.clear();
         let mut word_width = 0;
         let mut word_chars = 0;
+        let mut wrapped_for_break = false;
 
         if self.exhausted {
             return;
@@ -434,12 +478,29 @@ impl<'t> DocumentFormatter<'t> {
             let Some(grapheme) = self.next_grapheme(col, char_pos) else {
                 return;
             };
+            // a line break's glyph wider than a cell gets its room, never drawn past the edge
+            // (this fork): the word goes to the next visual line with it, or, a word too long to
+            // move, ends here and the break goes alone (the next word, empty, is moved)
+            if grapheme.is_newline()
+                && grapheme.width() > 1
+                && col + grapheme.width() > self.text_fmt.viewport_width as usize
+                && col > 0
+                && !wrapped_for_break
+            {
+                self.peeked_grapheme = Some(grapheme);
+                if word_width > self.text_fmt.max_wrap as usize {
+                    return;
+                }
+                wrapped_for_break = true;
+                word_width = self.wrap_word();
+                continue;
+            }
             word_chars += grapheme.doc_chars();
 
             // Track indentation
             if !grapheme.is_whitespace() && self.indent_level.is_none() {
                 self.indent_level = Some(self.visual_pos.col);
-            } else if grapheme.grapheme == Grapheme::Newline {
+            } else if grapheme.is_newline() {
                 self.indent_level = None;
             }
 
@@ -497,9 +558,9 @@ impl<'t> Iterator for DocumentFormatter<'t> {
         if !grapheme.is_virtual() {
             self.annotations.process_virtual_text_anchors(&grapheme);
         }
-        if grapheme.raw == Grapheme::Newline {
+        if matches!(grapheme.raw, Grapheme::Newline { .. }) {
             // move to end of newline char
-            self.visual_pos.col += 1;
+            self.visual_pos.col += grapheme.width();
             let virtual_lines =
                 self.annotations
                     .virtual_lines_at(self.char_pos, self.visual_pos, self.line_pos);

@@ -22,9 +22,23 @@ pub fn tab_width_at(visual_x: usize, tab_width: u16) -> usize {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Grapheme<'a> {
-    Newline,
-    Tab { width: usize },
-    Other { g: GraphemeStr<'a> },
+    /// A line break, `width` cells wide: 1, or the width of its glyph when whitespace rendering
+    /// draws it (this fork: [`crate::doc_formatter::LineBreakWidths`]).
+    Newline {
+        ending: LineEnding,
+        width: u8,
+    },
+    Tab {
+        width: usize,
+    },
+    /// A carriage return that isn't part of a line break (this fork), `width` cells wide like a
+    /// line break.
+    CarriageReturn {
+        width: u8,
+    },
+    Other {
+        g: GraphemeStr<'a>,
+    },
 }
 
 impl<'a> Grapheme<'a> {
@@ -38,7 +52,10 @@ impl<'a> Grapheme<'a> {
             g if g == "\t" => Grapheme::Tab {
                 width: tab_width_at(visual_x, tab_width),
             },
-            _ if LineEnding::from_str(&g).is_some() => Grapheme::Newline,
+            _ if let Some(ending) = LineEnding::from_str(&g) => {
+                Grapheme::Newline { ending, width: 1 }
+            }
+            g if g == "\r" => Grapheme::CarriageReturn { width: 1 },
             _ => Grapheme::Other { g },
         }
     }
@@ -59,7 +76,7 @@ impl<'a> Grapheme<'a> {
             // than 2 and graphemes are usually atmost two visible codepoints wide
             Grapheme::Other { ref g } => grapheme_width(g),
             Grapheme::Tab { width } => width,
-            Grapheme::Newline => 1,
+            Grapheme::Newline { width, .. } | Grapheme::CarriageReturn { width } => width as usize,
         }
     }
 
@@ -79,7 +96,7 @@ impl<'a> Grapheme<'a> {
 impl Display for Grapheme<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Grapheme::Newline => write!(f, " "),
+            Grapheme::Newline { .. } | Grapheme::CarriageReturn { .. } => write!(f, " "),
             Grapheme::Tab { width } => {
                 for _ in 0..width {
                     write!(f, " ")?;

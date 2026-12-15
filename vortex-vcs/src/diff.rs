@@ -40,6 +40,9 @@ struct DiffInner {
 pub struct DiffHandle {
     channel: UnboundedSender<Event>,
     diff: Arc<RwLock<DiffInner>>,
+    /// The latest diff base, set as soon as it is given: the worker's diff may still be on an
+    /// older one (this fork: [`DiffHandle::changed_lines`] must never use a stale diff).
+    base: Arc<RwLock<Rope>>,
     inverted: bool,
 }
 
@@ -57,10 +60,12 @@ impl DiffHandle {
             diff_finished_notify: Arc::default(),
             diff_alloc: imara_diff::Diff::default(),
         };
+        let base = Arc::new(RwLock::new(diff_base.clone()));
         let handle = tokio::spawn(worker.run(diff_base, doc));
         let differ = DiffHandle {
             channel: sender,
             diff,
+            base,
             inverted: false,
         };
         (differ, handle)
@@ -103,7 +108,32 @@ impl DiffHandle {
 
     /// Updates the base text of the diff. Returns if the update was successful.
     pub fn update_diff_base(&self, diff_base: Rope) -> bool {
+        *self.base.write() = diff_base.clone();
         self.update_document_impl(diff_base, !self.inverted, None)
+    }
+
+    /// The latest diff base (this fork), even before the worker has diffed against it.
+    pub fn diff_base(&self) -> Rope {
+        self.base.read().clone()
+    }
+
+    /// The lines of `doc` that differ from the latest diff base (this fork): the new side of
+    /// each hunk, added or modified lines, as ranges of line indices. The worker's diff is used
+    /// when it is of `doc` and that base; when it lags behind (it is debounced), the same diff
+    /// is computed here, in memory. `None` when the texts are too large to diff.
+    pub fn changed_lines(&self, doc: &Rope) -> Option<Vec<std::ops::Range<u32>>> {
+        let base = self.diff_base();
+        {
+            let diff = self.diff.read();
+            if diff.doc == *doc && diff.diff_base == base {
+                return Some(diff.hunks.iter().map(|hunk| hunk.after.clone()).collect());
+            }
+        }
+        let interner = line_cache::InternedRopeLines::new(base, doc.clone());
+        let lines = interner.interned_lines()?;
+        let mut diff = imara_diff::Diff::default();
+        worker::compute(&mut diff, lines);
+        Some(diff.hunks().map(|hunk| hunk.after).collect())
     }
 
     fn update_document_impl(
