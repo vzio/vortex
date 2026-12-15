@@ -231,8 +231,9 @@ async fn surround_add_leaves_the_indentation_and_the_break_outside() -> anyhow::
     );
     // a break inside a charwise selection stays inside
     assert_eq!(text_after("a#[b\nc|]#d\n", "ms(").await?, "a(b\nc)d\n");
-    // only whitespace: wrapped as it is
-    assert_eq!(text_after("#[ |]#   \nb\n", "xms(").await?, "(    \n)b\n");
+    // only whitespace: wrapped whole, the break still outside; a lone break gets an empty pair
+    assert_eq!(text_after("#[ |]#   \nb\n", "xms(").await?, "(    )\nb\n");
+    assert_eq!(text_after("a\n#[\n|]#b\n", "ms(").await?, "a\n()\nb\n");
     // every pair, `ms<ret>` too
     assert_eq!(
         text_after("#[ |]# ab\nc\n", "xms<ret>").await?,

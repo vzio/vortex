@@ -7084,7 +7084,7 @@ fn surround_add(cx: &mut Context) {
 /// Where `ms` puts its pair around a range (this fork): from the first line's text to the end of
 /// the last line's text, so the indentation the range starts in and the line break it ends on
 /// stay outside. Breaks inside the range stay in it, and a range of only whitespace is kept
-/// whole.
+/// whole but for its final break: a lone break gets an empty pair before it.
 fn surround_add_bounds(text: RopeSlice, range: &Range) -> (usize, usize) {
     let (from, mut to) = (range.from(), range.to());
     if to > from && char_is_line_ending(text.char(to - 1)) {
@@ -7102,7 +7102,7 @@ fn surround_add_bounds(text: RopeSlice, range: &Range) -> (usize, usize) {
         }
     }
     if start >= to {
-        return (from, range.to());
+        return (from, to);
     }
     (start, to)
 }

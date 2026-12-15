@@ -193,8 +193,8 @@ mod tests {
     /// Appends `x` to the end of the line `line`.
     fn append(doc: &mut Document, view_id: ViewId, line: usize, x: &str) {
         let text = doc.text();
-        let end = text.line_to_char(line + 1) - 1 - 2; // before "  \n"
-        let end = end + 2; // ... after the trailing whitespace
+        // before the line ending, after the trailing whitespace
+        let end = text.line_to_char(line + 1) - 1;
         let transaction = Transaction::insert(text, &Selection::point(end), x.into());
         doc.apply(&transaction, view_id);
     }

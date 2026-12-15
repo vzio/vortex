@@ -44,6 +44,7 @@ mod test {
     mod hunks;
     mod inline_blame;
     mod language_theme;
+    mod line_break_guard;
     mod line_history;
     mod macros;
     mod markdown_links;
@@ -70,6 +71,7 @@ mod test {
     mod terminal_popup;
     mod uncommitted;
     mod watch;
+    mod whitespace_fixes;
     mod worktrees;
     mod x_empty_line;
     mod yank_place;
