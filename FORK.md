@@ -126,9 +126,11 @@ which can be older than `rust-version`. Notable in the bump:
 - [Worktrees](#worktrees)
 - [Watch mode](#watch-mode)
 - [History and bookmarks](#history-and-bookmarks)
+- [The built-in themes](#the-built-in-themes)
 - [The vortex theme](#the-vortex-theme)
 - [Theme effects](#theme-effects)
-- [The Matrix theme](#the-matrix-theme)
+- [The phosphor theme](#the-phosphor-theme)
+- [The mono theme](#the-mono-theme)
 - [A theme per language](#a-theme-per-language)
 - [Practice](#practice)
 - [Tutor](#tutor)
@@ -168,7 +170,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Markdown writing helpers | `vortex-term/src/markdown_writing.rs` and `vortex-term/src/markdown_writing/` (`lists.rs` list continuation and renumbering, `actions.rs` the Markdown actions, `format.rs` format on save and its fallback, `tables.rs` the table alignment), `vortex-term/src/builtin_actions.rs` (the built-in actions of `space a`), `vortex-term/tests/test/markdown_writing.rs` |
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
-| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves, `index.rs` the Index: the three columns, tiers, numbers, overflow; `folio.rs` the Folio's model, the relations among its items, layout, routing and drawing; `sections.rs` what is below a node, in sections (the Bibliography: children, symbols, imports, callers, implementations, references, changes with, used...), their labels and their order; `cycles.rs` import cycles (strongly connected components); `minimap.rs` the minimap, structure and relations; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model (relations, history, coupling, used parts, packages), `coupling.rs` the change-coupling rules, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests (incoming calls, implementation, type definition, streamed references, hover, used parts), `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `screen/index.rs` the Index on the screen (its place, keys, numbers, settling and the minimap), `session.rs` the session cache, the background layout and scans (import sites too), the history walk, the plan, starting the servers and the "no server" notes (`start_servers`, `no_server`), `gather.rs` the task that asks the language servers (callers and the symbol relations on demand, streamed references), `folio.rs` the Folio's screen, its state in the session, sending, stories and commands, the `codex_package` completer in `vortex-term/src/ui/mod.rs`), `vortex-vcs/src/git/history.rs` (`for_each_commit_files`, `head_id`: the walk of the newest commits) and the `DiffProviderRegistry` methods that reach it, partial results in `vortex-lsp` (`Client::partial_results`, `Partial`, and `$/progress` with a registered token routed to its request in `transport.rs`), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_servers.rs` (starting the servers, the notes), `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_folio.rs` (the Folio: sending, stories with the fake server, relations, drawing, keys), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-view/src/editor.rs` (`CodexConfig`, `[editor.codex] history-commits` and `start-servers`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` and `transport.rs` (`Client::requests_sent`, partial results), `vortex-vcs/src/lib.rs` (the history walk), `vortex-core/src/syntax/config.rs` (the five picker keys are gone), `vortex-term/src/ui/editor.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints, the cursor and the relations: `CODEX_TINTS`, `codex_cursor`, `codex_relation`), `theme.toml` and `matrix_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
+| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves, `index.rs` the Index: the three columns, tiers, numbers, overflow; `folio.rs` the Folio's model, the relations among its items, layout, routing and drawing; `sections.rs` what is below a node, in sections (the Bibliography: children, symbols, imports, callers, implementations, references, changes with, used...), their labels and their order; `cycles.rs` import cycles (strongly connected components); `minimap.rs` the minimap, structure and relations; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model (relations, history, coupling, used parts, packages), `coupling.rs` the change-coupling rules, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests (incoming calls, implementation, type definition, streamed references, hover, used parts), `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `screen/index.rs` the Index on the screen (its place, keys, numbers, settling and the minimap), `session.rs` the session cache, the background layout and scans (import sites too), the history walk, the plan, starting the servers and the "no server" notes (`start_servers`, `no_server`), `gather.rs` the task that asks the language servers (callers and the symbol relations on demand, streamed references), `folio.rs` the Folio's screen, its state in the session, sending, stories and commands, the `codex_package` completer in `vortex-term/src/ui/mod.rs`), `vortex-vcs/src/git/history.rs` (`for_each_commit_files`, `head_id`: the walk of the newest commits) and the `DiffProviderRegistry` methods that reach it, partial results in `vortex-lsp` (`Client::partial_results`, `Partial`, and `$/progress` with a registered token routed to its request in `transport.rs`), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_servers.rs` (starting the servers, the notes), `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_folio.rs` (the Folio: sending, stories with the fake server, relations, drawing, keys), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-view/src/editor.rs` (`CodexConfig`, `[editor.codex] history-commits` and `start-servers`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` and `transport.rs` (`Client::requests_sent`, partial results), `vortex-vcs/src/lib.rs` (the history walk), `vortex-core/src/syntax/config.rs` (the five picker keys are gone), `vortex-term/src/ui/editor.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints, the cursor and the relations: `CODEX_TINTS`, `codex_cursor`, `codex_relation`), `theme.toml` and `phosphor_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
 | Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
@@ -176,7 +178,8 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | History and bookmarks | `vortex-view/src/history.rs` (what records a jump, `Editor::record_jump`, the places of a view, the toggle), `vortex-view/src/bookmarks.rs` (the bookmarks of a buffer, mapped through its changes; the closed files' bookmarks; the ring), `vortex-term/src/history.rs` (`ga`, the toggle, the history picker, showing a screen again, the bookmark commands and picker), the `bookmarks` gutter in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/history.rs` |
 | The vortex theme | `theme.toml` (the theme), `helix_theme.toml` (upstream's default theme), the built-in themes in `vortex-view/src/theme.rs` |
 | Theme effects | `vortex-view/src/effects.rs` (the `[effects]` table: parsing, validation, inheritance), `vortex-term/src/ui/glitch.rs` (the glitch and its wake-ups), `vortex-term/src/dashboard/charset.rs` (blocks or the measured ASCII ramp), `vortex-term/src/terminal/phosphor.rs` (the phosphor filter), the glitch over error diagnostics in `vortex-term/src/ui/text_decorations/diagnostics.rs` (where the ghost text of errors is) and `glitch_diagnostics` in `vortex-term/src/ui/editor.rs` |
-| The Matrix theme | `matrix_theme.toml` (the theme and its effects), built in by `vortex-view/src/theme.rs`, `vortex-view/src/contrast_tests.rs` (the contrast test) |
+| The phosphor theme | `phosphor_theme.toml` (the theme and its effects), built in by `vortex-view/src/theme.rs` (with its old name `matrix`, `MATRIX_ALIAS`), `vortex-view/src/contrast_tests.rs` (the contrast test) |
+| The mono theme | `mono_theme.toml` (the theme), built in by `vortex-view/src/theme.rs` (`MONO_THEME_DATA`, merged over the vortex theme's), `vortex-view/src/mono_tests.rs` (no purple, every syntax scope set, the weights, the reds by meaning, the modes), the mono rows of `vortex-view/src/contrast_tests.rs`; the scopes it added: `ui.picker.match` (`Theme::picker_match`, read in `vortex-term/src/ui/picker.rs` and `ui/explorer/row.rs`), `ui.dashboard.language.N` (`vortex-term/src/dashboard/render.rs`), `diff.plus.line` (the hunk previews, `vortex-term/src/commands/changes.rs`) |
 | A theme per language | `vortex-view/src/language_theme.rs` (which theme to show, the themes loaded, the toggle); `theme` on `LanguageConfiguration` in `vortex-core/src/syntax/config.rs`; `language_themes` and `theme_swapped` in `vortex-view/src/editor.rs`; the call before each frame in `Application::render` (`vortex-term/src/application.rs`, with `EditorView::has_dashboard`); `:theme` and `:language-themes` in `commands/typed.rs`; tests in `vortex-term/tests/test/language_theme.rs` |
 | Saved macros, the literal register, playback | `vortex-view/src/key_macro.rs` (the recording with its literal steps, the macro text and its parsing, `Playback`, `UndoBase`), `vortex-term/src/macros/` (`mod.rs`; `saved.rs` the TOML files, `:save-macro` and `:delete-macro`, trust, `.git/info/exclude`; `actions.rs` the provider of `space a`; `literal.rs` the literal paste; `play.rs` stepping, the timer, `Esc`, the mode bar's row, `frames` for tests), `History::squash` in `vortex-core/src/history.rs`, `vortex-term/tests/test/macros.rs`, `runtime/practice/macros/05-the-fixed-word.toml` |
 | Practice | `vortex-term/src/practice.rs`, `vortex-term/src/practice/`, `runtime/practice/`, `vortex-term/tests/test/practice.rs`, `vortex-term/tests/test/practice_daily.rs` |
@@ -308,7 +311,7 @@ first, the gutter click (a breakpoint only in debug mode) and the view mode curs
 in `vortex-view/src/editor.rs` and `breakpoint_pauses` in `vortex-view/src/debug/engine.rs`;
 `DebugState::mode` in `vortex-view/src/debug/mod.rs`; `History::seek` and `nearest` in
 `vortex-view/src/debug/history.rs`; `takes` of `DebugTemplate` in `vortex-core/src/syntax/config.rs`
-and `languages.toml`; the debug mode scopes in `theme.toml` and `matrix_theme.toml`.
+and `languages.toml`; the debug mode scopes in `theme.toml` and `phosphor_theme.toml`.
 
 The `@public` captures of `runtime/queries/rust/tags.scm` and the definitions added to
 `runtime/queries/typescript/tags.scm`; hierarchical document symbols in the client's capabilities
@@ -317,7 +320,7 @@ The `@public` captures of `runtime/queries/rust/tags.scm` and the definitions ad
 documents' diagnostics and `jump_to_position` made `pub(crate)` in `commands/lsp.rs`; `autotests =
 false` and the test targets listed in `vortex-term/Cargo.toml`, for the fake server's binary.
 
-Codex changes core files: `ScreenKind::Codex` and `ScreenKind::Folio` in `vortex-view/src/screen.rs` (and the Folio's placement in `show_screen`); `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`, and the `:folio*` commands there with the `folio_story` completer in `ui/mod.rs`; the Codex and Folio arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS` and `Theme::codex_tint`, `codex_cursor`, `codex_relation` in `vortex-view/src/theme.rs`, with `Theme::codex_folio` and the `ui.codex.folio` scope (falling back to `info`), and the `ui.codex.tint.*` and `ui.codex.cursor` scopes and `ui.codex.relation` (which falls back to `keyword`), all set in `theme.toml` and `matrix_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in `vortex-codex/src/documents.rs`; `Client::requests_sent` and the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`); the mouse wheel over a screen's window in `vortex-term/src/ui/editor.rs`; the type hierarchy in the client's capabilities and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
+Codex changes core files: `ScreenKind::Codex` and `ScreenKind::Folio` in `vortex-view/src/screen.rs` (and the Folio's placement in `show_screen`); `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`, and the `:folio*` commands there with the `folio_story` completer in `ui/mod.rs`; the Codex and Folio arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS` and `Theme::codex_tint`, `codex_cursor`, `codex_relation` in `vortex-view/src/theme.rs`, with `Theme::codex_folio` and the `ui.codex.folio` scope (falling back to `info`), and the `ui.codex.tint.*` and `ui.codex.cursor` scopes and `ui.codex.relation` (which falls back to `keyword`), all set in `theme.toml` and `phosphor_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in `vortex-codex/src/documents.rs`; `Client::requests_sent` and the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`); the mouse wheel over a screen's window in `vortex-term/src/ui/editor.rs`; the type hierarchy in the client's capabilities and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
 
 The hex view changes core files: `ScreenKind::Hex` in `vortex-view/src/screen.rs`; binary files
 opening with `open_binary` in `Editor::open` (`vortex-view/src/editor.rs`); `is_binary`, moved from
@@ -351,7 +354,8 @@ not running a command watch mode holds, and the `watch_*` static commands, in `c
 
 The vortex theme changes `vortex-view/src/theme.rs` (the built-in themes and their names, the
 `default` alias), the `:theme` completion in `vortex-term/src/ui/mod.rs` and the theme check in
-`xtask`; the Matrix theme is one more built-in theme there.
+`xtask`; the phosphor and mono themes are two more built-in themes there, and `VORTEX_THEMES`
+lists the three for the checks that cover them all.
 
 Theme effects change core files: the `effects` of `Theme` and `Theme::effects`, the `effects` key
 taken out of the styles in `build_theme_values` and merged key by key in `Loader::merge_themes`,
@@ -419,7 +423,7 @@ named on the command line opening rendered in `Application::new` (and `Applicati
 the tests' way to the page); the file tree's `open_selected`
 (`ui/explorer.rs`); `markdown_view` in `commands.rs` and `V` in `keymap/default.rs`;
 `:markdown-view` in `typed.rs`; `ui::markdown` made public for `highlighted_code_block`; the
-Markdown scopes and `ui.markdown.*` in `theme.toml` and `matrix_theme.toml`.
+Markdown scopes and `ui.markdown.*` in `theme.toml` and `phosphor_theme.toml`.
 
 Markdown links change core files: `goto_definition` in `vortex-term/src/commands/lsp.rs` (the
 resolver first, the language servers when the cursor isn't on a link), and in the same file the
@@ -1793,7 +1797,7 @@ be non-empty and at most 4 cells wide, `tabpad` exactly 1 cell; the config load 
   end are inline text before the break, so the glyph follows them.
 - **No cost when off.** With rendering off a break is 1 cell, as before.
 - **Drawn dim.** `ui.virtual.whitespace` styles every glyph. The vortex theme uses `n_3` for it
-  and the matrix theme `faint`, the indent guides' colors, so dotted indentation and `\n` on every
+  and the phosphor theme `faint`, the indent guides' colors, so dotted indentation and `\n` on every
   line read as quiet background. The contrast test checks a "quiet" bound: visible against the
   background, at most half of `ui.text`'s contrast, no brighter than the indent guide.
 - **Where it is drawn:** text documents, the practice buffer and the previews of files in pickers.
@@ -2932,10 +2936,10 @@ The rates are chances per cell per second: `glitch-diagnostics = 0.02` gives eac
 error's ghost text a 2% chance a second to glitch.
 
 The table is read once, when the theme loads, and inherited through `inherits` key by key, like
-the palette: a theme that inherits from `matrix` and sets only `dashboard-logo = "runes"` keeps the
-Matrix's other effects. A wrong value (a name that isn't one of the choices, a rate that isn't a
-number from 0 to 10, something that isn't a color, a key that isn't an effect) is a warning like
-the theme's other ones (in the log, and in `cargo xtask themecheck`), and that effect keeps its
+the palette: a theme that inherits from `vortex_phosphor` and sets only
+`dashboard-logo = "runes"` keeps the phosphor theme's other effects. A wrong value (a name that
+isn't one of the choices, a rate that isn't a number from 0 to 10, something that isn't a color, a
+key that isn't an effect) is a warning like the theme's other ones (in the log, and in `cargo xtask themecheck`), and that effect keeps its
 default: the theme still loads.
 
 ### The glitch
@@ -2948,8 +2952,8 @@ the vortex and error diagnostics use it now, each with its own rate and duration
 - **When.** Glitches are a Poisson process over the cells on screen: with `n` cells at a rate `r`,
   the time to the next glitch is drawn from an exponential distribution of rate `n × r`, and it
   lands on one of the cells at random. At any moment about `r × 0.4 s` of the cells are glitched:
-  the Matrix's `glitch-logo = 0.06` keeps about 3 of the classic title's 126 letter cells changing
-  at once, its `glitch-background = 0.004` about 8 of a 160 × 50 vortex's 5,000 cells.
+  the phosphor theme's `glitch-logo = 0.06` keeps about 3 of the classic title's 126 letter cells
+  changing at once, its `glitch-background = 0.004` about 8 of a 160 × 50 vortex's 5,000 cells.
 - **What.** ASCII letters, digits and `@#$%&*+=-:;/\|<>?!`, one column each, in the cell's own
   color: no other Unicode, nothing double-width, so every terminal and font shows it.
 - **No constant redraws.** After a frame, the glitch asks for one more frame at its next change,
@@ -2962,8 +2966,8 @@ the vortex and error diagnostics use it now, each with its own rate and duration
   characters, five frames each: the start, three more characters, the end), 265 bytes a second
   written to the terminal, 0.33% of a CPU; the same file in a theme without
   effects, 0 frames and 0%.
-  The Matrix's dashboard is where frames keep coming: with a `static` vortex, about 20 glitches a
-  second over its 5,000 cells and 8 over the classic title's 126 letters draw 24 frames a second,
+  The phosphor theme's dashboard is where frames keep coming: with a `static` vortex, about 20
+  glitches a second over its 5,000 cells and 8 over the classic title's 126 letters draw 24 frames a second,
   writing 5.3 KiB/s and taking 2.8% of a CPU. Each of those frames draws the whole
   dashboard, but a still vortex reuses the light of its last frame.
 - **Error diagnostics.** Only the ghost text Vortex draws for diagnostics of severity error, at
@@ -3004,31 +3008,55 @@ scaled down; brighter colors go on from it towards white, so white stays white.
 
 The filter is off by default, and then costs one check per frame of a terminal.
 
-## The Matrix theme
+## The phosphor theme
 
-`matrix`, built in like `vortex`: phosphor green on pure black. A bit of a joke, and genuinely
-usable: with one hue, contrast and style carry the meaning.
+`vortex_phosphor`, built in like `vortex`: phosphor green on pure black, a CRT's glow. A bit of
+a joke, and genuinely usable: with one hue, contrast and style carry the meaning.
 
 ```toml
-theme = "matrix"
+theme = "vortex_phosphor"
 ```
 
-- **Greens by brightness**: bright (`#7dff9b`) for keywords, functions and what matters, normal
-  (`#33dd66`) for text, dim (`#2fa84f`) for comments, line numbers and inactive things. The one
-  other hue is **red for errors** (`#ff3b3b`): error diagnostics, their gutter and statusline marks,
-  a failed shell or debug session.
-- **Style does the rest**: bold for keywords, definitions and what matters; italics for comments,
-  types, parameters and hints; tinted green backgrounds for strings, selections, search matches,
-  the current line, diagnostics and diff lines.
+`theme = "matrix"`, the name it had before, still loads it (also in `inherits` and in a language's
+`theme`), but it isn't listed.
+
+- **Greens by brightness**, each step meaning one thing: bright (`#7dff9b`) for what leads
+  (functions, headings, the primary cursor), normal (`#33dd66`) for the code, a step below for
+  qualifiers (attributes, namespaces, labels), dim (`#2fa84f`) for comments, line numbers and
+  inactive things, and softer still (`#279a45`) for punctuation and operators. The one other hue
+  is **red for errors** (`#ff3b3b`): error diagnostics, their gutter and statusline marks, a
+  failed shell or debug session.
+- **Style does the rest**: bold for keywords, functions and what matters; italics for comments,
+  types, parameters and hints; tinted green backgrounds for strings and constants, selections,
+  search matches, the current line, diagnostics and diff lines.
 - Warnings, info and hints differ by brightness and weight only (bold with a curly underline,
   normal with a dotted one, dim italic). Diffs: additions bright, deletions dim, with the `+`/`-`
   marks; conflicts bright on a tinted background.
 - Every scope the vortex theme sets is set too (selections and cursors, the dashboard, the debug
   panel, the hex view, the commit log, watch mode's markers, bookmarks, line history,
   `:practice`...), so nothing falls back to an unreadable default.
-- Its effects: the ASCII charset and the classic logo on the dashboard (runes and the Matrix
+- Its effects: the ASCII charset and the classic logo on the dashboard (runes and phosphor
   don't mix), a glitch on the logo (0.06), a slow one on the vortex (0.004), 0.02 on error
   diagnostics, and the terminals through a phosphor filter of its text green.
+
+**What it took from Alabaster.** tonsky's [Alabaster](https://tonsky.me/blog/syntax-highlighting/)
+highlights few things so that they stand out. The phosphor theme keeps its bolds and italics, its
+character, and takes Alabaster's discipline about what deserves attention:
+
+- *Not everything is highlighted*: only functions are bright and bold. Keywords stay bold at the
+  text's green, so the code's definitions and calls lead; constructors, enum variants, builtins,
+  macros, tags and `self` step down from bright to the text's green with their bold or italics.
+- *Strings and constants are one family*: numbers, constants, booleans and characters sit on the
+  strings' shade (`g_1`); escapes, regular expressions and special strings on the stronger
+  `g_2`.
+- *Punctuation and operators recede*: from 7.8:1 and 8.3:1, close to the text, to 5.8:1, below
+  the comments (6.8:1) and still readable on the current line.
+- *Comments are a second voice*: dim and italic, between the punctuation and the code.
+- *Few steps*: each green means one thing, written next to it in the palette. `special`, a syntax
+  capture too (Rust's `?`), is plain text; a picker's fuzzy match is `ui.picker.match`.
+
+`line` (3.1:1) for punctuation, Alabaster's own proportion, was tried and read worse: on pure
+black a lone `}` and the braces inside strings all but vanished.
 
 Markdown follows the same idea: headings go from bright to dim green as the level goes down, bold,
 and levels 1 to 3 sit on a dark green band. Strikethrough is crossed out and dim. The render mode
@@ -3041,7 +3069,94 @@ selections, strings) at least 4.5:1, the selection and the cursor distinguishabl
 and the background. Measured: text 11.7:1 on the background, comments and
 inactive text 6.8:1, text on the primary selection 5.1:1 (its lowest pair), errors 5.9:1, the
 selection 1.7:1 against the background and the cursor 16.7:1. The same rows run on the vortex
-theme too, printed only (`cargo test -p vortex-view contrast -- --nocapture`).
+theme too, printed only (`cargo test -p vortex-view contrast -- --nocapture`). Its syntax keeps
+Alabaster's order (punctuation below comments below the text below the functions, keywords at the
+text's green, literals on the strings' shade), with punctuation and operators at least 4.5:1, on
+the current line too, and literals 4.5:1 on their shade.
+
+## The mono theme
+
+`vortex_mono`, built in like the others: [Alabaster Mono](https://tonsky.me/blog/syntax-highlighting/)'s
+sober greys in Vortex's colors. Its only hue is the vortex theme's red; there is no purple
+anywhere.
+
+```toml
+theme = "vortex_mono"
+```
+
+**From Alabaster Mono, its design.** The syntax is almost all one grey. Strings and constants sit
+on a faint background shade, escapes and special strings on a slightly stronger one. Comments are
+a dimmer grey, punctuation and operators dimmer still. Definitions, types, keywords, variables
+and calls are plain text. Only what is wrong or changed gets a color. No bold or italic in code:
+Markdown's headings and bold text and errors are bold, Markdown's italic text is italic, and
+nothing else.
+
+**From the vortex theme, everything else.** It inherits `vortex`, so it keeps its backgrounds,
+greys, bolds in the UI, effects and every scope of this fork's screens, and replaces only the
+syntax, Markdown, and every scope whose color was one of the vortex theme's purples. Its greys are
+the vortex theme's own steps, picked by contrast against its background to match Alabaster Mono's
+steps against its own:
+
+| Alabaster Mono's role | Alabaster Mono (on its background) | `vortex_mono` |
+| --- | --- | --- |
+| Text | `#cecece`, 11.8:1 | `n_10`, 11.3:1 (the palette's `text` moves up to it) |
+| Comments | `#777777`, 4.2:1 | `n_7`, 4.7:1 |
+| Punctuation, operators | `#555555`, 2.5:1 | `n_5`, 2.2:1 |
+| Inlay hints, virtual text | `#555555`, 2.5:1 | `n_5`, 2.2:1 |
+| The shade of strings and constants | `#2a2a2a`, 1.30:1 | `n_3`, 1.32:1 |
+| The shade of escapes and special strings | `#333333`, 1.47:1 | `n_4`, 1.64:1 |
+
+**Its colors, all the vortex theme's reds:**
+
+| Meaning | Color |
+| --- | --- |
+| Errors (bold), deletions, the error diagnostic | `red` |
+| Warnings, changes | `red_faded` |
+| Conflicts | `red_light` |
+| Additions, info | `n_11`, the brightest grey; hints stay the vortex theme's `n_8` |
+| What a picker's fuzzy match found (`ui.picker.match`) | `red_light` |
+
+In the gutter the three signs read white added, faded red changed, red removed. Where whole lines
+show as added (the diff view, the previews of hunks in the change lists and the commit log), a
+white line next to near-white code would barely differ, so added lines sit on a faint grey band:
+the diff view blends the white of `diff.plus` into its background by itself, and the previews read
+`diff.plus.line`. Removed lines keep their red. Untouched code is never dimmed to make room.
+
+**No purple.** Every scope whose color came from the vortex theme's purples (`purple`,
+`purple_mid`, `purple_light`, `purple_soft`, `purple_dark`, `cursor`, `cursor_dim`, `plum`,
+`selection`, `selection_primary`, `codex_cursor`, `band_purple`, `mode_screen`) moves to a grey,
+white or a red:
+
+- **The modes**: normal is `red` with white text, insert a dark red fill (`red_fill`), select the
+  vortex theme's `crimson`, in the statusline and the primary cursor (insert's cursor stays the
+  vortex theme's light grey bar).
+- **Selections** are dark red fills (`band_red`, the primary `red_shade`), never a grey a string's
+  shade could be mistaken for; the cursor line, menus and popups keep their greys, and a menu's
+  selected item is `red_fill`.
+- **The dashboard**: the title and the spinner `red`, the title's shadow `red_fill`, the keys white
+  on `red`; the vortex fades from the title's red at the eye into the black of the background at
+  the rim (`ui.dashboard.vortex.1` and `.2`), so its outer arms all but vanish. Its languages take
+  `ui.dashboard.language.1` to `.5`, reds and greys in turn, since the syntax they would come
+  from is one grey.
+- **Markdown**: headings 1 to 3 on a strong red band, a faint red band and a grey band; their
+  text goes from white down one grey step a level (`white`, `n_11`, `n_10`, `n_9`, `n_8`, `n_7`).
+- **Codex** (the cursor `red_shade`, the relations `red_light`, the tints of top folders greys and
+  reds in turn), watch and debug mode (their screen a faint red, `red_screen`), the hex view, the
+  terminals' and the debugger's statusline items, `:practice`, jump labels: greys, white and reds.
+
+The palette adds four entries: `white`, `red_fill` (`#5a1a22`), `red_shade` (`#4a141c`) and
+`red_screen` (`#1a1011`).
+
+Its tests (`vortex-view/src/mono_tests.rs`) check that no style it resolves, its own or
+inherited, uses a purple of the vortex theme, by value; that it sets every syntax and Markdown
+scope the vortex theme sets; Alabaster Mono's weights; the reds by meaning; and that the three
+modes differ. Its contrast minimums are in `vortex-view/src/contrast_tests.rs`: text 11.3:1,
+comments 4.7:1 (no more than half the text's), punctuation 2.2:1, strings 8.5:1 on their shade,
+the modes 5.1, 9.1 and 6.5:1.
+
+Inspired by tonsky's [Alabaster](https://github.com/tonsky/sublime-scheme-alabaster) and its Mono
+variant, and by Wolf's [wolf-alabaster](https://github.com/wolf/alabaster-for-helix) themes
+(`wolf-alabaster-dark-mono` is in `runtime/themes/`); no file was copied.
 
 ## A theme per language
 
@@ -3067,8 +3182,8 @@ theme = "gruvbox"
   them on.
 - **Screens keep the main theme**: the dashboard and the side by side diff are not a language.
 - **Effects come along.** A theme's `[effects]` are part of it (see [Theme effects](#theme-effects)):
-  a language whose theme is `matrix` glitches its error diagnostics, and the dashboard keeps the
-  main theme's effects.
+  a language whose theme is `vortex_phosphor` glitches its error diagnostics, and the dashboard
+  keeps the main theme's effects.
 - **Loaded once.** Each language theme is loaded the first time it is needed and kept in memory
   for the run; nothing is written to disk. One that fails to load (a typo, no `ui.selection`) is
   a warning in the log, once, and the language uses the main theme.
@@ -3901,7 +4016,7 @@ default `outFiles`, and breakpoints in TypeScript sources land only after the co
 | `ui.modebar.lineline.read`, `.write` | `▿`, `▾` | `info`, `warning` |
 | `ui.hex.changed`, `ui.hex.unreadable`, `ui.hex.unrecorded` | in a [memory view](#memory): bytes the program changed since the stop before, `??`, `··` | bold `ui.debug.value.changed` (else `warning`); `ui.text.inactive`; `ui.virtual.whitespace` |
 
-The vortex theme sets them all; the Matrix theme sets the debug mode ones.
+The vortex theme sets them all; the phosphor theme sets the debug mode ones.
 
 ### Practice
 
@@ -4393,7 +4508,7 @@ out. A caption in the top left corner names the mode. It has two:
   (`.../auth/login.rs`), then show the name alone, and a function shows its trimmed file path. What
   doesn't fit says how many more (`+12 callers`). The lines are solid, end in `>` arrows and are
   drawn in the theme scope `ui.codex.relation` (falling back to the `keyword` color;
-  `Theme::codex_relation`; the vortex theme sets it to its main purple and matrix to its brightest
+  `Theme::codex_relation`; the vortex theme sets it to its main purple and the phosphor theme to its brightest
   green, a contrast test checks it), a different hue from the dimmed structure. The nodes it shows are
   exactly the right column's entries of those sections.
 
@@ -5514,7 +5629,7 @@ When a change arrives it blinks like a recording light: lit for 1 second every 4
 40 seconds), each new change starting the ten again; then it stays steady and nothing is redrawn.
 `ui.statusline.watch` colors it steady and between blinks (it falls back to the statusline's
 colors), `ui.statusline.watch.lit` while lit (it falls back to bold red). A click on it enters
-watch mode. The vortex and Matrix themes have both scopes.
+watch mode. The vortex and phosphor themes have both scopes.
 
 ```toml
 [editor.statusline]
@@ -5831,6 +5946,25 @@ screen" is this: screens are places.
   when it comes back.
 - The place of a closed buffer is dropped from the history; with no place left, `ga` says
   `No jumps to go back to`.
+
+## The built-in themes
+
+Vortex has a family of three dark themes, built into the binary, so they load without a runtime
+directory:
+
+| Theme | What it is | How it is built |
+| --- | --- | --- |
+| `vortex` | The default: greys with Vortex's reds and purples ([The vortex theme](#the-vortex-theme)) | `theme.toml` |
+| `vortex_phosphor` | Phosphor green on black, with its effects; its syntax refined with Alabaster's restraint ([The phosphor theme](#the-phosphor-theme)) | `phosphor_theme.toml` |
+| `vortex_mono` | Alabaster Mono's sober greys; its only hue is `vortex`'s red, no purple anywhere ([The mono theme](#the-mono-theme)) | `mono_theme.toml`, inherits `vortex` |
+
+`:theme` lists them (with upstream's default theme, `helix`, and the 16-color `base16_default`).
+Two older names still load their themes but aren't listed: `default` loads `vortex`, and `matrix`
+(the phosphor theme's name before) loads `vortex_phosphor`, with its effects, in a config's
+`theme`, a language's `theme`, `:theme` and a theme's `inherits`.
+
+A theme that isn't loaded costs only its embedded bytes: each is parsed the first time it is
+loaded or inherited.
 
 ## The vortex theme
 

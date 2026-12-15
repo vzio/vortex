@@ -122,10 +122,20 @@ impl Styles {
             Some(fg) => Style::default().fg(fg),
             None => text,
         };
-        let palette_colors: Vec<Color> = PALETTE
-            .iter()
-            .filter_map(|scope| theme.try_get(scope).and_then(|style| style.fg))
+        // the languages' colors: `ui.dashboard.language.1`, `.2`, ... when the theme sets them
+        // (a theme whose syntax is one grey), else the syntax scopes of `PALETTE`
+        let numbered_languages: Vec<Color> = (1..)
+            .map_while(|n| theme.try_get_exact(&format!("ui.dashboard.language.{n}")))
+            .filter_map(|style| style.fg)
             .collect();
+        let palette_colors: Vec<Color> = if numbered_languages.is_empty() {
+            PALETTE
+                .iter()
+                .filter_map(|scope| theme.try_get(scope).and_then(|style| style.fg))
+                .collect()
+        } else {
+            numbered_languages
+        };
         let palette = palette_colors
             .iter()
             .map(|&fg| Style::default().fg(fg))
@@ -1499,8 +1509,34 @@ pub(crate) mod tests {
         buffer
     }
 
-    fn matrix() -> Theme {
-        vortex_view::theme::Loader::new(&[]).load("matrix").unwrap()
+    /// The mono theme's syntax is one grey: the languages take the colors it sets in turn, and
+    /// the vortex fades from the title's red at the eye into the background's black at the rim.
+    #[test]
+    fn the_mono_theme_colors_the_languages_and_the_vortex_red() {
+        let loader = vortex_view::theme::Loader::new(&[]);
+        let mono = loader.load(vortex_view::theme::MONO_THEME_NAME).unwrap();
+        let styles = Styles::new(&mono);
+        assert_eq!(styles.palette.len(), 5);
+        for pair in styles.palette.windows(2) {
+            assert_ne!(pair[0].fg, pair[1].fg);
+        }
+        let red = mono.get("ui.dashboard.logo").fg;
+        assert_eq!(styles.logo.fg, red);
+        assert_eq!(styles.vortex.gradient.first().copied(), red);
+        assert_eq!(
+            styles.vortex.gradient.last().copied(),
+            mono.get("ui.background").bg
+        );
+        // a theme without them still takes the languages' colors from its syntax
+        let vortex = loader.load(vortex_view::theme::DEFAULT_THEME_NAME).unwrap();
+        let styles = Styles::new(&vortex);
+        assert_eq!(styles.palette[0].fg, vortex.get(PALETTE[0]).fg);
+    }
+
+    fn phosphor() -> Theme {
+        vortex_view::theme::Loader::new(&[])
+            .load(vortex_view::theme::PHOSPHOR_THEME_NAME)
+            .unwrap()
     }
 
     /// A theme inheriting the default one with the given `[effects]` lines, in a temp dir.
@@ -1527,10 +1563,10 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_matrix_theme_draws_the_classic_logo_and_an_ascii_vortex() {
+    fn the_phosphor_theme_draws_the_classic_logo_and_an_ascii_vortex() {
         let born = Instant::now();
         let stats = loaded(born);
-        let theme = matrix();
+        let theme = phosphor();
         let effects = theme.effects();
         assert_eq!(
             effects.dashboard_logo,

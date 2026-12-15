@@ -555,9 +555,14 @@
                        (Markdown wraps by default; turn it off
                        in your languages.toml)
   :toggle OPTION       switch an option on or off
-  :theme NAME          try a theme (Tab lists them)
-  :theme matrix        phosphor green on black, with effects:
+  :theme NAME          try a theme (Tab lists them); three are
+                       Vortex's own:
+  :theme vortex        the default: greys, reds and purples
+  :theme vortex_phosphor
+                       phosphor green on black, with effects:
                        try :dashboard and :sh after it
+  :theme vortex_mono   sober greys; red only for what is
+                       wrong or changed
   :language-themes     back to the languages' own themes
                        (theme = "..." on a language in
                        languages.toml) after a :theme

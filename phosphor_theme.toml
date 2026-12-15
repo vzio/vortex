@@ -1,5 +1,5 @@
-# Matrix theme
-# ------------
+# Vortex phosphor theme
+# ---------------------
 # Author: vzio <github.com/vzio>
 # License: MIT License
 # ------------
@@ -13,27 +13,31 @@
 
 # Syntax highlighting
 # -------------------
+# Alabaster's restraint: few things are bright. `bright` and bold are for functions, where the
+# code's definitions and calls are; keywords stay bold at `text`, types and other names that say
+# what something is keep their italics at `text`. Strings and every literal value share one shade
+# (`g_1`). Comments are a dimmer second voice, punctuation and operators dimmer still.
 "attribute" = { fg = "mid", modifiers = ["italic"] }
 
 "type" = { fg = "text", modifiers = ["italic"] }
 "type.builtin" = { fg = "text", modifiers = ["italic"] }
-"type.parameter" = { fg = "dim", modifiers = ["italic"] }
-"type.enum.variant" = { fg = "bright", modifiers = ["italic"] }
+"type.parameter" = { fg = "text", modifiers = ["italic"] }
+"type.enum.variant" = { fg = "text", modifiers = ["italic"] }
 
-"constructor" = { fg = "bright", modifiers = ["bold"] }
+"constructor" = { fg = "text", modifiers = ["bold"] }
 
-"constant" = "bright"
-"constant.builtin" = { fg = "bright", modifiers = ["italic"] }
-"constant.character" = { fg = "bright", bg = "g_1", modifiers = ["bold"] }
+"constant" = { fg = "text", bg = "g_1" }
+"constant.builtin" = { fg = "text", bg = "g_1", modifiers = ["italic"] }
+"constant.character" = { fg = "text", bg = "g_1", modifiers = ["bold"] }
 "constant.character.escape" = { fg = "bright", bg = "g_2", modifiers = ["bold"] }
-"constant.numeric" = { fg = "bright", modifiers = ["bold"] }
+"constant.numeric" = { fg = "text", bg = "g_1", modifiers = ["bold"] }
 
 "string" = { fg = "text", bg = "g_1" }
-"string.regexp" = { fg = "bright", bg = "g_1" }
-"string.special" = { fg = "bright", bg = "g_1" }
+"string.regexp" = { fg = "text", bg = "g_2" }
+"string.special" = { fg = "text", bg = "g_2" }
 "string.special.url" = { fg = "text", bg = "g_1", modifiers = ["underlined"] }
 "string.special.path" = { fg = "text", bg = "g_1", modifiers = ["bold"] }
-"string.special.symbol" = { fg = "mid", bg = "g_1" }
+"string.special.symbol" = { fg = "text", bg = "g_1" }
 
 "comment" = { fg = "dim", modifiers = ["italic"] }
 "comment.block.documentation" = { fg = "dim_up", modifiers = ["italic"] }
@@ -41,32 +45,35 @@
 
 "variable" = "text"
 "variable.parameter" = { fg = "text", modifiers = ["italic"] }
-"variable.builtin" = { fg = "bright", modifiers = ["italic"] }
+"variable.builtin" = { fg = "text", modifiers = ["italic"] }
 "variable.other.member" = "text"
 
 "label" = { fg = "mid", modifiers = ["italic"] }
 
-"punctuation" = "mid"
-"punctuation.special" = { fg = "bright", modifiers = ["bold"] }
-"punctuation.bracket" = "dim_up"
-"punctuation.delimiter" = "dim_up"
+"punctuation" = "soft"
+"punctuation.special" = { fg = "mid", modifiers = ["bold"] }
+"punctuation.bracket" = "soft"
+"punctuation.delimiter" = "soft"
 
-"keyword" = { fg = "bright", modifiers = ["bold"] }
-"keyword.operator" = { fg = "mid", modifiers = ["bold"] }
-"keyword.directive" = { fg = "bright", modifiers = ["bold", "italic"] }
-"keyword.storage.modifier" = { fg = "bright", modifiers = ["bold", "italic"] }
+"keyword" = { fg = "text", modifiers = ["bold"] }
+"keyword.operator" = { fg = "text", modifiers = ["bold"] }
+"keyword.directive" = { fg = "text", modifiers = ["bold", "italic"] }
+"keyword.storage.modifier" = { fg = "text", modifiers = ["bold", "italic"] }
 
-"operator" = "mid"
+"operator" = "soft"
 
 "function" = { fg = "bright", modifiers = ["bold"] }
-"function.builtin" = { fg = "bright", modifiers = ["bold", "italic"] }
-"function.macro" = { fg = "bright", modifiers = ["italic"] }
+"function.builtin" = { fg = "text", modifiers = ["bold", "italic"] }
+"function.macro" = { fg = "text", modifiers = ["italic"] }
 
-"tag" = { fg = "bright", modifiers = ["italic"] }
+"tag" = { fg = "text", modifiers = ["italic"] }
 
 "namespace" = { fg = "mid", modifiers = ["bold"] }
 
-"special" = { fg = "bright", modifiers = ["bold"] } # fuzzy highlight
+# a syntax capture too (Rust's `?`, `derive`): plain here; a picker's fuzzy match is
+# `ui.picker.match`
+"special" = "text"
+"ui.picker.match" = { fg = "bright", modifiers = ["bold"] }
 
 "markup.heading" = { fg = "bright", modifiers = ["bold"] }
 "markup.heading.marker" = { fg = "line", modifiers = ["bold"] }
@@ -328,19 +335,19 @@ background = "#000000"
 mode_screen = "#03140a"   #      the screen of watch and debug mode
 
 # Phosphor greens, darkest to brightest; contrast on black in comments
-g_1 = "#06200d"           #      cursor line, strings, popups
-g_2 = "#0a2a12"           #      statusline, raw text, warnings
+g_1 = "#06200d"           #      cursor line, strings and constants, popups
+g_2 = "#0a2a12"           #      statusline, raw text, warnings, escapes and special strings
 g_3 = "#0f3a1a"           #      matches, conflicts, frame line
 sel = "#0d3b20"           #      secondary selections
 sel_primary = "#14532d"   #      primary selection
 faint = "#0f4a22"         # 2.0  indent guides, whitespace, tracks (decor)
-line = "#17692f"          # 3.1  separators (decor)
-dim = "#2fa84f"           # 6.8  comments, inactive, line numbers
-dim_up = "#34b457"        # 7.8  doc comments, punctuation
-soft = "#279a45"          # 5.8  Markdown heading 6
-mid = "#22bb55"           # 8.3  secondary cursors, operators
-text = "#33dd66"          # 11.7 normal text; also the terminal phosphor
-bright = "#7dff9b"        # 16.7 keywords, functions, primary cursor
+line = "#17692f"          # 3.1  separators, heading markers (decor)
+soft = "#279a45"          # 5.8  what recedes: punctuation, operators; Markdown heading 6
+dim = "#2fa84f"           # 6.8  the second voice: comments, inactive, line numbers
+dim_up = "#34b457"        # 7.8  doc comments, quotes
+mid = "#22bb55"           # 8.3  qualifiers: attributes, namespaces, labels; secondary cursors
+text = "#33dd66"          # 11.7 the code: names, keywords (bold), types (italic), literals (on g_1)
+bright = "#7dff9b"        # 16.7 what leads: functions, headings, the primary cursor
 reading = "#051409"       # 1.11 the reading line in the Markdown render mode (fill)
 phosphor = "#33dd66"      # 11.7 the terminal panel's green
 

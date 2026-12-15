@@ -158,9 +158,9 @@ async fn the_dashboard_keeps_the_main_theme() {
 async fn the_effects_follow_the_theme() {
     let rust = file(".rs", "fn main() {}\n");
     let toml = file(".toml", "a = 1\n");
-    let overrides = "[[language]]\nname = \"rust\"\ntheme = \"matrix\"\n";
+    let overrides = "[[language]]\nname = \"rust\"\ntheme = \"vortex_phosphor\"\n";
     let mut session = session(rust.path(), overrides).await;
-    assert_language_theme(&session, "matrix");
+    assert_language_theme(&session, "vortex_phosphor");
     assert_eq!(session.app.editor.theme.effects().glitch_diagnostics, 0.02);
 
     session
@@ -168,6 +168,44 @@ async fn the_effects_follow_the_theme() {
         .await;
     assert_eq!(shown(&session), None);
     assert_eq!(session.app.editor.theme.effects().glitch_diagnostics, 0.0);
+}
+
+/// `matrix`, the phosphor theme's old name, still works as a language's theme, and loads the
+/// phosphor theme with its effects.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_old_name_matrix_loads_the_phosphor_theme() {
+    let rust = file(".rs", "fn main() {}\n");
+    let overrides = "[[language]]\nname = \"rust\"\ntheme = \"matrix\"\n";
+    let session = session(rust.path(), overrides).await;
+    // (the language's config says `matrix`, the theme shown is the phosphor theme)
+    assert_eq!(theme(&session), "vortex_phosphor");
+    assert_eq!(shown(&session).as_deref(), Some("matrix"));
+    assert_eq!(session.app.editor.theme.effects().glitch_diagnostics, 0.02);
+}
+
+/// The theme completer (`:theme`) lists `vortex_phosphor` and `vortex_mono`, never `matrix`.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_theme_completer_never_lists_matrix() {
+    let rust = file(".rs", "fn main() {}\n");
+    let session = session(rust.path(), OVERRIDES).await;
+    let editor = &session.app.editor;
+    for input in ["", "mat", "matrix"] {
+        let names: Vec<String> = vortex_term::ui::completers::theme(editor, input)
+            .into_iter()
+            .map(|(_, name)| name.content.to_string())
+            .collect();
+        assert!(
+            !names.iter().any(|name| name == "matrix"),
+            "{input:?}: {names:?}"
+        );
+    }
+    let names: Vec<String> = vortex_term::ui::completers::theme(editor, "")
+        .into_iter()
+        .map(|(_, name)| name.content.to_string())
+        .collect();
+    for name in ["vortex_phosphor", "vortex_mono"] {
+        assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+    }
 }
 
 /// A theme that doesn't exist: the main theme, and nothing changes over several frames.

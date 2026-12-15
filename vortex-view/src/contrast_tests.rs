@@ -1,4 +1,4 @@
-//! WCAG contrast checks of a theme's colors: the matrix theme must meet them, the vortex theme
+//! WCAG contrast checks of a theme's colors: the phosphor theme must meet them, the vortex theme
 //! is only reported (`cargo test -p vortex-view contrast -- --nocapture`).
 
 use super::*;
@@ -381,8 +381,8 @@ fn the_wcag_formula_matches_known_values() {
 }
 
 #[test]
-fn contrast_of_the_matrix_theme_meets_its_minimums() {
-    let theme = Loader::new(&[]).load(MATRIX_THEME_NAME).unwrap();
+fn contrast_of_the_phosphor_theme_meets_its_minimums() {
+    let theme = Loader::new(&[]).load(PHOSPHOR_THEME_NAME).unwrap();
     print_report(&theme, ROWS);
     let short: Vec<_> = report(&theme, ROWS)
         .into_iter()
@@ -390,6 +390,88 @@ fn contrast_of_the_matrix_theme_meets_its_minimums() {
         .map(|(description, ratio, minimum, _)| format!("{description}: {ratio:.2} < {minimum}"))
         .collect();
     assert!(short.is_empty(), "too little contrast: {short:#?}");
+}
+
+/// The phosphor theme's syntax, with Alabaster's restraint: punctuation and operators recede
+/// (5.8:1 on black, down from 7.8 and 8.3) but stay readable, on the cursor line too; every
+/// literal value reads on the strings' shade.
+const PHOSPHOR_SYNTAX_ROWS: &[Row] = &[
+    (
+        "punctuation on background",
+        ("punctuation", Fg),
+        ("ui.background", Bg),
+        4.5,
+    ),
+    (
+        "operator on background",
+        ("operator", Fg),
+        ("ui.background", Bg),
+        4.5,
+    ),
+    (
+        "punctuation on cursorline",
+        ("punctuation.bracket", Fg),
+        ("ui.cursorline.primary", Bg),
+        4.5,
+    ),
+    (
+        "constant on its shade",
+        ("constant", Fg),
+        ("constant", Bg),
+        4.5,
+    ),
+    (
+        "number on its shade",
+        ("constant.numeric", Fg),
+        ("constant.numeric", Bg),
+        4.5,
+    ),
+    (
+        "escape on its shade",
+        ("constant.character.escape", Fg),
+        ("constant.character.escape", Bg),
+        4.5,
+    ),
+    (
+        "function on background",
+        ("function", Fg),
+        ("ui.background", Bg),
+        7.0,
+    ),
+];
+
+#[test]
+fn the_phosphor_syntax_keeps_alabasters_order() {
+    let theme = Loader::new(&[]).load(PHOSPHOR_THEME_NAME).unwrap();
+    print_report(&theme, PHOSPHOR_SYNTAX_ROWS);
+    let short: Vec<_> = report(&theme, PHOSPHOR_SYNTAX_ROWS)
+        .into_iter()
+        .filter(|(_, _, _, pass)| !pass)
+        .map(|(description, ratio, minimum, _)| format!("{description}: {ratio:.2} < {minimum}"))
+        .collect();
+    assert!(short.is_empty(), "too little contrast: {short:#?}");
+
+    // punctuation below comments, comments below the text, the functions above it; keywords
+    // are bold at the text's brightness
+    let background = bg(&theme, "ui.background");
+    let of = |scope: &str| ratio(fg(&theme, scope), background);
+    let order = ["punctuation", "comment", "ui.text", "function"];
+    for pair in order.windows(2) {
+        assert!(
+            of(pair[0]) < of(pair[1]),
+            "{} {:.2} vs {} {:.2}",
+            pair[0],
+            of(pair[0]),
+            pair[1],
+            of(pair[1])
+        );
+    }
+    assert_eq!(fg(&theme, "keyword"), fg(&theme, "ui.text"));
+    assert!(theme.get("keyword").add_modifier.contains(Modifier::BOLD));
+    // strings and every literal value share one shade
+    for scope in ["constant", "constant.numeric", "constant.builtin"] {
+        assert_eq!(bg(&theme, scope), bg(&theme, "string"), "{scope}");
+    }
 }
 
 /// Reports, never asserts: the vortex theme is not to be changed.
@@ -401,8 +483,8 @@ fn contrast_of_the_vortex_theme_is_reported() {
 }
 
 #[test]
-fn contrast_of_markdown_is_enough_in_both_themes() {
-    for name in [DEFAULT_THEME_NAME, MATRIX_THEME_NAME] {
+fn contrast_of_markdown_is_enough_in_every_built_in_theme() {
+    for &name in VORTEX_THEMES {
         let theme = Loader::new(&[]).load(name).unwrap();
         print_report(&theme, MARKDOWN_ROWS);
         let short: Vec<_> = report(&theme, MARKDOWN_ROWS)
@@ -416,10 +498,10 @@ fn contrast_of_markdown_is_enough_in_both_themes() {
     }
 }
 
-/// Codex's tints (cards and their titles) read on the background, in both built-in themes.
+/// Codex's tints (cards and their titles) read on the background, in every built-in theme.
 #[test]
-fn contrast_of_codex_tints_is_enough_in_both_themes() {
-    for name in [DEFAULT_THEME_NAME, MATRIX_THEME_NAME] {
+fn contrast_of_codex_tints_is_enough_in_every_built_in_theme() {
+    for &name in VORTEX_THEMES {
         let theme = Loader::new(&[]).load(name).unwrap();
         let background = bg(&theme, "ui.background");
         let short: Vec<String> = (0..CODEX_TINTS.len())
@@ -433,11 +515,11 @@ fn contrast_of_codex_tints_is_enough_in_both_themes() {
     }
 }
 
-/// Codex's relations (the minimap's lines) are set in both built-in themes, not left to the
+/// Codex's relations (the minimap's lines) are set in every built-in theme, not left to the
 /// keyword's color, and read on the background.
 #[test]
-fn contrast_of_codex_relations_is_enough_in_both_themes() {
-    for name in [DEFAULT_THEME_NAME, MATRIX_THEME_NAME] {
+fn contrast_of_codex_relations_is_enough_in_every_built_in_theme() {
+    for &name in VORTEX_THEMES {
         let theme = Loader::new(&[]).load(name).unwrap();
         assert!(
             theme.try_get_exact("ui.codex.relation").is_some(),
@@ -453,10 +535,10 @@ fn contrast_of_codex_relations_is_enough_in_both_themes() {
 }
 
 /// Codex's cursor (the Index's too) is a background: the text and the directories' color read
-/// on it, in both built-in themes.
+/// on it, in every built-in theme.
 #[test]
-fn contrast_of_codex_cursor_is_enough_in_both_themes() {
-    for name in [DEFAULT_THEME_NAME, MATRIX_THEME_NAME] {
+fn contrast_of_codex_cursor_is_enough_in_every_built_in_theme() {
+    for &name in VORTEX_THEMES {
         let theme = Loader::new(&[]).load(name).unwrap();
         let cursor = theme
             .codex_cursor()
@@ -483,10 +565,10 @@ fn contrast_of_codex_cursor_is_enough_in_both_themes() {
 /// Whitespace rendering puts a glyph on every line and in every indent, so it must be quiet:
 /// visible when looked for (at least 1.3 against the background, the bar of a selection), well
 /// under the text (at most half the text's ratio) and no brighter than the indent guides, which
-/// it is as weighty as (at most 0.1 above them), in both built-in themes.
+/// it is as weighty as (at most 0.1 above them), in every built-in theme.
 #[test]
-fn contrast_of_whitespace_is_quiet_in_both_themes() {
-    for name in [DEFAULT_THEME_NAME, MATRIX_THEME_NAME] {
+fn contrast_of_whitespace_is_quiet_in_every_built_in_theme() {
+    for &name in VORTEX_THEMES {
         let theme = Loader::new(&[]).load(name).unwrap();
         let background = bg(&theme, "ui.background");
         let whitespace = ratio(fg(&theme, "ui.virtual.whitespace"), background);
@@ -504,6 +586,263 @@ fn contrast_of_whitespace_is_quiet_in_both_themes() {
         assert!(
             whitespace <= guide + 0.1,
             "{name}: whitespace {whitespace:.2} is brighter than the indent guide {guide:.2}"
+        );
+    }
+}
+
+/// The mono theme's own minimums. Alabaster Mono's steps: text well over 7:1, comments
+/// readable, punctuation deliberately dim (Alabaster's own is 2.5:1), strings readable on their
+/// shade; the reds at what they're drawn as (red marks signs and underlines, which WCAG asks
+/// 3:1 of); the modes, selections and menus readable as text.
+const MONO_ROWS: &[Row] = &[
+    (
+        "text on background",
+        ("ui.text", Fg),
+        ("ui.background", Bg),
+        7.0,
+    ),
+    (
+        "variable on background",
+        ("variable", Fg),
+        ("ui.background", Bg),
+        7.0,
+    ),
+    (
+        "keyword on background",
+        ("keyword", Fg),
+        ("ui.background", Bg),
+        7.0,
+    ),
+    (
+        "function on background",
+        ("function", Fg),
+        ("ui.background", Bg),
+        7.0,
+    ),
+    (
+        "type on background",
+        ("type", Fg),
+        ("ui.background", Bg),
+        7.0,
+    ),
+    (
+        "comment on background",
+        ("comment", Fg),
+        ("ui.background", Bg),
+        4.5,
+    ),
+    (
+        // Alabaster Mono's comment step is 4.15:1 on its own background
+        "comment on cursorline",
+        ("comment", Fg),
+        ("ui.cursorline.primary", Bg),
+        4.0,
+    ),
+    (
+        "punctuation on background",
+        ("punctuation", Fg),
+        ("ui.background", Bg),
+        2.0,
+    ),
+    (
+        "operator on background",
+        ("operator", Fg),
+        ("ui.background", Bg),
+        2.0,
+    ),
+    (
+        "inlay hint on background",
+        ("ui.virtual.inlay-hint", Fg),
+        ("ui.background", Bg),
+        2.0,
+    ),
+    ("string on its shade", ("string", Fg), ("string", Bg), 7.0),
+    (
+        "constant on its shade",
+        ("constant", Fg),
+        ("constant", Bg),
+        7.0,
+    ),
+    (
+        "escape on its shade",
+        ("constant.character.escape", Fg),
+        ("constant.character.escape", Bg),
+        4.5,
+    ),
+    (
+        "string shade vs background",
+        ("string", Bg),
+        ("ui.background", Bg),
+        1.25,
+    ),
+    (
+        "escape shade vs string shade",
+        ("constant.character.escape", Bg),
+        ("string", Bg),
+        1.15,
+    ),
+    (
+        "diff plus on background",
+        ("diff.plus", Fg),
+        ("ui.background", Bg),
+        7.0,
+    ),
+    (
+        "diff minus on background",
+        ("diff.minus", Fg),
+        ("ui.background", Bg),
+        3.0,
+    ),
+    (
+        "diff delta on background",
+        ("diff.delta", Fg),
+        ("ui.background", Bg),
+        4.5,
+    ),
+    (
+        "error on background",
+        ("error", Fg),
+        ("ui.background", Bg),
+        3.0,
+    ),
+    (
+        "warning on background",
+        ("warning", Fg),
+        ("ui.background", Bg),
+        4.5,
+    ),
+    (
+        "conflict on background",
+        ("conflict", Fg),
+        ("ui.background", Bg),
+        4.5,
+    ),
+    (
+        "info on background",
+        ("info", Fg),
+        ("ui.background", Bg),
+        4.5,
+    ),
+    (
+        "hint on background",
+        ("hint", Fg),
+        ("ui.background", Bg),
+        4.5,
+    ),
+    (
+        "added line in a hunk on its band",
+        ("diff.plus", Fg),
+        ("diff.plus.line", Bg),
+        7.0,
+    ),
+    (
+        "text on cursorline",
+        ("ui.text", Fg),
+        ("ui.cursorline.primary", Bg),
+        4.5,
+    ),
+    (
+        "text on selection",
+        ("ui.text", Fg),
+        ("ui.selection", Bg),
+        4.5,
+    ),
+    (
+        "text on primary selection",
+        ("ui.text", Fg),
+        ("ui.selection.primary", Bg),
+        4.5,
+    ),
+    (
+        "normal mode",
+        ("ui.statusline.normal", Fg),
+        ("ui.statusline.normal", Bg),
+        4.5,
+    ),
+    (
+        "insert mode",
+        ("ui.statusline.insert", Fg),
+        ("ui.statusline.insert", Bg),
+        4.5,
+    ),
+    (
+        "select mode",
+        ("ui.statusline.select", Fg),
+        ("ui.statusline.select", Bg),
+        4.5,
+    ),
+    (
+        "cursor text on cursor",
+        ("ui.cursor.primary", Fg),
+        ("ui.cursor.primary", Bg),
+        4.5,
+    ),
+    (
+        "cursor vs background",
+        ("ui.cursor.primary", Bg),
+        ("ui.background", Bg),
+        3.0,
+    ),
+    (
+        "selected menu item",
+        ("ui.menu.selected", Fg),
+        ("ui.menu.selected", Bg),
+        4.5,
+    ),
+    ("menu", ("ui.menu", Fg), ("ui.menu", Bg), 4.5),
+    ("popup", ("ui.popup", Fg), ("ui.popup", Bg), 4.5),
+    (
+        "jump label",
+        ("ui.virtual.jump-label", Fg),
+        ("ui.virtual.jump-label", Bg),
+        4.5,
+    ),
+    (
+        "dashboard key",
+        ("ui.dashboard.key", Fg),
+        ("ui.dashboard.key", Bg),
+        4.5,
+    ),
+    (
+        "picker match on background",
+        ("ui.picker.match", Fg),
+        ("ui.background", Bg),
+        4.5,
+    ),
+];
+
+#[test]
+fn contrast_of_the_mono_theme_meets_its_minimums() {
+    let theme = Loader::new(&[]).load(MONO_THEME_NAME).unwrap();
+    print_report(&theme, MONO_ROWS);
+    let short: Vec<_> = report(&theme, MONO_ROWS)
+        .into_iter()
+        .filter(|(_, _, _, pass)| !pass)
+        .map(|(description, ratio, minimum, _)| format!("{description}: {ratio:.2} < {minimum}"))
+        .collect();
+    assert!(short.is_empty(), "too little contrast: {short:#?}");
+
+    // comments clearly dimmer than the text (at most half its ratio), punctuation dimmer still
+    let background = bg(&theme, "ui.background");
+    let of = |scope: &str| ratio(fg(&theme, scope), background);
+    let (text, comment, punctuation) = (of("ui.text"), of("comment"), of("punctuation"));
+    assert!(
+        comment <= text / 2.0,
+        "comment {comment:.2} vs text {text:.2}"
+    );
+    assert!(
+        punctuation < comment,
+        "punctuation {punctuation:.2} vs comment {comment:.2}"
+    );
+
+    // the selections stand out from the background at least as the vortex theme's do
+    let vortex = Loader::new(&[]).load(DEFAULT_THEME_NAME).unwrap();
+    for scope in ["ui.selection", "ui.selection.primary"] {
+        let mono = ratio(bg(&theme, scope), background);
+        let theirs = ratio(bg(&vortex, scope), bg(&vortex, "ui.background"));
+        assert!(
+            mono >= theirs,
+            "{scope}: {mono:.2} < the vortex theme's {theirs:.2}"
         );
     }
 }

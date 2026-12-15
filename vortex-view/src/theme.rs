@@ -27,12 +27,25 @@ pub const UPSTREAM_THEME_NAME: &str = "helix";
 pub const BUILT_IN_THEMES: &[&str] = &[
     DEFAULT_THEME_NAME,
     UPSTREAM_THEME_NAME,
-    MATRIX_THEME_NAME,
+    PHOSPHOR_THEME_NAME,
+    MONO_THEME_NAME,
     "base16_default",
 ];
 
-/// The name of the Matrix theme (`matrix_theme.toml`): phosphor green on black.
-pub const MATRIX_THEME_NAME: &str = "matrix";
+/// Vortex's own family of themes (this fork): the checks that cover them, like the contrast
+/// test, loop over this list, so a theme added here can't be forgotten there.
+pub const VORTEX_THEMES: &[&str] = &[DEFAULT_THEME_NAME, PHOSPHOR_THEME_NAME, MONO_THEME_NAME];
+
+/// The name of the mono theme (`mono_theme.toml`): Alabaster Mono's sober greys, in Vortex's
+/// colors, with its reds as the only hue. It inherits the default theme.
+pub const MONO_THEME_NAME: &str = "vortex_mono";
+
+/// The name of the phosphor theme (`phosphor_theme.toml`): phosphor green on black, a CRT's glow.
+pub const PHOSPHOR_THEME_NAME: &str = "vortex_phosphor";
+
+/// The phosphor theme's old name, which still loads it, never listed (not in
+/// [`BUILT_IN_THEMES`], so no completer or checker shows it).
+pub const MATRIX_ALIAS: &str = "matrix";
 
 /// Codex's tints, one per top folder in turn (this fork): each its own scope, or else a syntax
 /// scope every theme has (see [`Theme::codex_tint`]).
@@ -55,9 +68,21 @@ pub static UPSTREAM_THEME_DATA: LazyLock<Value> = LazyLock::new(|| {
     toml::from_str(str::from_utf8(bytes).unwrap()).expect("Failed to parse upstream's theme")
 });
 
-pub static MATRIX_THEME_DATA: LazyLock<Value> = LazyLock::new(|| {
-    let bytes = include_bytes!("../../matrix_theme.toml");
-    toml::from_str(str::from_utf8(bytes).unwrap()).expect("Failed to parse the Matrix theme")
+pub static PHOSPHOR_THEME_DATA: LazyLock<Value> = LazyLock::new(|| {
+    let bytes = include_bytes!("../../phosphor_theme.toml");
+    toml::from_str(str::from_utf8(bytes).unwrap()).expect("Failed to parse the phosphor theme")
+});
+
+/// The mono theme's data merged over the default theme's, which it inherits: built only when
+/// the theme is loaded or inherited.
+pub static MONO_THEME_DATA: LazyLock<Value> = LazyLock::new(|| {
+    let bytes = include_bytes!("../../mono_theme.toml");
+    let mut mono: Value =
+        toml::from_str(str::from_utf8(bytes).unwrap()).expect("Failed to parse the mono theme");
+    if let Value::Table(table) = &mut mono {
+        table.remove("inherits");
+    }
+    Loader::merge_themes(DEFAULT_THEME_DATA.clone(), mono)
 });
 
 pub static BASE16_DEFAULT_THEME_DATA: LazyLock<Value> = LazyLock::new(|| {
@@ -75,9 +100,14 @@ pub static UPSTREAM_THEME: LazyLock<Theme> = LazyLock::new(|| Theme {
     ..Theme::from(UPSTREAM_THEME_DATA.clone())
 });
 
-pub static MATRIX_THEME: LazyLock<Theme> = LazyLock::new(|| Theme {
-    name: MATRIX_THEME_NAME.into(),
-    ..Theme::from(MATRIX_THEME_DATA.clone())
+pub static PHOSPHOR_THEME: LazyLock<Theme> = LazyLock::new(|| Theme {
+    name: PHOSPHOR_THEME_NAME.into(),
+    ..Theme::from(PHOSPHOR_THEME_DATA.clone())
+});
+
+pub static MONO_THEME: LazyLock<Theme> = LazyLock::new(|| Theme {
+    name: MONO_THEME_NAME.into(),
+    ..Theme::from(MONO_THEME_DATA.clone())
 });
 
 pub static BASE16_DEFAULT_THEME: LazyLock<Theme> = LazyLock::new(|| Theme {
@@ -85,23 +115,26 @@ pub static BASE16_DEFAULT_THEME: LazyLock<Theme> = LazyLock::new(|| Theme {
     ..Theme::from(BASE16_DEFAULT_THEME_DATA.clone())
 });
 
-/// A built-in theme by name, `default` included.
+/// A built-in theme by name, `default` and `matrix` (the old names of two themes) included.
 fn built_in(name: &str) -> Option<&'static LazyLock<Theme>> {
     match name {
         DEFAULT_THEME_NAME | "default" => Some(&DEFAULT_THEME),
         UPSTREAM_THEME_NAME => Some(&UPSTREAM_THEME),
-        MATRIX_THEME_NAME => Some(&MATRIX_THEME),
+        PHOSPHOR_THEME_NAME | MATRIX_ALIAS => Some(&PHOSPHOR_THEME),
+        MONO_THEME_NAME => Some(&MONO_THEME),
         "base16_default" => Some(&BASE16_DEFAULT_THEME),
         _ => None,
     }
 }
 
-/// The data of a built-in theme by name, `default` included, for themes that inherit from it.
+/// The data of a built-in theme by name, `default` and `matrix` included, for themes that
+/// inherit from it.
 fn built_in_data(name: &str) -> Option<&'static LazyLock<Value>> {
     match name {
         DEFAULT_THEME_NAME | "default" => Some(&DEFAULT_THEME_DATA),
         UPSTREAM_THEME_NAME => Some(&UPSTREAM_THEME_DATA),
-        MATRIX_THEME_NAME => Some(&MATRIX_THEME_DATA),
+        PHOSPHOR_THEME_NAME | MATRIX_ALIAS => Some(&PHOSPHOR_THEME_DATA),
+        MONO_THEME_NAME => Some(&MONO_THEME_DATA),
         "base16_default" => Some(&BASE16_DEFAULT_THEME_DATA),
         _ => None,
     }
@@ -229,7 +262,7 @@ impl Loader {
                 None => self.load_theme(parent_theme_name, visited_paths)?,
             };
 
-            self.merge_themes(parent_theme_toml, theme_toml)
+            Self::merge_themes(parent_theme_toml, theme_toml)
         } else {
             theme_toml
         };
@@ -253,7 +286,7 @@ impl Loader {
     }
 
     // merge one theme into the parent theme
-    fn merge_themes(&self, parent_theme_toml: Value, theme_toml: Value) -> Value {
+    fn merge_themes(parent_theme_toml: Value, theme_toml: Value) -> Value {
         let parent_palette = parent_theme_toml.get("palette");
         let palette = theme_toml.get("palette");
 
@@ -544,6 +577,14 @@ impl Theme {
             fg: style.fg,
             ..Style::default()
         }
+    }
+
+    /// The characters a picker's fuzzy match found (this fork): `ui.picker.match`, else `special`
+    /// (which is also a syntax scope, Rust's `?` and `derive`), bold.
+    pub fn picker_match(&self) -> Style {
+        self.try_get_exact("ui.picker.match")
+            .unwrap_or_else(|| self.get("special"))
+            .add_modifier(Modifier::BOLD)
     }
 
     /// The background of Codex's cursor: `ui.codex.cursor`, or else the selection's.
@@ -1058,6 +1099,10 @@ mod tests {
                 "from_matrix",
                 "inherits = \"matrix\"\n[effects]\ndashboard-logo = \"runes\"\n",
             ),
+            (
+                "from_phosphor",
+                "inherits = \"vortex_phosphor\"\n[effects]\ndashboard-logo = \"runes\"\n",
+            ),
             ("from_vortex", "inherits = \"vortex\"\n\"ui.text\" = \"#123456\"\n"),
         ]);
         let (child, warnings) = loader.load_with_warnings("child").unwrap();
@@ -1076,26 +1121,29 @@ mod tests {
         assert_eq!(bare.effects().glitch_logo, 1.0);
         assert_eq!(bare.effects().dashboard_charset, DashboardCharset::Ascii);
 
-        let matrix = loader.load(MATRIX_THEME_NAME).unwrap();
-        let (child, warnings) = loader.load_with_warnings("from_matrix").unwrap();
-        assert!(warnings.is_empty(), "{warnings:?}");
-        let effects = child.effects();
-        assert_eq!(effects.dashboard_logo, DashboardLogo::Runes);
-        assert_eq!(effects.dashboard_charset, DashboardCharset::Ascii);
-        assert_eq!(effects.glitch_logo, matrix.effects().glitch_logo);
-        assert_eq!(
-            effects.glitch_background,
-            matrix.effects().glitch_background
-        );
-        assert_eq!(
-            effects.glitch_diagnostics,
-            matrix.effects().glitch_diagnostics
-        );
-        assert_eq!(
-            effects.terminal_phosphor,
-            matrix.effects().terminal_phosphor
-        );
-        assert!(effects.terminal_phosphor.is_some());
+        let phosphor = loader.load(PHOSPHOR_THEME_NAME).unwrap();
+        // (`matrix`, the old name, and `vortex_phosphor` inherit the same)
+        for name in ["from_matrix", "from_phosphor"] {
+            let (child, warnings) = loader.load_with_warnings(name).unwrap();
+            assert!(warnings.is_empty(), "{warnings:?}");
+            let effects = child.effects();
+            assert_eq!(effects.dashboard_logo, DashboardLogo::Runes, "{name}");
+            assert_eq!(effects.dashboard_charset, DashboardCharset::Ascii);
+            assert_eq!(effects.glitch_logo, phosphor.effects().glitch_logo);
+            assert_eq!(
+                effects.glitch_background,
+                phosphor.effects().glitch_background
+            );
+            assert_eq!(
+                effects.glitch_diagnostics,
+                phosphor.effects().glitch_diagnostics
+            );
+            assert_eq!(
+                effects.terminal_phosphor,
+                phosphor.effects().terminal_phosphor
+            );
+            assert!(effects.terminal_phosphor.is_some());
+        }
 
         let child = loader.load("from_vortex").unwrap();
         assert_eq!(*child.effects(), Effects::default());
@@ -1143,12 +1191,12 @@ mod tests {
     }
 
     #[test]
-    fn the_matrix_theme_is_built_in_and_has_its_effects() {
-        assert!(BUILT_IN_THEMES.contains(&MATRIX_THEME_NAME));
+    fn the_phosphor_theme_is_built_in_and_has_its_effects() {
+        assert!(BUILT_IN_THEMES.contains(&PHOSPHOR_THEME_NAME));
         let loader = Loader::new(&[]);
-        let (theme, warnings) = loader.load_with_warnings(MATRIX_THEME_NAME).unwrap();
+        let (theme, warnings) = loader.load_with_warnings(PHOSPHOR_THEME_NAME).unwrap();
         assert!(warnings.is_empty(), "{warnings:?}");
-        assert_eq!(theme.name(), MATRIX_THEME_NAME);
+        assert_eq!(theme.name(), PHOSPHOR_THEME_NAME);
         let effects = theme.effects();
         assert_eq!(effects.dashboard_charset, DashboardCharset::Ascii);
         assert_eq!(effects.dashboard_logo, DashboardLogo::Classic);
@@ -1163,6 +1211,24 @@ mod tests {
     }
 
     #[test]
+    fn matrix_is_a_hidden_alias_of_the_phosphor_theme() {
+        assert!(!BUILT_IN_THEMES.contains(&MATRIX_ALIAS));
+        assert!(!VORTEX_THEMES.contains(&MATRIX_ALIAS));
+        assert!(BUILT_IN_THEMES.contains(&PHOSPHOR_THEME_NAME));
+        let loader = Loader::new(&[]);
+        let (old, warnings) = loader.load_with_warnings(MATRIX_ALIAS).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let new = loader.load(PHOSPHOR_THEME_NAME).unwrap();
+        assert_eq!(old.name(), PHOSPHOR_THEME_NAME);
+        assert_eq!(old.effects(), new.effects());
+        assert!(old.effects().terminal_phosphor.is_some());
+        assert_eq!(old.scopes(), new.scopes());
+        for scope in new.scopes() {
+            assert_eq!(old.get(scope), new.get(scope), "{scope}");
+        }
+    }
+
+    #[test]
     #[should_panic(expected = "index out of bounds: the len is 0 but the index is 4278190078")]
     fn out_of_bounds() {
         let highlight = Highlight::new(Theme::rgb_highlight(0, 0, 0).get() - 1);
@@ -1173,3 +1239,7 @@ mod tests {
 #[cfg(test)]
 #[path = "contrast_tests.rs"]
 mod contrast_tests;
+
+#[cfg(test)]
+#[path = "mono_tests.rs"]
+mod mono_tests;

@@ -1787,6 +1787,50 @@ fn key_help() -> crate::ui::keyhelp::KeyHelp {
 mod test {
     use super::*;
 
+    /// The WCAG contrast ratio of two true colors.
+    fn contrast(a: Color, b: Color) -> f64 {
+        let luminance = |color: Color| {
+            let Color::Rgb(r, g, b) = color else {
+                panic!("expected a true color, found {color:?}")
+            };
+            let linear = |c: u8| {
+                let c = c as f64 / 255.0;
+                if c <= 0.04045 {
+                    c / 12.92
+                } else {
+                    ((c + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        };
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// An added line gets a band of its own, staged or not, in every built-in theme: not the
+    /// background, not a removed line's, and its text reads on it. In the mono theme, whose
+    /// additions are white, this band is what tells them from untouched near-white code.
+    #[test]
+    fn an_added_line_has_a_band_its_text_reads_on() {
+        let loader = vortex_view::theme::Loader::new(&[]);
+        for &name in vortex_view::theme::VORTEX_THEMES {
+            let theme = loader.load(name).unwrap();
+            let palette = Palette::new(&theme);
+            let background = palette.background.bg.unwrap();
+            let text = palette.text.fg.unwrap();
+            for (plus, minus) in [
+                (&palette.plus, &palette.minus),
+                (&palette.plus_staged, &palette.minus_staged),
+            ] {
+                let band = plus.line.bg.expect("an added line has a band");
+                assert_ne!(band, background, "{name}");
+                assert_ne!(Some(band), minus.line.bg, "{name}");
+                let ratio = contrast(text, band);
+                assert!(ratio >= 4.5, "{name}: text on an added line {ratio:.2}");
+            }
+        }
+    }
+
     fn kinds(rows: &[Row]) -> Vec<(RowKind, Option<usize>, Option<usize>)> {
         rows.iter()
             .map(|row| (row.kind, row.left, row.right))

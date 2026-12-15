@@ -333,7 +333,7 @@ fn pieces_of<'a>(page: &'a Page, text: &str) -> Vec<&'a super::wrap::Piece> {
 
 #[test]
 fn a_level_one_heading_has_the_band_of_the_theme() {
-    for name in ["vortex", "matrix"] {
+    for name in vortex_view::theme::VORTEX_THEMES.iter().copied() {
         let theme = theme_named(name);
         let heading = theme.get("markup.heading.1");
         assert!(heading.bg.is_some(), "{name} has a band on level 1");
@@ -360,7 +360,7 @@ fn headings_four_to_six_have_no_band() {
 
 #[test]
 fn strikethrough_is_crossed_out() {
-    for name in ["vortex", "matrix"] {
+    for name in vortex_view::theme::VORTEX_THEMES.iter().copied() {
         let page = themed("a ~~old~~ b\n", 40, name);
         let pieces = pieces_of(&page, "old");
         assert_eq!(pieces.len(), 1, "{name}");

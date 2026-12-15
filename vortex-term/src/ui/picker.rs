@@ -50,7 +50,7 @@ use vortex_core::{
 };
 use vortex_view::{
     editor::Action,
-    graphics::{CursorKind, Margin, Modifier, Rect},
+    graphics::{CursorKind, Margin, Rect},
     input::KeyEvent,
     theme::Style,
     view::ViewPosition,
@@ -1433,7 +1433,7 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
 
         let text_style = cx.editor.theme.get("ui.text");
         let selected = cx.editor.theme.get("ui.text.focus");
-        let highlight_style = cx.editor.theme.get("special").add_modifier(Modifier::BOLD);
+        let highlight_style = cx.editor.theme.picker_match();
 
         // -- Render the frame:
         // clear area
