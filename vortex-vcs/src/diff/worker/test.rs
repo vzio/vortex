@@ -147,6 +147,7 @@ async fn update_base() {
 /// `changed_lines` never uses a stale diff: before the worker has run, and for a text the worker
 /// hasn't seen, it diffs right there (this fork).
 #[tokio::test]
+#[allow(clippy::single_range_in_vec_init)]
 async fn changed_lines_are_of_the_text_given_never_a_stale_diff() {
     let (differ, handle) = DiffHandle::new_test("a\nb\nc\nd\n", "a\nb\nc\nd\n");
     // the worker hasn't diffed yet: an edit made since is still seen
