@@ -170,7 +170,7 @@ fn read(editor: &Editor, request: &Request) -> anyhow::Result<Read> {
             let (id, short_id, data) = match version(&newest.id, false, path)? {
                 Version::File { id, short_id, data } => (id, short_id, data),
                 Version::Missing => anyhow::bail!(
-                    "{} was deleted in {}: only its version before ({BEFORE_KEY}) exists",
+                    "{} was deleted in {}: only its version before it exists",
                     relative(path),
                     newest.short_id
                 ),
@@ -481,7 +481,7 @@ pub fn unwritable(editor: &Editor) -> Option<String> {
     let view = editor.tree.try_get(editor.tree.focus)?;
     let past = editor.document(view.doc)?.past()?;
     Some(format!(
-        "{} is a past version: it isn't a file and can't be written (yank what you need)",
+        "{} is a past version: it isn't a file and can't be written",
         past.name
     ))
 }
