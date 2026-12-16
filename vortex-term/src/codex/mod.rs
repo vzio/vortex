@@ -29,7 +29,7 @@ use vortex_view::{
 pub use screen::{Codex, Target};
 
 /// The repository a path is in (the current directory's for none).
-fn root_of(path: Option<&Path>) -> PathBuf {
+pub(crate) fn root_of(path: Option<&Path>) -> PathBuf {
     match path {
         Some(path) => {
             let dir = if path.is_dir() {

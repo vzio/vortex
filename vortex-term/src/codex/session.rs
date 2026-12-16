@@ -309,6 +309,11 @@ pub fn root() -> Option<PathBuf> {
     with(|session| session.root.clone())
 }
 
+/// Whether a screen holds the session (Codex or the Folio is open).
+pub fn in_use() -> bool {
+    with(|session| session.leases > 0).unwrap_or(false)
+}
+
 impl Session {
     fn new(root: PathBuf) -> Self {
         let (sender, messages) = mpsc::unbounded_channel();

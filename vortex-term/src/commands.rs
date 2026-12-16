@@ -587,6 +587,7 @@ impl MappableCommand {
         markdown_view, "Toggle the Markdown render mode: the buffer rendered, read-only",
         codex_view, "Codex at the buffer's file, the cursor on the symbol under the cursor (the Markdown render mode on a Markdown buffer)",
         codex_folder, "Codex at the buffer's file's folder",
+        folio_load, "The diagram block under the cursor in the Folio window",
         markdown_view_vsplit, "The buffer rendered as a Markdown page, in a split beside it",
         toggle_bookmark, "Set or remove a bookmark on the cursor's line",
         next_bookmark, "Go to the next bookmark",
@@ -6527,6 +6528,14 @@ fn codex_view(cx: &mut Context) {
 /// `Space V` (this fork): Codex at the buffer's file's folder.
 fn codex_folder(cx: &mut Context) {
     if let Err(error) = crate::codex::folder(cx.editor) {
+        cx.editor.set_error(error.to_string());
+    }
+}
+
+/// `space o` (this fork): the diagram block of the Folio document under the cursor, shown in
+/// the Folio window and bound to it (see FORK.md, "Folio documents").
+fn folio_load(cx: &mut Context) {
+    if let Err(error) = crate::folios::commands::load(cx.editor) {
         cx.editor.set_error(error.to_string());
     }
 }
