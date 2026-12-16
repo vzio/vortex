@@ -25,7 +25,7 @@ use super::repo_gen::{generate, RepoSpec};
 /// A repository on the branch `main` that is made commit by commit.
 pub(super) struct Builder {
     pub(super) work: PathBuf,
-    minute: u32,
+    pub(super) minute: u32,
 }
 
 impl Builder {
@@ -144,7 +144,7 @@ fn long(version: &str) -> String {
         .collect()
 }
 
-fn make_hunks(parent: &Path) -> PathBuf {
+pub(super) fn make_hunks(parent: &Path) -> PathBuf {
     let mut repo = Builder::new(parent);
     repo.commit(
         "Add the long file",
@@ -236,7 +236,7 @@ pub(super) async fn wait_until(
 
 /// What the line history says on the prompt row of its picker (the prompt, then its info and
 /// the count).
-fn info(session: &Session) -> String {
+pub(super) fn info(session: &Session) -> String {
     session.info()
 }
 
@@ -294,7 +294,7 @@ impl Session {
     }
 
     /// Waits for the buffer's diff against HEAD (the one of the gutter) to have `hunks` hunks.
-    async fn wait_for_hunks(&mut self, hunks: usize) {
+    pub(super) async fn wait_for_hunks(&mut self, hunks: usize) {
         wait_until(
             self,
             "the diff of the buffer",
@@ -722,7 +722,7 @@ async fn picking_a_commit_records_one_history_jump() {
 // -- big repositories -----------------------------------------------------------------------
 
 /// A repository of `commits` commits that touch the tracked file every `touch_every`th commit.
-fn big(commits: usize, touch_every: usize) -> super::repo_gen::GeneratedRepo {
+pub(super) fn big(commits: usize, touch_every: usize) -> super::repo_gen::GeneratedRepo {
     let start = Instant::now();
     let repo = generate(&RepoSpec {
         commits,
