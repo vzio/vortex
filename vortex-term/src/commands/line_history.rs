@@ -198,6 +198,20 @@ struct Spec {
     buffer: String,
     hunks: Vec<LineHunk>,
     requests: git_log::Requests,
+    /// The pickers of the modes that were shown: when the one shown closes, every walk stops
+    /// (the hidden one's picker isn't closed itself).
+    pickers: Mutex<Vec<crate::ui::picker::Injector<LogRow, CommitStyle>>>,
+}
+
+impl Spec {
+    /// Whether the picker was closed: the walks stop.
+    fn closed(&self) -> bool {
+        self.pickers
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|picker| picker.is_shut_down())
+    }
 }
 
 /// What the line or file history follows and how its search goes, for its picker's prompt row.
@@ -411,6 +425,7 @@ fn read_spec(editor: &mut Editor) -> Option<Spec> {
         buffer,
         hunks,
         requests: git_log::Requests::default(),
+        pickers: Mutex::default(),
     })
 }
 
@@ -496,7 +511,7 @@ fn build(editor: &Editor, spec: Arc<Spec>, mode: Mode) -> CommitLog {
             lines: walk_lines,
             first,
         };
-        start(editor, &log, walk, search);
+        start(editor, &log, walk, search, spec.clone());
     }
     log
 }
@@ -514,8 +529,9 @@ struct Walk {
 }
 
 /// Starts the walk of the line history, filling `log`.
-fn start(editor: &Editor, log: &CommitLog, walk: Walk, search: Arc<Search>) {
+fn start(editor: &Editor, log: &CommitLog, walk: Walk, search: Arc<Search>, spec: Arc<Spec>) {
     let injector = log.injector();
+    spec.pickers.lock().unwrap().push(injector.clone());
     let providers = editor.diff_providers.clone();
     let Walk {
         path,
@@ -527,9 +543,9 @@ fn start(editor: &Editor, log: &CommitLog, walk: Walk, search: Arc<Search>) {
 
     // the progress on the prompt row, while nothing else draws
     tokio::spawn({
-        let (search, injector) = (search.clone(), injector.clone());
+        let (search, spec) = (search.clone(), spec.clone());
         async move {
-            while !search.done.load(Ordering::Relaxed) && !injector.is_shut_down() {
+            while !search.done.load(Ordering::Relaxed) && !spec.closed() {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 vortex_event::request_redraw();
             }
@@ -544,10 +560,10 @@ fn start(editor: &Editor, log: &CommitLog, walk: Walk, search: Arc<Search>) {
             LineEvent::Searched(searched) => {
                 search.searched.store(searched, Ordering::Relaxed);
                 // the other mode is shown: wait for this one
-                while search.paused.load(Ordering::Relaxed) && !injector.is_shut_down() {
+                while search.paused.load(Ordering::Relaxed) && !spec.closed() {
                     std::thread::sleep(Duration::from_millis(20));
                 }
-                !injector.is_shut_down()
+                !spec.closed()
             }
             LineEvent::Divider(divider) => {
                 pos += 1;
