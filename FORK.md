@@ -1229,8 +1229,8 @@ merge's "before" is its first parent. A file renamed by the commit opens under i
   it, close it and bring them back as they were, cursor and all.
 - **Leaving it for good drops them**, quietly, their walks stopped as when a list closes: as soon
   as no window shows it (another buffer took its window, with `ga`, `:bn`, the buffer picker or
-  `:o`, or its window closed), or when it closes any other way (`:bco`, `:bca`, the buffer
-  picker's close key). A list or the diff can never come back over other work. It stays in the
+  `:o`, or its window closed), or when it closes any other way (`:bco` from another buffer,
+  `:bca`). A list or the diff can never come back over other work. It stays in the
   buffer list after you switch away, and closing it later brings nothing back. A split showing it
   keeps them waiting, and so does a screen covering its window.
 - **Read-only**: insert mode is refused before it starts (`i`, `a`, `I`, `A`, `o`, `O`, `c`, and

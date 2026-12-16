@@ -186,7 +186,18 @@ async fn switching_to_another_buffer_drops_the_list_for_good() {
     ] {
         open_past(&mut session).await;
         let name = after();
-        session.keys(switch).await;
+        if switch.starts_with("<space>b") {
+            // the buffer picker lists it by its name, not as a scratch buffer
+            session.keys("<space>b").await;
+            assert!(
+                session.rows().iter().any(|row| row.contains(&name)),
+                "{name}: {:#?}",
+                session.rows()
+            );
+            session.keys("<down><ret>").await;
+        } else {
+            session.keys(switch).await;
+        }
         assert_dropped(&session, switch);
         // the past version is still a buffer
         assert_eq!(past_versions(&session.app.editor), 1, "{switch}");
@@ -527,8 +538,9 @@ async fn a_past_version_has_no_history_and_keeps_its_lists_aside() {
 async fn dropping_a_history_stops_its_walk() {
     let repo = super::line_history::big(20_000, 50);
     let tracked = repo.tracked.clone();
-    // the file history (`%` then `<space>L`) and the line history of the line
-    for (select, leave) in [("%", "ga"), ("", ":bn<ret>")] {
+    // the file history (`%` then `<space>L`), and `ga` from the past version. (The line history of
+    // line 1 can't be seen like this: it only opens a past version once its walk has ended.)
+    for (select, leave) in [("%", "ga")] {
         let mut session = super::line_history::open_file(&tracked, 1);
         session.keys(select).await;
         session.send("<space>L");
@@ -545,21 +557,22 @@ async fn dropping_a_history_stops_its_walk() {
         })
         .await;
         session.send("<gt>");
-        session.pump(Duration::from_millis(1500)).await;
-        eprintln!(
-            "DEBUG {:?} {:?}",
-            super::git_log::status(&session.app),
-            focused(&session.app.editor).0
+        // (the walk goes on while it opens: the slices are long enough for it to finish opening)
+        let mut walking = false;
+        for _ in 0..400 {
+            session.pump(Duration::from_millis(50)).await;
+            if on_past(&session) {
+                walking = walks_running(&tracked) == 1;
+                break;
+            }
+        }
+        assert!(on_past(&session), "{select}: {:#?}", session.rows());
+        assert!(
+            walking,
+            "{select}: the walk ended before the test could look"
         );
-        wait_until(
-            &mut session,
-            "the past version",
-            Duration::from_secs(20),
-            on_past,
-        )
-        .await;
         assert!(!picker_shown(&session), "{select}: {:#?}", session.rows());
-        // the history is only set aside: it goes on
+        // the history is only set aside: its walk goes on
         assert_eq!(walks_running(&tracked), 1, "{select}: ended too early");
 
         // another buffer takes the window: the history is dropped, its walk stops

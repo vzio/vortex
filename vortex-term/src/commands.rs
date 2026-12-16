@@ -3595,7 +3595,8 @@ fn buffer_picker(cx: &mut Context) {
             .path()
             .map(ToOwned::to_owned)
             .map(vortex_stdx::path::get_relative_path),
-        name: None,
+        // a past version (this fork) has no path: its name, `src/main.rs @ a1b2c3d`
+        name: doc.past().map(|past| past.name.clone()),
         is_modified: doc.is_modified(),
         is_current: doc.id() == current && focused_screen.is_none(),
         focused_at: Some(doc.focused_at),
