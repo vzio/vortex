@@ -11,6 +11,7 @@ pub mod config;
 pub mod dashboard;
 pub mod debug;
 pub mod diagram;
+pub mod folios;
 pub mod events;
 pub mod health;
 pub mod history;
