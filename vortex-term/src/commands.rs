@@ -3138,6 +3138,10 @@ enum YankAction {
 }
 
 fn delete_selection_impl(cx: &mut Context, op: Operation, yank: YankAction) {
+    // a change enters insert mode: refused (this fork), it yanks and deletes nothing either
+    if matches!(op, Operation::Change) && !enter_insert_mode(cx) {
+        return;
+    }
     let (view, doc) = current!(cx.editor);
 
     let selection = doc.selection(view.id);
@@ -3167,10 +3171,9 @@ fn delete_selection_impl(cx: &mut Context, op: Operation, yank: YankAction) {
             exit_select_mode(cx);
         }
         Operation::Change => {
+            // in insert mode already (above); `open` enters it again, in the same buffer
             if only_whole_lines {
                 open(cx, Open::Above, CommentContinuation::Disabled);
-            } else {
-                enter_insert_mode(cx);
             }
         }
     }
@@ -3269,13 +3272,27 @@ fn ensure_selections_forward(cx: &mut Context) {
     doc.set_selection(view.id, selection);
 }
 
-fn enter_insert_mode(cx: &mut Context) {
+/// Enters insert mode: every command that does goes through here, before it changes anything,
+/// and stops when it returns `false`. A past version (this fork) refuses it, saying why in the
+/// status line: the mode stays, nothing is edited, and a playing macro stops there, as it would
+/// on a typo it can't take back.
+#[must_use]
+fn enter_insert_mode(cx: &mut Context) -> bool {
+    if crate::past::refuses_insert(cx.editor) {
+        if let Some(playback) = cx.editor.macro_playback.as_mut() {
+            playback.queue.clear();
+        }
+        return false;
+    }
     cx.editor.mode = Mode::Insert;
+    true
 }
 
 // inserts at the start of each selection
 fn insert_mode(cx: &mut Context) {
-    enter_insert_mode(cx);
+    if !enter_insert_mode(cx) {
+        return;
+    }
     let (view, doc) = current!(cx.editor);
 
     log::trace!(
@@ -3294,7 +3311,9 @@ fn insert_mode(cx: &mut Context) {
 
 // inserts at the end of each selection
 fn append_mode(cx: &mut Context) {
-    enter_insert_mode(cx);
+    if !enter_insert_mode(cx) {
+        return;
+    }
     let (view, doc) = current!(cx.editor);
     doc.restore_cursor = true;
     let text = doc.text().slice(..);
@@ -4080,7 +4099,9 @@ fn insert_at_line_end(cx: &mut Context) {
 // If the line is not empty, move the cursor to the specified fallback position.
 fn insert_with_indent(cx: &mut Context, cursor_fallback: IndentFallbackPos) {
     let was_select_mode = cx.editor.mode == Mode::Select;
-    enter_insert_mode(cx);
+    if !enter_insert_mode(cx) {
+        return;
+    }
 
     let (view, doc) = current!(cx.editor);
     let loader = cx.editor.syn_loader.load();
@@ -4248,7 +4269,9 @@ fn continued_line_comment_token<'a>(
 
 fn open(cx: &mut Context, open: Open, comment_continuation: CommentContinuation) {
     let count = cx.count();
-    enter_insert_mode(cx);
+    if !enter_insert_mode(cx) {
+        return;
+    }
     let config = cx.editor.config();
     let (view, doc) = current!(cx.editor);
     let loader = cx.editor.syn_loader.load();
@@ -4901,12 +4924,18 @@ pub mod insert {
     pub fn append_char_interactive(cx: &mut Context) {
         // Save the current mode, so we can restore it later.
         let mode = cx.editor.mode;
+        if crate::past::refuses_insert(cx.editor) {
+            return;
+        }
         append_mode(cx);
         insert_selection_interactive(cx, mode);
     }
 
     pub fn insert_char_interactive(cx: &mut Context) {
         let mode = cx.editor.mode;
+        if crate::past::refuses_insert(cx.editor) {
+            return;
+        }
         insert_mode(cx);
         insert_selection_interactive(cx, mode);
     }

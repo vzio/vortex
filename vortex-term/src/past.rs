@@ -6,9 +6,13 @@
 //! The version opens as a read-only buffer without a file (see
 //! [`vortex_view::Document::past_version`]), named `src/main.rs @ a1b2c3d` after the commit whose
 //! version it is, with the commit's hunks marked against the other side as watch mode marks its
-//! changes. The lists (or the diff) it was opened from wait, set aside, until it closes, and
-//! come back then ([`sync`]). Nothing is read before the key is pressed, nothing is written.
+//! changes. The lists (or the diff) it was opened from wait, set aside: they come back when it
+//! is closed while you look at it (`q`, `:q`, `:q!`, `:bc`), and are dropped when it leaves
+//! every window or closes any other way ([`sync`]). It can't be edited, and insert mode is
+//! refused on it ([`refuses_insert`]). Nothing is read before the key is pressed, nothing is
+//! written.
 
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -77,7 +81,7 @@ pub struct Request {
     pub place: Place,
 }
 
-/// What a past version set aside when it opened, to come back when it closes.
+/// What a past version set aside when it opened, to come back when it is closed while focused.
 pub enum Back {
     /// The lists (pickers) it was opened from.
     Lists(Vec<Box<dyn Component>>),
@@ -85,7 +89,7 @@ pub enum Back {
     Diff(Box<Screen>),
 }
 
-/// A past version that is open, and what comes back when it closes.
+/// A past version that is open, and what comes back when it is closed while focused.
 pub struct Aside {
     pub doc: DocumentId,
     pub back: Back,
@@ -427,52 +431,80 @@ pub fn focused(editor: &Editor) -> Option<DocumentId> {
     doc.past().is_some().then(|| doc.id())
 }
 
-/// `q` and `:q` on a past version: it closes, and what it set aside comes back ([`sync`]).
+/// `q`, `:q`, `:q!` and `:bc` on the focused past version: it closes, and what it set aside
+/// comes back ([`sync`]).
 pub fn close(editor: &mut Editor, doc: DocumentId) {
+    editor.past_closed.push(doc);
     // never modified: closing can't fail on unsaved changes
     let _ = editor.close_document(doc, true);
 }
 
-/// Before each frame, while a past version is open: what closed past versions set aside comes
-/// back, and an edit tried on one (insert mode included) is refused with a message.
+/// The message of an edit, or insert mode, refused on the past version `name`.
+fn uneditable(name: &str) -> String {
+    format!("{name} is a past version: it can't be edited")
+}
+
+/// Whether the focused buffer is a past version, which refuses insert mode: then the status line
+/// says why. Every command that enters insert mode asks this first, before it changes anything
+/// (see `commands::enter_insert_mode`).
+pub fn refuses_insert(editor: &mut Editor) -> bool {
+    let Some(doc) = focused(editor) else {
+        return false;
+    };
+    let name = editor
+        .document(doc)
+        .map(|doc| doc.display_name().into_owned());
+    editor.set_error(uneditable(&name.unwrap_or_default()));
+    true
+}
+
+/// Before each frame:
+/// - what a past version closed on purpose while focused set aside comes back ([`close`]);
+/// - what one that closed any other way, or that no window shows any more (another buffer took
+///   its window, its window closed), set aside is dropped: its lists' walks stop, as when a
+///   picker closes. Left like that, it was left for good: closing it later brings nothing back;
+/// - an edit tried on one is refused with a message.
 pub fn sync(compositor: &mut Compositor, editor: &mut Editor) {
-    if compositor.aside.is_empty() {
-        return;
-    }
-    let mut i = 0;
-    while i < compositor.aside.len() {
-        if editor.document(compositor.aside[i].doc).is_some() {
-            i += 1;
-            continue;
-        }
-        let aside = compositor.aside.remove(i);
-        match aside.back {
-            Back::Lists(lists) => compositor.put_back(lists),
-            Back::Diff(screen) => {
-                let id = editor.add_screen(*screen);
-                editor.open_screen(id, Placement::Cover);
+    let closed = std::mem::take(&mut editor.past_closed);
+    if !compositor.aside.is_empty() {
+        let shown: HashSet<DocumentId> = editor.tree.all_views().map(|view| view.doc).collect();
+        for aside in std::mem::take(&mut compositor.aside) {
+            if editor.document(aside.doc).is_none() {
+                if closed.contains(&aside.doc) {
+                    bring_back(compositor, editor, aside.back);
+                }
+                continue;
+            }
+            if shown.contains(&aside.doc) {
+                compositor.aside.push(aside);
             }
         }
     }
+    // past versions whose lists were dropped refuse edits too
     let mut refused = None;
-    let docs: Vec<DocumentId> = compositor.aside.iter().map(|aside| aside.doc).collect();
-    for id in docs {
-        if let Some(doc) = editor.document_mut(id) {
-            if doc.take_refused_edit() {
-                refused = Some(doc.display_name().into_owned());
-            }
-        }
-    }
-    if let Some(doc) = focused(editor) {
-        if editor.mode() == Mode::Insert {
-            editor.mode = Mode::Normal;
-            refused = editor
-                .document(doc)
-                .map(|doc| doc.display_name().into_owned());
+    for doc in editor.documents_mut() {
+        if doc.past().is_some() && doc.take_refused_edit() {
+            refused = Some(doc.display_name().into_owned());
         }
     }
     if let Some(name) = refused {
-        editor.set_error(format!("{name} is a past version: it can't be edited"));
+        editor.set_error(uneditable(&name));
+    }
+    // insert mode is refused on a past version before it starts; should another way into it
+    // appear (none is known), it ends the usual way
+    if focused(editor).is_some() && editor.mode() == Mode::Insert {
+        editor.enter_normal_mode();
+    }
+}
+
+/// What a past version set aside, back where it was.
+fn bring_back(compositor: &mut Compositor, editor: &mut Editor, back: Back) {
+    match back {
+        Back::Lists(lists) => compositor.put_back(lists),
+        Back::Diff(screen) => {
+            let id = editor.add_screen(*screen);
+            editor.open_screen(id, Placement::Cover);
+        }
     }
 }
 

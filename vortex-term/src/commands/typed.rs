@@ -322,6 +322,11 @@ fn buffer_close(
             cx.editor.close_screen(screen);
             return Ok(());
         }
+        // a past version (this fork) closes, and what it was opened from comes back
+        if let Some(doc) = crate::past::focused(cx.editor) {
+            crate::past::close(cx.editor, doc);
+            return Ok(());
+        }
     }
     let document_ids = buffer_gather_paths_impl(cx.editor, args);
     buffer_close_by_ids_impl(cx, &document_ids, false)
@@ -339,6 +344,11 @@ fn force_buffer_close(
     if args.is_empty() {
         if let Some(screen) = cx.editor.tree.focused_screen() {
             cx.editor.close_screen(screen);
+            return Ok(());
+        }
+        // a past version (this fork) closes, and what it was opened from comes back
+        if let Some(doc) = crate::past::focused(cx.editor) {
+            crate::past::close(cx.editor, doc);
             return Ok(());
         }
     }
