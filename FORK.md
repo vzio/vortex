@@ -1141,6 +1141,10 @@ Measured in a debug build, on repositories made by the tests' generator (`repo_g
 a whole file that one commit in 25 changes: with 20,000 commits, the first commit is listed after
 20-35 ms and the walk ends after about 1 s (800 commits listed); with 50,000 commits, after about
 25 ms and 2.3 s (2,000 listed). Closing the picker stops the walk within about 15 ms.
+The [file history](#file-history) of the same file, which reads only the commits that changed it:
+with 20,000 commits, first commit after about 25 ms, walk ended after 0.5 s (line history of all
+the lines, measured the same day: 40 ms and 0.8 s); with 50,000 commits, 40 ms and 1.6 s (line
+history: 60 ms and 2.1 s).
 
 ### Limitations
 
