@@ -58,6 +58,10 @@ path = "tests/name_guard.rs"
 name = "status_line_guard"
 path = "tests/status_line_guard.rs"
 
+[[test]]
+name = "insert_mode_guard"
+path = "tests/insert_mode_guard.rs"
+
 # A scripted fake language server for the integration tests (tests/fake_lsp/main.rs).
 [[bin]]
 name = "vortex-fake-lsp"

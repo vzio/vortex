@@ -1954,6 +1954,10 @@ pub struct Editor {
     pub debug: crate::debug::DebugState,
     /// No jump records while set: history's own steps, the debugger's stops (this fork).
     pub history_paused: bool,
+    /// The past versions (this fork, see vortex-term's `past`) closed on purpose while they were
+    /// focused (`q`, `:q`, `:q!`, `:bc` on one): what they set aside comes back at the next
+    /// frame. A past version that closes any other way drops what it set aside.
+    pub past_closed: Vec<DocumentId>,
     /// The bookmarks of closed files and the one the ring is at (this fork).
     pub bookmark_state: crate::bookmarks::Bookmarks,
     /// Messages shown instead of `'file' written` when the save of these documents completes
@@ -2170,6 +2174,7 @@ impl Editor {
             mode: Mode::Normal,
             screens: Default::default(),
             terminals: Default::default(),
+            past_closed: Vec::new(),
             debug: {
                 let mut debug = crate::debug::DebugState::default();
                 debug.apply_config(&conf.debugger);

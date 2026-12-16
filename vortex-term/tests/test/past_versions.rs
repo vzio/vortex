@@ -19,7 +19,7 @@ use super::helpers::{test_config, AppBuilder};
 use super::line_history::{make_notes, notes, open_file, wait_until, Builder};
 
 /// The focused buffer: its name and text, and the line of its cursor (from 1).
-fn focused(editor: &Editor) -> (String, String, usize) {
+pub(super) fn focused(editor: &Editor) -> (String, String, usize) {
     let view = editor.tree.get(editor.tree.focus);
     let doc = &editor.documents[&view.doc];
     let text = doc.text().slice(..);
@@ -31,7 +31,7 @@ fn focused(editor: &Editor) -> (String, String, usize) {
     )
 }
 
-fn short(work: &Path, rev: &str) -> String {
+pub(super) fn short(work: &Path, rev: &str) -> String {
     git(work, "", &["rev-parse", "--short", rev])
         .trim()
         .to_string()
@@ -70,13 +70,13 @@ async fn before_and_after_from_the_line_history() {
 // -- repositories ---------------------------------------------------------------------------
 
 /// 24 lines of `notes.txt`: `line 01`...
-fn lines24() -> String {
+pub(super) fn lines24() -> String {
     (1..=24).map(|n| format!("line {n:02}\n")).collect()
 }
 
 /// `lines24` as the commit "Change three places" leaves it: line 3 changed, two lines added
 /// after line 10 (so the lines below move down by two), and line 21 changed (it is line 23).
-fn lines24_changed() -> String {
+pub(super) fn lines24_changed() -> String {
     let mut text = String::new();
     for n in 1..=24 {
         match n {
@@ -91,12 +91,12 @@ fn lines24_changed() -> String {
 }
 
 /// `notes.txt` in HEAD of [`make_story`].
-fn head_notes() -> String {
+pub(super) fn head_notes() -> String {
     lines24_changed().replacen("line 01", "line 01 tweaked", 1)
 }
 
 /// `notes.txt` with an uncommitted change of its line 5 ([`make_dirty`]).
-fn edited_notes() -> String {
+pub(super) fn edited_notes() -> String {
     head_notes().replacen("line 05", "line 05 edited", 1)
 }
 
@@ -125,7 +125,7 @@ const CODE2: &str = "fn main() {\n    println!(\"hello, {}\", name());\n}\n";
 /// 7. Add a blob: `blob.bin` is new, with a NUL byte
 /// 8. Change the blob: `blob.bin` changes
 /// 9. Tweak notes: line 1 of `notes.txt`
-fn make_story(parent: &Path) -> PathBuf {
+pub(super) fn make_story(parent: &Path) -> PathBuf {
     let mut repo = Builder::new(parent);
     repo.commit(
         "Add the files",
@@ -157,7 +157,7 @@ fn make_story(parent: &Path) -> PathBuf {
 }
 
 /// [`make_story`] with an uncommitted change of line 5 of `notes.txt`.
-fn make_dirty(parent: &Path) -> PathBuf {
+pub(super) fn make_dirty(parent: &Path) -> PathBuf {
     let work = make_story(parent);
     std::fs::write(work.join("notes.txt"), edited_notes()).unwrap();
     work
@@ -174,7 +174,7 @@ fn items(two: &str, eight: &str) -> String {
         .collect()
 }
 
-fn make_merge(parent: &Path) -> PathBuf {
+pub(super) fn make_merge(parent: &Path) -> PathBuf {
     let mut repo = Builder::new(parent);
     repo.commit("Add the items", &[("list.txt", &items("", ""))]);
     git(&repo.work, "", &["checkout", "-q", "-b", "side"]);
@@ -192,12 +192,12 @@ fn make_merge(parent: &Path) -> PathBuf {
 // -- driving the application ----------------------------------------------------------------
 
 /// The short id of the first parent of the commit with this summary.
-fn parent_of(work: &Path, summary: &str) -> String {
+pub(super) fn parent_of(work: &Path, summary: &str) -> String {
     short(work, &format!("{}^", full_id(summary)))
 }
 
 /// The status line: its message and whether it is an error.
-fn said(app: &Application) -> (String, bool) {
+pub(super) fn said(app: &Application) -> (String, bool) {
     app.editor
         .get_status()
         .map(|(message, severity)| (message.to_string(), *severity == Severity::Error))
@@ -205,7 +205,7 @@ fn said(app: &Application) -> (String, bool) {
 }
 
 /// What the register has, if it has any value.
-fn register(app: &Application, name: char) -> Vec<String> {
+pub(super) fn register(app: &Application, name: char) -> Vec<String> {
     app.editor
         .registers
         .read(name, &app.editor)
@@ -214,13 +214,13 @@ fn register(app: &Application, name: char) -> Vec<String> {
 }
 
 /// Opens the commit log in a terminal wide enough for the info of the pickers.
-async fn open_log() -> Session {
+pub(super) async fn open_log() -> Session {
     open_log_of("Add the files").await
 }
 
 /// [`open_log`] of a repository whose oldest commit is `oldest`. The theme is the application's:
 /// a past version of a source file is highlighted, which needs the scopes of the real theme.
-async fn open_log_of(oldest: &str) -> Session {
+pub(super) async fn open_log_of(oldest: &str) -> Session {
     let app = AppBuilder::new()
         .with_config(test_config())
         .build()
@@ -238,12 +238,12 @@ async fn open_log_of(oldest: &str) -> Session {
 }
 
 /// Whether a picker is on the screen, wherever it is: the buffer may be beside it.
-fn picker_shown(session: &Session) -> bool {
+pub(super) fn picker_shown(session: &Session) -> bool {
     session.rows().iter().any(|row| row.contains('┌'))
 }
 
 /// Moves the cursor of the log to the commit `summary`.
-async fn to_commit(session: &mut Session, summary: &str) {
+pub(super) async fn to_commit(session: &mut Session, summary: &str) {
     for _ in 0..16 {
         if session.cursor() == summary {
             return;
@@ -254,7 +254,7 @@ async fn to_commit(session: &mut Session, summary: &str) {
 }
 
 /// Waits for a list of changes on top whose totals start with `info`.
-async fn wait_for_list(session: &mut Session, info: &str) {
+pub(super) async fn wait_for_list(session: &mut Session, info: &str) {
     let info = info.to_string();
     wait_until(
         session,
@@ -266,7 +266,7 @@ async fn wait_for_list(session: &mut Session, info: &str) {
 }
 
 /// From the log: the list of the changes of the commit `summary`.
-async fn open_list(session: &mut Session, summary: &str) {
+pub(super) async fn open_list(session: &mut Session, summary: &str) {
     to_commit(session, summary).await;
     session.keys("<ret>").await;
     wait_for_list(session, &id(summary)).await;
@@ -274,7 +274,7 @@ async fn open_list(session: &mut Session, summary: &str) {
 
 /// Moves the cursor of a list of changes to a row: a hunk (`notes.txt:3`, the end of its text)
 /// or a file's divider (`── notes.txt`, the start of its text).
-async fn to_row(session: &mut Session, text: &str) {
+pub(super) async fn to_row(session: &mut Session, text: &str) {
     session.keys("gg").await;
     for _ in 0..16 {
         let row = session.selected_row();
@@ -289,7 +289,7 @@ async fn to_row(session: &mut Session, text: &str) {
 
 /// Asserts that the focused buffer is the past version `name` with `text`, the cursor on `line`,
 /// and that no picker is in front of it.
-fn assert_open(session: &Session, name: &str, text: &str, line: usize) {
+pub(super) fn assert_open(session: &Session, name: &str, text: &str, line: usize) {
     let (focused_name, focused_text, focused_line) = focused(&session.app.editor);
     assert_eq!(focused_name, name);
     assert_eq!(focused_text, text);
@@ -301,7 +301,7 @@ fn assert_open(session: &Session, name: &str, text: &str, line: usize) {
 }
 
 /// The number of documents whose name is `name`.
-fn named(editor: &Editor, name: &str) -> usize {
+pub(super) fn named(editor: &Editor, name: &str) -> usize {
     editor
         .documents()
         .filter(|doc| doc.display_name() == name)
@@ -309,7 +309,7 @@ fn named(editor: &Editor, name: &str) -> usize {
 }
 
 /// The number of past versions that are open.
-fn past_versions(editor: &Editor) -> usize {
+pub(super) fn past_versions(editor: &Editor) -> usize {
     editor
         .documents()
         .filter(|doc| doc.past().is_some())
@@ -317,7 +317,7 @@ fn past_versions(editor: &Editor) -> usize {
 }
 
 /// The first line (from 1) of the primary selection of the focused view.
-fn selection_start(editor: &Editor) -> usize {
+pub(super) fn selection_start(editor: &Editor) -> usize {
     let view = editor.tree.get(editor.tree.focus);
     let doc = &editor.documents[&view.doc];
     let text = doc.text().slice(..);
@@ -325,7 +325,7 @@ fn selection_start(editor: &Editor) -> usize {
 }
 
 /// The hunks a past version marks: (lines of the other side, lines of this buffer).
-fn marks(editor: &Editor) -> Vec<(Range<u32>, Range<u32>)> {
+pub(super) fn marks(editor: &Editor) -> Vec<(Range<u32>, Range<u32>)> {
     let view = editor.tree.get(editor.tree.focus);
     let doc = &editor.documents[&view.doc];
     let diff = doc.past_marks().expect("a past version has marks").load();
@@ -338,7 +338,7 @@ fn marks(editor: &Editor) -> Vec<(Range<u32>, Range<u32>)> {
 }
 
 /// The rows of a list as they are, to see that it comes back as it was.
-fn state(session: &Session) -> (Vec<String>, String, String) {
+pub(super) fn state(session: &Session) -> (Vec<String>, String, String) {
     (session.list(), session.selected_row(), session.info())
 }
 
@@ -661,7 +661,7 @@ async fn the_uncommitted_list_opens_the_file_itself_after_the_changes() {
 }
 
 /// Like [`assert_open`], for the file itself: a buffer with a path, not a past version.
-fn assert_open_file(session: &Session, name: &str, text: &str, line: usize) {
+pub(super) fn assert_open_file(session: &Session, name: &str, text: &str, line: usize) {
     let (focused_name, focused_text, focused_line) = focused(&session.app.editor);
     assert_eq!(focused_name, name);
     assert_eq!(focused_text, text);
@@ -902,7 +902,7 @@ async fn pressing_again_on_the_same_version_reuses_its_buffer() {
 }
 
 /// Opens `notes.txt` of "Change three places" as it was after, from its list.
-async fn open_after(session: &mut Session, commit: &str) {
+pub(super) async fn open_after(session: &mut Session, commit: &str) {
     open_list(session, commit).await;
     to_row(session, "notes.txt:3").await;
     session.keys("<gt>").await;

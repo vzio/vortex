@@ -1282,6 +1282,10 @@ impl EditorView {
                 for _ in 0..cxt.editor.count.map_or(1, NonZeroUsize::into) {
                     // first execute whatever put us into insert mode
                     self.last_insert.0.execute(cxt);
+                    // refused (a past version, this fork): there is nothing to replay into
+                    if cxt.editor.mode != Mode::Insert {
+                        break;
+                    }
                     let mut last_savepoint = None;
                     let mut last_request_savepoint = None;
                     // then replay the inputs
