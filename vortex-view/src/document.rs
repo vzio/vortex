@@ -1925,6 +1925,14 @@ impl Document {
         view_id: ViewId,
         emit_lsp_notification: bool,
     ) -> bool {
+        // a past version (this fork) refuses the edit before anything is recorded: no pending
+        // changes, no undo step, not modified
+        if self.past.is_some() {
+            if !transaction.changes().is_empty() {
+                self.refused_edit = true;
+            }
+            return false;
+        }
         // store the state just before any changes are made. This allows us to undo to the
         // state just before a transaction was applied.
         if self.changes.is_empty() && !transaction.changes().is_empty() {

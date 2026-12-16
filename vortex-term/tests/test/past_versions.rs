@@ -1236,7 +1236,6 @@ async fn undo_after_a_refused_edit_changes_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "BUG: `o` then `d` on a past version panics in ChangeSet::compose (apply_inner composes refused edits)"]
 async fn two_refused_edits_in_a_row_are_both_refused() {
     let Some(_) = Repo::enter_with(
         module_path!(),
@@ -1265,7 +1264,6 @@ async fn two_refused_edits_in_a_row_are_both_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "BUG: a refused edit leaves the past version reported as modified (is_modified() is true)"]
 async fn a_refused_edit_leaves_the_past_version_unmodified() {
     let Some(_) = Repo::enter_with(
         module_path!(),
