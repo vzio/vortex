@@ -972,6 +972,10 @@ impl DiffView {
     /// Makes the first hunk that touches `lines` of the right side (from 0) the current one
     /// (see [`vortex_vcs::line_history::touches`]), or else the hunk at the first of them.
     pub fn go_to_lines(&mut self, lines: &[std::ops::Range<u32>]) {
+        // no lines (the file history): the first hunk
+        if lines.is_empty() && !self.line_hunks.is_empty() {
+            return self.go_to_hunk(0);
+        }
         let touching = vortex_vcs::line_history::touching(&self.line_hunks, lines).next();
         match touching.and_then(|hunk| self.line_hunks.iter().position(|h| h == hunk)) {
             Some(index) => self.go_to_hunk(index),

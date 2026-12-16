@@ -41,11 +41,11 @@ struct Lines {
 /// A commit waiting to be looked at. The greatest is taken first: the first section, then the
 /// newest, then the first queued.
 #[derive(PartialEq, Eq)]
-struct Queued {
-    section: usize,
-    time: i64,
-    seq: u64,
-    id: ObjectId,
+pub(super) struct Queued {
+    pub(super) section: usize,
+    pub(super) time: i64,
+    pub(super) seq: u64,
+    pub(super) id: ObjectId,
 }
 
 impl Ord for Queued {
@@ -66,13 +66,13 @@ impl PartialOrd for Queued {
 
 /// The sections of the commit log: their dividers, and the commits of each but the last (which
 /// has all the others).
-struct Sections {
-    dividers: Vec<crate::Divider>,
+pub(super) struct Sections {
+    pub(super) dividers: Vec<crate::Divider>,
     members: Vec<HashSet<ObjectId>>,
 }
 
 impl Sections {
-    fn read(repo: &Repository) -> Result<Sections> {
+    pub(super) fn read(repo: &Repository) -> Result<Sections> {
         let (head, sections) = sections(repo)?;
         let last = sections.len() - 1;
         let mut members = Vec::with_capacity(last);
@@ -101,7 +101,7 @@ impl Sections {
         })
     }
 
-    fn of(&self, id: &ObjectId) -> usize {
+    pub(super) fn of(&self, id: &ObjectId) -> usize {
         self.members
             .iter()
             .position(|commits| commits.contains(id))
@@ -176,7 +176,7 @@ impl Queue {
 }
 
 /// The blob of `path` in `tree`, if it has a file there.
-fn blob_at(tree: &gix::Tree<'_>, path: &Path) -> Result<Option<ObjectId>> {
+pub(super) fn blob_at(tree: &gix::Tree<'_>, path: &Path) -> Result<Option<ObjectId>> {
     Ok(tree
         .lookup_entry_by_path(path)?
         .filter(|entry| {
@@ -190,14 +190,14 @@ fn blob_at(tree: &gix::Tree<'_>, path: &Path) -> Result<Option<ObjectId>> {
 
 /// The text of a blob, as the lines are counted in it (no conversion to the working tree: it
 /// changes line endings, not lines).
-fn read(repo: &Repository, blob: ObjectId) -> Result<String> {
+pub(super) fn read(repo: &Repository, blob: ObjectId) -> Result<String> {
     let data = repo.find_object(blob)?.detach().data;
     Ok(String::from_utf8_lossy(&data).into_owned())
 }
 
 /// The path `path` of `tree` had in `parent_tree`, when the diff between them is a rename of the
 /// file (the same rename detection as the lists of changes).
-fn renamed_from(
+pub(super) fn renamed_from(
     repo: &Repository,
     parent_tree: &gix::Tree<'_>,
     tree: &gix::Tree<'_>,
@@ -382,6 +382,7 @@ pub fn for_each_line_commit(
                     hunks: touching(&hunks, &lines.ranges).cloned().collect(),
                     lines: lines.ranges.clone(),
                     added,
+                    deleted: false,
                     before: &before,
                     after,
                 };

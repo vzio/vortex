@@ -34,12 +34,14 @@ mod summary_test;
 mod test;
 
 pub mod blame;
+mod file_history;
 mod history;
 mod line_history;
 mod log;
 pub mod stage;
 pub mod summary;
 
+pub use file_history::for_each_file_commit;
 pub use history::{for_each_commit_files, head_id};
 pub use line_history::for_each_line_commit;
 pub use log::for_each_log_entry;

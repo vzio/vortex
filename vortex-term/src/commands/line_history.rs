@@ -1,9 +1,13 @@
 //! Line history (`Space L`, `:line-history`): the commits that changed the cursor's line or the
-//! selected lines, in the commit log's picker (see `FORK.md`).
+//! selected lines, in the commit log's picker; and file history (`%` then `Space L`,
+//! `:file-history`), the commits that changed the file (see `FORK.md`). `%` in the picker
+//! switches between the two.
 //!
 //! The lines are mapped from the buffer to HEAD through the buffer's diff against HEAD (the one
 //! the gutter shows); the walk of [`vortex_vcs::line_history`] follows them back from there on a
 //! thread of its own, filling the picker as it finds commits, and stops when the picker closes.
+//! The file history's walk is the same, without lines. The mode not shown keeps its rows, and
+//! its walk waits until it is shown again.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -32,16 +36,24 @@ pub(crate) struct LineRow {
     pub(crate) old_path: Option<PathBuf>,
     /// The lines followed, from 0.
     pub(crate) lines: Vec<Range<u32>>,
-    /// The commit added (some of) the lines: their history starts there.
+    /// The commit added (some of) the lines: their history starts there. In the file history,
+    /// it added the file.
     pub(crate) added: bool,
-    /// The hunks of the commit that touch the lines: where each is, and its preview.
+    /// In the file history: the commit deleted the file.
+    pub(crate) deleted: bool,
+    /// The hunks of the commit that touch the lines (in the file history, all of them): where
+    /// each is, and its preview.
     hunks: Vec<(String, Arc<HunkPreview>)>,
 }
 
 impl LineRow {
-    /// What `C-y` yanks: `src/main.rs:12-14`, one place per range of the lines followed.
+    /// What `C-y` yanks: `src/main.rs:12-14`, one place per range of the lines followed; the
+    /// file alone in the file history.
     pub(crate) fn places(&self) -> Vec<String> {
         let path = crate::yank_place::shown_path(&self.path, false);
+        if self.lines.is_empty() {
+            return vec![path];
+        }
         self.lines
             .iter()
             .filter(|range| !range.is_empty())
@@ -139,19 +151,70 @@ struct Search {
     found: AtomicUsize,
     /// The walk ended: it went through all the lines' history, failed or was stopped.
     done: AtomicBool,
+    /// The other mode is shown: the walk waits.
+    paused: AtomicBool,
     error: Mutex<Option<String>>,
 }
 
-/// What the line history follows and how its search goes, for its picker's prompt row.
+/// The two histories of a buffer, which `%` switches between.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Mode {
+    /// The line history: the commits that changed the lines.
+    Lines,
+    /// The file history: the commits that changed the file.
+    File,
+}
+
+impl Mode {
+    fn other(self) -> Mode {
+        match self {
+            Mode::Lines => Mode::File,
+            Mode::File => Mode::Lines,
+        }
+    }
+
+    /// The help's title.
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Mode::Lines => "Line history",
+            Mode::File => "File history",
+        }
+    }
+}
+
+/// What the histories of a buffer follow, shared by the two modes: read once, when the first
+/// opens.
+struct Spec {
+    /// The file (absolute), the directory its repository is found from, and the directory paths
+    /// are shown from.
+    path: PathBuf,
+    dir: PathBuf,
+    cwd: PathBuf,
+    trust_full: bool,
+    /// The lines of the buffer the line history follows, from 0.
+    lines: Vec<Range<u32>>,
+    /// The buffer's diff against HEAD: the file in HEAD, the buffer and its hunks.
+    base: String,
+    buffer: String,
+    hunks: Vec<LineHunk>,
+    requests: git_log::Requests,
+}
+
+/// What the line or file history follows and how its search goes, for its picker's prompt row.
 pub(crate) struct LineHistory {
-    /// `src/main.rs:12-14`.
+    spec: Arc<Spec>,
+    mode: Mode,
+    /// `src/main.rs:12-14 · lines`, `src/main.rs · file`.
     label: String,
     /// `None` when none of the lines is committed: there is nothing to search.
     search: Option<Arc<Search>>,
+    /// The other mode's picker, once it was shown: kept with its rows and its walk while this
+    /// one is open.
+    other: Option<Box<CommitLog>>,
 }
 
 impl LineHistory {
-    /// `src/main.rs:12-14 · 7 commits`, with the progress while it searches.
+    /// `src/main.rs:12-14 · lines · 7 commits`, with the progress while it searches.
     pub(crate) fn status(&self) -> String {
         let Some(search) = &self.search else {
             return format!("{} · these lines aren't committed yet", self.label);
@@ -165,6 +228,36 @@ impl LineHistory {
         }
         let searched = commits(search.searched.load(Ordering::Relaxed));
         format!("{} · {found} · searching… {searched}", self.label)
+    }
+
+    pub(crate) fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    /// Whether the walk ended (or there is none).
+    pub(crate) fn walk_ended(&self) -> bool {
+        self.search
+            .as_ref()
+            .is_none_or(|search| search.done.load(Ordering::Relaxed))
+    }
+
+    /// Lets the walk go on (`false`: makes it wait), as the mode is shown or hidden.
+    pub(crate) fn set_shown(&self, shown: bool) {
+        if let Some(search) = &self.search {
+            search.paused.store(!shown, Ordering::Relaxed);
+        }
+    }
+
+    /// The other mode's picker: the one shown before, or a new one.
+    pub(crate) fn take_other(&mut self, editor: &Editor) -> Box<CommitLog> {
+        self.other
+            .take()
+            .unwrap_or_else(|| Box::new(build(editor, self.spec.clone(), self.mode.other())))
+    }
+
+    /// Keeps `other`, the picker of the other mode, while this one is shown.
+    pub(crate) fn keep_other(&mut self, other: Box<CommitLog>) {
+        self.other = Some(other);
     }
 }
 
@@ -218,10 +311,40 @@ fn selected_lines(editor: &Editor) -> Vec<Range<u32>> {
     )
 }
 
+/// Whether the selections cover every line of the buffer (`%`): then `Space L` opens the file
+/// history.
+fn covers_every_line(editor: &Editor, lines: &[Range<u32>]) -> bool {
+    let doc = vortex_view::doc!(editor);
+    let text = doc.text();
+    let mut count = text.len_lines();
+    // the empty line after the last line ending isn't a line of the file
+    if count > 1 && text.line(count - 1).len_chars() == 0 {
+        count -= 1;
+    }
+    matches!(lines, [all] if all.start == 0 && all.end as usize >= count)
+}
+
 /// Opens the line history of the lines of the current buffer every selection covers (the
-/// cursor's line in normal mode). Says why in the status line when it can't: a buffer without a
-/// file, outside a repository, a file git doesn't track.
+/// cursor's line in normal mode), or the file history when they cover every line (`%`). Says
+/// why in the status line when it can't: a buffer without a file, outside a repository, a file
+/// git doesn't track.
 pub(crate) fn open(editor: &mut Editor) -> Option<CommitLog> {
+    open_in(editor, None)
+}
+
+/// Opens the history of the current buffer in `mode`, or as [`open`] chooses.
+pub(crate) fn open_in(editor: &mut Editor, mode: Option<Mode>) -> Option<CommitLog> {
+    let spec = read_spec(editor)?;
+    let mode = mode.unwrap_or(if covers_every_line(editor, &spec.lines) {
+        Mode::File
+    } else {
+        Mode::Lines
+    });
+    Some(build(editor, Arc::new(spec), mode))
+}
+
+/// What the histories of the current buffer follow, or why there is none (in the status line).
+fn read_spec(editor: &mut Editor) -> Option<Spec> {
     let doc = vortex_view::doc!(editor);
     let Some(path) = doc.path().map(Path::to_path_buf) else {
         editor.set_error("The buffer has no file: line history needs one in a git repository");
@@ -268,23 +391,6 @@ pub(crate) fn open(editor: &mut Editor) -> Option<CommitLog> {
         editor.set_error(why);
         return None;
     };
-
-    let in_head = map_back(&lines, &hunks);
-    let touched: Vec<LineHunk> = touching(&hunks, &lines).cloned().collect();
-    let uncommitted = (!touched.is_empty()).then(|| LineRow {
-        path: path.clone(),
-        old_path: None,
-        lines: lines.clone(),
-        added: false,
-        hunks: previews(&path, &base, &buffer, &touched),
-    });
-
-    let label = label(&path, &lines);
-    let search = (!in_head.parent.is_empty()).then(|| Arc::new(Search::default()));
-    let history = LineHistory {
-        label,
-        search: search.clone(),
-    };
     // paths are shown from the working directory, or the file's working tree outside of it
     let cwd = vortex_stdx::env::current_working_dir();
     let cwd = if path.starts_with(&cwd) {
@@ -295,13 +401,71 @@ pub(crate) fn open(editor: &mut Editor) -> Option<CommitLog> {
             .repo_state(&dir, trust_full)
             .map_or(dir.clone(), |state| state.work_dir)
     };
-    let source = git_log::Source {
-        cwd: cwd.clone(),
-        providers: editor.diff_providers.clone(),
+    Some(Spec {
+        path,
+        dir,
+        cwd,
         trust_full,
+        lines,
+        base,
+        buffer,
+        hunks,
+        requests: git_log::Requests::default(),
+    })
+}
+
+/// The picker of the history of `spec` in `mode`, with its walk started.
+fn build(editor: &Editor, spec: Arc<Spec>, mode: Mode) -> CommitLog {
+    let path = &spec.path;
+    // the lines in HEAD (none for the file history), the uncommitted changes' row and the label
+    let (walk_lines, uncommitted, label, search) = match mode {
+        Mode::Lines => {
+            let in_head = map_back(&spec.lines, &spec.hunks);
+            let touched: Vec<LineHunk> = touching(&spec.hunks, &spec.lines).cloned().collect();
+            let uncommitted = (!touched.is_empty()).then(|| LineRow {
+                path: path.clone(),
+                old_path: None,
+                lines: spec.lines.clone(),
+                added: false,
+                deleted: false,
+                hunks: previews(path, &spec.base, &spec.buffer, &touched),
+            });
+            let search = !in_head.parent.is_empty();
+            let label = format!("{} · lines", label(path, &spec.lines));
+            (Some(in_head.parent), uncommitted, label, search)
+        }
+        Mode::File => {
+            let uncommitted = (!spec.hunks.is_empty()).then(|| LineRow {
+                path: path.clone(),
+                old_path: None,
+                lines: Vec::new(),
+                added: false,
+                deleted: false,
+                hunks: previews(path, &spec.base, &spec.buffer, &spec.hunks),
+            });
+            (
+                None,
+                uncommitted,
+                format!("{} · file", relative(path)),
+                true,
+            )
+        }
     };
-    let requests = git_log::Requests::default();
+    let search = search.then(|| Arc::new(Search::default()));
+    let history = LineHistory {
+        spec: spec.clone(),
+        mode,
+        label,
+        search: search.clone(),
+        other: None,
+    };
+    let source = git_log::Source {
+        cwd: spec.cwd.clone(),
+        providers: editor.diff_providers.clone(),
+        trust_full: spec.trust_full,
+    };
     let open = {
+        let cwd = spec.cwd.clone();
         move |cx: &mut compositor::Context, row: &LogRow| match (row.kind(), row.line()) {
             (RowKind::Uncommitted, Some(line)) => open_uncommitted(cx, line),
             (RowKind::Commit(commit), Some(line)) => {
@@ -319,22 +483,22 @@ pub(crate) fn open(editor: &mut Editor) -> Option<CommitLog> {
         editor,
         source,
         Default::default(),
-        requests,
+        spec.requests.clone(),
         open,
         first_rows,
         Some(history),
     );
     if let Some(search) = search {
         let walk = Walk {
-            path,
-            dir: dir.clone(),
-            trust_full,
-            lines: in_head.parent,
+            path: spec.path.clone(),
+            dir: spec.dir.clone(),
+            trust_full: spec.trust_full,
+            lines: walk_lines,
             first,
         };
         start(editor, &log, walk, search);
     }
-    Some(log)
+    log
 }
 
 /// What a walk of the line history follows.
@@ -343,8 +507,8 @@ struct Walk {
     path: PathBuf,
     dir: PathBuf,
     trust_full: bool,
-    /// The lines in HEAD.
-    lines: Vec<Range<u32>>,
+    /// The lines in HEAD; `None` for the file history.
+    lines: Option<Vec<Range<u32>>>,
     /// The rows before the commits: the position of the first one.
     first: usize,
 }
@@ -376,26 +540,33 @@ fn start(editor: &Editor, log: &CommitLog, walk: Walk, search: Arc<Search>) {
         let _running = Running::start(&path);
         // a row's position is its index among the rows
         let mut pos = first;
-        let result =
-            providers.for_each_line_commit(&dir, trust_full, &path, lines, |event| match event {
-                LineEvent::Searched(searched) => {
-                    search.searched.store(searched, Ordering::Relaxed);
-                    !injector.is_shut_down()
+        let on_event = |event: LineEvent<'_>| match event {
+            LineEvent::Searched(searched) => {
+                search.searched.store(searched, Ordering::Relaxed);
+                // the other mode is shown: wait for this one
+                while search.paused.load(Ordering::Relaxed) && !injector.is_shut_down() {
+                    std::thread::sleep(Duration::from_millis(20));
                 }
-                LineEvent::Divider(divider) => {
-                    pos += 1;
-                    injector
-                        .push(LogRow::divider(pos - 1, divider.clone()))
-                        .is_ok()
-                }
-                LineEvent::Commit(commit) => {
-                    let (info, row) = line_row(*commit);
-                    pos += 1;
-                    let pushed = injector.push(LogRow::line_commit(pos - 1, info, row));
-                    search.found.fetch_add(1, Ordering::Relaxed);
-                    pushed.is_ok()
-                }
-            });
+                !injector.is_shut_down()
+            }
+            LineEvent::Divider(divider) => {
+                pos += 1;
+                injector
+                    .push(LogRow::divider(pos - 1, divider.clone()))
+                    .is_ok()
+            }
+            LineEvent::Commit(commit) => {
+                let (info, row) = line_row(*commit);
+                pos += 1;
+                let pushed = injector.push(LogRow::line_commit(pos - 1, info, row));
+                search.found.fetch_add(1, Ordering::Relaxed);
+                pushed.is_ok()
+            }
+        };
+        let result = match lines {
+            Some(lines) => providers.for_each_line_commit(&dir, trust_full, &path, lines, on_event),
+            None => providers.for_each_file_commit(&dir, trust_full, &path, on_event),
+        };
         if let Err(err) = result {
             log::debug!("line history of {}: {err:#}", path.display());
             *search.error.lock().unwrap() = Some(err.to_string());
@@ -412,6 +583,7 @@ fn line_row(commit: LineCommit<'_>) -> (CommitInfo, LineRow) {
         old_path: commit.old_path,
         lines: commit.lines,
         added: commit.added,
+        deleted: commit.deleted,
         hunks,
     };
     (commit.info, row)
@@ -437,14 +609,21 @@ pub(crate) fn draw_preview(
         changes::draw_hunk(surface, area, &mut y, title, Some(preview), &style.preview);
     }
     if line.hunks.is_empty() && y < area.bottom() {
-        let note = "No hunk of the first parent's diff touches these lines (a merge).";
-        surface.set_stringn(area.x, y, note, area.width as usize, style.preview.quiet);
+        let note = match &line.old_path {
+            // the file history: a rename alone
+            Some(old) if line.lines.is_empty() => {
+                format!("Renamed from {}, with the same text.", relative(old))
+            }
+            _ if line.lines.is_empty() => "The same text as before.".to_string(),
+            _ => "No hunk of the first parent's diff touches these lines (a merge).".to_string(),
+        };
+        surface.set_stringn(area.x, y, &note, area.width as usize, style.preview.quiet);
     }
 }
 
 /// Enter on a commit or a range of commits of the line history: the diff of the file over
 /// `range`, from the first parent of its oldest commit (whose lines are `oldest`) to its newest
-/// (`newest`), at the first hunk that touches the lines.
+/// (`newest`), at the first hunk that touches the lines (of the file history: its first hunk).
 pub(crate) fn open_diff(
     cx: &mut compositor::Context,
     cwd: PathBuf,

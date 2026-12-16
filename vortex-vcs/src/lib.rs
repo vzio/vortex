@@ -315,6 +315,29 @@ impl DiffProviderRegistry {
         Err(first_err.unwrap_or_else(|| anyhow!("no diff provider returns success")))
     }
 
+    /// Calls `f` with the commits of HEAD that changed `file`, like `git log --follow <path>`,
+    /// newest first in the sections of the commit log, and with the number of commits looked at
+    /// before each; see `git::for_each_file_commit`. Blocks until the end of the history, or
+    /// until `f` returns `false`.
+    pub fn for_each_file_commit(
+        &self,
+        cwd: &Path,
+        trust_full: bool,
+        file: &Path,
+        mut f: impl FnMut(line_history::LineEvent<'_>) -> bool,
+    ) -> Result<()> {
+        let mut first_err = None;
+        for provider in &self.providers {
+            match provider.for_each_file_commit(cwd, trust_full, file, &mut f) {
+                Ok(()) => return Ok(()),
+                Err(err) => {
+                    first_err.get_or_insert(err);
+                }
+            }
+        }
+        Err(first_err.unwrap_or_else(|| anyhow!("no diff provider returns success")))
+    }
+
     /// The contents of `file` in commit `id` (`id^` for its first parent), or `None` if the
     /// commit doesn't have it.
     pub fn file_at_commit(
@@ -589,6 +612,23 @@ impl DiffProvider {
             Self::Git => git::for_each_line_commit(cwd, trust_full, file, lines, f),
             Self::None => {
                 let _ = (cwd, trust_full, file, lines, f);
+                bail!("No diff support compiled in")
+            }
+        }
+    }
+
+    fn for_each_file_commit(
+        &self,
+        cwd: &Path,
+        trust_full: bool,
+        file: &Path,
+        f: &mut impl FnMut(line_history::LineEvent<'_>) -> bool,
+    ) -> Result<()> {
+        match self {
+            #[cfg(feature = "git")]
+            Self::Git => git::for_each_file_commit(cwd, trust_full, file, f),
+            Self::None => {
+                let _ = (cwd, trust_full, file, f);
                 bail!("No diff support compiled in")
             }
         }

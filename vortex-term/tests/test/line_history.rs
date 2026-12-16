@@ -347,7 +347,7 @@ async fn the_cursors_line_lists_the_commits_that_changed_it() {
     assert!(!on_screen(&rows, "Rename the title"));
     assert!(!on_screen(&rows, "Fix beta"));
     let info = info(&session);
-    assert!(info.contains("notes.txt:3 · 3 commits"), "{info:?}");
+    assert!(info.contains("notes.txt:3 · lines · 3 commits"), "{info:?}");
     // the keys are not in the status line, nor on the prompt row: `?` lists them
     assert!(!info.contains("enter diff"), "{info:?}");
     assert_eq!(status(&session.app), "");
@@ -380,14 +380,17 @@ async fn selections_of_several_ranges_list_the_commits_of_all() {
         session.log()
     );
     let info = info(&session);
-    assert!(info.contains("list.txt:2,7 · 4 commits"), "{info:?}");
+    assert!(
+        info.contains("list.txt:2,7 · lines · 4 commits"),
+        "{info:?}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_whole_file_lists_every_commit_that_touched_it() {
+async fn the_whole_file_opens_the_file_history() {
     let Some(work) = Repo::enter_with(
         module_path!(),
-        "the_whole_file_lists_every_commit_that_touched_it",
+        "the_whole_file_opens_the_file_history",
         make_mixed,
     ) else {
         return;
@@ -403,7 +406,7 @@ async fn the_whole_file_lists_every_commit_that_touched_it() {
     assert_eq!(expected.len(), 4, "{expected:?}");
     assert_eq!(summaries(&session), expected, "{:#?}", session.log());
     let info = info(&session);
-    assert!(info.contains("notes.txt:1-6 · 4 commits"), "{info:?}");
+    assert!(info.contains("notes.txt · file · 4 commits"), "{info:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -478,7 +481,7 @@ async fn lines_that_only_exist_in_the_buffer_have_the_uncommitted_row_alone() {
     session.open_line_history("<space>L").await;
     let info = info(&session);
     assert!(
-        info.contains("notes.txt:4 · these lines aren't committed yet"),
+        info.contains("notes.txt:4 · lines · these lines aren't committed yet"),
         "{info:?}"
     );
     assert_eq!(listed(&session), [UNCOMMITTED], "{:#?}", session.log());
@@ -675,7 +678,7 @@ async fn the_typable_command_does_what_the_key_does() {
         session.log()
     );
     let info = info(&session);
-    assert!(info.contains("notes.txt:3 · 3 commits"), "{info:?}");
+    assert!(info.contains("notes.txt:3 · lines · 3 commits"), "{info:?}");
     // the keys are not in the status line, nor on the prompt row: `?` lists them
     assert!(!info.contains("enter diff"), "{info:?}");
     assert_eq!(status(&session.app), "");
@@ -775,9 +778,15 @@ async fn closing_the_picker_stops_the_walk() {
     assert!(!picker_is_open(&session), "{:#?}", session.rows());
 }
 
-/// Opens the line history of the whole tracked file of [`big`] and measures how long the first
-/// commit takes to be on the screen, and the whole walk.
-async fn measure(commits: usize, touch_every: usize, limit: Duration) -> (Duration, Duration) {
+/// Opens the file history of the tracked file of [`big`] (`%` then `Space L`), or the line
+/// history of all its lines (`%` once there), and measures how long the first commit takes to be
+/// on the screen, and the whole walk.
+async fn measure(
+    commits: usize,
+    touch_every: usize,
+    limit: Duration,
+    mode: &str,
+) -> (Duration, Duration) {
     let repo = big(commits, touch_every);
     let mut session = open_file(&repo.tracked, 1);
     session.keys("%").await;
@@ -786,7 +795,11 @@ async fn measure(commits: usize, touch_every: usize, limit: Duration) -> (Durati
     let first = newest_touch(commits, touch_every);
 
     let start = Instant::now();
-    session.send("<space>L");
+    session.send(match mode {
+        "file" => "<space>L",
+        // the file history's walk waits while the line history is shown
+        _ => "<space>L%",
+    });
     wait_until(&mut session, "the first commit", limit, |s| {
         on_screen(&s.rows(), &first)
     })
@@ -803,7 +816,7 @@ async fn measure(commits: usize, touch_every: usize, limit: Duration) -> (Durati
     let walk = start.elapsed();
     let end = info(&session);
     eprintln!(
-        "{commits} commits, touched every {touch_every}: first row after {first_row:?} \
+        "{mode} history, {commits} commits, touched every {touch_every}: first row after {first_row:?} \
          (status then: {progress:?}), walk ended after {walk:?}: {end:?}"
     );
     // every touch is listed, the one that created the file too
@@ -827,16 +840,19 @@ async fn measure(commits: usize, touch_every: usize, limit: Duration) -> (Durati
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_first_commit_shows_fast_in_a_big_repository() {
-    let (first_row, _) = measure(20_000, 25, Duration::from_secs(120)).await;
-    assert!(
-        first_row < Duration::from_secs(2),
-        "the first commit took {first_row:?}"
-    );
+    for mode in ["file", "lines"] {
+        let (first_row, _) = measure(20_000, 25, Duration::from_secs(120), mode).await;
+        assert!(
+            first_row < Duration::from_secs(2),
+            "the first commit of the {mode} history took {first_row:?}"
+        );
+    }
 }
 
 /// 50,000 commits, once: `cargo integration-test -- --ignored very_big --nocapture`.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "50,000 commits (about 7 s in a debug build): run it on purpose"]
 async fn very_big_repository_line_history() {
-    measure(50_000, 25, Duration::from_secs(900)).await;
+    measure(50_000, 25, Duration::from_secs(900), "lines").await;
+    measure(50_000, 25, Duration::from_secs(900), "file").await;
 }

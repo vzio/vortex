@@ -2914,18 +2914,36 @@ fn git_log(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> any
     Ok(())
 }
 
-/// `:line-history` (this fork): the commits that changed the selected lines, as `Space L`.
+/// `:line-history` (this fork): the commits that changed the selected lines, or the file when
+/// they are all of it, as `Space L`.
 fn line_history(
     cx: &mut compositor::Context,
     _args: Args,
     event: PromptEvent,
+) -> anyhow::Result<()> {
+    open_history(cx, event, None)
+}
+
+/// `:file-history` (this fork): the commits that changed the file.
+fn file_history(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    open_history(cx, event, Some(super::line_history::Mode::File))
+}
+
+fn open_history(
+    cx: &mut compositor::Context,
+    event: PromptEvent,
+    mode: Option<super::line_history::Mode>,
 ) -> anyhow::Result<()> {
     if event != PromptEvent::Validate {
         return Ok(());
     }
     cx.jobs.callback(async move {
         let call = move |editor: &mut Editor, compositor: &mut Compositor| {
-            if let Some(picker) = super::line_history::open(editor) {
+            if let Some(picker) = super::line_history::open_in(editor, mode) {
                 compositor.push(Box::new(overlaid(picker)));
             }
         };
@@ -4808,8 +4826,19 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "line-history",
         aliases: &[],
-        doc: "Open the commits that changed the selected lines (the cursor's line in normal mode), like `git log -L`. Enter shows the diff at the lines, `o` the whole commit.",
+        doc: "Open the commits that changed the selected lines (the cursor's line in normal mode), like `git log -L`, or the file history when every line is selected. Enter shows the diff at the lines, `o` the whole commit, `%` switches to the file history.",
         fun: line_history,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "file-history",
+        aliases: &[],
+        doc: "Open the commits that changed the current file, following renames, like `git log --follow`. Enter shows the commit's diff of the file, `o` the whole commit, `%` switches to the line history.",
+        fun: file_history,
         completer: CommandCompleter::none(),
         signature: Signature {
             positionals: (0, Some(0)),

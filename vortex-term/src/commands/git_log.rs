@@ -360,8 +360,21 @@ pub(crate) struct CommitLog {
     head: Option<Option<String>>,
     /// The lists of changes asked for: only the latest opens.
     requests: Requests,
-    /// The line history (`Space L`): what it follows and its search.
+    /// The line or file history (`Space L`): what it follows and its search.
     lines: Option<LineHistory>,
+    /// Where the cursor goes once the rows it wants arrive, after `%` switched the history.
+    want: Option<Want>,
+}
+
+/// The commits the cursor and the range were on in the other history, for `%`: the cursor goes
+/// back to its commit when this history has it (else to the top), and the range too when it has
+/// both ends (else it collapses to the cursor).
+struct Want {
+    /// `None`: the uncommitted changes.
+    cursor: Option<String>,
+    /// The commit the range is extended from, when there was a range.
+    anchor: Option<String>,
+    extend: bool,
 }
 
 impl CommitLog {
@@ -397,12 +410,18 @@ impl CommitLog {
                         Span::styled(label, style.uncommitted_style).into()
                     }
                     _ => row.text(|commit| match row.line() {
-                        // where the lines come from
-                        Some(line) if line.added => Spans::from(vec![
-                            Span::raw(commit.summary.as_str()),
-                            Span::styled(" (added)", style.added),
-                        ])
-                        .into(),
+                        // where the lines (the file) come from, or where the file went
+                        Some(line) if line.added || line.deleted => {
+                            let (mark, mark_style) = match line.deleted {
+                                true => (" (deleted)", style.deleted),
+                                false => (" (added)", style.added),
+                            };
+                            Spans::from(vec![
+                                Span::raw(commit.summary.as_str()),
+                                Span::styled(mark, mark_style),
+                            ])
+                            .into()
+                        }
                         _ => commit.summary.as_str().into(),
                     }),
                 }
@@ -420,6 +439,7 @@ impl CommitLog {
             uncommitted: uncommitted.clone(),
             uncommitted_label: lines.as_ref().map(|_| "Uncommitted changes".to_string()),
             added: editor.theme.get("diff.plus"),
+            deleted: editor.theme.get("diff.minus"),
             preview: changes::PreviewStyles::new(editor),
         };
         let uncommitted_count = uncommitted;
@@ -433,11 +453,9 @@ impl CommitLog {
         .with_modes()
         .without_header()
         .with_help(
-            if lines.is_some() {
-                "Line history"
-            } else {
-                "Commit log"
-            },
+            lines
+                .as_ref()
+                .map_or("Commit log", |history| history.mode().title()),
             {
                 let mut keys = vec![
                     ("Enter", "the changes of the commit or range"),
@@ -447,11 +465,22 @@ impl CommitLog {
                     ("A-s", "the whole section"),
                     ("Esc", "collapse the range"),
                 ];
-                if lines.is_some() {
-                    keys[0] = ("Enter", "the diff of the file at the lines");
+                if let Some(history) = &lines {
+                    let file = history.mode() == super::line_history::Mode::File;
+                    keys[0] = match file {
+                        true => ("Enter", "the diff of the file"),
+                        false => ("Enter", "the diff of the file at the lines"),
+                    };
                     keys.push(("o", "all the changes of the commit"));
                     keys.push(("< >", "the file as it was before, after"));
-                    keys.push(("C-y", "yank file:lines"));
+                    keys.push(match file {
+                        true => ("%", "the line history"),
+                        false => ("%", "the file history"),
+                    });
+                    keys.push(match file {
+                        true => ("C-y", "yank the file's path"),
+                        false => ("C-y", "yank file:lines"),
+                    });
                 }
                 vec![("commits", keys)]
             },
@@ -504,9 +533,98 @@ impl CommitLog {
             head: None,
             requests,
             lines,
+            want: None,
         };
         log.update_info();
         log
+    }
+
+    /// `%` in the line or file history: switches to the other one, keeping the query and, where
+    /// the other one has them, the commit under the cursor and the range. Each keeps its rows
+    /// and its walk while the picker is open; the hidden one's walk waits.
+    fn switch_history(&mut self, editor: &Editor) {
+        if self.lines.is_none() {
+            return;
+        }
+        let id = |row: &LogRow| row.commit().map(|commit| commit.id.clone());
+        let want = Want {
+            cursor: self.picker.selection().and_then(id),
+            anchor: (self.is_range() || self.selection.extend)
+                .then_some(self.selection.anchor)
+                .flatten()
+                .and_then(|anchor| self.commit_at(anchor))
+                .map(|commit| commit.id.clone()),
+            extend: self.selection.extend,
+        };
+        let query = self.picker.query_line().to_string();
+        let mode = self.picker.mode();
+        let history = self.lines.as_mut().expect("checked above");
+        let mut other = history.take_other(editor);
+        history.set_shown(false);
+        std::mem::swap(self, &mut *other);
+        let history = self
+            .lines
+            .as_mut()
+            .expect("a history switches to a history");
+        history.set_shown(true);
+        history.keep_other(other);
+        self.picker.set_mode(mode);
+        if self.picker.query_line() != query {
+            self.picker.set_query_line(query, editor);
+        }
+        self.selection = Selection::default();
+        self.marked.set(None);
+        self.want = Some(want);
+        self.place_wanted();
+    }
+
+    /// The index among the rows shown and the position of the commit `id` (`None`: the
+    /// uncommitted changes).
+    fn find(&self, id: Option<&str>) -> Option<(u32, usize)> {
+        let mut index = 0;
+        while let Some(row) = self.picker.matched_item(index) {
+            let found = match (&row.kind, id) {
+                (RowKind::Commit(commit), Some(id)) => commit.id == id,
+                (RowKind::Uncommitted, None) => true,
+                _ => false,
+            };
+            if found {
+                return Some((index, row.pos));
+            }
+            index += 1;
+        }
+        None
+    }
+
+    /// Puts the cursor (and the range) where [`Want`] says, once the rows are there: right away
+    /// when they are, else as the walk finds them, or at the top when it ended without them.
+    fn place_wanted(&mut self) {
+        let Some(want) = &self.want else {
+            return;
+        };
+        let ended = self.lines.as_ref().is_none_or(LineHistory::walk_ended);
+        let cursor = self.find(want.cursor.as_deref());
+        let anchor = want.anchor.as_ref().map(|id| self.find(Some(id)));
+        let (cursor, anchor) = match (cursor, anchor) {
+            // all there
+            (Some(cursor), None) => (cursor, None),
+            (Some(cursor), Some(Some(anchor))) => (cursor, Some(anchor)),
+            // the range's anchor may still come
+            (Some(cursor), Some(None)) if ended => (cursor, None),
+            (None, _) if ended => {
+                self.want = None;
+                self.picker.set_cursor_index(0);
+                self.selection = Selection::default();
+                return;
+            }
+            _ => return,
+        };
+        let extend = want.extend;
+        self.want = None;
+        self.picker.set_cursor_index(cursor.0);
+        self.selection.cursor = Some(cursor.1);
+        self.selection.extend = extend && anchor.is_some();
+        self.select(anchor.map_or(cursor.1, |anchor| anchor.1), cursor.1);
     }
 
     pub(crate) fn injector(&self) -> crate::ui::picker::Injector<LogRow, CommitStyle> {
@@ -845,6 +963,8 @@ impl Component for CommitLog {
             .set_unsaved(uncommitted::modified_buffers(cx.editor, &self.work_dir).count());
         self.update_info();
         self.picker.render(area, surface, cx);
+        // after `%`, the cursor goes to its commit when it arrives
+        self.place_wanted();
         // the first commit gets the cursor when it arrives
         self.follow_cursor();
         self.update_info();
@@ -859,6 +979,8 @@ impl Component for CommitLog {
         // `<` and `>` come with shift from most terminals
         let mut key = *key;
         crate::ui::editor::canonicalize_key(&mut key);
+        // a key moves the cursor before the commit it wanted after `%` came
+        self.want = None;
         match key {
             alt!('v') => self.toggle_extend(),
             key!('v') if normal => self.toggle_extend(),
@@ -884,6 +1006,11 @@ impl Component for CommitLog {
             }
             key!('<') if normal && self.lines.is_some() => {
                 self.open_past(cx, crate::past::Side::Before);
+                return EventResult::Consumed(None);
+            }
+            // the line history ↔ the file history (this fork)
+            key!('%') if normal && self.lines.is_some() => {
+                self.switch_history(cx.editor);
                 return EventResult::Consumed(None);
             }
             _ => {
@@ -918,8 +1045,10 @@ pub(crate) struct CommitStyle {
     uncommitted: Arc<UncommittedCount>,
     /// The label of the uncommitted changes, when it isn't their count (the line history).
     uncommitted_label: Option<String>,
-    /// `(added)` in the line history.
+    /// `(added)` in the line and file histories.
     added: vortex_view::graphics::Style,
+    /// `(deleted)` in the file history.
+    deleted: vortex_view::graphics::Style,
     pub(crate) preview: changes::PreviewStyles,
 }
 
