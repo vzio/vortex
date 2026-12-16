@@ -120,6 +120,9 @@ struct Laid {
     theme: String,
     /// The drawings of diagram commands that had arrived (see [`crate::diagram::generation`]).
     diagrams: usize,
+    /// A Folio document's: Codex's facts and the Folio window it was drawn with, and the
+    /// snippets shown as they are today (see [`crate::folios::show`]).
+    folio: Option<(u64, std::collections::BTreeSet<usize>)>,
 }
 
 /// Where the page goes in the area drawn.
@@ -164,6 +167,8 @@ pub struct MarkdownView {
     offsets: HashMap<usize, usize>,
     /// The area of the last drawing (the page and its status row).
     area: Rect,
+    /// A Folio document's snippets shown as they are today (`T`), by their lines in the source.
+    today: std::collections::BTreeSet<usize>,
 }
 
 impl MarkdownView {
@@ -195,6 +200,7 @@ impl MarkdownView {
             synced: None,
             offsets: HashMap::new(),
             area: editor.tree.area(),
+            today: Default::default(),
         })
     }
 
@@ -283,11 +289,14 @@ impl MarkdownView {
         let version = doc.version();
         let theme = editor.theme.name().to_string();
         let diagrams = crate::diagram::generation();
+        let folio = crate::folios::is_folio_doc(doc)
+            .then(|| (crate::folios::show::generation(), self.today.clone()));
         if self.laid.as_ref().is_some_and(|laid| {
             laid.version == version
                 && laid.widths == widths
                 && laid.theme == theme
                 && laid.diagrams == diagrams
+                && laid.folio == folio
         }) {
             return;
         }
@@ -299,7 +308,23 @@ impl MarkdownView {
         let text = doc.text().to_string();
         let loader = editor.syn_loader.load();
         let commands = editor.config().markdown_diagrams.clone();
-        let page = Page::with_diagrams(&text, widths, &editor.theme, &loader, &commands);
+        let additions = match (&folio, doc.path()) {
+            (Some((_, today)), Some(path)) => {
+                let today = today.iter().copied().collect();
+                crate::folios::show::Page::new(editor, path, &text, &today)
+            }
+            _ => None,
+        };
+        let page = Page::with_folio(
+            &text,
+            widths,
+            &editor.theme,
+            &loader,
+            &commands,
+            additions
+                .as_ref()
+                .map(|page| page as &dyn crate::markdown_view::parse::Additions),
+        );
         if self
             .laid
             .as_ref()
@@ -317,6 +342,7 @@ impl MarkdownView {
             widths,
             theme,
             diagrams,
+            folio,
         });
         if let Some((top, reading)) = kept {
             let page = &self.laid.as_ref().unwrap().page;
@@ -463,6 +489,9 @@ impl MarkdownView {
             KeyCode::Tab if key.modifiers.is_empty() => self.next_link(true),
             KeyCode::Tab if key.modifiers == KeyModifiers::SHIFT => self.next_link(false),
             KeyCode::Enter if key.modifiers.is_empty() => self.follow(cx),
+            KeyCode::Char('T') if shift_only && self.is_folio(cx.editor) => {
+                self.toggle_today(cx.editor)
+            }
             _ => return KeyResult::Ignored,
         }
         cx.editor.count = None;
@@ -742,14 +771,29 @@ impl MarkdownView {
         let page = &self.laid.as_ref().unwrap().page;
         let links = page.lines[self.reading].links();
         let index = match self.selected {
-            Some((line, i)) if line == self.reading => links.get(i),
-            _ => links.first(),
+            Some((line, i)) if line == self.reading => links.get(i).map(|link| link.2),
+            _ => links.first().map(|link| link.2),
         };
-        let Some(&(_, _, link)) = index else {
+        // a line of a Folio document's snippet goes where its caption does
+        let index = index.or_else(|| {
+            let block = page.lines[self.reading].code?;
+            page.code_blocks[block].link
+        });
+        let Some(link) = index else {
             cx.editor.set_error("No link on this line");
             return;
         };
         let target = page.links[link].clone();
+        if let Target::Place(place) = &target {
+            let from = cx
+                .editor
+                .document(self.doc)
+                .and_then(|doc| doc.path().map(Path::to_path_buf));
+            if let Some(from) = from {
+                crate::folios::show::follow(cx, &from, place);
+            }
+            return;
+        }
         if let Some(line) = page.internal_target(&target) {
             self.go_to_line(line);
             return;
@@ -757,7 +801,7 @@ impl MarkdownView {
         let (wiki, dest) = match target {
             Target::Url(url) => (false, url),
             Target::Wiki(dest) => (true, dest),
-            Target::Footnote(_) | Target::FootnoteBack(_) => return,
+            Target::Footnote(_) | Target::FootnoteBack(_) | Target::Place(_) => return,
         };
         if dest.starts_with('#') {
             cx.editor.set_error(format!("No heading {dest}"));
@@ -777,6 +821,34 @@ impl MarkdownView {
             from,
             crate::markdown_links::goto::Opener::Page,
         );
+    }
+
+    /// Whether the page is a Folio document's (this fork).
+    fn is_folio(&self, editor: &Editor) -> bool {
+        editor
+            .document(self.doc)
+            .is_some_and(crate::folios::is_folio_doc)
+    }
+
+    /// `T` on a Folio document's snippet: its lines as they are today, or back as they were at
+    /// the pin.
+    fn toggle_today(&mut self, editor: &mut Editor) {
+        let page = &self.laid.as_ref().unwrap().page;
+        let line = &page.lines[self.reading];
+        let snippet = line
+            .code
+            .and_then(|block| page.code_blocks[block].link)
+            .or_else(|| line.links().first().map(|link| link.2))
+            .filter(|&link| matches!(page.links[link], Target::Place(_)))
+            .map(|_| line.source);
+        let Some(source) = snippet else {
+            editor.set_error("Not on a snippet");
+            return;
+        };
+        if !self.today.remove(&source) {
+            self.today.insert(source);
+        }
+        self.lay_out(editor);
     }
 
     /// `/`: a search of the page's text (a regex, case-insensitive unless it has capitals).
@@ -1411,6 +1483,17 @@ pub fn help() -> KeyHelp {
                         "Enter",
                         "follow: a file opens, #heading jumps, a web link is yanked",
                     ),
+                ],
+            ),
+            (
+                "a Folio document",
+                vec![
+                    (
+                        "Enter",
+                        "on a snippet or a reference: the file today, at its lines",
+                    ),
+                    ("T", "on a snippet: its lines today, and back to the pin's"),
+                    ("space o", "on a diagram: into the Folio window, bound to it"),
                 ],
             ),
             (

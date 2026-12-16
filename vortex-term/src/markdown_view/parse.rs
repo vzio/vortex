@@ -107,6 +107,10 @@ pub enum Block {
     Code {
         lines: Vec<Vec<(String, Style)>>,
         first: usize,
+        /// Where `Enter` on any of its lines goes (a Folio document's snippet): a link.
+        link: Option<usize>,
+        /// Its lines all come from its first line of the source (a snippet, a diagram drawn).
+        drawn: bool,
     },
     /// Raw HTML, shown as it is (dimmed); the byte where it starts.
     Html {
@@ -159,6 +163,9 @@ pub enum Target {
     Footnote(String),
     /// Back from a footnote to its first reference.
     FootnoteBack(String),
+    /// A place in the repository a Folio document names (this fork): `src/auth.rs:12-30` or a
+    /// symbol's path, as written.
+    Place(String),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -260,6 +267,35 @@ struct Builder<'a> {
 pub struct Diagrams<'a> {
     pub width: usize,
     pub commands: &'a std::collections::BTreeMap<String, String>,
+    /// What a Folio document adds (this fork), when the page is one.
+    pub folio: Option<&'a dyn Additions>,
+}
+
+/// A snippet of a Folio document, as its page shows it.
+pub struct Snippet {
+    /// Its reference, with the pin: `src/auth.rs:12-30 @ a1b2c3d`.
+    pub caption: String,
+    /// Its mark, if any (`changed since a1b2c3d`), and its style.
+    pub mark: Option<(String, Style)>,
+    pub language: String,
+    pub text: String,
+    /// Where `Enter` takes it: the reference as written.
+    pub target: String,
+}
+
+/// What a Folio document (this fork, see `crate::folios::show`) adds to its page, by the byte in
+/// the source where each thing starts.
+pub trait Additions {
+    /// The snippet whose line starts at `at`, if one does.
+    fn snippet(&self, at: usize) -> Option<Snippet>;
+    /// Whether the code block starting at `at` is a snippet's captured text, shown by it.
+    fn swallowed(&self, at: usize) -> bool;
+    /// The diagram block starting at `at` drawn for `width`, if it is one.
+    fn diagram(&self, at: usize, width: usize) -> Option<Vec<Vec<(String, Style)>>>;
+    /// The HTML block starting at `at` as it shows (the pin), if it is one.
+    fn html(&self, at: usize) -> Option<(String, Style)>;
+    /// The references in `text`: their byte ranges in it and what they name.
+    fn references(&self, text: &str) -> Vec<(std::ops::Range<usize>, String)>;
 }
 
 pub fn parse(
@@ -319,6 +355,35 @@ impl Builder<'_> {
         }
     }
 
+    /// Text, with a Folio document's references in it made links (outside other links).
+    fn push_text(&mut self, text: &str, style: Style, at: usize) {
+        let found = match (self.diagrams.folio, self.link()) {
+            (Some(folio), None) => folio.references(text),
+            _ => Vec::new(),
+        };
+        let mut from = 0;
+        for (range, target) in found {
+            if range.start > from {
+                self.push_atom(text[from..range.start].to_string(), style, at);
+            }
+            let link = self.links.len();
+            self.links.push(Target::Place(target));
+            self.ensure_inline(at);
+            if let Some((_, atoms, _)) = &mut self.inline {
+                atoms.push(Atom {
+                    text: text[range.clone()].to_string(),
+                    style: style.patch(self.styles.link_text),
+                    source: at,
+                    link: Some(link),
+                });
+            }
+            from = range.end;
+        }
+        if from < text.len() || from == 0 {
+            self.push_atom(text[from..].to_string(), style, at);
+        }
+    }
+
     /// Text outside a paragraph is the text of a tight list's item: an implicit paragraph.
     fn ensure_inline(&mut self, source: usize) {
         if self.inline.is_none() {
@@ -367,6 +432,20 @@ impl Builder<'_> {
                 Event::Html(t) | Event::Text(t) => text.push_str(&t),
                 Event::End(TagEnd::HtmlBlock) => {
                     let (text, first) = self.html.take().unwrap();
+                    if let Some((shown, style)) =
+                        self.diagrams.folio.and_then(|folio| folio.html(first))
+                    {
+                        self.push_block(Node {
+                            block: Block::Paragraph(vec![Atom {
+                                text: shown,
+                                style,
+                                source: first,
+                                link: None,
+                            }]),
+                            source: first,
+                        });
+                        return;
+                    }
                     let lines = text
                         .lines()
                         .map(|line| line.replace('\t', "    "))
@@ -398,9 +477,13 @@ impl Builder<'_> {
             Event::End(tag) => self.end(tag, at),
             Event::Text(text) => {
                 let style = self.style();
-                self.push_atom(text.to_string(), style, at);
+                self.push_text(&text, style, at);
             }
-            Event::Code(text) | Event::InlineMath(text) => {
+            Event::Code(text) => {
+                let style = self.style().patch(self.styles.code);
+                self.push_text(&text, style, at);
+            }
+            Event::InlineMath(text) => {
                 let style = self.style().patch(self.styles.code);
                 self.push_atom(text.to_string(), style, at);
             }
@@ -610,10 +693,14 @@ impl Builder<'_> {
         match tag {
             TagEnd::Paragraph => {
                 if let Some((_, atoms, source)) = self.inline.take() {
-                    self.push_block(Node {
-                        block: Block::Paragraph(atoms),
-                        source,
-                    });
+                    let snippet = self.diagrams.folio.and_then(|folio| folio.snippet(source));
+                    match snippet {
+                        Some(snippet) => self.snippet(snippet, source),
+                        None => self.push_block(Node {
+                            block: Block::Paragraph(atoms),
+                            source,
+                        }),
+                    }
                 }
             }
             TagEnd::Heading(_) => {
@@ -779,6 +866,23 @@ impl Builder<'_> {
         let first = first.unwrap_or(start);
         let text = text.strip_suffix('\n').unwrap_or(&text);
         let base = self.styles.code_block;
+        if let Some(folio) = self.diagrams.folio {
+            if folio.swallowed(start) {
+                return;
+            }
+            if let Some(lines) = folio.diagram(start, self.diagrams.width) {
+                self.push_block(Node {
+                    block: Block::Code {
+                        lines,
+                        first: start,
+                        link: None,
+                        drawn: true,
+                    },
+                    source: start,
+                });
+                return;
+            }
+        }
         let lines = if let Some(lines) = self.diagram(&language, text) {
             lines
         } else if language.is_empty() {
@@ -806,8 +910,72 @@ impl Builder<'_> {
                 .collect()
         };
         self.push_block(Node {
-            block: Block::Code { lines, first },
+            block: Block::Code {
+                lines,
+                first,
+                link: None,
+                drawn: false,
+            },
             source: start,
+        });
+    }
+
+    /// A Folio document's snippet: its caption (a link to the place, and its mark), then its
+    /// lines highlighted, which `Enter` follows too.
+    fn snippet(&mut self, snippet: Snippet, source: usize) {
+        let link = self.links.len();
+        self.links.push(Target::Place(snippet.target));
+        let mut atoms = vec![Atom {
+            text: snippet.caption,
+            style: self.styles.text.patch(self.styles.link_text),
+            source,
+            link: Some(link),
+        }];
+        if let Some((mark, style)) = snippet.mark {
+            atoms.push(Atom {
+                text: format!(" · {mark}"),
+                style,
+                source,
+                link: None,
+            });
+        }
+        self.push_block(Node {
+            block: Block::Paragraph(atoms),
+            source,
+        });
+        let base = self.styles.code_block;
+        let text = snippet.text.strip_suffix('\n').unwrap_or(&snippet.text);
+        let lines = if snippet.language.is_empty() {
+            text.lines()
+                .map(|line| vec![(line.replace('\t', "    "), base)])
+                .collect()
+        } else {
+            crate::ui::markdown::highlighted_code_block(
+                text,
+                &snippet.language,
+                Some(self.theme),
+                self.loader,
+                None,
+            )
+            .lines
+            .into_iter()
+            .map(|spans| {
+                spans
+                    .0
+                    .into_iter()
+                    .map(|span| (span.content.into_owned(), base.patch(span.style)))
+                    .collect()
+            })
+            .collect()
+        };
+        self.push_block(Node {
+            block: Block::Code {
+                lines,
+                first: source,
+                link: Some(link),
+                drawn: true,
+            },
+            source,
         });
     }
 

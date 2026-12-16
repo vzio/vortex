@@ -380,6 +380,20 @@ impl DiffProviderRegistry {
         })
     }
 
+    /// The versions of `file` from commit `pin` to HEAD (this fork: a Folio document's pin): at
+    /// the pin, then at each commit of HEAD's first-parent line after it that changed the file;
+    /// the pin's and HEAD's alone when the pin isn't on that line.
+    pub fn file_trail(&self, cwd: &Path, trust_full: bool, pin: &str, file: &Path) -> Result<Trail> {
+        self.first_ok(|provider| match provider {
+            #[cfg(feature = "git")]
+            DiffProvider::Git => git::file_trail(cwd, trust_full, pin, file),
+            DiffProvider::None => {
+                let _ = (cwd, trust_full, pin, file);
+                bail!("No diff support compiled in")
+            }
+        })
+    }
+
     /// Runs `f` with each provider until one succeeds. Reports the error of the first provider,
     /// not the fallback's "no diff support".
     fn first_ok<T>(&self, f: impl Fn(&DiffProvider) -> Result<T>) -> Result<T> {
@@ -426,6 +440,21 @@ impl DiffProviderRegistry {
     pub fn reset_index_file(&self, file: &Path, trust_full: bool) -> Result<()> {
         self.first_ok(|provider| provider.reset_index_file(file, trust_full))
     }
+}
+
+/// A file's versions from a commit (the pin) to HEAD, see [`DiffProviderRegistry::file_trail`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trail {
+    /// HEAD's commit, in full.
+    pub head: String,
+    /// The pin's commit, in full.
+    pub pin: String,
+    /// The file's text at the pin, then at each commit after it that changed it, oldest first:
+    /// the last is HEAD's. `None` where the commit doesn't have the file.
+    pub texts: Vec<Option<String>>,
+    /// The pin isn't on HEAD's first-parent line (or is too far back): `texts` holds the pin's
+    /// version and HEAD's only, mapped through one diff.
+    pub direct: bool,
 }
 
 /// A file as it was at a commit, see [`DiffProviderRegistry::version_at`].

@@ -40,11 +40,13 @@ mod line_history;
 mod log;
 pub mod stage;
 pub mod summary;
+mod trail;
 
 pub use file_history::for_each_file_commit;
 pub use history::{for_each_commit_files, head_id};
 pub use line_history::for_each_line_commit;
 pub use log::for_each_log_entry;
+pub use trail::file_trail;
 
 #[inline]
 fn get_repo_dir(file: &Path) -> Result<&Path> {
