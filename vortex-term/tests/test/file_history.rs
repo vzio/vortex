@@ -764,6 +764,11 @@ async fn a_range_stays_when_both_ends_are_in_the_other_list() {
 
     session.keys("%").await;
     wait_for_walk(&mut session).await;
+    // the same ends: in the file history, "Fix beta" is between them
+    let expected = format!(
+        "[extend] {}",
+        range("Reword alpha", "Reword alpha again", 3)
+    );
     wait_until(&mut session, "the range", Duration::from_secs(10), |s| {
         info(s) == expected
     })
