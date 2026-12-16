@@ -337,6 +337,26 @@ impl DiffProviderRegistry {
         Err(first_err.unwrap_or_else(|| anyhow!("no diff provider returns success")))
     }
 
+    /// `file` as it was in commit `id` (`HEAD` for HEAD), or in its first parent with `parent`
+    /// (this fork: a past version).
+    pub fn version_at(
+        &self,
+        cwd: &Path,
+        trust_full: bool,
+        id: &str,
+        parent: bool,
+        file: &Path,
+    ) -> Result<Version> {
+        self.first_ok(|provider| match provider {
+            #[cfg(feature = "git")]
+            DiffProvider::Git => git::version_at(cwd, trust_full, id, parent, file),
+            DiffProvider::None => {
+                let _ = (cwd, trust_full, id, parent, file);
+                bail!("No diff support compiled in")
+            }
+        })
+    }
+
     /// Runs `f` with each provider until one succeeds. Reports the error of the first provider,
     /// not the fallback's "no diff support".
     fn first_ok<T>(&self, f: impl Fn(&DiffProvider) -> Result<T>) -> Result<T> {
@@ -384,6 +404,27 @@ impl DiffProviderRegistry {
         self.first_ok(|provider| provider.reset_index_file(file, trust_full))
     }
 }
+
+/// A file as it was at a commit, see [`DiffProviderRegistry::version_at`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Version {
+    /// The file in the commit: the commit's id, as git abbreviates it too, and the contents (as
+    /// they would be checked out).
+    File {
+        id: String,
+        short_id: String,
+        data: Vec<u8>,
+    },
+    /// The commit doesn't have the file.
+    Missing,
+    /// The first parent was asked for, and the commit has none: a root commit.
+    NoParent,
+    /// The file is larger than [`VERSION_MAX_BYTES`]: its size in bytes.
+    TooLarge(u64),
+}
+
+/// The largest past version opened: 16 MiB.
+pub const VERSION_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
 impl Default for DiffProviderRegistry {
     fn default() -> Self {

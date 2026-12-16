@@ -450,6 +450,7 @@ impl CommitLog {
                 if lines.is_some() {
                     keys[0] = ("Enter", "the diff of the file at the lines");
                     keys.push(("o", "all the changes of the commit"));
+                    keys.push(("< >", "the file as it was before, after"));
                     keys.push(("C-y", "yank file:lines"));
                 }
                 vec![("commits", keys)]
@@ -765,6 +766,59 @@ impl CommitLog {
         }
     }
 
+    /// `>`/`<` in the line history: the followed file as it was after or before the commit under
+    /// the cursor (the range: its newest commit, the first parent of its oldest), under the path it
+    /// had there, at the followed lines (see [`crate::past`]).
+    fn open_past(&self, cx: &mut compositor::Context, side: crate::past::Side) {
+        let place = |line: &LineRow| match line.lines.is_empty() {
+            true => crate::past::Place::FirstHunk,
+            false => crate::past::Place::Lines(line.lines.clone()),
+        };
+        let commits = |oldest: &CommitInfo, newest: &CommitInfo, old: &LineRow, new: &LineRow| {
+            crate::past::Source::Commits {
+                oldest: oldest.clone(),
+                newest: newest.clone(),
+                path: new.path.clone(),
+                old_path: old.old_path.clone().unwrap_or_else(|| old.path.clone()),
+            }
+        };
+        let (source, place) = match (
+            self.is_range().then(|| self.range()).flatten(),
+            self.range_rows(),
+        ) {
+            (Some(range), Some((newest, oldest))) => {
+                let (Some(new), Some(old)) = (newest.line(), oldest.line()) else {
+                    return;
+                };
+                (commits(&range.oldest, &range.newest, old, new), place(new))
+            }
+            _ => {
+                let Some(row) = self.picker.selection() else {
+                    return;
+                };
+                let Some(line) = row.line() else {
+                    return;
+                };
+                let source = match &row.kind {
+                    RowKind::Uncommitted => crate::past::Source::Uncommitted {
+                        path: line.path.clone(),
+                        old_path: line.path.clone(),
+                    },
+                    RowKind::Commit(commit) => commits(commit, commit, line, line),
+                    RowKind::Divider(_) => return,
+                };
+                (source, place(line))
+            }
+        };
+        let request = crate::past::Request {
+            cwd: self.source.cwd.clone(),
+            source,
+            side,
+            place,
+        };
+        crate::past::request(cx, request);
+    }
+
     /// `o` in the line history: the list of all the changes of the commit under the cursor, or
     /// of the range, or the uncommitted changes, as Enter in the commit log.
     fn open_whole(&self, cx: &mut compositor::Context) {
@@ -802,7 +856,10 @@ impl Component for CommitLog {
         };
         // The second key of `gg`/`ge` is the picker's.
         let normal = self.picker.mode() == PickerMode::Normal && !self.picker.pending_key();
-        match *key {
+        // `<` and `>` come with shift from most terminals
+        let mut key = *key;
+        crate::ui::editor::canonicalize_key(&mut key);
+        match key {
             alt!('v') => self.toggle_extend(),
             key!('v') if normal => self.toggle_extend(),
             key!('w') | key!('e') if normal => self.extend_to_section_end(Direction::Forward),
@@ -818,6 +875,15 @@ impl Component for CommitLog {
             // the whole commit, in the line history
             key!('o') if normal && self.lines.is_some() => {
                 self.open_whole(cx);
+                return EventResult::Consumed(None);
+            }
+            // the file as it was after, before the commit, in the line history (this fork)
+            key!('>') if normal && self.lines.is_some() => {
+                self.open_past(cx, crate::past::Side::After);
+                return EventResult::Consumed(None);
+            }
+            key!('<') if normal && self.lines.is_some() => {
+                self.open_past(cx, crate::past::Side::Before);
                 return EventResult::Consumed(None);
             }
             _ => {
@@ -1018,6 +1084,7 @@ fn commit_changes_picker(
     rows: Vec<changes::ChangeRow>,
 ) -> Picker<changes::ChangeRow, changes::RowData> {
     let picker_cwd = cwd.clone();
+    let past_range = range.clone();
     let files = Arc::new(changes::nav_files(&rows));
     let enter = move |cx: &mut compositor::Context, row: &changes::ChangeRow| {
         let cwd = cwd.clone();
@@ -1064,5 +1131,22 @@ fn commit_changes_picker(
             Ok(Callback::EditorCompositor(Box::new(call)))
         });
     };
-    changes::picker(editor, picker_cwd, rows, false, enter, open)
+    let source = move |row: &changes::ChangeRow| {
+        let (old_path, path) = diff_view::paths_of(&row.change);
+        crate::past::Source::Commits {
+            oldest: past_range.oldest.clone(),
+            newest: past_range.newest.clone(),
+            path,
+            old_path,
+        }
+    };
+    changes::picker(
+        editor,
+        picker_cwd,
+        rows,
+        false,
+        enter,
+        open,
+        Some(Box::new(source)),
+    )
 }

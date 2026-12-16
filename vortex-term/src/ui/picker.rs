@@ -331,7 +331,9 @@ pub struct Picker<T: 'static + Send + Sync, D: 'static> {
     external_filter: bool,
     /// Extra keys that run a handler on the selected item and close the picker.
     /// Extra keys, the handler to run on the selected item, and whether to close the picker.
-    key_handlers: Vec<(KeyEvent, PickerKeyHandler<T>, bool)>,
+    /// The key, its handler, whether it closes the picker, and whether it is a key of normal mode
+    /// only (in filter mode it is typed).
+    key_handlers: Vec<(KeyEvent, PickerKeyHandler<T>, bool, bool)>,
     /// Rows that are section dividers, see [`Picker::with_dividers`].
     dividers: Option<Dividers<T, D>>,
     /// Rows that are drawn as marked, see [`Picker::with_marked_rows`].
@@ -932,7 +934,8 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         key: KeyEvent,
         handler: impl Fn(&mut Context, &T) + 'static,
     ) -> Self {
-        self.key_handlers.push((key, Box::new(handler), true));
+        self.key_handlers
+            .push((key, Box::new(handler), true, false));
         self
     }
 
@@ -943,7 +946,20 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         key: KeyEvent,
         handler: impl Fn(&mut Context, &T) + 'static,
     ) -> Self {
-        self.key_handlers.push((key, Box::new(handler), false));
+        self.key_handlers
+            .push((key, Box::new(handler), false, false));
+        self
+    }
+
+    /// Like [`Self::with_stacked_key_handler`], for a key of normal mode only (this fork, for
+    /// [`Self::with_modes`]): in filter mode the key is typed.
+    pub fn with_normal_key_handler(
+        mut self,
+        key: KeyEvent,
+        handler: impl Fn(&mut Context, &T) + 'static,
+    ) -> Self {
+        self.key_handlers
+            .push((key, Box::new(handler), false, true));
         self
     }
 
@@ -1961,8 +1977,10 @@ impl<I: 'static + Send + Sync, D: 'static + Send + Sync> Component for Picker<I,
             return EventResult::Consumed(None);
         }
 
-        if let Some((_, handler, close)) =
-            self.key_handlers.iter().find(|(key, ..)| *key == key_event)
+        if let Some((_, handler, close, _)) = self
+            .key_handlers
+            .iter()
+            .find(|(key, _, _, normal_only)| *key == key_event && (normal || !normal_only))
         {
             if let Some(option) = self.selection() {
                 handler(ctx, option);

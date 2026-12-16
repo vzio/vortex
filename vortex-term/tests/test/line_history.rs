@@ -23,13 +23,13 @@ use super::repo_gen::{generate, RepoSpec};
 // -- repositories ---------------------------------------------------------------------------
 
 /// A repository on the branch `main` that is made commit by commit.
-struct Builder {
-    work: PathBuf,
+pub(super) struct Builder {
+    pub(super) work: PathBuf,
     minute: u32,
 }
 
 impl Builder {
-    fn new(parent: &Path) -> Builder {
+    pub(super) fn new(parent: &Path) -> Builder {
         let work = parent.join("work");
         std::fs::create_dir_all(&work).unwrap();
         git(&work, "", &["init", "-q"]);
@@ -37,7 +37,7 @@ impl Builder {
     }
 
     /// Writes `files` and commits them (and everything else that changed).
-    fn commit(&mut self, summary: &str, files: &[(&str, &str)]) {
+    pub(super) fn commit(&mut self, summary: &str, files: &[(&str, &str)]) {
         for (name, contents) in files {
             let path = self.work.join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -51,7 +51,7 @@ impl Builder {
 }
 
 /// The lines of `notes.txt` at some versions: `3 alpha v2`.
-fn notes(versions: [u32; 6]) -> String {
+pub(super) fn notes(versions: [u32; 6]) -> String {
     let names = ["title", "intro", "alpha", "beta", "gamma", "delta"];
     let mut text = String::new();
     for (i, (name, version)) in names.iter().zip(versions).enumerate() {
@@ -61,7 +61,7 @@ fn notes(versions: [u32; 6]) -> String {
 }
 
 /// Five commits of `notes.txt`; three of them changed line 3 (alpha).
-fn make_notes(parent: &Path) -> PathBuf {
+pub(super) fn make_notes(parent: &Path) -> PathBuf {
     let mut repo = Builder::new(parent);
     repo.commit("Add the notes", &[("notes.txt", &notes([1; 6]))]);
     repo.commit(
@@ -168,7 +168,7 @@ fn make_untracked(parent: &Path) -> PathBuf {
 // -- driving the application ----------------------------------------------------------------
 
 /// A session that has `path` open with the cursor on `line` (from 1).
-fn open_file(path: &Path, line: usize) -> Session {
+pub(super) fn open_file(path: &Path, line: usize) -> Session {
     let app = AppBuilder::new()
         .with_file(
             path.to_path_buf(),
@@ -184,7 +184,7 @@ fn open_file(path: &Path, line: usize) -> Session {
 
 /// The rows of the picker on top: `Uncommitted changes` for the first row, and the summary
 /// (with ` (added)` if it has it) of each commit. Dividers are left out.
-fn listed(session: &Session) -> Vec<String> {
+pub(super) fn listed(session: &Session) -> Vec<String> {
     session
         .log()
         .iter()
@@ -210,7 +210,7 @@ fn summaries(session: &Session) -> Vec<String> {
 }
 
 /// Runs the application until `condition` holds, and how long it took.
-async fn wait_until(
+pub(super) async fn wait_until(
     session: &mut Session,
     what: &str,
     limit: Duration,
@@ -241,7 +241,7 @@ fn info(session: &Session) -> String {
 }
 
 /// Whether the walk of the line history has ended: its info has the count and no `searching…`.
-fn walk_ended(session: &Session) -> bool {
+pub(super) fn walk_ended(session: &Session) -> bool {
     let info = info(session);
     // (cut with a `…`: the end of it, which says whether it still searches, is not shown)
     (info.contains(" commit") || info.contains("committed yet"))
@@ -252,21 +252,21 @@ fn walk_ended(session: &Session) -> bool {
 impl Session {
     /// Types `keys` without waiting for the application to be idle: the walks and the other
     /// background work go on while the test looks (see [`Session::pump`]).
-    fn send(&mut self, keys: &str) {
+    pub(super) fn send(&mut self, keys: &str) {
         for key in parse_macro(keys).unwrap() {
             self.tx.send(Ok(Event::Key(KeyEvent::from(key)))).unwrap();
         }
     }
 
     /// Runs the application for at most `time`, no longer than it has something to do.
-    async fn pump(&mut self, time: Duration) {
+    pub(super) async fn pump(&mut self, time: Duration) {
         self.app.editor.reset_idle_timer();
         let _ = tokio::time::timeout(time, self.app.event_loop(&mut self.input)).await;
     }
 
     /// Opens the line history with `keys` (`<space>L` or `:line-history<ret>`) and waits for the
     /// walk to end.
-    async fn open_line_history(&mut self, keys: &str) {
+    pub(super) async fn open_line_history(&mut self, keys: &str) {
         // wide: its info is cut when the list has the half of the terminal
         self.widen().await;
         self.keys(keys).await;
@@ -280,7 +280,7 @@ impl Session {
     }
 
     /// Waits for the diff on the screen to have `text` in its footer.
-    async fn wait_for_hunk_footer(&mut self, text: &str) {
+    pub(super) async fn wait_for_hunk_footer(&mut self, text: &str) {
         let text = text.to_string();
         self.wait_for_screen(&text.clone(), move |rows| {
             rows.iter().any(|row| {
@@ -311,7 +311,7 @@ impl Session {
     }
 }
 
-fn picker_is_open(session: &Session) -> bool {
+pub(super) fn picker_is_open(session: &Session) -> bool {
     session
         .rows()
         .iter()

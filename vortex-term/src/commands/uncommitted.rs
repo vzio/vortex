@@ -495,7 +495,12 @@ fn changes_picker(
         open_at(cx.editor, row.change.path(), row.line(), action);
         close_log(cx, 1);
     };
-    changes::picker(editor, cwd, rows, true, enter, open)
+    // before is HEAD's version, after the file itself
+    let source = |row: &ChangeRow| {
+        let (old_path, path) = diff_view::paths_of(&row.change);
+        crate::past::Source::Uncommitted { path, old_path }
+    };
+    changes::picker(editor, cwd, rows, true, enter, open, Some(Box::new(source)))
 }
 
 #[cfg(test)]

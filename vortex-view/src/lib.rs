@@ -93,7 +93,7 @@ pub fn align_view(doc: &mut Document, view: &View, align: Align) {
     doc.set_view_offset(view.id, view_offset);
 }
 
-pub use document::Document;
+pub use document::{Document, Past};
 pub use editor::Editor;
 pub use theme::Theme;
 pub use view::View;

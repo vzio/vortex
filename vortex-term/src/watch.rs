@@ -1194,7 +1194,7 @@ pub fn open_changes(editor: &mut Editor, compositor: &mut Compositor) {
     let open = |cx: &mut Context, row: &ChangeRow, action: Action| {
         open_row(cx.editor, row, action);
     };
-    let picker = changes::picker(editor, cwd, rows, false, enter, open)
+    let picker = changes::picker(editor, cwd, rows, false, enter, open, None)
         .with_info(format!("this session: {}", totals.describe()));
     compositor.push(Box::new(overlaid(picker)));
 }

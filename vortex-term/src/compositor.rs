@@ -81,6 +81,8 @@ pub struct Compositor {
 
     pub(crate) last_picker: Option<Box<dyn Component>>,
     pub(crate) full_redraw: bool,
+    /// What the past versions that are open set aside (this fork, see `crate::past`).
+    pub(crate) aside: Vec<crate::past::Aside>,
 }
 
 impl Compositor {
@@ -90,6 +92,7 @@ impl Compositor {
             area,
             last_picker: None,
             full_redraw: false,
+            aside: Vec::new(),
         }
     }
 

@@ -138,6 +138,11 @@ fn quit(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow
             return buffer_close_by_ids_impl(cx, &[doc_id], false);
         }
     }
+    // a past version (this fork) closes, and what it was opened from comes back
+    if let Some(doc) = crate::past::focused(cx.editor) {
+        crate::past::close(cx.editor, doc);
+        return Ok(());
+    }
 
     // the last window (this fork: of either kind) and we have unsaved changes
     if cx.editor.tree.windows().count() == 1 {
@@ -179,6 +184,10 @@ fn force_quit(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> 
         {
             return buffer_close_by_ids_impl(cx, &[doc_id], true);
         }
+    }
+    if let Some(doc) = crate::past::focused(cx.editor) {
+        crate::past::close(cx.editor, doc);
+        return Ok(());
     }
 
     cx.block_try_flush_writes()?;
@@ -465,6 +474,10 @@ fn write_impl(
             bail!("the hex view writes its own file only, in place");
         }
         return super::hex::write(cx.editor, options.force);
+    }
+    // a past version (this fork) is the file at a commit, never saved
+    if let Some(message) = crate::past::unwritable(cx.editor) {
+        bail!(message);
     }
     // a terminal's lines (its normal mode, this fork) aren't a file
     if doc!(cx.editor).lines_of().is_some() {

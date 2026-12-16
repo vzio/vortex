@@ -207,6 +207,20 @@ pub struct LineEndSpaces {
     pub version: i32,
 }
 
+/// What a past version is (this fork): a file as it was at a commit, opened from the commit log
+/// or the line history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Past {
+    /// The file, under the path it had in that commit (absolute).
+    pub path: PathBuf,
+    /// The commit whose version it is (its full id).
+    pub commit: String,
+    /// The commit as git abbreviates it (`core.abbrev`).
+    pub short_id: String,
+    /// `src/main.rs @ a1b2c3d`.
+    pub name: String,
+}
+
 pub struct Document {
     pub(crate) id: DocumentId,
     text: Rope,
@@ -312,6 +326,12 @@ pub struct Document {
     /// screen's name: a read-only text that isn't a buffer of its own (no path, never modified;
     /// the buffer picker and the window for documents leave it out). Transactions are refused.
     lines_of: Option<(crate::screen::ScreenId, String)>,
+    /// A file as it was at a commit (this fork, see [`Past`]): read-only, never saved, no path.
+    past: Option<Box<Past>>,
+    /// The hunks of a past version's commit (see [`Self::past_marks`]).
+    marks: Option<DiffHandle>,
+    /// An edit was refused since this was last asked (a past version, see [`Self::past`]).
+    refused_edit: bool,
 
     pub previous_diagnostic_ids: HashMap<LanguageServerId, String>,
 
@@ -872,6 +892,9 @@ impl Document {
             focused_at: std::time::Instant::now(),
             readonly: false,
             lines_of: None,
+            past: None,
+            marks: None,
+            refused_edit: false,
             bookmarks: Default::default(),
             jump_labels: HashMap::new(),
             document_highlights: HashMap::new(),
@@ -964,6 +987,46 @@ impl Document {
         let mut doc = Self::from(text, None, config, syn_loader);
         doc.lines_of = Some((screen, name));
         doc
+    }
+
+    /// A file as it was at a commit (this fork): `text` read-only, named `src/main.rs @
+    /// a1b2c3d`, highlighted as `past.path`'s language, with the hunks of the commit marked
+    /// against `other` (the version on the other side of the commit; `None`: there is none, all of
+    /// it is marked).
+    pub fn past_version(
+        text: Rope,
+        past: Past,
+        other: Option<Rope>,
+        config: Arc<dyn DynAccess<Config>>,
+        syn_loader: Arc<ArcSwap<syntax::Loader>>,
+    ) -> Self {
+        let mut doc = Self::from(text, None, config, syn_loader.clone());
+        let loader = syn_loader.load_full();
+        let language = loader
+            .language_for_filename(&past.path)
+            .or_else(|| loader.language_for_shebang(doc.text().slice(..)))
+            .map(|language| loader.language(language).config().clone());
+        doc.set_language(language, &loader);
+        doc.detect_indent_and_line_ending();
+        doc.marks = Some(DiffHandle::new(other.unwrap_or_default(), doc.text.clone()));
+        doc.past = Some(Box::new(past));
+        doc
+    }
+
+    /// The commit and file this is a past version of, if it is one (see
+    /// [`Self::past_version`]).
+    pub fn past(&self) -> Option<&Past> {
+        self.past.as_deref()
+    }
+
+    /// The hunks a past version marks: the commit's, against the other side of it.
+    pub fn past_marks(&self) -> Option<&DiffHandle> {
+        self.past.as_ref().and(self.marks.as_ref())
+    }
+
+    /// Whether an edit was refused since the last call (a past version can't change).
+    pub fn take_refused_edit(&mut self) -> bool {
+        std::mem::take(&mut self.refused_edit)
     }
 
     /// The screen whose lines this text is, if it is one's (see [`Self::screen_lines`]).
@@ -1649,6 +1712,13 @@ impl Document {
 
         // a screen's lines (this fork) are as the screen showed them
         if self.lines_of.is_some() {
+            return false;
+        }
+        // a past version (this fork) is as the commit had it
+        if self.past.is_some() {
+            if !transaction.changes().is_empty() {
+                self.refused_edit = true;
+            }
             return false;
         }
 
@@ -2448,6 +2518,9 @@ impl Document {
     pub fn display_name(&self) -> Cow<'_, str> {
         if let Some((_, name)) = &self.lines_of {
             return name.as_str().into();
+        }
+        if let Some(past) = &self.past {
+            return past.name.as_str().into();
         }
         self.relative_path()
             .map_or_else(|| SCRATCH_BUFFER_NAME.into(), |path| path.to_string_lossy())

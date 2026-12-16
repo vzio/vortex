@@ -792,7 +792,9 @@ pub(crate) fn select_in_commit_files(
 /// A list of changes: a modal picker with a divider per file, `w`/`b` between the files.
 /// `with_marks` adds the column of the [`Marks`] (uncommitted changes). Enter and `C-g` run
 /// `enter` on the row, keeping the list open below what it opens; `C-s`, `C-v` and the like run
-/// `open` with their action.
+/// `open` with their action. `>` and `<` open the file of the row as it was after and before
+/// the change (see [`crate::past`]), around the commits `source` says (not in the watch
+/// session's changes).
 pub(crate) fn picker(
     editor: &Editor,
     cwd: PathBuf,
@@ -800,6 +802,7 @@ pub(crate) fn picker(
     with_marks: bool,
     enter: impl Fn(&mut Context, &ChangeRow) + Clone + 'static,
     open: impl Fn(&mut Context, &ChangeRow, Action) + 'static,
+    source: Option<PastSource>,
 ) -> Picker<ChangeRow, RowData> {
     let mut columns = Vec::new();
     // the watch session's reviewed changes: `✓` accepted, `✗` rejected
@@ -843,8 +846,16 @@ pub(crate) fn picker(
         },
     ));
     let primary = columns.len() - 1;
-    let data = RowData::new(editor, cwd);
-    Picker::new(columns, primary, rows, data, open)
+    let mut keys = vec![("Enter C-g", "the diff, at the hunk")];
+    if source.is_some() {
+        keys.push(("< >", "the file as it was before, after"));
+    }
+    keys.extend([
+        ("C-s C-v", "open the file in a split"),
+        ("C-y", "yank file:lines"),
+    ]);
+    let data = RowData::new(editor, cwd.clone());
+    let picker = Picker::new(columns, primary, rows, data, open)
         .with_dividers(|row: &ChangeRow, data: &RowData| {
             row.is_divider().then(|| data.divider(row).into())
         })
@@ -853,22 +864,54 @@ pub(crate) fn picker(
         .with_drawn_preview(draw_preview)
         .with_modes()
         .without_header()
-        .with_help(
-            "Changes",
-            vec![(
-                "changes",
-                vec![
-                    ("Enter C-g", "the diff, at the hunk"),
-                    ("C-s C-v", "open the file in a split"),
-                    ("C-y", "yank file:lines"),
-                ],
-            )],
-        )
+        .with_help("Changes", vec![("changes", keys)])
         .with_stacked_key_handler(key!(Enter), enter.clone())
         .with_stacked_key_handler(ctrl!('g'), enter)
         .with_stacked_key_handler(ctrl!('y'), |cx, row: &ChangeRow| {
             crate::yank_place::yank(cx.editor, vec![yank_place(row)]);
-        })
+        });
+    let Some(source) = source else {
+        return picker;
+    };
+    let source = std::rc::Rc::new(source);
+    let past = |side: crate::past::Side| {
+        let (source, cwd) = (source.clone(), cwd.clone());
+        move |cx: &mut Context, row: &ChangeRow| {
+            let request = crate::past::Request {
+                cwd: cwd.clone(),
+                source: source(row),
+                side,
+                place: row.past_place(),
+            };
+            crate::past::request(cx, request);
+        }
+    };
+    let (after, before) = (
+        past(crate::past::Side::After),
+        past(crate::past::Side::Before),
+    );
+    picker
+        .with_normal_key_handler(key!('>'), after)
+        .with_normal_key_handler(key!('<'), before)
+}
+
+/// Which commits a row of a list of changes is around, for `<` and `>` (see [`crate::past`]).
+pub(crate) type PastSource = Box<dyn Fn(&ChangeRow) -> crate::past::Source>;
+
+impl ChangeRow {
+    /// Where the file of the row opens as it was (see [`crate::past`]): at the hunk, or at the
+    /// first hunk of the file for its divider.
+    pub(crate) fn past_place(&self) -> crate::past::Place {
+        match &self.what {
+            What::Hunk(hunk) => crate::past::Place::After(hunk.lines.start),
+            What::File(summary) => summary
+                .first
+                .as_ref()
+                .map_or(crate::past::Place::FirstHunk, |(line, _)| {
+                    crate::past::Place::After(*line)
+                }),
+        }
+    }
 }
 
 /// What `C-y` yanks for a row: `src/main.rs:12-14` for a hunk, the file for its divider.
