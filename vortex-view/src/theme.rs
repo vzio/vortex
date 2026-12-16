@@ -612,6 +612,26 @@ impl Theme {
         .add_modifier(Modifier::BOLD)
     }
 
+    /// What a Folio document marks (this fork, see FORK.md, "Folio documents"), each a foreground
+    /// from its scope or else a fallback: your relations `ui.codex.mine` (else `hint`), new ones
+    /// `ui.codex.new` (else `diff.plus`), snippets changed since the pin `ui.codex.changed` (else
+    /// `warning`), what is gone `ui.codex.gone` (else `error`).
+    pub fn codex_mark(&self, mark: &str) -> Style {
+        let fallback = match mark {
+            "mine" => "hint",
+            "new" => "diff.plus",
+            "changed" => "warning",
+            _ => "error",
+        };
+        let style = self
+            .try_get_exact(&format!("ui.codex.{mark}"))
+            .unwrap_or_else(|| self.get(fallback));
+        Style {
+            fg: style.fg,
+            ..Style::default()
+        }
+    }
+
     pub fn codex_cursor(&self) -> Style {
         let style = self
             .try_get_exact("ui.codex.cursor")

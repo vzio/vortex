@@ -291,6 +291,40 @@ impl RelationKind {
     }
 }
 
+/// Where a relation on a page comes from (a Folio document's diagram, see `block`): what a
+/// server found, what you wrote, and, against today's facts, a relation found today and not
+/// stored, or stored and not found today. Each is drawn in its own style.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Origin {
+    /// Found by a language server, tree-sitter or git.
+    #[default]
+    Found,
+    /// Written by you: never compared with today's facts.
+    Mine,
+    /// Found today between two items of a stored diagram, which didn't store it.
+    New,
+    /// Stored, and not found today.
+    Gone,
+}
+
+impl Origin {
+    pub const ALL: [Origin; 4] = [Origin::Found, Origin::Mine, Origin::New, Origin::Gone];
+
+    fn bit(self) -> u8 {
+        1 << (self as u8)
+    }
+
+    /// Its word on its line and in the legend (`None` for what a server found).
+    pub fn word(self) -> Option<&'static str> {
+        match self {
+            Origin::Found => None,
+            Origin::Mine => Some("mine"),
+            Origin::New => Some("new"),
+            Origin::Gone => Some("gone"),
+        }
+    }
+}
+
 /// A relation between two items of the Folio, by their paths.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Link {
@@ -299,6 +333,26 @@ pub struct Link {
     pub kind: RelationKind,
     /// How many edges of the graph it stands for (call sites, references...).
     pub count: u32,
+    pub origin: Origin,
+    /// A short text drawn on its line.
+    pub label: Option<String>,
+    /// A note, in the info line when the cursor is on either end.
+    pub note: Option<String>,
+}
+
+impl Link {
+    /// A relation found in the graph.
+    pub fn found(from: String, to: String, kind: RelationKind, count: u32) -> Self {
+        Self {
+            from,
+            to,
+            kind,
+            count,
+            origin: Origin::Found,
+            label: None,
+            note: None,
+        }
+    }
 }
 
 /// A Folio: the items chosen and the relations found among them.
@@ -306,6 +360,8 @@ pub struct Link {
 pub struct Folio {
     pub items: Vec<Item>,
     pub links: Vec<Link>,
+    /// Relations kept and not drawn (a diagram's hidden ones): the legend counts them.
+    pub hidden: usize,
 }
 
 impl Folio {
@@ -376,6 +432,64 @@ impl Folio {
     pub fn clear(&mut self) {
         self.items.clear();
         self.links.clear();
+        self.hidden = 0;
+    }
+
+    /// An item for the card of `path`, from the graph's node when it has one, else from the
+    /// path alone (a diagram's item that the graph doesn't know: dimmed, named by its path).
+    pub fn item_for(graph: Option<&Graph>, path: &str, kind: Option<ItemKind>) -> Item {
+        if let Some((graph, id)) = graph.and_then(|graph| Some((graph, graph.find(path)?))) {
+            if let Some(item) = Item::new(graph, id) {
+                return item;
+            }
+        }
+        let trimmed = path.trim_start_matches(" > ");
+        let (place, name) = match trimmed.rsplit_once(" > ") {
+            Some((place, name)) => (place.to_string(), name.to_string()),
+            None => match trimmed.rsplit_once('/') {
+                Some((place, name)) => (place.to_string(), name.to_string()),
+                None => (String::new(), trimmed.to_string()),
+            },
+        };
+        let kind = kind.unwrap_or(if trimmed.contains(" > ") {
+            ItemKind::Function
+        } else {
+            ItemKind::File
+        });
+        let place = match kind {
+            // a symbol's place is its file
+            ItemKind::File | ItemKind::Package | ItemKind::Part => place,
+            _ => trimmed.split(" > ").next().unwrap_or_default().to_string(),
+        };
+        Item {
+            path: path.to_string(),
+            kind,
+            name,
+            detail: None,
+            place,
+            lines: 0,
+            bytes: 0,
+            slot: None,
+            present: graph.is_none(),
+        }
+    }
+
+    /// Takes each card's facts from the graph again (an item it doesn't have is marked so);
+    /// returns whether any changed. The relations are left as they are.
+    pub fn refresh_items(&mut self, graph: &Graph) -> bool {
+        let ids = self.ids(graph);
+        let mut changed = false;
+        for (item, id) in self.items.iter_mut().zip(&ids) {
+            match id {
+                Some(id) => changed |= item.update(graph, *id),
+                None if item.present => {
+                    item.present = false;
+                    changed = true;
+                }
+                None => {}
+            }
+        }
+        changed
     }
 
     /// The items' nodes in `graph` (`None` for one it doesn't have now).
@@ -390,27 +504,8 @@ impl Folio {
     /// the slots of new items and of those a relation pushes right. Returns whether anything
     /// changed.
     pub fn refresh(&mut self, graph: &Graph) -> bool {
-        let ids = self.ids(graph);
-        let mut changed = false;
-        for (item, id) in self.items.iter_mut().zip(&ids) {
-            match id {
-                Some(id) => changed |= item.update(graph, *id),
-                None if item.present => {
-                    item.present = false;
-                    changed = true;
-                }
-                None => {}
-            }
-        }
-        let links: Vec<Link> = relations(graph, &ids)
-            .into_iter()
-            .map(|(from, to, kind, count)| Link {
-                from: self.items[from].path.clone(),
-                to: self.items[to].path.clone(),
-                kind,
-                count,
-            })
-            .collect();
+        let mut changed = self.refresh_items(graph);
+        let links = self.found(graph);
         // an item not in the graph now keeps its lines until it is back
         let absent: HashSet<&str> = self
             .items
@@ -434,6 +529,22 @@ impl Folio {
             changed = true;
         }
         changed | self.arrange()
+    }
+
+    /// The relations the graph has among the items now, as links.
+    pub fn found(&self, graph: &Graph) -> Vec<Link> {
+        let ids = self.ids(graph);
+        relations(graph, &ids)
+            .into_iter()
+            .map(|(from, to, kind, count)| {
+                Link::found(
+                    self.items[from].path.clone(),
+                    self.items[to].path.clone(),
+                    kind,
+                    count,
+                )
+            })
+            .collect()
     }
 
     /// The links as item indices, directed ones only.
@@ -645,6 +756,28 @@ pub fn relations(
     graph: &Graph,
     items: &[Option<NodeId>],
 ) -> Vec<(usize, usize, RelationKind, u32)> {
+    let found = found_kinds(graph, items);
+    relations_of(&found)
+}
+
+/// Every relation among `items`, each kind of each direction of a pair (a call is a reference
+/// too: both are there), as `(from, to, kind)` by item index, sorted. What a stored diagram is
+/// compared with: a relation it stored is still found when the graph has it among the others.
+pub fn all_relations(graph: &Graph, items: &[Option<NodeId>]) -> Vec<(usize, usize, RelationKind)> {
+    let mut out = Vec::new();
+    for (&(from, to), kinds) in &found_kinds(graph, items) {
+        for &kind in kinds.keys() {
+            out.push((from, to, kind));
+        }
+    }
+    out
+}
+
+/// The kinds of edges between each directed pair of items, with their counts.
+fn found_kinds(
+    graph: &Graph,
+    items: &[Option<NodeId>],
+) -> BTreeMap<(usize, usize), BTreeMap<RelationKind, u32>> {
     // each node under an item belongs to the innermost one
     let mut order: Vec<(usize, usize, NodeId)> = items
         .iter()
@@ -691,8 +824,15 @@ pub fn relations(
             .entry(kind)
             .or_default() += edge.count.max(1);
     }
+    found
+}
+
+/// One relation per direction of a pair, from [`found_kinds`]: see [`relations`].
+fn relations_of(
+    found: &BTreeMap<(usize, usize), BTreeMap<RelationKind, u32>>,
+) -> Vec<(usize, usize, RelationKind, u32)> {
     let mut out = Vec::new();
-    for (&(from, to), kinds) in &found {
+    for (&(from, to), kinds) in found {
         let Some((&kind, &count)) = kinds.iter().next() else {
             continue;
         };
@@ -854,9 +994,12 @@ pub enum Ink {
     Text,
     /// A card whose node isn't in the graph now: its frame and text.
     Absent,
-    /// A line.
-    Line(RelationKind),
-    Arrow(RelationKind),
+    /// A line, and where its relation comes from (cells where several meet: what a server
+    /// found, unless they all come from the same place).
+    Line(RelationKind, Origin),
+    Arrow(RelationKind, Origin),
+    /// A relation's label on its line (`new`, `gone`, or yours).
+    Label(Origin),
     /// The arrows and counts of a page cut short.
     Marker,
 }
@@ -933,6 +1076,10 @@ pub struct Page {
     pub cards: Vec<Option<Rect>>,
     /// The kinds of the lines drawn, in the legend's order.
     pub legend: Vec<RelationKind>,
+    /// Where the lines drawn come from, but what servers found (yours, new, gone).
+    pub origins: Vec<Origin>,
+    /// The relations kept and not drawn.
+    pub hidden: usize,
 }
 
 /// The Folio drawn for a view of `width` by `height`: full cards when there are very few and
@@ -966,7 +1113,7 @@ pub fn draw(folio: &Folio, tier: Tier) -> Page {
         .enumerate()
         .map(|(at, item)| (item.path.as_str(), at))
         .collect();
-    let links: Vec<(usize, usize, RelationKind)> = folio
+    let links: Vec<(usize, usize, RelationKind, Origin, Option<String>)> = folio
         .links
         .iter()
         .filter_map(|link| {
@@ -974,12 +1121,14 @@ pub fn draw(folio: &Folio, tier: Tier) -> Page {
                 *index.get(link.from.as_str())?,
                 *index.get(link.to.as_str())?,
                 link.kind,
+                link.origin,
+                line_label(link),
             ))
         })
         .collect();
     // the gap after each column: room for the lines between it and the next
     let mut crossing = vec![0usize; columns.len()];
-    for &(from, to, _) in &links {
+    for &(from, to, ..) in &links {
         let (Some(a), Some(b)) = (slots[from], slots[to]) else {
             continue;
         };
@@ -1025,32 +1174,54 @@ pub fn draw(folio: &Folio, tier: Tier) -> Page {
         }
     }
     let mut router = Router::new(width, height, &cards);
-    let mut order: Vec<(i32, usize, usize, RelationKind)> = links
-        .iter()
-        .filter_map(|&(from, to, kind)| {
+    let mut order: Vec<(i32, usize, usize, RelationKind, Origin, Option<String>)> = links
+        .into_iter()
+        .filter_map(|(from, to, kind, origin, label)| {
             let (a, b) = (cards[from]?, cards[to]?);
             let (ax, ay) = a.center();
             let (bx, by) = b.center();
-            Some(((ax - bx).abs() + (ay - by).abs(), from, to, kind))
+            Some(((ax - bx).abs() + (ay - by).abs(), from, to, kind, origin, label))
         })
         .collect();
     order.sort();
     let mut legend: Vec<RelationKind> = Vec::new();
-    for (_, from, to, kind) in order {
+    let mut origins: Vec<Origin> = Vec::new();
+    for (_, from, to, kind, origin, label) in order {
         let (Some(a), Some(b)) = (cards[from], cards[to]) else {
             continue;
         };
-        if router.route(a, b, (from, to), kind) && !legend.contains(&kind) {
-            legend.push(kind);
+        if router.route(a, b, (from, to), kind, origin, label) {
+            if !legend.contains(&kind) {
+                legend.push(kind);
+            }
+            if origin != Origin::Found && !origins.contains(&origin) {
+                origins.push(origin);
+            }
         }
     }
     router.paint(&mut sheet);
     legend.sort();
+    origins.sort();
     Page {
         tier,
         sheet,
         cards,
         legend,
+        origins,
+        hidden: folio.hidden,
+    }
+}
+
+/// The text drawn on a link's line: `new` and `gone` before its label, yours alone.
+fn line_label(link: &Link) -> Option<String> {
+    let mark = match link.origin {
+        Origin::New | Origin::Gone => link.origin.word(),
+        Origin::Found | Origin::Mine => None,
+    };
+    match (mark, &link.label) {
+        (Some(mark), Some(label)) => Some(format!("{mark}: {label}")),
+        (Some(mark), None) => Some(mark.to_string()),
+        (None, label) => label.clone(),
     }
 }
 
@@ -1175,7 +1346,7 @@ fn horizontal(bit: u8) -> bool {
 /// The glyph of a line through a cell with `bits`, in `style`'s set: light (calls; and any cell
 /// where kinds meet), heavy (type of), double (implements); imports, uses and changes with are
 /// dashed (`╌`, `┄`) and dotted on their straight runs, light at corners.
-fn glyph(bits: u8, style: Option<RelationKind>) -> char {
+fn glyph(bits: u8, style: Option<RelationKind>, rounded: bool) -> char {
     const LIGHT: [char; 16] = [
         ' ', '│', '─', '└', '│', '│', '┌', '├', '─', '┘', '─', '┴', '┐', '┤', '┬', '┼',
     ];
@@ -1186,6 +1357,16 @@ fn glyph(bits: u8, style: Option<RelationKind>) -> char {
         ' ', '║', '═', '╚', '║', '║', '╔', '╠', '═', '╝', '═', '╩', '╗', '╣', '╦', '╬',
     ];
     let bits = bits as usize & 15;
+    // yours bend with round corners, whatever their kind
+    if rounded {
+        match bits {
+            3 => return '╰',
+            6 => return '╭',
+            9 => return '╯',
+            12 => return '╮',
+            _ => {}
+        }
+    }
     match style {
         Some(RelationKind::TypeOf) => HEAVY[bits],
         Some(RelationKind::Implements) => DOUBLE[bits],
@@ -1207,8 +1388,9 @@ struct Usage {
     down: Vec<(usize, usize)>,
     bits: u8,
     kinds: u8,
-    /// An arrow into this card (its item), and its glyph and kind.
-    arrow: Option<(usize, char, RelationKind)>,
+    origins: u8,
+    /// An arrow into this card (its item), and its glyph, kind and origin.
+    arrow: Option<(usize, char, RelationKind, Origin)>,
 }
 
 /// The routes of a page's lines.
@@ -1222,6 +1404,8 @@ struct Router {
     usage: Vec<Usage>,
     /// The tees where lines leave cards: a frame cell and its glyph.
     tees: BTreeMap<(i32, i32), char>,
+    /// The labels on lines: where they start, their text and their relation's origin.
+    labels: Vec<(i32, i32, String, Origin)>,
     /// The search's costs and steps back, by cell and direction, kept between searches (only
     /// the states a search touched are reset).
     best: Vec<u32>,
@@ -1267,6 +1451,7 @@ impl Router {
             near,
             usage: vec![Usage::default(); width * height],
             tees: BTreeMap::new(),
+            labels: Vec::new(),
             best: vec![u32::MAX; width * height * 4],
             parent: vec![usize::MAX; width * height * 4],
             touched: Vec::new(),
@@ -1294,7 +1479,7 @@ impl Router {
         if across.iter().any(|other| !shares(other)) {
             cost += CROSS;
         }
-        if usage.arrow.is_some_and(|(to, _, _)| to != link.1) {
+        if usage.arrow.is_some_and(|(to, ..)| to != link.1) {
             cost += OTHER_ARROW;
         }
         if self.near[cell] {
@@ -1305,7 +1490,15 @@ impl Router {
 
     /// Routes the line of `link` from the card `from` to the card `to`, within a box around
     /// the two first, else anywhere; records it. Returns whether a route was found.
-    fn route(&mut self, from: Rect, to: Rect, link: (usize, usize), kind: RelationKind) -> bool {
+    fn route(
+        &mut self,
+        from: Rect,
+        to: Rect,
+        link: (usize, usize),
+        kind: RelationKind,
+        origin: Origin,
+        label: Option<String>,
+    ) -> bool {
         let both = Rect::new(
             from.x.min(to.x),
             from.y.min(to.y),
@@ -1321,7 +1514,10 @@ impl Router {
                 self.parent[s] = usize::MAX;
             }
             if let Some(path) = found {
-                self.record(&path, link, kind, from);
+                self.record(&path, link, kind, origin, from);
+                if let Some(label) = &label {
+                    self.place_label(&path, label, origin);
+                }
                 return true;
             }
         }
@@ -1483,6 +1679,7 @@ impl Router {
         path: &[(i32, i32, u8)],
         link: (usize, usize),
         kind: RelationKind,
+        origin: Origin,
         from: Rect,
     ) {
         let last = path.len() - 1;
@@ -1502,10 +1699,11 @@ impl Router {
                     LEFT => '<',
                     _ => '>',
                 };
-                usage.arrow = Some((link.1, arrow, kind));
+                usage.arrow = Some((link.1, arrow, kind, origin));
             }
             usage.bits |= back | on;
             usage.kinds |= kind.bit();
+            usage.origins |= origin.bit();
             for bit in [back, on] {
                 let list = if horizontal(bit) {
                     &mut usage.across
@@ -1537,13 +1735,43 @@ impl Router {
         }
     }
 
-    /// Draws the lines, the arrows and the tees.
+    /// Puts `label` on the longest straight horizontal run of a route, centered, when it fits
+    /// with a cell of line on each side; else it isn't drawn (the info line has it).
+    fn place_label(&mut self, path: &[(i32, i32, u8)], label: &str, origin: Origin) {
+        let mut best: Option<(i32, i32, i32)> = None;
+        let mut start = 0;
+        for at in 1..=path.len() {
+            let runs_on = at < path.len() && path[at].1 == path[start].1;
+            if !runs_on {
+                let (x0, x1) = (path[start].0, path[at - 1].0);
+                let (left, right) = (x0.min(x1), x0.max(x1));
+                if best.is_none_or(|(l, r, _)| right - left > r - l) {
+                    best = Some((left, right, path[start].1));
+                }
+                start = at;
+            }
+        }
+        let Some((left, right, y)) = best else {
+            return;
+        };
+        let text = format!(" {label} ");
+        let width = text.chars().count() as i32;
+        // a cell of line stays at each end, and the arrow
+        let room = right - left - 1;
+        if width > room {
+            return;
+        }
+        let x = left + 1 + (room - width) / 2;
+        self.labels.push((x, y, text, origin));
+    }
+
+    /// Draws the lines, the arrows, the tees and the labels.
     fn paint(&self, sheet: &mut Sheet) {
         for y in 0..self.height {
             for x in 0..self.width {
                 let usage = &self.usage[y * self.width + x];
-                if let Some((_, arrow, kind)) = usage.arrow {
-                    sheet.put(x as i32, y as i32, arrow, Ink::Arrow(kind));
+                if let Some((_, arrow, kind, origin)) = usage.arrow {
+                    sheet.put(x as i32, y as i32, arrow, Ink::Arrow(kind, origin));
                     continue;
                 }
                 if usage.bits == 0 {
@@ -1554,8 +1782,13 @@ impl Router {
                     .filter(|kind| usage.kinds & kind.bit() != 0)
                     .collect();
                 let style = (kinds.len() == 1).then(|| kinds[0]);
-                let ink = Ink::Line(kinds[0]);
-                sheet.put(x as i32, y as i32, glyph(usage.bits, style), ink);
+                let origin = Origin::ALL
+                    .into_iter()
+                    .find(|origin| usage.origins == origin.bit())
+                    .unwrap_or(Origin::Found);
+                let ink = Ink::Line(kinds[0], origin);
+                let rounded = origin == Origin::Mine;
+                sheet.put(x as i32, y as i32, glyph(usage.bits, style, rounded), ink);
             }
         }
         for (&(x, y), &tee) in &self.tees {
@@ -1567,6 +1800,9 @@ impl Router {
                 let ink = sheet.get(x as usize, y as usize).ink;
                 sheet.put(x, y, tee, ink);
             }
+        }
+        for (x, y, text, origin) in &self.labels {
+            sheet.text(*x, *y, text, text.chars().count(), Ink::Label(*origin));
         }
     }
 }
@@ -1762,16 +1998,42 @@ pub fn describe(folio: &Folio, at: usize) -> String {
     } else {
         parts.push(words.join(", "));
     }
+    // the notes of its relations
+    for link in &folio.links {
+        if link.from != item.path && link.to != item.path {
+            continue;
+        }
+        if let Some(note) = &link.note {
+            parts.push(format!("note: {note}"));
+        }
+    }
     parts.join(" · ")
 }
 
-/// The legend of a page: each kind of line drawn, with a stretch of it (`── calls`).
+/// The legend of a page: each kind of line drawn, with a stretch of it (`── calls`), then where
+/// the lines come from when not all were found by a server (`mine`, `new`, `gone`), and how many
+/// relations are hidden.
 pub fn legend(page: &Page) -> String {
-    page.legend
+    let mut parts: Vec<String> = page
+        .legend
         .iter()
         .map(|kind| format!("{} {}", kind.sample(), kind.label()))
-        .collect::<Vec<_>>()
-        .join("  ")
+        .collect();
+    for origin in &page.origins {
+        let sample = match origin {
+            Origin::Mine => "╭╯",
+            _ => "──",
+        };
+        if let Some(word) = origin.word() {
+            parts.push(format!("{sample} {word}"));
+        }
+    }
+    match page.hidden {
+        0 => {}
+        1 => parts.push("1 hidden".to_string()),
+        n => parts.push(format!("{n} hidden")),
+    }
+    parts.join("  ")
 }
 
 #[cfg(test)]
@@ -2084,14 +2346,14 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
                 let lines_only: String = (0..page.sheet.height)
                     .flat_map(|y| (0..page.sheet.width).map(move |x| (x, y)))
                     .map(|(x, y)| page.sheet.get(x, y))
-                    .filter(|mark| matches!(mark.ink, Ink::Line(_) | Ink::Arrow(_)))
+                    .filter(|mark| matches!(mark.ink, Ink::Line(..) | Ink::Arrow(..)))
                     .map(|mark| mark.ch)
                     .collect();
                 assert!(!lines_only.contains(diagonal), "{diagonal} in\n{text}");
             }
             let arrows = (0..page.sheet.height)
                 .flat_map(|y| (0..page.sheet.width).map(move |x| (x, y)))
-                .filter(|&(x, y)| matches!(page.sheet.get(x, y).ink, Ink::Arrow(_)))
+                .filter(|&(x, y)| matches!(page.sheet.get(x, y).ink, Ink::Arrow(..)))
                 .count();
             assert!(arrows >= 4, "arrows in\n{text}");
             let rects: Vec<Rect> = page.cards.iter().flatten().copied().collect();
@@ -2103,7 +2365,7 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
             // every line cell is outside every card
             for y in 0..page.sheet.height {
                 for x in 0..page.sheet.width {
-                    if matches!(page.sheet.get(x, y).ink, Ink::Line(_) | Ink::Arrow(_)) {
+                    if matches!(page.sheet.get(x, y).ink, Ink::Line(..) | Ink::Arrow(..)) {
                         assert!(!rects.iter().any(|r| r.contains(x as i32, y as i32)));
                     }
                 }
@@ -2125,7 +2387,7 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
         let target = page.cards[1].unwrap();
         let (x, y) = (0..page.sheet.height)
             .flat_map(|y| (0..page.sheet.width).map(move |x| (x, y)))
-            .find(|&(x, y)| matches!(page.sheet.get(x, y).ink, Ink::Arrow(_)))
+            .find(|&(x, y)| matches!(page.sheet.get(x, y).ink, Ink::Arrow(..)))
             .unwrap();
         let mark = page.sheet.get(x, y);
         let (dx, dy) = match mark.ch {
@@ -2152,7 +2414,7 @@ edge\timplements\tsrc/model.rs > Token\tsrc/model.rs > Auth\t1
         assert_eq!(legend(&page), "╌╌ imports");
         let lines: String = (0..page.sheet.height)
             .flat_map(|y| (0..page.sheet.width).map(move |x| (x, y)))
-            .filter(|&(x, y)| matches!(page.sheet.get(x, y).ink, Ink::Line(_)))
+            .filter(|&(x, y)| matches!(page.sheet.get(x, y).ink, Ink::Line(..)))
             .map(|(x, y)| page.sheet.get(x, y).ch)
             .collect();
         assert!(!lines.is_empty(), "{}", page.sheet.to_text());
