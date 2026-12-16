@@ -661,7 +661,6 @@ async fn from_a_file_history_opened_by_select_all_percent_gives_all_the_lines() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "BUG: after `%` back to the line history the cursor is at the top, not on the commit it was on"]
 async fn the_commit_under_the_cursor_stays_under_it() {
     let Some(work) = Repo::enter_with(
         module_path!(),
@@ -745,7 +744,6 @@ async fn the_query_stays_through_the_switch() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "BUG: `%` to a history whose walk ends at once drops the cursor's commit and the range (cursor at the top, no range)"]
 async fn a_range_stays_when_both_ends_are_in_the_other_list() {
     let Some(work) = Repo::enter_with(
         module_path!(),

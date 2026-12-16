@@ -153,6 +153,8 @@ struct Search {
     done: AtomicBool,
     /// The other mode is shown: the walk waits.
     paused: AtomicBool,
+    /// The rows pushed into the picker, dividers included.
+    pushed: AtomicUsize,
     error: Mutex<Option<String>>,
 }
 
@@ -222,6 +224,8 @@ pub(crate) struct LineHistory {
     label: String,
     /// `None` when none of the lines is committed: there is nothing to search.
     search: Option<Arc<Search>>,
+    /// The rows before the walk's (the uncommitted changes).
+    first: usize,
     /// The other mode's picker, once it was shown: kept with its rows and its walk while this
     /// one is open.
     other: Option<Box<CommitLog>>,
@@ -253,6 +257,15 @@ impl LineHistory {
         self.search
             .as_ref()
             .is_none_or(|search| search.done.load(Ordering::Relaxed))
+    }
+
+    /// The number of rows the picker was given: the first ones and those the walk pushed.
+    pub(crate) fn rows_given(&self) -> usize {
+        self.first
+            + self
+                .search
+                .as_ref()
+                .map_or(0, |search| search.pushed.load(Ordering::Relaxed))
     }
 
     /// Lets the walk go on (`false`: makes it wait), as the mode is shown or hidden.
@@ -472,6 +485,7 @@ fn build(editor: &Editor, spec: Arc<Spec>, mode: Mode) -> CommitLog {
         mode,
         label,
         search: search.clone(),
+        first: uncommitted.is_some() as usize,
         other: None,
     };
     let source = git_log::Source {
@@ -567,6 +581,7 @@ fn start(editor: &Editor, log: &CommitLog, walk: Walk, search: Arc<Search>, spec
             }
             LineEvent::Divider(divider) => {
                 pos += 1;
+                search.pushed.fetch_add(1, Ordering::Relaxed);
                 injector
                     .push(LogRow::divider(pos - 1, divider.clone()))
                     .is_ok()
@@ -574,6 +589,7 @@ fn start(editor: &Editor, log: &CommitLog, walk: Walk, search: Arc<Search>, spec
             LineEvent::Commit(commit) => {
                 let (info, row) = line_row(*commit);
                 pos += 1;
+                search.pushed.fetch_add(1, Ordering::Relaxed);
                 let pushed = injector.push(LogRow::line_commit(pos - 1, info, row));
                 search.found.fetch_add(1, Ordering::Relaxed);
                 pushed.is_ok()

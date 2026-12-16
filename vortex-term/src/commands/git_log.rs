@@ -602,7 +602,11 @@ impl CommitLog {
         let Some(want) = &self.want else {
             return;
         };
+        // the walk ended and every row it found is among the picker's: what isn't found isn't
+        // anywhere (the count is read before the picker catches up, the end before the count)
         let ended = self.lines.as_ref().is_none_or(LineHistory::walk_ended);
+        let given = self.lines.as_ref().map_or(0, LineHistory::rows_given);
+        let ended = self.picker.catch_up(given as u32) && ended;
         let cursor = self.find(want.cursor.as_deref());
         let anchor = want.anchor.as_ref().map(|id| self.find(Some(id)));
         let (cursor, anchor) = match (cursor, anchor) {

@@ -1079,6 +1079,17 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
             .map(|item| item.data)
     }
 
+    /// Takes in the items pushed so far, as drawing does. Whether the picker has at least `count`
+    /// items and is done matching them: what isn't among its rows then isn't anywhere.
+    pub fn catch_up(&mut self, count: u32) -> bool {
+        let status = self.matcher.tick(10);
+        if status.changed {
+            self.update_order();
+            self.cursor = self.cursor.min(self.rows().count().saturating_sub(1));
+        }
+        !status.running && self.matcher.snapshot().item_count() >= count
+    }
+
     /// The `index`th item that matches the query, in the order they are listed in.
     pub fn matched_item(&self, index: u32) -> Option<&T> {
         self.rows().get(index).map(|item| item.data)
