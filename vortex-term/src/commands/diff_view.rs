@@ -109,8 +109,16 @@ fn head_view(editor: &Editor, change: &FileChange) -> anyhow::Result<DiffView> {
     let (snapshot, tab_width) = head_snapshot(editor, change)?;
     let path = change.path().to_path_buf();
     let staging = snapshot.staging.clone();
+    // before is HEAD's version (at the old path of a rename), after the file itself
+    let (old_path, _) = paths_of(change);
+    let past = crate::past::Source::Uncommitted {
+        path: path.clone(),
+        old_path,
+    };
+    let dir = path.parent().unwrap_or(&path).to_path_buf();
     let view = DiffView::new(snapshot.left, snapshot.right, snapshot.path, tab_width)
-        .with_soft_wrap(soft_wrap(editor, &path));
+        .with_soft_wrap(soft_wrap(editor, &path))
+        .with_past(past, dir);
     let Some(staging) = staging else {
         return Ok(view);
     };
@@ -314,13 +322,20 @@ fn commit_view(
 
     let left = Side::new(left_title, base, &base_path, editor);
     let right = Side::new(right_title, current, &path, editor);
+    let past = crate::past::Source::Commits {
+        oldest: oldest.clone(),
+        newest: newest.clone(),
+        path: path.clone(),
+        old_path: base_path,
+    };
     Ok(DiffView::new(
         left,
         right,
         path.exists().then_some(path.clone()),
         tab_width,
     )
-    .with_soft_wrap(soft_wrap(editor, &path)))
+    .with_soft_wrap(soft_wrap(editor, &path))
+    .with_past(past, cwd.to_path_buf()))
 }
 
 /// Opens the diff of `change` in the commits from `oldest` to `newest` on top of the commit

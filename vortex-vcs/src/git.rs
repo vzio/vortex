@@ -34,12 +34,14 @@ mod summary_test;
 mod test;
 
 pub mod blame;
+mod file_history;
 mod history;
 mod line_history;
 mod log;
 pub mod stage;
 pub mod summary;
 
+pub use file_history::for_each_file_commit;
 pub use history::{for_each_commit_files, head_id};
 pub use line_history::for_each_line_commit;
 pub use log::for_each_log_entry;
@@ -221,6 +223,55 @@ pub fn file_at_commit(
         return Ok(None);
     };
     to_worktree(&repo, file, oid).map(Some)
+}
+
+/// `file` as it was in commit `id` (`HEAD` for HEAD), or in its first parent with `parent`.
+pub fn version_at(
+    cwd: &Path,
+    trust_full: bool,
+    id: &str,
+    parent: bool,
+    file: &Path,
+) -> Result<crate::Version> {
+    use crate::Version;
+    let repo = open_repo(cwd, trust_full)?.to_thread_local();
+    let mut commit = match id {
+        "HEAD" => repo.head_commit()?,
+        id => repo.find_commit(ObjectId::from_hex(id.as_bytes())?)?,
+    };
+    if parent {
+        let Some(parent_id) = commit.parent_ids().next().map(|id| id.detach()) else {
+            return Ok(Version::NoParent);
+        };
+        commit = repo
+            .find_commit(parent_id)
+            .with_context(|| missing_parent(&commit))?;
+    }
+    let work_dir = repo.workdir().context("repo has no worktree")?;
+    let file = gix::path::realpath(file).unwrap_or_else(|_| file.to_path_buf());
+    let rel_path = file
+        .strip_prefix(work_dir)
+        .context("the file is outside the working tree")?;
+    let entry = commit.tree()?.lookup_entry_by_path(rel_path)?;
+    let Some(entry) = entry.filter(|entry| {
+        matches!(
+            entry.mode().kind(),
+            EntryKind::Blob | EntryKind::BlobExecutable
+        )
+    }) else {
+        return Ok(Version::Missing);
+    };
+    let size = repo.find_header(entry.object_id())?.size();
+    if size > crate::VERSION_MAX_BYTES {
+        return Ok(Version::TooLarge(size));
+    }
+    let data = to_worktree(&repo, &file, entry.object_id())?;
+    let info = commit_info(&commit)?;
+    Ok(Version::File {
+        id: info.id,
+        short_id: info.short_id,
+        data,
+    })
 }
 
 /// The contents of the files of the range of commits from `oldest` to `newest`, for its list of

@@ -138,6 +138,11 @@ fn quit(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow
             return buffer_close_by_ids_impl(cx, &[doc_id], false);
         }
     }
+    // a past version (this fork) closes, and what it was opened from comes back
+    if let Some(doc) = crate::past::focused(cx.editor) {
+        crate::past::close(cx.editor, doc);
+        return Ok(());
+    }
 
     // the last window (this fork: of either kind) and we have unsaved changes
     if cx.editor.tree.windows().count() == 1 {
@@ -179,6 +184,10 @@ fn force_quit(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> 
         {
             return buffer_close_by_ids_impl(cx, &[doc_id], true);
         }
+    }
+    if let Some(doc) = crate::past::focused(cx.editor) {
+        crate::past::close(cx.editor, doc);
+        return Ok(());
     }
 
     cx.block_try_flush_writes()?;
@@ -465,6 +474,10 @@ fn write_impl(
             bail!("the hex view writes its own file only, in place");
         }
         return super::hex::write(cx.editor, options.force);
+    }
+    // a past version (this fork) is the file at a commit, never saved
+    if let Some(message) = crate::past::unwritable(cx.editor) {
+        bail!(message);
     }
     // a terminal's lines (its normal mode, this fork) aren't a file
     if doc!(cx.editor).lines_of().is_some() {
@@ -2901,18 +2914,36 @@ fn git_log(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> any
     Ok(())
 }
 
-/// `:line-history` (this fork): the commits that changed the selected lines, as `Space L`.
+/// `:line-history` (this fork): the commits that changed the selected lines, or the file when
+/// they are all of it, as `Space L`.
 fn line_history(
     cx: &mut compositor::Context,
     _args: Args,
     event: PromptEvent,
+) -> anyhow::Result<()> {
+    open_history(cx, event, None)
+}
+
+/// `:file-history` (this fork): the commits that changed the file.
+fn file_history(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    open_history(cx, event, Some(super::line_history::Mode::File))
+}
+
+fn open_history(
+    cx: &mut compositor::Context,
+    event: PromptEvent,
+    mode: Option<super::line_history::Mode>,
 ) -> anyhow::Result<()> {
     if event != PromptEvent::Validate {
         return Ok(());
     }
     cx.jobs.callback(async move {
         let call = move |editor: &mut Editor, compositor: &mut Compositor| {
-            if let Some(picker) = super::line_history::open(editor) {
+            if let Some(picker) = super::line_history::open_in(editor, mode) {
                 compositor.push(Box::new(overlaid(picker)));
             }
         };
@@ -4795,8 +4826,19 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "line-history",
         aliases: &[],
-        doc: "Open the commits that changed the selected lines (the cursor's line in normal mode), like `git log -L`. Enter shows the diff at the lines, `o` the whole commit.",
+        doc: "Open the commits that changed the selected lines (the cursor's line in normal mode), like `git log -L`, or the file history when every line is selected. Enter shows the diff at the lines, `o` the whole commit, `%` switches to the file history.",
         fun: line_history,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "file-history",
+        aliases: &[],
+        doc: "Open the commits that changed the current file, following renames, like `git log --follow`. Enter shows the commit's diff of the file, `o` the whole commit, `%` switches to the line history.",
+        fun: file_history,
         completer: CommandCompleter::none(),
         signature: Signature {
             positionals: (0, Some(0)),

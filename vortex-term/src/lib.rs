@@ -22,6 +22,7 @@ pub mod markdown_links;
 pub mod markdown_view;
 pub mod markdown_writing;
 pub mod modes;
+pub mod past;
 pub mod practice;
 pub mod screens;
 pub mod terminal;

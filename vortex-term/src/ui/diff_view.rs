@@ -614,6 +614,9 @@ pub struct DiffView {
     /// The other files of the entry, for `n`/`N`.
     nav: Option<FileNav>,
     confirm: Option<Confirm>,
+    /// The commits around the file, for `<` and `>` to open it as it was (this fork, see
+    /// [`crate::past`]), with a directory of its repository.
+    past: Option<(crate::past::Source, PathBuf)>,
 }
 
 impl DiffView {
@@ -654,7 +657,46 @@ impl DiffView {
             actions: None,
             nav: None,
             confirm: None,
+            past: None,
         }
+    }
+
+    /// Lets `<` and `>` open the file as it was before and after the change (see
+    /// [`crate::past`]): around the commits `source` says, in the repository of `cwd`.
+    pub fn with_past(mut self, source: crate::past::Source, cwd: PathBuf) -> DiffView {
+        self.past = Some((source, cwd));
+        self
+    }
+
+    /// `<`, `>`: the file as it was before or after the change, at the current hunk, over the
+    /// diff's window; the diff waits, set aside, until it closes.
+    fn open_past(&self, side: crate::past::Side, editor: &mut Editor) -> EventResult {
+        let Some((source, cwd)) = self.past.clone() else {
+            editor.set_error("This diff isn't of a file in git: it has no other versions");
+            return EventResult::Consumed(None);
+        };
+        let place = match self.line_hunks.get(self.current) {
+            Some(hunk) => crate::past::Place::Hunk {
+                before: hunk.before.start,
+                after: hunk.after.start,
+            },
+            None => crate::past::Place::FirstHunk,
+        };
+        let view = editor.tree.focus;
+        let request = crate::past::Request {
+            cwd,
+            source,
+            side,
+            place,
+        };
+        EventResult::Consumed(Some(Box::new(move |compositor: &mut Compositor, cx| {
+            crate::past::open(
+                cx.editor,
+                compositor,
+                request,
+                crate::past::From::Diff(view),
+            );
+        })))
     }
 
     /// Builds the sides again with `rebuild` after a hunk action.
@@ -930,6 +972,10 @@ impl DiffView {
     /// Makes the first hunk that touches `lines` of the right side (from 0) the current one
     /// (see [`vortex_vcs::line_history::touches`]), or else the hunk at the first of them.
     pub fn go_to_lines(&mut self, lines: &[std::ops::Range<u32>]) {
+        // no lines (the file history): the first hunk
+        if lines.is_empty() && !self.line_hunks.is_empty() {
+            return self.go_to_hunk(0);
+        }
         let touching = vortex_vcs::line_history::touching(&self.line_hunks, lines).next();
         match touching.and_then(|hunk| self.line_hunks.iter().position(|h| h == hunk)) {
             Some(index) => self.go_to_hunk(index),
@@ -1240,6 +1286,8 @@ impl DiffView {
             KeyCode::Char('w') if ctrl => return EventResult::Ignored(None),
             KeyCode::Char(':' | ' ') => return EventResult::Ignored(None),
             KeyCode::Enter => return self.open_file(editor),
+            KeyCode::Char('>') => return self.open_past(crate::past::Side::After, editor),
+            KeyCode::Char('<') => return self.open_past(crate::past::Side::Before, editor),
             KeyCode::Char('t') => {
                 let layout = self.layout.other();
                 self.forced = Some(layout);
@@ -1756,6 +1804,7 @@ fn key_help() -> crate::ui::keyhelp::KeyHelp {
                     ("s u r", "stage, unstage, revert the hunk"),
                     ("S U R", "stage, unstage, revert the file"),
                     ("Enter", "open the file at the hunk"),
+                    ("< >", "the file as it was before, after"),
                     ("y", "yank the hunk's file:lines"),
                 ],
             ),

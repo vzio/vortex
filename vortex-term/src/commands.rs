@@ -283,6 +283,15 @@ impl MappableCommand {
                 if !crate::screens::allows(cx.editor, name) {
                     return;
                 }
+                // `q` closes a past version (this fork), as it closes the diff it can come from
+                if *name == "replay_macro"
+                    && cx.editor.mode() == vortex_view::document::Mode::Normal
+                {
+                    if let Some(doc) = crate::past::focused(cx.editor) {
+                        crate::past::close(cx.editor, doc);
+                        return;
+                    }
+                }
                 // in watch mode and debug mode, moving waits until you look around, and editing
                 // until you leave it; a command that walks a terminal's lines (this fork) is the
                 // terminal's, not theirs, and one that changes text does nothing there; moving
@@ -4722,7 +4731,8 @@ fn goto_next_change_impl(cx: &mut Context, direction: Direction) {
     let motion = move |editor: &mut Editor| {
         let (view, doc) = current!(editor);
         let doc_text = doc.text().slice(..);
-        let diff_handle = if let Some(diff_handle) = doc.diff_handle() {
+        // a past version (this fork): its commit's hunks
+        let diff_handle = if let Some(diff_handle) = doc.diff_handle().or(doc.past_marks()) {
             diff_handle
         } else {
             editor.set_status("Diff is not available in current buffer");

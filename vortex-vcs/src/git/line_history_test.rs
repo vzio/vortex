@@ -131,10 +131,19 @@ impl Repo {
 
     /// Walks the history of `ranges` of `file`.
     fn walk(&self, file: &str, ranges: Vec<Range<u32>>) -> Walk {
+        self.walk_with(file, Some(ranges))
+    }
+
+    /// Walks the history of the whole `file` (the file history).
+    fn walk_file(&self, file: &str) -> Walk {
+        self.walk_with(file, None)
+    }
+
+    fn walk_with(&self, file: &str, ranges: Option<Vec<Range<u32>>>) -> Walk {
         let root = self.path().canonicalize().unwrap();
         let relative = |path: &Path| path.strip_prefix(&root).unwrap().display().to_string();
         let mut walk = Walk::default();
-        super::for_each_line_commit(self.path(), true, &self.abs(file), ranges, |event| {
+        let on_event = |event: LineEvent<'_>| {
             match event {
                 LineEvent::Searched(n) => walk.searched = n,
                 LineEvent::Divider(divider) => {
@@ -143,6 +152,7 @@ impl Repo {
                 LineEvent::Commit(commit) => walk.events.push(Event::Commit(Row {
                     summary: commit.info.summary.clone(),
                     added: commit.added,
+                    deleted: commit.deleted,
                     lines: commit.lines.clone(),
                     path: relative(&commit.path),
                     old_path: commit.old_path.as_deref().map(relative),
@@ -154,7 +164,13 @@ impl Repo {
                 })),
             }
             true
-        })
+        };
+        match ranges {
+            Some(ranges) => {
+                super::for_each_line_commit(self.path(), true, &self.abs(file), ranges, on_event)
+            }
+            None => super::for_each_file_commit(self.path(), true, &self.abs(file), on_event),
+        }
         .unwrap();
         walk
     }
@@ -164,6 +180,7 @@ impl Repo {
 struct Row {
     summary: String,
     added: bool,
+    deleted: bool,
     lines: Vec<Range<u32>>,
     path: String,
     old_path: Option<String>,
@@ -552,4 +569,161 @@ fn a_deletion_inside_the_range_is_listed_and_one_above_it_is_not() {
     // and `b` alone: right below it
     let walk = repo.walk(FILE, vec![1..2]);
     assert_eq!(walk.summaries(), ["add file"]);
+}
+
+// The file history: the walk of the whole file.
+
+#[test]
+fn the_file_history_lists_every_commit_that_changed_the_file() {
+    let repo = Repo::new();
+    let mut lines = ["alpha", "beta", "gamma"];
+    repo.commit_lines("add file", FILE, &lines);
+    lines[0] = "alpha edited";
+    repo.commit_lines("edit alpha", FILE, &lines);
+    repo.commit_lines("another file", "other.txt", &["x"]);
+    // a change gone today: added, then removed again
+    repo.commit_lines(
+        "add delta",
+        FILE,
+        &["alpha edited", "beta", "gamma", "delta"],
+    );
+    repo.commit_lines("remove delta", FILE, &lines);
+
+    let walk = repo.walk_file(FILE);
+    assert_eq!(
+        walk.summaries(),
+        ["remove delta", "add delta", "edit alpha", "add file"]
+    );
+    // every hunk of each, and no lines
+    let edit = walk.row("edit alpha");
+    assert_eq!(edit.hunks, [(0..1, 0..1)]);
+    assert!(edit.lines.is_empty());
+    assert!(!edit.added && !edit.deleted);
+    let add = walk.row("add file");
+    assert!(add.added);
+    assert_eq!(add.hunks, [(0..0, 0..3)]);
+    // the line history of the whole file misses the change that's gone
+    let lines = repo.walk(FILE, vec![0..3]);
+    assert_eq!(lines.summaries(), ["edit alpha", "add file"]);
+    // every commit was looked at
+    assert_eq!(walk.searched, 5);
+}
+
+#[test]
+fn the_file_history_goes_back_through_renames() {
+    let repo = Repo::new();
+    let lines = long_lines();
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    repo.commit_lines("add old", "src/old.rs", &lines);
+    let mut edited = lines.clone();
+    edited[2] = "edited in the old place";
+    repo.commit_lines("edit old", "src/old.rs", &edited);
+    repo.git(&["mv", "src/old.rs", FILE]);
+    repo.commit("rename");
+    edited[5] = "edited in the new place";
+    repo.commit_lines("edit new", FILE, &edited);
+
+    let walk = repo.walk_file(FILE);
+    assert_eq!(
+        walk.summaries(),
+        ["edit new", "rename", "edit old", "add old"]
+    );
+    // the rename is listed, without hunks, under both paths
+    let rename = walk.row("rename");
+    assert_eq!(rename.path, FILE);
+    assert_eq!(rename.old_path.as_deref(), Some("src/old.rs"));
+    assert!(rename.hunks.is_empty());
+    assert_eq!(walk.row("edit old").path, "src/old.rs");
+    assert!(walk.row("add old").added);
+}
+
+#[test]
+fn a_file_deleted_and_added_again_has_its_whole_history() {
+    let repo = Repo::new();
+    repo.commit_lines("first life", FILE, &["one"]);
+    repo.commit_lines("edit in the first life", FILE, &["one", "two"]);
+    repo.git(&["rm", "-q", FILE]);
+    repo.commit("delete");
+    repo.commit_lines("unrelated", "other.txt", &["x"]);
+    repo.commit_lines("second life", FILE, &["something else"]);
+    repo.commit_lines("edit in the second life", FILE, &["something else", "more"]);
+
+    let walk = repo.walk_file(FILE);
+    assert_eq!(
+        walk.summaries(),
+        [
+            "edit in the second life",
+            "second life",
+            "delete",
+            "edit in the first life",
+            "first life"
+        ]
+    );
+    assert!(walk.row("second life").added);
+    let delete = walk.row("delete");
+    assert!(delete.deleted && !delete.added);
+    assert_eq!(delete.path, FILE);
+    assert_eq!(delete.hunks, [(0..2, 0..0)]);
+    assert!(walk.row("first life").added);
+}
+
+#[test]
+fn a_merge_with_the_file_of_one_parent_follows_only_that_parent() {
+    let repo = Repo::new();
+    repo.commit_lines("add file", FILE, &["a", "b", "c"]);
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    repo.commit_lines("branch edits b", FILE, &["a", "b edited", "c"]);
+    repo.git(&["checkout", "-q", "main"]);
+    repo.commit_lines("main edits another file", "other.txt", &["x"]);
+    repo.merge("merge feature", "feature", None);
+
+    // the merge has the branch's file: only the branch is followed, and the merge isn't listed
+    let walk = repo.walk_file(FILE);
+    assert_eq!(walk.summaries(), ["branch edits b", "add file"]);
+    // as git log does
+    let git = repo.git(&["log", "--format=%s", "--", FILE]);
+    assert_eq!(git.lines().collect::<Vec<_>>(), walk.summaries());
+}
+
+#[test]
+fn a_merge_that_differs_from_every_parent_is_listed_and_both_sides_followed() {
+    let repo = Repo::new();
+    repo.commit_lines("add file", FILE, &["a", "b", "c"]);
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    repo.commit_lines("branch edits c", FILE, &["a", "b", "c from branch"]);
+    repo.git(&["checkout", "-q", "main"]);
+    repo.commit_lines("main edits a", FILE, &["a from main", "b", "c"]);
+    repo.merge("merge feature", "feature", None);
+
+    let walk = repo.walk_file(FILE);
+    assert_eq!(
+        walk.summaries(),
+        [
+            "merge feature",
+            "main edits a",
+            "branch edits c",
+            "add file"
+        ]
+    );
+    // the merge's hunks are those from its first parent
+    assert_eq!(walk.row("merge feature").hunks, [(2..3, 2..3)]);
+    let git = repo.git(&["log", "--format=%s", "--", FILE]);
+    assert_eq!(git.lines().collect::<Vec<_>>(), walk.summaries());
+}
+
+#[test]
+fn the_file_history_stops_when_asked_to() {
+    let repo = Repo::new();
+    for i in 0..5 {
+        repo.commit_lines(&format!("version {i}"), FILE, &[&i.to_string()]);
+    }
+    let mut seen = 0;
+    super::for_each_file_commit(repo.path(), true, &repo.abs(FILE), |event| {
+        if let LineEvent::Commit(_) = event {
+            seen += 1;
+        }
+        seen < 2
+    })
+    .unwrap();
+    assert_eq!(seen, 2);
 }

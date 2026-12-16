@@ -64,14 +64,20 @@ fn range_place(path: &str, text: RopeSlice, range: &Range, form: Form) -> String
 /// The places of the selections of the focused view, one per selection, without repeats.
 pub fn selection_places(editor: &Editor, form: Form) -> Result<Vec<String>, &'static str> {
     let (view, doc) = vortex_view::current_ref!(editor);
-    let Some(path) = doc.path() else {
-        return Err("This buffer has no file");
+    // a past version (this fork) is the file at a commit: `src/main.rs:12-14 @ a1b2c3d`
+    let (path, commit) = match (doc.path(), doc.past()) {
+        (Some(path), _) => (path, None),
+        (None, Some(past)) => (past.path.as_path(), Some(past.short_id.as_str())),
+        (None, None) => return Err("This buffer has no file"),
     };
     let path = shown_path(path, form == Form::Absolute);
     let text = doc.text().slice(..);
     let mut places: Vec<String> = Vec::new();
     for range in doc.selection(view.id).iter() {
-        let place = range_place(&path, text, range, form);
+        let mut place = range_place(&path, text, range, form);
+        if let Some(commit) = commit {
+            place = format!("{place} @ {commit}");
+        }
         if !places.contains(&place) {
             places.push(place);
         }

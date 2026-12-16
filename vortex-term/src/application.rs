@@ -305,6 +305,9 @@ impl Application {
 
     #[doc(hidden)]
     pub async fn render(&mut self) {
+        // what a closed past version set aside comes back, an edit tried on one is refused (this
+        // fork)
+        crate::past::sync(&mut self.compositor, &mut self.editor);
         if self.compositor.full_redraw {
             self.terminal.clear().expect("Cannot clear the terminal");
             self.compositor.full_redraw = false;

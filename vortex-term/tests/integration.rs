@@ -37,6 +37,7 @@ mod test {
     mod explorer;
     #[allow(dead_code)]
     mod fake_lsp;
+    mod file_history;
     mod git_log;
     mod goto_word;
     mod hex_view;
@@ -55,6 +56,7 @@ mod test {
     mod move_lines;
     mod movement;
     mod palette;
+    mod past_versions;
     mod paste_line_end;
     mod picker_modes;
     mod practice;

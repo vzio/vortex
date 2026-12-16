@@ -149,7 +149,8 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Diff view | `vortex-term/src/ui/diff_view.rs` (the screen, the side by side and stacked layouts, `t`), `vortex-term/src/commands/diff_view.rs`, `[editor.diff]` in `vortex-view/src/editor.rs` |
 | Hunk actions, `n`/`N` across files | `vortex-term/src/commands/hunks.rs` (stage, unstage, revert), `vortex-vcs/src/staging.rs` (the texts of the index and of the working tree after an action), `vortex-vcs/src/git/stage.rs` (reading and writing one entry of the index), the `Actions` and `FileNav` of the diff view, `base` of `:practice` exercises, `vortex-term/tests/test/hunks.rs` |
 | Commit log | `vortex-term/src/commands/git_log.rs` (also the background reading of a commit's changes), `vortex-vcs/src/commit.rs`, `vortex-vcs/src/git/log.rs`, `range_changes` and `for_each_range_file` in `vortex-vcs/src/git.rs` (the files of a commit or range, read with one repository open) |
-| Line history | `vortex-vcs/src/line_history.rs` (mapping lines through a diff, the merge rule), `vortex-vcs/src/git/line_history.rs` (the walk through the repository), `vortex-term/src/commands/line_history.rs` (from the buffer to HEAD, the search on its thread and its status line, the rows and their preview, `Enter`), `vortex-vcs/src/git/line_history_test.rs`, `vortex-term/tests/test/line_history.rs`, `vortex-term/tests/test/repo_gen.rs` (big repositories for performance tests) |
+| Line history, file history | `vortex-vcs/src/line_history.rs` (mapping lines through a diff, the merge rule), `vortex-vcs/src/git/line_history.rs` (the walk through the repository), `vortex-vcs/src/git/file_history.rs` (the file history's walk and its merge rule), `vortex-term/src/commands/line_history.rs` (from the buffer to HEAD, the two modes and what they share, the search on its thread and its status line, the rows and their preview, `Enter`), `vortex-term/src/commands/git_log.rs` (`%`: switching and where the cursor goes), `:file-history` in `typed.rs`, `go_to_lines` of `ui/diff_view.rs` (the first hunk without lines), `vortex-term/tests/test/file_history.rs`, `vortex-vcs/src/git/line_history_test.rs`, `vortex-term/tests/test/line_history.rs`, `vortex-term/tests/test/repo_gen.rs` (big repositories for performance tests) |
+| A file as it was | `vortex-term/src/past.rs` (which version each place means, reading it, the buffer, putting the lists or the diff aside and back, the messages), `vortex-vcs/src/git.rs` `version_at` and `Version` in `vortex-vcs/src/lib.rs` (a file at a commit or its parent, with its size and short hash), `vortex-view/src/document.rs` (`Past`, `past_version`, edits refused in `apply_impl`, the name), `vortex-view/src/gutter.rs` (the marks), `vortex-view/src/editor.rs` (not removed as an empty scratch), `compositor.rs` (`aside`), `application.rs` (`past::sync` each frame), `commands.rs` (`q`, `]g`/`[g`), `typed.rs` (`:q`, `:w`), `yank_place.rs` (`@ hash`), `ui/picker.rs` (`with_normal_key_handler`), the `<`/`>` keys in `commands/changes.rs`, `commands/git_log.rs`, `commands/uncommitted.rs`, `commands/diff_view.rs` and `ui/diff_view.rs`, `vortex-term/tests/test/past_versions.rs` |
 | Uncommitted changes, live views | `vortex-term/src/commands/uncommitted.rs` (the list of uncommitted hunks, their marks, unsaved edits), `vortex-term/src/commands/changes.rs` (the lists of changes of the uncommitted changes and of commits: hunk rows, file dividers, `+`/`-` marks, lockfiles), `with_groups` and `with_section_keys` in `vortex-term/src/ui/picker.rs` (dividers that head groups, `w`/`b` between them), `with_drawn_preview` in `vortex-term/src/ui/picker.rs` (a preview drawn by its owner), `vortex-term/src/live.rs` (the shared watch, background refreshes), `vortex-view/src/watcher.rs` (the reusable watcher), `RepoState` and `log_entries` in `vortex-vcs/src/lib.rs`, `[editor.changes]` in `vortex-view/src/editor.rs`, `vortex-term/tests/test/uncommitted.rs`, `vortex-term/tests/test/change_lists.rs` |
 | Files changed on disk | `vortex-term/src/handlers/disk.rs`, `vortex-term/src/handlers/diff_base.rs` (the git gutter's base read again when `HEAD` moves), the disk state of `Document` in `vortex-view/src/document.rs`, `vortex-term/tests/test/stale_buffers.rs` |
 | Conflict diagnostics | `vortex-vcs/src/conflict.rs` (finding the blocks), `conflicted_files` in `vortex-vcs/src/git.rs` (the unmerged files), `vortex-term/src/handlers/conflicts.rs` (when to look, the documents' state), `vortex-term/tests/test/conflicts.rs` |
@@ -792,6 +793,7 @@ Inside the diff:
 | `gh` / `gl` | Scroll horizontally all the way to the start / to the end of the longest line |
 | `w` | Wrap long lines, or scroll them horizontally again |
 | `t` | Switch between the side by side and the stacked layout, and keep it for this diff, whatever the width |
+| `<`, `>` | The file as it was before, after the commit, at the current hunk ([a file as it was](#a-file-as-it-was)); in diffs of a commit, a range or the uncommitted changes |
 | `Enter` | Close the diff and open the file at the current hunk in its window; the lists set aside under the diff (pickers) are dropped |
 | `q`, `Esc` | Close: the window shows what it held, and the lists it was opened from come back |
 | `ga` | Close, like `Esc`, and keep the diff in the window's history: `ga` again shows it again |
@@ -911,6 +913,7 @@ theme scope `ui.picker.divider` if the theme has it, else `ui.text.inactive`, el
 | `q`, `C-c` | Close the picker. |
 | `Enter`, `C-g` in the list of changes | Open the diff of the file at the hunk, a [screen](#screens) in the window for documents; the lists wait, set aside, until it closes. |
 | `C-s` / `C-v` in the list of changes | Open the file as it is now in a split, closing both pickers. |
+| `<`, `>` in the list of changes or the diff | The file as it was before, after the commit or range ([a file as it was](#a-file-as-it-was)). |
 | `q`, `Esc` in the diff | Close it, back to the list of changes. |
 | `Esc` in the list of changes | Back to the commit picker. |
 | `Enter` in the diff | Open the file as it is now, at the current hunk, dropping both pickers. |
@@ -1003,6 +1006,7 @@ listed in the same shape: one row per hunk, grouped under a divider per file.
 | `w`, `b` | The first hunk of the next file; the first hunk of the file the cursor is in, or of the previous file when it is there already. They don't wrap around. |
 | `s` | Filter: a hunk matches by its row (`src/main.rs:12-14`), so a query matching a path lists all the hunks of that file. A divider is listed while any of its hunks match, and hidden otherwise; the rows stay in their order. `%edit ++`, and `%marks S` in the uncommitted changes, filter by the other columns. |
 | `Enter`, `C-g` | The diff of the file at the hunk, where `n`/`N` go through the hunks of every file of the list. On a divider without hunk rows: its diff. |
+| `<`, `>` | The file of the hunk or file divider under the cursor as it was before, after the commit or range ([a file as it was](#a-file-as-it-was)); on the uncommitted changes, `>` is the file itself and `<` its version in HEAD. Binary files say so in the status line. |
 
 The preview shows the hunk with a few lines of context, under its place, its counts and, in the
 uncommitted changes, its marks: `src/main.rs:5 · +1 -1 · staged`. A divider's preview shows the
@@ -1028,7 +1032,7 @@ first hunk of its file.
 ### Ideas
 
 - ~~List the commits that changed the current file~~: `%` then `space L`, the
-  [line history](#line-history) of the whole file.
+  [file history](#file-history), or `%` in the line history.
 - Show the commit message and stats in a preview.
 - Pick another branch.
 
@@ -1052,7 +1056,10 @@ the commit log: the same columns, branch sections and dividers, modal keys and s
 
 | Keys | Action |
 | --- | --- |
-| `space L`, `:line-history` | Open the line history of the cursor's line in normal mode, or of the lines every selection covers (several selections make several ranges). `%` then `space L` is the history of the whole file. |
+| `space L`, `:line-history` | Open the line history of the cursor's line in normal mode, or of the lines every selection covers (several selections make several ranges). When the selections cover every line (`%` then `space L`), the [file history](#file-history) opens instead. |
+| `:file-history` | Open the file history, whatever is selected. |
+| `%` | Switch to the file history, and back (see [below](#file-history)). |
+| `<`, `>` | The followed file as it was before, after the commit, at the followed lines ([a file as it was](#a-file-as-it-was)). |
 | `Enter` | The side by side diff of the file in that commit, at the hunk that changed the lines (the first one, when several did). `n`/`N` go through that commit's hunks of this file. `q`/`Esc` close the diff and come back to the line history. On the uncommitted changes: the diff of the file against HEAD (the buffer, with its unsaved edits), at the lines. |
 | `o` | The whole commit: its list of changes, as `Enter` in the commit log. On a range, the list of the range; on the uncommitted changes, their list. |
 | `Enter` on a range (`v`, `w`/`b`, `A-s`...) | The combined change of the file over the range (the [range rules](#ranges) of the commit log), at the first hunk that touches the lines as they are in the newest commit of the range. |
@@ -1063,7 +1070,7 @@ the commit log: the same columns, branch sections and dividers, modal keys and s
   `B (unpushed · no upstream)`, `B`, the base branch, with the same rules); the last one, which added the lines, is marked `(added)`.
   The first row is the uncommitted changes when any of the lines has uncommitted changes, staged
   or not, saved or not.
-- **Prompt row**: what's followed and the count: `src/main.rs:12-14 · 7 commits`. While it
+- **Prompt row**: what's followed and the count: `src/main.rs:12-14 · lines · 7 commits`. While it
   searches it says how far it is: `searching… 1,240 commits` (the commits looked at). Several
   ranges read `src/main.rs:3,12-14`. `?` lists the keys.
 - **Preview**: the hunks of the commit that touched the lines, each under its place and counts
@@ -1134,6 +1141,10 @@ Measured in a debug build, on repositories made by the tests' generator (`repo_g
 a whole file that one commit in 25 changes: with 20,000 commits, the first commit is listed after
 20-35 ms and the walk ends after about 1 s (800 commits listed); with 50,000 commits, after about
 25 ms and 2.3 s (2,000 listed). Closing the picker stops the walk within about 15 ms.
+The [file history](#file-history) of the same file, which reads only the commits that changed it:
+with 20,000 commits, first commit after about 25 ms, walk ended after 0.5 s (line history of all
+the lines, measured the same day: 40 ms and 0.8 s); with 50,000 commits, 40 ms and 1.6 s (line
+history: 60 ms and 2.1 s).
 
 ### Limitations
 
@@ -1150,6 +1161,91 @@ a whole file that one commit in 25 changes: with 20,000 commits, the first commi
   isn't resumed.
 - `Enter` in the diff opens the file at its path in that commit; if the file was renamed since,
   it opens the old path, which no longer exists.
+
+### File history
+
+`%` in the line history switches to the history of the whole file: every commit that changed it,
+like `git log --follow <path>`, in the same picker, with the same rows, sections, keys and diff.
+`%` again goes back to the lines. `%` then `space L` (any selections that cover every line) and
+`:file-history` open it directly; from there, `%` is the line history of all the lines.
+
+```
+src/main.rs · file · 23 commits
+```
+
+- **What's listed**: every commit that changed the file, whether the change is still there or
+  not (the line history of all the lines misses a line added and then removed again). Renames are
+  followed (the same rename detection, 50% similar), and the commit of a rename is listed, even
+  when it didn't change the text (its preview says so). The commit that created the file is
+  marked `(added)`. A file that was deleted and added again has its whole history: the commit
+  that deleted it is listed, marked `(deleted)`, and the walk goes on before it to the file's
+  first life and its own `(added)`.
+- **Merges** follow `git log <path>`'s default simplification: a merge whose file is the same as
+  one of its parents' (same path, same content) isn't listed and only that parent is followed (the
+  first such parent); a merge whose file differs from every parent's is listed, and each parent
+  is followed. The list is then the one `git log --format=%s -- <path>` prints, renames aside.
+- **The uncommitted row** is there when the file has uncommitted changes anywhere (the buffer
+  against HEAD, saved or not).
+- **Prompt row**: `src/main.rs · file · 23 commits`, with its progress while it searches.
+- **`Enter`** opens the commit's diff of the file at its first hunk; **the preview** shows all the
+  commit's hunks of the file. `o`, ranges, `C-y` (the file's path), `<`/`>` work as in the line
+  history.
+- **Switching** keeps the query, and puts the cursor on the same commit when the other list has
+  it (else at the top); a selected range stays when both its ends are in the other list, else it
+  collapses to the cursor. When the other list is still being walked, the cursor goes there as
+  soon as the commit arrives, unless a key moved it first.
+- **Each mode keeps its walk**: the first `%` starts the other mode's walk; switching back shows
+  its rows as they were, and the walk of the mode not shown waits until it's shown again. Both
+  stop when the picker closes.
+- **Cost**: a commit costs a lookup of the path in its tree and its parents' trees; only listed
+  commits are read and diffed, and rename detection runs only where a commit has the file and its
+  parent doesn't. Unlike the line history, the walk doesn't stop at the commit that created the
+  file: it goes through the history behind it, to find an earlier life of the file.
+
+## A file as it was
+
+`>` opens the file as it was after a commit, `<` as it was before it, in a buffer of its own:
+read-only, with the commit's changes marked. They work wherever a commit's change of a file is
+shown:
+
+| Where | `>` (after) | `<` (before) |
+| --- | --- | --- |
+| A [list of changes](#lists-of-changes) of a commit or a range, on a hunk or a file's divider | the newest commit's version, at the hunk | the version in the first parent of the oldest commit, at the hunk there |
+| The list of the uncommitted changes, and their row in the histories | the file itself (its buffer), at the hunk | the version in HEAD |
+| The [diff](#side-by-side-git-diff) of a commit or a range | at the current hunk | at the current hunk |
+| The [line history](#line-history) | the followed file under its path in that commit, at the followed lines | its version in the first parent, at the lines there |
+| The [file history](#file-history) | at the commit's first hunk | at the first hunk |
+
+A range is from the first parent of its oldest commit to its newest commit, as its diff is; a
+merge's "before" is its first parent. A file renamed by the commit opens under its old path for
+`<`.
+
+- **The buffer** is named `path @ hash`: `src/main.rs @ a1b2c3d`, the hash of the version shown
+  (the parent's for `<`), abbreviated as git abbreviates it. The name is the one of the statusline,
+  the buffer picker, the bufferline and `:ls`. The same file at the same commit opens the same
+  buffer: a second press focuses it.
+- **It opens in the window of the documents**, and the lists or the diff it was opened from are
+  put aside, not closed: **`q`** (in normal mode), `:q` or `:bc` close it and bring them back as
+  they were, cursor and all. Switching to another buffer leaves it open in the buffer list.
+- **Read-only**: insert mode, `p`, `d`, `c`, `r`, formatting, `:w` and `:w path` are refused with
+  `src/main.rs @ a1b2c3d is a past version: it can't be edited` (or `can't be written`). Yanking,
+  selections, search and jumps work. `C-y` yanks `src/main.rs:12-14 @ a1b2c3d`.
+- **Marks**: the lines the commit added or changed (after), or the lines it then removed or
+  changed (before), are marked as [watch mode](#watch-mode) marks its changes (`┃` and `▔` for
+  removals, the `diff.watch.*` scopes); a range marks its combined change. The git gutter is off.
+  `]g`/`[g` go from one marked change to the next. `n`/`N` stay the search keys.
+- **Highlighting** is the language of the path. It has no file: no language server, no Codex, no
+  watch mode, no editorconfig, and nothing is written to disk or cached.
+- **Errors** open nothing and say why in the status line: the file isn't in that commit (`<` on a
+  created file, `>` on a deleted one, `<` on a root commit), is binary, is larger than 16 MiB, or
+  git can't be read.
+
+### Limitations
+
+- The buffer is a snapshot: closing it forgets it, and it isn't restored with a session.
+- A text that isn't UTF-8 is treated as binary.
+- `n`/`N` don't go through the marked changes (they stay the search keys of a text buffer);
+  `]g`/`[g` do.
 
 ## Uncommitted changes, live
 
@@ -1195,6 +1291,8 @@ context. Rows are sorted by path, then by line, with lockfiles last.
 - On a change that is only in the buffer (`•` alone), Enter opens the buffer at its first line
   instead, closing the log.
 - `C-s`, `C-v` and the like open the file at the change, closing the log.
+- `>` opens the file itself (its buffer), `<` its version in HEAD, at the hunk or file divider under
+  the cursor ([a file as it was](#a-file-as-it-was)). Binary files say so in the status line.
 
 The prompt row says how much there is: `Uncommitted changes: 6 changes in 5 files, +80 -31, 2
 unsaved` (a file without hunk rows is one change). The totals follow the list as it changes.

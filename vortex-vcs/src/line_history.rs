@@ -200,7 +200,8 @@ pub fn merge_rule(parents: usize, mut map: impl FnMut(usize) -> Mapped) -> Step 
     }
 }
 
-/// A commit that changed the lines followed, as the line history lists it.
+/// A commit that changed the lines followed, as the line history lists it, or the file, as the
+/// file history lists it (with no lines).
 pub struct LineCommit<'a> {
     pub info: CommitInfo,
     /// The file in this commit (absolute).
@@ -211,7 +212,11 @@ pub struct LineCommit<'a> {
     pub lines: Vec<Range<u32>>,
     /// Whether the commit added lines followed: where (some of) their history starts.
     pub added: bool,
-    /// The hunks of the diff from the first parent that touch the lines.
+    /// In the file history: the commit deleted the file (`path` is where it was). Its history
+    /// goes on before, if it was added again later.
+    pub deleted: bool,
+    /// The hunks of the diff from the first parent that touch the lines (in the file history,
+    /// all of them).
     pub hunks: Vec<LineHunk>,
     /// The file in the first parent (empty when it doesn't have it) and in this commit.
     pub before: &'a str,

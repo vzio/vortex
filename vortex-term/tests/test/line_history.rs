@@ -23,13 +23,13 @@ use super::repo_gen::{generate, RepoSpec};
 // -- repositories ---------------------------------------------------------------------------
 
 /// A repository on the branch `main` that is made commit by commit.
-struct Builder {
-    work: PathBuf,
-    minute: u32,
+pub(super) struct Builder {
+    pub(super) work: PathBuf,
+    pub(super) minute: u32,
 }
 
 impl Builder {
-    fn new(parent: &Path) -> Builder {
+    pub(super) fn new(parent: &Path) -> Builder {
         let work = parent.join("work");
         std::fs::create_dir_all(&work).unwrap();
         git(&work, "", &["init", "-q"]);
@@ -37,7 +37,7 @@ impl Builder {
     }
 
     /// Writes `files` and commits them (and everything else that changed).
-    fn commit(&mut self, summary: &str, files: &[(&str, &str)]) {
+    pub(super) fn commit(&mut self, summary: &str, files: &[(&str, &str)]) {
         for (name, contents) in files {
             let path = self.work.join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -51,7 +51,7 @@ impl Builder {
 }
 
 /// The lines of `notes.txt` at some versions: `3 alpha v2`.
-fn notes(versions: [u32; 6]) -> String {
+pub(super) fn notes(versions: [u32; 6]) -> String {
     let names = ["title", "intro", "alpha", "beta", "gamma", "delta"];
     let mut text = String::new();
     for (i, (name, version)) in names.iter().zip(versions).enumerate() {
@@ -61,7 +61,7 @@ fn notes(versions: [u32; 6]) -> String {
 }
 
 /// Five commits of `notes.txt`; three of them changed line 3 (alpha).
-fn make_notes(parent: &Path) -> PathBuf {
+pub(super) fn make_notes(parent: &Path) -> PathBuf {
     let mut repo = Builder::new(parent);
     repo.commit("Add the notes", &[("notes.txt", &notes([1; 6]))]);
     repo.commit(
@@ -144,7 +144,7 @@ fn long(version: &str) -> String {
         .collect()
 }
 
-fn make_hunks(parent: &Path) -> PathBuf {
+pub(super) fn make_hunks(parent: &Path) -> PathBuf {
     let mut repo = Builder::new(parent);
     repo.commit(
         "Add the long file",
@@ -168,7 +168,7 @@ fn make_untracked(parent: &Path) -> PathBuf {
 // -- driving the application ----------------------------------------------------------------
 
 /// A session that has `path` open with the cursor on `line` (from 1).
-fn open_file(path: &Path, line: usize) -> Session {
+pub(super) fn open_file(path: &Path, line: usize) -> Session {
     let app = AppBuilder::new()
         .with_file(
             path.to_path_buf(),
@@ -184,7 +184,7 @@ fn open_file(path: &Path, line: usize) -> Session {
 
 /// The rows of the picker on top: `Uncommitted changes` for the first row, and the summary
 /// (with ` (added)` if it has it) of each commit. Dividers are left out.
-fn listed(session: &Session) -> Vec<String> {
+pub(super) fn listed(session: &Session) -> Vec<String> {
     session
         .log()
         .iter()
@@ -210,7 +210,7 @@ fn summaries(session: &Session) -> Vec<String> {
 }
 
 /// Runs the application until `condition` holds, and how long it took.
-async fn wait_until(
+pub(super) async fn wait_until(
     session: &mut Session,
     what: &str,
     limit: Duration,
@@ -236,12 +236,12 @@ async fn wait_until(
 
 /// What the line history says on the prompt row of its picker (the prompt, then its info and
 /// the count).
-fn info(session: &Session) -> String {
+pub(super) fn info(session: &Session) -> String {
     session.info()
 }
 
 /// Whether the walk of the line history has ended: its info has the count and no `searching…`.
-fn walk_ended(session: &Session) -> bool {
+pub(super) fn walk_ended(session: &Session) -> bool {
     let info = info(session);
     // (cut with a `…`: the end of it, which says whether it still searches, is not shown)
     (info.contains(" commit") || info.contains("committed yet"))
@@ -252,21 +252,21 @@ fn walk_ended(session: &Session) -> bool {
 impl Session {
     /// Types `keys` without waiting for the application to be idle: the walks and the other
     /// background work go on while the test looks (see [`Session::pump`]).
-    fn send(&mut self, keys: &str) {
+    pub(super) fn send(&mut self, keys: &str) {
         for key in parse_macro(keys).unwrap() {
             self.tx.send(Ok(Event::Key(KeyEvent::from(key)))).unwrap();
         }
     }
 
     /// Runs the application for at most `time`, no longer than it has something to do.
-    async fn pump(&mut self, time: Duration) {
+    pub(super) async fn pump(&mut self, time: Duration) {
         self.app.editor.reset_idle_timer();
         let _ = tokio::time::timeout(time, self.app.event_loop(&mut self.input)).await;
     }
 
     /// Opens the line history with `keys` (`<space>L` or `:line-history<ret>`) and waits for the
     /// walk to end.
-    async fn open_line_history(&mut self, keys: &str) {
+    pub(super) async fn open_line_history(&mut self, keys: &str) {
         // wide: its info is cut when the list has the half of the terminal
         self.widen().await;
         self.keys(keys).await;
@@ -280,7 +280,7 @@ impl Session {
     }
 
     /// Waits for the diff on the screen to have `text` in its footer.
-    async fn wait_for_hunk_footer(&mut self, text: &str) {
+    pub(super) async fn wait_for_hunk_footer(&mut self, text: &str) {
         let text = text.to_string();
         self.wait_for_screen(&text.clone(), move |rows| {
             rows.iter().any(|row| {
@@ -294,7 +294,7 @@ impl Session {
     }
 
     /// Waits for the buffer's diff against HEAD (the one of the gutter) to have `hunks` hunks.
-    async fn wait_for_hunks(&mut self, hunks: usize) {
+    pub(super) async fn wait_for_hunks(&mut self, hunks: usize) {
         wait_until(
             self,
             "the diff of the buffer",
@@ -311,7 +311,7 @@ impl Session {
     }
 }
 
-fn picker_is_open(session: &Session) -> bool {
+pub(super) fn picker_is_open(session: &Session) -> bool {
     session
         .rows()
         .iter()
@@ -347,7 +347,7 @@ async fn the_cursors_line_lists_the_commits_that_changed_it() {
     assert!(!on_screen(&rows, "Rename the title"));
     assert!(!on_screen(&rows, "Fix beta"));
     let info = info(&session);
-    assert!(info.contains("notes.txt:3 · 3 commits"), "{info:?}");
+    assert!(info.contains("notes.txt:3 · lines · 3 commits"), "{info:?}");
     // the keys are not in the status line, nor on the prompt row: `?` lists them
     assert!(!info.contains("enter diff"), "{info:?}");
     assert_eq!(status(&session.app), "");
@@ -380,14 +380,17 @@ async fn selections_of_several_ranges_list_the_commits_of_all() {
         session.log()
     );
     let info = info(&session);
-    assert!(info.contains("list.txt:2,7 · 4 commits"), "{info:?}");
+    assert!(
+        info.contains("list.txt:2,7 · lines · 4 commits"),
+        "{info:?}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_whole_file_lists_every_commit_that_touched_it() {
+async fn the_whole_file_opens_the_file_history() {
     let Some(work) = Repo::enter_with(
         module_path!(),
-        "the_whole_file_lists_every_commit_that_touched_it",
+        "the_whole_file_opens_the_file_history",
         make_mixed,
     ) else {
         return;
@@ -403,7 +406,7 @@ async fn the_whole_file_lists_every_commit_that_touched_it() {
     assert_eq!(expected.len(), 4, "{expected:?}");
     assert_eq!(summaries(&session), expected, "{:#?}", session.log());
     let info = info(&session);
-    assert!(info.contains("notes.txt:1-6 · 4 commits"), "{info:?}");
+    assert!(info.contains("notes.txt · file · 4 commits"), "{info:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -478,7 +481,7 @@ async fn lines_that_only_exist_in_the_buffer_have_the_uncommitted_row_alone() {
     session.open_line_history("<space>L").await;
     let info = info(&session);
     assert!(
-        info.contains("notes.txt:4 · these lines aren't committed yet"),
+        info.contains("notes.txt:4 · lines · these lines aren't committed yet"),
         "{info:?}"
     );
     assert_eq!(listed(&session), [UNCOMMITTED], "{:#?}", session.log());
@@ -675,7 +678,7 @@ async fn the_typable_command_does_what_the_key_does() {
         session.log()
     );
     let info = info(&session);
-    assert!(info.contains("notes.txt:3 · 3 commits"), "{info:?}");
+    assert!(info.contains("notes.txt:3 · lines · 3 commits"), "{info:?}");
     // the keys are not in the status line, nor on the prompt row: `?` lists them
     assert!(!info.contains("enter diff"), "{info:?}");
     assert_eq!(status(&session.app), "");
@@ -719,7 +722,7 @@ async fn picking_a_commit_records_one_history_jump() {
 // -- big repositories -----------------------------------------------------------------------
 
 /// A repository of `commits` commits that touch the tracked file every `touch_every`th commit.
-fn big(commits: usize, touch_every: usize) -> super::repo_gen::GeneratedRepo {
+pub(super) fn big(commits: usize, touch_every: usize) -> super::repo_gen::GeneratedRepo {
     let start = Instant::now();
     let repo = generate(&RepoSpec {
         commits,
@@ -775,9 +778,15 @@ async fn closing_the_picker_stops_the_walk() {
     assert!(!picker_is_open(&session), "{:#?}", session.rows());
 }
 
-/// Opens the line history of the whole tracked file of [`big`] and measures how long the first
-/// commit takes to be on the screen, and the whole walk.
-async fn measure(commits: usize, touch_every: usize, limit: Duration) -> (Duration, Duration) {
+/// Opens the file history of the tracked file of [`big`] (`%` then `Space L`), or the line
+/// history of all its lines (`%` once there), and measures how long the first commit takes to be
+/// on the screen, and the whole walk.
+async fn measure(
+    commits: usize,
+    touch_every: usize,
+    limit: Duration,
+    mode: &str,
+) -> (Duration, Duration) {
     let repo = big(commits, touch_every);
     let mut session = open_file(&repo.tracked, 1);
     session.keys("%").await;
@@ -786,7 +795,11 @@ async fn measure(commits: usize, touch_every: usize, limit: Duration) -> (Durati
     let first = newest_touch(commits, touch_every);
 
     let start = Instant::now();
-    session.send("<space>L");
+    session.send(match mode {
+        "file" => "<space>L",
+        // the file history's walk waits while the line history is shown
+        _ => "<space>L%",
+    });
     wait_until(&mut session, "the first commit", limit, |s| {
         on_screen(&s.rows(), &first)
     })
@@ -803,7 +816,7 @@ async fn measure(commits: usize, touch_every: usize, limit: Duration) -> (Durati
     let walk = start.elapsed();
     let end = info(&session);
     eprintln!(
-        "{commits} commits, touched every {touch_every}: first row after {first_row:?} \
+        "{mode} history, {commits} commits, touched every {touch_every}: first row after {first_row:?} \
          (status then: {progress:?}), walk ended after {walk:?}: {end:?}"
     );
     // every touch is listed, the one that created the file too
@@ -827,16 +840,19 @@ async fn measure(commits: usize, touch_every: usize, limit: Duration) -> (Durati
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_first_commit_shows_fast_in_a_big_repository() {
-    let (first_row, _) = measure(20_000, 25, Duration::from_secs(120)).await;
-    assert!(
-        first_row < Duration::from_secs(2),
-        "the first commit took {first_row:?}"
-    );
+    for mode in ["file", "lines"] {
+        let (first_row, _) = measure(20_000, 25, Duration::from_secs(120), mode).await;
+        assert!(
+            first_row < Duration::from_secs(2),
+            "the first commit of the {mode} history took {first_row:?}"
+        );
+    }
 }
 
 /// 50,000 commits, once: `cargo integration-test -- --ignored very_big --nocapture`.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "50,000 commits (about 7 s in a debug build): run it on purpose"]
 async fn very_big_repository_line_history() {
-    measure(50_000, 25, Duration::from_secs(900)).await;
+    measure(50_000, 25, Duration::from_secs(900), "lines").await;
+    measure(50_000, 25, Duration::from_secs(900), "file").await;
 }

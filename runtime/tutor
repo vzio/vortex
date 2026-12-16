@@ -478,8 +478,17 @@
                  selected lines (fork, :line-history): only the
                  commits that changed them, the one that added
                  them last, marked (added). Enter shows the diff
-                 right at the change, o the whole commit. % then
-                 space L is the history of the whole file
+                 right at the change, o the whole commit. % in it
+                 switches to the file history: every commit that
+                 changed the file, even changes gone since, and
+                 its renames; % then space L opens it too
+                 (:file-history)
+  < >            in the commit log's lists of changes, their
+                 diffs and the line and file histories: the file
+                 as it was before, after the commit (fork). It is
+                 read-only, its changes marked ┃, and ]g [g go
+                 through them; y and C-y work, q closes it and
+                 brings the list back
   :wt            the repository's worktrees (fork, :worktrees):
                  the current one first, then the most recently
                  changed, each with its uncommitted changes and

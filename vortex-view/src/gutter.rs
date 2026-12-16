@@ -148,7 +148,11 @@ pub fn diff<'doc>(
     let rejected_style = theme.get_or("diff.watch.rejected", "diff.minus.gutter");
     let (accepted, rejected) = reviews(editor, doc);
     let mut git = doc.diff_handle().map(|handle| HunkWalk::new(handle.load()));
-    let mut watch = doc.watch_diff().map(|handle| HunkWalk::new(handle.load()));
+    // a past version (this fork) marks its commit's hunks as watch mode marks its changes
+    let mut watch = doc
+        .watch_diff()
+        .or(doc.past_marks())
+        .map(|handle| HunkWalk::new(handle.load()));
     if git.is_none() && watch.is_none() && rejected.is_empty() {
         return Box::new(move |_, _, _, _| None);
     }
