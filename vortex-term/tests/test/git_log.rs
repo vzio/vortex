@@ -162,7 +162,14 @@ impl Repo {
         // the name of the test as libtest knows it, without the name of the crate
         let name = format!("{}::{test}", module.split_once("::").unwrap().1);
         let output = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", &name, "--test-threads=1", "--nocapture"])
+            .args([
+                "--exact",
+                &name,
+                "--test-threads=1",
+                "--nocapture",
+                // (a test that is ignored runs when the one that started this one runs it)
+                "--include-ignored",
+            ])
             .current_dir(&work)
             .env(IN_REPO, "1")
             .env("PWD", &work)
