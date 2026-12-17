@@ -383,7 +383,13 @@ impl DiffProviderRegistry {
     /// The versions of `file` from commit `pin` to HEAD (this fork: a Folio document's pin): at
     /// the pin, then at each commit of HEAD's first-parent line after it that changed the file;
     /// the pin's and HEAD's alone when the pin isn't on that line.
-    pub fn file_trail(&self, cwd: &Path, trust_full: bool, pin: &str, file: &Path) -> Result<Trail> {
+    pub fn file_trail(
+        &self,
+        cwd: &Path,
+        trust_full: bool,
+        pin: &str,
+        file: &Path,
+    ) -> Result<Trail> {
         self.first_ok(|provider| match provider {
             #[cfg(feature = "git")]
             DiffProvider::Git => git::file_trail(cwd, trust_full, pin, file),

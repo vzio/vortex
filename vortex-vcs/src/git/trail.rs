@@ -20,7 +20,10 @@ const MOST_COMMITS: usize = 100_000;
 /// isn't on that line, the pin's version and HEAD's.
 pub fn file_trail(cwd: &Path, trust_full: bool, pin: &str, file: &Path) -> Result<Trail> {
     let repo = open_repo(cwd, trust_full)?.to_thread_local();
-    let work_dir = repo.workdir().context("repo has no worktree")?.to_path_buf();
+    let work_dir = repo
+        .workdir()
+        .context("repo has no worktree")?
+        .to_path_buf();
     let file = gix::path::realpath(file).unwrap_or_else(|_| file.to_path_buf());
     let rel = file
         .strip_prefix(&work_dir)
@@ -46,9 +49,8 @@ pub fn file_trail(cwd: &Path, trust_full: bool, pin: &str, file: &Path) -> Resul
             None => break,
         }
     }
-    let blob = |commit: &gix::Commit<'_>| -> Result<Option<ObjectId>> {
-        blob_at(&commit.tree()?, &rel)
-    };
+    let blob =
+        |commit: &gix::Commit<'_>| -> Result<Option<ObjectId>> { blob_at(&commit.tree()?, &rel) };
     let text = |blob: Option<ObjectId>| -> Result<Option<String>> {
         blob.map(|blob| read(&repo, blob)).transpose()
     };
