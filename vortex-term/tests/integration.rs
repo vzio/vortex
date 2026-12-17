@@ -39,6 +39,7 @@ mod test {
     #[allow(dead_code)]
     mod fake_lsp;
     mod file_history;
+    mod folio_documents;
     mod git_log;
     mod goto_word;
     mod hex_view;

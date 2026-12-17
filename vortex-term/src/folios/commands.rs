@@ -276,11 +276,14 @@ pub fn before_save(editor: &mut Editor, doc_id: DocumentId) {
     let Some(document) = editor.document(doc_id) else {
         return;
     };
-    let Some(root) = document
-        .path()
-        .filter(|path| super::is_folio(path))
-        .and_then(pin::root_of)
-    else {
+    let Some(path) = document.path().filter(|path| super::is_folio(path)) else {
+        return;
+    };
+    // a document of `:folio-new` may be the folder's first: it is made for the write
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let Some(root) = pin::root_of(path) else {
         return;
     };
     // Codex's Index reads the documents again
