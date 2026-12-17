@@ -3135,7 +3135,11 @@ fn folio_unbind(
     crate::codex::folio::unbind(cx.editor)
 }
 
-fn folio_repin(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
+fn folio_repin(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
     if event != PromptEvent::Validate {
         return Ok(());
     }
@@ -3159,7 +3163,11 @@ fn folio_export_impl(
     Ok(())
 }
 
-fn folio_export(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow::Result<()> {
+fn folio_export(
+    cx: &mut compositor::Context,
+    args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
     folio_export_impl(cx, args, event, false)
 }
 

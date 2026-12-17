@@ -60,11 +60,10 @@ pub fn folio_of(diagram: &Diagram, today: Option<Today>) -> Folio {
         (Some(graph), true) => {
             let ids = folio.ids(graph);
             let path = |at: usize| folio.items[at].path.clone();
-            let all: HashSet<(String, String, RelationKind)> =
-                folio::all_relations(graph, &ids)
-                    .into_iter()
-                    .map(|(from, to, kind)| key(&path(from), &path(to), kind))
-                    .collect();
+            let all: HashSet<(String, String, RelationKind)> = folio::all_relations(graph, &ids)
+                .into_iter()
+                .map(|(from, to, kind)| key(&path(from), &path(to), kind))
+                .collect();
             let best: Vec<Link> = folio.found(graph);
             (all, best)
         }
@@ -176,7 +175,11 @@ pub fn merged(old: &Diagram, folio: &Folio, graph: Option<&Graph>, take: &Take) 
                         (relation.to.clone(), relation.from.clone()),
                     ]
                     .into_iter()
-                    .take(if relation.kind == RelationKind::ChangesWith { 2 } else { 1 })
+                    .take(if relation.kind == RelationKind::ChangesWith {
+                        2
+                    } else {
+                        1
+                    })
                 })
                 .collect();
             let present: HashMap<&str, bool> = folio
@@ -260,11 +263,7 @@ pub fn as_today(old: &Diagram, graph: &Graph) -> Diagram {
 
 /// The paths of the items whose files a diagram names (packages left out), for the Index's marks.
 pub fn item_paths(diagram: &Diagram) -> Vec<String> {
-    diagram
-        .items
-        .iter()
-        .map(|item| item.path.clone())
-        .collect()
+    diagram.items.iter().map(|item| item.path.clone()).collect()
 }
 
 #[cfg(test)]
@@ -411,6 +410,10 @@ mine uses src/main.rs > main -> src/auth.rs > check
         let text = block::write(&all);
         assert!(text.contains("rel calls src/auth.rs > login -> src/auth.rs > check\n"));
         // the hidden one stays hidden: its pair is stored
-        assert_eq!(text.matches("src/main.rs > main -> src/auth.rs > check").count(), 2);
+        assert_eq!(
+            text.matches("src/main.rs > main -> src/auth.rs > check")
+                .count(),
+            2
+        );
     }
 }

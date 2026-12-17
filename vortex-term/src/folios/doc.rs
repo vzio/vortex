@@ -325,9 +325,9 @@ pub fn parse(text: &str) -> Doc {
             let body_start = at + 1;
             let mut end = body_start;
             while end < lines.len() {
-                if fence(lines[end])
-                    .is_some_and(|(close, len, info)| close == c && len >= length && info.is_empty())
-                {
+                if fence(lines[end]).is_some_and(|(close, len, info)| {
+                    close == c && len >= length && info.is_empty()
+                }) {
                     break;
                 }
                 end += 1;
@@ -523,8 +523,14 @@ mod tests {
 
     #[test]
     fn references_are_paths_with_lines_or_symbol_paths() {
-        assert_eq!(reference("src/auth.rs:12-30"), Some(lines("src/auth.rs", 11..30)));
-        assert_eq!(reference("  src/auth.rs:12 "), Some(lines("src/auth.rs", 11..12)));
+        assert_eq!(
+            reference("src/auth.rs:12-30"),
+            Some(lines("src/auth.rs", 11..30))
+        );
+        assert_eq!(
+            reference("  src/auth.rs:12 "),
+            Some(lines("src/auth.rs", 11..12))
+        );
         assert_eq!(reference("README.md:3"), Some(lines("README.md", 2..3)));
         assert_eq!(
             reference("src/auth.rs > Session > open"),
@@ -552,8 +558,14 @@ mod tests {
     fn inline_references_keep_their_place_in_the_sentence() {
         let text = "Login (src/auth.rs:12-30) calls `src/db.rs > query`. See README.md:3.";
         let found = references(text);
-        let texts: Vec<&str> = found.iter().map(|(range, _)| &text[range.clone()]).collect();
-        assert_eq!(texts, ["src/auth.rs:12-30", "src/db.rs > query", "README.md:3"]);
+        let texts: Vec<&str> = found
+            .iter()
+            .map(|(range, _)| &text[range.clone()])
+            .collect();
+        assert_eq!(
+            texts,
+            ["src/auth.rs:12-30", "src/db.rs > query", "README.md:3"]
+        );
     }
 
     const DOC: &str = "<!-- codex: commit 0123456789abcdef0123456789abcdef01234567 -->
@@ -650,7 +662,10 @@ src/auth.rs > Session > open
             ],
         );
         let doc = parse(&text);
-        assert_eq!(doc.snippets[0].captured.as_ref().unwrap().text, "fn login() {}\n");
+        assert_eq!(
+            doc.snippets[0].captured.as_ref().unwrap().text,
+            "fn login() {}\n"
+        );
         assert_eq!(doc.snippets[1].captured, None);
         assert_eq!(doc.diagrams.len(), 1);
         // and back

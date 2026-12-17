@@ -179,7 +179,9 @@ pub fn show(
     let reference = &snippet.reference;
     let file = git.root.join(reference.file());
     let today_text = today(editor, &file);
-    let pin_suffix = pin.map(|pin| format!(" @ {}", pin.short())).unwrap_or_default();
+    let pin_suffix = pin
+        .map(|pin| format!(" @ {}", pin.short()))
+        .unwrap_or_default();
     let mut shown = Shown {
         caption: format!("{}{pin_suffix}", reference.text()),
         mark: None,
@@ -241,9 +243,7 @@ pub fn show(
     };
     let short = pin.short().to_string();
     let Some(trail) = git.trail(&pin.commit, &file) else {
-        shown.mark = Some(Mark::Missing(format!(
-            "git can't read the file at {short}"
-        )));
+        shown.mark = Some(Mark::Missing(format!("git can't read the file at {short}")));
         return shown;
     };
     // the texts from the pin to today: the trail, then the buffer
@@ -362,7 +362,8 @@ fn find_lines(text: &str, lines: &str, near: u32) -> Option<Range<u32>> {
     let mut best: Option<usize> = None;
     for start in 0..all.len().saturating_sub(n - 1) {
         if all[start..start + n] == wanted[..] {
-            let closer = best.is_none_or(|best| start.abs_diff(near as usize) < best.abs_diff(near as usize));
+            let closer = best
+                .is_none_or(|best| start.abs_diff(near as usize) < best.abs_diff(near as usize));
             if closer {
                 best = Some(start);
             }
@@ -373,7 +374,12 @@ fn find_lines(text: &str, lines: &str, near: u32) -> Option<Range<u32>> {
 
 /// The text a snippet keeps when the pin is set with its file uncommitted: the lines it names in
 /// the buffer, and the file's language.
-pub fn capture(editor: &Editor, git: &Git, reference: &Reference, symbol_lines: Option<Range<u32>>) -> Option<(String, String)> {
+pub fn capture(
+    editor: &Editor,
+    git: &Git,
+    reference: &Reference,
+    symbol_lines: Option<Range<u32>>,
+) -> Option<(String, String)> {
     let file = git.root.join(reference.file());
     let text = today(editor, &file)?;
     let lines = match reference {

@@ -33,7 +33,9 @@ pub fn path_of(root: &Path, name: &str) -> anyhow::Result<PathBuf> {
     let name = name.trim().trim_end_matches(".md");
     let fine = !name.is_empty()
         && !name.starts_with('/')
-        && !name.split('/').any(|part| part.is_empty() || part == "." || part == "..");
+        && !name
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..");
     if !fine {
         bail!("Not a document name: {name}");
     }
@@ -281,6 +283,8 @@ pub fn before_save(editor: &mut Editor, doc_id: DocumentId) {
     else {
         return;
     };
+    // Codex's Index reads the documents again
+    crate::codex::session::folio_docs_changed();
     let text = document.text().to_string();
     let parsed = doc::parse(&text);
     let git = Git::of(editor, &root);
@@ -300,7 +304,11 @@ pub fn before_save(editor: &mut Editor, doc_id: DocumentId) {
         let files = pin::files_named(&root, &parsed);
         uncommitted |= files.iter().any(|file| git.uncommitted(editor, file));
     }
-    if parsed.pin.as_ref().is_none_or(|pin| pin.uncommitted != uncommitted) {
+    if parsed
+        .pin
+        .as_ref()
+        .is_none_or(|pin| pin.uncommitted != uncommitted)
+    {
         new = doc::set_pin(&new, &commit, uncommitted);
     }
     replace(editor, doc_id, &text, &new, false);
@@ -363,7 +371,10 @@ fn replace(editor: &mut Editor, doc: DocumentId, old: &str, new: &str, commit: b
 pub fn repin(editor: &mut Editor) -> anyhow::Result<String> {
     let (doc_id, _) = focused_doc(editor)?;
     let document = editor.document(doc_id).expect("focused");
-    let path = document.path().expect("a Folio document has a file").to_path_buf();
+    let path = document
+        .path()
+        .expect("a Folio document has a file")
+        .to_path_buf();
     let root = pin::root_of(&path).expect("a Folio document");
     let text = document.text().to_string();
     let parsed = doc::parse(&text);
@@ -449,7 +460,9 @@ pub fn repin(editor: &mut Editor) -> anyhow::Result<String> {
     match kept {
         0 => {}
         1 => done.push_str("; 1 diagram not compared, its relations kept"),
-        n => done.push_str(&format!("; {n} diagrams not compared, their relations kept")),
+        n => done.push_str(&format!(
+            "; {n} diagrams not compared, their relations kept"
+        )),
     }
     Ok(done)
 }
@@ -459,7 +472,10 @@ pub fn repin(editor: &mut Editor) -> anyhow::Result<String> {
 pub fn export(editor: &mut Editor, path: Option<&str>, force: bool) -> anyhow::Result<String> {
     let (doc_id, _) = focused_doc(editor)?;
     let document = editor.document(doc_id).expect("focused");
-    let source = document.path().expect("a Folio document has a file").to_path_buf();
+    let source = document
+        .path()
+        .expect("a Folio document has a file")
+        .to_path_buf();
     let root = pin::root_of(&source).expect("a Folio document");
     let target = match path {
         Some(path) => {

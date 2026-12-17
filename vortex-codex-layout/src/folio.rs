@@ -1180,7 +1180,14 @@ pub fn draw(folio: &Folio, tier: Tier) -> Page {
             let (a, b) = (cards[from]?, cards[to]?);
             let (ax, ay) = a.center();
             let (bx, by) = b.center();
-            Some(((ax - bx).abs() + (ay - by).abs(), from, to, kind, origin, label))
+            Some((
+                (ax - bx).abs() + (ay - by).abs(),
+                from,
+                to,
+                kind,
+                origin,
+                label,
+            ))
         })
         .collect();
     order.sort();

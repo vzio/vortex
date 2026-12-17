@@ -51,6 +51,79 @@ impl Entry {
     }
 }
 
+impl Entry {
+    /// What it holds, for its row: `2 diagrams · 3 snippets`.
+    pub fn counts(&self) -> String {
+        let count = |n: usize, one: &str, many: &str| match n {
+            1 => format!("1 {one}"),
+            n => format!("{n} {many}"),
+        };
+        let mut parts = Vec::new();
+        if !self.diagrams.is_empty() {
+            parts.push(count(self.diagrams.len(), "diagram", "diagrams"));
+        }
+        if !self.doc.snippets.is_empty() {
+            parts.push(count(self.doc.snippets.len(), "snippet", "snippets"));
+        }
+        if parts.is_empty() {
+            parts.push("text only".to_string());
+        }
+        parts.join(" · ")
+    }
+
+    /// Its outline, in the order of its lines: its headings (`## Login`), its diagrams
+    /// (`diagram 1 · 4 items`) and its snippets (`src/auth.rs:12-30`).
+    pub fn outline(&self) -> Vec<(usize, String)> {
+        let mut lines: Vec<(usize, String)> = Vec::new();
+        for heading in &self.doc.headings {
+            let marks = "#".repeat(heading.level.max(1));
+            lines.push((heading.line, format!("{marks} {}", heading.text)));
+        }
+        for (at, (diagram, block)) in self.doc.diagrams.iter().zip(&self.diagrams).enumerate() {
+            let items = match block.items.len() {
+                1 => "1 item".to_string(),
+                n => format!("{n} items"),
+            };
+            lines.push((diagram.fence, format!("diagram {} · {items}", at + 1)));
+        }
+        for snippet in &self.doc.snippets {
+            lines.push((snippet.line, snippet.reference.text()));
+        }
+        lines.sort_by_key(|(line, _)| *line);
+        lines
+    }
+
+    /// The line it first mentions `path` on.
+    pub fn first_mention(&self, path: &str) -> Option<usize> {
+        self.mentions()
+            .into_iter()
+            .find(|(at, _)| at == path)
+            .map(|(_, line)| line)
+    }
+}
+
+/// The documents of a repository with what they mention, read once while Codex is open (see
+/// [`crate::codex::session::Session::folio_docs`]).
+#[derive(Debug, Clone, Default)]
+pub struct Documents {
+    pub entries: Vec<Entry>,
+    /// For each path a document mentions, the documents that do.
+    pub by_path: HashMap<String, Vec<usize>>,
+}
+
+impl Documents {
+    pub fn read(root: &Path, open: &dyn Fn(&Path) -> Option<String>) -> Self {
+        let entries = documents(root, open);
+        let by_path = mentioned(&entries);
+        Self { entries, by_path }
+    }
+
+    /// The documents that mention `path`.
+    pub fn mentioning(&self, path: &str) -> &[usize] {
+        self.by_path.get(path).map_or(&[], Vec::as_slice)
+    }
+}
+
 /// Whether `path` is an export of a document (`<name>.export.md`), which isn't one.
 pub fn is_export(path: &Path) -> bool {
     path.file_name()
@@ -62,7 +135,10 @@ pub fn is_export(path: &Path) -> bool {
 pub fn read(path: &Path, text: &str) -> Entry {
     let doc = doc::parse(text);
     let name = super::name_of(path);
-    let title = doc.title().map(str::to_string).unwrap_or_else(|| name.clone());
+    let title = doc
+        .title()
+        .map(str::to_string)
+        .unwrap_or_else(|| name.clone());
     let diagrams = doc
         .diagrams
         .iter()
@@ -126,10 +202,7 @@ mod tests {
         assert_eq!(entry.name, "auth");
         let mentions = entry.mentions();
         let paths: Vec<&str> = mentions.iter().map(|(path, _)| path.as_str()).collect();
-        assert_eq!(
-            paths,
-            ["src/auth.rs", "src/main.rs", "src/auth.rs > login"]
-        );
+        assert_eq!(paths, ["src/auth.rs", "src/main.rs", "src/auth.rs > login"]);
     }
 
     #[test]

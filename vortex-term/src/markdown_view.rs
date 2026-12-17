@@ -1493,7 +1493,10 @@ pub fn help() -> KeyHelp {
                         "on a snippet or a reference: the file today, at its lines",
                     ),
                     ("T", "on a snippet: its lines today, and back to the pin's"),
-                    ("space o", "on a diagram: into the Folio window, bound to it"),
+                    (
+                        "space o",
+                        "on a diagram: into the Folio window, bound to it",
+                    ),
                 ],
             ),
             (

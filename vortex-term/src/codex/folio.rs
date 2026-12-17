@@ -29,10 +29,10 @@ use std::path::{Path, PathBuf};
 use tui::buffer::Buffer as Surface;
 use vortex_codex::lsp::Ask;
 use vortex_codex::model::{Load, Model, NodeId, NodeKind, RelatedState, Relation};
+use vortex_codex_layout::block;
 use vortex_codex_layout::folio::{self as layout, Folio, FolioView, Ink, ItemKind, Page};
 use vortex_codex_layout::sections::{self, SectionKind};
 use vortex_codex_layout::{Direction, EdgeKind, Graph, Kind, NodeId as GraphId};
-use vortex_codex_layout::block;
 use vortex_view::{
     graphics::{Modifier, Rect, Style},
     input::KeyEvent,
@@ -1564,7 +1564,8 @@ pub fn flush(editor: &mut Editor) {
     let Some(text) = editor.document(doc).map(|doc| doc.text().clone()) else {
         return;
     };
-    let new = body.and_then(|body| crate::folios::doc::set_diagram(&text.to_string(), index, &body));
+    let new =
+        body.and_then(|body| crate::folios::doc::set_diagram(&text.to_string(), index, &body));
     let view = editor.get_synced_view_id(doc);
     let document = vortex_view::doc_mut!(editor, &doc);
     if let Some(new) = new {

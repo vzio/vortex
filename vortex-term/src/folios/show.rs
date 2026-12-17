@@ -137,7 +137,8 @@ impl Page {
         let mut diagrams = HashMap::new();
         for (index, diagram) in parsed.diagrams.iter().enumerate() {
             let (block, problems) = block::parse(&diagram.text);
-            let (folio, compared) = folio_of(editor, &root, path, index, &block, parsed.pin.is_some());
+            let (folio, compared) =
+                folio_of(editor, &root, path, index, &block, parsed.pin.is_some());
             diagrams.insert(
                 diagram.fence,
                 Drawn {
@@ -160,7 +161,9 @@ impl Page {
 
     /// The line of the source byte `at`.
     fn line(&self, at: usize) -> usize {
-        self.starts.partition_point(|&start| start <= at).saturating_sub(1)
+        self.starts
+            .partition_point(|&start| start <= at)
+            .saturating_sub(1)
     }
 }
 
@@ -275,7 +278,12 @@ fn draw(theme: &Theme, drawn: &Drawn, width: usize) -> Vec<Vec<(String, Style)>>
     }
     for problem in &drawn.problems {
         lines.push(vec![(
-            format!("line {}: {} ({})", problem.line + 1, problem.text, problem.why),
+            format!(
+                "line {}: {} ({})",
+                problem.line + 1,
+                problem.text,
+                problem.why
+            ),
             dim,
         )]);
     }
@@ -417,5 +425,9 @@ pub fn counts(diagrams: usize, snippets: usize) -> String {
         1 => format!("1 {one}"),
         n => format!("{n} {one}s"),
     };
-    format!("{} · {}", plural(diagrams, "diagram"), plural(snippets, "snippet"))
+    format!(
+        "{} · {}",
+        plural(diagrams, "diagram"),
+        plural(snippets, "snippet")
+    )
 }

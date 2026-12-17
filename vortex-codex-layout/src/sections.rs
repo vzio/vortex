@@ -52,6 +52,12 @@ pub enum SectionKind {
     References,
     /// The parts of a package the repository uses.
     Used,
+    /// The Folio documents of the repository (at its level), or those that mention the node
+    /// (its Bibliography): entries outside the graph, given by the screen as [`Text`]s (this
+    /// fork, see FORK.md, "Folio documents").
+    Folios,
+    /// What a Folio document holds, below one: its headings, diagrams and snippets.
+    Outline,
 }
 
 impl SectionKind {
@@ -72,6 +78,8 @@ impl SectionKind {
             SectionKind::TypeDefinition => "Type definition",
             SectionKind::References => "References",
             SectionKind::Used => "Used",
+            SectionKind::Folios => "Folios",
+            SectionKind::Outline => "Outline",
         })
     }
 
@@ -80,7 +88,12 @@ impl SectionKind {
     pub fn is_relation(self) -> bool {
         !matches!(
             self,
-            SectionKind::Children | SectionKind::Symbols | SectionKind::Members | SectionKind::Used
+            SectionKind::Children
+                | SectionKind::Symbols
+                | SectionKind::Members
+                | SectionKind::Used
+                | SectionKind::Folios
+                | SectionKind::Outline
         )
     }
 
@@ -113,6 +126,8 @@ impl SectionKind {
             SectionKind::TypeDefinition => "definitions",
             SectionKind::References => "symbols",
             SectionKind::Used => "parts",
+            SectionKind::Folios => "documents",
+            SectionKind::Outline => "parts",
         }
     }
 }
@@ -128,6 +143,26 @@ pub struct Section {
     /// What its heading counts when it isn't its entries (References: the places, not the
     /// symbols they are in).
     pub total: Option<usize>,
+    /// Its entries that aren't nodes (Folio documents), after its items.
+    pub texts: Vec<Text>,
+}
+
+/// An entry that isn't a node of the graph: a Folio document (`Auth flow`, `2 diagrams · 3
+/// snippets`), a line of its outline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Text {
+    pub title: String,
+    /// What it says under its title (or after it, as a block); may be empty.
+    pub line: String,
+}
+
+impl Text {
+    pub fn new(title: impl Into<String>, line: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            line: line.into(),
+        }
+    }
 }
 
 impl Section {
@@ -137,12 +172,35 @@ impl Section {
             items,
             labels: HashMap::new(),
             total: None,
+            texts: Vec::new(),
         }
+    }
+
+    /// A section of entries that aren't nodes.
+    pub fn of_texts(kind: SectionKind, texts: Vec<Text>) -> Self {
+        Self {
+            texts,
+            ..Self::new(kind, Vec::new())
+        }
+    }
+
+    /// Its entries: its items, then its texts.
+    pub fn len(&self) -> usize {
+        self.items.len() + self.texts.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Entry `index` if it is a text.
+    pub fn text(&self, index: usize) -> Option<&Text> {
+        self.texts.get(index.checked_sub(self.items.len())?)
     }
 
     /// What its heading counts.
     pub fn count(&self) -> usize {
-        self.total.unwrap_or(self.items.len())
+        self.total.unwrap_or(self.len())
     }
 
     /// What `id` says after its name.
@@ -290,6 +348,8 @@ pub fn section(graph: &Graph, facts: &Facts, id: NodeId, kind: SectionKind) -> S
         }
         SectionKind::References => references(graph, facts, id),
         SectionKind::Used => counted(graph, facts, kind, used(graph, facts, id), "place"),
+        // given by the screen
+        SectionKind::Folios | SectionKind::Outline => Section::new(kind, Vec::new()),
     }
 }
 

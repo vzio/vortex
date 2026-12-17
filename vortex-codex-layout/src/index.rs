@@ -34,7 +34,7 @@ use std::ops::Range;
 use crate::cards::{self, Facts, BLIP, MAX_LINES, NOT_SCANNED};
 use crate::graph::{Graph, Kind, NodeId};
 use crate::layout::Rect;
-use crate::sections::{self, Section, SectionKind};
+use crate::sections::{self, Section, SectionKind, Text};
 
 /// Cells between columns.
 pub const GAP: usize = 1;
@@ -188,6 +188,16 @@ pub struct IndexView {
     /// The nodes on the Folio: their rows are marked (their name and square in
     /// [`Paint::Folio`]).
     pub on_folio: Vec<NodeId>,
+    /// Sections of entries that aren't nodes, by the node they are below, after its own: the
+    /// repository's Folio documents, those that mention a file or a symbol.
+    pub texts: Vec<(NodeId, Section)>,
+    /// The cursor on a text: entry `1` of section `0` of the middle column (then `cursor` is
+    /// left alone).
+    pub text_cursor: Option<(usize, usize)>,
+    /// What is below the text under the cursor, in the right column: a document's outline.
+    pub outline: Vec<Text>,
+    /// The nodes Folio documents mention, with how many do: `in 2 folios` after their name.
+    pub in_folios: Vec<(NodeId, usize)>,
 }
 
 impl IndexView {
@@ -203,6 +213,10 @@ impl IndexView {
             minimap: false,
             absent: Vec::new(),
             on_folio: Vec::new(),
+            texts: Vec::new(),
+            text_cursor: None,
+            outline: Vec::new(),
+            in_folios: Vec::new(),
         }
     }
 }
@@ -254,7 +268,19 @@ impl Column {
     /// The section and node of entry `entry`, if an item.
     pub fn item(&self, entry: usize) -> Option<(usize, NodeId)> {
         match self.entries.get(entry)? {
-            Entry::Item(section, index) => Some((*section, self.sections[*section].items[*index])),
+            Entry::Item(section, index) => {
+                Some((*section, *self.sections[*section].items.get(*index)?))
+            }
+            _ => None,
+        }
+    }
+
+    /// The text of entry `entry`, if an entry that isn't a node: its section and index.
+    pub fn text(&self, entry: usize) -> Option<(usize, usize, &Text)> {
+        match self.entries.get(entry)? {
+            Entry::Item(section, index) => {
+                Some((*section, *index, self.sections[*section].text(*index)?))
+            }
             _ => None,
         }
     }
@@ -262,7 +288,7 @@ impl Column {
     /// The entry of `id` in section `section`.
     pub fn entry_of(&self, section: usize, id: NodeId) -> Option<usize> {
         self.entries.iter().position(|entry| {
-            matches!(entry, Entry::Item(s, i) if *s == section && self.sections[*s].items[*i] == id)
+            matches!(entry, Entry::Item(s, i) if *s == section && self.sections[*s].items.get(*i) == Some(&id))
         })
     }
 
@@ -273,7 +299,7 @@ impl Column {
 
     /// The width of section `section`'s numbers.
     pub fn digits(&self, section: usize) -> usize {
-        digits(self.sections.get(section).map_or(0, |s| s.items.len()))
+        digits(self.sections.get(section).map_or(0, Section::len))
     }
 
     /// Item `index` (from 0) of section `section` with its number, as drawn: `007`.
@@ -589,12 +615,12 @@ struct Draft {
 /// it says while it still loads after it (`References (12) loading...`).
 fn heading_text(section: &Section, more: Option<&str>) -> String {
     let heading = section.kind.heading().unwrap_or_default();
-    let heading = match section.items.len() {
+    let heading = match section.len() {
         0 => heading.to_string(),
         _ => format!("{heading} ({})", section.count()),
     };
     match more {
-        Some(more) if !section.items.is_empty() => format!("{heading} {more}"),
+        Some(more) if !section.is_empty() => format!("{heading} {more}"),
         _ => heading,
     }
 }
@@ -643,10 +669,10 @@ fn entries_of(sections: &[Section]) -> Vec<Entry> {
         if section.kind.heading().is_some() {
             entries.push(Entry::Heading(at));
         }
-        if section.items.is_empty() {
+        if section.is_empty() {
             entries.push(Entry::Note(at));
         }
-        entries.extend((0..section.items.len()).map(|index| Entry::Item(at, index)));
+        entries.extend((0..section.len()).map(|index| Entry::Item(at, index)));
     }
     entries
 }
@@ -668,6 +694,46 @@ fn draft(
             section.items = settled(graph, facts, std::mem::take(&mut section.items), held);
         }
     }
+    sections.extend(
+        view.texts
+            .iter()
+            .filter(|(node, _)| *node == id)
+            .map(|(_, section)| section.clone()),
+    );
+    if !view.in_folios.is_empty() {
+        // what Folio documents mention says so after its name, where nothing else is said
+        for section in sections.iter_mut().filter(|s| !s.kind.is_relation()) {
+            for &item in &section.items {
+                let Some((_, count)) = view.in_folios.iter().find(|(node, _)| *node == item) else {
+                    continue;
+                };
+                section
+                    .labels
+                    .entry(item)
+                    .or_insert_with(|| in_folios(*count));
+            }
+        }
+    }
+    text_draft(graph, facts, view, role, id, sections)
+}
+
+/// `in 2 folios`.
+pub fn in_folios(count: usize) -> String {
+    match count {
+        1 => "in 1 folio".to_string(),
+        n => format!("in {n} folios"),
+    }
+}
+
+/// The column of `sections`, below `id`.
+fn text_draft(
+    graph: &Graph,
+    facts: &Facts,
+    view: &IndexView,
+    role: Role,
+    id: NodeId,
+    sections: Vec<Section>,
+) -> Draft {
     let entries = entries_of(&sections);
     let note_of = |section: &Section| {
         view.notes
@@ -721,7 +787,13 @@ fn draft(
             labels.push(String::new());
             continue;
         };
-        let item = sections[section].items[index];
+        let Some(&item) = sections[section].items.get(index) else {
+            // a text: its title, then its line
+            full.push(1);
+            places.push(String::new());
+            labels.push(String::new());
+            continue;
+        };
         let place = if sections[section].kind.is_relation() {
             place_of.get(&item).cloned().unwrap_or_default()
         } else {
@@ -778,7 +850,7 @@ fn rows(draft: &Draft, tier: Tier) -> (Vec<usize>, usize) {
         _ => draft
             .sections
             .iter()
-            .filter(|section| !section.items.is_empty())
+            .filter(|section| !section.is_empty())
             .count(),
     };
     let total = rows.iter().sum::<usize>() + closings + usize::from(draft.note.is_some());
@@ -870,9 +942,17 @@ fn need(graph: &Graph, facts: &Facts, draft: &Draft, tier: Tier) -> usize {
                 Tier::Block => 2 + length(&one_line(&draft.notes[section])),
                 _ => 2 + draft.notes[section].lines().map(length).max().unwrap_or(0),
             },
+            Entry::Item(section, index) if draft.sections[section].text(index).is_some() => {
+                let text = draft.sections[section].text(index).expect("a text");
+                let digits = digits(draft.sections[section].len());
+                match tier {
+                    Tier::Block => digits + 3 + length(&text_block(text)),
+                    _ => (digits + 5 + length(&text.title)).max(4 + length(&text.line)),
+                }
+            }
             Entry::Item(section, index) => {
                 let id = draft.sections[section].items[index];
-                let digits = digits(draft.sections[section].items.len());
+                let digits = digits(draft.sections[section].len());
                 let (place, label) = (&draft.places[at], &draft.labels[at]);
                 match tier {
                     Tier::Block => digits + 3 + length(&block_text(graph, facts, id, place, label)),
@@ -975,32 +1055,62 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
     );
     let at = |section: usize, id: NodeId| {
         middle.entries.iter().position(|entry| {
-            matches!(entry, Entry::Item(s, i) if *s == section && middle.sections[*s].items[*i] == id)
+            matches!(entry, Entry::Item(s, i) if *s == section && middle.sections[*s].items.get(*i) == Some(&id))
         })
     };
-    middle.marked = view
-        .cursor
-        .and_then(|(section, id)| {
-            // the cursor's node in its section, else anywhere (it moved between sections)
-            at(section, id)
-                .or_else(|| (0..middle.sections.len()).find_map(|section| at(section, id)))
+    let on_text = view
+        .text_cursor
+        .filter(|&(section, index)| {
+            middle
+                .sections
+                .get(section)
+                .is_some_and(|s| s.text(index).is_some())
         })
-        .or_else(|| {
-            // the cursor's section's first item (the cursor waits on the focus), else the first
-            let section = view.cursor.map_or(0, |(section, _)| section);
-            let first_in = |wanted: Option<usize>| {
-                middle.entries.iter().position(|entry| match entry {
-                    Entry::Item(section, _) => wanted.is_none_or(|wanted| *section == wanted),
-                    _ => false,
-                })
-            };
-            first_in(Some(section)).or_else(|| first_in(None))
+        .and_then(|(section, index)| {
+            middle
+                .entries
+                .iter()
+                .position(|entry| *entry == Entry::Item(section, index))
         });
+    middle.marked = on_text.or_else(|| {
+        view.cursor
+            .and_then(|(section, id)| {
+                // the cursor's node in its section, else anywhere (it moved between sections)
+                at(section, id)
+                    .or_else(|| (0..middle.sections.len()).find_map(|section| at(section, id)))
+            })
+            .or_else(|| {
+                // the cursor's section's first item (the cursor waits on the focus), else the first
+                let section = view.cursor.map_or(0, |(section, _)| section);
+                let first_in = |wanted: Option<usize>| {
+                    middle.entries.iter().position(|entry| match entry {
+                        Entry::Item(section, _) => wanted.is_none_or(|wanted| *section == wanted),
+                        _ => false,
+                    })
+                };
+                first_in(Some(section)).or_else(|| first_in(None))
+            })
+    });
     let cursor = middle.marked.and_then(|entry| match middle.entries[entry] {
-        Entry::Item(section, index) => Some(middle.sections[section].items[index]),
+        Entry::Item(section, index) => middle.sections[section].items.get(index).copied(),
         _ => None,
     });
-    let right = cursor.map(|cursor| draft(graph, facts, view, Role::Right, cursor, None));
+    let right = match cursor {
+        Some(cursor) => Some(draft(graph, facts, view, Role::Right, cursor, None)),
+        // a text: what is below it
+        None if on_text.is_some() && !view.outline.is_empty() => {
+            let outline = Section::of_texts(SectionKind::Outline, view.outline.clone());
+            Some(text_draft(
+                graph,
+                facts,
+                view,
+                Role::Right,
+                view.focus,
+                vec![outline],
+            ))
+        }
+        None => None,
+    };
     let crumbs = crumbs_draft(graph, view.focus);
 
     // the widths: each column its need; the minimap the rest when it is enough, less what the
@@ -1237,9 +1347,32 @@ fn place(
                         );
                     }
                 }
+                Entry::Item(section, index) if draft.sections[section].text(index).is_some() => {
+                    let text = draft.sections[section].text(index).expect("a text");
+                    let count = draft.sections[section].len();
+                    let number = number(index, digits(count));
+                    match plan.tier {
+                        Tier::Block => text_row(sheet, text, &number, left, y, width),
+                        _ => {
+                            let corners = if index == 0 {
+                                ('┌', '┐')
+                            } else {
+                                ('├', '┤')
+                            };
+                            text_header(sheet, &text.title, &number, left, y, width, corners);
+                            if rows > 1 {
+                                content(sheet, &text.line, left, y + 1, width);
+                            }
+                            if index + 1 == count {
+                                bottom(sheet, left, y + rows, width);
+                                y += 1;
+                            }
+                        }
+                    }
+                }
                 Entry::Item(section, index) => {
                     let id = draft.sections[section].items[index];
-                    let number = number(index, digits(draft.sections[section].items.len()));
+                    let number = number(index, digits(draft.sections[section].len()));
                     let (place, label) = (&draft.places[at], &draft.labels[at]);
                     match plan.tier {
                         Tier::Block => {
@@ -1270,7 +1403,7 @@ fn place(
                                 }
                             }
                             // the section's last card closes its stack
-                            if index + 1 == draft.sections[section].items.len() {
+                            if index + 1 == draft.sections[section].len() {
                                 bottom(sheet, left, y + rows, width);
                                 y += 1;
                             }
@@ -1301,7 +1434,7 @@ fn place(
         // the cursor's number in its section, else the entries shown
         let position = match draft.marked.map(|marked| draft.entries[marked]) {
             Some(Entry::Item(section, index)) => {
-                format!("{} / {}", index + 1, draft.sections[section].items.len())
+                format!("{} / {}", index + 1, draft.sections[section].len())
             }
             _ => format!("{}-{} / {count}", shown.start + 1, shown.end),
         };
@@ -1404,6 +1537,34 @@ fn header(
     x: usize,
     y: usize,
     width: usize,
+    corners: (char, char),
+) {
+    let title = cards::title(graph, id);
+    let paint = name_paint(graph, id);
+    titled(sheet, (&title, paint), number, x, y, width, corners);
+}
+
+/// The top border of a text's card: `┌ 1 Auth flow ─────┐`.
+fn text_header(
+    sheet: &mut Sheet,
+    title: &str,
+    number: &str,
+    x: usize,
+    y: usize,
+    width: usize,
+    corners: (char, char),
+) {
+    titled(sheet, (title, Paint::Name), number, x, y, width, corners);
+}
+
+/// A top border with a number and a title.
+fn titled(
+    sheet: &mut Sheet,
+    (title, paint): (&str, Paint),
+    number: &str,
+    x: usize,
+    y: usize,
+    width: usize,
     (left, right): (char, char),
 ) {
     if width < 2 {
@@ -1427,10 +1588,39 @@ fn header(
         room -= written;
     }
     // the name, then a blank before the rest of the border
-    let name = cards::cut(&cards::title(graph, id), room.saturating_sub(1));
-    let written = sheet.text(at, y, &name, room, name_paint(graph, id));
+    let name = cards::cut(title, room.saturating_sub(1));
+    let written = sheet.text(at, y, &name, room, paint);
     if written < room {
         sheet.put(at + written, y, ' ', Paint::Border);
+    }
+}
+
+/// A text as a block: `1 ■ Auth flow - 2 diagrams · 3 snippets`.
+fn text_block(text: &Text) -> String {
+    match text.line.is_empty() {
+        true => text.title.clone(),
+        false => format!("{} - {}", text.title, text.line),
+    }
+}
+
+/// Draws a text as a block.
+fn text_row(sheet: &mut Sheet, text: &Text, number: &str, x: usize, y: usize, width: usize) {
+    let mut at = x;
+    let mut room = width;
+    for (part, paint) in [
+        (number, Paint::Number),
+        (if number.is_empty() { "" } else { " " }, Paint::Blank),
+        (&BLIP.to_string() as &str, Paint::Mark),
+        (" ", Paint::Blank),
+        (cards::cut(&text.title, room).as_str(), Paint::Name),
+    ] {
+        let written = sheet.text(at, y, part, room, paint);
+        at += written;
+        room -= written;
+    }
+    if !text.line.is_empty() && room > 3 {
+        let rest = cards::cut(&format!(" - {}", text.line), room);
+        sheet.text(at, y, &rest, room, Paint::Text);
     }
 }
 
@@ -1473,6 +1663,42 @@ mod tests {
 
     fn names(graph: &Graph, ids: &[NodeId]) -> Vec<String> {
         ids.iter().map(|&id| graph.node(id).name.clone()).collect()
+    }
+
+    #[test]
+    fn texts_follow_a_nodes_sections_and_take_the_cursor_with_their_outline() {
+        let graph = files(3);
+        let facts = Facts::new(&graph);
+        let mut view = IndexView::new(Graph::ROOT, 100, 30);
+        let documents = vec![
+            Text::new("Auth flow", "2 diagrams · 1 snippet"),
+            Text::new("Notes", "text only"),
+        ];
+        view.texts.push((
+            Graph::ROOT,
+            Section::of_texts(SectionKind::Folios, documents),
+        ));
+        let src = graph.find("src").unwrap();
+        view.in_folios.push((src, 2));
+        let drawn = index(&graph, &facts, &view);
+        let middle = drawn.middle().unwrap();
+        let kinds: Vec<SectionKind> = middle.sections.iter().map(|s| s.kind).collect();
+        assert_eq!(kinds, [SectionKind::Children, SectionKind::Folios]);
+        assert_eq!(middle.sections[0].label(src), Some("in 2 folios"));
+        let text = drawn.sheet.to_text();
+        assert!(text.contains("Folios (2)"), "{text}");
+        assert!(text.contains("Auth flow"), "{text}");
+        // the cursor on the second document: no node under it, its outline on the right
+        view.text_cursor = Some((1, 1));
+        view.outline = vec![Text::new("# Notes", "")];
+        let drawn = index(&graph, &facts, &view);
+        let middle = drawn.middle().unwrap();
+        let (section, at, marked) = middle.text(middle.marked.unwrap()).unwrap();
+        assert_eq!((section, at, marked.title.as_str()), (1, 1, "Notes"));
+        assert_eq!(drawn.hovered(), None);
+        let right = drawn.column(Role::Right).unwrap();
+        assert_eq!(right.sections[0].kind, SectionKind::Outline);
+        assert!(drawn.sheet.to_text().contains("# Notes"));
     }
 
     #[test]

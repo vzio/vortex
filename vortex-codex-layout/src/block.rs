@@ -215,11 +215,11 @@ pub fn parse(text: &str) -> (Diagram, Vec<Problem>) {
     // a relation's ends are checked once every item is read
     let mut relation_lines: Vec<(usize, usize, String)> = Vec::new();
     let keep = |diagram: &mut Diagram,
-                    problems: &mut Vec<Problem>,
-                    anchor: &Anchor,
-                    number: usize,
-                    line: &str,
-                    why: Option<String>| {
+                problems: &mut Vec<Problem>,
+                anchor: &Anchor,
+                number: usize,
+                line: &str,
+                why: Option<String>| {
         if let Some(why) = &why {
             problems.push(Problem {
                 line: number,
@@ -339,7 +339,14 @@ pub fn parse(text: &str) -> (Diagram, Vec<Problem>) {
                     current = Some(diagram.relations.len());
                     diagram.relations.push(relation);
                 }
-                Err(why) => keep(&mut diagram, &mut problems, &anchor, number, line, Some(why)),
+                Err(why) => keep(
+                    &mut diagram,
+                    &mut problems,
+                    &anchor,
+                    number,
+                    line,
+                    Some(why),
+                ),
             }
             continue;
         }
@@ -650,7 +657,10 @@ file 0,0 a.rs
             "codex 1\nfile 0,0 a.rs\n# about a\nfile 1,0 b.rs\n# about b\n"
         );
         diagram.items.retain(|item| item.path != "a.rs");
-        assert_eq!(write(&diagram), "codex 1\nfile 1,0 b.rs\n# about b\n# about a\n");
+        assert_eq!(
+            write(&diagram),
+            "codex 1\nfile 1,0 b.rs\n# about b\n# about a\n"
+        );
     }
 
     #[test]
