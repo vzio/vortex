@@ -172,6 +172,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
 | Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves, `index.rs` the Index: the three columns, tiers, numbers, overflow; `folio.rs` the Folio's model, the relations among its items, layout, routing and drawing; `sections.rs` what is below a node, in sections (the Bibliography: children, symbols, imports, callers, implementations, references, changes with, used...), their labels and their order; `cycles.rs` import cycles (strongly connected components); `minimap.rs` the minimap, structure and relations; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model (relations, history, coupling, used parts, packages), `coupling.rs` the change-coupling rules, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests (incoming calls, implementation, type definition, streamed references, hover, used parts), `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `screen/index.rs` the Index on the screen (its place, keys, numbers, settling and the minimap), `session.rs` the session cache, the background layout and scans (import sites too), the history walk, the plan, starting the servers and the "no server" notes (`start_servers`, `no_server`), `gather.rs` the task that asks the language servers (callers and the symbol relations on demand, streamed references), `folio.rs` the Folio's screen, its state in the session, sending, stories and commands, the `codex_package` completer in `vortex-term/src/ui/mod.rs`), `vortex-vcs/src/git/history.rs` (`for_each_commit_files`, `head_id`: the walk of the newest commits) and the `DiffProviderRegistry` methods that reach it, partial results in `vortex-lsp` (`Client::partial_results`, `Partial`, and `$/progress` with a registered token routed to its request in `transport.rs`), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_servers.rs` (starting the servers, the notes), `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_folio.rs` (the Folio: sending, stories with the fake server, relations, drawing, keys), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-view/src/editor.rs` (`CodexConfig`, `[editor.codex] history-commits` and `start-servers`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` and `transport.rs` (`Client::requests_sent`, partial results), `vortex-vcs/src/lib.rs` (the history walk), `vortex-core/src/syntax/config.rs` (the five picker keys are gone), `vortex-term/src/ui/editor.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints, the cursor and the relations: `CODEX_TINTS`, `codex_cursor`, `codex_relation`), `theme.toml` and `phosphor_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
+| Folio documents | `vortex-term/src/folios.rs` and `folios/` (`doc.rs` the Markdown additions: pin, snippets, references, captured text, diagram blocks; `pin.rs` snippets at the pin and their lines mapped to today, captures; `diagram.rs` a block's Folio compared with today, and the window's changes merged back; `commands.rs` the commands and the pin on `:w`; `show.rs` what render mode draws, `Enter` and `T`, the open picker; `export.rs` the export and its Mermaid; `scan.rs` the documents read for the Index), `vortex-codex-layout/src/block.rs` (the diagram block's grammar: parse and write), `vortex-vcs/src/git/trail.rs` (`file_trail`: a file's versions from the pin to HEAD), `vortex-term/tests/test/folio_documents.rs`, `codex_folios_index.rs`. Core files it changes: `vortex-codex-layout/src/sections.rs` and `index.rs` (entries that aren't nodes: `Text`, `SectionKind::Folios`/`Outline`, `in 2 folios`), `vortex-term/src/codex/screen/index.rs` (the Folios rows, their cursor, outline and diagram), `vortex-term/src/codex/session.rs` (`folio_docs`), `vortex-term/src/handlers/disk.rs` (read again when the disk is looked at), `vortex-term/src/codex/folio.rs` (the window bound to a block: `bind`, `unbind`, `flush`), `vortex-codex-layout/src/folio.rs` (provenance: `Origin`, labels, notes, hidden, rounded lines), `vortex-term/src/markdown_view.rs`, `markdown_view/parse.rs` and `page.rs` (the `Additions` hook, `Target::Place`, `T`), `vortex-term/src/commands/typed.rs` (the commands; the pin on `:w` and `:wa`), `vortex-term/src/commands.rs` and `keymap/default.rs` (`space o`), `vortex-vcs/src/line_history.rs` (`map_forward`), `vortex-vcs/src/lib.rs` (`Trail`), `vortex-view/src/theme.rs` (`codex_mark`: `ui.codex.mine`, `.new`, `.changed`, `.gone`) |
 | Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
@@ -4486,8 +4487,9 @@ the page where you investigate a few files and symbols side by side.
 
 **What it is.** There is one Folio per session. It lives in memory and nothing of it is written to
 disk: it is kept until you clear it, open Codex on another repository, or quit. Its model is a
-plain list of items plus the relations among them with their slots on the page, tied to no screen,
-so that a later Folio can be a Markdown document with diagram blocks.
+plain list of items plus the relations among them with their slots on the page, tied to no screen.
+To keep one, save it as a [Folio document](#folio-documents): a Markdown file with its diagram as
+text, which the Folio window can show and edit.
 
 **Opening it.** It is a window of its own: beside Codex's Index when Codex is open, alone when it
 isn't.
@@ -4586,14 +4588,239 @@ Codex's own keys for it are `f`, `b`, `U`, `C`, `O`, `I` and `F`, above.
 
 **Limitations.**
 
-- Nothing is saved: a Folio, and the one `D` cleared, end with the session.
-- You cannot edit the diagram by hand: no moving cards, no text, no export yet.
+- The session's Folio, and the one `D` cleared, end with the session: `:folio-save` keeps one as a
+  [Folio document](#folio-documents).
+- No gestures for moving cards or editing relations on the window: a document's diagram is edited
+  as text.
 - Calls, references, implementations and types need a language server that answers them; imports
   need one too.
 - A type's calls are asked for at most 32 of its methods, and its fields' type definitions for at
   most 32 fields.
 - References inside a file whose symbols aren't known yet wait for them.
 - A symbol that a later edit removed stays as a dimmed card until it is back.
+
+### Folio documents
+
+A Folio document is a Folio you keep: a Markdown file in the repository, mixing your own text, live
+snippets of the code and Folio diagrams, pinned to the commit it describes. It is plain Markdown
+that any viewer shows; Vortex adds to it only in `.vortex/folios/` at the repository's root (a
+```` ```codex ```` block elsewhere is just a code block, so that nothing else changes meaning).
+
+Its principles: **facts only**: everything a diagram says comes from the language servers,
+tree-sitter or git, or was written by you and is marked as yours; **pay only for what you use**: a
+document that isn't drawn asks nothing, and opening one opens no Codex and starts no language
+server; **nothing is written** but the document on `:w` and an export on `:folio-export` (no
+autosave, no cache file, no index file; `.gitignore` is left alone); **a server's relation is never
+silently changed**: changing one makes it yours.
+
+#### The format
+
+```markdown
+# Auth flow
+<!-- codex: commit 1f0c5e2a9b7d4c3e8f6a1b2c3d4e5f6a7b8c9d0e -->
+
+Login starts in `src/main.rs:12-18` and checks the session in src/auth.rs > Session > open.
+
+src/auth.rs:30-41
+
+```codex
+codex 1
+fn 0,0 src/main.rs > main
+type 1,0 src/auth.rs > Session
+method 1,1 src/auth.rs > Session > open
+rel calls src/main.rs > main -> src/auth.rs > Session > open
+  label the entry point
+mine uses src/main.rs > main -> src/auth.rs > Session
+  note through the config callback
+rel uses src/auth.rs > Session > open -> src/auth.rs > Session
+  hidden
+```
+```
+
+- **The title** is the first heading, else the file's name.
+- **The pin** is the comment `<!-- codex: commit <id> -->`, the full commit id (shown by its first
+  7 characters), with `+ uncommitted` before `-->` when it was saved with uncommitted changes in a
+  file it names.
+- **A reference** is `path:line` or `path:first-last` (from 1), or a symbol path as Codex names it
+  (`src/auth.rs > Session > open`). Alone on a line it is a **snippet**, drawn highlighted; inside a
+  sentence it is a plain reference, drawn as a link. A path is relative, has no spaces, and has a
+  `/` or an extension, so that `note:12` in prose isn't one.
+- **A captured snippet** is a snippet followed by a fence whose info string ends with `captured`
+  (`` ```rust captured ``), an optional blank line between them: the text the snippet showed when
+  the document was saved with its file uncommitted (see [the pin](#the-pin-and-its-marks)). It is
+  plain Markdown: any viewer shows the snippet line and the code under it. A fence of `~~~~` is
+  used when the code holds backticks.
+- **A diagram** is a ```` ```codex ```` block, one per Folio; a document holds any number.
+
+The block's grammar, line by line (`#` starts a comment line; blank lines are ignored):
+
+```
+block    = "codex 1" { line }
+line     = item | relation | attr | comment
+item     = kind [ slot ] path              (the path last: it may hold spaces and ">")
+kind     = "file" | "type" | "interface" | "fn" | "method" | "member" | "package" | "part"
+slot     = col "," row                     (its place on the page; none: laid out)
+relation = ( "rel" | "mine" ) relkind from "->" to
+relkind  = "imports" | "calls" | "implements" | "uses" | "type-of" | "changes-with"
+attr     = indent ( "label" text | "note" text | "hidden" )    (under the relation above it)
+```
+
+`rel` is a relation a language server, tree-sitter or git found; `mine` is yours. A package is
+written by its name (`package serde`), a part as `part serde > Serialize`.
+
+- **Round trip**: Vortex writes items sorted by slot (row, then column; slotless last, by path) and
+  relations by (yours last, from, to, kind), each attribute in the order label, note, hidden. A
+  block it wrote reads back to the same text.
+- **Tolerant**: a line it can't read is kept where it is (it moves with the line above it) and
+  reported, in render mode as a dimmed line under the diagram (`line 7: frobs x -> y (unknown
+  relation)`) and in the Folio window's header (`1 line not read`).
+- **Versioned**: the first line says `codex 1`. Another version is read as well as it can be, and
+  said.
+
+#### Commands and keys
+
+| Key or command | What it does |
+| --- | --- |
+| `:folio-save <name>` | Writes `.vortex/folios/<name>.md` from the Folio window's page: a `# <name>` heading, the pin, one diagram block. Opens it and binds the window to its block. An existing name is refused; `:folio-save!` replaces it |
+| `:folio-new <name>` | A new document, not written until `:w`: the heading, the pin and an empty diagram block |
+| `:folio-open [name]` | Opens a document; without a name, a picker of the repository's documents by title, with their counts |
+| `space o`, `:folio-load` | The diagram block under the cursor in the Folio window, bound to it: in the editing view or in render mode (on the reading line) |
+| `x` (on the Folio), `:folio-unbind` | Lets the block go: the session's Folio comes back |
+| `:folio-repin` | The pin moves to HEAD and everything is written as if today (below) |
+| `:folio-export [path]`, `:folio-export!` | Plain Markdown (below) |
+| `Enter` (render mode) | On a snippet (its caption or a line of it) or a reference: the file today at the lines it names |
+| `T` (render mode) | On a snippet: its lines as they are today, captioned `· today`, and back |
+
+The session's Folio stays as it was: `F`, `:folio`, `D` and `u` work on it as before.
+
+#### Binding
+
+The document is the one source of truth. When the Folio window shows a block (`space o`), what you
+do on the window (`f`, `b`, `U`, `C`, `O`, `I` from Codex, `d`, `D`, `u`, a story's cards as they
+arrive) is written into the block's text at once, as an ordinary edit: it marks the buffer
+modified, `u` in the document undoes it (a story's arrivals are one step), and only `:w` writes it.
+A hand edit of the block, an undo or a reload shows in the window. There is one path: the window's
+Folio is made from the block's text each time it changes, and what the window changes is merged
+back into the text (yours, labels, notes, hidden relations and unread lines kept), so there are not
+two copies to keep in step.
+
+The session's Folio is set aside while the window is bound and comes back on `x`, `:folio-unbind`,
+or when the document is closed. The header reads `auth-flow.md · diagram 2`. A document can hold
+several diagrams; one is bound at a time.
+
+When the window adds an item, the relations found today that touch it are written with it. When
+the document's pin is HEAD (or it has none), every relation found today among its items is written
+with the next change: it describes the code as it is.
+
+#### The pin and its marks
+
+`:w` on a document inside git pins it to HEAD when it has no pin; a plain save keeps it.
+`:folio-repin` moves it to HEAD and writes everything as if written today: each snippet's and
+reference's lines become where they are today, captured text is taken again, and each diagram whose
+items' facts Codex has is rewritten as found today (a server's relations that are gone dropped, new
+ones added, yours, labels and notes kept). It is one undoable edit, written with `:w`; diagrams
+whose facts aren't in are kept as they are, and its result says how many.
+
+**Snippets show the pin's lines.** A snippet's text is read through git at the pin's commit, and its
+lines are mapped from the pin to today with the line history's mapping: through the file's diff at
+each commit of HEAD's first-parent line since the pin, then through the buffer's diff against HEAD
+(the gutter's). The document describes the pin, so the text shown is always the pin's:
+
+- lines a diff touched: `src/auth.rs:12-30 @ a1b2c3d · changed since a1b2c3d` (`ui.codex.changed`,
+  else `warning`);
+- lines that are all gone: `gone since a1b2c3d` (`ui.codex.gone`, else `error`); `Enter` opens the
+  nearest line today, or the file as it was at the pin (a past version) when the file is gone.
+
+`T` on a snippet shows today's lines instead (a toggle per snippet): the place it maps to, in full,
+rather than a diff, because the pin's text is already on the page beside it.
+
+**Uncommitted changes.** Saved while a file it names has uncommitted changes (its buffer or the file
+differs from HEAD), the pin reads `+ uncommitted`, and the snippets of those files keep their text
+under them in a `captured` fence: git has no commit with that text. A captured snippet is found
+today by its text (nearest the lines it names) and marked changed when it isn't there as it was.
+`:folio-repin` captures again.
+
+**Relations against today.** A diagram stores the relations found when it was written, since
+servers can't answer for an old commit. When it is shown (render mode or the window) and Codex's
+model has the facts of all of its items, the drawing marks what changed: a stored server relation
+not found today is dimmed and labelled `gone`; a relation found today between two of its items
+that it didn't store is drawn in its own style, labelled `new`; an item the code doesn't have is a
+dimmed card. Only the server's relations are compared, never yours. Until the facts are in, a quiet
+`not compared yet` sits under the diagram; `space o` loads it in the Folio window, which asks the
+servers for its items' facts only. Opening a document never opens Codex.
+
+**Outside git, or a document never saved:** no pin, files are read as they are, nothing is marked.
+
+#### Provenance
+
+Edited as text in the block (no gestures yet):
+
+- `hidden` under a server's relation keeps it out of the drawing; the legend counts it (`2
+  hidden`).
+- `label <text>` writes the text on the relation's line, where a straight run has room.
+- `note <text>` shows in the info line when the cursor is on either end, and goes into the export.
+- Changing a server's relation makes it yours: add your `mine` line with the change and mark the
+  original `hidden`, so what the server said stays.
+
+Your relations are drawn in `ui.codex.mine` (else `hint`) with **rounded corners** (`╭╮╰╯`), so
+they read as yours even without color, and the legend names them (`╭╯ mine`). They are never
+compared with today.
+
+#### Export
+
+`:folio-export [path]` writes the document as plain Markdown, by default to `<name>.export.md`
+beside it (an existing file only with `:folio-export!`; exports are never read as documents):
+
+- each diagram becomes a ```` ```mermaid ```` `flowchart LR`, generated as text: a node per item
+  with a readable label (`method open · src/auth.rs`, `package serde`), an edge per relation with
+  its kind (and its label): the server's solid (`-->`, `---` for changes with), yours dotted
+  (`-.->`) and marked `(mine)`; hidden ones left out; notes listed under the chart;
+- each snippet becomes a fenced block in its file's language with the text it shows, under the
+  caption `` `src/auth.rs:12-30 @ a1b2c3d` `` and ` (changed since)` or ` (gone since)` when marked;
+- inline references stay as written; the pin becomes `Pinned at commit a1b2c3d.` (`, with uncommitted changes.`
+  when it says so); everything else passes through.
+
+No crate was added: the Mermaid is text, and the test that checks it reads it with `mermaid-text`,
+already a dependency for Mermaid in render mode.
+
+#### In the Index
+
+With Codex open, the repository's documents are read as text (no render, no git) when the Index
+first draws, and again after a document is saved or when Vortex looks at the disk again (coming
+back from a terminal or another program: there is no file watcher). An open document is read as its
+buffer has it:
+
+- a **Folios** section at the repository's level, numbered, after its folders and files, lists the
+  documents by title with their counts (`2 diagrams · 3 snippets`); the cursor goes onto them with
+  `j` `k` and digits like any entry; `Enter` opens one, the right column shows its outline
+  (headings, diagrams, snippets) and the minimap's room its first diagram;
+- a file or symbol a document mentions says `in 2 folios`, on its row and in the info line;
+- the Bibliography of a file or a symbol has a **Folios** section; `Enter` opens the document at its
+  first mention.
+
+Documents are matched by path: a renamed file's old path in a document doesn't match its new one
+(`:folio-repin` doesn't rename either). The session Folio's marks (`ui.codex.folio`) are separate.
+
+#### Cost
+
+| Work | When | What it costs |
+| --- | --- | --- |
+| Reading a document | When render mode lays it out (the text, the width or Codex's facts changed) | One parse of its text; for each snippet, the file's versions from the pin to HEAD through git (one walk of the first-parent line, at most 100 000 commits, kept in memory per pin, HEAD and file) and two line diffs |
+| Comparing a diagram | Only when it is drawn and Codex's model already has its items' facts | Nothing asked: it reads the model |
+| Facts for a diagram | Only on `space o` | What the Folio asks for its items |
+| The Index's documents | When the Index first draws, after a save of one, when the disk is looked at again | One read of each document's text; nothing while Codex is closed |
+| `:w`, `:folio-repin`, `:folio-export` | When you run them | The same reads, and one write |
+
+#### Limitations
+
+- Additions are recognised under `.vortex/folios/` only, so that a ```` ```codex ```` block or a
+  `path:12` line in other Markdown keeps its meaning.
+- A pin must be a full commit id (the git library built here has no short-id lookup).
+- A symbol snippet needs Codex's model to know where the symbol is: without it, it says so.
+- Captured text is found today by its exact lines; an edit inside them marks the snippet changed.
+- The mapping follows HEAD's first-parent line from the pin; a pin that isn't on it is compared
+  with HEAD directly.
+- Renamed files aren't followed (see the Index above).
 
 ### The minimap
 

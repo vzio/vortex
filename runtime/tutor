@@ -1041,6 +1041,49 @@
 
 
 =================================================================
+=                   24 FOLIO DOCUMENTS (FORK)                   =
+=================================================================
+
+ A Folio ends with the session. To keep one, save it as a
+ document: Markdown in .vortex/folios/ with your own text, live
+ snippets of the code, and the diagram written as text in a
+ codex block. It is pinned to the commit it describes, and only
+ :w writes it.
+
+ :folio-save auth-flow writes the Folio's page as a document,
+ opens it and ties the Folio window to its diagram: what you
+ send to the Folio is written into the block, u undoes it, and
+ a hand edit of the block shows on the window.
+
+  space o        the diagram under the cursor in the Folio
+                 window (in render mode, on the reading line)
+  x              on the Folio: let the diagram go, the session's
+                 Folio comes back
+
+ A path with lines alone on a line, like src/auth.rs:12-30, is
+ a snippet: drawn as the code was at the pin, marked "changed
+ since" or "gone since" when it moved. Inside a sentence it is a
+ link. :folio-open lists the documents, :folio-new starts an
+ empty one, :folio-repin moves the pin to today. In Codex, the
+ repository's level lists them under Folios, and a file they
+ mention says "in 2 folios".
+
+ On the rendered page (V):
+
+  Enter          on a snippet or a reference: the file today, at
+                 its lines
+  T              on a snippet: its lines as they are today, and
+                 back
+
+ Try it: in Codex send a few cards with f, then :folio-save demo.
+ Under the heading, write a sentence about them, and on a line of
+ its own a snippet of one of their files (src/main.rs:1-10). :w,
+ then V to read it. :folio-export writes demo.export.md beside
+ it, plain Markdown with a Mermaid chart for each diagram.
+
+
+
+=================================================================
 =                           THE END                             =
 =================================================================
 
