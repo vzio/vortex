@@ -817,16 +817,10 @@ impl Session {
             .any(|job| matches(job) && !self.done.contains(job))
     }
 
-    /// How many maps from now hold everything that arrived: 0 when the map has it all, 1 when
-    /// the next rebuild will, 2 when a rebuild is under way that may have started without it.
+    /// How many maps from now hold everything that arrived: one for a rebuild under way (it
+    /// has what arrived before it started), one more for what arrived since (the next rebuild).
     pub fn maps_behind(&self) -> u64 {
-        if self.building {
-            2
-        } else if self.dirty_nodes || self.dirty_edges {
-            1
-        } else {
-            0
-        }
+        u64::from(self.building) + u64::from(self.dirty_nodes || self.dirty_edges)
     }
 
     /// How many of the plan's jobs of each kind are done: `(symbols, calls, callers,
