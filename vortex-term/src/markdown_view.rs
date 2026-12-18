@@ -859,7 +859,9 @@ impl MarkdownView {
     fn run_block(&mut self, cx: &mut commands::Context) {
         let source = self.laid.as_ref().unwrap().page.lines[self.reading].source;
         let asked = crate::folios::runs::Asked::line(source);
-        if let Some(ask) = crate::folios::runs::run(cx.editor, self.doc, &asked, self.view) {
+        // back to this page's window (it covers the source's) once the run ended
+        let from = cx.editor.tree.focus;
+        if let Some(ask) = crate::folios::runs::run(cx.editor, self.doc, &asked, from) {
             cx.push_layer(Box::new(crate::folios::runs::question(ask)));
         }
     }

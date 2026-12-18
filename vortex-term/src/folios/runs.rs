@@ -498,7 +498,8 @@ fn ended(editor: &mut Editor, id: u64, screen: ScreenId, exit: Exit) {
 /// stays until closed).
 pub fn back_from(editor: &mut Editor, run: RunTerminal) {
     let to = if editor.tree.contains(run.from) {
-        Some(run.from)
+        // the window that shows it now (render mode may cover it)
+        Some(editor.tree.top_of(run.from))
     } else {
         editor.views_of(run.doc).next()
     };
