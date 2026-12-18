@@ -173,6 +173,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
 | Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `navigate.rs` the cursor's moves, `index.rs` the Index: the three columns, tiers, numbers, overflow; `folio.rs` the Folio's model, the relations among its items, layout, routing and drawing; `sections.rs` what is below a node, in sections (the Bibliography: children, symbols, imports, callers, implementations, references, changes with, used...), their labels and their order; `cycles.rs` import cycles (strongly connected components); `minimap.rs` the minimap, structure and relations; `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model (relations, history, coupling, used parts, packages), `coupling.rs` the change-coupling rules, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests (incoming calls, implementation, type definition, streamed references, hover, used parts), `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`mod.rs` the ways in, `screen.rs` the screen, its keys and `help()`, `screen/index.rs` the Index on the screen (its place, keys, numbers, settling and the minimap), `session.rs` the session cache, the background layout and scans (import sites too), the history walk, the plan, starting the servers and the "no server" notes (`start_servers`, `no_server`), `gather.rs` the task that asks the language servers (callers and the symbol relations on demand, streamed references), `folio.rs` the Folio's screen, its state in the session, sending, stories and commands, the `codex_package` completer in `vortex-term/src/ui/mod.rs`), `vortex-vcs/src/git/history.rs` (`for_each_commit_files`, `head_id`: the walk of the newest commits) and the `DiffProviderRegistry` methods that reach it, partial results in `vortex-lsp` (`Client::partial_results`, `Partial`, and `$/progress` with a registered token routed to its request in `transport.rs`), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_servers.rs` (starting the servers, the notes), `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_folio.rs` (the Folio: sending, stories with the fake server, relations, drawing, keys), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-view/src/editor.rs` (`CodexConfig`, `[editor.codex] history-commits` and `start-servers`), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` and `transport.rs` (`Client::requests_sent`, partial results), `vortex-vcs/src/lib.rs` (the history walk), `vortex-core/src/syntax/config.rs` (the five picker keys are gone), `vortex-term/src/ui/editor.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints, the cursor and the relations: `CODEX_TINTS`, `codex_cursor`, `codex_relation`), `theme.toml` and `phosphor_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
 | Folio documents | `vortex-term/src/folios.rs` and `folios/` (`doc.rs` the Markdown additions: pin, snippets, references, captured text, diagram blocks; `pin.rs` snippets at the pin and their lines mapped to today, captures; `diagram.rs` a block's Folio compared with today, and the window's changes merged back; `commands.rs` the commands and the pin on `:w`; `show.rs` what render mode draws, `Enter` and `T`, the open picker; `export.rs` the export and its Mermaid; `scan.rs` the documents read for the Index), `vortex-codex-layout/src/block.rs` (the diagram block's grammar: parse and write), `vortex-vcs/src/git/trail.rs` (`file_trail`: a file's versions from the pin to HEAD), `vortex-term/tests/test/folio_documents.rs`, `codex_folios_index.rs`. Core files it changes: `vortex-codex-layout/src/sections.rs` and `index.rs` (entries that aren't nodes: `Text`, `SectionKind::Folios`/`Outline`, `in 2 folios`), `vortex-term/src/codex/screen/index.rs` (the Folios rows, their cursor, outline and diagram), `vortex-term/src/codex/session.rs` (`folio_docs`), `vortex-term/src/handlers/disk.rs` (read again when the disk is looked at), `vortex-term/src/codex/folio.rs` (the window bound to a block: `bind`, `unbind`, `flush`), `vortex-codex-layout/src/folio.rs` (provenance: `Origin`, labels, notes, hidden, rounded lines), `vortex-term/src/markdown_view.rs`, `markdown_view/parse.rs` and `page.rs` (the `Additions` hook, `Target::Place`, `T`), `vortex-term/src/commands/typed.rs` (the commands; the pin on `:w` and `:wa`), `vortex-term/src/commands.rs` and `keymap/default.rs` (`space o`), `vortex-vcs/src/line_history.rs` (`map_forward`), `vortex-vcs/src/lib.rs` (`Trail`), `vortex-view/src/theme.rs` (`codex_mark`: `ui.codex.mine`, `.new`, `.changed`, `.gone`) |
+| Folio runs | `vortex-term/src/folios/runs.rs` (asking for a run, the question, starting it in its terminal, its end, stopping, going back, the hooks: staleness, marks, always-wrapped lines) and `folios/runs/` (`blocks.rs` the runnable blocks and checklist items, read with the render mode's parser; `chars.rs` the characters that ask and their marks; `store.rs` the results in memory, staleness, the summary; `check.rs` the checkbox rule and its edit; `draw.rs` the labels in the editing view and what render mode draws), `vortex-terminal/src/shell.rs` (`ShellOptions::banner`, `Shell::show`, `Shell::signal_group`, `Exit`: the exit status or signal from the process), `vortex-term/tests/test/folio_runs.rs`. Core files it changes: `vortex-view/src/terminal.rs` (`Terminal::run`, `RunTerminal`), `vortex-term/src/terminal/modes.rs` (keys in an ended run's terminal), `vortex-view/src/document.rs` (`ALWAYS_WRAPPED`, `CharMarks`) and `view.rs` (the marks drawn), `vortex-core/src/selective_wrap.rs` (`UnwrappedLines::without`, `all_but`), `vortex-term/src/markdown_view.rs`, `markdown_view/parse.rs` and `page.rs` (`r`, `Block::Run`, the summary, wrapped run blocks), `vortex-term/src/folios/show.rs` and `scan.rs` (the page's runs, the Index's counts and outline), `vortex-term/src/ui/editor.rs` (the labels' decoration), `vortex-term/src/application.rs` (a save makes results stale), `vortex-term/src/commands.rs`, `commands/typed.rs` and `keymap/default.rs` (`space x`, `:folio-run`, `:folio-run-stop`) |
 | Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
 | Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
@@ -4800,6 +4801,145 @@ buffer has it:
 
 Documents are matched by path: a renamed file's old path in a document doesn't match its new one
 (`:folio-repin` doesn't rename either). The session Folio's marks (`ui.codex.folio`) are separate.
+
+#### Running commands
+
+A document can be a runbook: its shell blocks run under the cursor, by a key you press, each in a
+terminal of its own, and the result is drawn beside the block. Facts only: a block ran and exited 0,
+or it didn't. **You run what you read, and only that**: only the block (or the lines) under the
+cursor runs, by an explicit key. There is no run-all: no command or key runs the whole document,
+all blocks, the next block, or a checklist's blocks one after another, and nothing runs when a
+document is opened, rendered or saved.
+
+**Runnable blocks.** A fenced block whose info string starts with `sh`, `bash`, `zsh`, `fish`,
+`shell` or `console`. In a `console` block only the lines starting with `$ ` run (without the `$ `);
+the others are output, drawn dimmed. Other blocks (`rust`, `codex`, none) never run. What runs is
+exactly the text shown: nothing is added before or after it, and nothing is set up but the working
+directory.
+
+- **The shell:** `bash`, `zsh` and `fish` blocks run in that shell; `sh`, `shell` and `console`
+  blocks in `[editor] shell` (`sh -c` by default). A shell that isn't installed is an error that
+  names it (`error: fish not found`), drawn as the block's result.
+- **The working directory:** the root of the document's git repository, else the document's folder.
+
+| Key or command | What it does |
+| --- | --- |
+| `space x` (editing view), `:folio-run` | Runs the block under the cursor; with lines of it selected, those lines only. A selection touching two blocks, or reaching outside the block, is refused; so is a second run of a block that is running |
+| `r` (render mode) | Runs the block on the reading line, whole |
+| `:folio-run-stop` | Stops the run of the focused run terminal, else of the block under the cursor: `SIGTERM` to its process group, `SIGKILL` a second later |
+| `Esc`, `ga` (in the run's terminal, once it ended) | Back to the window it was run from |
+
+None of them takes a count: `3 space x` runs the block once.
+
+**The terminal.** A run opens a terminal in a horizontal split of the window it was run from, and
+focuses it in insert mode, so the program can read what you type. The document's previous run
+terminals that have ended are closed first: it takes their place. The terminal shows the exact
+command first, as a shell echoes it (`$ ` before the first line, `> ` before the others), then
+what the program prints, and stays open after it ends with how it ended: `[ok 1.2s · 12:03]`,
+`[exit 101 · 3.4s · 12:03]`, `[stopped]`. `:q` closes it; closing it while the command runs stops
+it.
+
+The block runs as `<shell> -c <text>` on a pty of its own (a new session, so its process group is
+its own and `:folio-run-stop` reaches everything it started), not typed at a shell's prompt. The
+exit status is the one the editor reads when it waits for the process: a code, or the signal that
+ended it. Nothing is written to disk to run it.
+
+**The result** is drawn after the block's opening fence in the editing view (end-of-line virtual
+text) and on the block's caption in render mode (`sh · ok 1.2s · 12:03`):
+
+| State | Drawn | Scope (fallback) |
+| --- | --- | --- |
+| never run | nothing | |
+| running | a spinner and the time so far (`⣾ 3.1s`) | `ui.folio.run.running` (`warning`) |
+| passed | `ok 1.2s · 12:03` | `ui.folio.run.passed` (`diff.plus`) |
+| failed | `exit 101 · 3.4s · 12:03` (or the signal) | `ui.folio.run.failed` (`error`) |
+| stopped | `stopped` | `ui.folio.run.stopped` (`ui.text.inactive`) |
+| couldn't start | `error: fish not found` | `ui.folio.run.failed` (`error`) |
+
+A run of some lines says so (`lines 2-3: ok 0.4s · 12:05`); a whole run replaces it. A summary
+sits under the title in render mode, at the end of the title line in the editing view:
+`runs: 4 ok · 1 failed`.
+
+- **Kept per block, in memory.** A result belongs to its block's text: edits elsewhere in the
+  document keep it, an edit of the block clears it. Results are never written anywhere and are
+  dropped when the document is closed.
+- **Stale.** A result older than the last change to any file of the repository is dimmed and says
+  `(stale)`. A change is a buffer of the repository modified, a save, or a file read again when
+  Vortex looks at the disk (there is no file watcher); edits of Folio documents don't count.
+
+**What you see is what runs.** Shell blocks always wrap: in render mode at the window's width, a
+line that goes on starting with `↪ ` (other code blocks scroll sideways instead); in the editing
+view whatever `soft-wrap` says, through a per-line rule in the editor's layout: with soft wrap on,
+their lines are taken out of the lines that don't wrap (`soft-wrap.except`); with it off, they are
+the only lines that wrap. Every character of a command is on the screen.
+
+A command with any character that isn't plain ASCII, or an ASCII control other than tab and
+newline, asks before it runs. The question lists each such character by code point, name and place,
+with its line as it is drawn:
+
+```
+This command contains characters that may be invisible or look like others:
+
+  U+202E right-to-left override at line 2, column 14
+      echo safe <U+202E>txt.sh
+
+Run it?
+```
+
+Cancel is the default; plain ASCII never asks. Zero-width characters, bidi controls and ASCII
+controls are drawn as marks in `ui.folio.run.char` (`warning`): `<U+202E>`, `<ESC>`, in the editing
+view (virtual text over the character) and in render mode. A visible character that isn't ASCII
+(`é`, a Cyrillic `а`) is drawn as itself and still asks.
+
+**Checklists that check themselves.** A task list item with shell blocks in it, its own or its
+sub-items' at any depth, is decided after each run of one of them:
+
+- all of its blocks have a result in this session, all of them exited 0: checked;
+- one of their last results is a non-zero exit (or a signal): unchecked;
+- otherwise (one never ran, was stopped or couldn't start): left as it is.
+
+Runs of some lines don't count; stale results do. The box changes as an ordinary edit: one undo
+step per run's outcome (a sub-item and its parent together), the buffer marked modified, written
+only by `:w`. Nothing changes when the box already says it, and items without blocks are never
+touched. The blocks must be inside the item, indented like its text:
+
+````markdown
+- [ ] build
+
+  ```sh
+  cargo build
+  ```
+
+- [ ] test
+  - [ ] unit
+
+    ```sh
+    cargo test --lib
+    ```
+````
+
+A fence indented further (six spaces under `- [ ]`) is not a fenced block in Markdown
+(CommonMark): it is code text in the item's paragraph, and it never runs.
+
+**Export, Index and the pin.** The export keeps the blocks and the boxes as they stand, with no
+results. In Codex's Index a document's row adds its runs (`2 diagrams · 4 ok · 1 failed`) and its
+outline lists its checklist items with their boxes and states (`[x] build · ok`, `[ ] deploy · not
+run`); nothing in Codex runs anything. The pin doesn't apply to runs: a block runs on the working
+tree as it is.
+
+| Work | When | What it costs |
+| --- | --- | --- |
+| Finding the blocks | When a Folio document's text changes and it is drawn | One parse of its text (the same parser as render mode) |
+| A run | When you press the key | A pty and the block's shell; a redraw every 100 ms while it goes |
+| Staleness | On a change of a buffer, a save | A time kept per repository root |
+
+Limitations:
+
+- Runs are in Folio documents only (`.vortex/folios/`).
+- A run's terminal is a terminal like `:sh`'s: its scrollback is the terminal's, and it goes when
+  the terminal is closed.
+- On Windows a block runs, but `:folio-run-stop` can't stop it: closing its terminal does.
+- `zsh` and `fish` blocks need that shell installed; nothing falls back to another shell.
 
 #### Cost
 

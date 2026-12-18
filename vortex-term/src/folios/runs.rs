@@ -71,7 +71,7 @@ impl Asked {
     /// The block on `line`, whole.
     pub fn line(line: usize) -> Self {
         Self {
-            lines: vec![line..line + 1],
+            lines: std::iter::once(line..line + 1).collect(),
             cursor: true,
         }
     }
@@ -527,19 +527,28 @@ pub fn stop(editor: &mut Editor) -> anyhow::Result<()> {
     }) else {
         bail!("no run of this block is going");
     };
-    signal(editor, screen, libc::SIGTERM);
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        job::dispatch(move |editor, _| {
-            if store::with(|runs| runs.going.contains_key(&id)) {
-                signal(editor, screen, libc::SIGKILL);
-            }
-        })
-        .await;
-    });
-    Ok(())
+    #[cfg(unix)]
+    {
+        signal(editor, screen, libc::SIGTERM);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            job::dispatch(move |editor, _| {
+                if store::with(|runs| runs.going.contains_key(&id)) {
+                    signal(editor, screen, libc::SIGKILL);
+                }
+            })
+            .await;
+        });
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (id, screen);
+        bail!("a run's processes can't be stopped here: close its terminal")
+    }
 }
 
+#[cfg(unix)]
 fn signal(editor: &Editor, screen: ScreenId, signal: i32) {
     if let Some(terminal) = editor.terminals.get(screen) {
         if let Err(err) = terminal.shell.signal_group(signal) {

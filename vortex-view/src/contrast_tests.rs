@@ -562,6 +562,29 @@ fn contrast_of_codex_cursor_is_enough_in_every_built_in_theme() {
     }
 }
 
+/// The Folio runs' results (drawn after a block's fence) and the marks for hidden characters
+/// are set in every built-in theme and read on the background.
+#[test]
+fn contrast_of_folio_runs_is_enough_in_every_built_in_theme() {
+    for &name in VORTEX_THEMES {
+        let theme = Loader::new(&[]).load(name).unwrap();
+        let mut short = Vec::new();
+        for state in ["running", "passed", "failed", "stopped", "char"] {
+            let scope = format!("ui.folio.run.{state}");
+            let style = theme.try_get_exact(&scope);
+            assert!(style.is_some(), "{name}: {scope} is not set");
+            let style = style.unwrap();
+            let fg = style.fg.or(theme.get("ui.text").fg).unwrap();
+            let bg = style.bg.or(theme.get("ui.background").bg).unwrap();
+            let ratio = ratio(fg, bg);
+            if ratio < 4.5 {
+                short.push(format!("{scope}: {ratio:.2} < 4.5"));
+            }
+        }
+        assert!(short.is_empty(), "{name}: too little contrast: {short:#?}");
+    }
+}
+
 /// Whitespace rendering puts a glyph on every line and in every indent, so it must be quiet:
 /// visible when looked for (at least 1.3 against the background, the bar of a selection), well
 /// under the text (at most half the text's ratio) and no brighter than the indent guides, which

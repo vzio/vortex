@@ -90,6 +90,9 @@ pub fn style(theme: &Theme, state: &State, stale: bool) -> Style {
     }
 }
 
+/// A text drawn with its style: a block's label, the summary.
+pub type Label = (String, Style);
+
 /// The style of a hidden character's mark.
 pub fn mark_style(theme: &Theme) -> Style {
     theme.get_or("ui.folio.run.char", "warning")
@@ -102,7 +105,7 @@ pub fn labels(
     runs: &Runs,
     path: &Path,
     runnable: &Runnable,
-) -> (HashMap<usize, (String, Style)>, Option<(String, Style)>) {
+) -> (HashMap<usize, Label>, Option<Label>) {
     let root = super::root_of(path);
     let mut labels = HashMap::new();
     for block in &runnable.blocks {

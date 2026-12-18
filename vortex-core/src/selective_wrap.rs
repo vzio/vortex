@@ -76,7 +76,8 @@ impl UnwrappedLines {
     /// The lines of a text of `len` lines that aren't `wrapped`: with soft wrap off, the only
     /// lines that wrap are those.
     pub fn all_but(wrapped: &UnwrappedLines, len: usize) -> Self {
-        Self::new(vec![0..len]).without(wrapped)
+        let all: Vec<Range<usize>> = std::iter::once(0..len).collect();
+        Self::new(all).without(wrapped)
     }
 }
 

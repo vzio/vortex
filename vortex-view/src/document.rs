@@ -200,8 +200,10 @@ pub struct CharMarks {
 /// The lines of a document that soft wrap whatever `soft-wrap` says (this fork): a Folio
 /// document's shell blocks, so that every character of a command that may run shows. Set once by
 /// the application; none when unset.
-pub static ALWAYS_WRAPPED: std::sync::OnceLock<fn(&Document) -> Vec<std::ops::Range<usize>>> =
-    std::sync::OnceLock::new();
+pub static ALWAYS_WRAPPED: std::sync::OnceLock<AlwaysWrapped> = std::sync::OnceLock::new();
+
+/// What finds a document's lines that always soft wrap ([`ALWAYS_WRAPPED`]).
+pub type AlwaysWrapped = fn(&Document) -> Vec<std::ops::Range<usize>>;
 
 /// What the unwrapped lines of a document were computed for.
 #[derive(Debug)]
