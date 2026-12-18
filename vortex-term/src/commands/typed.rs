@@ -510,6 +510,9 @@ fn write_impl(
         let doc_id = doc!(cx.editor).id();
         crate::handlers::disk::check_docs(cx.editor, [doc_id]);
     }
+    // a Folio document (this fork) gets its pin, and keeps the text of uncommitted snippets
+    let current = doc!(cx.editor).id();
+    crate::folios::commands::before_save(cx.editor, current);
     let config = cx.editor.config();
     let (view, doc) = current!(cx.editor);
     let doc_id = doc.id();
@@ -1002,6 +1005,8 @@ pub fn write_all_impl(
         .collect();
 
     for (doc_id, target_view) in saves {
+        // a Folio document (this fork): its pin, and its uncommitted snippets' text
+        crate::folios::commands::before_save(cx.editor, doc_id);
         let doc = doc_mut!(cx.editor, &doc_id);
         let view = view_mut!(cx.editor, target_view);
 
@@ -3068,6 +3073,112 @@ fn folio_restore(
     crate::codex::folio::restore()
 }
 
+fn folio_save(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::folios::commands::save(cx.editor, &args.join(" "), false)
+}
+
+fn force_folio_save(
+    cx: &mut compositor::Context,
+    args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::folios::commands::save(cx.editor, &args.join(" "), true)
+}
+
+fn folio_new(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::folios::commands::new(cx.editor, &args.join(" "))
+}
+
+fn folio_open(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    if !args.is_empty() {
+        return crate::folios::commands::open(cx.editor, &args.join(" "));
+    }
+    cx.jobs.callback(async move {
+        let call = move |editor: &mut Editor, compositor: &mut Compositor| {
+            match crate::folios::show::picker(editor) {
+                Some(picker) => compositor.push(Box::new(overlaid(picker))),
+                None => editor.set_error("No Folio documents in this repository yet"),
+            }
+        };
+        Ok(Callback::EditorCompositor(Box::new(call)))
+    });
+    Ok(())
+}
+
+fn folio_load(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::folios::commands::load(cx.editor)
+}
+
+fn folio_unbind(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::codex::folio::unbind(cx.editor)
+}
+
+fn folio_repin(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    let done = crate::folios::commands::repin(cx.editor)?;
+    cx.editor.set_status(done);
+    Ok(())
+}
+
+fn folio_export_impl(
+    cx: &mut compositor::Context,
+    args: Args,
+    event: PromptEvent,
+    force: bool,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    let path = (!args.is_empty()).then(|| args.join(" "));
+    let done = crate::folios::commands::export(cx.editor, path.as_deref(), force)?;
+    cx.editor.set_status(done);
+    Ok(())
+}
+
+fn folio_export(
+    cx: &mut compositor::Context,
+    args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    folio_export_impl(cx, args, event, false)
+}
+
+fn force_folio_export(
+    cx: &mut compositor::Context,
+    args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    folio_export_impl(cx, args, event, true)
+}
+
 fn watch(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
     if event != PromptEvent::Validate {
         return Ok(());
@@ -4973,6 +5084,105 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         completer: CommandCompleter::none(),
         signature: Signature {
             positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-save",
+        aliases: &[],
+        doc: "Save the Folio window's page as a Folio document `.vortex/folios/<name>.md` (a heading, the pin, the page's diagram block), open it and bind the window to its block.",
+        fun: folio_save,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (1, None),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-save!",
+        aliases: &[],
+        doc: "Like folio-save, replacing an existing document of that name.",
+        fun: force_folio_save,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (1, None),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-new",
+        aliases: &[],
+        doc: "A new Folio document `.vortex/folios/<name>.md`: a heading, the pin and an empty diagram block, written on :w.",
+        fun: folio_new,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (1, None),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-open",
+        aliases: &[],
+        doc: "Open a Folio document by its name; without one, pick it from the repository's documents.",
+        fun: folio_open,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, None),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-load",
+        aliases: &[],
+        doc: "Show the diagram block under the cursor of a Folio document in the Folio window, bound to it.",
+        fun: folio_load,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-unbind",
+        aliases: &[],
+        doc: "Let the Folio window's document diagram go: the session's Folio comes back.",
+        fun: folio_unbind,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-repin",
+        aliases: &[],
+        doc: "Pin the Folio document to HEAD and refresh its snippets, references and diagrams as if written today (undoable, written with :w).",
+        fun: folio_repin,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-export",
+        aliases: &[],
+        doc: "Export the Folio document as plain Markdown (diagrams as Mermaid): to a path, by default `<name>.export.md` beside it.",
+        fun: folio_export,
+        completer: CommandCompleter::all(completers::filename),
+        signature: Signature {
+            positionals: (0, None),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-export!",
+        aliases: &[],
+        doc: "Like folio-export, replacing an existing file.",
+        fun: force_folio_export,
+        completer: CommandCompleter::all(completers::filename),
+        signature: Signature {
+            positionals: (0, None),
             ..Signature::DEFAULT
         },
     },

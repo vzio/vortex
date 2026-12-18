@@ -29,16 +29,23 @@
 //!   the Bibliography's relations of the focus and the cursor (implementations, definitions,
 //!   references), the history when a file's Bibliography shows, and every file's imports in the
 //!   background (they weigh).
+//! - **Folio documents** (this fork, see FORK.md, "Folio documents"): read as text when the
+//!   Index first draws and again after `session::folio_docs_changed` (a save of one, the disk
+//!   looked at again). The repository's level lists them in a Folios section after its own; a
+//!   file or a symbol they mention lists them in its Bibliography and says `in 2 folios`. The
+//!   cursor on one shows its outline in the right column and its first diagram in the
+//!   minimap's room; `Enter` opens it (at its first mention of the focus).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use tui::buffer::Buffer as Surface;
 use vortex_codex::lsp::Ask;
 use vortex_codex::model::{History, Load, Model, NodeId, NodeKind, RelatedState, Relation};
 use vortex_codex_layout::index::{self as layout, Index, IndexView, Paint, Role};
 use vortex_codex_layout::minimap::{self, Minimap, MinimapView, Tone};
-use vortex_codex_layout::sections::{self, SectionKind};
-use vortex_codex_layout::{describe, NodeId as GraphId};
+use vortex_codex_layout::sections::{self, Section, SectionKind, Text};
+use vortex_codex_layout::{describe, Graph, Kind, NodeId as GraphId};
 use vortex_view::{
     graphics::{Modifier, Rect, Style},
     input::KeyEvent,
@@ -48,6 +55,7 @@ use vortex_view::{
 
 use super::super::session::{self, Map, Session, Wants};
 use super::{live_children, Codex, KeyResult, Place};
+use crate::folios::scan::Documents;
 
 /// The functions whose callers and calls are asked at most, around the cursor.
 const FUNCTIONS_AHEAD: usize = 64;
@@ -63,8 +71,55 @@ pub(super) struct Settle {
     pub wait: Option<u64>,
 }
 
-/// An item of the middle column: its section and its node.
-type Item = (usize, NodeId);
+/// A row of the middle column the cursor can be on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Row {
+    /// An item: its section and its node.
+    Node(usize, NodeId),
+    /// A Folio document: its section and its index there.
+    Text(usize, usize),
+}
+
+impl Row {
+    fn section(self) -> usize {
+        match self {
+            Row::Node(section, _) | Row::Text(section, _) => section,
+        }
+    }
+}
+
+/// What the minimap's room shows a document's diagram for: the documents read (by address),
+/// the document, the room's width and height.
+pub(super) type FolioMapKey = (usize, usize, usize, usize);
+
+/// The Folio documents listed below `id`, each with its index among them: all of them at the
+/// repository's level, those that mention it below a file or a symbol (with the line they
+/// first do).
+fn folio_texts(docs: &Documents, graph: &Graph, id: GraphId) -> Vec<(usize, Text)> {
+    if id == Graph::ROOT {
+        return docs
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(at, entry)| (at, Text::new(&entry.title, entry.counts())))
+            .collect();
+    }
+    if !matches!(graph.node(id).kind, Kind::File | Kind::Type | Kind::Member) {
+        return Vec::new();
+    }
+    let path = graph.path(id);
+    docs.mentioning(&path)
+        .iter()
+        .map(|&at| {
+            let entry = &docs.entries[at];
+            let line = entry
+                .first_mention(&path)
+                .map(|line| format!("line {}", line + 1))
+                .unwrap_or_default();
+            (at, Text::new(&entry.title, line))
+        })
+        .collect()
+}
 
 /// The minimap last drawn: for the map's version and the view it was made for.
 pub(super) struct MinimapCache {
@@ -124,7 +179,7 @@ impl Codex {
                 Some(Load::Failed(error)) => format!("no symbols: {error}"),
                 _ => loading,
             },
-            SectionKind::Members => return None,
+            SectionKind::Members | SectionKind::Folios | SectionKind::Outline => return None,
             SectionKind::Imports => {
                 if !answers(Ask::Definition) {
                     no_server("imports")
@@ -252,6 +307,17 @@ impl Codex {
         width: usize,
         height: usize,
     ) -> Option<String> {
+        if session.folio_docs.is_none() {
+            // the documents open in the editor as their buffers say
+            let open = |path: &Path| {
+                editor
+                    .documents()
+                    .find(|doc| doc.path().is_some_and(|at| at == path))
+                    .map(|doc| doc.text().to_string())
+            };
+            session.folio_docs = Some(Arc::new(Documents::read(&session.root, &open)));
+        }
+        let docs = session.folio_docs.clone().unwrap_or_default();
         let version = session.version;
         let asked = session.epoch();
         let behind = session.maps_behind();
@@ -271,6 +337,12 @@ impl Codex {
         {
             self.place.focus = model.node(self.place.cursor).parent.unwrap_or(Model::ROOT);
             self.place.section = 0;
+        }
+        if self
+            .text
+            .is_some_and(|(focus, _, _)| focus != self.place.focus)
+        {
+            self.text = None;
         }
         if self.settle.focus != Some(self.place.focus) {
             self.settle = Settle {
@@ -337,6 +409,36 @@ impl Codex {
             view.scroll = self.scroll;
             view.minimap = self.minimap;
             view.on_folio = on_folio.clone();
+            // the Folio documents: below the focus and the cursor's node, and what they mention
+            let mut below = vec![focus];
+            if cursor != focus {
+                below.push(cursor);
+            }
+            for id in below {
+                let texts = folio_texts(&docs, &map.graph, id);
+                if !texts.is_empty() {
+                    let texts = texts.into_iter().map(|(_, text)| text).collect();
+                    view.texts
+                        .push((id, Section::of_texts(SectionKind::Folios, texts)));
+                }
+            }
+            view.in_folios = docs
+                .by_path
+                .iter()
+                .filter_map(|(path, at)| Some((map.graph.find(path)?, at.len())))
+                .filter(|(id, _)| *id != Graph::ROOT)
+                .collect();
+            view.in_folios.sort();
+            if let Some((_, section, index)) = self.text {
+                view.text_cursor = Some((section, index));
+                if let Some((at, _)) = folio_texts(&docs, &map.graph, focus).get(index) {
+                    view.outline = docs.entries[*at]
+                        .outline()
+                        .into_iter()
+                        .map(|(_, line)| Text::new(line, ""))
+                        .collect();
+                }
+            }
             view.order = self.settle.order.as_ref().map(|order| {
                 order
                     .iter()
@@ -380,6 +482,18 @@ impl Codex {
             }
             let (_, _, index) = self.index.as_ref()?;
             self.scroll = index.scroll();
+            // a document the cursor was on and isn't listed any more: back to the items
+            let on_text = index
+                .middle()
+                .and_then(|column| column.text(column.marked?))
+                .is_some();
+            if self.text.is_some() && !on_text {
+                self.text = None;
+                continue;
+            }
+            if on_text {
+                break;
+            }
             // the cursor on the item marked
             hovered = index.hovered();
             let Some((section, id)) = hovered else { break };
@@ -392,11 +506,25 @@ impl Codex {
             self.place.cursor = model_id;
             self.place.section = section;
         }
-        let info = hovered
-            .map(|(_, cursor)| describe(&map.graph, &map.facts, cursor))
-            .unwrap_or_default();
+        let info = match self.document(&docs, map) {
+            Some(at) => {
+                let entry = &docs.entries[at];
+                let path = entry.path.strip_prefix(&model.root).unwrap_or(&entry.path);
+                format!("{} · {} · {}", entry.title, path.display(), entry.counts())
+            }
+            None => hovered
+                .map(|(_, cursor)| {
+                    let said = describe(&map.graph, &map.facts, cursor);
+                    match docs.mentioning(&map.graph.path(cursor)).len() {
+                        0 => said,
+                        count => format!("{said} · {}", layout::in_folios(count)),
+                    }
+                })
+                .unwrap_or_default(),
+        };
 
-        // the minimap, for the item the cursor is on
+        // the minimap, for the item the cursor is on, or a document's first diagram
+        self.update_folio_map(&docs, map);
         self.update_minimap(session, editor, version);
 
         // the order holds once the weights are in (every file's import sites counted, every
@@ -678,6 +806,23 @@ impl Codex {
                 surface[at].set_char(glyph.ch).set_style(style);
             }
         }
+        if let (Some(room), Some((_, page))) = (index.minimap, &self.folio_map) {
+            // a document's first diagram
+            let sheet = &page.sheet;
+            for y in 0..sheet.height.min(height).min(room.h.max(0) as usize) {
+                for x in 0..sheet.width.min(room.w.max(0) as usize) {
+                    let mark = sheet.get(x, y);
+                    let column = room.x as usize + x;
+                    if mark.ch == ' ' || column >= area.width as usize {
+                        continue;
+                    }
+                    let style = crate::codex::folio::ink_style(theme, mark.ink);
+                    let at = (area.x + column as u16, area.y + 1 + y as u16);
+                    surface[at].set_char(mark.ch).set_style(style);
+                }
+            }
+            return;
+        }
         let (Some(room), Some(cache)) = (index.minimap, &self.minimap_cache) else {
             return;
         };
@@ -827,30 +972,82 @@ impl Codex {
         })
     }
 
-    /// The middle column's items (section, model id) in order, and the cursor's position among
-    /// them, as drawn.
-    fn column(&self) -> Option<(Vec<Item>, Option<usize>)> {
+    /// The middle column's rows the cursor can be on (its items and its documents) in order,
+    /// and the cursor's position among them, as drawn.
+    fn column(&self) -> Option<(Vec<Row>, Option<usize>)> {
         let (_, _, index) = self.index.as_ref()?;
         let column = index.middle()?;
         session::with(|session| {
             let map = session.map.as_ref()?;
-            let mut items = Vec::new();
+            let mut rows = Vec::new();
             let mut at = None;
             for entry in 0..column.entries.len() {
-                let Some((section, id)) = column.item(entry) else {
-                    continue;
-                };
-                let Some(&model_id) = map.to_model.get(&id) else {
-                    continue;
+                let row = match (column.item(entry), column.text(entry)) {
+                    (Some((section, id)), _) => {
+                        let Some(&model_id) = map.to_model.get(&id) else {
+                            continue;
+                        };
+                        Row::Node(section, model_id)
+                    }
+                    (None, Some((section, index, _))) => Row::Text(section, index),
+                    (None, None) => continue,
                 };
                 if column.marked == Some(entry) {
-                    at = Some(items.len());
+                    at = Some(rows.len());
                 }
-                items.push((section, model_id));
+                rows.push(row);
             }
-            Some((items, at))
+            Some((rows, at))
         })
         .flatten()
+    }
+
+    /// Puts the cursor on `row`.
+    fn go_row(&mut self, row: Row) {
+        self.settle_order();
+        match row {
+            Row::Node(section, id) => {
+                self.text = None;
+                (self.place.section, self.place.cursor) = (section, id);
+            }
+            Row::Text(section, index) => {
+                self.text = Some((self.place.focus, section, index));
+                self.place.section = section;
+            }
+        }
+    }
+
+    /// The document the cursor is on, if it is on one: its index among `docs`.
+    fn document(&self, docs: &Documents, map: &Map) -> Option<usize> {
+        let (focus, _, index) = self.text?;
+        let focus = map.to_graph.get(&focus)?;
+        Some(folio_texts(docs, &map.graph, *focus).get(index)?.0)
+    }
+
+    /// Draws the first diagram of the document under the cursor for the minimap's room, when
+    /// it changed; nothing when the cursor isn't on a document with a diagram.
+    fn update_folio_map(&mut self, docs: &Arc<Documents>, map: &Map) {
+        let room = self.index.as_ref().and_then(|(_, _, index)| index.minimap);
+        let wanted = self.document(docs, map).zip(room).and_then(|(at, room)| {
+            let diagram = docs.entries[at].diagrams.first()?;
+            let key = (
+                Arc::as_ptr(docs) as usize,
+                at,
+                room.w.max(0) as usize,
+                room.h.max(0) as usize,
+            );
+            Some((key, diagram))
+        });
+        let Some((key, diagram)) = wanted else {
+            self.folio_map = None;
+            return;
+        };
+        if self.folio_map.as_ref().is_some_and(|(at, _)| *at == key) {
+            return;
+        }
+        let folio = crate::folios::diagram::folio_of(diagram, None);
+        let page = vortex_codex_layout::folio::page(&folio, key.2, key.3);
+        self.folio_map = Some((key, page));
     }
 
     /// The kind of the cursor's section in the Index.
@@ -865,14 +1062,13 @@ impl Codex {
     }
 
     fn type_digit(&mut self, digit: char) {
-        let Some((items, _)) = self.column() else {
+        let Some((rows, _)) = self.column() else {
             return;
         };
         let section = self.place.section;
-        let in_section: Vec<NodeId> = items
-            .iter()
-            .filter(|(s, _)| *s == section)
-            .map(|&(_, id)| id)
+        let in_section: Vec<Row> = rows
+            .into_iter()
+            .filter(|row| row.section() == section)
             .collect();
         if in_section.is_empty() {
             return;
@@ -884,19 +1080,17 @@ impl Codex {
         let number: usize = self.digits.parse().unwrap_or(0);
         self.digits.clear();
         if (1..=in_section.len()).contains(&number) {
-            self.settle_order();
-            self.place.cursor = in_section[number - 1];
+            self.go_row(in_section[number - 1]);
         }
     }
 
-    /// `j` `k`: the next or previous item of the middle column, across its sections.
+    /// `j` `k`: the next or previous row of the middle column, across its sections.
     fn step(&mut self, by: isize) {
-        let Some((items, Some(at))) = self.column() else {
+        let Some((rows, Some(at))) = self.column() else {
             return;
         };
-        let to = (at as isize + by).clamp(0, items.len() as isize - 1) as usize;
-        self.settle_order();
-        (self.place.section, self.place.cursor) = items[to];
+        let to = (at as isize + by).clamp(0, rows.len() as isize - 1) as usize;
+        self.go_row(rows[to]);
     }
 
     /// `h`: up a level, the cursor on where it was.
@@ -910,6 +1104,7 @@ impl Codex {
             return;
         };
         let (focus, parent) = parent;
+        self.text = None;
         self.go(Place {
             focus: parent,
             cursor: focus,
@@ -921,6 +1116,9 @@ impl Codex {
     /// `l`: into the cursor's item, when something is below it (a folder, a code file, a type,
     /// a function).
     fn down(&mut self) {
+        if self.text.is_some() {
+            return;
+        }
         let into = session::with(|session| {
             let (model, map) = (session.model.as_ref()?, session.map.as_ref()?);
             let cursor = Self::alive(model, self.place.cursor);
@@ -956,6 +1154,31 @@ impl Codex {
             Go(Place),
             Docs(NodeId),
             Down,
+        }
+        if self.text.is_some() {
+            // a Folio document: opened, at its first mention of the focus
+            let opened = session::with(|session| {
+                let (docs, map, model) = (
+                    session.folio_docs.as_ref()?,
+                    session.map.as_ref()?,
+                    session.model.as_ref()?,
+                );
+                let entry = &docs.entries[self.document(docs, map)?];
+                let line = match self.place.focus == Model::ROOT {
+                    true => None,
+                    false => entry.first_mention(&map.graph.path(Self::graph_id(
+                        map,
+                        model,
+                        self.place.focus,
+                    ))),
+                };
+                Some((entry.path.clone(), line))
+            })
+            .flatten();
+            return match opened {
+                Some((path, line)) => KeyResult::Open(path, line),
+                None => KeyResult::Consumed,
+            };
         }
         let kind = self.section_kind(self.place.section);
         let focus = self.place.focus;

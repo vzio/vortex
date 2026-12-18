@@ -79,6 +79,8 @@ pub struct CodeBlock {
     /// How much of a line shows: the code's width, less a cell at each side for the markers
     /// when lines are cut.
     pub visible: usize,
+    /// Where `Enter` on its lines goes (a Folio document's snippet), as a link.
+    pub link: Option<usize>,
 }
 
 impl CodeBlock {
@@ -136,6 +138,25 @@ impl Page {
         Self::with_diagrams(source, widths, theme, loader, &Default::default())
     }
 
+    /// [`Page::with_diagrams`], with what a Folio document adds (this fork).
+    pub fn with_folio(
+        source: &str,
+        widths: Widths,
+        theme: &Theme,
+        loader: &syntax::Loader,
+        commands: &std::collections::BTreeMap<String, String>,
+        folio: Option<&dyn parse::Additions>,
+    ) -> Self {
+        let styles = Styles::new(theme);
+        let diagrams = parse::Diagrams {
+            width: widths.wide.max(widths.prose).saturating_sub(2).max(1),
+            commands,
+            folio,
+        };
+        let parsed = parse::parse(source, &styles, theme, loader, &diagrams);
+        Self::lay_out(source, parsed, widths, &styles)
+    }
+
     /// The page, its diagrams drawn by `commands` for their languages (Mermaid built in, see
     /// [`crate::diagram`]), as wide as the window lets code blocks be.
     pub fn with_diagrams(
@@ -150,6 +171,7 @@ impl Page {
             // a code block's own margins: a cell on each side
             width: widths.wide.max(widths.prose).saturating_sub(2).max(1),
             commands,
+            folio: None,
         };
         let parsed = parse::parse(source, &styles, theme, loader, &diagrams);
         Self::lay_out(source, parsed, widths, &styles)
@@ -227,6 +249,7 @@ impl Page {
             Target::Url(url) | Target::Wiki(url) => {
                 url.strip_prefix('#').and_then(|anchor| self.anchor(anchor))
             }
+            Target::Place(_) => None,
         }
     }
 
@@ -482,7 +505,12 @@ impl Layout<'_> {
                     self.emit_filled(line.pieces, band.map(|style| (end, style)), source);
                 }
             }
-            Block::Code { lines, first } => {
+            Block::Code {
+                lines,
+                first,
+                link,
+                drawn,
+            } => {
                 // never wrapped: the whole lines, which the view scrolls sideways block by block;
                 // as wide as the prose, or wider into the window's room, or the window's width
                 let first_line = self.line_of(*first);
@@ -508,7 +536,8 @@ impl Layout<'_> {
                     for (text, span_style) in spans {
                         push_piece(&mut pieces, Piece::new(text.as_str(), *span_style));
                     }
-                    self.emit_filled(pieces, Some((end, style)), first_line + i);
+                    let line = if *drawn { first_line } else { first_line + i };
+                    self.emit_filled(pieces, Some((end, style)), line);
                 }
                 if lines.is_empty() {
                     self.emit_filled(vec![Piece::new(" ", style)], Some((end, style)), first_line);
@@ -524,6 +553,7 @@ impl Layout<'_> {
                     column,
                     widest,
                     visible,
+                    link: *link,
                 });
             }
             Block::Html { lines, first } => {

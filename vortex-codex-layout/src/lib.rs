@@ -16,9 +16,12 @@
 //!   to the Folio.
 //! - [`index`]: the Index, columns of a folder's (or a file's) children, numbered by weight.
 //! - [`navigate`]: the cursor's moves between cards, and the info line.
+//! - [`block`]: a Folio diagram as text, the body of a ```` ```codex ```` block in a Folio
+//!   document.
 //! - [`folio`]: a Folio, the items chosen and only the relations among them, laid out by
 //!   their direction and drawn with orthogonal lines.
 
+pub mod block;
 pub mod cards;
 pub mod cycles;
 pub mod folio;

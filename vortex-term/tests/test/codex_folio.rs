@@ -309,7 +309,7 @@ fn assert_drawing_sane(app: &Application) {
     for y in 0..page.sheet.height {
         for x in 0..page.sheet.width {
             let mark = page.sheet.get(x, y);
-            if let Ink::Arrow(kind) = mark.ink {
+            if let Ink::Arrow(kind, _) = mark.ink {
                 assert!(
                     ['>', '<', '^', 'v'].contains(&mark.ch),
                     "{:?} is not an arrow:\n{text}",

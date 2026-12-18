@@ -156,6 +156,9 @@ pub struct Session {
     pub servers_started: bool,
     /// The running servers that are initialized, last seen: one more and the screens ask again.
     ready_servers: usize,
+    /// The repository's Folio documents, read as text for the Index (this fork, see FORK.md,
+    /// "Folio documents"): when the Index first draws, again after [`folio_docs_changed`].
+    pub folio_docs: Option<std::sync::Arc<crate::folios::scan::Documents>>,
 }
 
 /// Who wants something asked: the Index (or the Atlas) of a Codex screen, or the Folio.
@@ -309,6 +312,17 @@ pub fn root() -> Option<PathBuf> {
     with(|session| session.root.clone())
 }
 
+/// Folio documents may have changed (one was saved, or the disk is looked at again): the
+/// Index reads them again when it next draws. Nothing while no session is open.
+pub fn folio_docs_changed() {
+    with(|session| session.folio_docs = None);
+}
+
+/// Whether a screen holds the session (Codex or the Folio is open).
+pub fn in_use() -> bool {
+    with(|session| session.leases > 0).unwrap_or(false)
+}
+
 impl Session {
     fn new(root: PathBuf) -> Self {
         let (sender, messages) = mpsc::unbounded_channel();
@@ -340,6 +354,7 @@ impl Session {
             wants: [None, None],
             restarts: 0,
             folio: None,
+            folio_docs: None,
             servers_started: false,
             ready_servers: 0,
         }
@@ -802,16 +817,10 @@ impl Session {
             .any(|job| matches(job) && !self.done.contains(job))
     }
 
-    /// How many maps from now hold everything that arrived: 0 when the map has it all, 1 when
-    /// the next rebuild will, 2 when a rebuild is under way that may have started without it.
+    /// How many maps from now hold everything that arrived: one for a rebuild under way (it
+    /// has what arrived before it started), one more for what arrived since (the next rebuild).
     pub fn maps_behind(&self) -> u64 {
-        if self.building {
-            2
-        } else if self.dirty_nodes || self.dirty_edges {
-            1
-        } else {
-            0
-        }
+        u64::from(self.building) + u64::from(self.dirty_nodes || self.dirty_edges)
     }
 
     /// How many of the plan's jobs of each kind are done: `(symbols, calls, callers,

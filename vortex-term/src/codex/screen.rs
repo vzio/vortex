@@ -134,6 +134,12 @@ pub struct Codex {
     /// A package asked for and not known yet, and the place shown meanwhile: the package's
     /// node once an answer points into it, if the place is still that one.
     package: Option<(String, Place)>,
+    /// The cursor on a Folio document of the middle column (an entry that isn't a node): the
+    /// focus it was for, its section and its index there.
+    text: Option<(NodeId, usize, usize)>,
+    /// The first diagram of the document under the cursor, drawn in the minimap's room: for
+    /// the documents read, the document and the room's size.
+    folio_map: Option<(index::FolioMapKey, vortex_codex_layout::folio::Page)>,
 }
 
 impl Codex {
@@ -168,6 +174,8 @@ impl Codex {
             minimap_cache: None,
             want_section: None,
             package: None,
+            text: None,
+            folio_map: None,
         }
     }
 
@@ -178,6 +186,7 @@ impl Codex {
         self.drawing = None;
         self.index = None;
         self.minimap_cache = None;
+        self.folio_map = None;
         self.wants = None;
     }
 
@@ -568,6 +577,7 @@ impl Codex {
 
     /// Moves to a new place, recording the one it leaves.
     fn go(&mut self, place: Place) {
+        self.text = None;
         if place != self.place {
             self.back.push(self.place);
             self.place = place;

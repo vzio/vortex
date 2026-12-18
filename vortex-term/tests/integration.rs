@@ -22,6 +22,7 @@ mod test {
     mod codex_bibliography;
     mod codex_facts;
     mod codex_folio;
+    mod codex_folios_index;
     mod codex_index;
     mod codex_minimap;
     mod codex_servers;
@@ -38,6 +39,7 @@ mod test {
     #[allow(dead_code)]
     mod fake_lsp;
     mod file_history;
+    mod folio_documents;
     mod git_log;
     mod goto_word;
     mod hex_view;

@@ -17,12 +17,19 @@
 //! - **Stories**: a symbol with its users (the functions or files its references are in), its
 //!   callers, its callees or its implementations. They are added as the answers arrive
 //!   (references stream in), until the relation is answered and the map holds it.
+//! - **Bound to a document**: the window can show a diagram block of a Folio document instead
+//!   (see `crate::folios` and FORK.md, "Folio documents"). The block's text is then the one
+//!   source of truth: the window's Folio is made from it whenever it changes (a hand edit, an
+//!   undo), and what the window does (a send, a story, `d`) is written into it at once, as an
+//!   edit of the document. The session's own Folio is set aside meanwhile, and comes back when
+//!   the block is let go ([`unbind`]).
 
 use std::path::{Path, PathBuf};
 
 use tui::buffer::Buffer as Surface;
 use vortex_codex::lsp::Ask;
 use vortex_codex::model::{Load, Model, NodeId, NodeKind, RelatedState, Relation};
+use vortex_codex_layout::block;
 use vortex_codex_layout::folio::{self as layout, Folio, FolioView, Ink, ItemKind, Page};
 use vortex_codex_layout::sections::{self, SectionKind};
 use vortex_codex_layout::{Direction, EdgeKind, Graph, Kind, NodeId as GraphId};
@@ -32,7 +39,7 @@ use vortex_view::{
     keyboard::{KeyCode, KeyModifiers},
     screen::{Placement, Screen, ScreenId, ScreenKind},
     tree::Layout,
-    Editor,
+    DocumentId, Editor,
 };
 
 use super::session::{self, Lease, Map, Owner, Session, Wants};
@@ -120,6 +127,53 @@ pub struct FolioState {
     /// The items' nodes in the graph, for the marks in Codex: for the map's version and the
     /// Folio's.
     marks: Option<((u64, u64), Vec<GraphId>)>,
+    /// The diagram block the window shows, if it is bound to one.
+    pub binding: Option<Binding>,
+    /// The session's Folio, set aside while the window is bound.
+    unbound: Option<Unbound>,
+}
+
+/// The diagram block of a Folio document the window shows. Its text is the truth; this keeps
+/// what it said when last read or written.
+#[derive(Debug)]
+pub struct Binding {
+    pub doc: DocumentId,
+    /// The document's file and its repository's root.
+    pub path: PathBuf,
+    pub root: PathBuf,
+    /// Which diagram block of the document, from 0.
+    pub index: usize,
+    /// The block, as last read from the document or written to it.
+    pub diagram: block::Diagram,
+    /// The lines of the block that weren't read.
+    pub problems: usize,
+    /// The document's pin is HEAD (or it has none): the relations found today are written with
+    /// what the window adds, all of them. Else only those touching what it adds.
+    pub live: bool,
+    /// The pin's commit, as last read.
+    pin: Option<String>,
+    /// The document's version when last read or written.
+    doc_version: i32,
+    /// The Folio's version when it was last made from the block or written to it: a newer one
+    /// is a change by the window, to write.
+    seen: u64,
+    /// The block's text to write into the document, when the window changed it.
+    write: Option<String>,
+    /// Edits written but not yet an undo step: they become one when the stories are in.
+    uncommitted: bool,
+    /// The Folio was last made with all of its items' facts in: compared with today.
+    pub compared: bool,
+}
+
+/// The session's Folio, as it was when the window was bound to a block.
+#[derive(Debug)]
+struct Unbound {
+    folio: Folio,
+    cursor: Option<String>,
+    scroll: (usize, usize),
+    stories: Vec<(NodeId, Story)>,
+    pending: Vec<Pending>,
+    cleared: Option<Cleared>,
 }
 
 impl FolioState {
@@ -359,6 +413,16 @@ pub fn advance(session: &mut Session, editor: &Editor) {
     let Session {
         folio, map, model, ..
     } = session;
+    if let Some(state) = folio.as_mut().filter(|state| state.binding.is_some()) {
+        // what the window did since, written first; then a hand edit of the block, read
+        let graph = map.as_ref().map(|map| &map.graph);
+        prepare_write(state, graph);
+        match read_block(state, editor) {
+            None => unbind_state(state),
+            Some(true) => rebuild(state, graph, false),
+            Some(false) => {}
+        }
+    }
     let (Some(state), Some(map), Some(model)) = (folio.as_mut(), map.as_ref(), model.as_ref())
     else {
         return;
@@ -392,9 +456,22 @@ pub fn advance(session: &mut Session, editor: &Editor) {
     }
     if state.refreshed != version {
         state.refreshed = version;
-        if state.folio.refresh(&map.graph) {
+        if state.binding.is_some() {
+            // the block drawn with today's facts, compared once they are all in
+            let complete = behind == 0 && facts_in(map, model, editor, &state.folio);
+            rebuild(state, Some(&map.graph), complete);
+        } else if state.folio.refresh(&map.graph) {
             state.version += 1;
         }
+    } else if state
+        .binding
+        .as_ref()
+        .is_some_and(|binding| !binding.compared && binding.seen == state.version)
+        && behind == 0
+        && facts_in(map, model, editor, &state.folio)
+    {
+        // the facts the comparison waits for came in
+        rebuild(state, Some(&map.graph), true);
     }
     let mut ended = Vec::new();
     for &(symbol, story) in &state.stories {
@@ -407,6 +484,9 @@ pub fn advance(session: &mut Session, editor: &Editor) {
         }
     }
     state.stories.retain(|story| !ended.contains(story));
+    if state.binding.is_some() {
+        prepare_write(state, Some(&map.graph));
+    }
 }
 
 /// What the Folio wants asked: for each item, its file's symbols (references bind to them), a
@@ -415,17 +495,55 @@ pub fn advance(session: &mut Session, editor: &Editor) {
 /// its stories need.
 fn wants(map: &Map, model: &Model, state: &FolioState) -> Wants {
     let mut wants = Wants::default();
-    fn push<T: PartialEq>(list: &mut Vec<T>, item: T) {
-        if !list.contains(&item) {
-            list.push(item);
+    item_wants(map, model, &state.folio, &mut wants);
+    for &(symbol, story) in &state.stories {
+        symbol_file(model, &mut wants, symbol);
+        match story {
+            Story::Callers => {
+                for function in functions_of(model, symbol, usize::MAX) {
+                    push(&mut wants.callers, function);
+                }
+            }
+            Story::Callees => {
+                for function in functions_of(model, symbol, usize::MAX) {
+                    push(&mut wants.calls, function);
+                }
+            }
+            Story::Implementations => push(&mut wants.related, (symbol, Relation::Implementations)),
+            Story::Users => push(&mut wants.related, (symbol, Relation::References)),
         }
-    }
-    let symbol_file = |wants: &mut Wants, id: NodeId| {
-        if let Some(file) = model.file_of(id).filter(|&file| is_code(model, file)) {
+        for file in story_waiting(map, model, symbol, story) {
             push(&mut wants.symbols, file);
         }
-    };
-    for id in state.folio.ids(&map.graph).into_iter().flatten() {
+    }
+    // what was sent from a buffer, with a place in its file: the file's symbols
+    for pending in &state.pending {
+        if let Some(file) = model
+            .file(&pending.file)
+            .filter(|&file| is_code(model, file))
+        {
+            push(&mut wants.symbols, file);
+        }
+    }
+    wants
+}
+
+fn push<T: PartialEq>(list: &mut Vec<T>, item: T) {
+    if !list.contains(&item) {
+        list.push(item);
+    }
+}
+
+/// The file of `id`, for its symbols, if it is code.
+fn symbol_file(model: &Model, wants: &mut Wants, id: NodeId) {
+    if let Some(file) = model.file_of(id).filter(|&file| is_code(model, file)) {
+        push(&mut wants.symbols, file);
+    }
+}
+
+/// What the items of `folio` want asked (see [`wants`]).
+fn item_wants(map: &Map, model: &Model, folio: &Folio, wants: &mut Wants) {
+    for id in folio.ids(&map.graph).into_iter().flatten() {
         let Some(&id) = map.to_model.get(&id) else {
             continue;
         };
@@ -433,7 +551,7 @@ fn wants(map: &Map, model: &Model, state: &FolioState) -> Wants {
         if node.gone {
             continue;
         }
-        symbol_file(&mut wants, id);
+        symbol_file(model, wants, id);
         let in_code = model.file_of(id).is_some_and(|file| is_code(model, file));
         match node.kind {
             NodeKind::File { code: true, .. } => push(&mut wants.imports, id),
@@ -466,36 +584,6 @@ fn wants(map: &Map, model: &Model, state: &FolioState) -> Wants {
             push(&mut wants.related, (id, Relation::References));
         }
     }
-    for &(symbol, story) in &state.stories {
-        symbol_file(&mut wants, symbol);
-        match story {
-            Story::Callers => {
-                for function in functions_of(model, symbol, usize::MAX) {
-                    push(&mut wants.callers, function);
-                }
-            }
-            Story::Callees => {
-                for function in functions_of(model, symbol, usize::MAX) {
-                    push(&mut wants.calls, function);
-                }
-            }
-            Story::Implementations => push(&mut wants.related, (symbol, Relation::Implementations)),
-            Story::Users => push(&mut wants.related, (symbol, Relation::References)),
-        }
-        for file in story_waiting(map, model, symbol, story) {
-            push(&mut wants.symbols, file);
-        }
-    }
-    // what was sent from a buffer, with a place in its file: the file's symbols
-    for pending in &state.pending {
-        if let Some(file) = model
-            .file(&pending.file)
-            .filter(|&file| is_code(model, file))
-        {
-            push(&mut wants.symbols, file);
-        }
-    }
-    wants
 }
 
 /// What is still coming in for the Folio, for its header: `loading: 2 symbols, 3 calls, users
@@ -507,6 +595,33 @@ fn loading(session: &Session, editor: &Editor) -> String {
     };
     let wanted = wants(map, model, state);
     let mut parts = Vec::new();
+    for (count, noun) in waiting(model, editor, &wanted) {
+        if count > 0 {
+            parts.push(format!("{count} {noun}"));
+        }
+    }
+    parts.extend(state.loading_stories(model));
+    if !state.pending.is_empty() {
+        parts.push(format!("{} to add", state.pending.len()));
+    }
+    match parts.is_empty() {
+        true => String::new(),
+        false => format!("loading: {}", parts.join(", ")),
+    }
+}
+
+/// Whether the facts of every item of `folio` are in: each asked and answered, or no server
+/// answers it. A diagram block is compared with today's facts only then.
+pub fn facts_in(map: &Map, model: &Model, editor: &Editor, folio: &Folio) -> bool {
+    let mut wanted = Wants::default();
+    item_wants(map, model, folio, &mut wanted);
+    waiting(model, editor, &wanted)
+        .iter()
+        .all(|&(count, _)| count == 0)
+}
+
+/// How many of what `wanted` asks are still to come in, by kind.
+fn waiting(model: &Model, editor: &Editor, wanted: &Wants) -> [(usize, &'static str); 4] {
     let path = |file: NodeId| model.root.join(model.path(file));
     let symbols = wanted
         .symbols
@@ -544,24 +659,12 @@ fn loading(session: &Session, editor: &Editor) -> String {
                 )
         })
         .count();
-    for (count, noun) in [
+    [
         (symbols, "symbols"),
         (imports, "imports"),
         (calls, "calls"),
         (related, "relations"),
-    ] {
-        if count > 0 {
-            parts.push(format!("{count} {noun}"));
-        }
-    }
-    parts.extend(state.loading_stories(model));
-    if !state.pending.is_empty() {
-        parts.push(format!("{} to add", state.pending.len()));
-    }
-    match parts.is_empty() {
-        true => String::new(),
-        false => format!("loading: {}", parts.join(", ")),
-    }
+    ]
 }
 
 /// What a key on the Folio did.
@@ -661,8 +764,12 @@ impl FolioScreen {
                 Some(at) => layout::describe(&state.folio, at),
                 None => String::new(),
             };
+            let title = match &state.binding {
+                Some(binding) => bound_title(binding),
+                None => "Folio".to_string(),
+            };
             let header = format!(
-                "Folio  {} cards, {} relations  {loading}",
+                "{title}  {} cards, {} relations  {loading}",
                 state.folio.len(),
                 state.folio.links.len()
             );
@@ -672,6 +779,8 @@ impl FolioScreen {
             Some((header, legend, info, cursor_rect, state.folio.is_empty()))
         })
         .flatten();
+        // what the window did, written into its document's block
+        flush(editor);
         let Some((header, legend, info, cursor_rect, empty)) = drawn else {
             let text = format!("scanning {}", self.root.display());
             surface.set_stringn(area.x, area.y, &text, area.width as usize, inactive);
@@ -770,6 +879,12 @@ impl FolioScreen {
                 clear();
                 KeyResult::Consumed
             }
+            KeyCode::Char('x') => {
+                if let Err(error) = unbind(cx.editor) {
+                    cx.editor.set_error(error.to_string());
+                }
+                KeyResult::Consumed
+            }
             KeyCode::Char('u') => {
                 if let Err(error) = restore() {
                     cx.editor.set_error(error.to_string());
@@ -846,8 +961,8 @@ pub fn story_of_key(c: char) -> Option<Story> {
     })
 }
 
-/// A mark's style.
-fn ink_style(theme: &vortex_view::Theme, ink: Ink) -> Style {
+/// A mark's style (the Folio window's, and a diagram block's in render mode).
+pub fn ink_style(theme: &vortex_view::Theme, ink: Ink) -> Style {
     let bold = Style::default().add_modifier(Modifier::BOLD);
     let inactive = theme.get("ui.text.inactive");
     let line = |kind: layout::RelationKind| match kind {
@@ -861,8 +976,22 @@ fn ink_style(theme: &vortex_view::Theme, ink: Ink) -> Style {
         Ink::Kind => theme.get("type"),
         Ink::Text => theme.get("ui.text"),
         Ink::Absent => inactive.patch(Style::default().add_modifier(Modifier::DIM)),
-        Ink::Line(kind) => line(kind),
-        Ink::Arrow(kind) => line(kind).patch(bold),
+        Ink::Line(kind, origin) => origin_style(theme, origin, line(kind)),
+        Ink::Arrow(kind, origin) => origin_style(theme, origin, line(kind)).patch(bold),
+        Ink::Label(origin) => origin_style(theme, origin, inactive),
+    }
+}
+
+/// A relation's style by where it comes from: a server's in its kind's style, yours, new and gone
+/// ones in their own (see FORK.md, "Folio documents"); gone ones dimmed too.
+fn origin_style(theme: &vortex_view::Theme, origin: layout::Origin, found: Style) -> Style {
+    match origin {
+        layout::Origin::Found => found,
+        layout::Origin::Mine => theme.codex_mark("mine"),
+        layout::Origin::New => theme.codex_mark("new"),
+        layout::Origin::Gone => theme
+            .codex_mark("gone")
+            .patch(Style::default().add_modifier(Modifier::DIM)),
     }
 }
 
@@ -893,7 +1022,13 @@ pub fn help() -> KeyHelp {
             ),
             (
                 "window",
-                vec![("Esc", "close the window (the Folio stays)")],
+                vec![
+                    ("Esc", "close the window (the Folio stays)"),
+                    (
+                        "x",
+                        "let a document's diagram go: the session's Folio comes back",
+                    ),
+                ],
             ),
         ],
     )
@@ -1313,4 +1448,254 @@ pub fn show_in_index(editor: &mut Editor, node: NodeId) -> anyhow::Result<()> {
         editor.focus(view);
     }
     super::open(editor, target)
+}
+
+// The window bound to a diagram block of a Folio document.
+
+/// Reads the bound block again when its document changed. `Some(true)` when the block differs
+/// from what was last read or written (a hand edit, an undo): the window's Folio is made from it
+/// again. `None` when it is gone (the document closed, or it has fewer blocks now).
+fn read_block(state: &mut FolioState, editor: &Editor) -> Option<bool> {
+    let binding = state.binding.as_mut()?;
+    let document = editor.document(binding.doc)?;
+    // a write waiting goes in first; what it wrote is what is read then
+    if document.version() == binding.doc_version || binding.write.is_some() {
+        return Some(false);
+    }
+    binding.doc_version = document.version();
+    let text = document.text().to_string();
+    let parsed = crate::folios::doc::parse(&text);
+    let found = parsed.diagrams.get(binding.index)?;
+    let pin = parsed.pin.as_ref().map(|pin| pin.commit.clone());
+    if pin != binding.pin {
+        binding.live = live(editor, &binding.root, pin.as_deref());
+        binding.pin = pin;
+    }
+    let (diagram, problems) = block::parse(&found.text);
+    binding.problems = problems.len();
+    if diagram == binding.diagram {
+        return Some(false);
+    }
+    binding.diagram = diagram;
+    Some(true)
+}
+
+/// Whether a document pinned at `pin` describes the code as it is: no pin, or HEAD's commit.
+fn live(editor: &Editor, root: &Path, pin: Option<&str>) -> bool {
+    match pin {
+        None => true,
+        Some(pin) => crate::folios::pin::Git::of(editor, root).head.as_deref() == Some(pin),
+    }
+}
+
+/// The window's Folio made from the bound block, with the graph's facts if there are any, and
+/// compared with them when `complete`.
+fn rebuild(state: &mut FolioState, graph: Option<&Graph>, complete: bool) {
+    let Some(binding) = state.binding.as_mut() else {
+        return;
+    };
+    // a document never saved (no pin) is compared with nothing
+    let complete = complete && binding.pin.is_some();
+    let today = graph.map(|graph| crate::folios::diagram::Today { graph, complete });
+    state.folio = crate::folios::diagram::folio_of(&binding.diagram, today);
+    binding.compared = complete && graph.is_some();
+    state.version += 1;
+    binding.seen = state.version;
+}
+
+/// What the window did to its Folio since it was last made or written (a send, a story's
+/// arrivals, `d`, `D`, `u`), as the block's new text, to write ([`flush`]). The relations it
+/// takes: with a live document, all those found today; else those touching what was added.
+fn prepare_write(state: &mut FolioState, graph: Option<&Graph>) {
+    let Some(binding) = state.binding.as_mut() else {
+        return;
+    };
+    if binding.seen == state.version {
+        return;
+    }
+    binding.seen = state.version;
+    let take = if binding.live {
+        crate::folios::diagram::Take::All
+    } else {
+        let had: std::collections::HashSet<&str> = binding
+            .diagram
+            .items
+            .iter()
+            .map(|item| item.path.as_str())
+            .collect();
+        crate::folios::diagram::Take::Touching(
+            state
+                .folio
+                .items
+                .iter()
+                .filter(|item| !had.contains(item.path.as_str()))
+                .map(|item| item.path.clone())
+                .collect(),
+        )
+    };
+    let merged = crate::folios::diagram::merged(&binding.diagram, &state.folio, graph, &take);
+    if merged == binding.diagram {
+        return;
+    }
+    binding.write = Some(block::write(&merged));
+    binding.diagram = merged;
+    // drawn as the block now says: what it took is found, not new
+    let complete = binding.compared;
+    rebuild(state, graph, complete);
+}
+
+/// Writes what the window did into the bound block, as an edit of its document: one undo step,
+/// once the stories coming in are in. Each frame the Folio draws, and before it is bound again.
+pub fn flush(editor: &mut Editor) {
+    let work = session::with(|session| {
+        let state = session.folio.as_mut()?;
+        let busy = !state.stories.is_empty() || !state.pending.is_empty();
+        let binding = state.binding.as_mut()?;
+        let body = binding.write.take();
+        if body.is_none() && !(binding.uncommitted && !busy) {
+            return None;
+        }
+        Some((binding.doc, binding.index, body, !busy))
+    })
+    .flatten();
+    let Some((doc, index, body, commit)) = work else {
+        return;
+    };
+    let Some(text) = editor.document(doc).map(|doc| doc.text().clone()) else {
+        return;
+    };
+    let new =
+        body.and_then(|body| crate::folios::doc::set_diagram(&text.to_string(), index, &body));
+    let view = editor.get_synced_view_id(doc);
+    let document = vortex_view::doc_mut!(editor, &doc);
+    if let Some(new) = new {
+        let transaction = vortex_core::diff::compare_ropes(&text, &vortex_core::Rope::from(new));
+        document.apply(&transaction, view);
+    }
+    if commit {
+        let view = vortex_view::view_mut!(editor, view);
+        let document = vortex_view::doc_mut!(editor, &doc);
+        document.append_changes_to_history(view);
+    }
+    let version = editor.document(doc).map(|doc| doc.version());
+    session::with(|session| {
+        let binding = session.folio.as_mut()?.binding.as_mut()?;
+        binding.doc_version = version?;
+        binding.uncommitted = !commit;
+        Some(())
+    });
+    vortex_event::request_redraw();
+}
+
+/// The session's Folio back, as it was before the window was bound.
+fn unbind_state(state: &mut FolioState) {
+    if state.binding.take().is_none() {
+        return;
+    }
+    if let Some(unbound) = state.unbound.take() {
+        state.folio = unbound.folio;
+        state.cursor = unbound.cursor;
+        state.scroll = unbound.scroll;
+        state.stories = unbound.stories;
+        state.pending = unbound.pending;
+        state.cleared = unbound.cleared;
+    }
+    state.version += 1;
+}
+
+/// Shows diagram block `index` of Folio document `doc` in the Folio window, bound to it: the
+/// session's Folio is set aside until it is let go. Codex's session opens on the document's
+/// repository, as the window needs it for the items' facts.
+pub fn bind(editor: &mut Editor, doc: DocumentId, index: usize) -> anyhow::Result<()> {
+    let Some(document) = editor.document(doc) else {
+        anyhow::bail!("The document isn't open");
+    };
+    let Some(path) = document.path().map(Path::to_path_buf) else {
+        anyhow::bail!("The buffer has no file");
+    };
+    let Some(root) = crate::folios::pin::root_of(&path) else {
+        anyhow::bail!("Not a Folio document: they are in .vortex/folios/");
+    };
+    let version = document.version();
+    let parsed = crate::folios::doc::parse(&document.text().to_string());
+    let Some(found) = parsed.diagrams.get(index) else {
+        anyhow::bail!("No diagram block here");
+    };
+    let (diagram, problems) = block::parse(&found.text);
+    let pin = parsed.pin.as_ref().map(|pin| pin.commit.clone());
+    let live = live(editor, &root, pin.as_deref());
+    if session::root().is_some_and(|at| at != root) && session::in_use() {
+        anyhow::bail!("Codex is open on another repository: close it first");
+    }
+    flush(editor);
+    // the repository's session, before the window opens on it
+    let lease = session::acquire_for(editor, &root, Owner::Folio);
+    show(editor, true);
+    drop(lease);
+    session::with(|session| {
+        let graph = session.map.as_ref().map(|map| &map.graph);
+        let state = session.folio.get_or_insert_with(FolioState::default);
+        if state.binding.is_none() {
+            state.unbound = Some(Unbound {
+                folio: std::mem::take(&mut state.folio),
+                cursor: state.cursor.take(),
+                scroll: std::mem::take(&mut state.scroll),
+                stories: std::mem::take(&mut state.stories),
+                pending: std::mem::take(&mut state.pending),
+                cleared: state.cleared.take(),
+            });
+        }
+        state.stories.clear();
+        state.pending.clear();
+        state.cleared = None;
+        state.cursor = None;
+        state.scroll = (0, 0);
+        state.binding = Some(Binding {
+            doc,
+            path,
+            root,
+            index,
+            diagram,
+            problems: problems.len(),
+            live,
+            pin,
+            doc_version: version,
+            seen: 0,
+            write: None,
+            uncommitted: false,
+            compared: false,
+        });
+        rebuild(state, graph, false);
+    });
+    Ok(())
+}
+
+/// `:folio-unbind`, `x` on the window: lets the block go; the session's Folio comes back.
+pub fn unbind(editor: &mut Editor) -> anyhow::Result<()> {
+    flush(editor);
+    let unbound = session::with(|session| {
+        let state = session.folio.as_mut()?;
+        state.binding.as_ref()?;
+        unbind_state(state);
+        Some(())
+    })
+    .flatten();
+    unbound.ok_or_else(|| anyhow::anyhow!("The Folio isn't showing a document's diagram"))
+}
+
+/// The bound block, for the header: `auth-flow.md · diagram 2`, and how many of its lines
+/// weren't read.
+fn bound_title(binding: &Binding) -> String {
+    let name = binding
+        .path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut title = format!("{name} · diagram {}", binding.index + 1);
+    match binding.problems {
+        0 => {}
+        1 => title.push_str(" · 1 line not read"),
+        n => title.push_str(&format!(" · {n} lines not read")),
+    }
+    title
 }

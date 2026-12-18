@@ -12,6 +12,7 @@ pub mod dashboard;
 pub mod debug;
 pub mod diagram;
 pub mod events;
+pub mod folios;
 pub mod health;
 pub mod history;
 pub mod job;
