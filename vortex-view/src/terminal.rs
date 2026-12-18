@@ -163,6 +163,22 @@ pub struct Terminal {
     pub awaiting_command_line: bool,
     /// A rerun of the last command waiting for its end, shared with the shell's events.
     pub rerun: RerunWatch,
+    /// The block of a Folio document it runs (this fork), if it runs one instead of a shell.
+    pub run: Option<RunTerminal>,
+}
+
+/// A terminal a Folio document's block runs in (this fork, see FORK.md, "Running commands"): its
+/// program is the block's shell, running the block's text; it stays when the command ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunTerminal {
+    /// The window it was run from, which `Esc` goes back to once the command ended.
+    pub from: crate::ViewId,
+    /// The document of the block.
+    pub doc: DocumentId,
+    /// The command ended: the terminal shows how it did, and keys go nowhere.
+    pub ended: bool,
+    /// The last key was `g`, once ended: `a` after it goes back, as `ga`.
+    pub g: bool,
 }
 
 impl Terminal {
@@ -173,6 +189,7 @@ impl Terminal {
             lines: None,
             awaiting_command_line: false,
             rerun,
+            run: None,
         }
     }
 

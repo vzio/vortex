@@ -681,6 +681,8 @@ impl Application {
         );
 
         doc.set_last_saved_revision(doc_save_event.revision, doc_save_event.save_time);
+        // a save makes the results of Folio runs in its repository stale (this fork)
+        crate::folios::runs::changed(doc);
 
         let lines = doc_save_event.text.len_lines();
         let size = doc_save_event.text.len_bytes();

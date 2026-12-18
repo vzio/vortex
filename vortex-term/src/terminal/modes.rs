@@ -80,6 +80,24 @@ pub fn handle_key(editor: &mut Editor, key: KeyEvent, idle: bool, is_mod: bool) 
             enter_view(editor, screen, view);
             return Handled::Yes;
         }
+        // a Folio document's run that ended: no program takes keys, `Esc` or `ga` goes back
+        if let Some(run) = editor
+            .terminals
+            .get(screen)
+            .and_then(|terminal| terminal.run)
+            .filter(|run| run.ended)
+        {
+            let plain = key.modifiers.is_empty();
+            let back = esc || (run.g && plain && key.code == KeyCode::Char('a'));
+            if back {
+                crate::folios::runs::back_from(editor, run);
+            } else if let Some(terminal) = editor.terminals.get_mut(screen) {
+                if let Some(run) = terminal.run.as_mut() {
+                    run.g = plain && key.code == KeyCode::Char('g');
+                }
+            }
+            return Handled::Yes;
+        }
         if let Some(terminal) = editor.terminals.get(screen) {
             if let Some(bytes) = encode_key(key, &terminal.shell.input_modes()) {
                 terminal.shell.write(&bytes);

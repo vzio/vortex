@@ -21,7 +21,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::osc133::{Marker, Scanner};
 use crate::{
-    Cell, Color, Cursor, CursorShape, InputModes, LineKind, MouseTracking, ShellEvent,
+    Cell, Color, Cursor, CursorShape, Exit, InputModes, LineKind, MouseTracking, ShellEvent,
     ShellOptions, ShellStatus, Size, Snapshot, SnapshotLine,
 };
 
@@ -465,11 +465,13 @@ impl Shell {
             scrolling_history: options.scrollback,
             ..Config::default()
         };
-        let term = Arc::new(Mutex::new(Term::new(
-            config,
-            &TermSize::new(size),
-            Listener(common.clone()),
-        )));
+        let mut term = Term::new(config, &TermSize::new(size), Listener(common.clone()));
+        if !options.banner.is_empty() {
+            // before the reader starts: it comes before anything the program writes
+            Processor::<alacritty_terminal::vte::ansi::StdSyncHandler>::new()
+                .advance(&mut term, options.banner.as_bytes());
+        }
+        let term = Arc::new(Mutex::new(term));
         let master = Arc::new(Mutex::new(master));
 
         let (drained_tx, drained_rx) = mpsc::channel::<()>();
@@ -484,18 +486,21 @@ impl Shell {
         {
             let common = common.clone();
             spawn_thread("vortex-terminal-wait", move || {
-                let code = match child.wait() {
-                    Ok(status) => Some(status.exit_code() as i32),
+                let exit = match child.wait() {
+                    Ok(status) => match status.signal() {
+                        Some(signal) => Exit::Signal(signal.to_string()),
+                        None => Exit::Code(status.exit_code() as i32),
+                    },
                     Err(err) => {
                         log::warn!("waiting for the shell failed: {err}");
-                        None
+                        Exit::Unknown
                     }
                 };
                 // Let the reader finish the last output first; a background process that
                 // keeps the terminal open must not hold the exit back.
                 let _ = drained_rx.recv_timeout(DRAIN_TIMEOUT);
                 common.exited.store(true, Ordering::SeqCst);
-                common.send(ShellEvent::Exited(code));
+                common.send(ShellEvent::Exited(exit));
             })?;
         }
         {
@@ -531,6 +536,41 @@ impl Shell {
     pub fn write(&self, bytes: &[u8]) {
         self.term.lock().scroll_display(Scroll::Bottom);
         self.common.write_input(bytes);
+    }
+
+    /// Shows `text` on the screen as if the program had written it (escape sequences and all),
+    /// without sending it to the program: what Vortex says on the screen of a terminal whose
+    /// program ended. Snaps the view back to the bottom.
+    pub fn show(&self, text: &str) {
+        let mut term = self.term.lock();
+        term.scroll_display(Scroll::Bottom);
+        Processor::<alacritty_terminal::vte::ansi::StdSyncHandler>::new()
+            .advance(&mut *term, text.as_bytes());
+        drop(term);
+        if !self.common.output_pending.swap(true, Ordering::SeqCst) {
+            self.common.send(ShellEvent::Output);
+        }
+    }
+
+    /// Sends `signal` to the shell's process group: the shell and every program it started that
+    /// didn't leave it (a program run by `sh -c` with no job control stays in it). The shell
+    /// leads a session of its own on the pseudo-terminal, so its group is its process id.
+    #[cfg(unix)]
+    pub fn signal_group(&self, signal: i32) -> std::io::Result<()> {
+        let Some(pid) = self.pid else {
+            return Err(std::io::Error::other("the shell has no process id"));
+        };
+        // SAFETY: killpg only sends a signal; the group is the shell's own
+        if unsafe { libc::killpg(pid as libc::pid_t, signal) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+
+    /// Whether the shell's process has exited.
+    pub fn has_exited(&self) -> bool {
+        self.common.exited.load(Ordering::SeqCst)
     }
 
     /// Resizes the screen and the pseudo-terminal (the program gets `SIGWINCH`). Does nothing

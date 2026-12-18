@@ -3124,6 +3124,32 @@ fn folio_load(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> 
     crate::folios::commands::load(cx.editor)
 }
 
+fn folio_run(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    if let Some(ask) = crate::folios::runs::run_focused(cx.editor) {
+        cx.jobs.callback(async move {
+            let call = move |_editor: &mut Editor, compositor: &mut Compositor| {
+                compositor.push(Box::new(crate::folios::runs::question(ask)));
+            };
+            Ok(Callback::EditorCompositor(Box::new(call)))
+        });
+    }
+    Ok(())
+}
+
+fn folio_run_stop(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    crate::folios::runs::stop(cx.editor)
+}
+
 fn folio_unbind(
     cx: &mut compositor::Context,
     _args: Args,
@@ -5136,6 +5162,28 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         aliases: &[],
         doc: "Show the diagram block under the cursor of a Folio document in the Folio window, bound to it.",
         fun: folio_load,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-run",
+        aliases: &[],
+        doc: "Run the shell block under the cursor of a Folio document (or its selected lines) in a terminal. Never more than that one block.",
+        fun: folio_run,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "folio-run-stop",
+        aliases: &[],
+        doc: "Stop the Folio run of the focused run terminal, or of the block under the cursor: its whole process group.",
+        fun: folio_run_stop,
         completer: CommandCompleter::none(),
         signature: Signature {
             positionals: (0, Some(0)),

@@ -33,6 +33,9 @@ pub struct ShellOptions {
     pub size: Size,
     /// Lines of scrollback kept above the screen.
     pub scrollback: usize,
+    /// Text shown on the screen before the program's first output (escape sequences and all),
+    /// as if the program had written it: a run's echoed command. Empty: nothing.
+    pub banner: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -63,13 +66,35 @@ pub enum ShellEvent {
     Status(ShellStatus),
     /// The program set the window title.
     Title(String),
-    /// The shell process exited (with its exit code, when known). The shell is dead; drop it.
-    Exited(Option<i32>),
+    /// The shell process exited. The shell is dead; drop it (or keep it for its screen: see
+    /// [`Shell::show`]).
+    Exited(Exit),
     /// The shell's working directory changed (OSC 7).
     Cwd(PathBuf),
     /// The command line the shell is editing, sent when [`Shell::request_command_line`] asked
     /// for it (Vortex's integration only).
     CommandLine(String),
+}
+
+/// How the shell's process ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Exit {
+    /// It exited with this code.
+    Code(i32),
+    /// A signal ended it: the system's description of the signal (`Terminated`, `Killed`).
+    Signal(String),
+    /// Waiting for it failed: how it ended is unknown.
+    Unknown,
+}
+
+impl Exit {
+    /// The exit code, when it exited with one.
+    pub fn code(&self) -> Option<i32> {
+        match self {
+            Exit::Code(code) => Some(*code),
+            _ => None,
+        }
+    }
 }
 
 /// The modes the program in the terminal asked for, which decide how keys, the mouse and pastes

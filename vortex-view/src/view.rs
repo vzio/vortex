@@ -364,6 +364,17 @@ impl View {
             text_annotations.add_overlay(labels, style);
         }
 
+        // characters that may hide, as marks (this fork: a Folio document's shell blocks)
+        if !doc.char_marks.before.is_empty() {
+            let style = theme.and_then(|t| {
+                t.find_highlight("ui.folio.run.char")
+                    .or_else(|| t.find_highlight("warning"))
+            });
+            text_annotations
+                .add_overlay(&doc.char_marks.over, style)
+                .add_inline_annotations(&doc.char_marks.before, style);
+        }
+
         if let Some(DocumentInlayHints {
             id: _,
             type_inlay_hints,

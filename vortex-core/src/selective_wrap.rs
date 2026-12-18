@@ -50,6 +50,34 @@ impl UnwrappedLines {
     pub fn ranges(&self) -> &[Range<usize>] {
         self.0.as_deref().unwrap_or_default()
     }
+
+    /// These lines but `wrapped` (sorted, disjoint): lines that always wrap whatever the rest
+    /// does (this fork: a Folio document's shell blocks).
+    pub fn without(&self, wrapped: &UnwrappedLines) -> Self {
+        let mut kept = Vec::new();
+        for range in self.ranges() {
+            let mut start = range.start;
+            for cut in wrapped.ranges() {
+                if cut.end <= start || cut.start >= range.end {
+                    continue;
+                }
+                if cut.start > start {
+                    kept.push(start..cut.start);
+                }
+                start = start.max(cut.end);
+            }
+            if start < range.end {
+                kept.push(start..range.end);
+            }
+        }
+        Self::new(kept)
+    }
+
+    /// The lines of a text of `len` lines that aren't `wrapped`: with soft wrap off, the only
+    /// lines that wrap are those.
+    pub fn all_but(wrapped: &UnwrappedLines, len: usize) -> Self {
+        Self::new(vec![0..len]).without(wrapped)
+    }
 }
 
 /// The sideways offset of each line of a view scrolled `horizontal` columns sideways
@@ -119,6 +147,19 @@ pub fn unwrapped_lines(syntax: &Syntax, text: RopeSlice, kinds: &[String]) -> Un
 #[allow(clippy::single_range_in_vec_init)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_that_always_wrap_are_taken_out() {
+        let wrapped = UnwrappedLines::new(vec![3..5, 9..12]);
+        let lines = UnwrappedLines::new(vec![0..4, 6..10, 11..20]);
+        assert_eq!(lines.without(&wrapped).ranges(), [0..3, 6..9, 12..20]);
+        assert_eq!(lines.without(&UnwrappedLines::default()), lines);
+        assert_eq!(
+            UnwrappedLines::all_but(&wrapped, 14).ranges(),
+            [0..3, 5..9, 12..14]
+        );
+        assert!(UnwrappedLines::all_but(&UnwrappedLines::new(vec![0..3]), 3).is_empty());
+    }
 
     #[test]
     fn ranges_are_merged_and_looked_up() {

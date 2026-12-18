@@ -48,16 +48,22 @@ pub struct Page {
     swallowed: HashSet<usize>,
     diagrams: HashMap<usize, Drawn>,
     pin: Option<(usize, String)>,
+    /// The runnable blocks, by the line of their fence.
+    runs: HashMap<usize, crate::markdown_view::parse::Run>,
+    summary: Option<(String, Style)>,
 }
 
 /// Counts what render mode's drawing of a Folio document depends on beside its text: Codex's
 /// facts and the Folio window. A page laid out for another count is laid out again.
 pub fn generation() -> u64 {
-    session::with(|session| {
+    let codex = session::with(|session| {
         let folio = session.folio.as_ref().map_or(0, |state| state.version);
         session.version.wrapping_mul(1_000_003).wrapping_add(folio)
     })
-    .unwrap_or(0)
+    .unwrap_or(0);
+    codex
+        .wrapping_mul(31)
+        .wrapping_add(super::runs::store::generation())
 }
 
 impl Page {
@@ -149,6 +155,7 @@ impl Page {
                 },
             );
         }
+        let (runs, summary) = runs_of(editor, path, text);
         Some(Self {
             theme,
             starts,
@@ -156,6 +163,8 @@ impl Page {
             swallowed,
             diagrams,
             pin,
+            runs,
+            summary,
         })
     }
 
@@ -165,6 +174,46 @@ impl Page {
             .partition_point(|&start| start <= at)
             .saturating_sub(1)
     }
+}
+
+/// The runnable blocks of the document `text` at `path` as its page shows them, by the line of
+/// their fence: a caption (the shell; the last run's result), then the lines; and the summary of
+/// the runs, for under the title.
+fn runs_of(
+    editor: &Editor,
+    path: &Path,
+    text: &str,
+) -> (
+    HashMap<usize, crate::markdown_view::parse::Run>,
+    Option<(String, Style)>,
+) {
+    use super::runs::{blocks, draw, store};
+    let runnable = blocks::read(text);
+    if runnable.blocks.is_empty() {
+        return (HashMap::new(), None);
+    }
+    let theme = &editor.theme;
+    let styles = crate::markdown_view::parse::Styles::new(theme);
+    let loader = editor.syn_loader.load();
+    let (labels, summary) = store::with(|runs| draw::labels(theme, runs, path, &runnable));
+    let marks = draw::mark_style(theme);
+    let shown = runnable
+        .blocks
+        .iter()
+        .map(|block| {
+            let mut caption = vec![(block.tag.name().to_string(), styles.dim)];
+            if let Some((label, style)) = labels.get(&block.fence) {
+                caption.push((" · ".to_string(), styles.dim));
+                caption.push((label.clone(), *style));
+            }
+            let lines = draw::lines(block, styles.code_block, styles.dim, marks, theme, &loader);
+            (
+                block.fence,
+                crate::markdown_view::parse::Run { caption, lines },
+            )
+        })
+        .collect();
+    (shown, summary)
 }
 
 /// The Folio a diagram block draws: the Folio window's own when it is bound to this block, else
@@ -244,6 +293,18 @@ impl Additions for Page {
             .into_iter()
             .map(|(range, reference)| (range, reference.text()))
             .collect()
+    }
+
+    fn runnable(&self, at: usize, _code: Style) -> Option<crate::markdown_view::parse::Run> {
+        let run = self.runs.get(&self.line(at))?;
+        Some(crate::markdown_view::parse::Run {
+            caption: run.caption.clone(),
+            lines: run.lines.clone(),
+        })
+    }
+
+    fn summary(&self) -> Option<(String, Style)> {
+        self.summary.clone()
     }
 }
 

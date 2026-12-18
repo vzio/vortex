@@ -52,6 +52,7 @@ fn spawn(editor: &mut Editor) -> anyhow::Result<ScreenId> {
             cols: area.width.max(2),
         },
         scrollback: config.scrollback,
+        banner: String::new(),
     };
     let rerun = RerunWatch::default();
     let watch = rerun.clone();

@@ -556,6 +556,72 @@ impl Layout<'_> {
                     link: *link,
                 });
             }
+            Block::Run {
+                caption,
+                lines,
+                first,
+            } => {
+                // wrapped at the window's width, never scrolled sideways: every character of a
+                // command shows; a line that goes on starts with the soft wrap's mark
+                let first_line = self.line_of(*first);
+                let style = self.styles.code_block;
+                let mark = self.styles.dim;
+                let mut pieces = Vec::new();
+                for (text, style) in caption {
+                    push_piece(&mut pieces, Piece::new(text.as_str(), *style));
+                }
+                self.emit_at_line(pieces, None, first_line);
+                // as wide as the prose, or wider into the window's room, as other code blocks;
+                // wrapped only past the window's width
+                let prose = self.available();
+                let wide = self.wide_available();
+                let widest = lines
+                    .iter()
+                    .map(|spans| spans.iter().map(|(text, _)| text.width()).sum::<usize>())
+                    .max()
+                    .unwrap_or(0);
+                let width = if widest < prose {
+                    prose
+                } else if widest + 2 <= wide {
+                    widest + 2
+                } else {
+                    wide
+                };
+                let end = self.prefix_width() + width;
+                let room = width.saturating_sub(2).max(4);
+                let start = self.lines.len();
+                for (i, spans) in lines.iter().enumerate() {
+                    for (row, chunk) in wrap_spans(spans, room, WRAP_MARK.width())
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let mut pieces = vec![Piece::new(" ", style)];
+                        if row > 0 {
+                            pieces.push(Piece::new(WRAP_MARK, style.patch(mark)));
+                        }
+                        for (text, span_style) in chunk {
+                            push_piece(&mut pieces, Piece::new(text, span_style));
+                        }
+                        self.emit_filled(pieces, Some((end, style)), first_line + 1 + i);
+                    }
+                }
+                if lines.is_empty() {
+                    self.emit_filled(vec![Piece::new(" ", style)], Some((end, style)), first_line);
+                }
+                let column = self.lines[start].fill.map_or(0, |(column, _, _)| column) + 1;
+                let block = self.code_blocks.len();
+                for line in &mut self.lines[start..] {
+                    line.code = Some(block);
+                }
+                self.break_out(start, end);
+                self.code_blocks.push(CodeBlock {
+                    lines: start..self.lines.len(),
+                    column,
+                    widest: room,
+                    visible: room,
+                    link: None,
+                });
+            }
             Block::Html { lines, first } => {
                 let first_line = self.line_of(*first);
                 let width = self.available();
@@ -660,6 +726,38 @@ impl Layout<'_> {
             }
         }
     }
+}
+
+/// What starts a line of a runnable block that goes on from the line above: the soft wrap's
+/// mark (`[editor.soft-wrap] wrap-indicator`'s default).
+pub const WRAP_MARK: &str = "↪ ";
+
+/// The styled spans of a line cut into rows of at most `width` cells, the rows after the first
+/// `mark` cells narrower (for the mark that starts them). Graphemes aren't split.
+fn wrap_spans(spans: &[(String, Style)], width: usize, mark: usize) -> Vec<Vec<(String, Style)>> {
+    let mut rows: Vec<Vec<(String, Style)>> = vec![Vec::new()];
+    let mut used = 0;
+    for (text, style) in spans {
+        for grapheme in text.graphemes(true) {
+            let cells = grapheme.width();
+            let room = if rows.len() == 1 {
+                width
+            } else {
+                width.saturating_sub(mark).max(1)
+            };
+            if used + cells > room && used > 0 {
+                rows.push(Vec::new());
+                used = 0;
+            }
+            let row = rows.last_mut().expect("a row");
+            match row.last_mut() {
+                Some((last, last_style)) if last_style == style => last.push_str(grapheme),
+                _ => row.push((grapheme.to_string(), *style)),
+            }
+            used += cells;
+        }
+    }
+    rows
 }
 
 /// `text` cut to `width` cells, with `>` at the edge when it was cut.

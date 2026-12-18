@@ -21,6 +21,7 @@ pub mod diagram;
 pub mod doc;
 pub mod export;
 pub mod pin;
+pub mod runs;
 pub mod scan;
 pub mod show;
 

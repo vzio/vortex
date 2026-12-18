@@ -188,6 +188,21 @@ pub enum DocumentOpenError {
     IoError(#[from] io::Error),
 }
 
+/// Marks drawn on characters that may hide (this fork): each a mark before the character
+/// (`<U+202E`) and one over it (`>`), or, for a character that is part of another grapheme, the
+/// whole mark (`<U+200D>`) after that grapheme.
+#[derive(Debug, Clone, Default)]
+pub struct CharMarks {
+    pub before: Vec<InlineAnnotation>,
+    pub over: Vec<Overlay>,
+}
+
+/// The lines of a document that soft wrap whatever `soft-wrap` says (this fork): a Folio
+/// document's shell blocks, so that every character of a command that may run shows. Set once by
+/// the application; none when unset.
+pub static ALWAYS_WRAPPED: std::sync::OnceLock<fn(&Document) -> Vec<std::ops::Range<usize>>> =
+    std::sync::OnceLock::new();
+
 /// What the unwrapped lines of a document were computed for.
 #[derive(Debug)]
 struct UnwrappedKey {
@@ -236,6 +251,9 @@ pub struct Document {
     pub(crate) inlay_hints: HashMap<ViewId, DocumentInlayHints>,
     /// Jump label overlays for each view.
     pub(crate) jump_labels: HashMap<ViewId, Vec<Overlay>>,
+    /// Marks drawn on characters that may hide (this fork: in a Folio document's shell blocks,
+    /// see FORK.md, "Running commands"), kept by the application as the text changes.
+    pub char_marks: CharMarks,
     /// LSP document highlights for each view, stored as char ranges.
     pub(crate) document_highlights: HashMap<ViewId, DocumentHighlights>,
     /// LSP code action hints for each view.
@@ -285,6 +303,8 @@ pub struct Document {
     /// The lines that don't soft wrap (this fork: selective soft wrap), for the key they were
     /// computed for: they're found again when the text, the syntax tree or the setting changes.
     unwrapped: RefCell<Option<(UnwrappedKey, UnwrappedLines)>>,
+    /// The lines that always soft wrap, for the version they were found for ([`ALWAYS_WRAPPED`]).
+    always_wrapped: RefCell<Option<(i32, UnwrappedLines)>>,
 
     savepoints: Vec<Weak<SavePoint>>,
 
@@ -876,6 +896,7 @@ impl Document {
             version: 0,
             history: Cell::new(History::default()),
             unwrapped: RefCell::new(None),
+            always_wrapped: RefCell::new(None),
             savepoints: Vec::new(),
             last_saved_time: SystemTime::now(),
             disk: None,
@@ -897,6 +918,7 @@ impl Document {
             refused_edit: false,
             bookmarks: Default::default(),
             jump_labels: HashMap::new(),
+            char_marks: CharMarks::default(),
             document_highlights: HashMap::new(),
             code_action_hints: HashSet::new(),
             color_swatches: None,
@@ -2844,15 +2866,23 @@ impl Document {
             .unwrap_or_else(|| "↪ ".into());
         let tab_width = self.tab_width() as u16;
         // a screen's lines (this fork) are already as wide as its window was
-        let soft_wrap = enable_soft_wrap && viewport_width > 10 && self.lines_of.is_none();
+        // lines that always wrap (this fork): with soft wrap off, only they wrap
+        let always = self.always_wrapped();
+        let soft_wrap = (enable_soft_wrap || !always.is_empty())
+            && viewport_width > 10
+            && self.lines_of.is_none();
         let except = language_soft_wrap
             .and_then(|soft_wrap| soft_wrap.except.as_deref())
             .or(editor_soft_wrap.except.as_deref())
             .unwrap_or_default();
-        let unwrapped = if soft_wrap {
+        let unwrapped = if !soft_wrap {
+            UnwrappedLines::default()
+        } else if !enable_soft_wrap {
+            UnwrappedLines::all_but(&always, self.text.len_lines())
+        } else if always.is_empty() {
             self.unwrapped_lines(except)
         } else {
-            UnwrappedLines::default()
+            self.unwrapped_lines(except).without(&always)
         };
         TextFormat {
             soft_wrap,
@@ -2916,6 +2946,21 @@ impl Document {
             except: except.into(),
         };
         *cache = Some((key, lines.clone()));
+        lines
+    }
+
+    /// The lines that always soft wrap ([`ALWAYS_WRAPPED`]), once per version of the text.
+    fn always_wrapped(&self) -> UnwrappedLines {
+        let Some(find) = ALWAYS_WRAPPED.get() else {
+            return UnwrappedLines::default();
+        };
+        if let Some((version, lines)) = self.always_wrapped.borrow().as_ref() {
+            if *version == self.version {
+                return lines.clone();
+            }
+        }
+        let lines = UnwrappedLines::new(find(self));
+        *self.always_wrapped.borrow_mut() = Some((self.version, lines.clone()));
         lines
     }
 

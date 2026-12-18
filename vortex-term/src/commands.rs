@@ -588,6 +588,7 @@ impl MappableCommand {
         codex_view, "Codex at the buffer's file, the cursor on the symbol under the cursor (the Markdown render mode on a Markdown buffer)",
         codex_folder, "Codex at the buffer's file's folder",
         folio_load, "The diagram block under the cursor in the Folio window",
+        folio_run, "Run the shell block under the cursor of a Folio document",
         markdown_view_vsplit, "The buffer rendered as a Markdown page, in a split beside it",
         toggle_bookmark, "Set or remove a bookmark on the cursor's line",
         next_bookmark, "Go to the next bookmark",
@@ -6537,6 +6538,14 @@ fn codex_folder(cx: &mut Context) {
 fn folio_load(cx: &mut Context) {
     if let Err(error) = crate::folios::commands::load(cx.editor) {
         cx.editor.set_error(error.to_string());
+    }
+}
+
+/// `space x` (this fork): runs the shell block under the cursor of a Folio document, or the
+/// selected lines of it; never more than that one block.
+fn folio_run(cx: &mut Context) {
+    if let Some(ask) = crate::folios::runs::run_focused(cx.editor) {
+        cx.push_layer(Box::new(crate::folios::runs::question(ask)));
     }
 }
 

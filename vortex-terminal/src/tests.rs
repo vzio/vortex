@@ -25,6 +25,11 @@ impl Harness {
 
     /// Starts `command` without waiting for its prompt.
     fn spawn(command: &[&str], integration: bool) -> Harness {
+        Self::spawn_with(command, integration, "")
+    }
+
+    /// Starts `command` with `banner` on the screen before its output.
+    fn spawn_with(command: &[&str], integration: bool, banner: &str) -> Harness {
         let home = tempfile::tempdir().unwrap();
         std::fs::write(home.path().join(".bashrc"), "PS1='$ '\n").unwrap();
         std::fs::write(home.path().join(".zshrc"), "PS1='$ '\n").unwrap();
@@ -42,6 +47,7 @@ impl Harness {
                 integration,
                 size: Size { rows: 24, cols: 80 },
                 scrollback: 1000,
+                banner: banner.to_string(),
             },
             tx,
         )
@@ -116,7 +122,9 @@ fn sh_echo_resize_exit() {
     assert_eq!(h.rows().len(), 10);
 
     h.type_line("exit");
-    h.wait_for("exit", |h| h.seen.contains(&ShellEvent::Exited(Some(0))));
+    h.wait_for("exit", |h| {
+        h.seen.contains(&ShellEvent::Exited(crate::Exit::Code(0)))
+    });
     assert!(h.seen.contains(&ShellEvent::Output));
 }
 
@@ -289,6 +297,7 @@ fn bash_integration_keeps_user_prompt_command() {
             integration: true,
             size: Size { rows: 24, cols: 80 },
             scrollback: 100,
+            banner: String::new(),
         },
         tx,
     )
@@ -492,4 +501,55 @@ fn no_last_command_without_markers() {
     h.type_line("echo x-$((1+1))");
     h.wait_row("x-2");
     assert_eq!(h.shell.last_command(), None);
+}
+
+/// The exit of a command run as a script (`sh -c`): its banner first, then its output, then how
+/// it ended, which [`Shell::show`] can write on the screen after.
+#[test]
+fn a_script_its_banner_and_its_exit() {
+    let mut h = Harness::spawn_with(
+        &["/bin/sh", "-c", "echo out; exit 3"],
+        false,
+        "$ banner\r\n",
+    );
+    h.wait_for("exit", |h| {
+        h.seen.contains(&ShellEvent::Exited(crate::Exit::Code(3)))
+    });
+    assert!(h.shell.has_exited());
+    let rows = h.rows();
+    assert_eq!(&rows[..2], ["$ banner", "out"], "{rows:?}");
+    h.shell.show("[exit 3]\r\n");
+    h.wait_row("[exit 3]");
+}
+
+#[test]
+fn a_script_ending_by_a_signal() {
+    let mut h = Harness::spawn(&["/bin/sh", "-c", "kill -TERM $$"], false);
+    h.wait_for("exit", |h| {
+        h.seen
+            .iter()
+            .any(|event| matches!(event, ShellEvent::Exited(crate::Exit::Signal(_))))
+    });
+}
+
+#[test]
+fn a_script_reading_its_input() {
+    let mut h = Harness::spawn(&["/bin/sh", "-c", "read code; exit $code"], false);
+    h.type_line("7");
+    h.wait_for("exit", |h| {
+        h.seen.contains(&ShellEvent::Exited(crate::Exit::Code(7)))
+    });
+}
+
+#[test]
+fn the_group_signalled() {
+    let mut h = Harness::spawn(&["/bin/sh", "-c", "sleep 30; sleep 30"], false);
+    // the group is there once the shell runs
+    std::thread::sleep(Duration::from_millis(200));
+    h.shell.signal_group(libc::SIGKILL).unwrap();
+    h.wait_for("exit", |h| {
+        h.seen
+            .iter()
+            .any(|event| matches!(event, ShellEvent::Exited(crate::Exit::Signal(_))))
+    });
 }
