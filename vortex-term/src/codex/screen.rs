@@ -43,6 +43,7 @@ use vortex_view::{
     Editor,
 };
 
+use super::animate;
 use super::session::{self, Lease, Map, Wants};
 use crate::ui::keyhelp::KeyHelp;
 use vortex_codex_layout::index::{Index, IndexView};
@@ -140,6 +141,20 @@ pub struct Codex {
     /// The first diagram of the document under the cursor, drawn in the minimap's room: for
     /// the documents read, the document and the room's size.
     folio_map: Option<(index::FolioMapKey, vortex_codex_layout::folio::Page)>,
+    /// The minimap's camera gliding to the cursor's item, and the frame of the moment (none
+    /// at rest: the minimap drawn is the cache's).
+    minimap_motion: animate::Motion,
+    minimap_frame: Option<(Camera, vortex_codex_layout::minimap::Minimap)>,
+    /// The cross-fade between structure and relations: from the picture shown before.
+    minimap_fade: Option<animate::Fade<vortex_codex_layout::minimap::Minimap>>,
+    /// The Atlas's camera gliding to where the keys put it, and the frame of the moment (none
+    /// at rest: the drawing drawn is the keys' one).
+    atlas_motion: animate::Motion,
+    atlas_frame: Option<(Camera, Drawing)>,
+    /// The weights the Atlas's frames are drawn with: for the map's version and the focus.
+    atlas_weights: Option<(u64, GraphId, vortex_codex_layout::Weights)>,
+    /// The next frame asked for while something moves.
+    wake: animate::Wake,
 }
 
 impl Codex {
@@ -176,6 +191,13 @@ impl Codex {
             package: None,
             text: None,
             folio_map: None,
+            minimap_motion: animate::Motion::default(),
+            minimap_frame: None,
+            minimap_fade: None,
+            atlas_motion: animate::Motion::default(),
+            atlas_frame: None,
+            atlas_weights: None,
+            wake: animate::Wake::default(),
         }
     }
 
@@ -188,6 +210,79 @@ impl Codex {
         self.minimap_cache = None;
         self.folio_map = None;
         self.wants = None;
+        self.stop_animations();
+    }
+
+    /// Every animation ends where it was going: the next frame is at rest, and none is asked
+    /// for.
+    fn stop_animations(&mut self) {
+        self.minimap_motion.reset();
+        self.minimap_frame = None;
+        self.minimap_fade = None;
+        self.atlas_motion.reset();
+        self.atlas_frame = None;
+        self.atlas_weights = None;
+        self.wake.cancel();
+    }
+
+    /// Whether something moves (a frame is due soon), for tests.
+    pub fn animating(&self) -> bool {
+        self.minimap_frame.is_some() || self.minimap_fade.is_some() || self.atlas_frame.is_some()
+    }
+
+    /// The frame asked for, if any, for tests: none while nothing moves.
+    pub fn frame_wake(&self) -> Option<Instant> {
+        self.wake.at()
+    }
+
+    /// The camera the Atlas was last drawn at (the glide's, or the one at rest), for tests.
+    pub fn atlas_camera(&self) -> Option<Camera> {
+        match &self.atlas_frame {
+            Some((camera, _)) => Some(*camera),
+            None => self.drawing.as_ref().map(|(_, view, _)| view.camera),
+        }
+    }
+
+    /// The Atlas's camera at rest, the one the keys work on, for tests.
+    pub fn atlas_rest(&self) -> Option<Camera> {
+        self.drawing.as_ref().map(|(_, view, _)| view.camera)
+    }
+
+    /// The Atlas's drawing as last painted (a frame while it glides), for tests.
+    pub fn atlas_painted(&self) -> Option<&Drawing> {
+        match &self.atlas_frame {
+            Some((_, drawing)) => Some(drawing),
+            None => self.drawing(),
+        }
+    }
+
+    /// The camera the minimap's structure was last drawn at (the glide's, or the one at rest),
+    /// for tests; `None` in relations.
+    pub fn minimap_camera(&self) -> Option<Camera> {
+        match &self.minimap_frame {
+            Some((camera, _)) => Some(*camera),
+            None => self
+                .minimap_cache
+                .as_ref()
+                .filter(|cache| cache.map.mode == vortex_codex_layout::minimap::Mode::Structure)
+                .and_then(|_| self.minimap_motion.camera(animate::now(), animate::MINIMAP)),
+        }
+    }
+
+    /// The minimap as last painted (a frame while it glides), and the picture fading out with
+    /// how far the fade is, for tests.
+    pub fn minimap_painted(&self) -> Option<&vortex_codex_layout::minimap::Minimap> {
+        match &self.minimap_frame {
+            Some((_, map)) => Some(map),
+            None => self.minimap(),
+        }
+    }
+
+    /// The cross-fade under way: the picture fading out and how far along it is, for tests.
+    pub fn minimap_fading(&self) -> Option<(&vortex_codex_layout::minimap::Minimap, f64)> {
+        self.minimap_fade
+            .as_ref()
+            .map(|fade| (&fade.from, fade.progress(animate::now())))
     }
 
     /// The focus and the cursor, as paths in the repository (for tests and the statusline).
@@ -395,6 +490,48 @@ impl Codex {
                 self.drawing = Some((version, view, drawing));
                 self.drawn_marks = marked;
             }
+            // the frame of the moment while the camera glides to the view at rest
+            let on = editor.config().codex.animations.atlas.is_on();
+            let farthest = Camera::fit(&map.layout, Graph::ROOT, width, height).scale;
+            let frame = self.atlas_motion.frame(
+                view.camera,
+                on,
+                animate::now(),
+                animate::ATLAS,
+                (width, height),
+                farthest,
+            );
+            self.atlas_frame = match frame {
+                Some((camera, held)) => {
+                    if self
+                        .atlas_weights
+                        .as_ref()
+                        .is_none_or(|(v, focus, _)| *v != version || *focus != view.focus)
+                    {
+                        let weights = vortex_codex_layout::render::weights(
+                            &map.graph, &map.facts, view.focus,
+                        );
+                        self.atlas_weights = Some((version, view.focus, weights));
+                    }
+                    let weights = &self.atlas_weights.as_ref().expect("just made").2;
+                    let mut drawing = vortex_codex_layout::render::render_held(
+                        &map.graph,
+                        &map.layout,
+                        &map.facts,
+                        weights,
+                        &View { camera, ..view },
+                        Some(held),
+                    );
+                    if let Some((_, ids)) = &marks {
+                        vortex_codex_layout::render::mark_folio(&mut drawing, ids);
+                    }
+                    Some((camera, drawing))
+                }
+                None => {
+                    self.atlas_weights = None;
+                    None
+                }
+            };
             let info = describe(&map.graph, &map.facts, self.cursor);
             let mut header = map.graph.path(view.focus);
             if header.is_empty() {
@@ -413,6 +550,12 @@ impl Codex {
             Some((header, header_progress, info))
         })
         .flatten();
+        // one more frame soon while something moves, none otherwise
+        if self.animating() {
+            self.wake.next_frame();
+        } else {
+            self.wake.cancel();
+        }
         let Some((header, header_progress, info)) = ready else {
             let text = format!(
                 "scanning {} ({} s)",
@@ -438,7 +581,7 @@ impl Codex {
             info_line(surface);
             return;
         }
-        let Some((_, _, drawing)) = &self.drawing else {
+        let Some(drawing) = self.atlas_painted() else {
             return;
         };
         let cursor_rect = drawing.placement.card(self.cursor).map(|card| card.rect);
@@ -827,6 +970,16 @@ impl Codex {
         match key.code {
             KeyCode::Char('V') => return KeyResult::Close,
             KeyCode::Char('e') => {
+                // the Atlas opens from the minimap's view, when one is shown and it may glide
+                let shown = self.minimap_camera().filter(|_| {
+                    !self.expanded
+                        && self.folio_map.is_none()
+                        && self.index().is_some_and(|index| index.minimap.is_some())
+                });
+                self.stop_animations();
+                if let Some(camera) = shown {
+                    self.atlas_motion.start_from(camera);
+                }
                 self.expanded = !self.expanded;
                 // the views ask different things (the Atlas, calls): plan again
                 self.wants = None;

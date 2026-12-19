@@ -2,6 +2,7 @@
 pub mod macros;
 
 pub mod action;
+pub mod animations;
 pub mod annotations;
 pub mod blame;
 pub mod bookmarks;

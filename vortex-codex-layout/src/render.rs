@@ -14,7 +14,7 @@
 //! - **Groups**: each cell says the group (top folder) of what it draws, for the tints; a tree
 //!   line has its child's.
 
-use crate::cards::{place, title, Facts, Form, Placement, Scene, BLIP};
+use crate::cards::{place, place_holding, title, Facts, Form, Held, Placement, Scene, BLIP};
 use crate::graph::{Graph, Kind, NodeId};
 use crate::layout::{Layout, Rect};
 use crate::zoom::{Camera, Weights};
@@ -173,7 +173,26 @@ pub fn render_with(
     weights: &Weights,
     view: &View,
 ) -> Drawing {
-    let placement = place(&Scene {
+    render_held(graph, layout, facts, weights, view, None)
+}
+
+/// The weights [`render`] draws `focus`'s view with: computed once for the frames of an
+/// animation.
+pub fn weights(graph: &Graph, facts: &Facts, focus: NodeId) -> Weights {
+    facts.weights.refocused(graph, focus)
+}
+
+/// [`render_with`], a frame of an animation when `held` is given: the cards keep the forms
+/// held ([`Held`]).
+pub fn render_held(
+    graph: &Graph,
+    layout: &Layout,
+    facts: &Facts,
+    weights: &Weights,
+    view: &View,
+    held: Option<&mut Held>,
+) -> Drawing {
+    let scene = Scene {
         graph,
         layout,
         facts,
@@ -182,7 +201,11 @@ pub fn render_with(
         width: view.width.max(1),
         height: view.height.max(1),
         focus: view.focus,
-    });
+    };
+    let placement = match held {
+        Some(held) => place_holding(&scene, held),
+        None => place(&scene),
+    };
     paint(graph, layout, placement, view)
 }
 

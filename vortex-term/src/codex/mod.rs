@@ -3,6 +3,8 @@
 //! servers say, never a guess.
 //!
 //! - [`screen`]: the screen, its cursor, focus, zoom and keys.
+//! - [`animate`]: the minimap's and the Atlas's camera gliding instead of snapping, their frames
+//!   and their clock.
 //! - [`session`]: what Codex knows, kept in memory for the session, invalidated per file.
 //! - [`gather`]: the task that asks the language servers, in the order the screen needs.
 //! - [`folio`]: the Folio, what was chosen from Codex with the relations among it, in a
@@ -14,6 +16,7 @@
 //! editor's cursor), `Space V` (the file's folder), `:codex [path]`, the dashboard's `c`, and
 //! `vx --codex [path]`.
 
+pub mod animate;
 pub mod folio;
 mod gather;
 pub mod screen;

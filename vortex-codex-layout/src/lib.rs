@@ -10,6 +10,7 @@
 //! - [`layout`]: an Atlas: one fixed point per node, children on a spiral around their
 //!   parent, from the hierarchy alone.
 //! - [`zoom`]: the camera (a center and a scale over the fixed world) and the weights.
+//! - [`glide`]: a path of cameras from one to another, for the animated minimap and Atlas.
 //! - [`cards`]: forms by weight (box, block, blip) and what each card says.
 //! - [`render`]: the whole repository drawn into cells (the Atlas, the expanded
 //!   view): tree lines and cards, belonging only. No import or call lines: connections belong
@@ -25,6 +26,7 @@ pub mod block;
 pub mod cards;
 pub mod cycles;
 pub mod folio;
+pub mod glide;
 pub mod graph;
 pub mod index;
 pub mod layout;

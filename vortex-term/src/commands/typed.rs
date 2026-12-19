@@ -2507,7 +2507,10 @@ fn set_option(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> a
         // JSON strings require quotes, so we can't .parse() directly
         Value::String(arg.to_string())
     } else {
-        arg.parse().map_err(field_error)?
+        // A setting that takes `true`, `false` or a word ("auto") is a bool in the JSON when it
+        // is on or off; a word that is no JSON value is handed over as text.
+        arg.parse()
+            .unwrap_or_else(|_: serde_json::Error| Value::String(arg.to_string()))
     };
     let config = serde_json::from_value(config).map_err(field_error)?;
 

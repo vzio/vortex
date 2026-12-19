@@ -19,10 +19,10 @@
 //! - **A caption** in the top left corner: `structure`, or `relations of <name>`. In relations the
 //!   graph starts on the row right under it.
 
-use crate::cards::{self, Facts};
+use crate::cards::{self, Facts, Held};
 use crate::graph::{Graph, Kind, NodeId};
 use crate::layout::{Layout, Rect};
-use crate::render::{line_cells, render_with, Class, View};
+use crate::render::{line_cells, render_held, Class, View};
 use crate::sections::{self, Section, SectionKind};
 use crate::zoom::{fit_scale, Camera};
 
@@ -162,10 +162,42 @@ pub fn mode_of(graph: &Graph, id: NodeId) -> Mode {
 
 /// Draws the minimap of `view`.
 pub fn minimap(graph: &Graph, layout: &Layout, facts: &Facts, view: &MinimapView) -> Minimap {
+    minimap_at(graph, layout, facts, view, None)
+}
+
+/// A frame of an animation of the minimap: structure drawn at `frame`'s camera with its forms
+/// held, instead of [`camera`]'s. Relations have no camera: drawn as [`minimap`] does.
+pub fn minimap_at(
+    graph: &Graph,
+    layout: &Layout,
+    facts: &Facts,
+    view: &MinimapView,
+    frame: Option<(Camera, &mut Held)>,
+) -> Minimap {
     match mode_of(graph, view.hovered) {
-        Mode::Structure => structure(graph, layout, facts, view),
+        Mode::Structure => structure(graph, layout, facts, view, frame),
         Mode::Relations => relations(graph, facts, view),
     }
+}
+
+/// The camera structure is drawn at (at rest): centred on the hovered item, the whole of the
+/// current level's disk in view. `None` in relations, which has no camera.
+pub fn camera(graph: &Graph, layout: &Layout, view: &MinimapView) -> Option<Camera> {
+    if mode_of(graph, view.hovered) != Mode::Structure {
+        return None;
+    }
+    let (width, height) = (view.width.max(1), view.height.max(1));
+    let hovered = placed(graph, layout, view.hovered);
+    let level = placed(graph, layout, view.level);
+    let center = layout.point(hovered).unwrap_or_default();
+    // the whole of the level's disk stays in view with the hovered item in the middle
+    let off = layout
+        .point(level)
+        .map_or(0.0, |point| point.distance(center));
+    Some(Camera {
+        center,
+        scale: fit_scale(off + layout.fit_radius(level), width, height),
+    })
 }
 
 /// The nearest of `id` and its ancestors the layout placed.
@@ -178,23 +210,23 @@ fn placed(graph: &Graph, layout: &Layout, id: NodeId) -> NodeId {
 
 /// Structure: the Atlas centred on the hovered item, the current level's disk fitted
 /// around it, dimmed but for the hovered item, its parent chain and the lines between them.
-fn structure(graph: &Graph, layout: &Layout, facts: &Facts, view: &MinimapView) -> Minimap {
+fn structure(
+    graph: &Graph,
+    layout: &Layout,
+    facts: &Facts,
+    view: &MinimapView,
+    frame: Option<(Camera, &mut Held)>,
+) -> Minimap {
     let (width, height) = (view.width.max(1), view.height.max(1));
     let hovered = placed(graph, layout, view.hovered);
-    let level = placed(graph, layout, view.level);
-    let center = layout.point(hovered).unwrap_or_default();
-    // the whole of the level's disk stays in view with the hovered item in the middle
-    let off = layout
-        .point(level)
-        .map_or(0.0, |point| point.distance(center));
-    let camera = Camera {
-        center,
-        scale: fit_scale(off + layout.fit_radius(level), width, height),
+    let (camera, held) = match frame {
+        Some((camera, held)) => (camera, Some(held)),
+        None => (camera(graph, layout, view).expect("structure"), None),
     };
     // the tree around the hovered item: links don't rank the cards here (counting them is a
     // pass over every link, each keystroke)
     let weights = facts.weights.around(hovered);
-    let drawing = render_with(
+    let drawing = render_held(
         graph,
         layout,
         facts,
@@ -206,6 +238,7 @@ fn structure(graph: &Graph, layout: &Layout, facts: &Facts, view: &MinimapView) 
             height,
             tree_lines: true,
         },
+        held,
     );
     let placement = &drawing.placement;
     let chain: Vec<NodeId> = graph
