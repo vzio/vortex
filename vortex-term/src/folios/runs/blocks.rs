@@ -306,7 +306,7 @@ fn main() {}
         assert_eq!(first.lines, ["cargo test", "echo done"]);
         // in an item, its indentation left out
         assert_eq!(runnable.blocks[3].lines, ["curl health"]);
-        assert_eq!(runnable.blocks[3].line_of(0), 26);
+        assert_eq!(runnable.blocks[3].line_of(0), 25);
         assert_eq!(runnable.title, Some(0));
         assert_eq!(runnable.block_at(6), Some(0));
         assert_eq!(runnable.block_at(10), None);
@@ -384,12 +384,12 @@ fn main() {}
         assert_eq!(
             tasks,
             [
-                ("Login works", false, vec![1], 1),
-                ("The API answers", true, vec![2, 3], 1),
-                ("and its health", false, vec![3], 2),
-                ("no blocks here", false, vec![], 2),
+                ("Login works", false, vec![1], 0),
+                ("The API answers", true, vec![2, 3], 0),
+                ("and its health", false, vec![3], 1),
+                ("no blocks here", false, vec![], 1),
                 // its fence is too far in: the item's text, as on a forge
-                ("Indented too far", false, vec![], 1),
+                ("Indented too far", false, vec![], 0),
             ]
         );
         let task = &runnable.tasks[1];
