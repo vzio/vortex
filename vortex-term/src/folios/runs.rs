@@ -560,10 +560,13 @@ fn signal(editor: &Editor, screen: ScreenId, signal: i32) {
 /// The run of the focused terminal, if it is a run's.
 fn focused_run(editor: &Editor) -> Option<u64> {
     let (screen, _) = crate::terminal::modes::focused(editor)?;
+    // (by the document too: screen ids are an editor's own, the store is the process's)
+    let run = editor.terminals.get(screen)?.run?;
+    let path = editor.document(run.doc)?.path()?;
     store::with(|runs| {
         runs.going
             .iter()
-            .find(|(_, going)| going.terminal == screen)
+            .find(|(_, going)| going.terminal == screen && going.path == path)
             .map(|(id, _)| *id)
     })
 }
