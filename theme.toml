@@ -149,6 +149,13 @@
 "ui.codex.cursor" = { bg = "codex_cursor" }
 "ui.codex.relation" = { fg = "purple_light" }
 
+# Folio runs: the result drawn after a block's fence, and the marks for hidden characters
+"ui.folio.run.running" = { fg = "red_faded" }
+"ui.folio.run.passed" = { fg = "purple_light" }
+"ui.folio.run.failed" = { fg = "red_light", modifiers = ["bold"] }
+"ui.folio.run.stopped" = { fg = "n_7" }
+"ui.folio.run.char" = { fg = "n_11", bg = "crimson", modifiers = ["bold"] }
+
 "ui.cursor" = { fg = "n_11", bg = "cursor_dim" }
 "ui.cursor.primary" = { fg = "n_11", bg = "cursor", modifiers = ["bold"] }
 "ui.cursor.normal" = { fg = "n_11", bg = "cursor_dim" }

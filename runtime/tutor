@@ -1057,6 +1057,8 @@
 
   space o        the diagram under the cursor in the Folio
                  window (in render mode, on the reading line)
+  space x        run the shell block under the cursor (Folio
+                 documents)
   x              on the Folio: let the diagram go, the session's
                  Folio comes back
 
@@ -1067,6 +1069,12 @@
  empty one, :folio-repin moves the pin to today. In Codex, the
  repository's level lists them under Folios, and a file they
  mention says "in 2 folios".
+
+ A shell block (sh, bash, zsh, fish, shell, console) runs in
+ the document: space x runs the block under the cursor, only
+ that one, and r does the same in render mode. :folio-run-stop
+ stops it. The result is drawn beside the block, and a
+ checklist item with blocks checks itself when they pass.
 
  On the rendered page (V):
 

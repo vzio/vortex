@@ -492,6 +492,9 @@ impl MarkdownView {
             KeyCode::Char('T') if shift_only && self.is_folio(cx.editor) => {
                 self.toggle_today(cx.editor)
             }
+            KeyCode::Char('r') if key.modifiers.is_empty() && self.is_folio(cx.editor) => {
+                self.run_block(cx)
+            }
             _ => return KeyResult::Ignored,
         }
         cx.editor.count = None;
@@ -849,6 +852,18 @@ impl MarkdownView {
             self.today.insert(source);
         }
         self.lay_out(editor);
+    }
+
+    /// `r` in a Folio document: runs the shell block at the reading line, whole (see
+    /// `folios::runs`).
+    fn run_block(&mut self, cx: &mut commands::Context) {
+        let source = self.laid.as_ref().unwrap().page.lines[self.reading].source;
+        let asked = crate::folios::runs::Asked::line(source);
+        // back to this page's window (it covers the source's) once the run ended
+        let from = cx.editor.tree.focus;
+        if let Some(ask) = crate::folios::runs::run(cx.editor, self.doc, &asked, from) {
+            cx.push_layer(Box::new(crate::folios::runs::question(ask)));
+        }
     }
 
     /// `/`: a search of the page's text (a regex, case-insensitive unless it has capitals).
@@ -1493,6 +1508,7 @@ pub fn help() -> KeyHelp {
                         "on a snippet or a reference: the file today, at its lines",
                     ),
                     ("T", "on a snippet: its lines today, and back to the pin's"),
+                    ("r", "on a shell block: run it in a terminal"),
                     (
                         "space o",
                         "on a diagram: into the Folio window, bound to it",

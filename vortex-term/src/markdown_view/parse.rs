@@ -112,6 +112,15 @@ pub enum Block {
         /// Its lines all come from its first line of the source (a snippet, a diagram drawn).
         drawn: bool,
     },
+    /// A Folio document's runnable block (this fork, see `crate::folios::runs`): its caption
+    /// (the shell, the last run's result), then its lines, which wrap at the window's width
+    /// instead of scrolling sideways, so that every character of a command is on the screen.
+    Run {
+        caption: Vec<(String, Style)>,
+        lines: Vec<Vec<(String, Style)>>,
+        /// The byte where its opening fence starts.
+        first: usize,
+    },
     /// Raw HTML, shown as it is (dimmed); the byte where it starts.
     Html {
         lines: Vec<String>,
@@ -259,6 +268,8 @@ struct Builder<'a> {
     footnotes: Vec<Footnote>,
     footnote_numbers: HashMap<String, usize>,
     anchors: HashMap<String, usize>,
+    /// A heading was read: the next isn't the title.
+    seen_heading: bool,
 }
 
 /// Parses `source` into blocks, styled with `styles`, code highlighted with `theme` and `loader`.
@@ -296,6 +307,17 @@ pub trait Additions {
     fn html(&self, at: usize) -> Option<(String, Style)>;
     /// The references in `text`: their byte ranges in it and what they name.
     fn references(&self, text: &str) -> Vec<(std::ops::Range<usize>, String)>;
+    /// The runnable block starting at `at`, as it shows: its caption and its lines (`code` is
+    /// the style of a code block), if it is one.
+    fn runnable(&self, at: usize, code: Style) -> Option<Run>;
+    /// What goes under the document's title: the summary of its runs.
+    fn summary(&self) -> Option<(String, Style)>;
+}
+
+/// A runnable block as its page shows it.
+pub struct Run {
+    pub caption: Vec<(String, Style)>,
+    pub lines: Vec<Vec<(String, Style)>>,
 }
 
 pub fn parse(
@@ -323,6 +345,7 @@ pub fn parse(
         footnotes: Vec::new(),
         footnote_numbers: HashMap::new(),
         anchors: HashMap::new(),
+        seen_heading: false,
     };
     for (event, range) in Parser::new_ext(source, options()).into_offset_iter() {
         builder.event(event, range);
@@ -712,6 +735,8 @@ impl Builder<'_> {
                         .map(|atom| atom.text.as_str())
                         .collect();
                     let anchor = self.anchor(id.unwrap_or_else(|| slug(&text)));
+                    let first = !self.seen_heading;
+                    self.seen_heading = true;
                     self.push_block(Node {
                         block: Block::Heading {
                             level,
@@ -720,6 +745,23 @@ impl Builder<'_> {
                         },
                         source,
                     });
+                    // a Folio document's runs, under its title
+                    if let Some((summary, style)) = self
+                        .diagrams
+                        .folio
+                        .filter(|_| first)
+                        .and_then(|folio| folio.summary())
+                    {
+                        self.push_block(Node {
+                            block: Block::Paragraph(vec![Atom {
+                                text: summary,
+                                style,
+                                source,
+                                link: None,
+                            }]),
+                            source,
+                        });
+                    }
                 }
             }
             TagEnd::BlockQuote(_) => {
@@ -868,6 +910,17 @@ impl Builder<'_> {
         let base = self.styles.code_block;
         if let Some(folio) = self.diagrams.folio {
             if folio.swallowed(start) {
+                return;
+            }
+            if let Some(run) = folio.runnable(start, base) {
+                self.push_block(Node {
+                    block: Block::Run {
+                        caption: run.caption,
+                        lines: run.lines,
+                        first: start,
+                    },
+                    source: start,
+                });
                 return;
             }
             if let Some(lines) = folio.diagram(start, self.diagrams.width) {

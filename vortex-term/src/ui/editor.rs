@@ -404,6 +404,10 @@ impl EditorView {
         if let Some(times) = text_decorations::StepTimes::new(editor, doc, theme) {
             decorations.add_decoration(times);
         }
+        // the results of a Folio document's shell blocks, after their opening fences
+        if let Some(results) = crate::folios::runs::draw::Results::new(doc, theme) {
+            decorations.add_decoration(results);
+        }
         // after the diagnostics so that it is placed after the end of line diagnostic
         if let Some(blame) = InlineBlame::new(editor, doc, view, is_focused, theme) {
             decorations.add_decoration(blame);

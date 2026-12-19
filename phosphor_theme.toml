@@ -158,6 +158,14 @@
 "ui.codex.cursor" = { bg = "sel_primary" }
 "ui.codex.relation" = { fg = "bright" }
 
+# Folio runs: the result drawn after a block's fence (errors are the only red), and the marks
+# for hidden characters on a band like the warnings
+"ui.folio.run.running" = { fg = "bright", bg = "g_2", modifiers = ["bold"] }
+"ui.folio.run.passed" = { fg = "bright", modifiers = ["bold"] }
+"ui.folio.run.failed" = { fg = "red", modifiers = ["bold"] }
+"ui.folio.run.stopped" = { fg = "dim", modifiers = ["italic"] }
+"ui.folio.run.char" = { fg = "bright", bg = "g_2", modifiers = ["bold"] }
+
 "ui.cursor" = { fg = "black", bg = "mid" }
 "ui.cursor.primary" = { fg = "black", bg = "bright", modifiers = ["bold"] }
 "ui.cursor.normal" = { fg = "black", bg = "mid" }

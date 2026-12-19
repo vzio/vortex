@@ -40,6 +40,7 @@ mod test {
     mod fake_lsp;
     mod file_history;
     mod folio_documents;
+    mod folio_runs;
     mod git_log;
     mod goto_word;
     mod hex_view;

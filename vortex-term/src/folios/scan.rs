@@ -21,6 +21,8 @@ pub struct Entry {
     pub doc: Doc,
     /// Its diagrams' blocks, read.
     pub diagrams: Vec<block::Diagram>,
+    /// Its shell blocks and checklist items (see FORK.md, "Running commands").
+    pub runnable: super::runs::blocks::Runnable,
 }
 
 impl Entry {
@@ -68,11 +70,56 @@ impl Entry {
         if parts.is_empty() {
             parts.push("text only".to_string());
         }
+        // the runs of its shell blocks in this session (nothing in Codex runs them)
+        let runs = super::runs::store::with(|runs| {
+            super::runs::store::counts(runs, &self.path, &self.runnable)
+        });
+        parts.extend(runs);
         parts.join(" · ")
     }
 
+    /// Its checklist items with their boxes, and for those with shell blocks what their last
+    /// whole runs say: `[x] build · ok`, `[ ] deploy · failed`.
+    fn tasks(&self) -> Vec<(usize, String)> {
+        use super::runs::store::{self, State};
+        let wholes: Vec<Option<State>> = store::with(|runs| {
+            self.runnable
+                .blocks
+                .iter()
+                .map(|block| {
+                    runs.result(&self.path, &block.key)
+                        .and_then(|result| result.whole.clone())
+                })
+                .collect()
+        });
+        self.runnable
+            .tasks
+            .iter()
+            .map(|task| {
+                let mark = if task.checked { "[x]" } else { "[ ]" };
+                let mut line = format!("{}{mark} {}", "  ".repeat(task.depth), task.text);
+                if !task.blocks.is_empty() {
+                    let state = match super::runs::check::rule(
+                        task.blocks.iter().map(|&block| wholes[block].as_ref()),
+                    ) {
+                        Some(true) => "ok",
+                        Some(false) => "failed",
+                        None if task.blocks.iter().any(|&block| wholes[block].is_some()) => {
+                            "partly run"
+                        }
+                        None => "not run",
+                    };
+                    line.push_str(" · ");
+                    line.push_str(state);
+                }
+                (task.line, line)
+            })
+            .collect()
+    }
+
     /// Its outline, in the order of its lines: its headings (`## Login`), its diagrams
-    /// (`diagram 1 · 4 items`) and its snippets (`src/auth.rs:12-30`).
+    /// (`diagram 1 · 4 items`), its snippets (`src/auth.rs:12-30`) and its checklist items
+    /// (`[x] build · ok`).
     pub fn outline(&self) -> Vec<(usize, String)> {
         let mut lines: Vec<(usize, String)> = Vec::new();
         for heading in &self.doc.headings {
@@ -89,6 +136,7 @@ impl Entry {
         for snippet in &self.doc.snippets {
             lines.push((snippet.line, snippet.reference.text()));
         }
+        lines.extend(self.tasks());
         lines.sort_by_key(|(line, _)| *line);
         lines
     }
@@ -150,6 +198,7 @@ pub fn read(path: &Path, text: &str) -> Entry {
         title,
         doc,
         diagrams,
+        runnable: super::runs::blocks::read(text),
     }
 }
 

@@ -260,6 +260,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "E" => toggle_explorer,
             "V" => codex_folder,
             "o" => folio_load,
+            "x" => folio_run,
             "." => file_explorer_in_current_buffer_directory,
             "b" => buffer_picker,
             "j" => bookmark_picker,

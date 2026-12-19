@@ -175,6 +175,14 @@ conflict = { fg = "red_light", bg = "n_1" }
 "ui.codex.tint.5" = "n_8"
 "ui.codex.tint.6" = "n_10"
 
+# Folio runs: the result drawn after a block's fence (greys, the hue for what failed), and the
+# marks for hidden characters
+"ui.folio.run.running" = "red_faded"
+"ui.folio.run.passed" = "n_11"
+"ui.folio.run.failed" = { fg = "red_light", modifiers = ["bold"] }
+"ui.folio.run.stopped" = "n_7"
+"ui.folio.run.char" = { fg = "n_11", bg = "red_fill", modifiers = ["bold"] }
+
 # Watch mode
 "ui.highlight.watch" = { bg = "red_shade" }
 "diff.watch.accepted" = "n_11"
