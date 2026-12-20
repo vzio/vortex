@@ -296,6 +296,8 @@ pub struct CodexConfig {
     /// and workspace trust), so that its sections fill without opening a file first. Defaults
     /// to true.
     pub start_servers: bool,
+    /// Codex's animations.
+    pub animations: CodexAnimations,
 }
 
 impl Default for CodexConfig {
@@ -303,7 +305,42 @@ impl Default for CodexConfig {
         Self {
             history_commits: 5000,
             start_servers: true,
+            animations: CodexAnimations::default(),
         }
+    }
+}
+
+/// Codex's animations (fork feature): each `"auto"` (on where
+/// [`crate::animations::fit`] says they belong, as the dashboard's `"auto"`), `true` or `false`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default, deny_unknown_fields)]
+pub struct CodexAnimations {
+    /// The minimap's camera glide and its cross-fade between structure and relations.
+    pub minimap: crate::animations::Animation,
+    /// The Atlas's camera glide: pans, `+`/`-`, focus changes.
+    pub atlas: crate::animations::Animation,
+}
+
+#[cfg(test)]
+mod codex_animations_tests {
+    use super::*;
+    use crate::animations::Animation;
+
+    #[test]
+    fn toml_values() {
+        let parse = |text: &str| toml::from_str::<CodexConfig>(text);
+        let config = parse("[animations]\nminimap = \"auto\"\natlas = false\n").unwrap();
+        assert_eq!(config.animations.minimap, Animation::Auto);
+        assert_eq!(config.animations.atlas, Animation::Off);
+        let config = parse("[animations]\nminimap = true").unwrap();
+        assert_eq!(config.animations.minimap, Animation::On);
+        assert_eq!(config.animations.atlas, Animation::Auto);
+        assert!(parse("[animations]\nminimap = \"sometimes\"").is_err());
+        assert!(parse("[animations]\nother = true").is_err());
+        assert_eq!(
+            CodexConfig::default().animations,
+            CodexAnimations::default()
+        );
     }
 }
 
@@ -384,8 +421,8 @@ pub enum MarkdownViewStartup {
 /// When `vx` opens on the dashboard (fork feature): `"auto"`, `true` or `false`.
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
 pub enum DashboardStartup {
-    /// Where it fits: in a local terminal; not under SSH (`SSH_CONNECTION`, `SSH_TTY` or
-    /// `SSH_CLIENT` set), nor on the Linux console (`TERM=linux`).
+    /// Where it fits: in a local terminal; not under SSH nor on the Linux console. The rule is
+    /// the shared one of animations, [`crate::animations::fit`].
     #[default]
     Auto,
     Always,
@@ -398,14 +435,7 @@ impl DashboardStartup {
         match self {
             Self::Always => true,
             Self::Never => false,
-            Self::Auto => {
-                let set = |name: &str| var(name).is_some_and(|value| !value.is_empty());
-                let ssh = ["SSH_CONNECTION", "SSH_TTY", "SSH_CLIENT"]
-                    .into_iter()
-                    .any(set);
-                let console = var("TERM").as_deref() == Some("linux");
-                !ssh && !console
-            }
+            Self::Auto => crate::animations::fit(var),
         }
     }
 }

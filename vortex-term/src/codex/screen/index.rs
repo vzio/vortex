@@ -45,7 +45,7 @@ use vortex_codex::model::{History, Load, Model, NodeId, NodeKind, RelatedState, 
 use vortex_codex_layout::index::{self as layout, Index, IndexView, Paint, Role};
 use vortex_codex_layout::minimap::{self, Minimap, MinimapView, Tone};
 use vortex_codex_layout::sections::{self, Section, SectionKind, Text};
-use vortex_codex_layout::{describe, Graph, Kind, NodeId as GraphId};
+use vortex_codex_layout::{describe, Camera, Graph, Kind, NodeId as GraphId};
 use vortex_view::{
     graphics::{Modifier, Rect, Style},
     input::KeyEvent,
@@ -53,6 +53,7 @@ use vortex_view::{
     Editor,
 };
 
+use super::super::animate;
 use super::super::session::{self, Map, Session, Wants};
 use super::{live_children, Codex, KeyResult, Place};
 use crate::folios::scan::Documents;
@@ -576,6 +577,9 @@ impl Codex {
         let (Some(room), Some(map), Some(model)) = (index.minimap, &session.map, &session.model)
         else {
             self.minimap_cache = None;
+            self.minimap_motion.reset();
+            self.minimap_frame = None;
+            self.minimap_fade = None;
             return;
         };
         let hovered = index.hovered().map_or(index_view.focus, |(_, id)| id);
@@ -603,15 +607,76 @@ impl Codex {
             .minimap_cache
             .as_ref()
             .is_some_and(|cache| cache.version == version && cache.view == view);
-        if fresh {
-            return;
+        let now = animate::now();
+        let on = editor.config().codex.animations.minimap.is_on();
+        if !fresh {
+            let drawn = minimap::minimap(&map.graph, &map.layout, &map.facts, &view);
+            let old = self.minimap_cache.take();
+            if let Some(old) = old.filter(|old| old.map.mode != drawn.mode) {
+                // another picture, not a camera move: a cross-fade from the one shown (in the
+                // room as it is now, if the columns changed its size)
+                self.minimap_fade = (on && self.folio_map.is_none()).then(|| {
+                    let shown = self.minimap_shown(now).cloned().unwrap_or(old.map);
+                    animate::Fade::new(shown, now)
+                });
+                // structure starts again where it rests
+                self.minimap_motion.reset();
+            }
+            self.minimap_cache = Some(MinimapCache {
+                version,
+                view: view.clone(),
+                map: drawn,
+            });
         }
-        let drawn = minimap::minimap(&map.graph, &map.layout, &map.facts, &view);
-        self.minimap_cache = Some(MinimapCache {
-            version,
-            view,
-            map: drawn,
-        });
+        if !on || self.folio_map.is_some() {
+            self.minimap_fade = None;
+        }
+        if self
+            .minimap_fade
+            .as_ref()
+            .is_some_and(|fade| fade.progress(now) >= 1.0)
+        {
+            self.minimap_fade = None;
+        }
+        // the frame of the moment while structure's camera glides to the one at rest
+        let rest =
+            minimap::camera(&map.graph, &map.layout, &view).filter(|_| self.folio_map.is_none());
+        let Some(rest) = rest else {
+            self.minimap_motion.reset();
+            self.minimap_frame = None;
+            return;
+        };
+        let canvas = (view.width.max(1), view.height.max(1));
+        let farthest = Camera::fit(&map.layout, Graph::ROOT, canvas.0, canvas.1).scale;
+        self.minimap_frame = self
+            .minimap_motion
+            .frame(rest, on, now, animate::MINIMAP, canvas, farthest)
+            .map(|(camera, held)| {
+                let frame = minimap::minimap_at(
+                    &map.graph,
+                    &map.layout,
+                    &map.facts,
+                    &view,
+                    Some((camera, held)),
+                );
+                (camera, frame)
+            });
+    }
+
+    /// The minimap as it is on screen at `now`: the picture fading out while it is the
+    /// brighter, else the frame of the moment, else the one at rest.
+    fn minimap_shown(&self, now: std::time::Instant) -> Option<&Minimap> {
+        if let Some(fade) = self
+            .minimap_fade
+            .as_ref()
+            .filter(|fade| fade.progress(now) < 0.5)
+        {
+            return Some(&fade.from);
+        }
+        match &self.minimap_frame {
+            Some((_, frame)) => Some(frame),
+            None => self.minimap_cache.as_ref().map(|cache| &cache.map),
+        }
     }
 
     /// The middle column's order holds from now on (as drawn). Outside the session.
@@ -826,23 +891,52 @@ impl Codex {
         let (Some(room), Some(cache)) = (index.minimap, &self.minimap_cache) else {
             return;
         };
-        let drawn = &cache.map;
+        let drawn = match &self.minimap_frame {
+            Some((_, frame)) => frame,
+            None => &cache.map,
+        };
+        let now = animate::now();
+        let fade = self
+            .minimap_fade
+            .as_ref()
+            .map(|fade| (&fade.from, fade.progress(now)));
+        let background = theme.get("ui.background").bg;
+        // a cell's character and style, if it draws something
+        let look = |map: &Minimap, x: usize, y: usize| {
+            if x >= map.width || y >= map.height {
+                return None;
+            }
+            let cell = map.get(x, y);
+            if cell.tone == Tone::Blank {
+                return None;
+            }
+            let mut style = self.minimap_style(theme, cell.tone, cell.group);
+            if cell.tone == Tone::Hovered {
+                style = style.patch(Style {
+                    bg: cursor.bg,
+                    ..Default::default()
+                });
+            }
+            Some((cell.ch, style))
+        };
         for y in 0..drawn.height.min(height).min(room.h.max(0) as usize) {
             for x in 0..drawn.width.min(room.w.max(0) as usize) {
-                let cell = drawn.get(x, y);
                 let column = room.x as usize + x;
-                if cell.tone == Tone::Blank || column >= area.width as usize {
+                if column >= area.width as usize {
                     continue;
                 }
-                let mut style = self.minimap_style(theme, cell.tone, cell.group);
-                if cell.tone == Tone::Hovered {
-                    style = style.patch(Style {
-                        bg: cursor.bg,
-                        ..Default::default()
-                    });
-                }
+                let new = look(drawn, x, y);
+                let shown = match fade {
+                    None => new,
+                    Some((from, progress)) => {
+                        cross_fade(look(from, x, y), new, progress, background)
+                    }
+                };
+                let Some((ch, style)) = shown else {
+                    continue;
+                };
                 let at = (area.x + column as u16, area.y + 1 + y as u16);
-                surface[at].set_char(cell.ch).set_style(style);
+                surface[at].set_char(ch).set_style(style);
             }
         }
     }
@@ -1327,6 +1421,46 @@ impl Codex {
 
 /// The relation a section of the Bibliography shows.
 /// What a relation's request is called in a note (`no server answers implementations`).
+/// A cell of the minimap's cross-fade at `progress` (0 to 1) from `old` to `new`: each
+/// picture's brightness goes linearly (the old one's down, the new one's up) toward the
+/// background; where both draw, the brighter shows. Colors that can't be mixed (not true
+/// colors, or no background color) go in two steps instead: dimmed below half, plain above.
+fn cross_fade(
+    old: Option<(char, Style)>,
+    new: Option<(char, Style)>,
+    progress: f64,
+    background: Option<vortex_view::graphics::Color>,
+) -> Option<(char, Style)> {
+    let progress = progress.clamp(0.0, 1.0);
+    let ((ch, style), alpha) = match (old, new) {
+        (Some(old), Some(_)) if progress < 0.5 => (old, 1.0 - progress),
+        (_, Some(new)) => (new, progress),
+        (Some(old), None) => (old, 1.0 - progress),
+        (None, None) => return None,
+    };
+    // not there at all yet, or any more
+    (alpha > 0.0).then(|| (ch, faded(style, alpha, background)))
+}
+
+/// `style` at `alpha` over the background (1: as it is).
+fn faded(style: Style, alpha: f64, background: Option<vortex_view::graphics::Color>) -> Style {
+    use crate::ui::diff_view::blend;
+    let alpha = alpha as f32;
+    let fg = blend(background, style.fg, alpha);
+    let bg = style.bg.and_then(|bg| blend(background, Some(bg), alpha));
+    if fg.is_some() && (style.bg.is_none() || bg.is_some()) {
+        return Style { fg, bg, ..style };
+    }
+    // no true colors to mix: dimmed, without its own background, while faint
+    if alpha < 0.5 {
+        return Style {
+            bg: None,
+            ..style.add_modifier(Modifier::DIM)
+        };
+    }
+    style
+}
+
 fn relation_name(relation: Relation) -> &'static str {
     match relation {
         Relation::Implementations => "implementations",
@@ -1344,4 +1478,67 @@ fn relation_of(kind: SectionKind) -> Option<Relation> {
         SectionKind::References => Relation::References,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cross_fade, faded};
+    use vortex_view::graphics::{Color, Modifier, Style};
+
+    const BACK: Option<Color> = Some(Color::Rgb(0, 0, 0));
+
+    fn cell(r: u8) -> Option<(char, Style)> {
+        Some(('x', Style::default().fg(Color::Rgb(r, r, r))))
+    }
+
+    fn fg(shown: Option<(char, Style)>) -> Option<Color> {
+        shown.and_then(|(_, style)| style.fg)
+    }
+
+    #[test]
+    fn the_old_picture_dims_out_as_the_new_one_dims_in() {
+        // where only one draws, its brightness follows the fade
+        assert_eq!(
+            fg(cross_fade(cell(200), None, 0.0, BACK)),
+            Some(Color::Rgb(200, 200, 200))
+        );
+        assert_eq!(
+            fg(cross_fade(cell(200), None, 0.25, BACK)),
+            Some(Color::Rgb(150, 150, 150))
+        );
+        assert_eq!(cross_fade(cell(200), None, 1.0, BACK), None);
+        assert_eq!(cross_fade(None, cell(200), 0.0, BACK), None);
+        assert_eq!(
+            fg(cross_fade(None, cell(200), 0.75, BACK)),
+            Some(Color::Rgb(150, 150, 150))
+        );
+        assert_eq!(
+            fg(cross_fade(None, cell(200), 1.0, BACK)),
+            Some(Color::Rgb(200, 200, 200))
+        );
+        // where both draw, the brighter: the old one until halfway, then the new one
+        let both = |progress| {
+            cross_fade(
+                Some(('o', Style::default().fg(Color::Rgb(200, 200, 200)))),
+                Some(('n', Style::default().fg(Color::Rgb(200, 200, 200)))),
+                progress,
+                BACK,
+            )
+            .map(|(ch, _)| ch)
+        };
+        assert_eq!(both(0.4), Some('o'));
+        assert_eq!(both(0.5), Some('n'));
+    }
+
+    #[test]
+    fn colors_that_dont_mix_go_dim_then_plain() {
+        let named = Style::default().fg(Color::Red).bg(Color::Blue);
+        let faint = faded(named, 0.3, BACK);
+        assert!(faint.add_modifier.contains(Modifier::DIM));
+        assert_eq!((faint.fg, faint.bg), (Some(Color::Red), None));
+        assert_eq!(faded(named, 0.7, BACK), named);
+        // no background color to mix toward: the same
+        let rgb = Style::default().fg(Color::Rgb(9, 9, 9));
+        assert!(faded(rgb, 0.3, None).add_modifier.contains(Modifier::DIM));
+    }
 }

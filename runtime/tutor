@@ -964,6 +964,11 @@
  Then press l twice more on a file's Dependencies, Enter on a
  package, and Enter on a used part.
 
+ The minimap and the Atlas glide: the camera pans and zooms to
+ where you move, and the minimap fades between the folder and
+ the relations pictures. :set codex.animations.minimap false
+ and :set codex.animations.atlas false turn it off.
+
  The expanded view, the Atlas, shows the whole
  repository as cards:
 

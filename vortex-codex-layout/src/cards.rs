@@ -572,8 +572,67 @@ pub struct Scene<'a> {
     pub focus: NodeId,
 }
 
+/// A node's form held through an animation ([`Held`]), richest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold {
+    /// A box with at most this many lines under its name.
+    Box(usize),
+    Block,
+    Blip,
+    /// Placed nowhere for lack of room.
+    Hidden,
+}
+
+impl Hold {
+    fn allows_box(hold: Option<Hold>) -> Option<usize> {
+        match hold {
+            None => Some(usize::MAX),
+            Some(Hold::Box(lines)) => Some(lines),
+            Some(_) => None,
+        }
+    }
+
+    fn allows_block(hold: Option<Hold>) -> bool {
+        matches!(hold, None | Some(Hold::Box(_) | Hold::Block))
+    }
+
+    fn allows_blip(hold: Option<Hold>) -> bool {
+        hold != Some(Hold::Hidden)
+    }
+}
+
+/// The forms held through an animation (this fork's animated minimap and Atlas): while the
+/// camera moves, each node keeps the form it was first drawn with, or loses room for it, never
+/// gains: a box may become a smaller box, a block or a blip, never the other way, so no card
+/// flickers between forms as the scale crosses the room a form needs. The frame after the
+/// animation is placed afresh, as snapping would.
+#[derive(Debug, Clone, Default)]
+pub struct Held {
+    forms: HashMap<NodeId, Hold>,
+}
+
+impl Held {
+    /// The form held for `id`, if it was a candidate since the animation began.
+    pub fn get(&self, id: NodeId) -> Option<Hold> {
+        self.forms.get(&id).copied()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.forms.is_empty()
+    }
+}
+
 /// Places the cards of `scene`.
 pub fn place(scene: &Scene) -> Placement {
+    place_held(scene, None)
+}
+
+/// Places the cards of `scene` with the forms `held` allows, and holds the forms chosen.
+pub fn place_holding(scene: &Scene, held: &mut Held) -> Placement {
+    place_held(scene, Some(held))
+}
+
+fn place_held(scene: &Scene, mut held: Option<&mut Held>) -> Placement {
     let Scene {
         graph,
         layout,
@@ -585,8 +644,16 @@ pub fn place(scene: &Scene) -> Placement {
         focus,
     } = *scene;
     let (w, h) = (width as i32, height as i32);
-    // the region placed: the canvas and one canvas around it
-    let region = Rect::new(-w, -h, 3 * w, 3 * h);
+    // the region placed: the canvas and one canvas around it, for the cursor to reach; a
+    // frame of an animation is only seen, never moved in (the keys use the view at rest): the
+    // canvas and the reach of a card around it
+    let region = match held {
+        None => Rect::new(-w, -h, 3 * w, 3 * h),
+        Some(_) => {
+            let (reach_x, reach_y) = (MAX_WIDTH as i32, MAX_LINES as i32 + 2);
+            Rect::new(-reach_x, -reach_y, w + 2 * reach_x, h + 2 * reach_y)
+        }
+    };
     let mut candidates: Vec<(NodeId, (i32, i32))> = Vec::new();
     for (id, _) in graph.nodes() {
         // a node that arrived after the layout was made waits for the next one
@@ -658,6 +725,16 @@ pub fn place(scene: &Scene) -> Placement {
             }
             Some(under)
         };
+        // the focus is never held: it stays the box it is at rest
+        let hold = held
+            .as_ref()
+            .filter(|_| !is_focus)
+            .and_then(|held| held.get(id));
+        if hold == Some(Hold::Hidden) {
+            placement.hidden += 1;
+            continue;
+        }
+        let most_lines = Hold::allows_box(hold);
         let name = title(graph, id);
         let content = contents(graph, facts, id);
         // the rect at the nearest offset from the point where it fits
@@ -665,7 +742,8 @@ pub fn place(scene: &Scene) -> Placement {
             fits(&rect, grid).map(|under| (rect, under))
         };
         let mut chosen = None;
-        for lines in (0..=content.len().min(MAX_LINES)).rev() {
+        let box_lines = most_lines.map(|most| content.len().min(MAX_LINES).min(most));
+        for lines in box_lines.into_iter().flat_map(|most| (0..=most).rev()) {
             let (text, bw, bh) = boxed(&name, &content, lines);
             let rect = Rect::new(cx - bw / 2, cy - bh / 2, bw, bh);
             if let Some((rect, under)) = try_at(rect, &grid) {
@@ -673,10 +751,10 @@ pub fn place(scene: &Scene) -> Placement {
                 break;
             }
         }
-        if chosen.is_none() && is_focus {
+        if let (None, true, Some(most)) = (&chosen, is_focus, most_lines) {
             // the focus stays a box, a small one: over the points of its own children if it
             // must (they are the ones nearest it, summed up in it)
-            for lines in (0..=content.len().min(1)).rev() {
+            for lines in (0..=content.len().min(1).min(most)).rev() {
                 let (text, bw, bh) = boxed(&name, &content, lines);
                 let rect = Rect::new(cx - bw / 2, cy - bh / 2, bw, bh);
                 let under: Vec<NodeId> = (rect.y..rect.bottom())
@@ -690,7 +768,7 @@ pub fn place(scene: &Scene) -> Placement {
                 }
             }
         }
-        if chosen.is_none() {
+        if chosen.is_none() && Hold::allows_block(hold) {
             let line = format!("{BLIP} {}", block_line(graph, facts, id));
             let bw = line.chars().count() as i32;
             // the mark on the point, the line after it
@@ -699,7 +777,7 @@ pub fn place(scene: &Scene) -> Placement {
                 chosen = Some((Form::Block, rect, vec![line], under));
             }
         }
-        if chosen.is_none() {
+        if chosen.is_none() && Hold::allows_blip(hold) {
             let rect = Rect::new(cx, cy, 1, 1);
             let found = (grid.free(&rect) && grid.no_card_near(&rect)).then_some(rect);
             if let Some(rect) = found {
@@ -707,9 +785,20 @@ pub fn place(scene: &Scene) -> Placement {
             }
         }
         let Some((form, rect, lines, under)) = chosen else {
+            if let Some(held) = held.as_deref_mut() {
+                held.forms.insert(id, Hold::Hidden);
+            }
             placement.hidden += 1;
             continue;
         };
+        if let Some(held) = held.as_deref_mut() {
+            let hold = match form {
+                Form::Box => Hold::Box(lines.len().saturating_sub(1)),
+                Form::Block => Hold::Block,
+                Form::Blip => Hold::Blip,
+            };
+            held.forms.insert(id, hold);
+        }
         grid.mark(&rect, if form == Form::Blip { 2 } else { 1 });
         covered.extend(under);
         placement.by_node.insert(id, placement.cards.len());

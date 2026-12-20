@@ -1,7 +1,8 @@
 //! Times drawing a frame (`render`) of the snapshot views of Vortex's own graph, the ten
 //! Atlas views, then the Index per keystroke (its columns, with and without the
 //! minimap) at the root, a folder, a file and a function, of Vortex and of a big generated
-//! repository:
+//! repository, then the frames of the animations (a glide of the minimap and of the Atlas, its
+//! forms held) on both:
 //!
 //! ```sh
 //! cargo run --release -p vortex-codex-layout --example frame
@@ -9,9 +10,12 @@
 
 use std::time::{Duration, Instant};
 
+use vortex_codex_layout::cards::Held;
+use vortex_codex_layout::glide::Glide;
 use vortex_codex_layout::index::{index, order, IndexView};
-use vortex_codex_layout::minimap::{minimap, MinimapView};
-use vortex_codex_layout::{layout, render, EdgeKind, Facts, Graph, Kind, NodeId, View};
+use vortex_codex_layout::minimap::{self, minimap, minimap_at, MinimapView};
+use vortex_codex_layout::render::{render_held, weights};
+use vortex_codex_layout::{layout, render, Camera, EdgeKind, Facts, Graph, Kind, NodeId, View};
 
 const FOCI: &[&str] = &[
     "vortex-term/src/codex/browse/load.rs",
@@ -140,7 +144,107 @@ fn main() {
                 println!("index {label} {name:8} 200x50 {on}: {:?}", times[runs / 2]);
             }
         }
+        animations(label, graph, world, &facts, folder, file);
     }
+}
+
+/// The frames of a glide, each timed: the minimap's from the root to a folder (its room in a
+/// 200 by 50 Index) and back, and the Atlas's (160 by 48) from the repository to a folder and
+/// back, every one drawn at its frame's camera with its forms held.
+fn animations(
+    label: &str,
+    graph: &Graph,
+    world: &vortex_codex_layout::Layout,
+    facts: &Facts,
+    folder: NodeId,
+    file: NodeId,
+) {
+    const FRAMES: usize = 15;
+    let report = |what: &str, mut times: Vec<Duration>| {
+        times.sort();
+        let median = times[times.len() / 2];
+        let max = *times.last().unwrap();
+        println!(
+            "frames {label} {what}: median {median:?}, max {max:?} ({:.0} frames a second at the slowest)",
+            1.0 / max.as_secs_f64()
+        );
+    };
+    // the minimap: the room a 200-column Index leaves it
+    let room = index(graph, facts, &{
+        let mut view = IndexView::new(Graph::ROOT, 200, 50);
+        view.minimap = true;
+        view
+    })
+    .minimap
+    .expect("room for the minimap");
+    let at = |hovered: NodeId, level: NodeId| MinimapView {
+        hovered,
+        level,
+        width: room.w as usize,
+        height: room.h as usize,
+        notes: Vec::new(),
+    };
+    let (root_view, folder_view) = (at(folder, Graph::ROOT), at(file, folder));
+    let folder_view = MinimapView {
+        hovered: graph.node(file).parent.unwrap_or(folder),
+        ..folder_view
+    };
+    let canvas = (room.w as usize, room.h as usize);
+    let farthest = Camera::fit(world, Graph::ROOT, canvas.0, canvas.1).scale;
+    let mut times = Vec::new();
+    for (from, to) in [(&root_view, &folder_view), (&folder_view, &root_view)] {
+        let (Some(a), Some(b)) = (
+            minimap::camera(graph, world, from),
+            minimap::camera(graph, world, to),
+        ) else {
+            continue;
+        };
+        let glide = Glide::new(a, b, canvas.0, canvas.1, farthest);
+        let mut held = Held::default();
+        for i in 1..FRAMES {
+            let start = Instant::now();
+            let camera = glide.at(i as f64 / FRAMES as f64);
+            std::hint::black_box(minimap_at(
+                graph,
+                world,
+                facts,
+                to,
+                Some((camera, &mut held)),
+            ));
+            times.push(start.elapsed());
+        }
+    }
+    report(&format!("minimap {}x{}", canvas.0, canvas.1), times);
+    // the Atlas: the weights made once per glide, as the screen does
+    let (w, h) = (160, 48);
+    let farthest = Camera::fit(world, Graph::ROOT, w, h).scale;
+    let mut times = Vec::new();
+    for (from, to) in [(Graph::ROOT, folder), (folder, Graph::ROOT)] {
+        let (a, b) = (
+            View::expanded(world, from, w, h),
+            View::expanded(world, to, w, h),
+        );
+        let glide = Glide::new(a.camera, b.camera, w, h, farthest);
+        let weights = weights(graph, facts, to);
+        let mut held = Held::default();
+        for i in 1..FRAMES {
+            let start = Instant::now();
+            let view = View {
+                camera: glide.at(i as f64 / FRAMES as f64),
+                ..b
+            };
+            std::hint::black_box(render_held(
+                graph,
+                world,
+                facts,
+                &weights,
+                &view,
+                Some(&mut held),
+            ));
+            times.push(start.elapsed());
+        }
+    }
+    report(&format!("Atlas {w}x{h}"), times);
 }
 
 /// A big repository: 40 top folders, 25 sub-folders each, 40 files each (40 000 files), five
