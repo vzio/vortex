@@ -197,14 +197,6 @@ pub struct CharMarks {
     pub over: Vec<Overlay>,
 }
 
-/// The lines of a document that soft wrap whatever `soft-wrap` says (this fork): a Folio
-/// document's shell blocks, so that every character of a command that may run shows. Set once by
-/// the application; none when unset.
-pub static ALWAYS_WRAPPED: std::sync::OnceLock<AlwaysWrapped> = std::sync::OnceLock::new();
-
-/// What finds a document's lines that always soft wrap ([`ALWAYS_WRAPPED`]).
-pub type AlwaysWrapped = fn(&Document) -> Vec<std::ops::Range<usize>>;
-
 /// What the unwrapped lines of a document were computed for.
 #[derive(Debug)]
 struct UnwrappedKey {
@@ -305,8 +297,8 @@ pub struct Document {
     /// The lines that don't soft wrap (this fork: selective soft wrap), for the key they were
     /// computed for: they're found again when the text, the syntax tree or the setting changes.
     unwrapped: RefCell<Option<(UnwrappedKey, UnwrappedLines)>>,
-    /// The lines that always soft wrap, for the version they were found for ([`ALWAYS_WRAPPED`]).
-    always_wrapped: RefCell<Option<(i32, UnwrappedLines)>>,
+    /// The lines that soft wrap whatever `soft-wrap` says ([`Self::set_always_wrapped`]).
+    always_wrapped: UnwrappedLines,
 
     savepoints: Vec<Weak<SavePoint>>,
 
@@ -370,6 +362,9 @@ pub struct Document {
     pub code_action_controllers: HashMap<ViewId, TaskController>,
     pub pull_diagnostic_controller: TaskController,
     pub document_link_controller: TaskController,
+
+    /// What the features keep about this document, each under its own type: dropped with it.
+    pub extensions: crate::extensions::Extensions,
 
     // NOTE: this field should eventually go away - we should use the Editor's syn_loader instead
     // of storing a copy on every doc. Then we can remove the surrounding `Arc` and use the
@@ -898,7 +893,8 @@ impl Document {
             version: 0,
             history: Cell::new(History::default()),
             unwrapped: RefCell::new(None),
-            always_wrapped: RefCell::new(None),
+            always_wrapped: UnwrappedLines::default(),
+            extensions: Default::default(),
             savepoints: Vec::new(),
             last_saved_time: SystemTime::now(),
             disk: None,
@@ -2869,7 +2865,7 @@ impl Document {
         let tab_width = self.tab_width() as u16;
         // a screen's lines (this fork) are already as wide as its window was
         // lines that always wrap (this fork): with soft wrap off, only they wrap
-        let always = self.always_wrapped();
+        let always = &self.always_wrapped;
         let soft_wrap = (enable_soft_wrap || !always.is_empty())
             && viewport_width > 10
             && self.lines_of.is_none();
@@ -2880,11 +2876,11 @@ impl Document {
         let unwrapped = if !soft_wrap {
             UnwrappedLines::default()
         } else if !enable_soft_wrap {
-            UnwrappedLines::all_but(&always, self.text.len_lines())
+            UnwrappedLines::all_but(always, self.text.len_lines())
         } else if always.is_empty() {
             self.unwrapped_lines(except)
         } else {
-            self.unwrapped_lines(except).without(&always)
+            self.unwrapped_lines(except).without(always)
         };
         TextFormat {
             soft_wrap,
@@ -2951,19 +2947,11 @@ impl Document {
         lines
     }
 
-    /// The lines that always soft wrap ([`ALWAYS_WRAPPED`]), once per version of the text.
-    fn always_wrapped(&self) -> UnwrappedLines {
-        let Some(find) = ALWAYS_WRAPPED.get() else {
-            return UnwrappedLines::default();
-        };
-        if let Some((version, lines)) = self.always_wrapped.borrow().as_ref() {
-            if *version == self.version {
-                return lines.clone();
-            }
-        }
-        let lines = UnwrappedLines::new(find(self));
-        *self.always_wrapped.borrow_mut() = Some((self.version, lines.clone()));
-        lines
+    /// Makes `lines` soft wrap whatever `soft-wrap` says (a Folio document's shell blocks, so that
+    /// every character of a command that may run shows): whoever sets them finds them again when
+    /// the text changes.
+    pub fn set_always_wrapped(&mut self, lines: Vec<std::ops::Range<usize>>) {
+        self.always_wrapped = UnwrappedLines::new(lines);
     }
 
     /// Set the inlay hints for this document and `view_id`.

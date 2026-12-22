@@ -55,7 +55,7 @@ pub struct Page {
 
 /// Counts what render mode's drawing of a Folio document depends on beside its text: Codex's
 /// facts and the Folio window. A page laid out for another count is laid out again.
-pub fn generation() -> u64 {
+pub fn generation(editor: &Editor) -> u64 {
     let codex = session::with(|session| {
         let folio = session.folio.as_ref().map_or(0, |state| state.version);
         session.version.wrapping_mul(1_000_003).wrapping_add(folio)
@@ -63,7 +63,7 @@ pub fn generation() -> u64 {
     .unwrap_or(0);
     codex
         .wrapping_mul(31)
-        .wrapping_add(super::runs::store::generation())
+        .wrapping_add(super::runs::store::generation(editor))
 }
 
 impl Page {
@@ -195,7 +195,7 @@ fn runs_of(
     let theme = &editor.theme;
     let styles = crate::markdown_view::parse::Styles::new(theme);
     let loader = editor.syn_loader.load();
-    let (labels, summary) = store::with(|runs| draw::labels(theme, runs, path, &runnable));
+    let (labels, summary) = store::with(editor, |runs| draw::labels(theme, runs, path, &runnable));
     let marks = draw::mark_style(theme);
     let shown = runnable
         .blocks

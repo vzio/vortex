@@ -315,7 +315,7 @@ impl MarkdownView {
         let theme = editor.theme.name().to_string();
         let diagrams = crate::diagram::generation();
         let folio = crate::folios::is_folio_doc(doc)
-            .then(|| (crate::folios::show::generation(), self.today.clone()));
+            .then(|| (crate::folios::show::generation(editor), self.today.clone()));
         if self.laid.as_ref().is_some_and(|laid| {
             laid.version == version
                 && laid.widths == widths

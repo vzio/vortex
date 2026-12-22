@@ -109,16 +109,18 @@ pub(super) fn rows(session: &Session) -> String {
 }
 
 /// The result of the block whose fence is on line `fence` (from 0) of the Folio document `path`.
-pub(super) fn result(path: &Path, fence: usize) -> Option<store::Result> {
+pub(super) fn result(session: &Session, path: &Path, fence: usize) -> Option<store::Result> {
     let text = std::fs::read_to_string(path).unwrap();
     let runnable = blocks::read(&text);
     let block = runnable.blocks.iter().find(|block| block.fence == fence)?;
-    store::with(|runs| runs.result(path, &block.key).cloned())
+    store::with(&session.app.editor, |runs| {
+        runs.result(path, &block.key).cloned()
+    })
 }
 
 /// The text of the result of the block at `fence`, as drawn ("ok 0.0s · 12:03").
-pub(super) fn result_text(path: &Path, fence: usize) -> Option<String> {
-    result(path, fence).map(|result| result.text())
+pub(super) fn result_text(session: &Session, path: &Path, fence: usize) -> Option<String> {
+    result(&session, path, fence).map(|result| result.text())
 }
 
 /// The focused terminal's screen, rows separated by newlines.
@@ -161,12 +163,12 @@ async fn space_x_runs_the_block_under_the_cursor_in_a_terminal() {
     let mut session = open(&doc, false).await;
     goto_line(&mut session, 3).await;
     session.keys("<space>x").await;
-    wait_until(&mut session, "the run's end", |_| {
-        result(&doc, 2).is_some_and(|result| result.state.failed())
+    wait_until(&mut session, "the run's end", |session| {
+        result(session, &doc, 2).is_some_and(|result| result.state.failed())
     })
     .await;
     assert_eq!(
-        result_text(&doc, 2).unwrap().split(" · ").next(),
+        result_text(&session, &doc, 2).unwrap().split(" · ").next(),
         Some("exit 3")
     );
     wait_until(&mut session, "the end line", |session| {
@@ -185,8 +187,10 @@ pub(super) fn line_with(text: &str, needle: &str) -> usize {
 }
 
 /// Whether a run of the document `doc` is going on.
-pub(super) fn running(doc: &Path) -> bool {
-    store::with(|runs| runs.going.values().any(|going| going.path == doc))
+pub(super) fn running(session: &Session, doc: &Path) -> bool {
+    store::with(&session.app.editor, |runs| {
+        runs.going.values().any(|going| going.path == doc)
+    })
 }
 
 /// The text of the buffer in front.
@@ -207,8 +211,8 @@ pub(super) fn doc_text(session: &Session, doc: &Path) -> String {
 /// Waits until no run of `doc` goes on, then goes back from its terminal (when one is focused)
 /// with `Esc`.
 pub(super) async fn finish(session: &mut Session, doc: &Path) {
-    if running(doc) {
-        wait_until(session, "the runs' end", |_| !running(doc)).await;
+    if running(&session, doc) {
+        wait_until(session, "the runs' end", |session| !running(session, doc)).await;
         session.run_for(Duration::from_millis(30)).await;
     }
     if vortex_term::terminal::focused(&session.app.editor).is_some() {
@@ -217,14 +221,16 @@ pub(super) async fn finish(session: &mut Session, doc: &Path) {
 }
 
 /// The result of the block whose fence is on the line holding `fence` of the buffer `text`.
-fn result_at(doc: &Path, text: &str, needle: &str) -> Option<store::Result> {
+fn result_at(session: &Session, doc: &Path, text: &str, needle: &str) -> Option<store::Result> {
     let fence = line_with(text, needle);
     let runnable = blocks::read(text);
     let block = runnable
         .blocks
         .iter()
         .find(|block| block.span().contains(&fence))?;
-    store::with(|runs| runs.result(doc, &block.key).cloned())
+    store::with(&session.app.editor, |runs| {
+        runs.result(doc, &block.key).cloned()
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -415,7 +421,8 @@ async fn partial_runs_do_not_count_and_a_right_box_is_not_edited() {
     session.keys("x<space>x").await;
     session.run_for(Duration::from_millis(50)).await;
     finish(&mut session, &doc).await;
-    let result = result_at(&doc, &doc_text(&session, &doc), "echo two").expect("a result");
+    let result =
+        result_at(&session, &doc, &doc_text(&session, &doc), "echo two").expect("a result");
     assert!(result.text().starts_with("line 1: ok"), "{}", result.text());
     // the other block of "both" passes: "two" still has no whole run
     run_block(&mut session, &doc, "    true").await;
@@ -466,8 +473,8 @@ fn read(repo: &Repo, path: &str) -> String {
 }
 
 /// Whether the store holds a result for any block of `doc`.
-fn has_results(doc: &Path) -> bool {
-    store::with(|runs| runs.has(doc))
+fn has_results(session: &Session, doc: &Path) -> bool {
+    store::with(&session.app.editor, |runs| runs.has(doc))
 }
 
 /// Puts the cursor on the first line with `needle`, and runs with `space x`, to the run's end.
@@ -480,7 +487,7 @@ async fn run_on(session: &mut Session, doc: &Path, needle: &str) {
 
 /// The result of the block holding the line with `needle` in the buffer of `doc`.
 fn result_of(session: &Session, doc: &Path, needle: &str) -> Option<store::Result> {
-    result_at(doc, &doc_text(session, doc), needle)
+    result_at(&session, doc, &doc_text(session, doc), needle)
 }
 
 fn text_of(session: &Session, doc: &Path, needle: &str) -> String {
@@ -550,7 +557,7 @@ async fn other_blocks_are_not_runnable() {
         assert!(status(&session.app).starts_with("not a runnable block"));
     }
     session.run_for(Duration::from_millis(100)).await;
-    assert!(!has_results(&doc) && !running(&doc));
+    assert!(!has_results(&session, &doc) && !running(&session, &doc));
     assert!(session.app.editor.terminals.list.is_empty());
     assert_eq!(read(&repo, "plain.txt"), "");
 }
@@ -716,7 +723,7 @@ async fn a_selection_reaching_outside_the_block_or_over_two_blocks_is_refused() 
     assert!(status(&session.app).contains("several blocks"));
     session.run_for(Duration::from_millis(150)).await;
     assert_eq!(p_log(&repo), Vec::<String>::new());
-    assert!(!has_results(&doc) && !running(&doc));
+    assert!(!has_results(&session, &doc) && !running(&session, &doc));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -761,11 +768,14 @@ async fn assert_stopped(session: &mut Session, doc: &Path, pid: u32) {
 
 /// The run of the block whose fence is on line `fence` was stopped, and its process is gone.
 async fn assert_stopped_at(session: &mut Session, doc: &Path, fence: usize, pid: u32) {
-    wait_until(session, "the run stopped", |_| {
-        result(doc, fence).is_some_and(|result| result.state == store::State::Stopped)
+    wait_until(session, "the run stopped", |session| {
+        result(session, doc, fence).is_some_and(|result| result.state == store::State::Stopped)
     })
     .await;
-    assert_eq!(result_text(doc, fence).as_deref(), Some("stopped"));
+    assert_eq!(
+        result_text(&session, doc, fence).as_deref(),
+        Some("stopped")
+    );
     wait_until(session, "the process gone", |_| !alive(pid)).await;
 }
 
@@ -781,10 +791,10 @@ async fn folio_run_stop_in_the_terminal_stops_the_process() {
         terminal_screen(&session),
         rows(&session)
     );
-    assert!(running(&doc));
+    assert!(running(&session, &doc));
     press(&mut session, "<C-space>:folio-run-stop<ret>").await;
     assert_stopped(&mut session, &doc, pid).await;
-    assert!(!running(&doc));
+    assert!(!running(&session, &doc));
     wait_until(&mut session, "the end line", |session| {
         terminal_screen(session).contains("[stopped]")
     })
@@ -824,9 +834,12 @@ async fn a_block_that_runs_cannot_run_a_second_time() {
     assert_stopped(&mut session, &doc, pid).await;
     // once ended it runs again
     press(&mut session, "<space>x").await;
-    assert!(running(&doc), "{}", status(&session.app));
+    assert!(running(&session, &doc), "{}", status(&session.app));
     press(&mut session, "<C-space>:folio-run-stop<ret>").await;
-    wait_until(&mut session, "stopped again", |_| !running(&doc)).await;
+    wait_until(&mut session, "stopped again", |session| {
+        !running(session, &doc)
+    })
+    .await;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -901,7 +914,7 @@ async fn the_terminal_takes_the_programs_input() {
         terminal_screen(s).contains("got hello")
     })
     .await;
-    wait_until(&mut session, "the end", |_| !running(&doc)).await;
+    wait_until(&mut session, "the end", |session| !running(session, &doc)).await;
     assert!(text_of(&session, &doc, "read x").starts_with("ok "));
     wait_until(&mut session, "the end line", |s| {
         terminal_screen(s).contains("[ok ")
@@ -1243,7 +1256,7 @@ async fn a_command_with_a_hidden_character_asks_before_it_runs() {
     assert!(screen.contains("Run it?") && screen.contains("Cancel") && screen.contains("Run"));
     session.keys("<ret>").await;
     session.run_for(Duration::from_millis(150)).await;
-    assert!(!has_results(&doc) && !running(&doc));
+    assert!(!has_results(&session, &doc) && !running(&session, &doc));
     assert!(session.app.editor.terminals.list.is_empty());
     assert_eq!(read(&repo, "rlo.txt"), "");
     assert!(!rows(&session).contains("Run it?"));
@@ -1287,7 +1300,7 @@ async fn a_carriage_return_in_a_command_asks_too() {
     );
     session.keys("<ret>").await;
     session.run_for(Duration::from_millis(100)).await;
-    assert!(!has_results(&doc));
+    assert!(!has_results(&session, &doc));
     assert_eq!(read(&repo, "cr.txt"), "");
 }
 
@@ -1322,8 +1335,8 @@ async fn opening_rendering_and_saving_start_no_run() {
         session.run_for(Duration::from_millis(200)).await;
         let idle = |session: &Session| {
             session.app.editor.terminals.list.is_empty()
-                && !has_results(&doc)
-                && !running(&doc)
+                && !has_results(&session, &doc)
+                && !running(&session, &doc)
                 && read(&repo, "cost.log").is_empty()
         };
         assert!(idle(&session), "opened (rendered: {rendered})");
@@ -1374,33 +1387,44 @@ async fn the_index_counts_the_runs_and_lists_the_items_with_their_results() {
     let entry = |session: &Session| vortex_term::folios::scan::read(&doc, &doc_text(session, &doc));
     // nothing run yet
     let before = entry(&session);
-    assert!(!before.counts().contains(" ok"), "{}", before.counts());
+    assert!(
+        !before
+            .counts(store::of(&session.app.editor))
+            .contains(" ok"),
+        "{}",
+        before.counts(store::of(&session.app.editor))
+    );
     assert!(
         before
-            .outline()
+            .outline(store::of(&session.app.editor))
             .iter()
             .any(|(_, line)| line == "[ ] build · not run"),
         "{:?}",
-        before.outline()
+        before.outline(store::of(&session.app.editor))
     );
     run_on(&mut session, &doc, "  true").await;
     let one = entry(&session);
-    assert!(one.counts().contains("1 ok"), "{}", one.counts());
     assert!(
-        one.outline()
+        one.counts(store::of(&session.app.editor)).contains("1 ok"),
+        "{}",
+        one.counts(store::of(&session.app.editor))
+    );
+    assert!(
+        one.outline(store::of(&session.app.editor))
             .iter()
             .any(|(_, line)| line == "[x] build · ok"),
         "{:?}",
-        one.outline()
+        one.outline(store::of(&session.app.editor))
     );
     run_on(&mut session, &doc, "exit 1").await;
     let both = entry(&session);
     assert!(
-        both.counts().contains("1 ok · 1 failed"),
+        both.counts(store::of(&session.app.editor))
+            .contains("1 ok · 1 failed"),
         "{}",
-        both.counts()
+        both.counts(store::of(&session.app.editor))
     );
-    let outline = both.outline();
+    let outline = both.outline(store::of(&session.app.editor));
     assert!(
         outline.iter().any(|(_, line)| line == "[ ] test · failed"),
         "{outline:?}"

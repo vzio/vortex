@@ -39,6 +39,9 @@ pub struct Handlers {
     pub pull_all_documents_diagnostics: Sender<lsp::PullAllDocumentsDiagnosticsEvent>,
     pub code_action_hint: Sender<lsp::CodeActionHintEvent>,
     pub blame: Sender<BlameEvent>,
+    /// What the features' hooks share with the editor (see [`crate::extensions`]): the editor
+    /// takes it over when it is made.
+    pub extensions: crate::extensions::Extensions,
 }
 
 impl Handlers {

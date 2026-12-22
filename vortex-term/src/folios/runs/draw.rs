@@ -16,9 +16,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
 
-use parking_lot::Mutex;
 use vortex_core::Position;
 use vortex_view::graphics::{Modifier, Style};
 use vortex_view::{Document, DocumentId, Editor, Theme};
@@ -32,25 +30,6 @@ use crate::ui::text_decorations::Decoration;
 
 /// The spinner's frames (the language servers' progress spinner), one each 80 ms.
 const FRAMES: [&str; 8] = ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"];
-
-/// A document's runnable blocks, read once per version of its text.
-pub fn runnable_of(doc: &Document) -> Arc<Runnable> {
-    // (by the path too: ids and versions start again in each editor, as in tests)
-    type Cache = HashMap<(DocumentId, Option<std::path::PathBuf>), (i32, Arc<Runnable>)>;
-    static CACHE: std::sync::LazyLock<Mutex<Cache>> = std::sync::LazyLock::new(Default::default);
-    let key = (doc.id(), doc.path().map(|path| path.to_path_buf()));
-    let version = doc.version();
-    if let Some((at, runnable)) = CACHE.lock().get(&key) {
-        if *at == version {
-            return runnable.clone();
-        }
-    }
-    let runnable = Arc::new(blocks::read(&doc.text().to_string()));
-    let mut cache = CACHE.lock();
-    cache.retain(|(id, _), _| *id != doc.id());
-    cache.insert(key, (version, runnable.clone()));
-    runnable
-}
 
 /// What is drawn beside a block for its result: `ok 1.2s · 12:03`, a spinner and the time while
 /// it runs, `(stale)` after a result older than a change of the code.
@@ -213,13 +192,14 @@ const GAP: usize = 3;
 
 impl Results {
     /// The decoration of a Folio document with results; `None` for any other.
-    fn new(doc: &Document, theme: &Theme) -> Option<Self> {
+    fn new(editor: &Editor, doc: &Document) -> Option<Self> {
         let path = doc.path()?;
-        if !store::with(|runs| runs.has(path)) {
+        if !store::with(editor, |runs| runs.has(path)) {
             return None;
         }
-        let runnable = runnable_of(doc);
-        let (mut labels, summary) = store::with(|runs| labels(theme, runs, path, &runnable));
+        let runnable = super::runnable_of(doc);
+        let (mut labels, summary) =
+            store::with(editor, |runs| labels(&editor.theme, runs, path, &runnable));
         if let (Some(summary), Some(title)) = (summary, runnable.title) {
             labels.entry(title).or_insert(summary);
         }
@@ -234,7 +214,7 @@ impl Results {
 
 /// The results of a Folio document's shell blocks, after their opening fences.
 pub(crate) fn results(event: &mut LineEnds) {
-    if let Some(results) = Results::new(event.doc, &event.editor.theme) {
+    if let Some(results) = Results::new(event.editor, event.doc) {
         event.decorations.add_decoration(results);
     }
 }
@@ -281,7 +261,7 @@ pub fn editing_labels(editor: &Editor, doc: DocumentId) -> Vec<(usize, String)> 
     let Some(document) = editor.document(doc) else {
         return Vec::new();
     };
-    let Some(results) = Results::new(document, &editor.theme) else {
+    let Some(results) = Results::new(editor, document) else {
         return Vec::new();
     };
     let mut labels: Vec<(usize, String)> = results

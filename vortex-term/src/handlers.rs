@@ -55,7 +55,7 @@ pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
     // broken links of Markdown buffers (this fork)
     let markdown_links = crate::markdown_links::check::Checker::default().spawn();
 
-    let handlers = Handlers {
+    let mut handlers = Handlers {
         completions: vortex_view::handlers::completion::CompletionHandler::new(event_tx),
         signature_hints,
         auto_save,
@@ -66,6 +66,7 @@ pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
         pull_all_documents_diagnostics,
         code_action_hint,
         blame,
+        extensions: Default::default(),
     };
 
     vortex_view::handlers::register_hooks(&handlers);
@@ -84,7 +85,7 @@ pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
     disk::register_hooks(&handlers);
     conflicts::register_hooks(&handlers);
     crate::watch::register_hooks();
-    crate::folios::runs::register_hooks();
+    crate::folios::runs::register_hooks(&mut handlers);
     prompt::register_hooks(&handlers);
     workspace_trust::register_hooks(&handlers);
     handlers

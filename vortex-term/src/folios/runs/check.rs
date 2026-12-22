@@ -85,7 +85,7 @@ pub fn apply(editor: &mut Editor, doc: DocumentId, key: &Key) {
     };
     let text = document.text().clone();
     let runnable = blocks::read(&text.to_string());
-    let changes = store::with(|runs| {
+    let changes = store::with(editor, |runs| {
         decide(&runnable, key, |key| {
             runs.result(&path, key)
                 .and_then(|result| result.whole.as_ref())
