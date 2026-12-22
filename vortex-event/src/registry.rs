@@ -64,6 +64,7 @@ impl Registry {
     }
 }
 
+// Process-wide: the hooks are code, registered once; what they work on comes with the event.
 runtime_local! {
     static REGISTRY: RwLock<Registry> = RwLock::new(Registry {
         // hardcoded random number is good enough here we don't care about DOS resistance
@@ -87,6 +88,7 @@ pub(crate) fn with_mut<T>(f: impl FnOnce(&mut Registry) -> T) -> T {
 pub mod runs {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    // Process-wide: for the tests, which each have a runtime.
     crate::runtime_local! {
         static RUNS: AtomicUsize = AtomicUsize::new(0);
     }

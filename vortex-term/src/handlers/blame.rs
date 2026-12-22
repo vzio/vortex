@@ -31,6 +31,7 @@ use crate::ui::text_decorations::blame::InlineBlame;
 
 /// How many blames are computed at the same time, over all documents.
 const MAX_COMPUTATIONS: usize = 2;
+/// Process-wide: what they share is the machine.
 static COMPUTATIONS: Semaphore = Semaphore::const_new(MAX_COMPUTATIONS);
 
 pub(crate) fn is_on(editor: &Editor) -> bool {

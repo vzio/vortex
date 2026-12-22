@@ -67,6 +67,7 @@ pub struct Layout {
     constraints: Vec<Constraint>,
 }
 
+// Process-wide: a cache of what its key alone says.
 thread_local! {
     static LAYOUT_CACHE: RefCell<HashMap<(Rect, Layout), Vec<Rect>>> = RefCell::new(HashMap::new());
 }

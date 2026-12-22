@@ -33,6 +33,7 @@ pub const ATLAS: Duration = Duration::from_millis(250);
 /// The time between frames while something moves: 60 a second.
 pub const FRAME: Duration = Duration::from_micros(16_667);
 
+// Process-wide: a seam for the tests, unset otherwise.
 thread_local! {
     /// The time a test set, in place of the system's.
     static CLOCK: Cell<Option<Instant>> = const { Cell::new(None) };

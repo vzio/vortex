@@ -597,6 +597,7 @@ impl Client {
     /// server's partial results for it arrive: a server that streams its answer (references
     /// on a big repository) sends them as it goes, the response then holds the rest.
     pub fn partial_results(&self) -> Partial {
+        // Process-wide: only different from each other.
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let key = format!("vortex-partial-{}", NEXT.fetch_add(1, Ordering::Relaxed));
         let (sender, results) = tokio::sync::mpsc::unbounded_channel();

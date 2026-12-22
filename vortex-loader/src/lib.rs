@@ -13,8 +13,10 @@ pub const VERSION_AND_GIT_HASH: &str = env!("VERSION_AND_GIT_HASH");
 static RUNTIME_DIRS: std::sync::LazyLock<Vec<PathBuf>> =
     std::sync::LazyLock::new(prioritize_runtime_dirs);
 
+/// Process-wide: from the command line, for all of the run.
 static CONFIG_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
+/// Process-wide: from the command line, for all of the run.
 static LOG_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
 pub fn initialize_config_file(specified_file: Option<PathBuf>) {

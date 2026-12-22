@@ -13,6 +13,7 @@ pub type EditorCompositorCallback = Box<dyn FnOnce(&mut Editor, &mut Compositor)
 pub type EditorCallback = Box<dyn FnOnce(&mut Editor) + Send>;
 pub type EditorCallbackFollowup = Box<dyn FnOnce(&mut Editor) -> Option<Job> + Send>;
 
+// Process-wide: the way from any task to the event loop.
 runtime_local! {
     static JOB_QUEUE: OnceLock<Sender<Callback>> = OnceLock::new();
 }

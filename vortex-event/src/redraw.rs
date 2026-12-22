@@ -7,6 +7,7 @@ use tokio::sync::Notify;
 
 use crate::runtime_local;
 
+// Process-wide: any task asks for a frame, whatever it knows of the editor.
 runtime_local! {
     /// A `Notify` instance that can be used to (asynchronously) request
     /// the editor to render a new frame.
