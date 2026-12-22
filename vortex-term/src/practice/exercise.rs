@@ -997,7 +997,6 @@ naive = "dwwwd"
                 .try_into()
                 .unwrap(),
         )
-        .unwrap()
     }
 
     fn problems(dir: &Path) -> Vec<String> {

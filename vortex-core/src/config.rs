@@ -2,7 +2,7 @@ use vortex_loader::workspace_trust::WorkspaceTrust;
 
 use crate::syntax::{
     config::{Configuration, LanguageConfiguration},
-    Loader, LoaderError,
+    Loader,
 };
 
 /// Language configuration based on built-in languages.toml.
@@ -14,14 +14,13 @@ pub fn default_lang_config() -> Configuration {
 
 /// Language configuration loader based on built-in languages.toml.
 pub fn default_lang_loader() -> Loader {
-    Loader::new(default_lang_config()).expect("Could not compile loader for default config")
+    Loader::new(default_lang_config())
 }
 
 #[derive(Debug)]
 pub enum LanguageLoaderError {
     DeserializeError(toml::de::Error),
     ConfigError(toml::de::Error, String),
-    LoaderError(LoaderError),
 }
 
 impl std::fmt::Display for LanguageLoaderError {
@@ -31,7 +30,6 @@ impl std::fmt::Display for LanguageLoaderError {
             Self::ConfigError(err, context) => {
                 write!(f, "Failed to parse language config {context}: {err}")
             }
-            Self::LoaderError(err) => write!(f, "Failed to compile language config: {err}"),
         }
     }
 }
@@ -62,5 +60,5 @@ pub fn user_lang_loader(trust: &WorkspaceTrust) -> Result<Loader, LanguageLoader
         }
         LanguageLoaderError::ConfigError(e, String::new())
     })?;
-    Loader::new(config).map_err(LanguageLoaderError::LoaderError)
+    Ok(Loader::new(config))
 }

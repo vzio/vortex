@@ -393,7 +393,6 @@ mod tests {
                 .try_into()
                 .unwrap(),
         )
-        .unwrap()
     }
 
     /// A repository of two Rust files (3 and 5 lines), a `Cargo.toml` (4 lines), a lockfile, a

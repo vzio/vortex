@@ -278,7 +278,7 @@ fn loader() -> Loader {
         overlay = vortex_loader::merge_toml_values(overlay, extra, 3);
     }
     config = vortex_loader::merge_toml_values(config, overlay, 3);
-    Loader::new(config.try_into().expect("languages.toml")).expect("loader")
+    Loader::new(config.try_into().expect("languages.toml"))
 }
 
 /// How fast the import passes go: files at a time, and the time after which no file is started.
