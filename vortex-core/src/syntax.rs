@@ -534,7 +534,8 @@ impl Syntax {
         if edits.is_empty() {
             Ok(())
         } else {
-            self.inner.update(source, PARSE_TIMEOUT, &edits, loader)
+            self.inner
+                .update(old_source, source, PARSE_TIMEOUT, &edits, loader)
         }
     }
 

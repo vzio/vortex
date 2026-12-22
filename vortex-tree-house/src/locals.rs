@@ -1,14 +1,21 @@
 use std::{
     borrow::Cow,
+    mem::take,
     ops::{Index, IndexMut},
+    sync::Arc,
 };
 
 use hashbrown::HashMap;
 use kstring::KString;
 use ropey::RopeSlice;
-use tree_sitter::{Capture, InactiveQueryCursor};
+use tree_sitter::{query::Pattern, Capture, InactiveQueryCursor, MatchedNode, Tree};
 
-use crate::{LanguageConfig, LanguageLoader, Layer, Range, Syntax, TREE_SITTER_MATCH_LIMIT};
+use crate::{
+    highlighter::Highlight,
+    incremental::{Found, Mapper, Regions},
+    parse::Change,
+    InjectionsQuery, LanguageConfig, LanguageLoader, Layer, Range, Syntax, TREE_SITTER_MATCH_LIMIT,
+};
 
 #[derive(Debug, PartialEq, Eq, Hash, Clone, Copy)]
 pub struct Scope(u32);
@@ -20,9 +27,36 @@ impl Scope {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Locals {
     scopes: Vec<ScopeData>,
+    /// The scopes and definitions as the query finds them, by where they start: what `scopes`
+    /// is made of.
+    captures: Vec<LocalCapture>,
+    /// The definitions that were looked for: those the theme had a style for.
+    definition_captures: Option<Arc<HashMap<Capture, Highlight>>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct LocalCapture {
+    range: Range,
+    kind: LocalKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LocalKind {
+    Scope { inherit: bool },
+    Definition { capture: Capture, name: KString },
+}
+
+impl LocalKind {
+    /// Tells it from the others, with an order.
+    fn key(self) -> (Option<usize>, bool, KString) {
+        match self {
+            LocalKind::Scope { inherit } => (None, inherit, KString::new()),
+            LocalKind::Definition { capture, name } => (Some(capture.idx()), false, name),
+        }
+    }
 }
 
 impl Default for Locals {
@@ -36,7 +70,11 @@ impl Default for Locals {
             parent: None,
         });
 
-        Self { scopes }
+        Self {
+            scopes,
+            captures: Vec::new(),
+            definition_captures: None,
+        }
     }
 }
 
@@ -149,13 +187,13 @@ impl ScopeCursor<'_> {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Definition {
     pub capture: Capture,
     pub range: Range,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ScopeData {
     definitions: HashMap<KString, Definition>,
     range: Range,
@@ -168,68 +206,203 @@ pub struct ScopeData {
     parent: Option<Scope>,
 }
 
+impl Locals {
+    /// The scopes and what they define, of the captures of a layer.
+    fn new(
+        captures: Vec<LocalCapture>,
+        definition_captures: Arc<HashMap<Capture, Highlight>>,
+    ) -> Self {
+        let mut locals = Self::default();
+        let mut scope = Scope::ROOT;
+        for LocalCapture { range, kind } in &captures {
+            while range.start >= locals[scope].range.end {
+                scope = locals[scope].parent.expect("root node covers entire range");
+            }
+            match kind {
+                LocalKind::Scope { inherit } => {
+                    scope = locals.push(ScopeData {
+                        definitions: HashMap::new(),
+                        range: range.clone(),
+                        inherit: *inherit,
+                        children: Vec::new(),
+                        parent: Some(scope),
+                    });
+                }
+                LocalKind::Definition { capture, name } => {
+                    let definition = Definition {
+                        capture: *capture,
+                        range: range.clone(),
+                    };
+                    locals[scope].definitions.insert(name.clone(), definition);
+                }
+            }
+        }
+        locals.captures = captures;
+        locals.definition_captures = Some(definition_captures);
+        locals
+    }
+}
+
+impl InjectionsQuery {
+    /// The scopes and definitions with something in `within` of the matches rooted there.
+    fn locals(
+        &self,
+        tree: &Tree,
+        within: Range,
+        source: RopeSlice,
+        definition_captures: &HashMap<Capture, Highlight>,
+    ) -> Vec<LocalCapture> {
+        let mut cursor = InactiveQueryCursor::new(within, TREE_SITTER_MATCH_LIMIT).execute_query(
+            &self.local_query,
+            &tree.root_node(),
+            source,
+        );
+        let mut captures = Vec::new();
+        while let Some((query_match, node_idx)) = cursor.next_matched_node() {
+            let matched_node = query_match.matched_node(node_idx);
+            let kind = self.local_kind(
+                matched_node,
+                query_match.pattern(),
+                source,
+                definition_captures,
+            );
+            // NOTE: `local.reference` captures are handled by the highlighter and are not
+            // considered during parsing.
+            captures.extend(kind.map(|kind| LocalCapture {
+                range: matched_node.node.byte_range(),
+                kind,
+            }));
+        }
+        captures
+    }
+
+    /// All the scopes and definitions of the matches rooted in `within`, in no order.
+    fn found_locals(
+        &self,
+        tree: &Tree,
+        within: Range,
+        source: RopeSlice,
+        definition_captures: &HashMap<Capture, Highlight>,
+    ) -> Vec<Found<(Option<usize>, bool, KString)>> {
+        let mut cursor = InactiveQueryCursor::new(within, TREE_SITTER_MATCH_LIMIT).execute_query(
+            &self.local_query,
+            &tree.root_node(),
+            source,
+        );
+        let mut found = Vec::new();
+        while let Some(query_match) = cursor.next_match() {
+            for node in query_match.matched_nodes() {
+                let kind =
+                    self.local_kind(node, query_match.pattern(), source, definition_captures);
+                found.extend(kind.map(|what| Found {
+                    start: node.node.start_byte(),
+                    end: node.node.end_byte(),
+                    what: what.key(),
+                }));
+            }
+        }
+        found
+    }
+
+    fn local_kind(
+        &self,
+        node: &MatchedNode,
+        pattern: Pattern,
+        source: RopeSlice,
+        definition_captures: &HashMap<Capture, Highlight>,
+    ) -> Option<LocalKind> {
+        if Some(node.capture) == self.local_scope_capture {
+            return Some(LocalKind::Scope {
+                inherit: !self.not_scope_inherits.contains(&pattern),
+            });
+        }
+        if !definition_captures.contains_key(&node.capture) {
+            return None;
+        }
+        let range = node.node.byte_range();
+        let name = match source
+            .byte_slice(range.start as usize..range.end as usize)
+            .into()
+        {
+            Cow::Borrowed(inner) => KString::from_ref(inner),
+            Cow::Owned(inner) => KString::from_string(inner),
+        };
+        let capture = node.capture;
+        Some(LocalKind::Definition { capture, name })
+    }
+}
+
 impl Syntax {
+    /// Brings the locals of a layer up to date with its new tree: those in the regions that
+    /// changed are looked up again, the others only move.
     pub(crate) fn run_local_query(
         &mut self,
         layer: Layer,
+        change: &Change,
         source: RopeSlice<'_>,
         loader: &impl LanguageLoader,
     ) {
-        let layer_data = &mut self.layer_mut(layer);
+        let layer_data = self.layer_mut(layer);
         let Some(LanguageConfig {
-            ref injection_query,
+            injection_query: query,
             ..
         }) = loader.get_config(layer_data.language)
         else {
             return;
         };
-        let definition_captures = injection_query.local_definition_captures.load();
+        let definition_captures = query.local_definition_captures.load_full();
         if definition_captures.is_empty() {
             return;
         }
 
-        let root = layer_data.parse_tree.as_ref().unwrap().root_node();
-        let mut cursor = InactiveQueryCursor::new(0..u32::MAX, TREE_SITTER_MATCH_LIMIT)
-            .execute_query(&injection_query.local_query, &root, source);
-        let mut locals = Locals::default();
-        let mut scope = Scope::ROOT;
-
-        while let Some((query_match, node_idx)) = cursor.next_matched_node() {
-            let matched_node = query_match.matched_node(node_idx);
-            let range = matched_node.node.byte_range();
-            let capture = matched_node.capture;
-
-            while range.start >= locals[scope].range.end {
-                scope = locals[scope].parent.expect("root node covers entire range");
-            }
-
-            if Some(capture) == injection_query.local_scope_capture {
-                scope = locals.push(ScopeData {
-                    definitions: HashMap::new(),
-                    range: matched_node.node.byte_range(),
-                    inherit: !injection_query
-                        .not_scope_inherits
-                        .contains(&query_match.pattern()),
-                    children: Vec::new(),
-                    parent: Some(scope),
-                });
-            } else if definition_captures.contains_key(&capture) {
-                let text = match source
-                    .byte_slice(range.start as usize..range.end as usize)
-                    .into()
-                {
-                    Cow::Borrowed(inner) => KString::from_ref(inner),
-                    Cow::Owned(inner) => KString::from_string(inner),
-                };
-                locals[scope]
-                    .definitions
-                    .insert(text, Definition { capture, range });
-            }
-            // NOTE: `local.reference` captures are handled by the highlighter and are not
-            // considered during parsing.
+        let tree = layer_data.parse_tree.as_ref().unwrap();
+        let mut old = take(&mut layer_data.locals);
+        // another theme may have a style for other definitions
+        let same_definitions = old
+            .definition_captures
+            .is_some_and(|old| Arc::ptr_eq(&old, &definition_captures));
+        let mut regions = match same_definitions {
+            true => change.regions.clone(),
+            false => Regions::all(),
+        };
+        let edits = change.edits;
+        if let Some((old_tree, old_source)) = &change.before {
+            regions.settle(
+                edits,
+                false,
+                |range| {
+                    let mut found =
+                        query.found_locals(old_tree, range, *old_source, &definition_captures);
+                    for found in &mut found {
+                        found.start = edits.map_start(found.start);
+                        found.end = edits.map_end(found.end).max(found.start);
+                    }
+                    found
+                },
+                |range| query.found_locals(tree, range, source, &definition_captures),
+            );
+        }
+        let mut mapper = Mapper::new(edits);
+        for capture in &mut old.captures {
+            capture.range = mapper.map(&capture.range).range;
         }
 
-        layer_data.locals = locals;
+        let mut captures = Vec::with_capacity(old.captures.len() + 1);
+        let mut kept = old.captures.into_iter().peekable();
+        for region in regions.iter() {
+            while let Some(capture) = kept.next_if(|old| old.range.start < region.start) {
+                captures.push(capture);
+            }
+            while kept.next_if(|old| old.range.start < region.end).is_some() {}
+            let found = query.locals(tree, region.clone(), source, &definition_captures);
+            captures.extend(
+                found
+                    .into_iter()
+                    .filter(|new| region.start <= new.range.start),
+            );
+        }
+        captures.extend(kept);
+        layer_data.locals = Locals::new(captures, definition_captures);
     }
 }
 
