@@ -398,8 +398,12 @@ pub struct Cursor {
 /// The debug panel and what it shows. The panel is a screen in a window of its own (this fork:
 /// see `crate::screen`), shown and focused like any window; this is what it shows, which lives on
 /// while its window is hidden.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct DebugState {
+    /// The debug adapters of the running sessions.
+    pub adapters: vortex_dap::registry::Registry,
+    /// The breakpoints, by file.
+    pub breakpoints: HashMap<PathBuf, Vec<Breakpoint>>,
     /// Where the panel was last drawn.
     pub area: Rect,
     /// The section the keys act on (and the one shown, in a narrow panel).

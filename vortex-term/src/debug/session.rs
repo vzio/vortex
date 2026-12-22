@@ -32,18 +32,20 @@ pub fn start(
     request: &str,
     args: Value,
 ) -> anyhow::Result<()> {
-    if editor.debug_adapters.iter().next().is_some() {
+    if editor.debug.adapters.iter().next().is_some() {
         anyhow::bail!("A debug session is already running");
     }
     if !matches!(request, "launch" | "attach") {
         anyhow::bail!("Unsupported request '{request}'");
     }
     let id = editor
-        .debug_adapters
+        .debug
+        .adapters
         .start_client(socket, config)
         .map_err(|err| anyhow::anyhow!("Failed to start the debug adapter: {err}"))?;
     let client = editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_client_mut(id)
         .expect("the client was just started");
     client.name = name.to_owned();
@@ -57,7 +59,7 @@ pub fn start(
         args.clone(),
     );
 
-    editor.debug_adapters.set_active_client(id);
+    editor.debug.adapters.set_active_client(id);
     editor.debug.start_session(name.to_owned());
     // debug mode follows the new session
     super::mode::session_started(editor);
@@ -72,7 +74,7 @@ pub fn start(
         };
         if let Err(err) = result {
             job::dispatch(move |editor, _| {
-                if editor.debug_adapters.get_client(id).is_some() {
+                if editor.debug.adapters.get_client(id).is_some() {
                     editor
                         .debug
                         .console
@@ -130,7 +132,7 @@ fn handle_event(
         editor.debug.console.push(kind, output);
         return true;
     }
-    if editor.debug_adapters.get_client(id).is_none() {
+    if editor.debug.adapters.get_client(id).is_none() {
         return false;
     }
     let redraw = handle_session_event(editor, id, event, taken);
@@ -173,7 +175,7 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
     // caused the stop (lldb-dap: the others keep the reason of their last stop). Those
     // only update their thread's state, unless no other stop comes soon after.
     if preserve_focus_hint == Some(true) {
-        let client = editor.debug_adapters.get_client_mut(id).unwrap();
+        let client = editor.debug.adapters.get_client_mut(id).unwrap();
         if let Some(thread) = thread_id {
             client.thread_states.insert(thread, reason.clone());
         }
@@ -191,7 +193,7 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
             tokio::time::sleep(std::time::Duration::from_millis(150)).await;
             job::dispatch(move |editor, _| {
                 if editor.debug.generation == generation
-                    && editor.debug_adapters.get_client(id).is_some()
+                    && editor.debug.adapters.get_client(id).is_some()
                 {
                     handle_event(editor, id, Event::Stopped(body), None);
                 }
@@ -203,7 +205,8 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
     let reason_for_playback = reason.clone();
     editor.debug.spectator.stop_arrived = Some(
         editor
-            .debug_adapters
+            .debug
+            .adapters
             .get_client(id)
             .and_then(|client| client.last_stop_received())
             .unwrap_or_else(std::time::Instant::now),
@@ -217,7 +220,7 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
         }
         None => {}
     }
-    let client = editor.debug_adapters.get_client_mut(id).unwrap();
+    let client = editor.debug.adapters.get_client_mut(id).unwrap();
     let all = all_threads_stopped.unwrap_or_default();
     if let Some(thread) = thread_id {
         client.thread_states.insert(thread, reason.clone());
@@ -228,7 +231,7 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
         }
     }
     let session_name = client.name.clone();
-    editor.debug_adapters.set_active_client(id);
+    editor.debug.adapters.set_active_client(id);
     let description = description.or(text).filter(|d| !d.is_empty());
     editor.debug.status = Status::Stopped {
         reason,
@@ -248,7 +251,7 @@ fn handle_other_event(editor: &mut Editor, id: DebugAdapterId, event: Event) -> 
             all_threads_continued,
         }) => {
             let status = editor.debug.status.clone();
-            let client = editor.debug_adapters.get_client_mut(id).unwrap();
+            let client = editor.debug.adapters.get_client_mut(id).unwrap();
             let all = all_threads_continued.unwrap_or_default();
             // the hits the engine continues bring one of these each: they change nothing that
             // shows, and redrawing for each would cost more than the hit
@@ -265,7 +268,7 @@ fn handle_other_event(editor: &mut Editor, id: DebugAdapterId, event: Event) -> 
             let current = client.thread_id == Some(thread_id) || all;
             if current {
                 client.resume_application();
-                if editor.debug_adapters.get_active_client().map(|c| c.id()) == Some(id) {
+                if editor.debug.adapters.get_active_client().map(|c| c.id()) == Some(id) {
                     editor.debug.resumed();
                 }
             }
@@ -293,20 +296,21 @@ fn handle_other_event(editor: &mut Editor, id: DebugAdapterId, event: Event) -> 
         }
         Event::ProgressStart(body) => {
             let status = editor
-                .debug_adapters
+                .debug
+                .adapters
                 .get_client_mut(id)
                 .unwrap()
                 .progress_start(body);
             log::info!("{status}");
         }
         Event::ProgressUpdate(body) => {
-            let client = editor.debug_adapters.get_client_mut(id).unwrap();
+            let client = editor.debug.adapters.get_client_mut(id).unwrap();
             if let Some(status) = client.progress_update(body) {
                 log::info!("{status}");
             }
         }
         Event::ProgressEnd(body) => {
-            let client = editor.debug_adapters.get_client_mut(id).unwrap();
+            let client = editor.debug.adapters.get_client_mut(id).unwrap();
             if let Some(status) = client.progress_end(body) {
                 log::info!("{status}");
             }
@@ -314,7 +318,7 @@ fn handle_other_event(editor: &mut Editor, id: DebugAdapterId, event: Event) -> 
         Event::Capabilities(events::CapabilitiesBody { capabilities }) => {
             // only the capabilities that changed (DAP): the others stay, and so do the ones the
             // configuration assumes
-            let client = editor.debug_adapters.get_client_mut(id).unwrap();
+            let client = editor.debug.adapters.get_client_mut(id).unwrap();
             let overrides = client.config.as_ref().and_then(|c| c.capabilities.clone());
             client.caps = Some(merge_capabilities(
                 client.caps.take(),
@@ -363,12 +367,12 @@ fn merge_capabilities(
 /// `configurationDone`. Sent once per session (js-debug announces `initialized` twice on a child
 /// session, and configuring again would replace its breakpoints).
 fn configure(editor: &mut Editor, id: DebugAdapterId) {
-    let client = editor.debug_adapters.get_client_mut(id).unwrap();
+    let client = editor.debug.adapters.get_client_mut(id).unwrap();
     if client.configured {
         return;
     }
     client.configured = true;
-    editor.debug_adapters.set_active_client(id);
+    editor.debug.adapters.set_active_client(id);
     if editor.debug.status == Status::Starting {
         editor.debug.status = Status::Running;
     }
@@ -389,7 +393,7 @@ fn send_configuration(
     id: DebugAdapterId,
     covered: std::collections::HashSet<std::path::PathBuf>,
 ) {
-    let Some(client) = editor.debug_adapters.get_client(id) else {
+    let Some(client) = editor.debug.adapters.get_client(id) else {
         return;
     };
     let requester = client.requester();
@@ -437,14 +441,14 @@ fn send_configuration(
 /// A session ended. A child's end gives the panel back to its parent; the root's ends it all,
 /// unless the adapter asks for a restart.
 fn terminated(editor: &mut Editor, id: DebugAdapterId, restart: Option<Value>) {
-    let Some(client) = editor.debug_adapters.get_client(id) else {
+    let Some(client) = editor.debug.adapters.get_client(id) else {
         return;
     };
     if let Some(parent) = client.parent {
         remove_tree(editor, id);
-        if editor.debug_adapters.get_active_client().is_none() {
+        if editor.debug.adapters.get_active_client().is_none() {
             // the panel followed the child: back to its parent, which runs
-            editor.debug_adapters.set_active_client(parent);
+            editor.debug.adapters.set_active_client(parent);
             editor.debug.resumed();
             editor.debug.scopes.clear();
         }
@@ -454,7 +458,7 @@ fn terminated(editor: &mut Editor, id: DebugAdapterId, restart: Option<Value>) {
     match restart.filter(|restart| *restart != Value::Bool(false)) {
         Some(args) => {
             // the adapter asked to start again with these arguments (`true`: the same ones)
-            let client = editor.debug_adapters.get_client_mut(id).unwrap();
+            let client = editor.debug.adapters.get_client_mut(id).unwrap();
             let args = if args.is_object() {
                 args
             } else {
@@ -497,15 +501,15 @@ pub fn end(editor: &mut Editor, id: DebugAdapterId) {
 /// program).
 pub fn end_with(editor: &mut Editor, id: DebugAdapterId, disconnect: bool) {
     playback::session_ended(editor);
-    let root = editor.debug_adapters.root(id);
+    let root = editor.debug.adapters.root(id);
     remove_tree_with(editor, root, disconnect);
     // anything left (a session started beside the root) goes too
-    let rest: Vec<_> = editor.debug_adapters.iter().map(|(id, _)| id).collect();
+    let rest: Vec<_> = editor.debug.adapters.iter().map(|(id, _)| id).collect();
     for id in rest {
         remove_tree_with(editor, id, disconnect);
     }
-    editor.debug_adapters.unset_active_client();
-    for list in editor.breakpoints.values_mut() {
+    editor.debug.adapters.unset_active_client();
+    for list in editor.debug.breakpoints.values_mut() {
         for breakpoint in list {
             breakpoint.sessions.clear();
             breakpoint.refresh_verified();
@@ -528,10 +532,10 @@ pub fn end_with(editor: &mut Editor, id: DebugAdapterId, disconnect: bool) {
 /// Disconnects session `id` and its children (unless `disconnect` is false: it was done
 /// already), forgets them, and stops the adapter processes they started once they answered.
 fn remove_tree_with(editor: &mut Editor, id: DebugAdapterId, disconnect: bool) {
-    for child in editor.debug_adapters.children(id) {
+    for child in editor.debug.adapters.children(id) {
         remove_tree_with(editor, child, disconnect);
     }
-    if let Some(client) = editor.debug_adapters.get_client_mut(id) {
+    if let Some(client) = editor.debug.adapters.get_client_mut(id) {
         let requester = client.requester();
         let process = client.take_process();
         tokio::spawn(async move {
@@ -559,7 +563,7 @@ fn remove_tree_with(editor: &mut Editor, id: DebugAdapterId, disconnect: bool) {
             }
         });
     }
-    editor.debug_adapters.remove_client(id);
+    editor.debug.adapters.remove_client(id);
     super::memory::session_ended(editor, id);
     editor.debug.threads.retain(|entry| entry.session != id);
     let spectator = &mut editor.debug.spectator;
@@ -575,7 +579,7 @@ fn remove_tree_with(editor: &mut Editor, id: DebugAdapterId, disconnect: bool) {
         spectator.finish_step();
         spectator.pause();
     }
-    for list in editor.breakpoints.values_mut() {
+    for list in editor.debug.breakpoints.values_mut() {
         for breakpoint in list {
             breakpoint
                 .sessions
@@ -601,7 +605,7 @@ fn handle_request(
         Ok(Request::StartDebugging(arguments)) => start_child(editor, id, arguments),
         Err(err) => Err(err),
     };
-    if let Some(client) = editor.debug_adapters.get_client(id) {
+    if let Some(client) = editor.debug.adapters.get_client(id) {
         let reply = client.reply(seq, &command, reply);
         tokio::spawn(async move {
             if let Err(err) = reply.await {
@@ -645,7 +649,8 @@ fn start_child(
     arguments: dap::requests::StartDebuggingArguments,
 ) -> dap::Result<Value> {
     let child = match editor
-        .debug_adapters
+        .debug
+        .adapters
         .start_child(parent, &arguments.configuration)
     {
         Ok(child) => child,
@@ -654,7 +659,7 @@ fn start_child(
             return Err(err);
         }
     };
-    let client = editor.debug_adapters.get_client_mut(child).unwrap();
+    let client = editor.debug.adapters.get_client_mut(child).unwrap();
     let requester = client.requester();
     let launch = matches!(arguments.request, ConnectionType::Launch);
     let configuration = arguments.configuration.clone();
@@ -667,7 +672,7 @@ fn start_child(
         };
         if let Err(err) = result {
             job::dispatch(move |editor, _| {
-                if editor.debug_adapters.get_client(child).is_some() {
+                if editor.debug.adapters.get_client(child).is_some() {
                     editor.set_error(format!("A child debug session failed to start: {err}"));
                     remove_tree(editor, child);
                 }

@@ -49,11 +49,11 @@ pub fn spectated(editor: &Editor) -> Option<ThreadKey> {
     let spectator = &editor.debug.spectator;
     if let Some(key) = spectator
         .spectated
-        .filter(|key| editor.debug_adapters.get_client(key.session).is_some())
+        .filter(|key| editor.debug.adapters.get_client(key.session).is_some())
     {
         return Some(key);
     }
-    let client = editor.debug_adapters.get_active_client()?;
+    let client = editor.debug.adapters.get_active_client()?;
     Some(ThreadKey {
         session: client.id(),
         thread: client.thread_id?,
@@ -62,7 +62,7 @@ pub fn spectated(editor: &Editor) -> Option<ThreadKey> {
 
 /// Whether `key` is stopped, as far as the editor knows.
 pub fn is_stopped(editor: &Editor, key: ThreadKey) -> bool {
-    let Some(client) = editor.debug_adapters.get_client(key.session) else {
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return false;
     };
     match client.thread_states.get(&key.thread) {
@@ -70,7 +70,7 @@ pub fn is_stopped(editor: &Editor, key: ThreadKey) -> bool {
         None => {
             client.thread_id == Some(key.thread)
                 || (matches!(editor.debug.status, Status::Stopped { .. })
-                    && editor.debug_adapters.get_active_client().map(|c| c.id())
+                    && editor.debug.adapters.get_active_client().map(|c| c.id())
                         == Some(key.session))
         }
     }
@@ -79,7 +79,8 @@ pub fn is_stopped(editor: &Editor, key: ThreadKey) -> bool {
 /// Whether the session's adapter runs one thread alone on request (`singleThread`).
 pub fn supports_single_thread(editor: &Editor, session: DebugAdapterId) -> bool {
     editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_client(session)
         .and_then(|client| client.caps.as_ref())
         .and_then(|caps| caps.supports_single_thread_execution_requests)
@@ -89,7 +90,8 @@ pub fn supports_single_thread(editor: &Editor, session: DebugAdapterId) -> bool 
 /// Whether the session's adapter offers a step granularity.
 pub fn supports_granularity(editor: &Editor, session: DebugAdapterId) -> bool {
     editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_client(session)
         .and_then(|client| client.caps.as_ref())
         .and_then(|caps| caps.supports_stepping_granularity)
@@ -116,7 +118,8 @@ pub fn single_thread(editor: &Editor, key: ThreadKey) -> bool {
 /// The rules that classify frames for the session's language.
 pub fn origin_rules(editor: &Editor, session: DebugAdapterId) -> OriginRules {
     let config = editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_client(session)
         .and_then(|client| client.config.as_ref());
     // the folders the configuration names, else the workspace and the folders the launch
@@ -130,7 +133,8 @@ pub fn origin_rules(editor: &Editor, session: DebugAdapterId) -> OriginRules {
     }
     let mut roots = vec![vortex_loader::find_workspace().0];
     let args = editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_client(session)
         .and_then(|client| client.starting_request_args());
     for key in ["cwd", "program"] {
@@ -179,7 +183,7 @@ pub fn toggle(editor: &mut Editor) {
 /// playback starts at its stop.
 pub fn play(editor: &mut Editor, mode: Mode) {
     rewind::to_live(editor);
-    if editor.debug_adapters.get_active_client().is_none() {
+    if editor.debug.adapters.get_active_client().is_none() {
         editor.set_error("No debug session to play");
         return;
     }
@@ -257,7 +261,7 @@ pub fn step_once(editor: &mut Editor) {
 }
 
 pub(crate) fn pause_thread(editor: &mut Editor, key: ThreadKey) {
-    let Some(client) = editor.debug_adapters.get_client(key.session) else {
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return;
     };
     let request = client.requester().pause(key.thread);
@@ -287,7 +291,7 @@ fn send_step(editor: &mut Editor, single: bool) {
         editor.set_error("The spectated thread is frozen");
         return;
     }
-    let Some(client) = editor.debug_adapters.get_client(key.session) else {
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
         editor.debug.spectator.pause();
         return;
     };
@@ -359,7 +363,7 @@ fn send_continue(requester: Requester, key: ThreadKey, single_thread: bool, gene
                 let stopped_since = editor.debug.generation != generation;
                 threads::mark_resumed(editor, key, generation);
                 if all != Some(false) && !stopped_since {
-                    if let Some(client) = editor.debug_adapters.get_client_mut(key.session) {
+                    if let Some(client) = editor.debug.adapters.get_client_mut(key.session) {
                         for state in client.thread_states.values_mut() {
                             *state = "running".to_owned();
                         }
@@ -499,7 +503,7 @@ pub fn on_stopped(
         editor.debug.spectator.follow.allows(origin)
     });
     if !step.continued && !allowed && frames.len() > 1 && step.requests <= MAX_STEP_OUTS {
-        let Some(client) = editor.debug_adapters.get_client(id) else {
+        let Some(client) = editor.debug.adapters.get_client(id) else {
             return Show::Quiet;
         };
         let requester = client.requester();
@@ -673,7 +677,7 @@ fn fast_forward_check(
     frame_id: Option<usize>,
     recorded: Option<oneshot::Receiver<()>>,
 ) {
-    let Some(client) = editor.debug_adapters.get_client(key.session) else {
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return;
     };
     let requester = client.requester();
@@ -757,7 +761,7 @@ fn fast_forward_check(
 
 /// Shows the current stop: jumps to its frame and loads its values.
 pub fn show_current(editor: &mut Editor, follow: bool) {
-    if let Some(frame) = editor.debug_adapters.current_stack_frame().cloned() {
+    if let Some(frame) = editor.debug.adapters.current_stack_frame().cloned() {
         show_frame(editor, &frame, follow);
     }
     load::reload_frame(editor);

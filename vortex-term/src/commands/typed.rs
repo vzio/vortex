@@ -2253,7 +2253,7 @@ fn debug_eval(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> a
     if event != PromptEvent::Validate {
         return Ok(());
     }
-    if cx.editor.debug_adapters.get_active_client().is_none() {
+    if cx.editor.debug.adapters.get_active_client().is_none() {
         bail!("No debug session");
     }
     let expression = args.join(" ");

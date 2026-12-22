@@ -192,13 +192,13 @@ fn current_path(app: &Application) -> Option<PathBuf> {
 
 /// The id of the first frame of the thread the panel follows.
 fn top_frame_id(app: &Application) -> i64 {
-    let client = app.editor.debug_adapters.get_active_client().unwrap();
+    let client = app.editor.debug.adapters.get_active_client().unwrap();
     let thread = client.thread_id.unwrap();
     client.stack_frames[&thread][0].id as i64
 }
 
 fn no_sessions(app: &Application) -> bool {
-    app.editor.debug_adapters.iter().next().is_none()
+    app.editor.debug.adapters.iter().next().is_none()
 }
 
 fn is_stopped(app: &Application, reason: &str) -> bool {
@@ -228,7 +228,7 @@ async fn a_breakpoint_set_before_the_launch_is_configured_and_the_stop_fills_the
     // debug mode's `b` on line 3, then back to the top: the stop has to move the cursor
     e.h.keys("2j<space>Gb<esc>gg").await?;
     assert_eq!(cursor_line(&e.h.app), 0);
-    let list = &e.h.app.editor.breakpoints[&e.path];
+    let list = &e.h.app.editor.debug.breakpoints[&e.path];
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].line, 2);
     assert!(!list[0].verified);
@@ -266,7 +266,7 @@ async fn a_breakpoint_set_before_the_launch_is_configured_and_the_stop_fills_the
     // threads and frames
     assert_eq!(app.editor.debug.threads.len(), 1);
     assert_eq!(app.editor.debug.threads[0].threads[0].name, "main");
-    let client = app.editor.debug_adapters.get_active_client().unwrap();
+    let client = app.editor.debug.adapters.get_active_client().unwrap();
     let frames = &client.stack_frames[&client.thread_id.unwrap()];
     assert_eq!(frames.len(), 1);
     assert_eq!(frames[0].name, "main");
@@ -288,7 +288,7 @@ async fn a_breakpoint_set_before_the_launch_is_configured_and_the_stop_fills_the
 
     // the breakpoint is verified (the answer comes with the configuration)
     e.h.until("the breakpoint to be verified", |app| {
-        app.editor.breakpoints[&e.path][0].verified
+        app.editor.debug.breakpoints[&e.path][0].verified
     })
     .await;
     assert!(texts(&e.h.app, Section::Breakpoints)[0].starts_with("● "));
@@ -536,7 +536,7 @@ async fn running_to_the_end_ends_the_session_and_keeps_the_console() -> anyhow::
     e.launch()?;
     e.stopped("x = 1").await;
     e.h.until("the breakpoint to be verified", |app| {
-        app.editor.breakpoints[&e.path][0].verified
+        app.editor.debug.breakpoints[&e.path][0].verified
     })
     .await;
 
@@ -550,7 +550,7 @@ async fn running_to_the_end_ends_the_session_and_keeps_the_console() -> anyhow::
     assert_eq!(app.editor.debug.status, Status::Ended { code: Some(7) });
     assert_eq!(app.editor.debug.status.label(), "exited 7");
     assert!(no_sessions(app));
-    assert!(!app.editor.breakpoints[&e.path][0].verified);
+    assert!(!app.editor.debug.breakpoints[&e.path][0].verified);
     // what the program printed stays in the console, with how it exited
     let lines = console(app);
     assert!(
@@ -620,14 +620,15 @@ async fn a_child_session_is_configured_once_and_the_panel_follows_it() -> anyhow
 
     // the stop happened in the child and the panel follows it
     let app = &e.h.app;
-    assert_eq!(app.editor.debug_adapters.iter().count(), 2);
-    let active = app.editor.debug_adapters.get_active_client().unwrap();
-    let root = app.editor.debug_adapters.root(active.id());
+    assert_eq!(app.editor.debug.adapters.iter().count(), 2);
+    let active = app.editor.debug.adapters.get_active_client().unwrap();
+    let root = app.editor.debug.adapters.root(active.id());
     assert_ne!(active.id(), root);
     assert_eq!(active.parent, Some(root));
     assert!(app
         .editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_client(root)
         .unwrap()
         .parent
@@ -635,7 +636,7 @@ async fn a_child_session_is_configured_once_and_the_panel_follows_it() -> anyhow
     assert_eq!(app.editor.debug.status.label(), "stopped: breakpoint");
     assert_eq!(cursor_line(app), 2);
     e.h.until("the breakpoint to be verified", |app| {
-        app.editor.breakpoints[&e.path][0].verified
+        app.editor.debug.breakpoints[&e.path][0].verified
     })
     .await;
 

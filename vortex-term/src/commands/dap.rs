@@ -60,7 +60,8 @@ fn thread_picker(
                 )
                 .with_preview(move |editor, thread| {
                     let frames = editor
-                        .debug_adapters
+                        .debug
+                        .adapters
                         .get_active_client()
                         .as_ref()?
                         .stack_frames
@@ -286,7 +287,7 @@ fn map_value(value: &Value, params: &[String], workspace: &std::path::Path) -> V
 }
 
 pub fn dap_launch(cx: &mut Context) {
-    if cx.editor.debug_adapters.iter().next().is_some() {
+    if cx.editor.debug.adapters.iter().next().is_some() {
         cx.editor.set_error("A debug session is already running");
         return;
     }
@@ -316,15 +317,15 @@ pub fn dap_launch(cx: &mut Context) {
 }
 
 pub fn dap_restart(cx: &mut Context) {
-    let debugger = match cx.editor.debug_adapters.get_active_client() {
+    let debugger = match cx.editor.debug.adapters.get_active_client() {
         Some(debugger) => debugger,
         None => {
             cx.editor.set_error("Debugger is not running");
             return;
         }
     };
-    let root = cx.editor.debug_adapters.root(debugger.id());
-    let debugger = cx.editor.debug_adapters.get_client(root).unwrap();
+    let root = cx.editor.debug.adapters.root(debugger.id());
+    let debugger = cx.editor.debug.adapters.get_client(root).unwrap();
     if !debugger
         .capabilities()
         .supports_restart_request
@@ -565,12 +566,12 @@ pub fn dap_variables(cx: &mut Context) {
 }
 
 pub fn dap_terminate(cx: &mut Context) {
-    let Some(active) = cx.editor.debug_adapters.get_active_client() else {
+    let Some(active) = cx.editor.debug.adapters.get_active_client() else {
         cx.editor.set_error("No debug session");
         return;
     };
-    let root = cx.editor.debug_adapters.root(active.id());
-    let debugger = cx.editor.debug_adapters.get_client(root).unwrap();
+    let root = cx.editor.debug.adapters.root(active.id());
+    let debugger = cx.editor.debug.adapters.get_client(root).unwrap();
     let requester = debugger.requester();
     // an attached program is left running (detached); a launched one ends
     let attached = debugger.connection_type() == Some(dap::ConnectionType::Attach);
@@ -599,7 +600,7 @@ pub fn dap_terminate(cx: &mut Context) {
             // the adapter's `terminated` event ends the session; if it never comes, end it here
             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
             crate::job::dispatch(move |editor, _| {
-                if editor.debug_adapters.get_client(root).is_some() {
+                if editor.debug.adapters.get_client(root).is_some() {
                     debug::end(editor, root);
                 }
             })
@@ -618,7 +619,7 @@ pub fn dap_terminate(cx: &mut Context) {
         )
         .await;
         crate::job::dispatch(move |editor, _| {
-            if editor.debug_adapters.get_client(root).is_some() {
+            if editor.debug.adapters.get_client(root).is_some() {
                 debug::end_with(editor, root, false);
             }
         })
@@ -644,7 +645,8 @@ fn set_exception_filters(cx: &mut Context, enable: bool) {
     cx.editor.debug.exception_filters = Some(filters.clone());
     let requesters: Vec<_> = cx
         .editor
-        .debug_adapters
+        .debug
+        .adapters
         .iter()
         .filter(|(_, client)| client.configured)
         .map(|(_, client)| client.requester())
@@ -698,6 +700,7 @@ fn edit_breakpoint_prompt(
     };
     let Some(breakpoint) = cx
         .editor
+        .debug
         .breakpoints
         .get(&path)
         .and_then(|list| list.iter().find(|b| b.line == line))
@@ -758,7 +761,7 @@ pub fn dap_edit_log(cx: &mut Context) {
 
 pub fn dap_switch_thread(cx: &mut Context) {
     thread_picker(cx, |editor, thread| {
-        if let Some(session) = editor.debug_adapters.get_active_client().map(|c| c.id()) {
+        if let Some(session) = editor.debug.adapters.get_active_client().map(|c| c.id()) {
             debug::threads::spectate(editor, debug::spectator_key(session, thread.id));
         }
     })

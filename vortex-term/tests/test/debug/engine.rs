@@ -392,7 +392,7 @@ async fn your_breakpoints_and_the_hidden_ones_go_in_one_request_yours_first() ->
     );
 
     // the hidden ones are never shown: not in the editor's list, not in the panel
-    let list = &e.h.app.editor.breakpoints[&e.path];
+    let list = &e.h.app.editor.debug.breakpoints[&e.path];
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].line, 4);
     assert!(list[0].verified, "the answer reached it");
@@ -434,7 +434,7 @@ async fn a_false_condition_skips_and_a_logpoint_prints_and_neither_stops_playbac
     })
     .await?;
     use vortex_view::editor::Breakpoint;
-    e.h.app.editor.breakpoints.insert(
+    e.h.app.editor.debug.breakpoints.insert(
         e.path.clone(),
         vec![
             Breakpoint {
@@ -1176,7 +1176,8 @@ async fn a_manual_step_in_ends_at_the_next_line_wherever_it_is() -> anyhow::Resu
     e.start().await?;
     e.h.until("its frames", |app| {
         app.editor
-            .debug_adapters
+            .debug
+            .adapters
             .get_active_client()
             .is_some_and(|c| {
                 c.thread_id
@@ -1207,7 +1208,8 @@ async fn a_manual_step_over_ends_at_the_next_line_not_deeper() -> anyhow::Result
     e.start().await?;
     e.h.until("its frames", |app| {
         app.editor
-            .debug_adapters
+            .debug
+            .adapters
             .get_active_client()
             .is_some_and(|c| {
                 c.thread_id
@@ -1238,7 +1240,8 @@ async fn a_manual_step_out_ends_at_the_next_line_above_the_call() -> anyhow::Res
     // into the call first
     e.h.until("its frames", |app| {
         app.editor
-            .debug_adapters
+            .debug
+            .adapters
             .get_active_client()
             .is_some_and(|c| {
                 c.thread_id
@@ -1250,7 +1253,8 @@ async fn a_manual_step_out_ends_at_the_next_line_above_the_call() -> anyhow::Res
     e.settled(2).await;
     e.h.until("its frames", |app| {
         app.editor
-            .debug_adapters
+            .debug
+            .adapters
             .get_active_client()
             .is_some_and(|c| {
                 c.thread_id

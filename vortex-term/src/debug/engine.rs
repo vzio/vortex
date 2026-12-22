@@ -80,7 +80,8 @@ pub fn wanted(editor: &Editor) -> bool {
 /// adapter, else (an adapter no language names) the languages of the open documents.
 fn extensions(editor: &Editor, session: DebugAdapterId) -> HashSet<String> {
     let name = editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_client(session)
         .and_then(|client| client.config.as_ref())
         .map(|config| config.name.clone())
@@ -460,7 +461,7 @@ fn record_ids(
     if let Some(file) = state.files.get_mut(path) {
         file.strays.extend(strays);
     }
-    let Some(client) = editor.debug_adapters.get_client(session) else {
+    let Some(client) = editor.debug.adapters.get_client(session) else {
         state.file_ids.insert(path.to_owned(), new);
         return;
     };
@@ -490,13 +491,15 @@ fn first_files(editor: &Editor, session: DebugAdapterId) -> HashSet<PathBuf> {
         .collect();
     first.extend(
         editor
+            .debug
             .breakpoints
             .iter()
             .filter(|(_, breakpoints)| !breakpoints.is_empty())
             .map(|(path, _)| path.clone()),
     );
     let args = editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_client(session)
         .and_then(|client| client.starting_request_args());
     if let Some(program) = args.and_then(|args| args.get("program")?.as_str()) {
@@ -509,7 +512,8 @@ fn first_files(editor: &Editor, session: DebugAdapterId) -> HashSet<PathBuf> {
     }
     if let Some(key) = spectated(editor).filter(|key| key.session == session) {
         let frames = editor
-            .debug_adapters
+            .debug
+            .adapters
             .get_client(session)
             .and_then(|client| client.stack_frames.get(&key.thread));
         if let Some(path) = frames
@@ -556,7 +560,7 @@ fn run_files_staged(
     at_first: impl FnOnce(&mut Editor) + Send + 'static,
     then: impl FnOnce(&mut Editor) + Send + 'static,
 ) {
-    let Some(client) = editor.debug_adapters.get_client(session) else {
+    let Some(client) = editor.debug.adapters.get_client(session) else {
         return;
     };
     let requester = client.requester();
@@ -812,7 +816,7 @@ fn gather_then(
     follow: Follow,
     then: impl FnOnce(&mut Editor, Vec<(PathBuf, usize)>, bool) + Send + 'static,
 ) {
-    let Some(client) = editor.debug_adapters.get_client(session) else {
+    let Some(client) = editor.debug.adapters.get_client(session) else {
         return;
     };
     let rules = playback::origin_rules(editor, session);
@@ -1086,7 +1090,7 @@ pub fn full_speed(editor: &mut Editor, key: ThreadKey) -> bool {
     log::info!("continuing at full speed to the next breakpoint");
     run_files(editor, session, token, jobs, move |editor| {
         finish(editor, session, token, TaskKind::Lift);
-        if editor.debug_adapters.get_client(session).is_none() {
+        if editor.debug.adapters.get_client(session).is_none() {
             return;
         }
         editor.debug.engine.full_speed = Some(FullSpeed {
@@ -1177,7 +1181,7 @@ fn restore(editor: &mut Editor, session: DebugAdapterId) {
 /// Gives the client of `session` the ids of the hidden breakpoints (and turns its fast path on
 /// or off).
 pub fn sync_ids(editor: &Editor, session: DebugAdapterId) {
-    let Some(client) = editor.debug_adapters.get_client(session) else {
+    let Some(client) = editor.debug.adapters.get_client(session) else {
         return;
     };
     let mut filter = client.hit_filter().lock().unwrap();
@@ -1201,7 +1205,7 @@ pub fn sync_watch(editor: &Editor) {
         return;
     }
     let spectated = spectated(editor);
-    for (id, client) in editor.debug_adapters.iter() {
+    for (id, client) in editor.debug.adapters.iter() {
         let mut filter = client.hit_filter().lock().unwrap();
         filter.pick = spectated.is_none();
         filter.watched = spectated
@@ -1229,7 +1233,7 @@ fn spectated(editor: &Editor) -> Option<ThreadKey> {
         .debug
         .spectator
         .spectated
-        .filter(|key| editor.debug_adapters.get_client(key.session).is_some())
+        .filter(|key| editor.debug.adapters.get_client(key.session).is_some())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1252,7 +1256,7 @@ fn my_breakpoint(
     session: DebugAdapterId,
     id: usize,
 ) -> Option<(&Path, &vortex_view::editor::Breakpoint)> {
-    editor.breakpoints.iter().find_map(|(path, list)| {
+    editor.debug.breakpoints.iter().find_map(|(path, list)| {
         list.iter()
             .find(|breakpoint| {
                 breakpoint
@@ -1266,7 +1270,7 @@ fn my_breakpoint(
 
 /// Continues a thread whose hit the engine took.
 fn continue_hit(editor: &Editor, key: ThreadKey) {
-    let Some(client) = editor.debug_adapters.get_client(key.session) else {
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return;
     };
     let alone = hits_alone(editor, key.session);
@@ -1561,7 +1565,8 @@ pub fn manual_step(editor: &mut Editor, key: ThreadKey, kind: StepKind) -> bool 
         return false;
     }
     let depth = editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_client(key.session)
         .and_then(|client| client.stack_frames.get(&key.thread))
         .map_or(0, Vec::len);

@@ -78,12 +78,12 @@ pub fn rows(editor: &Editor, section: Section) -> Vec<Row> {
         Section::Stack => match state.spectator.history.current() {
             Some(snapshot) => debug::rewind_stack_rows(snapshot, state.spectator.history.frame),
             None => {
-                let active = editor.debug_adapters.get_active_client().map(|c| c.id());
+                let active = editor.debug.adapters.get_active_client().map(|c| c.id());
                 let sessions: Vec<StackSession> = state
                     .threads
                     .iter()
                     .filter_map(|entry| {
-                        let client = editor.debug_adapters.get_client(entry.session)?;
+                        let client = editor.debug.adapters.get_client(entry.session)?;
                         Some(StackSession {
                             session: entry.session,
                             name: &client.name,
@@ -100,7 +100,7 @@ pub fn rows(editor: &Editor, section: Section) -> Vec<Row> {
             }
         },
         Section::Breakpoints => debug::breakpoint_rows(
-            &editor.breakpoints,
+            &editor.debug.breakpoints,
             &vortex_stdx::env::current_working_dir(),
         ),
         Section::Console => state.console_rows(),
@@ -369,7 +369,8 @@ fn set_open(editor: &mut Editor, open: bool) {
         }
         Some(Target::Thread(key)) if !editor.debug.is_rewinding() => {
             let current = editor
-                .debug_adapters
+                .debug
+                .adapters
                 .get_active_client()
                 .and_then(|client| Some((client.id(), client.thread_id?)));
             if Some((key.session, key.thread)) != current {
@@ -563,6 +564,7 @@ fn breakpoint<'a>(
     line: usize,
 ) -> Option<&'a vortex_view::editor::Breakpoint> {
     editor
+        .debug
         .breakpoints
         .get(path)?
         .iter()
@@ -667,7 +669,8 @@ fn yank(editor: &mut Editor) {
         Some(Target::Frame { key, index }) => match editor.debug.spectator.history.current() {
             Some(snapshot) => snapshot.frames.get(index).map(|frame| frame.name.clone()),
             None => editor
-                .debug_adapters
+                .debug
+                .adapters
                 .get_client(key.session)
                 .and_then(|client| client.stack_frames.get(&key.thread)?.get(index))
                 .map(|frame| frame.name.clone()),
@@ -761,7 +764,7 @@ pub fn cursor_line(editor: &Editor) -> Option<(PathBuf, usize)> {
 fn cycle_granularity(editor: &mut Editor) {
     let session = playback::spectated(editor)
         .map(|key| key.session)
-        .or_else(|| editor.debug_adapters.get_active_client().map(|c| c.id()));
+        .or_else(|| editor.debug.adapters.get_active_client().map(|c| c.id()));
     if !session.is_some_and(|session| playback::supports_granularity(editor, session)) {
         editor.set_error("This debug adapter steps by line only (no stepping granularity)");
         return;

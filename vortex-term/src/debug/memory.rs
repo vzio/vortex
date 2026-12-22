@@ -33,7 +33,7 @@ const REFRESH_WHILE_PLAYING: Duration = Duration::from_millis(33);
 const RECORD_MARGIN: u64 = 512;
 
 fn caps(editor: &Editor, session: DebugAdapterId) -> Option<&vortex_dap::DebuggerCapabilities> {
-    editor.debug_adapters.get_client(session)?.caps.as_ref()
+    editor.debug.adapters.get_client(session)?.caps.as_ref()
 }
 
 /// The adapter of `session` reads memory.
@@ -53,7 +53,8 @@ pub fn supports_write(editor: &Editor, session: DebugAdapterId) -> bool {
 /// The session the panel follows.
 fn session(editor: &Editor) -> Option<DebugAdapterId> {
     editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_active_client()
         .map(|client| client.id())
 }
@@ -66,7 +67,8 @@ pub fn shown(editor: &Editor) -> bool {
 /// The debugger's name, for messages: `lldb-dap`, `js-debug`.
 fn debugger_name(editor: &Editor, session: DebugAdapterId) -> String {
     editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_client(session)
         .map(|client| match &client.config {
             Some(config) if !config.name.is_empty() => config.name.clone(),
@@ -84,7 +86,7 @@ fn unsupported(editor: &Editor, session: DebugAdapterId) -> String {
 
 /// Whether the program of `session` is stopped, so its memory can be read or written.
 fn session_stopped(editor: &Editor, session: DebugAdapterId) -> bool {
-    let Some(client) = editor.debug_adapters.get_client(session) else {
+    let Some(client) = editor.debug.adapters.get_client(session) else {
         return false;
     };
     if client
@@ -166,7 +168,7 @@ pub fn command(editor: &mut Editor, input: Option<&str>) -> anyhow::Result<()> {
         return Ok(());
     }
     // an expression, in the current frame
-    let Some(client) = editor.debug_adapters.get_client(session) else {
+    let Some(client) = editor.debug.adapters.get_client(session) else {
         anyhow::bail!("No debug session");
     };
     let frame = client
@@ -224,7 +226,7 @@ fn resolve(
     label: String,
     address: Option<u64>,
 ) {
-    let Some(client) = editor.debug_adapters.get_client(session) else {
+    let Some(client) = editor.debug.adapters.get_client(session) else {
         return;
     };
     let requester = client.requester();
@@ -321,7 +323,7 @@ fn show(
     address: u64,
     label: String,
 ) {
-    if editor.debug_adapters.get_client(session).is_none() {
+    if editor.debug.adapters.get_client(session).is_none() {
         return;
     }
     editor.unfocus_debug_panel();
@@ -391,7 +393,8 @@ fn load_wanted(editor: &mut Editor) {
             continue;
         }
         let Some(requester) = editor
-            .debug_adapters
+            .debug
+            .adapters
             .get_client(session)
             .map(|client| client.requester())
         else {
@@ -748,7 +751,8 @@ fn send(
         return;
     };
     let Some(requester) = editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_client(memory.session)
         .map(|client| client.requester())
     else {

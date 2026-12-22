@@ -453,7 +453,7 @@ fn shown_thread(editor: &Editor) -> Option<ThreadKey> {
 
 /// Whether a session is on: launched or attached, not ended.
 pub fn has_session(editor: &Editor) -> bool {
-    editor.debug_adapters.iter().next().is_some() && editor.debug.status.is_active()
+    editor.debug.adapters.iter().next().is_some() && editor.debug.status.is_active()
 }
 
 /// The state on the left of the transport bar.
@@ -575,7 +575,7 @@ fn note(editor: &Editor) -> String {
         .history
         .current()
         .and_then(|snapshot| snapshot.frames.first().cloned())
-        .or_else(|| editor.debug_adapters.current_stack_frame().cloned())
+        .or_else(|| editor.debug.adapters.current_stack_frame().cloned())
         .or_else(|| editor.debug.spectator.shown_frame.clone());
     let place = frame.and_then(|frame| {
         let path = frame.source.as_ref()?.path.clone()?;

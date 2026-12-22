@@ -1190,7 +1190,7 @@ async fn run_to_cursor_uses_a_temporary_breakpoint_that_goes_away() -> anyhow::R
         "line 5 was passed"
     );
     assert!(spectator(&e.h.app).run_to.is_none());
-    assert!(e.h.app.editor.breakpoints.get(&e.path).is_none());
+    assert!(e.h.app.editor.debug.breakpoints.get(&e.path).is_none());
     e.h.finish().await
 }
 
