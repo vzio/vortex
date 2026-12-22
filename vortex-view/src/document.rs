@@ -240,11 +240,8 @@ pub struct Document {
     conflicted: bool,
     pub(crate) language_servers: HashMap<LanguageServerName, Arc<Client>>,
 
-    diff_handle: Option<DiffHandle>,
-    /// The diff against the baseline of the watch session, for its gutter markers (fork
-    /// feature, see `crate::watch`).
-    watch_diff: Option<DiffHandle>,
-    version_control_head: Option<Arc<ArcSwap<Box<str>>>>,
+    /// What the document is compared against: the diffs and the repository's head.
+    diffs: Diffs,
     /// State of inline git blame (fork feature).
     pub blame: crate::blame::DocumentBlame,
 
@@ -365,8 +362,10 @@ pub struct DocumentInlayHintsId {
 }
 
 mod decorations;
+mod diffs;
 mod disk;
 pub use decorations::Decorations;
+use diffs::Diffs;
 use disk::DiskState;
 mod wrapping;
 pub use disk::{DiskChange, OnDisk};
@@ -811,10 +810,8 @@ impl Document {
             last_saved_revision: 0,
             modified_since_accessed: false,
             language_servers: HashMap::new(),
-            diff_handle: None,
-            watch_diff: None,
+            diffs: Diffs::default(),
             config,
-            version_control_head: None,
             blame: Default::default(),
             focused_at: std::time::Instant::now(),
             readonly: false,
@@ -1449,10 +1446,11 @@ impl Document {
 
         match provider_registry.get_diff_base(&path, trust_full) {
             Some(diff_base) => self.set_diff_base(diff_base),
-            None => self.diff_handle = None,
+            None => self.diffs.clear_base(),
         }
 
-        self.version_control_head = provider_registry.get_current_head_name(&path, trust_full);
+        self.diffs
+            .set_head(provider_registry.get_current_head_name(&path, trust_full));
 
         Ok(())
     }
@@ -1693,12 +1691,7 @@ impl Document {
 
         // TODO: all of that should likely just be hooks
         // start computing the diff in parallel
-        if let Some(diff_handle) = &self.diff_handle {
-            diff_handle.update_document(self.text.clone(), false);
-        }
-        if let Some(watch_diff) = &self.watch_diff {
-            watch_diff.update_document(self.text.clone(), false);
-        }
+        self.diffs.update_document(&self.text);
 
         // map diagnostics over changes too
         changes.update_positions(self.diagnostics.iter_mut().map(|diagnostic| {
@@ -2191,31 +2184,27 @@ impl Document {
     }
 
     pub fn diff_handle(&self) -> Option<&DiffHandle> {
-        self.diff_handle.as_ref()
+        self.diffs.handle()
     }
 
     /// Intialize/updates the differ for this document with a new base.
     pub fn set_diff_base(&mut self, diff_base: Vec<u8>) {
         if let Ok((diff_base, ..)) = from_reader(&mut diff_base.as_slice(), Some(self.encoding)) {
-            if let Some(differ) = &self.diff_handle {
-                differ.update_diff_base(diff_base);
-                return;
-            }
-            self.diff_handle = Some(DiffHandle::new(diff_base, self.text.clone()))
+            self.diffs.set_base(diff_base, &self.text)
         } else {
-            self.diff_handle = None;
+            self.diffs.clear_base();
         }
     }
 
     /// Drops the differ: the file has no base any more (it left `HEAD`).
     pub fn clear_diff_base(&mut self) {
-        self.diff_handle = None;
+        self.diffs.clear_base();
     }
 
     /// The diff against the baseline of the watch session: its hunks are the changes of the
     /// session.
     pub fn watch_diff(&self) -> Option<&DiffHandle> {
-        self.watch_diff.as_ref()
+        self.diffs.watch()
     }
 
     /// Diffs the document against `baseline`, the content of its file when the watch session
@@ -2225,31 +2214,26 @@ impl Document {
         let base = match baseline {
             Some(mut bytes) => match from_reader(&mut bytes, Some(self.encoding)) {
                 Ok((rope, ..)) => rope,
-                Err(_) => return self.watch_diff = None,
+                Err(_) => return self.diffs.clear_watch_base(),
             },
             None => Rope::new(),
         };
-        match &self.watch_diff {
-            Some(differ) => {
-                differ.update_diff_base(base);
-            }
-            None => self.watch_diff = Some(DiffHandle::new(base, self.text.clone())),
-        }
+        self.diffs.set_watch_base(base, &self.text);
     }
 
     pub fn clear_watch_base(&mut self) {
-        self.watch_diff = None;
+        self.diffs.clear_watch_base();
     }
 
     pub fn version_control_head(&self) -> Option<Arc<Box<str>>> {
-        self.version_control_head.as_ref().map(|a| a.load_full())
+        self.diffs.head()
     }
 
     pub fn set_version_control_head(
         &mut self,
         version_control_head: Option<Arc<ArcSwap<Box<str>>>>,
     ) {
-        self.version_control_head = version_control_head;
+        self.diffs.set_head(version_control_head);
     }
 
     #[inline]
