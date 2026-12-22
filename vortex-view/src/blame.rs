@@ -236,13 +236,24 @@ pub fn resolve_line<T, H: Borrow<Hunk>>(
 }
 
 impl Document {
+    /// The state of inline git blame, kept in the document's extensions.
+    pub fn blame(&self) -> &DocumentBlame {
+        static NONE: std::sync::LazyLock<DocumentBlame> =
+            std::sync::LazyLock::new(DocumentBlame::default);
+        self.extensions.get::<DocumentBlame>().unwrap_or(&NONE)
+    }
+
+    pub fn blame_mut(&mut self) -> &mut DocumentBlame {
+        self.extensions.get_or_default::<DocumentBlame>()
+    }
+
     /// What to show as inline blame for `line`, a 0-based line of the buffer.
     ///
     /// Never blocks and never touches the disk. Gives [`LineBlameResult::Nothing`] while the
     /// diff is not available or not up to date with the buffer, so that no wrong blame (or
     /// "not committed yet") is shown for a moment.
     pub fn line_blame(&self, line: usize) -> LineBlameResult {
-        let blame = match self.blame.state() {
+        let blame = match self.blame().state() {
             BlameState::Unknown | BlameState::Pending | BlameState::Unavailable => {
                 return LineBlameResult::Nothing
             }

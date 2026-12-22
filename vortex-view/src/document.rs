@@ -148,7 +148,7 @@ pub struct CharMarks {
     pub over: Vec<Overlay>,
 }
 
-/// See [`Document::line_end_spaces`].
+/// See [`Document::set_line_end_spaces`].
 #[derive(Debug, Clone)]
 pub struct LineEndSpaces {
     /// Where each space is.
@@ -156,6 +156,15 @@ pub struct LineEndSpaces {
     /// The document's version right after the spaces went in: still the same while no text
     /// followed them.
     pub version: i32,
+}
+
+impl LineEndSpaces {
+    /// Moves the spaces along with `changes`.
+    fn map(&mut self, changes: &ChangeSet) {
+        for pos in &mut self.positions {
+            *pos = changes.map_pos(*pos, vortex_core::Assoc::After);
+        }
+    }
 }
 
 pub struct Document {
@@ -185,7 +194,7 @@ pub struct Document {
     /// The spaces `a` put before line breaks (this fork: a line break is a space you can see),
     /// at their positions in the text, mapped through every change. Leaving insert mode removes
     /// those that no text followed ([`Document::remove_bare_line_end_spaces`]).
-    pub line_end_spaces: Option<LineEndSpaces>,
+    line_end_spaces: Option<LineEndSpaces>,
 
     /// Current indent style.
     pub indent_style: IndentStyle,
@@ -228,8 +237,6 @@ pub struct Document {
 
     /// What the document is compared against: the diffs and the repository's head.
     diffs: Diffs,
-    /// State of inline git blame (fork feature).
-    pub blame: crate::blame::DocumentBlame,
 
     // when document was used for most-recent-used buffer picker
     pub focused_at: std::time::Instant,
@@ -793,7 +800,6 @@ impl Document {
             language_servers: HashMap::new(),
             diffs: Diffs::default(),
             config,
-            blame: Default::default(),
             focused_at: std::time::Instant::now(),
             readonly: false,
             read_only: ReadOnly::default(),
@@ -1614,9 +1620,7 @@ impl Document {
         self.version += 1;
 
         if let Some(spaces) = &mut self.line_end_spaces {
-            for pos in &mut spaces.positions {
-                *pos = transaction.changes().map_pos(*pos, Assoc::After);
-            }
+            spaces.map(transaction.changes());
         }
 
         for selection in self.selections.values_mut() {
@@ -1765,6 +1769,18 @@ impl Document {
         }
         success
     }
+    /// Remembers the spaces `a` put before line breaks, or forgets them (`None`).
+    pub fn set_line_end_spaces(&mut self, spaces: Option<LineEndSpaces>) {
+        self.line_end_spaces = spaces;
+    }
+
+    /// Whether no text followed the spaces `a` put before line breaks since they went in.
+    pub fn only_line_end_spaces(&self) -> bool {
+        self.line_end_spaces
+            .as_ref()
+            .is_some_and(|spaces| spaces.version == self.version())
+    }
+
     /// Removes the spaces `a` put before line breaks that are still bare: followed by the break,
     /// with no text after them (this fork). Composed into the pending changes, so a space and
     /// the text after it are one undo step, and a bare one leaves no change at all.

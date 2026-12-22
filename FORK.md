@@ -1835,7 +1835,7 @@ break, and a lone break gets an empty pair before it. Every pair, `ms<ret>` too.
 `d` on a break still deletes it, which joins the lines. `c` and `R` on a lone break are unchanged.
 
 The code is `after_line_break`, `append_mode`, `paste_impl`, `replace` and `surround_add_bounds` in
-`vortex-term/src/commands.rs`, `Document::line_end_spaces` and `remove_bare_line_end_spaces` in
+`vortex-term/src/commands.rs`, `Document::set_line_end_spaces` and `remove_bare_line_end_spaces` in
 `vortex-view/src/document.rs`, and `enter_normal_mode` in `vortex-view/src/editor.rs`. The tests are
 `vortex-term/tests/test/paste_line_end.rs` and `line_break_guard.rs`.
 

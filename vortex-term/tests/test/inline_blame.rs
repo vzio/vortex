@@ -136,7 +136,7 @@ impl Session {
             assert!(
                 Instant::now() < deadline,
                 "timed out waiting for {what}: {:?}, status {:?}",
-                doc(&self.app).blame.state(),
+                doc(&self.app).blame().state(),
                 status(&self.app)
             );
             // (the idle timer is off after the last time it ran out)
@@ -147,7 +147,7 @@ impl Session {
 
     async fn wait_for_state(&mut self, what: &str, state: impl Fn(&BlameState) -> bool) {
         self.wait_for(what, |app| {
-            state(vortex_view::doc!(app.editor).blame.state())
+            state(vortex_view::doc!(app.editor).blame().state())
         })
         .await;
     }
@@ -188,7 +188,7 @@ fn enabled(app: &Application) -> bool {
 }
 
 fn ready_blame(app: &Application) -> Arc<vortex_vcs::FileBlame> {
-    match doc(app).blame.state() {
+    match doc(app).blame().state() {
         BlameState::Ready(blame) => blame.clone(),
         state => panic!("blame is not ready: {state:?}"),
     }
@@ -258,10 +258,10 @@ async fn enabling_computes_the_blame_of_open_files() {
     // nothing is requested while the feature is off
     session.keys("jk").await;
     assert!(matches!(
-        doc(&session.app).blame.state(),
+        doc(&session.app).blame().state(),
         BlameState::Unknown
     ));
-    assert!(!doc(&session.app).blame.is_in_flight());
+    assert!(!doc(&session.app).blame().is_in_flight());
 
     session.keys(":toggle-inline-blame<ret>").await;
     session.wait_until_ready().await;
@@ -283,7 +283,7 @@ async fn enabling_computes_the_blame_of_open_files() {
     // turning it off drops the result
     session.keys(":toggle-inline-blame<ret>").await;
     assert!(matches!(
-        doc(&session.app).blame.state(),
+        doc(&session.app).blame().state(),
         BlameState::Unknown
     ));
     session.close().await;
@@ -416,10 +416,10 @@ async fn files_outside_of_repositories_show_nothing() {
     // typing, saving and asking for it all work
     session.keys("ix<esc>:w<ret>j<F2>").await;
     assert!(matches!(
-        doc(&session.app).blame.state(),
+        doc(&session.app).blame().state(),
         BlameState::Unavailable
     ));
-    assert!(!doc(&session.app).blame.is_in_flight());
+    assert!(!doc(&session.app).blame().is_in_flight());
     session.close().await;
 }
 
@@ -438,13 +438,13 @@ async fn scratch_buffers_do_nothing() {
     session.keys("ihello<esc><F2>").await;
     assert!(doc(&session.app).path().is_none());
     assert!(matches!(
-        doc(&session.app).blame.state(),
+        doc(&session.app).blame().state(),
         BlameState::Unknown
     ));
-    assert!(!doc(&session.app).blame.is_in_flight());
+    assert!(!doc(&session.app).blame().is_in_flight());
     session.keys(":toggle-inline-blame<ret><space>B").await;
     assert!(matches!(
-        doc(&session.app).blame.state(),
+        doc(&session.app).blame().state(),
         BlameState::Unknown
     ));
     session.close().await;
@@ -473,7 +473,7 @@ async fn the_cursor_line_shows_after_the_delay() {
     ));
     session.wait_until_ready().await;
     let view = session.app.editor.tree.focus;
-    let ready_line = |app: &Application| doc(app).blame.ready_line(view);
+    let ready_line = |app: &Application| doc(app).blame().ready_line(view);
 
     // the cursor stays on the first line until the delay is over
     session
@@ -521,7 +521,7 @@ async fn saving_only_recomputes_when_head_changed() {
         })
         .await;
     assert!(matches!(
-        doc(&session.app).blame.state(),
+        doc(&session.app).blame().state(),
         BlameState::Ready(blame) if blame.head() != first.head()
     ));
     assert_eq!(
@@ -564,7 +564,7 @@ async fn regaining_focus_notices_new_commits() {
         })
         .await;
     assert!(matches!(
-        doc(&session.app).blame.state(),
+        doc(&session.app).blame().state(),
         BlameState::Ready(blame) if blame.head() != first.head()
     ));
     assert_eq!(
@@ -1233,7 +1233,7 @@ async fn space_i_without_inline_blame_keeps_its_error() {
     assert_eq!(register(&session.app, 'a'), None);
     // no blame was asked for either
     assert!(matches!(
-        doc(&session.app).blame.state(),
+        doc(&session.app).blame().state(),
         BlameState::Unknown
     ));
 
