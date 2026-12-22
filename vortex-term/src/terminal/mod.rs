@@ -11,6 +11,7 @@ pub mod modes;
 mod mouse;
 pub mod phosphor;
 mod render;
+pub mod screen;
 pub mod shim;
 pub mod window;
 

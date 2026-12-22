@@ -590,6 +590,19 @@ mod tests {
         }
     }
 
+    /// Three kinds of screen, told apart.
+    struct Kind<const N: usize>;
+
+    impl<const N: usize> crate::screen::ScreenType for Kind<N> {
+        fn label(&self) -> &'static str {
+            ["hex", "diff", "page"][N]
+        }
+    }
+
+    const HEX: ScreenKind = ScreenKind::of(&Kind::<0>);
+    const DIFF: ScreenKind = ScreenKind::of(&Kind::<1>);
+    const PAGE: ScreenKind = ScreenKind::of(&Kind::<2>);
+
     fn screen(kind: ScreenKind) -> Place {
         Place::Screen(Screen::stashed(crate::screen::Screen::new(
             kind, "a screen",
@@ -609,34 +622,17 @@ mod tests {
     #[test]
     fn push_adds_the_newest_and_replaces_the_same_one() {
         let mut history = History::default();
-        history.push(screen(ScreenKind::Hex), false);
-        history.push(screen(ScreenKind::Diff), false);
-        history.push(screen(ScreenKind::Markdown), false);
-        assert_eq!(
-            kinds(&history),
-            [ScreenKind::Hex, ScreenKind::Diff, ScreenKind::Markdown]
-        );
-        history.push(screen(ScreenKind::Diff), true);
-        assert_eq!(
-            kinds(&history),
-            [ScreenKind::Hex, ScreenKind::Diff, ScreenKind::Diff]
-        );
+        history.push(screen(HEX), false);
+        history.push(screen(DIFF), false);
+        history.push(screen(PAGE), false);
+        assert_eq!(kinds(&history), [HEX, DIFF, PAGE]);
+        history.push(screen(DIFF), true);
+        assert_eq!(kinds(&history), [HEX, DIFF, DIFF]);
         // in the middle, the same as the one before replaces it
-        history.insert(1, screen(ScreenKind::Markdown), true);
-        assert_eq!(
-            kinds(&history),
-            [ScreenKind::Markdown, ScreenKind::Diff, ScreenKind::Diff]
-        );
-        history.insert(1, screen(ScreenKind::Hex), false);
-        assert_eq!(
-            kinds(&history),
-            [
-                ScreenKind::Markdown,
-                ScreenKind::Hex,
-                ScreenKind::Diff,
-                ScreenKind::Diff
-            ]
-        );
+        history.insert(1, screen(PAGE), true);
+        assert_eq!(kinds(&history), [PAGE, DIFF, DIFF]);
+        history.insert(1, screen(HEX), false);
+        assert_eq!(kinds(&history), [PAGE, HEX, DIFF, DIFF]);
     }
 
     #[test]
@@ -669,14 +665,14 @@ mod tests {
     fn history_is_bounded() {
         let mut history = History::default();
         for _ in 0..CAPACITY + 10 {
-            history.push(screen(ScreenKind::Diff), false);
+            history.push(screen(DIFF), false);
         }
         assert_eq!(history.len(), CAPACITY);
     }
 
     #[test]
     fn a_stashed_screen_is_shown_from_one_place() {
-        let diff = || crate::screen::Screen::new(ScreenKind::Diff, "a diff");
+        let diff = || crate::screen::Screen::new(DIFF, "a diff");
         let screen = Screen::stashed(diff());
         let copy = screen.clone();
         assert!(screen.same(&copy));

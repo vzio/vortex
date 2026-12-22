@@ -18,6 +18,44 @@ pub use spectator::{Spectator, ThreadKey};
 
 use crate::editor::Breakpoint;
 use crate::graphics::Rect;
+use crate::screen::{Placement, Screen, ScreenId, ScreenKind, ScreenType};
+use crate::tree::Place;
+use crate::Editor;
+
+/// The debug panel's screen: there is one, [`DebugState::panel`], and its state is in
+/// [`DebugState`].
+struct PanelScreen;
+
+/// The debug panel: variables, watch, call stack, breakpoints, console.
+pub const KIND: ScreenKind = ScreenKind::of(&PanelScreen);
+
+impl ScreenType for PanelScreen {
+    fn label(&self) -> &'static str {
+        "debug"
+    }
+
+    fn can_be_covered(&self) -> bool {
+        false
+    }
+
+    fn placement(&self, editor: &mut Editor, _screen: ScreenId) -> Placement {
+        editor.debug_panel_placement()
+    }
+
+    fn hides(&self, editor: &Editor, screen: ScreenId) -> bool {
+        editor.debug.panel == Some(screen)
+    }
+
+    fn hidden(&self, editor: &mut Editor, _screen: ScreenId, place: Place) {
+        editor.debug.panel_place = Some(place);
+    }
+
+    fn closed(&self, editor: &mut Editor, screen: ScreenId) {
+        if editor.debug.panel == Some(screen) {
+            editor.debug.panel = None;
+        }
+    }
+}
 
 /// The sections of the panel, in tab order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -412,7 +450,7 @@ pub struct DebugState {
     /// `crate::screen`).
     pub panel: Option<crate::screen::ScreenId>,
     /// Where the panel's window was when it was hidden, to show it there again.
-    pub panel_place: Option<crate::tree::Place>,
+    pub panel_place: Option<Place>,
 }
 
 /// Debug mode's own state: following the spectated thread, or looking around.
@@ -454,10 +492,7 @@ impl crate::Editor {
         let screen = match self.debug.panel {
             Some(screen) if self.screens.get(screen).is_some() => screen,
             _ => {
-                let screen = self.screens.add(crate::screen::Screen::new(
-                    crate::screen::ScreenKind::DebugPanel,
-                    "debug",
-                ));
+                let screen = self.screens.add(Screen::new(KIND, "debug"));
                 self.debug.panel = Some(screen);
                 screen
             }
@@ -477,9 +512,8 @@ impl crate::Editor {
 
     /// Hides the debug panel's window (it comes back where it was).
     pub fn hide_debug_panel(&mut self) {
-        if let Some(view) = self.debug_panel_view() {
-            let place = self.hide_screen(view);
-            self.debug.panel_place = Some(place);
+        if let (Some(screen), Some(view)) = (self.debug.panel, self.debug_panel_view()) {
+            self.hide_kept_screen(screen, view);
         }
     }
 

@@ -1,4 +1,4 @@
-//! The hex view as a screen (this fork): the state of a [`ScreenKind::Hex`] screen, and how the
+//! The hex view as a screen (this fork): the state of a screen of [`KIND`], and how the
 //! editor opens one. A window shows either a text document or a screen; the hex view is a screen,
 //! so a file in it never becomes a [`Document`](crate::Document), and nothing about bytes lives
 //! in the documents.
@@ -16,7 +16,7 @@ use std::{
 use crate::{
     document::DiskChange,
     editor::Action,
-    screen::{Placement, Screen, ScreenId, ScreenKind},
+    screen::{Placement, Screen, ScreenId, ScreenKind, ScreenType},
     DocumentId, Editor,
 };
 
@@ -29,6 +29,22 @@ type Stat = (SystemTime, u64);
 fn stat(path: &Path) -> Option<Stat> {
     let metadata = path.metadata().ok()?;
     Some((metadata.modified().ok()?, metadata.len()))
+}
+
+struct HexScreen;
+
+/// The bytes of a file, or of a debugged program's memory; its state is a [`HexView`].
+pub const KIND: ScreenKind = ScreenKind::of(&HexScreen);
+
+impl ScreenType for HexScreen {
+    fn label(&self) -> &'static str {
+        "hex"
+    }
+
+    /// Bytes overwritten and not written.
+    fn is_modified(&self, screen: &Screen) -> bool {
+        screen.state::<HexView>().is_some_and(HexView::is_modified)
+    }
 }
 
 /// The state of a hex screen.
@@ -161,12 +177,9 @@ impl HexView {
 impl Editor {
     /// The hex screens, with their state.
     pub fn hex_screens(&self) -> impl Iterator<Item = (ScreenId, &HexView)> {
-        self.screens.iter().filter_map(|screen| {
-            screen
-                .state::<HexView>()
-                .filter(|_| screen.kind == ScreenKind::Hex)
-                .map(|view| (screen.id(), view))
-        })
+        self.screens
+            .iter()
+            .filter_map(|screen| screen.state::<HexView>().map(|view| (screen.id(), view)))
     }
 
     /// The hex screen of the file at `path` (canonical), if one is open.
@@ -176,27 +189,11 @@ impl Editor {
             .map(|(id, _)| id)
     }
 
-    /// The hex screens with bytes overwritten and not written, with their names.
-    pub fn unwritten_hex_screens(&self) -> Vec<(ScreenId, String)> {
-        self.hex_screens()
-            .filter(|(_, view)| view.is_modified())
-            .map(|(id, _)| {
-                (
-                    id,
-                    self.screens
-                        .get(id)
-                        .map(|s| s.name.clone())
-                        .unwrap_or_default(),
-                )
-            })
-            .collect()
-    }
-
     /// The screen of the hex view of the file at `path`, not shown yet.
     fn hex_screen(&self, path: &Path) -> io::Result<Screen> {
         let view = HexView::file(path)?;
         let source = self.document_id_by_path(path);
-        Ok(Screen::new(ScreenKind::Hex, view.name())
+        Ok(Screen::new(KIND, view.name())
             .with_source(source)
             .with_state(view))
     }
@@ -219,7 +216,7 @@ impl Editor {
     /// Shows a debugged program's memory in the hex view, in a window at `placement`.
     pub fn open_memory(&mut self, memory: MemorySource, placement: Placement) -> ScreenId {
         let view = HexView::memory(memory);
-        let id = self.add_screen(Screen::new(ScreenKind::Hex, view.name()).with_state(view));
+        let id = self.add_screen(Screen::new(KIND, view.name()).with_state(view));
         self.open_screen(id, placement);
         id
     }

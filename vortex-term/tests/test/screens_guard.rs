@@ -42,7 +42,7 @@ use vortex_view::{
 };
 
 use super::git_log::{git, Repo};
-use super::helpers::{test_config, test_editor_config, AppBuilder};
+use super::helpers::{kinds, test_config, test_editor_config, AppBuilder};
 
 const A_TEXT: &str = "alpha one\nbeta two\ngamma three\n";
 const B_TEXT: &str = "delta four\nepsilon five\n";
@@ -61,12 +61,12 @@ enum Kind {
 impl Kind {
     fn screen_kind(self) -> ScreenKind {
         match self {
-            Kind::Terminal => ScreenKind::Terminal,
-            Kind::Hex => ScreenKind::Hex,
-            Kind::Diff => ScreenKind::Diff,
-            Kind::Markdown => ScreenKind::Markdown,
-            Kind::DebugPanel => ScreenKind::DebugPanel,
-            Kind::Codex => ScreenKind::Codex,
+            Kind::Terminal => kinds::TERMINAL,
+            Kind::Hex => kinds::HEX,
+            Kind::Diff => kinds::DIFF,
+            Kind::Markdown => kinds::PAGE,
+            Kind::DebugPanel => kinds::DEBUG_PANEL,
+            Kind::Codex => kinds::CODEX,
         }
     }
 

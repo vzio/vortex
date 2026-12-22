@@ -117,6 +117,7 @@ impl Application {
             handlers,
             workspace_trust,
         );
+        crate::screens::register_all(&mut editor);
         Self::load_configured_theme(&mut editor, &config.load(), &mut terminal, theme_mode);
 
         let keys = Box::new(Map::new(Arc::clone(&config), |config: &Config| {
@@ -330,12 +331,9 @@ impl Application {
         // TODO: need to recalculate view tree if necessary
 
         // the focused buffer's language's theme (this fork), but the screens keep the main one
-        let screen = cx
-            .editor
-            .focused_screen()
-            .is_some_and(|screen| screen.kind == vortex_view::screen::ScreenKind::Diff)
+        let main = crate::screens::keeps_main_theme(cx.editor)
             || crate::dashboard::is_up(&mut self.compositor);
-        cx.editor.sync_language_theme(screen);
+        cx.editor.sync_language_theme(main);
 
         let surface = self.terminal.current_buffer_mut();
 

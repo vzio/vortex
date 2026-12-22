@@ -8,6 +8,7 @@
 //! overwrite mode (`OVR`), where typing overwrites the byte under the cursor, in the column the
 //! cursor is in; `Esc` leaves it.
 
+use tui::buffer::Buffer as Surface;
 use vortex_core::movement::Direction;
 use vortex_view::{
     document::Mode,
@@ -16,13 +17,15 @@ use vortex_view::{
     hex::{self, Column, HexBuffer, HexCursor, HexView, Layout, Rows},
     input::{KeyEvent, MouseButton, MouseEvent, MouseEventKind},
     keyboard::{KeyCode, KeyModifiers},
-    screen::Placement,
+    screen::{Placement, Screen, ScreenId, ScreenKind},
+    tree::ScreenView,
     ViewId,
 };
 
 use super::Context;
 use crate::{
     compositor::{self, EventResult},
+    screens::{self, Key, ScreenFile, ScreenUi},
     ui::{self, hex_view, PromptEvent},
 };
 
@@ -841,15 +844,6 @@ pub fn toggle(cx: &mut compositor::Context) -> anyhow::Result<()> {
 
 // Writing and reloading
 
-/// The name of the focused hex screen if it has bytes overwritten and not written.
-pub fn unwritten(editor: &Editor) -> Option<String> {
-    let screen = editor.focused_screen()?;
-    screen
-        .state::<HexView>()
-        .is_some_and(|hex| hex.is_modified())
-        .then(|| screen.name.clone())
-}
-
 /// `:w` on the focused hex screen: its overwritten bytes are written, in place; memory sends them
 /// to the program.
 pub fn write(editor: &mut Editor, force: bool) -> anyhow::Result<()> {
@@ -912,4 +906,149 @@ pub fn reload(editor: &mut Editor) -> anyhow::Result<()> {
     }
     hex.reload()?;
     Ok(())
+}
+
+/// The hex view's screen.
+pub struct HexUi;
+
+impl ScreenUi for HexUi {
+    fn kind(&self) -> ScreenKind {
+        hex::KIND
+    }
+
+    fn render(
+        &self,
+        cx: &mut compositor::Context,
+        view: &ScreenView,
+        _area: Rect,
+        surface: &mut Surface,
+        focused: bool,
+    ) {
+        hex_view::render_screen(cx.editor, view, surface, focused);
+    }
+
+    /// Its layout, and whether typing overwrites.
+    fn mode(&self, editor: &Editor, screen: ScreenId) -> (&'static str, &'static str) {
+        let hex = editor.screens.state::<HexView>(screen);
+        let cursor = hex
+            .zip(editor.view_of(screen))
+            .map(|(hex, view)| hex.buffer.cursor(view))
+            .unwrap_or_default();
+        let scope = if cursor.overwrite {
+            "ui.statusline.insert"
+        } else if cursor.anchor.is_some() {
+            "ui.statusline.select"
+        } else {
+            "ui.statusline.normal"
+        };
+        (hex_view::mode_label(&cursor), scope)
+    }
+
+    fn status(&self, editor: &Editor, screen: ScreenId) -> String {
+        hex_view::status(editor, screen)
+    }
+
+    /// Its own keys; not while keys are pending (a register for `y` is not pending).
+    fn handle_key(
+        &self,
+        cx: &mut compositor::Context,
+        _screen: ScreenId,
+        key: Key,
+    ) -> Option<EventResult> {
+        if !key.idle && cx.editor.selected_register.is_none() {
+            return None;
+        }
+        let (taken, callback) = screens::with_commands(cx, |cx| handle_screen_key(cx, key.event));
+        if taken {
+            // a register given to a key it took (`"ap`, refused: read-only) is spent, as a
+            // command spends it: it isn't left for the next one
+            cx.editor.selected_register = None;
+        }
+        taken.then_some(EventResult::Consumed(callback))
+    }
+
+    /// Overwriting or selecting, the view takes every key.
+    fn modes_first(&self, editor: &Editor) -> bool {
+        !modal(editor)
+    }
+
+    fn handle_mouse(
+        &self,
+        cx: &mut compositor::Context,
+        _screen: ScreenId,
+        mouse: &MouseEvent,
+    ) -> Option<EventResult> {
+        handle_mouse(cx.editor, mouse)
+    }
+
+    fn handle_drag(&self, editor: &mut Editor, mouse: &MouseEvent) -> bool {
+        handle_mouse(editor, mouse);
+        true
+    }
+
+    fn file(&self) -> Option<&dyn ScreenFile> {
+        Some(self)
+    }
+
+    /// Bytes overwritten and not written stay with the open screen.
+    fn keep(&self, screen: &mut Screen) -> bool {
+        !screen.kind.is_modified(screen)
+    }
+
+    /// Its cursor goes to the new window.
+    fn show_again(&self, editor: &mut Editor, screen: ScreenId) {
+        let view = editor.open_screen(screen, Placement::Cover);
+        if let Some(hex) = editor.screens.state_mut::<HexView>(screen) {
+            hex.buffer.adopt_cursor(view);
+        }
+    }
+
+    /// It is named after its file, so it says so, to tell it from the file's places.
+    fn history_name(&self, name: &str) -> String {
+        format!("{name} (hex)")
+    }
+}
+
+/// The bytes it changed are written in place.
+impl ScreenFile for HexUi {
+    fn write(
+        &self,
+        editor: &mut Editor,
+        _screen: ScreenId,
+        path: Option<&str>,
+        force: bool,
+    ) -> anyhow::Result<()> {
+        if path.is_some() && focused_memory(editor) {
+            anyhow::bail!(
+                "memory isn't a file: it can't be written to one (:w writes it to the program)"
+            );
+        }
+        if path.is_some() {
+            anyhow::bail!("the hex view writes its own file only, in place");
+        }
+        write(editor, force)
+    }
+
+    fn write_with_all(
+        &self,
+        editor: &mut Editor,
+        screen: ScreenId,
+        force: bool,
+    ) -> anyhow::Result<()> {
+        write_screen(editor, screen, force)
+    }
+
+    fn reload(&self, editor: &mut Editor) -> anyhow::Result<()> {
+        reload(editor)
+    }
+
+    /// An offset: `:goto 0x1a4`, `:goto 420`.
+    fn goto(&self, editor: &mut Editor, place: &str) -> anyhow::Result<()> {
+        goto(editor, place)
+    }
+
+    /// `:0x1a4`.
+    fn is_place(&self, command: &str) -> bool {
+        command.starts_with("0x")
+    }
 }

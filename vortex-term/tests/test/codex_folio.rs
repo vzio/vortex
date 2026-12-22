@@ -31,12 +31,13 @@ use super::codex_minimap::{middle_has, right_has, until};
 use super::codex_streaming::place_of;
 use super::fake_lsp::{Log, Script};
 use super::git_log::screen_rows;
+use super::helpers::kinds;
 
 fn folio_screen(app: &Application) -> Option<&FolioScreen> {
     app.editor
         .screens
         .iter()
-        .find(|screen| screen.kind == ScreenKind::Folio)?
+        .find(|screen| screen.kind == kinds::FOLIO)?
         .state::<FolioScreen>()
 }
 
@@ -155,7 +156,7 @@ fn codex_screen(app: &Application) -> Option<&Codex> {
     app.editor
         .screens
         .iter()
-        .find(|screen| screen.kind == ScreenKind::Codex)?
+        .find(|screen| screen.kind == kinds::CODEX)?
         .state::<Codex>()
 }
 
@@ -649,25 +650,25 @@ async fn f_opens_the_folio_beside_the_index_and_the_focus_stays() {
     cursor_to(&mut fixture, "src/square.rs").await;
     let app = &fixture.harness.app;
     assert!(folio_screen(app).is_none());
-    assert!(window_of(app, ScreenKind::Folio).is_none());
-    let alone = window_of(app, ScreenKind::Codex).expect("Codex is shown");
+    assert!(window_of(app, kinds::FOLIO).is_none());
+    let alone = window_of(app, kinds::CODEX).expect("Codex is shown");
 
     fixture.keys("f").await;
     until(&mut fixture, "the Folio beside Codex", |app| {
-        folio_screen(app).is_some() && window_of(app, ScreenKind::Folio).is_some()
+        folio_screen(app).is_some() && window_of(app, kinds::FOLIO).is_some()
     })
     .await;
     settle(&mut fixture, 200).await;
     let app = &fixture.harness.app;
     assert_eq!(folio_paths(), ["src/square.rs"]);
     // both windows are shown, side by side, the Folio took room from Codex
-    let codex = window_of(app, ScreenKind::Codex).expect("Codex is still shown");
-    let folio = window_of(app, ScreenKind::Folio).expect("the Folio is shown");
+    let codex = window_of(app, kinds::CODEX).expect("Codex is still shown");
+    let folio = window_of(app, kinds::FOLIO).expect("the Folio is shown");
     assert!(apart(codex, folio), "{codex:?} {folio:?}");
     assert!(rows_overlap(codex, folio), "{codex:?} {folio:?}");
     assert!(codex.width < alone.width, "{codex:?} was {alone:?}");
     // the focus stayed in Codex
-    assert_eq!(focused(app), Some(ScreenKind::Codex));
+    assert_eq!(focused(app), Some(kinds::CODEX));
 
     // the Index is still usable: `j` and `k` move its cursor
     let here = place_of(app).expect("Codex's place");
@@ -677,7 +678,7 @@ async fn f_opens_the_folio_beside_the_index_and_the_focus_stays() {
         place_of(app).is_some_and(|place| place != here)
     })
     .await;
-    assert_eq!(focused(&fixture.harness.app), Some(ScreenKind::Codex));
+    assert_eq!(focused(&fixture.harness.app), Some(kinds::CODEX));
     fixture.keys("k").await;
     until(&mut fixture, "the cursor back", |app| {
         place_of(app).is_some_and(|place| place == here)
@@ -879,7 +880,7 @@ async fn b_on_an_implementation_sends_it_and_the_trait_with_the_relation() {
     assert_drawing_sane(&fixture.harness.app);
     assert_eq!(
         focused(&fixture.harness.app),
-        Some(ScreenKind::Codex),
+        Some(kinds::CODEX),
         "the focus stays in Codex"
     );
     fixture.finish().await;
@@ -1347,7 +1348,7 @@ async fn hjkl_move_the_cursor_between_cards_and_the_info_line_names_the_card() {
     .await;
     fixture.keys("F").await;
     until_drawn(&mut fixture).await;
-    assert_eq!(focused(&fixture.harness.app), Some(ScreenKind::Folio));
+    assert_eq!(focused(&fixture.harness.app), Some(kinds::FOLIO));
     // the card the story was sent from
     assert_eq!(folio_cursor().as_deref(), Some(RUN_PATH));
 
@@ -1498,7 +1499,7 @@ async fn a_story_key_on_the_folio_brings_the_stories_of_the_card_under_the_curso
     until(&mut fixture, "run on the Folio", |_| has_item(RUN_PATH)).await;
     fixture.keys("F").await;
     until_drawn(&mut fixture).await;
-    assert_eq!(focused(&fixture.harness.app), Some(ScreenKind::Folio));
+    assert_eq!(focused(&fixture.harness.app), Some(kinds::FOLIO));
     fixture.keys("O").await;
     until(&mut fixture, "the callees", |_| {
         folio_set() == set(&[RUN_PATH, FIRST_PATH, SECOND_PATH])
@@ -1507,7 +1508,7 @@ async fn a_story_key_on_the_folio_brings_the_stories_of_the_card_under_the_curso
     fixture.keys("C").await;
     until(&mut fixture, "the caller", |_| has_item(START_PATH)).await;
     // the focus stayed on the Folio
-    assert_eq!(focused(&fixture.harness.app), Some(ScreenKind::Folio));
+    assert_eq!(focused(&fixture.harness.app), Some(kinds::FOLIO));
     fixture.finish().await;
 }
 
@@ -1527,7 +1528,7 @@ async fn enter_opens_the_cards_file_at_its_line_and_closes_the_codex_cover() {
     // Codex covered the window: it closed, and the editor has the focus
     assert!(focused(app).is_none(), "{:?}", focused(app));
     assert!(
-        window_of(app, ScreenKind::Codex).is_none(),
+        window_of(app, kinds::CODEX).is_none(),
         "Codex is still shown"
     );
     // the Folio is the session's: it keeps its cards
@@ -1572,11 +1573,11 @@ async fn i_shows_the_card_in_codex_and_ga_goes_back() {
     })
     .await;
     let app = &fixture.harness.app;
-    assert_eq!(focused(app), Some(ScreenKind::Codex));
+    assert_eq!(focused(app), Some(kinds::CODEX));
     let file = card.split(" > ").next().expect("a file").to_string();
     assert_eq!(place_of(app), Some((file, card.clone())));
     // the Folio is still beside it
-    assert!(window_of(app, ScreenKind::Folio).is_some());
+    assert!(window_of(app, kinds::FOLIO).is_some());
     // `ga` goes back to where Codex was
     fixture.keys("ga").await;
     until(&mut fixture, "back where Codex was", |app| {
@@ -1608,7 +1609,7 @@ async fn esc_closes_the_window_the_items_stay_and_folio_shows_them_again() {
     let mut fixture = trait_folio().await;
     fixture.keys("F").await;
     until_drawn(&mut fixture).await;
-    assert_eq!(focused(&fixture.harness.app), Some(ScreenKind::Folio));
+    assert_eq!(focused(&fixture.harness.app), Some(kinds::FOLIO));
     // move the cursor off the first card: it is kept too
     fixture.keys("h").await;
     let cursor = folio_cursor();
@@ -1620,8 +1621,8 @@ async fn esc_closes_the_window_the_items_stay_and_folio_shows_them_again() {
     settle(&mut fixture, 200).await;
     let app = &fixture.harness.app;
     assert!(folio_screen(app).is_none(), "the window is closed");
-    assert!(window_of(app, ScreenKind::Folio).is_none());
-    assert_eq!(focused(app), Some(ScreenKind::Codex));
+    assert!(window_of(app, kinds::FOLIO).is_none());
+    assert_eq!(focused(app), Some(kinds::CODEX));
     // the Folio is the session's: nothing went
     assert_eq!(folio_paths(), items);
     assert_eq!(folio_links(), links);
@@ -1630,12 +1631,12 @@ async fn esc_closes_the_window_the_items_stay_and_folio_shows_them_again() {
 
     fixture.keys(":folio<ret>").await;
     until(&mut fixture, "the Folio shown again", |app| {
-        folio_screen(app).is_some() && window_of(app, ScreenKind::Folio).is_some()
+        folio_screen(app).is_some() && window_of(app, kinds::FOLIO).is_some()
     })
     .await;
     until_drawn(&mut fixture).await;
     let app = &fixture.harness.app;
-    assert_eq!(focused(app), Some(ScreenKind::Folio));
+    assert_eq!(focused(app), Some(kinds::FOLIO));
     assert_eq!(folio_paths(), items);
     assert_eq!(folio_links(), links);
     assert_eq!(folio_cursor(), cursor);
@@ -1643,8 +1644,8 @@ async fn esc_closes_the_window_the_items_stay_and_folio_shows_them_again() {
     assert_eq!(again, slots);
     assert_drawing_sane(app);
     // beside Codex again
-    let codex = window_of(app, ScreenKind::Codex).expect("Codex");
-    let folio = window_of(app, ScreenKind::Folio).expect("the Folio");
+    let codex = window_of(app, kinds::CODEX).expect("Codex");
+    let folio = window_of(app, kinds::FOLIO).expect("the Folio");
     assert!(apart(codex, folio));
     fixture.finish().await;
 }
@@ -1697,7 +1698,7 @@ async fn smoke_a_trait_with_its_implementations() {
     let app = &fixture.harness.app;
     assert_eq!(
         app.editor.focused_screen().map(|s| s.kind),
-        Some(ScreenKind::Codex),
+        Some(kinds::CODEX),
         "the focus stays in Codex"
     );
     assert!(folio_screen(app).is_some());
@@ -1716,7 +1717,7 @@ async fn smoke_a_trait_with_its_implementations() {
     fixture.harness.pump_for(Duration::from_millis(100)).await;
     assert_eq!(
         fixture.harness.app.editor.focused_screen().map(|s| s.kind),
-        Some(ScreenKind::Folio)
+        Some(kinds::FOLIO)
     );
     fixture.keys("h").await;
     fixture.harness.pump_for(Duration::from_millis(100)).await;

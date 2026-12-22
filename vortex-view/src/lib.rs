@@ -13,6 +13,7 @@ pub mod editor;
 pub mod effects;
 pub mod events;
 pub mod expansion;
+pub mod extensions;
 pub mod graphics;
 pub mod gutter;
 pub mod handlers;

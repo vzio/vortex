@@ -22,7 +22,7 @@ use vortex_view::{
     input::parse_macro,
 };
 
-use super::helpers::{test_config, AppBuilder};
+use super::helpers::{kinds, test_config, AppBuilder};
 
 /// The editor driven key by key, so that a test looks at it between two batches of keys.
 struct H {
@@ -955,7 +955,7 @@ async fn a_screen_is_listed_by_name_and_enter_shows_it_again() -> anyhow::Result
     h.settle(Duration::from_millis(300)).await;
     assert!(!picker_is_open(&h));
     let focused = h.app.editor.focused_screen().map(|screen| screen.kind);
-    assert_eq!(focused, Some(vortex_view::screen::ScreenKind::Hex));
+    assert_eq!(focused, Some(kinds::HEX));
     h.finish().await
 }
 

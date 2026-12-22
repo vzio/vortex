@@ -14,14 +14,14 @@ use vortex_codex::model::Model;
 use vortex_core::Position;
 use vortex_term::application::Application;
 use vortex_term::codex::{session, Codex};
-use vortex_view::screen::ScreenKind;
 
 use super::codex_facts::{range, Fixture};
 use super::fake_lsp::Script;
+use super::helpers::kinds;
 
 pub(super) fn codex_of(app: &Application) -> Option<&Codex> {
     let screen = app.editor.focused_screen()?;
-    (screen.kind == ScreenKind::Codex).then_some(())?;
+    (screen.kind == kinds::CODEX).then_some(())?;
     screen.state::<Codex>()
 }
 

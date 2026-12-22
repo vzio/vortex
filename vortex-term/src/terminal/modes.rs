@@ -26,6 +26,7 @@ use vortex_view::{
 };
 
 use super::input::{encode_key, encode_paste};
+use crate::screens::Gate;
 
 /// The focused window's terminal, with the focused window: the terminal's own, or the text
 /// window of its lines in normal mode.
@@ -136,18 +137,6 @@ pub fn handle_paste(editor: &mut Editor, text: &str) -> bool {
             .write(&encode_paste(text, &terminal.shell.input_modes()));
     }
     true
-}
-
-/// What a terminal's normal mode does with a static command, before it runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Gate {
-    /// It isn't about the terminal: the rest decides (the fork's modes may hold it).
-    Pass,
-    /// It is the terminal's (its own commands, the ones that walk its lines): it runs, and the
-    /// fork's modes don't hold it.
-    Run,
-    /// Done here (snapping back to insert) or refused (it would change text): it doesn't run.
-    Done,
 }
 
 /// Before a static command runs with a terminal focused in normal mode: the commands that walk

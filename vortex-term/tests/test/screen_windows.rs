@@ -38,7 +38,7 @@ use vortex_view::{
 };
 
 use super::git_log::{git, on_screen, status, Repo, Session};
-use super::helpers::{test_config, AppBuilder};
+use super::helpers::{kinds, test_config, AppBuilder};
 use super::uncommitted::{cwd, lines};
 
 fn enter(test: &str) -> Option<PathBuf> {
@@ -238,9 +238,9 @@ enum Kind {
 impl Kind {
     fn screen(self) -> ScreenKind {
         match self {
-            Kind::Hex => ScreenKind::Hex,
-            Kind::Markdown => ScreenKind::Markdown,
-            Kind::Diff => ScreenKind::Diff,
+            Kind::Hex => kinds::HEX,
+            Kind::Markdown => kinds::PAGE,
+            Kind::Diff => kinds::DIFF,
         }
     }
 
@@ -678,7 +678,7 @@ async fn esc_on_the_hex_view_leaves_overwriting_first() {
     session.keys("i").await;
     session.keys("<esc>").await;
     assert_eq!(focus(&session), screen, "Esc stopped overwriting only");
-    assert_eq!(focused_kind(&session), Some(ScreenKind::Hex));
+    assert_eq!(focused_kind(&session), Some(kinds::HEX));
     // `v` selects: Esc drops the selection first
     session.keys("v").await;
     session.keys("<esc>").await;
@@ -711,7 +711,7 @@ async fn panel_at(
     session.keys("<C-g>").await;
     assert!(session.app.editor.debug_panel_shown());
     assert!(session.app.editor.debug_panel_focused());
-    assert_eq!(focused_kind(&session), Some(ScreenKind::DebugPanel));
+    assert_eq!(focused_kind(&session), Some(kinds::DEBUG_PANEL));
     let panel = session.app.editor.debug_panel_view().unwrap();
     assert_eq!(focus(&session), panel);
     // it is a window of the tree beside the text window, which kept its place in it
@@ -1079,7 +1079,7 @@ async fn v_toggles_the_page_in_its_window_only() {
 
     // `V` in the second window: its page only
     session.keys("V").await;
-    assert_eq!(focused_kind(&session), Some(ScreenKind::Markdown));
+    assert_eq!(focused_kind(&session), Some(kinds::PAGE));
     let page = focus(&session);
     assert_eq!(
         windows(&session),
@@ -1099,7 +1099,7 @@ async fn v_toggles_the_page_in_its_window_only() {
     session.keys("V").await;
     let first_page = focus(&session);
     assert_ne!(first_page, page);
-    assert_eq!(focused_kind(&session), Some(ScreenKind::Markdown));
+    assert_eq!(focused_kind(&session), Some(kinds::PAGE));
     assert_eq!(
         windows(&session),
         vec![(first_page, first_area), (page, second_area)]
@@ -1167,7 +1167,7 @@ async fn v_with_the_same_buffer_in_two_windows() {
 
     session.keys("V").await;
     let page = focus(&session);
-    assert_eq!(focused_kind(&session), Some(ScreenKind::Markdown));
+    assert_eq!(focused_kind(&session), Some(kinds::PAGE));
     assert!(on_screen(&rows_in(&session, second_area), "Notes"));
     assert!(!on_screen(&rows_in(&session, second_area), "# Notes"));
     assert!(
@@ -1232,16 +1232,14 @@ async fn watch_follows_with_a_screen_focused(screen: ScreenKind) {
     let mut session = session_on("a.txt", 120).await;
     let text = focus(&session);
     // the screen beside the text window, focused
-    match screen {
-        ScreenKind::DebugPanel => session.keys("<C-g>").await,
-        ScreenKind::Hex => {
-            session.keys("<C-w>v:open data.bin<ret>").await;
-        }
-        ScreenKind::Markdown => {
-            session.keys("<C-w>v:open notes.md<ret>V").await;
-        }
-        _ => unreachable!(),
-    }
+    let keys = if screen == kinds::DEBUG_PANEL {
+        "<C-g>"
+    } else if screen == kinds::HEX {
+        "<C-w>v:open data.bin<ret>"
+    } else {
+        "<C-w>v:open notes.md<ret>V"
+    };
+    session.keys(keys).await;
     assert_eq!(focused_kind(&session), Some(screen));
     let screen_view = focus(&session);
     session.keys(":watch<ret>").await;
@@ -1304,9 +1302,9 @@ async fn watch_follows_with_a_screen_focused(screen: ScreenKind) {
 }
 
 per_kind! {
-    watch_mode_follows_with_the_panel_focused: watch_follows_with_a_screen_focused(ScreenKind::DebugPanel);
-    watch_mode_follows_with_the_hex_view_focused: watch_follows_with_a_screen_focused(ScreenKind::Hex);
-    watch_mode_follows_with_a_page_focused: watch_follows_with_a_screen_focused(ScreenKind::Markdown);
+    watch_mode_follows_with_the_panel_focused: watch_follows_with_a_screen_focused(kinds::DEBUG_PANEL);
+    watch_mode_follows_with_the_hex_view_focused: watch_follows_with_a_screen_focused(kinds::HEX);
+    watch_mode_follows_with_a_page_focused: watch_follows_with_a_screen_focused(kinds::PAGE);
 }
 
 /// Debug mode with the hex view focused: its stepping keys reach debug mode, not the view, while
@@ -1325,7 +1323,7 @@ async fn debug_mode_keys_come_before_the_hex_view_s() {
     );
     assert_eq!(
         focused_kind(&session),
-        Some(ScreenKind::Hex),
+        Some(kinds::HEX),
         "the view keeps the focus"
     );
     let offset = |session: &Session| {
@@ -1392,17 +1390,13 @@ async fn the_hex_view_s_modal_keys_come_before_debug_mode() {
     // `Esc` is never the mode's first: the view's own layer takes it (overwriting stops); the
     // next one would close the view, which refuses with bytes not written, and the mode stays
     session.keys("<esc>").await;
-    assert_eq!(focused_kind(&session), Some(ScreenKind::Hex));
+    assert_eq!(focused_kind(&session), Some(kinds::HEX));
     assert_eq!(
         modes::current(&session.app.editor),
         Some(modes::Mode::Debug)
     );
     session.keys("<esc>").await;
-    assert_eq!(
-        focused_kind(&session),
-        Some(ScreenKind::Hex),
-        "unwritten bytes"
-    );
+    assert_eq!(focused_kind(&session), Some(kinds::HEX), "unwritten bytes");
     assert!(
         status(&session.app).contains("unwritten bytes"),
         "{:?}",
@@ -1428,7 +1422,7 @@ async fn debug_mode_keys_come_before_the_page_s() {
         modes::current(&session.app.editor),
         Some(modes::Mode::Debug)
     );
-    assert_eq!(focused_kind(&session), Some(ScreenKind::Markdown));
+    assert_eq!(focused_kind(&session), Some(kinds::PAGE));
     let speed = session.app.editor.debug.spectator.speed_label();
     session.keys("k").await;
     assert_ne!(
@@ -1436,7 +1430,7 @@ async fn debug_mode_keys_come_before_the_page_s() {
         speed,
         "debug mode took `k`"
     );
-    assert_eq!(focused_kind(&session), Some(ScreenKind::Markdown));
+    assert_eq!(focused_kind(&session), Some(kinds::PAGE));
     session.keys("<esc>").await;
     assert_eq!(focused_kind(&session), None);
     assert_eq!(

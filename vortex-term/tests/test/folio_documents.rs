@@ -12,12 +12,11 @@ use std::time::{Duration, Instant};
 use vortex_core::Position;
 use vortex_term::config::Config;
 use vortex_view::editor::MarkdownViewStartup;
-use vortex_view::screen::ScreenKind;
 
 use super::codex_facts::Fixture;
 use super::fake_lsp::Script;
 use super::git_log::{git, screen_rows, status, Session};
-use super::helpers::{test_config, AppBuilder};
+use super::helpers::{kinds, test_config, AppBuilder};
 
 const DEADLINE: Duration = Duration::from_secs(20);
 
@@ -419,7 +418,7 @@ async fn space_o_binds_the_folio_window_a_hand_edit_shows_and_x_lets_it_go() {
             .app
             .editor
             .focused_screen()
-            .is_some_and(|screen| screen.kind == ScreenKind::Folio)
+            .is_some_and(|screen| screen.kind == kinds::FOLIO)
     };
     while !on_folio(&session) {
         session.keys("<C-w>w").await;

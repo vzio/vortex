@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use anyhow::bail;
 use tokio::sync::mpsc::unbounded_channel;
 use vortex_view::{
-    screen::{Placement, Screen, ScreenId, ScreenKind},
+    screen::{Placement, Screen, ScreenId},
     terminal::{Exit, RerunWatch, RunTerminal, Shell, ShellEvent, ShellOptions, Size, Terminal},
     tree::Layout,
     DocumentId, Editor, ViewId,
@@ -378,7 +378,7 @@ fn start(editor: &mut Editor, prepared: Prepared) -> anyhow::Result<()> {
     };
     let (sender, mut receiver) = unbounded_channel();
     let shell = Shell::spawn(options, sender)?;
-    let screen = editor.add_screen(Screen::new(ScreenKind::Terminal, name(&script)));
+    let screen = editor.add_screen(Screen::new(vortex_view::terminal::KIND, name(&script)));
     let id = store::with(|runs| runs.next_id());
     let started = Instant::now();
     store::with(|runs| {
