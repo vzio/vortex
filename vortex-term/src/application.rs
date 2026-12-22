@@ -363,7 +363,7 @@ impl Application {
                         vortex_event::status::Severity::Error => Severity::Error,
                     };
                     // TODO: show multiple status messages at once to avoid clobbering
-                    self.editor.status_msg = Some((msg.message, severity));
+                    self.editor.set_message(msg.message, severity);
                     vortex_event::request_redraw();
                 }
                 Some(callback) = self.jobs.wait_futures.next() => {

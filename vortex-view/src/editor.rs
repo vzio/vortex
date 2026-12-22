@@ -1952,9 +1952,11 @@ impl Breakpoint {
 
 mod cwd;
 mod saving;
+mod status;
 mod themes;
 pub use cwd::{WorkingDir, DIR_STACK_CAP};
 pub use saving::Saving;
+pub use status::StatusLine;
 pub use themes::Themes;
 
 type Diagnostics = BTreeMap<Uri, Vec<(lsp::Diagnostic, DiagnosticProvider)>>;
@@ -2017,7 +2019,7 @@ pub struct Editor {
     /// confirmed.
     pub last_selection: Option<Selection>,
 
-    pub status_msg: Option<(Cow<'static, str>, Severity)>,
+    status: StatusLine,
     pub autoinfo: Option<Info>,
 
     pub config: Arc<dyn DynAccess<Config>>,
@@ -2202,7 +2204,7 @@ impl Editor {
                 Arc::clone(&config),
                 |config: &Config| &config.clipboard_provider,
             ))),
-            status_msg: None,
+            status: StatusLine::default(),
             autoinfo: None,
             idle_timer: Box::pin(sleep(conf.idle_timeout)),
             redraw_timer: Box::pin(sleep(Duration::MAX)),
@@ -2285,7 +2287,7 @@ impl Editor {
     }
 
     pub fn clear_status(&mut self) {
-        self.status_msg = None;
+        self.status.clear();
     }
 
     /// The most recent commands kept for the palette.
@@ -2303,35 +2305,38 @@ impl Editor {
     pub fn set_status<T: Into<Cow<'static, str>>>(&mut self, status: T) {
         let status = status.into();
         log::debug!("editor status: {}", status);
-        self.status_msg = Some((status, Severity::Info));
+        self.status.set(status, Severity::Info);
     }
 
     #[inline]
     pub fn set_error<T: Into<Cow<'static, str>>>(&mut self, error: T) {
         let error = error.into();
         log::debug!("editor error: {}", error);
-        self.status_msg = Some((error, Severity::Error));
+        self.status.set(error, Severity::Error);
     }
 
     #[inline]
     pub fn set_warning<T: Into<Cow<'static, str>>>(&mut self, warning: T) {
         let warning = warning.into();
         log::warn!("editor warning: {}", warning);
-        self.status_msg = Some((warning, Severity::Warning));
+        self.status.set(warning, Severity::Warning);
+    }
+
+    /// Shows `message` with `severity`, without logging it.
+    #[inline]
+    pub fn set_message(&mut self, message: Cow<'static, str>, severity: Severity) {
+        self.status.set(message, severity);
     }
 
     #[inline]
     pub fn get_status(&self) -> Option<(&Cow<'static, str>, &Severity)> {
-        self.status_msg.as_ref().map(|(status, sev)| (status, sev))
+        self.status.get()
     }
 
     /// Returns true if the current status is an error
     #[inline]
     pub fn is_err(&self) -> bool {
-        self.status_msg
-            .as_ref()
-            .map(|(_, sev)| *sev == Severity::Error)
-            .unwrap_or(false)
+        self.status.is_err()
     }
 
     pub fn unset_theme_preview(&mut self) -> anyhow::Result<()> {
