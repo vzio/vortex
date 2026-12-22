@@ -1343,12 +1343,12 @@ async fn closing_a_file_keeps_its_bookmarks_and_opening_it_restores_them() -> an
     // kept by path and line
     assert_eq!(h.bookmarks(), 1);
     assert!(h.rows()[0].contains("beta.txt:3  beta 3"), "{:?}", h.rows());
-    assert_eq!(h.app.editor.bookmark_state.closed.len(), 1);
+    assert_eq!(h.app.editor.history.bookmarks.closed.len(), 1);
     // the ring opens the file again, with its bookmark on the buffer
     h.keys("<C-i>").await;
     assert_eq!(h.at(), "beta.txt:3");
     assert_eq!(h.numbers(), [(2, 1)]);
-    assert!(h.app.editor.bookmark_state.closed.is_empty());
+    assert!(h.app.editor.history.bookmarks.closed.is_empty());
     h.finish().await
 }
 
@@ -1380,7 +1380,7 @@ async fn a_buffer_without_a_file_loses_its_bookmarks_when_it_closes() -> anyhow:
     h.keys(":bc!<ret>").await;
     assert_eq!(h.name(), "alpha.txt");
     assert_eq!(h.bookmarks(), 0, "{:?}", h.rows());
-    assert!(h.app.editor.bookmark_state.closed.is_empty());
+    assert!(h.app.editor.history.bookmarks.closed.is_empty());
     h.finish().await
 }
 

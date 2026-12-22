@@ -198,7 +198,7 @@ impl Editor {
                     },
                 })
             })
-            .chain(self.bookmark_state.closed.iter().map(|mark| Bookmark {
+            .chain(self.history.bookmarks.closed.iter().map(|mark| Bookmark {
                 seq: mark.seq,
                 at: At::File {
                     path: mark.path.clone(),
@@ -232,8 +232,8 @@ impl Editor {
     /// that has one; returns how many were set and removed.
     pub fn toggle_bookmarks(&mut self, doc: DocumentId, lines: &[usize]) -> (usize, usize) {
         let (mut set, mut removed) = (0, 0);
-        let mut next_seq = self.bookmark_state.next_seq;
-        let mut current = self.bookmark_state.current;
+        let mut next_seq = self.history.bookmarks.next_seq;
+        let mut current = self.history.bookmarks.current;
         let Some(document) = self.documents.get_mut(&doc) else {
             return (0, 0);
         };
@@ -253,8 +253,8 @@ impl Editor {
                 }
             }
         }
-        self.bookmark_state.next_seq = next_seq;
-        self.bookmark_state.current = current;
+        self.history.bookmarks.next_seq = next_seq;
+        self.history.bookmarks.current = current;
         (set, removed)
     }
 
@@ -263,7 +263,7 @@ impl Editor {
         for doc in self.documents.values_mut() {
             doc.bookmarks.remove(seq);
         }
-        self.bookmark_state.closed.retain(|mark| mark.seq != seq);
+        self.history.bookmarks.closed.retain(|mark| mark.seq != seq);
     }
 
     /// The bookmark the ring goes to from the cursor: after (or before) the one on its line, or
@@ -277,7 +277,7 @@ impl Editor {
         let from = doc
             .bookmarks
             .seq_at(text, line)
-            .or(self.bookmark_state.current);
+            .or(self.history.bookmarks.current);
         let seq = step(&seqs, from, direction)?;
         all.into_iter().find(|bookmark| bookmark.seq == seq)
     }
@@ -300,23 +300,24 @@ impl Editor {
                 line,
             })
             .collect();
-        self.bookmark_state.closed.extend(closed);
+        self.history.bookmarks.closed.extend(closed);
     }
 
     /// Gives a buffer opened on `path` the bookmarks its file kept while it was closed.
     pub(crate) fn adopt_closed_bookmarks(&mut self, doc: DocumentId, path: &Path) {
         if !self
-            .bookmark_state
+            .history
+            .bookmarks
             .closed
             .iter()
             .any(|mark| mark.path == path)
         {
             return;
         }
-        let (adopted, kept) = std::mem::take(&mut self.bookmark_state.closed)
+        let (adopted, kept) = std::mem::take(&mut self.history.bookmarks.closed)
             .into_iter()
             .partition(|mark| mark.path == path);
-        self.bookmark_state.closed = kept;
+        self.history.bookmarks.closed = kept;
         let Some(document) = self.documents.get_mut(&doc) else {
             return;
         };
