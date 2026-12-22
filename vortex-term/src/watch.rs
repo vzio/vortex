@@ -47,9 +47,9 @@ use crate::commands::changes::{self, ChangeRow, What};
 use crate::commands::{effect::InMode, Effect};
 use crate::compositor::{Compositor, Context};
 use crate::job::Callback;
-use crate::keymap::ReverseKeymap;
+use crate::keymap::{Layer, ReverseKeymap};
 use crate::live::RepoWatch;
-use crate::modes::Held;
+use crate::modes::{EditorMode, Held, Mode};
 use crate::ui::{modebar, overlay::overlaid, picker};
 
 /// How long the hunk following jumped to stays highlighted, fading out.
@@ -100,8 +100,7 @@ pub fn toggle(editor: &mut Editor) -> anyhow::Result<()> {
 /// Enters watch mode again in the session left with `Esc`: where you were, following or looking
 /// around as you were; the changes made meanwhile are counted as new.
 fn resume(editor: &mut Editor) {
-    // one mode at a time
-    crate::debug::mode::leave(editor);
+    crate::modes::leave(editor);
     let Some(session) = editor.watch.live() else {
         return;
     };
@@ -233,8 +232,7 @@ pub fn start(editor: &mut Editor) -> anyhow::Result<()> {
     }
 
     clear(editor);
-    // one mode at a time
-    crate::debug::mode::leave(editor);
+    crate::modes::leave(editor);
     let baseline = Arc::new(Baseline::new(
         work_dir.clone(),
         git_dir,
@@ -610,13 +608,70 @@ pub(crate) fn look(editor: &mut Editor) {
     }
 }
 
-/// Whether you are looking around in watch mode: the cursor is drawn as in select mode.
-pub(crate) fn looking(editor: &Editor) -> bool {
-    editor
-        .watch
-        .session
-        .as_ref()
-        .is_some_and(|session| session.active && !session.following)
+/// Watch mode, as the core sees it.
+pub const MODE: Mode = Mode::of(&WatchMode);
+
+struct WatchMode;
+
+impl EditorMode for WatchMode {
+    fn is_on(&self, editor: &Editor) -> bool {
+        editor.watch.is_active()
+    }
+
+    fn leave(&self, editor: &mut Editor) {
+        leave_mode(editor);
+    }
+
+    fn editing_restored(&self, editor: &mut Editor) {
+        if let Some(session) = editor.watch.session.as_mut() {
+            session.flash = None;
+        }
+    }
+
+    fn layer(&self) -> Layer {
+        Layer::Watch
+    }
+
+    /// The debug panel keeps its keys.
+    fn has_keys(&self, editor: &Editor) -> bool {
+        !editor.debug_panel_focused()
+    }
+
+    fn bar_rows(&self) -> u16 {
+        BAR_ROWS
+    }
+
+    fn bar(&self, editor: &Editor, keys: &ReverseKeymap, _width: u16) -> Option<modebar::Bar> {
+        bar(editor, keys)
+    }
+
+    fn looks_around(&self, editor: &Editor) -> bool {
+        editor
+            .watch
+            .session
+            .as_ref()
+            .is_some_and(|session| session.active && !session.following)
+    }
+
+    fn before_command(&self, editor: &mut Editor, effect: Effect) -> bool {
+        before_command(editor, effect)
+    }
+
+    fn before_typed(&self, editor: &mut Editor, in_mode: InMode) {
+        match in_mode {
+            InMode::Keeps => {}
+            InMode::Looks => {
+                if let Some(session) = editor.watch.active() {
+                    session.pause();
+                }
+            }
+            InMode::Leaves => leave_mode(editor),
+        }
+    }
+
+    fn before_mouse(&self, editor: &mut Editor, kind: MouseEventKind) -> bool {
+        !holds_mouse(editor, kind)
+    }
 }
 
 /// `Esc` in watch mode: leaves it, to edit where you are; the session goes on recording, and
@@ -677,23 +732,11 @@ pub(crate) fn before_command(editor: &mut Editor, effect: Effect) -> bool {
     false
 }
 
-/// Before a typed command (`:...`) runs, which `in_mode` tells what it does here.
-pub(crate) fn before_typed(editor: &mut Editor, in_mode: InMode) {
-    let Some(session) = editor.watch.active() else {
-        return;
-    };
-    match in_mode {
-        InMode::Keeps => {}
-        InMode::Looks => session.pause(),
-        InMode::Leaves => leave_mode(editor),
-    }
-}
-
 /// Whether watch mode holds a mouse event over the views, which then does nothing. While
 /// following, the mouse moves nothing (clicks, drags, the wheel), as the movement keys: the bar
 /// says that `v` looks around. A middle-click paste edits: it waits for watch mode to end, in both
 /// states. While looking around, the rest works as usual.
-pub(crate) fn holds_mouse(editor: &mut Editor, kind: MouseEventKind) -> bool {
+fn holds_mouse(editor: &mut Editor, kind: MouseEventKind) -> bool {
     let middle_paste = editor.config().middle_click_paste;
     let Some(session) = editor.watch.active() else {
         return false;
@@ -775,7 +818,7 @@ pub(crate) fn statusline(editor: &Editor) -> Option<Span<'static>> {
 }
 
 /// The rows watch mode takes on the mode bar.
-pub const BAR_ROWS: u16 = 2;
+const BAR_ROWS: u16 = 2;
 
 /// Watch mode's mode bar: its state, the current change and the latest activity, then its keys.
 pub(crate) fn bar(editor: &Editor, keys: &ReverseKeymap) -> Option<modebar::Bar> {

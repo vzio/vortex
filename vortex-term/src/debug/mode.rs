@@ -18,11 +18,13 @@
 //!   bar while debug mode is on ([`say`]).
 
 use vortex_dap::StackFrame;
-use vortex_view::{debug::DebugMode, Editor};
+use vortex_view::{debug::DebugMode, input::MouseEventKind, Editor};
 
 use super::{bar, playback, rewind};
 use crate::commands::Effect;
-use crate::modes::Held;
+use crate::keymap::{Layer, ReverseKeymap};
+use crate::modes::{EditorMode, GutterClick, Held, Mode};
+use crate::ui::modebar::Bar;
 
 /// Says what a debugger command did: on debug mode's bar while it is on, else on the status line
 /// (the short result of a command run from the palette).
@@ -40,14 +42,13 @@ pub fn is_on(editor: &Editor) -> bool {
     editor.debug.mode_on()
 }
 
-/// Enters debug mode (nothing when it is on): ends watch mode, and follows the spectated thread,
+/// Enters debug mode (nothing when it is on): leaves watch mode, and follows the spectated thread,
 /// or starts in view mode when there is no session to follow.
 pub fn enter(editor: &mut Editor) {
     if editor.debug.mode_on() {
         return;
     }
-    // one mode at a time: watch mode is left as with `Esc` (its session goes on recording)
-    crate::watch::leave_mode(editor);
+    crate::modes::leave(editor);
     let session = bar::has_session(editor);
     editor.debug.mode = Some(DebugMode {
         viewing: !session,
@@ -348,17 +349,71 @@ pub(crate) fn before_command(editor: &mut Editor, effect: Effect) -> bool {
     false
 }
 
-/// The mouse moved the cursor in the text, or scrolled: view mode.
-pub(crate) fn moved(editor: &mut Editor) {
-    if let Some(mode) = editor.debug.mode.as_mut() {
+/// Clicking and scrolling are moving: following pauses.
+fn before_mouse(editor: &mut Editor, kind: MouseEventKind) {
+    let moves = matches!(
+        kind,
+        MouseEventKind::Down(_)
+            | MouseEventKind::Drag(_)
+            | MouseEventKind::ScrollUp
+            | MouseEventKind::ScrollDown
+            | MouseEventKind::ScrollLeft
+            | MouseEventKind::ScrollRight
+    );
+    if let Some(mode) = editor.debug.mode.as_mut().filter(|_| moves) {
         mode.viewing = true;
         mode.note = None;
     }
 }
 
-/// Whether the cursor is your own in debug mode (view mode): drawn as in select mode.
-pub(crate) fn viewing(editor: &Editor) -> bool {
-    editor.debug.viewing()
+/// Debug mode, as the core sees it.
+pub const MODE: Mode = Mode::of(&DebuggerMode);
+
+struct DebuggerMode;
+
+impl EditorMode for DebuggerMode {
+    fn is_on(&self, editor: &Editor) -> bool {
+        editor.debug.mode_on()
+    }
+
+    fn leave(&self, editor: &mut Editor) {
+        leave(editor);
+    }
+
+    fn layer(&self) -> Layer {
+        Layer::Debug
+    }
+
+    fn bar_rows(&self) -> u16 {
+        bar::BAR_ROWS
+    }
+
+    fn bar(&self, editor: &Editor, keys: &ReverseKeymap, width: u16) -> Option<Bar> {
+        // a line is laid out inside the bar's padding
+        Some(bar::bar(editor, keys, width.saturating_sub(2)))
+    }
+
+    fn click_bar(&self, editor: &mut Editor, spot: u64) {
+        bar::click(editor, spot);
+    }
+
+    fn looks_around(&self, editor: &Editor) -> bool {
+        editor.debug.viewing()
+    }
+
+    fn before_command(&self, editor: &mut Editor, effect: Effect) -> bool {
+        before_command(editor, effect)
+    }
+
+    fn before_mouse(&self, editor: &mut Editor, kind: MouseEventKind) -> bool {
+        before_mouse(editor, kind);
+        true
+    }
+
+    /// Breakpoints are set only in debug mode.
+    fn gutter_click(&self) -> Option<GutterClick> {
+        Some(super::breakpoints::toggle)
+    }
 }
 
 #[cfg(test)]

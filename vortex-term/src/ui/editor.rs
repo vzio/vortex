@@ -155,39 +155,18 @@ impl EditorView {
     /// the keymap: `None` when it isn't one of the layer's. A focused screen (a terminal, the
     /// debug panel) took its own keys before.
     fn layer_key(&mut self, key: KeyEvent, cx: &mut commands::Context) -> Option<()> {
-        self.mode_layer_key(key, cx)
-    }
-
-    /// The key of watch mode or debug mode (this fork), while one is on.
-    fn mode_layer_key(&mut self, key: KeyEvent, cx: &mut commands::Context) -> Option<()> {
-        let layer = if cx.editor.watch.is_active() {
-            crate::keymap::Layer::Watch
-        } else if cx.editor.debug.mode_on() {
-            crate::keymap::Layer::Debug
-        } else {
-            return None;
-        };
-        self.run_layer_key(layer, key, cx, false)
-    }
-
-    fn run_layer_key(
-        &mut self,
-        layer: crate::keymap::Layer,
-        key: KeyEvent,
-        cx: &mut commands::Context,
-        counts: bool,
-    ) -> Option<()> {
+        let mode = crate::modes::current(cx.editor)?;
         if !self.keymaps.pending().is_empty()
             || self.keymaps.sticky().is_some()
             || !self.pseudo_pending.is_empty()
             || self.on_next_key.is_some()
-            || (!counts && cx.editor.count.is_some())
+            || cx.editor.count.is_some()
             || cx.editor.mode() == Mode::Insert
-            || (layer == crate::keymap::Layer::Watch && cx.editor.debug_panel_focused())
+            || !mode.has_keys(cx.editor)
         {
             return None;
         }
-        let trie = self.keymaps.layer_get(layer, key)?;
+        let trie = self.keymaps.layer_get(mode.layer(), key)?;
         if matches!(trie, crate::keymap::KeyTrie::Node(_)) {
             return None;
         }
@@ -338,7 +317,7 @@ impl EditorView {
                 overlays.push(tabstops);
             }
             // looking around in watch mode (this fork), your cursor is drawn as in select mode
-            let mode = if crate::watch::looking(editor) || crate::debug::mode::viewing(editor) {
+            let mode = if crate::modes::looking_around(editor) {
                 Mode::Select
             } else {
                 editor.mode()
@@ -1523,22 +1502,9 @@ impl EditorView {
             })
         };
 
-        // watch mode (this fork): while following, the mouse in the views does nothing, as the
-        // movement keys (only `v` looks around); a middle-click paste waits for it to end
-        if crate::watch::holds_mouse(cxt.editor, kind) {
+        // a mode may hold the mouse, as it holds the movement keys
+        if !crate::modes::before_mouse(cxt.editor, kind) {
             return EventResult::Consumed(None);
-        }
-        // clicking and scrolling are moving: debug mode's following pauses
-        if matches!(
-            kind,
-            MouseEventKind::Down(_)
-                | MouseEventKind::Drag(_)
-                | MouseEventKind::ScrollUp
-                | MouseEventKind::ScrollDown
-                | MouseEventKind::ScrollLeft
-                | MouseEventKind::ScrollRight
-        ) {
-            crate::debug::mode::moved(cxt.editor);
         }
 
         match kind {
@@ -1576,9 +1542,10 @@ impl EditorView {
                     return EventResult::Consumed(None);
                 }
 
-                // a click in the gutter sets a breakpoint, in debug mode only (this fork)
-                if let Some((coords, view_id)) =
-                    gutter_coords_and_view(editor, row, column).filter(|_| editor.debug.mode_on())
+                // a click in the gutter is the mode's that is on: debug mode sets breakpoints
+                let click = crate::modes::current(editor).and_then(|mode| mode.gutter_click());
+                if let Some(((coords, view_id), click)) =
+                    gutter_coords_and_view(editor, row, column).zip(click)
                 {
                     editor.focus(view_id);
 
@@ -1592,7 +1559,7 @@ impl EditorView {
                         view.pos_at_visual_coords(doc, coords.row as u16, coords.col as u16, true)
                     {
                         let line = doc.text().char_to_line(char_idx);
-                        crate::debug::breakpoints::toggle(cxt.editor, path, line);
+                        click(cxt.editor, path, line);
                         return EventResult::Consumed(None);
                     }
                 }
@@ -1830,7 +1797,7 @@ impl Component for EditorView {
                 // (stepping while looking at memory); a terminal, the diff and the debug panel
                 // keep theirs
                 let mode_first = crate::screens::modes_first(cx.editor, key)
-                    && self.mode_layer_key(key, &mut cx).is_some();
+                    && self.layer_key(key, &mut cx).is_some();
                 if !mode_first {
                     let mut ccx = Context {
                         editor: cx.editor,
@@ -2177,9 +2144,7 @@ impl Component for EditorView {
         }
         let mut cursor = editor.cursor();
         // looking around in watch mode (this fork): the cursor of select mode
-        if (crate::watch::looking(editor) || crate::debug::mode::viewing(editor))
-            && cursor.0.is_some()
-        {
+        if crate::modes::looking_around(editor) && cursor.0.is_some() {
             cursor.1 = editor.config().cursor_shape.from_mode(Mode::Select);
         }
         match cursor {

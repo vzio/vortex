@@ -944,7 +944,7 @@ async fn in_a_repository_the_w_badge_shows_and_w_starts_watch_mode() {
     assert!(session.app.editor.watch.is_active());
     assert_eq!(
         vortex_term::modes::current(&session.app.editor),
-        Some(vortex_term::modes::Mode::Watch)
+        Some(vortex_term::watch::MODE)
     );
     assert!(!up(&session), "{:#?}", session.rows());
     session

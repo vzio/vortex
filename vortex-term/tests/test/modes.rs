@@ -171,7 +171,7 @@ async fn watching_c7(session: &mut Session, look: bool) {
     assert!(on_mode_screen(session), "{:#?}", session.rows());
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Watch)
+        Some(vortex_term::watch::MODE)
     );
 }
 
@@ -233,7 +233,7 @@ async fn debug_mode_while_watching_leaves_watch_mode_and_its_esc_gives_editing_b
     session.keys(":debug-mode<ret>").await;
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug)
+        Some(vortex_term::debug::mode::MODE)
     );
     assert!(!session.app.editor.watch.is_active());
     assert!(on_mode_screen(&session));
@@ -300,14 +300,14 @@ async fn starting_watch_mode_while_debugging_leaves_debug_mode() {
     session.keys(":debug-mode<ret>").await;
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug)
+        Some(vortex_term::debug::mode::MODE)
     );
     session.keys("<tab>").await;
     assert!(session.app.editor.debug_panel_focused());
     session.keys(":watch<ret>").await;
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Watch)
+        Some(vortex_term::watch::MODE)
     );
     assert!(!session.app.editor.debug.mode_on());
     assert!(!session.app.editor.debug_panel_focused());
@@ -343,7 +343,7 @@ async fn debug_on(session: &mut Session, keys: &str) {
     session.keys(keys).await;
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug),
+        Some(vortex_term::debug::mode::MODE),
         "{keys}"
     );
     assert!(on_mode_screen(session), "{keys}: {:#?}", session.rows());
@@ -381,7 +381,7 @@ async fn vx_debug_enters_debug_mode() {
     drop(picker);
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug)
+        Some(vortex_term::debug::mode::MODE)
     );
     session.keys("<esc>").await;
     assert_editing(&mut session, "vx --debug").await;
@@ -412,7 +412,7 @@ async fn esc_in_the_focused_panel_unfocuses_it_and_then_esc_leaves_debug_mode() 
     assert!(!session.app.editor.debug_panel_focused());
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug)
+        Some(vortex_term::debug::mode::MODE)
     );
     assert!(on_mode_screen(&session));
     session.keys("<esc>").await;
@@ -518,7 +518,8 @@ async fn esc_on_a_screen_in_debug_mode_closes_the_screen_and_then_leaves_the_mod
     let mut session = session();
     a_page(&mut session, dir.path()).await;
     session.keys(":debug-mode<ret>").await;
-    esc_closes_the_screen_then_leaves(&mut session, modes::Mode::Debug, "debug mode").await;
+    esc_closes_the_screen_then_leaves(&mut session, vortex_term::debug::mode::MODE, "debug mode")
+        .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -530,5 +531,5 @@ async fn esc_on_a_screen_in_watch_mode_closes_the_screen_and_then_leaves_the_mod
     let mut session = session();
     a_page(&mut session, &cwd()).await;
     session.keys(":watch<ret>").await;
-    esc_closes_the_screen_then_leaves(&mut session, modes::Mode::Watch, "watch mode").await;
+    esc_closes_the_screen_then_leaves(&mut session, vortex_term::watch::MODE, "watch mode").await;
 }

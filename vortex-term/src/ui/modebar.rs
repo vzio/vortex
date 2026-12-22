@@ -24,7 +24,7 @@ use vortex_view::{
 };
 
 use crate::commands::MappableCommand;
-use crate::keymap::{Keymaps, Layer, ReverseKeymap};
+use crate::keymap::{Keymaps, ReverseKeymap};
 
 /// The most rows a mode may ask for.
 pub const MAX_ROWS: u16 = 3;
@@ -214,12 +214,8 @@ pub fn key_label(key: &KeyEvent) -> String {
 pub fn height(editor: &Editor) -> u16 {
     if crate::macros::play::shows_bar(editor) {
         crate::macros::play::BAR_ROWS
-    } else if editor.watch.is_active() {
-        crate::watch::BAR_ROWS
-    } else if editor.debug.mode_on() {
-        crate::debug::bar::BAR_ROWS
     } else {
-        0
+        crate::modes::current(editor).map_or(0, |mode| mode.bar_rows())
     }
 }
 
@@ -229,26 +225,15 @@ pub fn current(editor: &Editor, keymaps: &Keymaps, width: u16) -> Option<Bar> {
     if crate::macros::play::shows_bar(editor) {
         return crate::macros::play::bar(editor);
     }
-    if editor.watch.is_active() {
-        let keys = keymaps.layer_reverse_map(Layer::Watch);
-        return crate::watch::bar(editor, &keys);
-    }
-    if editor.debug.mode_on() {
-        let keys = keymaps.layer_reverse_map(Layer::Debug);
-        // a line is laid out inside the bar's padding
-        return Some(crate::debug::bar::bar(
-            editor,
-            &keys,
-            width.saturating_sub(2),
-        ));
-    }
-    None
+    let mode = crate::modes::current(editor)?;
+    let keys = keymaps.layer_reverse_map(mode.layer());
+    mode.bar(editor, &keys, width)
 }
 
 /// A click on a cell of a [`Line`] that has a spot: the mode that is on says what it means.
 pub fn click_spot(editor: &mut Editor, spot: u64) {
-    if editor.debug.mode_on() {
-        crate::debug::bar::click(editor, spot);
+    if let Some(mode) = crate::modes::current(editor) {
+        mode.click_bar(editor, spot);
     }
 }
 
@@ -631,7 +616,7 @@ pub fn render(bar: &Bar, theme: &Theme, area: Rect, surface: &mut Surface) -> Dr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keymap::KeyTrie;
+    use crate::keymap::{KeyTrie, Layer};
     use vortex_core::hashmap;
 
     fn keys(pairs: &[(&str, &str)]) -> ReverseKeymap {
