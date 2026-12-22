@@ -70,6 +70,10 @@ path = "tests/core_guard.rs"
 name = "still"
 path = "tests/still.rs"
 
+[[test]]
+name = "startup"
+path = "tests/startup.rs"
+
 # A scripted fake language server for the integration tests (tests/fake_lsp/main.rs).
 [[bin]]
 name = "vortex-fake-lsp"
@@ -141,8 +145,10 @@ indoc = "2.0.6"
 regex = "1"
 tempfile.workspace = true
 same-file = "1.0.1"
-# (in the tree through vortex-terminal: `vx` in a pseudo terminal, tests/still.rs)
+# (both in the tree already, through vortex-terminal and vortex-view: `vx` in a pseudo terminal,
+# and the files it opens, tests/still.rs and tests/startup.rs)
 portable-pty = "0.9"
+notify = "8"
 criterion.workspace = true
 
 # cargo bench -p vortex-term --features bench --bench explorer

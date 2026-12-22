@@ -3285,6 +3285,7 @@ dependencies = [
  "libc",
  "log",
  "mermaid-text",
+ "notify",
  "nucleo",
  "open",
  "parking_lot",
