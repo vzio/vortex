@@ -39,6 +39,7 @@ impl From<&'static str> for StatusMessage {
     }
 }
 
+// Process-wide: the way from any task to the event loop.
 runtime_local! {
     static MESSAGES: OnceLock<Sender<StatusMessage>> = OnceLock::new();
 }

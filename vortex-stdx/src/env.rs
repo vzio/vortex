@@ -8,7 +8,7 @@ use std::{
 
 use std::sync::LazyLock;
 
-// We keep the CWD as a static so that we can access it in places where we don't have access to the Editor
+// Process-wide: the CWD is the process's, and asked for where there is no Editor to ask.
 static CWD: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 /// Get the current working directory.

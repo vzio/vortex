@@ -22,6 +22,7 @@ impl<T> LazyMutex<T> {
     }
 }
 
+/// Process-wide: the working memory of a search, which none keeps after it.
 pub static MATCHER: LazyMutex<nucleo::Matcher> = LazyMutex::new(nucleo::Matcher::default);
 
 /// convenience function to easily fuzzy match

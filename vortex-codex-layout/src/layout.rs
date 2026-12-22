@@ -26,7 +26,7 @@
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use crate::graph::{Graph, Kind, NodeId};
 
@@ -173,8 +173,7 @@ impl Layout {
 /// The unit directions of the spiral, `DIRECTIONS` of them counterclockwise from east, built by
 /// repeated rotation (deterministic on every platform).
 fn directions() -> &'static [(f64, f64)] {
-    static TABLE: OnceLock<Vec<(f64, f64)>> = OnceLock::new();
-    TABLE.get_or_init(|| {
+    static TABLE: LazyLock<Vec<(f64, f64)>> = LazyLock::new(|| {
         // cos and sin of half a degree
         const COS: f64 = 0.999_961_923_064_171_3;
         const SIN: f64 = 0.008_726_535_498_373_935;
@@ -193,7 +192,8 @@ fn directions() -> &'static [(f64, f64)] {
             (x, y) = (x * COS - y * SIN, x * SIN + y * COS);
         }
         table
-    })
+    });
+    &TABLE
 }
 
 /// The card a node gets at the closest zoom, in columns and rows: what its own room is made for.

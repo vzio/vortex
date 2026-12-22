@@ -147,6 +147,7 @@ pub fn fits(area: Rect) -> bool {
 /// For each cell, row by row: see [`geometry`].
 type Geometry = std::rc::Rc<Vec<[f32; 6]>>;
 
+// Process-wide: a cache of what the size alone says.
 thread_local! {
     /// The geometry of the last size drawn: the vortex is drawn at one size frame after frame.
     static GEOMETRY: std::cell::RefCell<Option<(u16, u16, Geometry)>> =
@@ -227,6 +228,7 @@ pub fn light_within(width: u16, height: u16, spin: f64, reach: f64) -> Vec<f32> 
 /// The key of a frame's light: the size, and the bits of the phase and the reach.
 type LightKey = (u16, u16, u64, u64);
 
+// Process-wide: a cache of what its key alone says.
 thread_local! {
     /// The light of the last frame computed.
     static LIGHT: std::cell::RefCell<Option<(LightKey, Vec<f32>)>> =

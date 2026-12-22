@@ -298,6 +298,7 @@ pub mod frames {
 
     use vortex_view::Editor;
 
+    // Process-wide: a seam for the tests, in no other build.
     thread_local! {
         static FRAMES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     }
