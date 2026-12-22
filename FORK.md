@@ -144,7 +144,7 @@ Each feature lives in its own modules, to keep rebasing on upstream cheap:
 | The status line rule | `vortex-term/tests/status_line_guard.rs` (the test that keeps key hints out of it) |
 | The mode bar | `vortex-term/src/modes.rs` (which mode is on, leaving it, `restore_editing`, the mode's screen), `vortex-term/tests/test/modes.rs`, `vortex-term/src/ui/modebar.rs` (segments, the layout and its truncation, badges, the mouse), `Layer`, `Keymaps::layer_get` and `layer_reverse_map` in `vortex-term/src/keymap.rs`, `layers()` in `vortex-term/src/keymap/default.rs`, `RawKeys` in `vortex-term/src/config.rs` (`[keys.watch]`, `[keys.debug]`), debug mode's bar in `vortex-term/src/debug/bar.rs` |
 | Menus and key help | the `["group"]` form of `keymap!` in `vortex-term/src/keymap/macros.rs`, `KeyTrieNode::groups` and `grouped_infobox` in `vortex-term/src/keymap.rs`, `Info::grouped` in `vortex-view/src/info.rs`, `vortex-term/src/ui/keyhelp.rs` (the `?` overlay), `with_help`, `key_help`, `without_header` and `with_info` in `vortex-term/src/ui/picker.rs`, `vortex-term/tests/test/menus.rs` |
-| The command palette's recent commands | `Editor::recent_commands` and `remember_command` in `vortex-view/src/editor.rs`, `with_tie_rank` and `with_after_close` in `vortex-term/src/ui/picker.rs`, `palette_key` and `command_palette` in `vortex-term/src/commands.rs`, `vortex-term/tests/test/palette.rs` |
+| The command palette's recent commands | `recent_commands` and `remember_command` in `vortex-term/src/commands.rs`, `with_tie_rank` and `with_after_close` in `vortex-term/src/ui/picker.rs`, `palette_key` and `command_palette` in `vortex-term/src/commands.rs`, `vortex-term/tests/test/palette.rs` |
 | Screens | `vortex-view/src/screen.rs` (`Screen`, `ScreenKind`, the `Screens` store, `Placement`, opening, showing, hiding and closing a screen's window), `vortex-view/src/tree.rs` (`Content::Screen`, `ScreenView`, covers: `cover`, parking and unparking, `text_focus`, `windows`), `vortex-term/src/screens.rs` (what each kind draws and takes, the `allows` gate of commands, `close`, `leave` and `reopen`), `vortex-term/src/history.rs` (`step`: `ga`, the toggle, and screens), `[editor.debugger.panel]` in `vortex-view/src/debug/config.rs` |
 | Diff view | `vortex-term/src/ui/diff_view.rs` (the screen, the side by side and stacked layouts, `t`), `vortex-term/src/commands/diff_view.rs`, `[editor.diff]` in `vortex-view/src/editor.rs` |
 | Hunk actions, `n`/`N` across files | `vortex-term/src/commands/hunks.rs` (stage, unstage, revert), `vortex-vcs/src/staging.rs` (the texts of the index and of the working tree after an action), `vortex-vcs/src/git/stage.rs` (reading and writing one entry of the index), the `Actions` and `FileNav` of the diff view, `base` of `:practice` exercises, `vortex-term/tests/test/hunks.rs` |
@@ -411,8 +411,8 @@ The dashboard's startup changes core files: `dashboard` is a `DashboardStartup` 
 `false`) in `vortex-view/src/editor.rs`, read by `Application::new` with `Args::plain` (`--plain`,
 `-p`, in `args.rs` and the help text of `main.rs`).
 
-The command palette's recent commands change core files: `Editor::recent_commands` and
-`remember_command` (`vortex-view/src/editor.rs`), called by `command_palette` (`commands.rs`) and
+The command palette's recent commands change core files: `recent_commands` and
+`remember_command` (`commands.rs`), called by `command_palette` (`commands.rs`) and
 `execute_command` (`typed.rs`).
 
 The Markdown render mode changes core files: the `markdown`, `markdown_positions` and

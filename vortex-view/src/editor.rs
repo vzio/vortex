@@ -1974,9 +1974,6 @@ pub struct Editor {
     /// The debug panel and what it shows (fork feature).
     pub debug: crate::debug::DebugState,
     pub history: crate::history::HistoryState,
-    /// The commands run from the command palette or the command line this session, the most
-    /// recent first (this fork): the palette lists them first. In memory only.
-    pub recent_commands: Vec<String>,
     pub tree: Tree,
     pub next_document_id: DocumentId,
     pub documents: BTreeMap<DocumentId, Document>,
@@ -2162,7 +2159,6 @@ impl Editor {
                 debug.apply_config(&conf.debugger);
                 debug
             },
-            recent_commands: Vec::new(),
             tree: Tree::new(area),
             next_document_id: DocumentId::default(),
             documents: BTreeMap::new(),
@@ -2266,17 +2262,6 @@ impl Editor {
 
     pub fn clear_status(&mut self) {
         self.status.clear();
-    }
-
-    /// The most recent commands kept for the palette.
-    pub const RECENT_COMMANDS: usize = 50;
-
-    /// Remembers that the command `name` ran from the palette or the command line (typed
-    /// commands as `:name`), for the palette to list it first.
-    pub fn remember_command(&mut self, name: &str) {
-        self.recent_commands.retain(|recent| recent != name);
-        self.recent_commands.insert(0, name.to_string());
-        self.recent_commands.truncate(Self::RECENT_COMMANDS);
     }
 
     #[inline]

@@ -3961,6 +3961,32 @@ fn debug_help(cx: &mut Context) {
     }));
 }
 
+/// The most recent commands kept for the palette.
+pub const RECENT_COMMANDS: usize = 50;
+
+/// The commands run from the command palette or the command line this session, the most recent
+/// first: the palette lists them first. Kept in the editor's extensions, in memory only.
+#[derive(Default)]
+struct RecentCommands(Vec<String>);
+
+/// The commands run from the command palette or the command line this session, the most recent
+/// first.
+pub fn recent_commands(editor: &Editor) -> &[String] {
+    editor
+        .extensions
+        .get::<RecentCommands>()
+        .map_or(&[], |recent| &recent.0)
+}
+
+/// Remembers that the command `name` ran from the palette or the command line (typed commands
+/// as `:name`), for the palette to list it first.
+pub fn remember_command(editor: &mut Editor, name: &str) {
+    let recent = &mut editor.extensions.get_or_default::<RecentCommands>().0;
+    recent.retain(|recent| recent != name);
+    recent.insert(0, name.to_string());
+    recent.truncate(RECENT_COMMANDS);
+}
+
 /// How the palette remembers a command it ran (this fork): `:name` for a typed command.
 pub(crate) fn palette_key(command: &MappableCommand) -> String {
     match command {
@@ -3991,9 +4017,7 @@ pub fn command_palette(cx: &mut Context) {
             );
             // the commands run this session first, the most recent first (this fork); with a
             // query, they win ties
-            let recent: HashMap<String, u32> = cx
-                .editor
-                .recent_commands
+            let recent: HashMap<String, u32> = recent_commands(cx.editor)
                 .iter()
                 .enumerate()
                 .map(|(rank, name)| (name.clone(), rank as u32))
@@ -4053,7 +4077,7 @@ pub fn command_palette(cx: &mut Context) {
                 };
                 let focus = view!(ctx.editor).id;
 
-                ctx.editor.remember_command(&palette_key(command));
+                remember_command(ctx.editor, &palette_key(command));
                 command.execute(&mut ctx);
                 queue.borrow_mut().append(&mut ctx.callback);
 
