@@ -2983,23 +2983,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "756daf9b1013ebe47a8776667b466417e2d4c5679d441c26230efd9ef78692db"
 
 [[package]]
-name = "tree-house"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "333476442882205ab249a8ced263ae53db3d0797c727cc3424836a6fb221d7b1"
-dependencies = [
- "arc-swap",
- "hashbrown 0.15.5",
- "kstring",
- "once_cell",
- "regex",
- "regex-cursor",
- "ropey",
- "slab",
- "tree-house-bindings",
-]
-
-[[package]]
 name = "tree-house-bindings"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3160,13 +3143,13 @@ dependencies = [
  "smartstring",
  "textwrap",
  "toml",
- "tree-house",
  "unicode-general-category",
  "unicode-segmentation",
  "unicode-width 0.1.12",
  "vortex-loader",
  "vortex-parsec",
  "vortex-stdx",
+ "vortex-tree-house",
 ]
 
 [[package]]
@@ -3226,8 +3209,8 @@ dependencies = [
  "tempfile",
  "threadpool",
  "toml",
- "tree-house",
  "vortex-stdx",
+ "vortex-tree-house",
 ]
 
 [[package]]
@@ -3350,6 +3333,21 @@ dependencies = [
  "portable-pty",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "vortex-tree-house"
+version = "0.1.0"
+dependencies = [
+ "arc-swap",
+ "hashbrown 0.15.5",
+ "kstring",
+ "once_cell",
+ "regex",
+ "regex-cursor",
+ "ropey",
+ "slab",
+ "tree-house-bindings",
 ]
 
 [[package]]

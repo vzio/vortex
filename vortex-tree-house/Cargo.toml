@@ -1,0 +1,24 @@
+[package]
+name = "vortex-tree-house"
+description = "The syntax trees of a text and its injections, from tree-house"
+version.workspace = true
+authors = [
+  "Pascal Kuthe <pascalkuthe@pm.me>",
+  "Michael Davis <mcarsondavis@gmail.com>",
+]
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+categories.workspace = true
+repository.workspace = true
+
+[dependencies]
+arc-swap.workspace = true
+hashbrown = "0.15"
+kstring = "2.0"
+once_cell = "1.21"
+regex = "1"
+regex-cursor = "0.1.5"
+ropey.workspace = true
+slab = "0.4"
+tree-sitter = { version = "0.3", package = "tree-house-bindings", features = ["ropey"] }
