@@ -417,7 +417,7 @@ pub(crate) fn open(cx: &mut compositor::Context, cwd: PathBuf, watch: Option<Arc
                 source,
                 live: watch.map(Live::new),
                 buffers,
-                pending: Pending::new(),
+                pending: Pending::default(),
                 files,
             };
             compositor.push(Box::new(overlaid(list)));

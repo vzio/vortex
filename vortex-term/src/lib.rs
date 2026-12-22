@@ -41,7 +41,7 @@ use std::process::Stdio;
 use futures_util::Future;
 mod handlers;
 pub use handlers::conflicts;
-mod live;
+pub mod live;
 
 use ignore::DirEntry;
 use vortex_stdx::Url;

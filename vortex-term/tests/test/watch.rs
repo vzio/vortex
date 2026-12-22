@@ -16,6 +16,7 @@ use std::{
 use termina::event::{Event, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 use vortex_term::{
     application::Application,
+    live,
     watch::{LEAVE_TO_EDIT, LOOK_TO_MOVE},
 };
 use vortex_view::{
@@ -1094,6 +1095,76 @@ async fn watch_stop_stops_the_session_and_the_files_are_no_longer_watched() {
     session.run_for(Duration::from_millis(800)).await;
     assert!(file(&session.app, "other.txt").is_none());
     assert_eq!(focus(&session.app), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_commit_log_and_the_session_share_one_watch() {
+    let Some(_) = enter("the_commit_log_and_the_session_share_one_watch") else {
+        return;
+    };
+    let mut session = Session::new();
+    let watching = |session: &Session| live::watching(&session.app.editor);
+    assert_eq!(watching(&session), 0);
+    session.start_watch().await;
+    session.keys("<esc>").await;
+    assert_eq!(watching(&session), 1);
+    session.keys("<space>l").await;
+    session.wait_for_uncommitted("(2 files)").await;
+    assert_eq!(watching(&session), 1);
+
+    // both see a change
+    edit("a.txt", 3, "three");
+    session
+        .wait_watch("the change", |app| file(app, "a.txt").is_some())
+        .await;
+    session.wait_for_uncommitted("(3 files)").await;
+
+    // the session stops, the log goes on; the last one that goes takes the watch with it
+    assert!(vortex_term::watch::stop(&mut session.app.editor).is_some());
+    assert_eq!(watching(&session), 1);
+    edit("b.txt", 1, "one");
+    session.wait_for_uncommitted("(4 files)").await;
+    // (another list is the last one now, for `'`)
+    session.keys("q<space>b<esc>").await;
+    assert_eq!(watching(&session), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_log_opened_again_watches_the_tree_as_it_is_then() {
+    let Some(work) = enter("the_log_opened_again_watches_the_tree_as_it_is_then") else {
+        return;
+    };
+    std::fs::create_dir(work.join("ignored")).unwrap();
+    std::fs::write(work.join("ignored/one.txt"), "one\n").unwrap();
+    let mut session = Session::new();
+    session.keys("<space>l").await;
+    session.wait_for_uncommitted("(2 files)").await;
+    session.keys("<esc>").await;
+
+    // the closed log still holds its watch, which began when the directory was ignored
+    edit(".gitignore", 1, "nothing/");
+    session.keys("<space>l").await;
+    session.wait_for_uncommitted("(4 files)").await;
+    std::fs::write(work.join("ignored/two.txt"), "two\n").unwrap();
+    session.wait_for_uncommitted("(5 files)").await;
+    session.keys("<esc>").await;
+
+    // and on a repository that is gone since
+    std::fs::remove_dir_all(work.join(".git")).unwrap();
+    git(&work, "", &["init", "-q"]);
+    git(&work, "", &["add", "-A"]);
+    git(&work, "", &["commit", "-q", "-m", "Another start"]);
+    session.keys("<space>l").await;
+    let shows = |rows: &[String], text| rows.iter().any(|row| row.contains(text));
+    session
+        .wait_for_screen("the new history", |rows| shows(rows, "Another start"))
+        .await;
+    edit("a.txt", 1, "one");
+    git(&work, "", &["commit", "-qam", "A later commit"]);
+    session
+        .wait_for_screen("the later commit", |rows| shows(rows, "A later commit"))
+        .await;
+    assert_eq!(live::watching(&session.app.editor), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

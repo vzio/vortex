@@ -247,7 +247,7 @@ pub fn start(editor: &mut Editor) -> anyhow::Result<()> {
         let updates = read_updates(&reader, &config, paths);
         Box::new(move |editor: &mut Editor| apply(editor, id, updates))
     });
-    let Some(watcher) = RepoWatch::start_tapped(editor, &work_dir, Some(tap)) else {
+    let Some(watcher) = RepoWatch::start_tapped(editor, &work_dir, tap) else {
         bail!("can't watch {}", display(&work_dir));
     };
     let mut session = Session::new(id, baseline);
