@@ -2,7 +2,7 @@
 //! edits, what it kept of the injections and the locals has to be what the queries find when they
 //! run over all of the new trees.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tree_house::{
     tree_sitter::{InputEdit, Point},
@@ -239,4 +239,56 @@ fn an_update_finds_what_the_queries_find_in_the_whole_file() {
     ] {
         check(&loader, language, source);
     }
+}
+
+/// The budget of typing: what a key costs must not come back to the size of the file. Times, but
+/// of one run: the trees of the whole file against the median update after a typed character.
+#[test]
+fn a_key_in_a_big_file_costs_a_small_part_of_its_parse() {
+    /// The updates that must fit in a parse of the whole file: more than 60 do, and 3 did when
+    /// every key ran the queries over all of it.
+    const FIT: u32 = 15;
+
+    let loader = default_lang_loader();
+    let scopes = ["variable", "variable.parameter", "function", "type"];
+    loader.set_scopes(scopes.map(String::from).to_vec());
+    let timeout = Duration::from_secs(60);
+    let language = loader.language_for_name("rust").unwrap();
+
+    let mut text = Rope::from(RUST.repeat(300)); // 11,000 lines
+    let start = Instant::now();
+    let mut syntax = Syntax::new(text.slice(..), language, timeout, &loader).unwrap();
+    let whole = start.elapsed();
+
+    // typed in the middle, into the name of a variable
+    let at = text.len_bytes() / 2;
+    let name = "total";
+    let start_byte = at + text.byte_slice(at..).to_string().find(name).unwrap() + name.len();
+    let mut updates: Vec<Duration> = (0..15)
+        .map(|typed| {
+            let old = text.clone();
+            let byte = start_byte + typed;
+            text.insert_char(text.byte_to_char(byte), 'x');
+            let edit = InputEdit {
+                start_byte: byte as u32,
+                old_end_byte: byte as u32,
+                new_end_byte: byte as u32 + 1,
+                start_point: Point::ZERO,
+                old_end_point: Point::ZERO,
+                new_end_point: Point::ZERO,
+            };
+            let start = Instant::now();
+            syntax
+                .update(old.slice(..), text.slice(..), timeout, &[edit], &loader)
+                .unwrap();
+            start.elapsed()
+        })
+        .collect();
+    updates.sort();
+    let update = updates[updates.len() / 2];
+    println!("the whole file {whole:?}, a key {update:?}");
+    assert!(
+        update * FIT < whole,
+        "a key takes {update:?}, the parse of the whole file {whole:?}"
+    );
 }
