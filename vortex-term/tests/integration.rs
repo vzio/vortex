@@ -80,6 +80,7 @@ mod test {
     mod stale_buffers;
     mod terminal;
     mod terminal_popup;
+    mod two_editors;
     mod uncommitted;
     mod watch;
     mod whitespace_fixes;

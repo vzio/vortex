@@ -408,7 +408,7 @@ fn numbered(mut exercises: Vec<Exercise>) -> Vec<Exercise> {
     exercises
 }
 
-fn exercises() -> Vec<Exercise> {
+pub(super) fn exercises() -> Vec<Exercise> {
     numbered(vec![
         // 2 keys
         exercise(
