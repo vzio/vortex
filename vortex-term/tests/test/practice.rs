@@ -315,11 +315,10 @@ struct Replayed {
 /// recorded.
 async fn replay(exercise: &Exercise, keys: &str, progress: PathBuf) -> Result<Replayed, String> {
     let _ = std::fs::remove_file(&progress);
-    practice::reset_session();
-    practice::set_progress_file(progress);
-    practice::set_exercises(vec![exercise.clone()]);
 
     let mut app = AppBuilder::new().build().map_err(|e| e.to_string())?;
+    practice::set_progress_file(&mut app.editor, progress);
+    practice::set_exercises(&app.editor, vec![exercise.clone()]);
     practice::start_exercise(&mut app.editor, &exercise.id).map_err(|e| e.to_string())?;
 
     let expected = parse_macro(keys).map_err(|e| e.to_string())?.len();
@@ -328,7 +327,7 @@ async fn replay(exercise: &Exercise, keys: &str, progress: PathBuf) -> Result<Re
         &mut app,
         Some(keys),
         Some(&|app| {
-            let attempt = practice::attempt().expect("the attempt is running");
+            let attempt = practice::attempt(&app.editor).expect("the attempt is running");
             let text = vortex_view::doc!(app.editor).text().to_string();
             *outcome.borrow_mut() = match attempt.solved_at {
                 None => Err(format!(
@@ -427,23 +426,32 @@ fn exercises() -> Vec<Exercise> {
 
 /// An application with the exercises above and a progress file in the returned directory.
 fn setup() -> (tempfile::TempDir, Application) {
+    setup_with(AppBuilder::new())
+}
+
+/// [`setup`] for an application built by `builder`.
+fn setup_with(builder: AppBuilder) -> (tempfile::TempDir, Application) {
     let dir = tempfile::tempdir().unwrap();
-    practice::reset_session();
-    practice::set_progress_file(dir.path().join("practice.toml"));
-    practice::set_exercises(exercises());
-    (dir, AppBuilder::new().build().unwrap())
+    let mut app = builder.build().unwrap();
+    practice::set_progress_file(&mut app.editor, dir.path().join("practice.toml"));
+    practice::set_exercises(&app.editor, exercises());
+    (dir, app)
 }
 
 fn progress(dir: &tempfile::TempDir) -> String {
     std::fs::read_to_string(dir.path().join("practice.toml")).unwrap_or_default()
 }
 
-fn keys() -> usize {
-    practice::attempt().expect("an attempt is running").keys
+fn keys(app: &Application) -> usize {
+    practice::attempt(&app.editor)
+        .expect("an attempt is running")
+        .keys
 }
 
-fn exercise_index() -> usize {
-    practice::attempt().expect("an attempt is running").exercise
+fn exercise_index(app: &Application) -> usize {
+    practice::attempt(&app.editor)
+        .expect("an attempt is running")
+        .exercise
 }
 
 fn status(app: &Application) -> String {
@@ -476,22 +484,22 @@ async fn every_key_counts() -> anyhow::Result<()> {
         vec![
             (
                 Some(":practice<ret>"),
-                Some(&|_| {
-                    assert_eq!(exercise_index(), 0);
-                    assert_eq!(keys(), 0);
+                Some(&|app| {
+                    assert_eq!(exercise_index(app), 0);
+                    assert_eq!(keys(app), 0);
                 }),
             ),
             // Esc, a count and a motion (2 keys), an edit and its undo, after a motion
             (
                 Some("l<esc>3ldu"),
                 Some(&|app| {
-                    assert_eq!(keys(), 6, "{}", status(app));
+                    assert_eq!(keys(app), 6, "{}", status(app));
                 }),
             ),
             // keys typed into a prompt count too: `s`, the regex, <ret>, then insert mode
             (
                 Some("%sq<ret>cz<esc>"),
-                Some(&|_| assert_eq!(keys(), 6 + 7)),
+                Some(&|app| assert_eq!(keys(app), 6 + 7)),
             ),
         ],
         false,
@@ -505,11 +513,14 @@ async fn practice_commands_do_not_count_other_commands_do() -> anyhow::Result<()
     test_key_sequences(
         &mut app,
         vec![
-            (Some(":practice<ret>ll"), Some(&|_| assert_eq!(keys(), 2))),
+            (
+                Some(":practice<ret>ll"),
+                Some(&|app| assert_eq!(keys(app), 2)),
+            ),
             (
                 Some(":practice hint<ret>"),
                 Some(&|app| {
-                    assert_eq!(keys(), 2);
+                    assert_eq!(keys(app), 2);
                     assert_eq!(status(app), "Hint 1/3: first hint");
                 }),
             ),
@@ -517,16 +528,19 @@ async fn practice_commands_do_not_count_other_commands_do() -> anyhow::Result<()
             (
                 Some(":practice h<esc>:practice lesson<ret>:practice lesson<ret>"),
                 // `:practice h<esc>` was typed and left: 12 keys
-                Some(&|_| assert_eq!(keys(), 2 + 12)),
+                Some(&|app| assert_eq!(keys(app), 2 + 12)),
             ),
             // another command does count: `:`, `sort`, <ret>
-            (Some(":sort<ret>"), Some(&|_| assert_eq!(keys(), 14 + 6))),
+            (
+                Some(":sort<ret>"),
+                Some(&|app| assert_eq!(keys(app), 14 + 6)),
+            ),
             // reset starts again at 0
             (
                 Some(":practice reset<ret>"),
-                Some(&|_| assert_eq!(keys(), 0)),
+                Some(&|app| assert_eq!(keys(app), 0)),
             ),
-            (Some("l"), Some(&|_| assert_eq!(keys(), 1))),
+            (Some("l"), Some(&|app| assert_eq!(keys(app), 1))),
         ],
         false,
     )
@@ -535,18 +549,20 @@ async fn practice_commands_do_not_count_other_commands_do() -> anyhow::Result<()
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_practice_command_from_a_key_binding_does_not_count() -> anyhow::Result<()> {
-    let (_dir, _) = setup();
     let mut config = test_config();
     config.keys = toml::from_str("[normal]\nH = \":practice hint\"")?;
-    let mut app = AppBuilder::new().with_config(config).build()?;
+    let (_dir, mut app) = setup_with(AppBuilder::new().with_config(config));
     test_key_sequences(
         &mut app,
         vec![
-            (Some(":practice<ret>l"), Some(&|_| assert_eq!(keys(), 1))),
+            (
+                Some(":practice<ret>l"),
+                Some(&|app| assert_eq!(keys(app), 1)),
+            ),
             (
                 Some("H"),
                 Some(&|app| {
-                    assert_eq!(keys(), 1);
+                    assert_eq!(keys(app), 1);
                     assert_eq!(status(app), "Hint 1/3: first hint");
                 }),
             ),
@@ -567,7 +583,7 @@ async fn solving_freezes_the_count_and_saves_the_best() -> anyhow::Result<()> {
             (
                 Some(":practice<ret>lhwd"),
                 Some(&|app| {
-                    let attempt = practice::attempt().unwrap();
+                    let attempt = practice::attempt(&app.editor).unwrap();
                     assert_eq!(attempt.solved_at, Some(4));
                     assert_eq!(status(app), "Solved in 4 keys · par 2 · new best");
                     assert_eq!(progress(dir), "[exercises.\"a/01-first\"]\nbest = 4\n");
@@ -576,16 +592,16 @@ async fn solving_freezes_the_count_and_saves_the_best() -> anyhow::Result<()> {
             // more keys change nothing
             (
                 Some("jkjk"),
-                Some(&|_| {
-                    assert_eq!(keys(), 4);
-                    assert_eq!(practice::attempt().unwrap().solved_at, Some(4));
+                Some(&|app| {
+                    assert_eq!(keys(app), 4);
+                    assert_eq!(practice::attempt(&app.editor).unwrap().solved_at, Some(4));
                 }),
             ),
             // a worse attempt keeps the best
             (
                 Some(":practice reset<ret>llhhwd"),
                 Some(&|app| {
-                    assert_eq!(practice::attempt().unwrap().solved_at, Some(6));
+                    assert_eq!(practice::attempt(&app.editor).unwrap().solved_at, Some(6));
                     assert_eq!(status(app), "Solved in 6 keys · par 2 · best 4");
                     assert!(progress(dir).contains("best = 4"));
                 }),
@@ -594,7 +610,7 @@ async fn solving_freezes_the_count_and_saves_the_best() -> anyhow::Result<()> {
             (
                 Some(":practice reset<ret>wd"),
                 Some(&|app| {
-                    assert_eq!(practice::attempt().unwrap().solved_at, Some(2));
+                    assert_eq!(practice::attempt(&app.editor).unwrap().solved_at, Some(2));
                     assert_eq!(status(app), "Solved in 2 keys · par 2 · new best");
                     assert_eq!(progress(dir), "[exercises.\"a/01-first\"]\nbest = 2\n");
                 }),
@@ -616,13 +632,13 @@ async fn a_solution_that_types_text_is_solved_in_normal_mode() -> anyhow::Result
                 Some(&|app| {
                     // the text is right, but still in insert mode
                     assert_eq!(vortex_view::doc!(app.editor).text().to_string(), "xy\n");
-                    assert_eq!(practice::attempt().unwrap().solved_at, None);
+                    assert_eq!(practice::attempt(&app.editor).unwrap().solved_at, None);
                 }),
             ),
             (
                 Some("<esc>"),
-                Some(&|_| {
-                    assert_eq!(practice::attempt().unwrap().solved_at, Some(3));
+                Some(&|app| {
+                    assert_eq!(practice::attempt(&app.editor).unwrap().solved_at, Some(3));
                 }),
             ),
         ],
@@ -639,36 +655,36 @@ async fn practice_resumes_at_the_first_unsolved_exercise() -> anyhow::Result<()>
         vec![
             (
                 Some(":practice<ret>"),
-                Some(&|_| assert_eq!(exercise_index(), 0)),
+                Some(&|app| assert_eq!(exercise_index(app), 0)),
             ),
             // the same exercise, still unsolved: the count is kept
             (
                 Some("ll:practice<ret>"),
-                Some(&|_| {
-                    assert_eq!(exercise_index(), 0);
-                    assert_eq!(keys(), 2);
+                Some(&|app| {
+                    assert_eq!(exercise_index(app), 0);
+                    assert_eq!(keys(app), 2);
                 }),
             ),
             (
                 Some("hhwd:practice<ret>"),
-                Some(&|_| {
-                    assert_eq!(exercise_index(), 1);
-                    assert_eq!(keys(), 0);
+                Some(&|app| {
+                    assert_eq!(exercise_index(app), 1);
+                    assert_eq!(keys(app), 0);
                 }),
             ),
             // a chapter: its first unsolved exercise
             (
                 Some(":practice b<ret>"),
-                Some(&|_| assert_eq!(exercise_index(), 2)),
+                Some(&|app| assert_eq!(exercise_index(app), 2)),
             ),
             (
                 Some(":practice a<ret>"),
-                Some(&|_| assert_eq!(exercise_index(), 1)),
+                Some(&|app| assert_eq!(exercise_index(app), 1)),
             ),
             (
                 Some(":practice nonesuch<ret>"),
                 Some(&|app| {
-                    assert_eq!(exercise_index(), 1);
+                    assert_eq!(exercise_index(app), 1);
                     assert_eq!(
                         status(app),
                         "'practice': unknown chapter `nonesuch`, the chapters are: a, b"
@@ -690,7 +706,7 @@ async fn next_and_prev_walk_the_global_order() -> anyhow::Result<()> {
             (
                 Some(":practice prev<ret>"),
                 Some(&|app| {
-                    assert!(practice::attempt().is_none());
+                    assert!(practice::attempt(&app.editor).is_none());
                     assert!(
                         status(app).contains("no exercise is open"),
                         "{}",
@@ -701,7 +717,7 @@ async fn next_and_prev_walk_the_global_order() -> anyhow::Result<()> {
             (
                 Some(":practice<ret>:practice prev<ret>"),
                 Some(&|app| {
-                    assert_eq!(exercise_index(), 0);
+                    assert_eq!(exercise_index(app), 0);
                     assert!(
                         status(app).contains("this is the first exercise"),
                         "{}",
@@ -711,16 +727,16 @@ async fn next_and_prev_walk_the_global_order() -> anyhow::Result<()> {
             ),
             (
                 Some(":practice next<ret>"),
-                Some(&|_| assert_eq!(exercise_index(), 1)),
+                Some(&|app| assert_eq!(exercise_index(app), 1)),
             ),
             (
                 Some(":practice next<ret>"),
-                Some(&|_| assert_eq!(exercise_index(), 2)),
+                Some(&|app| assert_eq!(exercise_index(app), 2)),
             ),
             (
                 Some(":practice next<ret>"),
                 Some(&|app| {
-                    assert_eq!(exercise_index(), 2);
+                    assert_eq!(exercise_index(app), 2);
                     assert!(
                         status(app).contains("this is the last exercise"),
                         "{}",
@@ -730,7 +746,7 @@ async fn next_and_prev_walk_the_global_order() -> anyhow::Result<()> {
             ),
             (
                 Some(":practice prev<ret>"),
-                Some(&|_| assert_eq!(exercise_index(), 1)),
+                Some(&|app| assert_eq!(exercise_index(app), 1)),
             ),
         ],
         false,
@@ -777,7 +793,7 @@ async fn hints_are_revealed_one_by_one_and_reset_needs_an_exercise() -> anyhow::
                 Some(&|app| {
                     assert_eq!(status(app), "Hint 3/3: third hint");
                     assert!(on_screen(app, "2 second hint"));
-                    assert_eq!(keys(), 0);
+                    assert_eq!(keys(app), 0);
                 }),
             ),
             (
@@ -808,7 +824,7 @@ async fn starting_replaces_the_buffer_and_closes_the_one_before() -> anyhow::Res
             (
                 Some(":practice<ret>"),
                 Some(&|app| {
-                    *first.borrow_mut() = Some(practice::attempt().unwrap().doc);
+                    *first.borrow_mut() = Some(practice::attempt(&app.editor).unwrap().doc);
                     assert_eq!(
                         vortex_view::doc!(app.editor).text().to_string(),
                         "The quick quick brown fox\n"
@@ -822,7 +838,7 @@ async fn starting_replaces_the_buffer_and_closes_the_one_before() -> anyhow::Res
             (
                 Some("x:practice next<ret>"),
                 Some(&|app| {
-                    let attempt = practice::attempt().unwrap();
+                    let attempt = practice::attempt(&app.editor).unwrap();
                     assert_ne!(Some(attempt.doc), *first.borrow());
                     assert!(!app.editor.documents.contains_key(&first.borrow().unwrap()));
                     assert_eq!(
@@ -844,17 +860,20 @@ async fn closing_the_buffer_ends_the_session() -> anyhow::Result<()> {
     test_key_sequences(
         &mut app,
         vec![
-            (Some(":practice<ret>l"), Some(&|_| assert_eq!(keys(), 1))),
+            (
+                Some(":practice<ret>l"),
+                Some(&|app| assert_eq!(keys(app), 1)),
+            ),
             (
                 Some(":bc<ret>"),
                 Some(&|app| {
-                    assert!(practice::attempt().is_none(), "{}", status(app));
+                    assert!(practice::attempt(&app.editor).is_none(), "{}", status(app));
                     assert!(!on_screen(app, "The lesson of this exercise."));
                 }),
             ),
             (
                 Some("lll"),
-                Some(&|_| assert!(practice::attempt().is_none())),
+                Some(&|app| assert!(practice::attempt(&app.editor).is_none())),
             ),
         ],
         false,
@@ -882,11 +901,14 @@ async fn the_list_picks_an_exercise_and_its_keys_do_not_count() -> anyhow::Resul
     test_key_sequences(
         &mut app,
         vec![
-            (Some(":practice<ret>ll"), Some(&|_| assert_eq!(keys(), 2))),
+            (
+                Some(":practice<ret>ll"),
+                Some(&|app| assert_eq!(keys(app), 2)),
+            ),
             (
                 Some(":practice list<ret>"),
                 Some(&|app| {
-                    assert_eq!(keys(), 2);
+                    assert_eq!(keys(app), 2);
                     assert!(on_screen(app, "Title of a/01-first"), "{:#?}", rows(app));
                     assert!(on_screen(app, "Title of b/01-third"));
                     assert!(on_screen(app, "·"));
@@ -896,7 +918,7 @@ async fn the_list_picks_an_exercise_and_its_keys_do_not_count() -> anyhow::Resul
             (
                 Some("jk<esc>"),
                 Some(&|app| {
-                    assert_eq!(keys(), 2);
+                    assert_eq!(keys(app), 2);
                     assert!(!on_screen(app, "Title of b/01-third"));
                 }),
             ),
@@ -904,9 +926,9 @@ async fn the_list_picks_an_exercise_and_its_keys_do_not_count() -> anyhow::Resul
             (Some(":practice list<ret>"), None),
             (
                 Some("<C-n><C-n><ret>"),
-                Some(&|_| {
-                    assert_eq!(exercise_index(), 2);
-                    assert_eq!(keys(), 0);
+                Some(&|app| {
+                    assert_eq!(exercise_index(app), 2);
+                    assert_eq!(keys(app), 0);
                 }),
             ),
         ],
@@ -1016,7 +1038,7 @@ async fn only_keys_and_pastes_count() -> anyhow::Result<()> {
     let (_dir, app) = setup();
     let mut driver = Driver::new(app);
     driver.keys(":practice<ret>").await;
-    assert_eq!(keys(), 0);
+    assert_eq!(keys(&driver.app), 0);
 
     let others = vec![
         Event::FocusOut,
@@ -1029,16 +1051,16 @@ async fn only_keys_and_pastes_count() -> anyhow::Result<()> {
         }),
     ];
     driver.send(others).await;
-    assert_eq!(keys(), 0);
+    assert_eq!(keys(&driver.app), 0);
 
     // a paste counts for each character, `ä` is one
     driver.keys("a").await;
     driver.send(vec![Event::Paste("päste".to_owned())]).await;
-    assert_eq!(keys(), 1 + 5);
+    assert_eq!(keys(&driver.app), 1 + 5);
     driver.keys("<esc>").await;
-    assert_eq!(keys(), 1 + 5 + 1);
+    assert_eq!(keys(&driver.app), 1 + 5 + 1);
     // the pasted characters are not typed
-    assert_eq!(practice::attempt().unwrap().typed, 0);
+    assert_eq!(practice::attempt(&driver.app.editor).unwrap().typed, 0);
 
     driver.close().await;
     Ok(())
@@ -1065,7 +1087,7 @@ async fn a_corrupt_progress_file_is_not_overwritten() -> anyhow::Result<()> {
             (
                 Some("wd"),
                 Some(&|app| {
-                    assert_eq!(practice::attempt().unwrap().solved_at, Some(2));
+                    assert_eq!(practice::attempt(&app.editor).unwrap().solved_at, Some(2));
                     assert!(
                         status(app).contains("progress is not saved"),
                         "{}",
@@ -1102,12 +1124,11 @@ async fn completion_offers_subcommands_and_chapters() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn before_texts_are_the_undo_history_of_the_buffer() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
-    practice::reset_session();
-    practice::set_progress_file(dir.path().join("practice.toml"));
     let mut with_history = exercise("a/01-history", "t#[h|]#ree\n", "four\n", "cwfour<esc>");
     with_history.before = vec!["one\n".into(), "two\nmore\n".into()];
-    practice::set_exercises(numbered(vec![with_history]));
     let mut app = AppBuilder::new().build()?;
+    practice::set_progress_file(&mut app.editor, dir.path().join("practice.toml"));
+    practice::set_exercises(&app.editor, numbered(vec![with_history]));
 
     let text = |app: &Application| vortex_view::doc!(app.editor).text().to_string();
     test_key_sequences(
@@ -1126,7 +1147,7 @@ async fn before_texts_are_the_undo_history_of_the_buffer() -> anyhow::Result<()>
                         1
                     );
                     assert!(!vortex_view::doc!(app.editor).is_modified());
-                    assert_eq!(keys(), 0);
+                    assert_eq!(keys(app), 0);
                 }),
             ),
             // `u` goes back through the `before` texts one by one
@@ -1166,17 +1187,18 @@ fn sandbox() -> Vec<Exercise> {
 /// The commands recorded after `:practice<ret>` and `keys`.
 async fn recorded(keys: &str) -> anyhow::Result<Vec<String>> {
     let dir = tempfile::tempdir()?;
-    practice::reset_session();
-    practice::set_progress_file(dir.path().join("practice.toml"));
-    practice::set_exercises(sandbox());
     let mut app = AppBuilder::new().build()?;
+    practice::set_progress_file(&mut app.editor, dir.path().join("practice.toml"));
+    practice::set_exercises(&app.editor, sandbox());
     let commands = RefCell::new(Vec::new());
     let keys = format!(":practice<ret>{keys}");
     test_key_sequence(
         &mut app,
         Some(&keys),
-        Some(&|_| {
-            *commands.borrow_mut() = practice::attempt().expect("an attempt is running").commands
+        Some(&|app| {
+            *commands.borrow_mut() = practice::attempt(&app.editor)
+                .expect("an attempt is running")
+                .commands
         }),
         false,
     )
@@ -1228,17 +1250,16 @@ async fn the_keys_are_named_by_the_state_before_them() -> anyhow::Result<()> {
 /// The characters typed in insert mode and in prompts after `:practice<ret>` and `keys`.
 async fn typed_after(keys: &str) -> anyhow::Result<(usize, usize)> {
     let dir = tempfile::tempdir()?;
-    practice::reset_session();
-    practice::set_progress_file(dir.path().join("practice.toml"));
-    practice::set_exercises(sandbox());
     let mut app = AppBuilder::new().build()?;
+    practice::set_progress_file(&mut app.editor, dir.path().join("practice.toml"));
+    practice::set_exercises(&app.editor, sandbox());
     let typed = RefCell::new((0, 0));
     let keys = format!(":practice<ret>{keys}");
     test_key_sequence(
         &mut app,
         Some(&keys),
-        Some(&|_| {
-            let attempt = practice::attempt().expect("an attempt is running");
+        Some(&|app| {
+            let attempt = practice::attempt(&app.editor).expect("an attempt is running");
             *typed.borrow_mut() = (attempt.typed, attempt.prompt_typed);
         }),
         false,
@@ -1281,8 +1302,8 @@ async fn the_characters_typed_are_counted_apart_from_the_keys() -> anyhow::Resul
 #[tokio::test(flavor = "multi_thread")]
 async fn the_typed_counts_freeze_when_solved() -> anyhow::Result<()> {
     let (_dir, mut app) = setup();
-    let counts = || {
-        let attempt = practice::attempt().unwrap();
+    let counts = |app: &Application| {
+        let attempt = practice::attempt(&app.editor).unwrap();
         (attempt.typed, attempt.prompt_typed)
     };
     test_key_sequences(
@@ -1291,18 +1312,18 @@ async fn the_typed_counts_freeze_when_solved() -> anyhow::Result<()> {
             // `b/01-third` is solved by `ay<esc>`
             (
                 Some(":practice b<ret>ay"),
-                Some(&|_| assert_eq!(counts(), (1, 0))),
+                Some(&|app| assert_eq!(counts(app), (1, 0))),
             ),
             (
                 Some("<esc>"),
-                Some(&|_| {
-                    assert_eq!(practice::attempt().unwrap().solved_at, Some(3));
-                    assert_eq!(counts(), (1, 0));
+                Some(&|app| {
+                    assert_eq!(practice::attempt(&app.editor).unwrap().solved_at, Some(3));
+                    assert_eq!(counts(app), (1, 0));
                 }),
             ),
             (
                 Some("ixyz<esc>/abc<ret>"),
-                Some(&|_| assert_eq!(counts(), (1, 0))),
+                Some(&|app| assert_eq!(counts(app), (1, 0))),
             ),
         ],
         false,
@@ -1313,34 +1334,33 @@ async fn the_typed_counts_freeze_when_solved() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_practice_binding_leaves_no_trace_and_the_record_freezes_when_solved(
 ) -> anyhow::Result<()> {
-    let (_dir, _) = setup();
     let mut config = test_config();
     config.keys = toml::from_str("[normal]\nH = \":practice hint\"")?;
-    let mut app = AppBuilder::new().with_config(config).build()?;
-    let commands = || practice::attempt().unwrap().commands;
+    let (_dir, mut app) = setup_with(AppBuilder::new().with_config(config));
+    let commands = |app: &Application| practice::attempt(&app.editor).unwrap().commands;
     test_key_sequences(
         &mut app,
         vec![
             (
                 Some(":practice<ret>hHl"),
-                Some(&|_| assert_eq!(commands(), ["h", "l"])),
+                Some(&|app| assert_eq!(commands(app), ["h", "l"])),
             ),
             // solved by `w`, `d`: the record stops there
             (
                 Some("wd"),
-                Some(&|_| {
-                    assert_eq!(practice::attempt().unwrap().solved_at, Some(4));
-                    assert_eq!(commands(), ["h", "l", "w", "d"]);
+                Some(&|app| {
+                    assert_eq!(practice::attempt(&app.editor).unwrap().solved_at, Some(4));
+                    assert_eq!(commands(app), ["h", "l", "w", "d"]);
                 }),
             ),
             (
                 Some("ll3j"),
-                Some(&|_| assert_eq!(commands(), ["h", "l", "w", "d"])),
+                Some(&|app| assert_eq!(commands(app), ["h", "l", "w", "d"])),
             ),
             // starting again forgets them
             (
                 Some(":practice reset<ret>"),
-                Some(&|_| assert!(commands().is_empty())),
+                Some(&|app| assert!(commands(app).is_empty())),
             ),
         ],
         false,
@@ -1386,10 +1406,9 @@ async fn practice_try() -> anyhow::Result<()> {
     println!("{}: {keys}  ({} keys)", exercise.id, events.len());
 
     let dir = tempfile::tempdir()?;
-    practice::reset_session();
-    practice::set_progress_file(dir.path().join("practice.toml"));
-    practice::set_exercises(vec![exercise.clone()]);
     let mut app = AppBuilder::new().build()?;
+    practice::set_progress_file(&mut app.editor, dir.path().join("practice.toml"));
+    practice::set_exercises(&app.editor, vec![exercise.clone()]);
     practice::start_exercise(&mut app.editor, &exercise.id)?;
 
     fn frame(app: &Application) -> String {
@@ -1414,7 +1433,7 @@ async fn practice_try() -> anyhow::Result<()> {
             let (n, name) = (n + 1, name.clone());
             let exercise = exercise.clone();
             Box::new(move |app: &Application| {
-                let attempt = practice::attempt().expect("the attempt is running");
+                let attempt = practice::attempt(&app.editor).expect("the attempt is running");
                 println!(
                     "{n}/{total} key {name}  mode {:?}  commands {:?}\n{}",
                     app.editor.mode(),

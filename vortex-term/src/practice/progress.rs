@@ -5,7 +5,6 @@
 //! best = 12
 //! ```
 
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -45,22 +44,6 @@ struct Entry {
 pub struct Progress {
     #[serde(default)]
     exercises: BTreeMap<String, Entry>,
-}
-
-thread_local! {
-    static FILE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
-}
-
-/// Makes this thread keep its progress in `path` rather than in the data directory. Tests use it
-/// so that they never touch the real file.
-pub fn set_progress_file(path: impl Into<PathBuf>) {
-    FILE.with_borrow_mut(|file| *file = Some(path.into()));
-}
-
-/// The file with the progress.
-pub fn progress_file() -> PathBuf {
-    FILE.with_borrow(Clone::clone)
-        .unwrap_or_else(|| vortex_loader::data_dir().join("practice.toml"))
 }
 
 impl Progress {
