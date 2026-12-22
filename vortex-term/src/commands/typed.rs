@@ -1,3 +1,10 @@
+//! The typable commands (`:write`, `:codex`...): the table of all of them, with their names, help,
+//! flags and completion, and running one from the prompt or a key. What each does is in the
+//! modules below.
+//!
+//! Long because the table is one list on purpose: a command is found, and its help written, in one
+//! place.
+
 use crate::commands::effect::InMode;
 use std::fmt::Write;
 use ui::completers::{self, Completer};
