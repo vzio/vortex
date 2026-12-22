@@ -46,7 +46,7 @@ fn request_document_links(editor: &mut Editor, doc_id: DocumentId) {
         return;
     };
 
-    let cancel = doc.document_link_controller.restart();
+    let cancel = doc.decorations.document_link_controller.restart();
 
     let mut seen_language_servers = HashSet::new();
     let mut futures: FuturesUnordered<_> = doc
@@ -114,12 +114,12 @@ fn attach_document_links(editor: &mut Editor, doc_id: DocumentId, mut links: Vec
     };
 
     if links.is_empty() {
-        doc.document_links.clear();
+        doc.decorations.document_links.clear();
         return;
     }
 
     links.sort_by_key(|link| (link.start, link.end));
-    doc.document_links = links;
+    doc.decorations.document_links = links;
 }
 
 pub(super) fn register_hooks(handlers: &Handlers) {
@@ -132,13 +132,20 @@ pub(super) fn register_hooks(handlers: &Handlers) {
     register_hook!(move |event: &mut DocumentDidChange<'_>| {
         event
             .changes
-            .update_positions(event.doc.document_links.iter_mut().flat_map(|link| {
-                std::iter::once((&mut link.start, Assoc::After))
-                    .chain(std::iter::once((&mut link.end, Assoc::After)))
-            }));
+            .update_positions(
+                event
+                    .doc
+                    .decorations
+                    .document_links
+                    .iter_mut()
+                    .flat_map(|link| {
+                        std::iter::once((&mut link.start, Assoc::After))
+                            .chain(std::iter::once((&mut link.end, Assoc::After)))
+                    }),
+            );
 
         if !event.ghost_transaction {
-            event.doc.document_link_controller.cancel();
+            event.doc.decorations.document_link_controller.cancel();
             vortex_event::send_blocking(&tx, DocumentLinksEvent(event.doc.id()));
         }
 
@@ -158,7 +165,7 @@ pub(super) fn register_hooks(handlers: &Handlers) {
     register_hook!(move |event: &mut LanguageServerExited<'_>| {
         for doc in event.editor.documents_mut() {
             if doc.supports_language_server(event.server_id) {
-                doc.document_links.clear();
+                doc.decorations.document_links.clear();
             }
         }
 

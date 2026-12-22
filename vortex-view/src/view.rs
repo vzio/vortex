@@ -359,20 +359,20 @@ impl View {
     ) -> TextAnnotations<'a> {
         let mut text_annotations = TextAnnotations::default();
 
-        if let Some(labels) = doc.jump_labels.get(&self.id) {
+        if let Some(labels) = doc.decorations.jump_labels.get(&self.id) {
             let style = theme.and_then(|t| t.find_highlight("ui.virtual.jump-label"));
             text_annotations.add_overlay(labels, style);
         }
 
         // characters that may hide, as marks (this fork: a Folio document's shell blocks)
-        if !doc.char_marks.before.is_empty() {
+        if !doc.decorations.char_marks.before.is_empty() {
             let style = theme.and_then(|t| {
                 t.find_highlight("ui.folio.run.char")
                     .or_else(|| t.find_highlight("warning"))
             });
             text_annotations
-                .add_overlay(&doc.char_marks.over, style)
-                .add_inline_annotations(&doc.char_marks.before, style);
+                .add_overlay(&doc.decorations.char_marks.over, style)
+                .add_inline_annotations(&doc.decorations.char_marks.before, style);
         }
 
         if let Some(DocumentInlayHints {
@@ -382,7 +382,7 @@ impl View {
             other_inlay_hints,
             padding_before_inlay_hints,
             padding_after_inlay_hints,
-        }) = doc.inlay_hints.get(&self.id)
+        }) = doc.decorations.inlay_hints.get(&self.id)
         {
             let type_style = theme.and_then(|t| t.find_highlight("ui.virtual.inlay-hint.type"));
             let parameter_style =
@@ -406,7 +406,7 @@ impl View {
                 color_swatches,
                 colors,
                 color_swatches_padding,
-            }) = &doc.color_swatches
+            }) = &doc.decorations.color_swatches
             {
                 for (color_swatch, color) in color_swatches.iter().zip(colors) {
                     text_annotations

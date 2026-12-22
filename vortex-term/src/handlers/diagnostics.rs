@@ -47,7 +47,7 @@ pub(super) fn register_hooks(handlers: &Handlers) {
             && !event.ghost_transaction
         {
             // Cancel the ongoing request, if present.
-            event.doc.pull_diagnostic_controller.cancel();
+            event.doc.decorations.pull_diagnostic_controller.cancel();
             let document_id = event.doc.id();
             send_blocking(&tx, PullDiagnosticsEvent { document_id });
 
@@ -168,7 +168,7 @@ fn request_document_diagnostics_for_language_servers(
         return;
     };
 
-    let cancel = doc.pull_diagnostic_controller.restart();
+    let cancel = doc.decorations.pull_diagnostic_controller.restart();
 
     let mut futures: FuturesUnordered<_> = language_servers
         .iter()
