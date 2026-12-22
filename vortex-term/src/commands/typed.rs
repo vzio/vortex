@@ -5666,7 +5666,7 @@ pub(super) fn execute_command(
     if event == PromptEvent::Validate {
         crate::modes::before_typed(cx.editor, cmd.in_mode);
         // the palette lists the commands run this session first (this fork)
-        cx.editor.remember_command(&format!(":{}", cmd.name));
+        super::remember_command(cx.editor, &format!(":{}", cmd.name));
     }
     (cmd.fun)(cx, args, event).map_err(|err| anyhow!("'{}': {err}", cmd.name))
 }

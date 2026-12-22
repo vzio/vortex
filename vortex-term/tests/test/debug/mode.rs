@@ -456,11 +456,7 @@ async fn the_debug_mode_command_toggles_and_the_palette_lists_it() -> anyhow::Re
     // ... and runs it
     e.h.keys("<ret>").await?;
     e.h.until("debug mode on", on).await;
-    assert!(e
-        .h
-        .app
-        .editor
-        .recent_commands
+    assert!(vortex_term::commands::recent_commands(&e.h.app.editor)
         .iter()
         .any(|name| name == "debug_mode"));
     e.h.finish().await
@@ -1616,8 +1612,7 @@ async fn the_breakpoint_commands_error_outside_debug_mode() -> anyhow::Result<()
         e.h.pump_for(Duration::from_millis(150)).await;
         e.h.keys("<ret>").await?;
         e.h.until(&format!("{command} to run"), |app| {
-            app.editor
-                .recent_commands
+            vortex_term::commands::recent_commands(&app.editor)
                 .iter()
                 .any(|name| name == command)
         })
