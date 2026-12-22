@@ -40,6 +40,10 @@ inherits = "test"
 package.vortex-core.opt-level = 2
 package.vortex-tui.opt-level = 2
 package.vortex-term.opt-level = 2
+package.vortex-tree-house.opt-level = 2
+# The dependencies are built once, and every test loads a configuration, compiles queries and
+# reads repositories with them.
+package."*".opt-level = 2
 
 [workspace.dependencies]
 tree-house = { path = "./vortex-tree-house", package = "vortex-tree-house" }

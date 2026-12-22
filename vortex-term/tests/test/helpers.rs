@@ -2,6 +2,7 @@ use std::{
     io::{Read, Write},
     mem::replace,
     path::PathBuf,
+    sync::LazyLock,
     time::Duration,
 };
 
@@ -242,7 +243,9 @@ pub async fn test_key_sequence_with_input_text<T: Into<TestCase>>(
 /// Generates language config loader that merge in overrides, like a user language
 /// config. The argument string must be a raw TOML document.
 pub fn test_syntax_loader(overrides: Option<String>) -> vortex_core::syntax::Loader {
-    let mut lang = vortex_loader::config::default_lang_config();
+    static LANGUAGES: LazyLock<toml::Value> =
+        LazyLock::new(vortex_loader::config::default_lang_config);
+    let mut lang = LANGUAGES.clone();
 
     if let Some(overrides) = overrides {
         let override_toml = toml::from_str(&overrides).unwrap();
@@ -325,6 +328,9 @@ pub fn test_editor_config() -> vortex_view::editor::Config {
             enable: false,
             ..Default::default()
         },
+        // Every key of a test waits for the editor to be idle, see `Application::is_busy`. (More
+        // than the 33 ms after which a requested frame is drawn.)
+        idle_timeout: Duration::from_millis(40),
         // No dashboard over the empty buffer or instead of the file picker of
         // `vx <folder>`: the tests of the dashboard turn it on.
         dashboard: vortex_view::editor::DashboardStartup::Never,
@@ -475,6 +481,18 @@ impl AppBuilder {
 
         Ok(app)
     }
+}
+
+/// The idle timeout of the default configuration.
+pub const PATIENT: Duration = Duration::from_millis(250);
+
+/// Makes the keys sent to `app` wait as long as in an editor with the default configuration: for
+/// a test that looks at what shows a while after a key, without a condition to wait for.
+pub fn patient(app: &Application) {
+    let mut config = app.editor.config().clone();
+    config.idle_timeout = PATIENT;
+    let update = vortex_view::editor::ConfigEvent::Update(Box::new(config));
+    app.editor.config_events.0.send(update).unwrap();
 }
 
 pub async fn run_event_loop_until_idle(app: &mut Application) {

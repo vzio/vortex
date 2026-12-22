@@ -2894,6 +2894,7 @@ async fn the_flash_fades_toward_the_mode_background_while_watch_mode_is_on() {
         return;
     };
     let mut session = Session::new();
+    super::helpers::patient(&session.app);
     session.app.editor.theme = theme_of(
         r##"
 "ui.background" = { bg = "#ffffff" }
@@ -2923,6 +2924,7 @@ async fn the_flash_fades_toward_the_popup_background_without_a_mode_background()
         return;
     };
     let mut session = Session::new();
+    super::helpers::patient(&session.app);
     session.app.editor.theme = theme_of(
         r##"
 "ui.background" = { bg = "#ffffff" }
@@ -2951,6 +2953,7 @@ async fn the_flash_of_n_after_esc_fades_toward_the_buffer_background() {
         return;
     };
     let mut session = Session::new();
+    super::helpers::patient(&session.app);
     session.app.editor.theme = theme_of(
         r##"
 "ui.background" = { bg = "#ffffff" }
@@ -3191,6 +3194,7 @@ async fn clicking_the_mark_enters_watch_mode() {
         return;
     };
     let mut session = Session::new();
+    super::helpers::patient(&session.app);
     session.start_and_leave().await;
     edit("a.txt", 2, "a2 agent");
     session

@@ -19,7 +19,7 @@ use super::codex::{codex, open_at, place, repo};
 use super::debug::harness::Harness;
 use super::fake_lsp::{fake_languages_toml, languages_toml, Log, Script};
 use super::git_log::{screen_rows, Session};
-use super::helpers::{kinds, test_config, test_syntax_loader, AppBuilder};
+use super::helpers::{kinds, test_config, test_syntax_loader, AppBuilder, PATIENT};
 
 const DEADLINE: Duration = Duration::from_secs(20);
 
@@ -108,6 +108,7 @@ impl Fixture {
         prepare(&root);
         let aux = tempfile::tempdir().unwrap();
         let mut config = test_config();
+        config.editor.idle_timeout = PATIENT;
         let loader = match script {
             Some(script) => {
                 config.editor.lsp.enable = true;

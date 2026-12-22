@@ -1,0 +1,54 @@
+//! When the editor of an integration test has settled, for the test to look at it.
+//!
+//! The tests' idle timeout is short, as most keys start nothing. What does start something (a
+//! frame that was asked for, a job, work on a blocking thread, a task a new editor doesn't have: a
+//! language server, Codex gathering) gets the time of the default timeout before the editor counts
+//! as idle.
+
+use std::time::{Duration, Instant};
+
+use tokio::runtime::Handle;
+use vortex_view::Editor;
+
+use crate::job::Jobs;
+
+pub(super) struct Settling {
+    last_event: Instant,
+    /// The last event but the redraws: a spinner asks for them as long as it turns.
+    last_change: Instant,
+    /// The tasks a new editor has.
+    own_tasks: usize,
+}
+
+impl Settling {
+    pub(super) fn new() -> Self {
+        Self {
+            last_event: Instant::now(),
+            last_change: Instant::now(),
+            own_tasks: Handle::current().metrics().num_alive_tasks(),
+        }
+    }
+
+    pub(super) fn redrawn(&mut self) {
+        self.last_event = Instant::now();
+    }
+
+    pub(super) fn changed(&mut self) {
+        self.last_event = Instant::now();
+        self.last_change = self.last_event;
+    }
+
+    /// Whether an idle moment comes too early.
+    pub(super) fn is_busy(&self, editor: &Editor, jobs: &Jobs) -> bool {
+        const LIMIT: Duration = Duration::from_millis(250);
+        // (the timer runs out once more)
+        let limit = LIMIT.saturating_sub(editor.config().idle_timeout);
+        let runtime = Handle::current().metrics();
+        let busy = editor.needs_redraw
+            || runtime.num_alive_tasks() > self.own_tasks
+            || runtime.num_blocking_threads() > runtime.num_idle_blocking_threads()
+            || runtime.blocking_queue_depth() > 0
+            || !jobs.wait_futures.is_empty();
+        busy && self.last_event.elapsed() < limit && self.last_change.elapsed() < 2 * LIMIT
+    }
+}
