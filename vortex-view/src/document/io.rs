@@ -1,0 +1,734 @@
+//! A document and the disk: opening, saving, formatting, reloading, its path and encoding, and
+//! whether the file changed or is read-only.
+
+use anyhow::{anyhow, bail, Error};
+use arc_swap::access::DynAccess;
+use arc_swap::ArcSwap;
+use futures_util::future::BoxFuture;
+use futures_util::FutureExt;
+use vortex_core::command_line::Token;
+use vortex_core::encoding::Encoding;
+use vortex_core::syntax::config::LanguageServerFeature;
+use vortex_stdx::faccess::{copy_metadata, readonly};
+use vortex_vcs::DiffProviderRegistry;
+
+use std::fmt::Display;
+use std::future::Future;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use vortex_core::{
+    editor_config::EditorConfig,
+    encoding,
+    indent::IndentStyle,
+    syntax::{self},
+    Rope, Transaction,
+};
+
+use crate::{editor::Config, expansion, DocumentId, Editor, View};
+
+use vortex_lsp::lsp;
+
+use super::{from_reader, to_writer, DiskChange, DiskState, Document};
+
+/// A snapshot of the text of a document that we want to write out to disk
+#[derive(Debug, Clone)]
+pub struct DocumentSavedEvent {
+    pub revision: usize,
+    pub save_time: SystemTime,
+    pub doc_id: DocumentId,
+    pub path: PathBuf,
+    pub text: Rope,
+}
+
+pub type DocumentSavedEventResult = Result<DocumentSavedEvent, anyhow::Error>;
+
+pub type DocumentSavedEventFuture = BoxFuture<'static, DocumentSavedEventResult>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum DocumentOpenError {
+    #[error("path must be a regular file, symlink, or directory")]
+    IrregularFile,
+    #[error(transparent)]
+    IoError(#[from] io::Error),
+}
+
+impl Document {
+    // TODO: async fn?
+    /// Create a new document from `path`. Encoding is auto-detected, but it can be manually
+    /// overwritten with the `encoding` parameter.
+    pub fn open(
+        path: &Path,
+        mut encoding: Option<&'static Encoding>,
+        detect_language: bool,
+        config: Arc<dyn DynAccess<Config>>,
+        syn_loader: Arc<ArcSwap<syntax::Loader>>,
+    ) -> Result<Self, DocumentOpenError> {
+        // If the path is not a regular file (e.g.: /dev/random) it should not be opened.
+        if path.metadata().is_ok_and(|metadata| !metadata.is_file()) {
+            return Err(DocumentOpenError::IrregularFile);
+        }
+
+        let editor_config = if config.load().editor_config {
+            EditorConfig::find(path)
+        } else {
+            EditorConfig::default()
+        };
+        encoding = encoding.or(editor_config.encoding);
+
+        // Open the file if it exists, otherwise assume it is a new file (and thus empty).
+        let mut disk = None;
+        let (rope, encoding, has_bom) = if path.exists() {
+            let mut file = std::fs::File::open(path)?;
+            let mtime_len = DiskState::stat(path);
+            let mut bytes = Vec::new();
+            io::Read::read_to_end(&mut file, &mut bytes)?;
+            disk = mtime_len.map(|mtime_len| DiskState::of(mtime_len, &bytes));
+            from_reader(&mut &bytes[..], encoding)?
+        } else {
+            let line_ending = editor_config
+                .line_ending
+                .unwrap_or_else(|| config.load().default_line_ending.into());
+            let encoding = encoding.unwrap_or(encoding::UTF_8);
+            (Rope::from(line_ending.as_str()), encoding, false)
+        };
+
+        let loader = syn_loader.load();
+        let mut doc = Self::from(rope, Some((encoding, has_bom)), config, syn_loader);
+
+        // set the path and try detecting the language
+        doc.set_path_impl(Some(path), false);
+        doc.disk.loaded(disk);
+        if detect_language {
+            doc.detect_language(&loader);
+        }
+
+        doc.editor_config = editor_config;
+        doc.detect_indent_and_line_ending();
+
+        Ok(doc)
+    }
+
+    /// The same as [`format`], but only returns formatting changes if auto-formatting
+    /// is configured.
+    pub fn auto_format(
+        &self,
+        editor: &Editor,
+    ) -> Option<BoxFuture<'static, Result<Transaction, FormatterError>>> {
+        if self.language_config()?.auto_format {
+            self.format(editor)
+        } else {
+            None
+        }
+    }
+
+    /// If supported, returns the changes that should be applied to this document in order
+    /// to format it nicely.
+    // We can't use anyhow::Result here since the output of the future has to be
+    // clonable to be used as shared future. So use a custom error type.
+    pub fn format(
+        &self,
+        editor: &Editor,
+    ) -> Option<BoxFuture<'static, Result<Transaction, FormatterError>>> {
+        if let Some((fmt_cmd, fmt_args)) = self
+            .language_config()
+            .and_then(|c| c.formatter.as_ref())
+            .and_then(|formatter| {
+                Some((
+                    vortex_stdx::env::which(&formatter.command).ok()?,
+                    &formatter.args,
+                ))
+            })
+        {
+            log::debug!(
+                "formatting '{}' with command '{}', args {fmt_args:?}",
+                self.display_name(),
+                fmt_cmd.display(),
+            );
+            use std::process::Stdio;
+            let text = self.text().clone();
+
+            let mut process = tokio::process::Command::new(&fmt_cmd);
+
+            if let Some(doc_dir) = self.path.as_ref().and_then(|path| path.parent()) {
+                process.current_dir(doc_dir);
+            }
+
+            let args = match fmt_args
+                .iter()
+                .map(|content| expansion::expand(editor, Token::expand(content)))
+                .collect::<Result<Vec<_>, _>>()
+            {
+                Ok(args) => args,
+                Err(err) => {
+                    log::error!("Failed to expand formatter arguments: {err}");
+                    return None;
+                }
+            };
+
+            process
+                .args(args.iter().map(AsRef::as_ref))
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+
+            let formatting_future = async move {
+                let mut process = process
+                    .spawn()
+                    .map_err(|e| FormatterError::SpawningFailed {
+                        command: fmt_cmd.to_string_lossy().into(),
+                        error: e.kind(),
+                    })?;
+
+                let mut stdin = process.stdin.take().ok_or(FormatterError::BrokenStdin)?;
+                let input_text = text.clone();
+                let input_task = tokio::spawn(async move {
+                    to_writer(&mut stdin, (encoding::UTF_8, false), &input_text).await
+                    // Note that `stdin` is dropped here, causing the pipe to close. This can
+                    // avoid a deadlock with `wait_with_output` below if the process is waiting on
+                    // stdin to close before exiting.
+                });
+                let (input_result, output_result) = tokio::join! {
+                    input_task,
+                    process.wait_with_output(),
+                };
+                let _ = input_result.map_err(|_| FormatterError::BrokenStdin)?;
+                let output = output_result.map_err(|_| FormatterError::WaitForOutputFailed)?;
+
+                if !output.status.success() {
+                    if !output.stderr.is_empty() {
+                        let err = String::from_utf8_lossy(&output.stderr).to_string();
+                        log::error!("Formatter error: {}", err);
+                        return Err(FormatterError::NonZeroExitStatus(Some(err)));
+                    }
+
+                    return Err(FormatterError::NonZeroExitStatus(None));
+                } else if !output.stderr.is_empty() {
+                    log::debug!(
+                        "Formatter printed to stderr: {}",
+                        String::from_utf8_lossy(&output.stderr)
+                    );
+                }
+
+                let str = std::str::from_utf8(&output.stdout)
+                    .map_err(|_| FormatterError::InvalidUtf8Output)?;
+
+                Ok(vortex_core::diff::compare_ropes(&text, &Rope::from(str)))
+            };
+            return Some(formatting_future.boxed());
+        };
+
+        let text = self.text.clone();
+        // finds first language server that supports formatting and then formats
+        let language_server = self
+            .language_servers_with_feature(LanguageServerFeature::Format)
+            .next()?;
+        let offset_encoding = language_server.offset_encoding();
+        let request = language_server.text_document_formatting(
+            self.identifier(),
+            lsp::FormattingOptions {
+                tab_size: self.tab_width() as u32,
+                insert_spaces: matches!(self.indent_style, IndentStyle::Spaces(_)),
+                ..Default::default()
+            },
+            None,
+        )?;
+
+        let fut = async move {
+            let edits = request
+                .await
+                .unwrap_or_else(|e| {
+                    log::warn!("LSP formatting failed: {}", e);
+                    Default::default()
+                })
+                .unwrap_or_default();
+            Ok(vortex_lsp::util::generate_transaction_from_edits(
+                &text,
+                edits,
+                offset_encoding,
+            ))
+        };
+        Some(fut.boxed())
+    }
+
+    pub fn save<P: Into<PathBuf>>(
+        &mut self,
+        path: Option<P>,
+        force: bool,
+    ) -> Result<
+        impl Future<Output = Result<DocumentSavedEvent, anyhow::Error>> + 'static + Send,
+        anyhow::Error,
+    > {
+        let path = path.map(|path| path.into());
+        self.save_impl(path, force)
+
+        // futures_util::future::Ready<_>,
+    }
+
+    /// The `Document`'s text is encoded according to its encoding and written to the file located
+    /// at its `path()`.
+    fn save_impl(
+        &mut self,
+        path: Option<PathBuf>,
+        force: bool,
+    ) -> Result<
+        impl Future<Output = Result<DocumentSavedEvent, anyhow::Error>> + 'static + Send,
+        anyhow::Error,
+    > {
+        log::debug!(
+            "submitting save of doc '{:?}'",
+            self.path().map(|path| path.to_string_lossy())
+        );
+
+        // we clone and move text + path into the future so that we asynchronously save the current
+        // state without blocking any further edits.
+        let text = self.text().clone();
+
+        let path = match path {
+            Some(path) => vortex_stdx::path::canonicalize(path),
+            None => {
+                if self.path.is_none() {
+                    bail!("Can't save with no path set!");
+                }
+                self.path.as_ref().unwrap().clone()
+            }
+        };
+
+        let identifier = self.path().map(|_| self.identifier());
+        let language_servers: Vec<_> = self.language_servers.values().cloned().collect();
+
+        // mark changes up to now as saved
+        let current_rev = self.get_current_revision();
+        let doc_id = self.id();
+        let atomic_save = self.config.load().atomic_save;
+
+        let encoding_with_bom_info = (self.encoding, self.has_bom);
+
+        // Protect against overwriting changes made externally. Only a real change of the
+        // content counts, not a new modification time.
+        if !force && self.path.as_ref() == Some(&path) && self.disk_change() == DiskChange::Changed
+        {
+            bail!(
+                "{} changed on disk: :reload to load it, or :write! to overwrite it",
+                self.display_name()
+            );
+        }
+
+        // We encode the file according to the `Document`'s encoding.
+        let future = async move {
+            use tokio::fs;
+            if let Some(parent) = path.parent() {
+                // TODO: display a prompt asking the user if the directories should be created
+                if !parent.exists() {
+                    if force {
+                        std::fs::DirBuilder::new().recursive(true).create(parent)?;
+                    } else {
+                        bail!("can't save file, parent directory does not exist (use :w! to create it)");
+                    }
+                }
+            }
+
+            let write_path = tokio::fs::read_link(&path)
+                .await
+                .ok()
+                .and_then(|p| {
+                    if p.is_relative() {
+                        path.parent().map(|parent| parent.join(p))
+                    } else {
+                        Some(p)
+                    }
+                })
+                .unwrap_or_else(|| path.clone());
+
+            if readonly(&write_path) {
+                bail!(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "Path is read only"
+                ));
+            }
+
+            // Assume it is a hardlink to prevent data loss if the metadata cant be read
+            let is_hardlink = vortex_stdx::faccess::hardlink_count(&write_path).unwrap_or(2) > 1;
+            let is_symlink = match tokio::fs::symlink_metadata(&write_path).await {
+                Ok(meta) => meta.is_symlink(),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => false,
+                Err(err) => return Err(err.into()),
+            };
+            let must_copy = is_hardlink || is_symlink;
+            let backup = if path.exists() && atomic_save {
+                let path_ = write_path.clone();
+                // hacks: we use tempfile to handle the complex task of creating
+                // non clobbered temporary path for us we don't want
+                // the whole automatically delete path on drop thing
+                // since the path doesn't exist yet, we just want
+                // the path
+                tokio::task::spawn_blocking(move || -> Option<PathBuf> {
+                    let mut builder = tempfile::Builder::new();
+                    builder.prefix(path_.file_name()?).suffix(".bck");
+
+                    let backup_path = if must_copy {
+                        builder
+                            .make_in(path_.parent()?, |backup| std::fs::copy(&path_, backup))
+                            .ok()?
+                            .into_temp_path()
+                    } else {
+                        builder
+                            .make_in(path_.parent()?, |backup| std::fs::rename(&path_, backup))
+                            .ok()?
+                            .into_temp_path()
+                    };
+
+                    backup_path.keep().ok()
+                })
+                .await
+                .ok()
+                .flatten()
+            } else {
+                None
+            };
+
+            let write_result: anyhow::Result<_> = async {
+                let mut dst = tokio::fs::File::create(&write_path).await?;
+                to_writer(&mut dst, encoding_with_bom_info, &text).await?;
+                // Ignore ENOTSUP/EOPNOTSUPP (Operation not supported) errors from sync_all()
+                // This is known to occur on SMB filesystems on macOS where fsync is not supported
+                match dst.sync_all().await {
+                    Ok(_) => (),
+                    Err(err) if err.kind() == io::ErrorKind::Unsupported => (),
+                    // Some extra OS errors are thrown on macOS for example if fsync is not
+                    // available for this filesystem. NOTE: on macOS, ENOTSUP and EOPNOTSUPP are
+                    // not the same code, so we need to suppress the unreachable_patterns lint on
+                    // Unix generally.
+                    #[allow(unreachable_patterns)]
+                    Err(err)
+                        if matches!(err.raw_os_error(), Some(libc::ENOTSUP | libc::EOPNOTSUPP)) => {
+                    }
+                    Err(err) => return Err(err.into()),
+                }
+                Ok(())
+            }
+            .await;
+
+            let save_time = match fs::metadata(&write_path).await {
+                Ok(metadata) => metadata.modified().unwrap_or(SystemTime::now()),
+                Err(_) => SystemTime::now(),
+            };
+
+            if let Some(backup) = backup {
+                if must_copy {
+                    let mut delete = true;
+                    if write_result.is_err() {
+                        // Restore backup
+                        let _ = tokio::fs::copy(&backup, &write_path).await.map_err(|e| {
+                            delete = false;
+                            log::error!("Failed to restore backup on write failure: {e}")
+                        });
+                    }
+
+                    if delete {
+                        // Delete backup
+                        let _ = tokio::fs::remove_file(backup)
+                            .await
+                            .map_err(|e| log::error!("Failed to remove backup file on write: {e}"));
+                    }
+                } else if write_result.is_err() {
+                    // restore backup
+                    let _ = tokio::fs::rename(&backup, &write_path)
+                        .await
+                        .map_err(|e| log::error!("Failed to restore backup on write failure: {e}"));
+                } else {
+                    // copy metadata and delete backup
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = copy_metadata(&backup, &write_path)
+                            .map_err(|e| log::error!("Failed to copy metadata on write: {e}"));
+                        let _ = std::fs::remove_file(backup)
+                            .map_err(|e| log::error!("Failed to remove backup file on write: {e}"));
+                    })
+                    .await;
+                }
+            }
+
+            write_result?;
+
+            let event = DocumentSavedEvent {
+                revision: current_rev,
+                save_time,
+                doc_id,
+                path,
+                text: text.clone(),
+            };
+
+            for language_server in language_servers {
+                if !language_server.is_initialized() {
+                    continue;
+                }
+                if let Some(id) = identifier.clone() {
+                    language_server.text_document_did_save(id, &text);
+                }
+            }
+
+            Ok(event)
+        };
+
+        Ok(future)
+    }
+
+    pub fn pickup_last_saved_time(&mut self) {
+        let last_saved_time = match self.path() {
+            Some(path) => match path.metadata() {
+                Ok(metadata) => match metadata.modified() {
+                    Ok(mtime) => mtime,
+                    Err(err) => {
+                        log::debug!("Could not fetch file system's mtime, falling back to current system time: {}", err);
+                        SystemTime::now()
+                    }
+                },
+                Err(err) => {
+                    log::debug!("Could not fetch file system's mtime, falling back to current system time: {}", err);
+                    SystemTime::now()
+                }
+            },
+            None => SystemTime::now(),
+        };
+        self.disk.set_last_saved_time(last_saved_time);
+    }
+
+    /// Compares the file on disk with what this document loaded or last wrote.
+    ///
+    /// Costs a `stat` when the modification time and size are the same. Otherwise the file is
+    /// read and hashed: the same content only updates the stored state (and
+    /// `last_saved_time`), so touching a file is not a change.
+    pub fn disk_change(&mut self) -> DiskChange {
+        self.disk.change(self.path.as_deref())
+    }
+
+    /// Whether the user was not yet told that the disk content found by the last
+    /// [`Self::disk_change`] is different. Asking counts as telling.
+    pub fn take_disk_change_warning(&mut self) -> bool {
+        self.disk.take_warning()
+    }
+
+    /// Takes the file as it is now for the state of the disk.
+    pub(super) fn refresh_disk_state(&mut self) {
+        self.disk.refresh(self.path.as_deref());
+    }
+
+    // Detect if the file is readonly and change the readonly field if necessary
+    pub fn detect_readonly(&mut self) {
+        // Allows setting the flag for files the user cannot modify, like root files
+        self.readonly = match &self.path {
+            None => false,
+            Some(p) => readonly(p),
+        };
+    }
+
+    /// Reload the document from its path.
+    pub fn reload(
+        &mut self,
+        view: &mut View,
+        provider_registry: &DiffProviderRegistry,
+        trust_full: bool,
+    ) -> Result<(), Error> {
+        let encoding = self.encoding;
+        let path = match self.path() {
+            None => return Ok(()),
+            Some(path) => match path.exists() {
+                true => path.to_owned(),
+                false => bail!("can't find file to reload from {:?}", self.display_name()),
+            },
+        };
+
+        // Once we have a valid path we check if its readonly status has changed
+        self.detect_readonly();
+
+        let mtime_len = DiskState::stat(&path);
+        let bytes = std::fs::read(&path)?;
+        let (rope, ..) = from_reader(&mut &bytes[..], Some(encoding))?;
+        self.disk
+            .loaded(mtime_len.map(|mtime_len| DiskState::of(mtime_len, &bytes)));
+
+        // Calculate the difference between the buffer and source text, and apply it.
+        // This is not considered a modification of the contents of the file regardless
+        // of the encoding.
+        let transaction = vortex_core::diff::compare_ropes(self.text(), &rope);
+        self.apply(&transaction, view.id);
+        self.append_changes_to_history(view);
+        self.reset_modified();
+        self.pickup_last_saved_time();
+        self.detect_indent_and_line_ending();
+
+        match provider_registry.get_diff_base(&path, trust_full) {
+            Some(diff_base) => self.set_diff_base(diff_base),
+            None => self.diffs.clear_base(),
+        }
+
+        self.diffs
+            .set_head(provider_registry.get_current_head_name(&path, trust_full));
+
+        Ok(())
+    }
+
+    /// Sets the [`Document`]'s encoding with the encoding correspondent to `label`.
+    pub fn set_encoding(&mut self, label: &str) -> Result<(), Error> {
+        let encoding =
+            Encoding::for_label(label.as_bytes()).ok_or_else(|| anyhow!("unknown encoding"))?;
+
+        self.encoding = encoding;
+
+        Ok(())
+    }
+
+    /// Returns the [`Document`]'s current encoding.
+    pub fn encoding(&self) -> &'static Encoding {
+        self.encoding
+    }
+
+    /// sets the document path without sending events to various
+    /// observers (like LSP), in most cases `Editor::set_doc_path`
+    /// should be used instead
+    pub fn set_path(&mut self, path: Option<&Path>) {
+        self.set_path_impl(path, true);
+    }
+
+    fn set_path_impl(&mut self, path: Option<&Path>, read_disk: bool) {
+        let path = path.map(vortex_stdx::path::canonicalize);
+
+        // `take` to remove any prior relative path that may have existed.
+        // This will get set in `relative_path()`.
+        self.relative_path.take();
+        // Same story: invalidate so the next workspace_root() recomputes against the new path.
+        self.workspace_root.take();
+
+        // if parent doesn't exist we still want to open the document
+        // and error out when document is saved
+        self.path = path;
+
+        self.detect_readonly();
+        self.pickup_last_saved_time();
+        if read_disk {
+            self.refresh_disk_state();
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum FormatterError {
+    SpawningFailed {
+        command: String,
+        error: std::io::ErrorKind,
+    },
+    BrokenStdin,
+    WaitForOutputFailed,
+    InvalidUtf8Output,
+    NonZeroExitStatus(Option<String>),
+}
+
+impl std::error::Error for FormatterError {}
+
+impl Display for FormatterError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SpawningFailed { command, error } => {
+                write!(f, "Failed to spawn formatter {}: {:?}", command, error)
+            }
+            Self::BrokenStdin => write!(f, "Could not write to formatter stdin"),
+            Self::WaitForOutputFailed => write!(f, "Waiting for formatter output failed"),
+            Self::InvalidUtf8Output => write!(f, "Invalid UTF-8 formatter output"),
+            Self::NonZeroExitStatus(Some(output)) => write!(f, "Formatter error: {}", output),
+            Self::NonZeroExitStatus(None) => {
+                write!(f, "Formatter exited with non zero exit status")
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use arc_swap::ArcSwap;
+
+    use super::*;
+
+    fn open_doc(path: &Path) -> Document {
+        let config = Arc::new(ArcSwap::new(Arc::new(crate::editor::Config::default())));
+        let loader = Arc::new(ArcSwap::from_pointee(syntax::Loader::default()));
+        Document::open(path, None, false, config, loader).unwrap()
+    }
+
+    fn set_mtime(path: &Path, secs: u64) {
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+            .unwrap();
+    }
+
+    #[test]
+    fn disk_change_detects_real_changes_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("file.txt");
+        std::fs::write(&path, "one\n").unwrap();
+        set_mtime(&path, 1_000_000);
+        let mut doc = open_doc(&path);
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+
+        // touched, same content: unchanged, and the state follows
+        set_mtime(&path, 1_000_100);
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+        assert_eq!(
+            doc.disk.last_saved_time(),
+            path.metadata().unwrap().modified().unwrap()
+        );
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+
+        // other content, even of the same size
+        std::fs::write(&path, "two\n").unwrap();
+        set_mtime(&path, 1_000_200);
+        assert_eq!(doc.disk_change(), DiskChange::Changed);
+        assert!(doc.take_disk_change_warning());
+        assert_eq!(doc.disk_change(), DiskChange::Changed);
+        assert!(!doc.take_disk_change_warning());
+
+        // and it can't be saved over without force
+        assert!(doc.save_impl(None, false).is_err());
+
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(doc.disk_change(), DiskChange::Missing);
+    }
+
+    #[test]
+    fn disk_change_is_unchanged_after_reload_and_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("file.txt");
+        std::fs::write(&path, "one\n").unwrap();
+        let mut doc = open_doc(&path);
+
+        std::fs::write(&path, "other\n").unwrap();
+        set_mtime(&path, 2_000_000);
+        assert_eq!(doc.disk_change(), DiskChange::Changed);
+        let mut view = View::new(doc.id(), Default::default());
+        doc.ensure_view_init(view.id);
+        doc.reload(&mut view, &DiffProviderRegistry::default(), false)
+            .unwrap();
+        assert_eq!(doc.text().to_string(), "other\n");
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+
+        // a save refreshes the state
+        std::fs::write(&path, "written\n").unwrap();
+        set_mtime(&path, 2_000_100);
+        doc.set_last_saved_revision(0, SystemTime::now());
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+    }
+
+    #[test]
+    fn disk_change_ignores_files_that_did_not_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("new.txt");
+        let mut doc = open_doc(&path);
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+        std::fs::write(&path, "created\n").unwrap();
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+    }
+}
