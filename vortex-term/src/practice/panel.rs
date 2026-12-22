@@ -31,6 +31,7 @@
 //! | `ui.practice.solved` | the line with the result once solved | `diff.plus`, `info` (bold) |
 //! | `ui.practice.dim` | secondary text, and the bar before the goal (its foreground) | `ui.text.inactive`, `comment`, else dim |
 
+use crate::events::AfterWindows;
 use tui::buffer::Buffer as Surface;
 use tui::widgets::{Block, Widget};
 use vortex_core::unicode::width::UnicodeWidthChar;
@@ -617,9 +618,13 @@ fn panel_area(editor_area: Rect, width: u16, text_rows: u16, lines: usize) -> Re
     }
 }
 
+pub(crate) fn draw_panel(event: &mut AfterWindows) {
+    render(event.editor, event.area, event.surface);
+}
+
 /// Draws the panel in `editor_area`, if there is an exercise open in the focused view, the panel
 /// is not hidden and the popup with the keys of a pending command isn't showing.
-pub fn render(editor: &Editor, editor_area: Rect, surface: &mut Surface) {
+fn render(editor: &Editor, editor_area: Rect, surface: &mut Surface) {
     if !session::panel_visible() {
         return;
     }

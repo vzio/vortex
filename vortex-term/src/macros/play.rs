@@ -27,6 +27,7 @@ use vortex_view::{
     Editor,
 };
 
+use crate::events::PlaybackEnded;
 use crate::{
     compositor::{self, Compositor},
     ui::{modebar, EditorView},
@@ -198,7 +199,7 @@ fn finish(editor: &mut Editor) {
     // nothing else plays once it is over (a key's macro of the keymap that played it included)
     editor.macro_replaying.clear();
     editor.squash_undo(&playback.undo);
-    crate::practice::after_playback(editor);
+    vortex_event::dispatch(PlaybackEnded { editor });
 }
 
 /// `Esc` while a macro plays: it stops where it is, and what it left half done is left as

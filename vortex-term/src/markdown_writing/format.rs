@@ -2,6 +2,7 @@
 //! fails, the built-in table alignment runs instead and the file is still written, with a note
 //! after the `written` message. `:w --no-format` skips both, and so does `auto-format = false`.
 
+use crate::events::BeforeUnformattedSave;
 use vortex_view::{Document, DocumentId, Editor, ViewId};
 
 use super::{is_markdown, tables};
@@ -63,7 +64,8 @@ pub fn fall_back(editor: &mut Editor, doc: DocumentId, view: ViewId, why: Why) -
 
 /// Before saving document `doc` that has no formatter to run: the fallback, if it formats on
 /// save, with its note kept for the `written` message.
-pub fn before_save(editor: &mut Editor, doc: DocumentId, view: ViewId) {
+pub(crate) fn before_save(event: &mut BeforeUnformattedSave) {
+    let (editor, doc, view) = (&mut *event.editor, event.doc, event.view);
     if !editor.documents.get(&doc).is_some_and(formats_on_save) {
         return;
     }

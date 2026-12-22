@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use arc_swap::ArcSwap;
 use diagnostics::PullAllDocumentsDiagnosticHandler;
-use vortex_event::AsyncHook;
+use vortex_event::{runtime_local, AsyncHook};
 
 use crate::config::Config;
 use crate::events;
@@ -33,16 +33,14 @@ mod snippet;
 mod workspace_trust;
 
 pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
-    // once per process: the registry panics on an event registered twice, and the unit tests that
-    // build an editor each set the handlers up. The integration tests have a registry per runtime,
-    // so each registers its own.
-    #[cfg(not(feature = "integration"))]
-    {
+    // once per registry, whatever the number of editors: these hooks are told the editor
+    runtime_local! {
         static EVENTS: std::sync::Once = std::sync::Once::new();
-        EVENTS.call_once(events::register);
     }
-    #[cfg(feature = "integration")]
-    events::register();
+    EVENTS.call_once(|| {
+        events::register();
+        crate::features::register_hooks();
+    });
 
     let event_tx = completion::CompletionHandler::new(config).spawn();
     let signature_hints = SignatureHelpHandler::new().spawn();

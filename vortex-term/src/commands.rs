@@ -290,14 +290,15 @@ impl MappableCommand {
                 if !crate::screens::allows(cx.editor, *effect) {
                     return;
                 }
-                // `q` closes a past version (this fork), as it closes the diff it can come from
-                if *name == "replay_macro"
-                    && cx.editor.mode() == vortex_view::document::Mode::Normal
-                {
-                    if let Some(doc) = crate::past::focused(cx.editor) {
-                        crate::past::close(cx.editor, doc);
-                        return;
-                    }
+                let mut before = crate::events::BeforeCommand {
+                    name,
+                    effect: *effect,
+                    taken: false,
+                    editor: cx.editor,
+                };
+                vortex_event::dispatch_mut(&mut before);
+                if before.taken {
+                    return;
                 }
                 // in watch mode and debug mode, moving waits until you look around, and editing
                 // until you leave it; a command that walks a terminal's lines (this fork) is the

@@ -23,6 +23,7 @@ use vortex_view::{
 };
 
 use super::panel;
+use crate::events::{AfterWindows, BeforeWindows};
 use crate::{job, ui::hex_view};
 
 /// While playing, memory views are read at most this often (about the screen's rate), not at
@@ -261,6 +262,21 @@ fn memory_screens(editor: &Editor) -> Vec<ScreenId> {
         .collect()
 }
 
+/// Whether a screen shows memory.
+pub(crate) fn any(editor: &Editor) -> bool {
+    editor
+        .hex_screens()
+        .any(|(_, view)| view.buffer.is_memory())
+}
+
+pub(crate) fn before_windows(event: &mut BeforeWindows) {
+    sync_rewind(event.editor);
+}
+
+pub(crate) fn after_windows(event: &mut AfterWindows) {
+    load_wanted(event.editor);
+}
+
 /// The memory a screen shows.
 fn memory_of(editor: &Editor, screen: ScreenId) -> Option<&MemorySource> {
     editor.screens.state::<HexView>(screen)?.buffer.memory()
@@ -361,7 +377,7 @@ fn center(editor: &mut Editor, screen: ScreenId, address: u64) {
 /// Reads the pages the memory views drew without having them (or had from an earlier stop),
 /// while their program is stopped. Called after each frame. In rewind, they show the bytes
 /// recorded at the stop shown instead.
-pub fn load_wanted(editor: &mut Editor) {
+fn load_wanted(editor: &mut Editor) {
     let playing = editor.debug.spectator.mode != Mode::Paused;
     for id in memory_screens(editor) {
         let Some(memory) = memory_of(editor, id) else {
@@ -489,7 +505,7 @@ pub fn note(editor: &Editor, view: &HexView) -> Option<String> {
 
 /// In rewind, shows each memory view's bytes recorded at the stop shown (nothing for a view
 /// that wasn't recorded then); back live, memory again.
-pub fn sync_rewind(editor: &mut Editor) {
+fn sync_rewind(editor: &mut Editor) {
     let history = &editor.debug.spectator.history;
     let shown = history.at.and_then(|at| {
         let snapshot = history.stops.get(at)?;

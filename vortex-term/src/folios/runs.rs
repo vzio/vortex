@@ -35,6 +35,7 @@ use vortex_view::{
     DocumentId, Editor, ViewId,
 };
 
+use crate::events::DocumentDidSave;
 use crate::job;
 use blocks::{Key, Tag};
 use store::{Going, State};
@@ -582,10 +583,22 @@ fn cursor_run(editor: &Editor) -> Option<u64> {
     store::with(|runs| runs.going_of(path, &block.key))
 }
 
+/// Whether there are results of runs, or runs.
+pub(crate) fn any(_editor: &Editor) -> bool {
+    store::with(|runs| !runs.results.is_empty() || !runs.going.is_empty())
+}
+
+/// A save makes the results in its repository stale.
+pub(crate) fn saved(event: &mut DocumentDidSave) {
+    if let Some(doc) = event.editor.document(event.doc) {
+        changed(event.old_path.as_deref(), doc);
+    }
+}
+
 /// A file changed (a buffer edited or read again, a save): results go stale; a Folio document's
 /// edit drops the results of the blocks it no longer has.
-pub fn changed(doc: &vortex_view::Document) {
-    let Some(path) = doc.path() else {
+fn changed(path: Option<&Path>, doc: &vortex_view::Document) {
+    let Some(path) = path else {
         return;
     };
     store::with(|runs| {
@@ -660,7 +673,7 @@ pub fn register_hooks() {
     use vortex_view::events::{DocumentDidChange, DocumentDidClose, DocumentDidOpen};
     register_hook!(move |event: &mut DocumentDidChange<'_>| {
         if !event.ghost_transaction {
-            changed(event.doc);
+            changed(event.doc.path(), event.doc);
         }
         if super::is_folio_doc(event.doc) || !event.doc.char_marks.before.is_empty() {
             event.doc.char_marks = char_marks(event.doc);

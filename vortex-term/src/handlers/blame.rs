@@ -25,11 +25,35 @@ use vortex_view::{
     DocumentId, Editor, ViewId,
 };
 
+use crate::events::{DocumentDidSave, LineEnds, TerminalFocusGained};
 use crate::job;
+use crate::ui::text_decorations::blame::InlineBlame;
 
 /// How many blames are computed at the same time, over all documents.
 const MAX_COMPUTATIONS: usize = 2;
 static COMPUTATIONS: Semaphore = Semaphore::const_new(MAX_COMPUTATIONS);
+
+pub(crate) fn is_on(editor: &Editor) -> bool {
+    editor.config().inline_blame.enable
+}
+
+/// Other programs may have committed while the terminal was in the background.
+pub(crate) fn focus_gained(event: &mut TerminalFocusGained) {
+    request_all(event.editor);
+}
+
+pub(crate) fn saved(event: &mut DocumentDidSave) {
+    request(event.editor, event.doc);
+}
+
+/// The blame at the end of the lines, or of the cursor's.
+pub(crate) fn line_ends(event: &mut LineEnds) {
+    let theme = &event.editor.theme;
+    if let Some(blame) = InlineBlame::new(event.editor, event.doc, event.view, event.focused, theme)
+    {
+        event.decorations.add_decoration(blame);
+    }
+}
 
 /// Request the blame of a document to be brought up to date, if inline blame is enabled.
 pub fn request(editor: &mut Editor, doc_id: DocumentId) {

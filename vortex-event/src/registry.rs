@@ -73,7 +73,9 @@ runtime_local! {
 }
 
 pub(crate) fn with<T>(f: impl FnOnce(&Registry) -> T) -> T {
-    f(&REGISTRY.read())
+    // a hook may dispatch another event: that read must not wait for a writer that waits for
+    // this one
+    f(&REGISTRY.read_recursive())
 }
 
 pub(crate) fn with_mut<T>(f: impl FnOnce(&mut Registry) -> T) -> T {

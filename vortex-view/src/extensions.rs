@@ -12,6 +12,10 @@ use std::{
 pub struct Extensions(HashMap<TypeId, Box<dyn Any>>);
 
 impl Extensions {
+    pub fn has<T: Any>(&self) -> bool {
+        self.0.contains_key(&TypeId::of::<T>())
+    }
+
     pub fn get<T: Any>(&self) -> Option<&T> {
         self.0.get(&TypeId::of::<T>())?.downcast_ref()
     }
@@ -55,6 +59,7 @@ mod test {
         assert_eq!(extensions.insert("one"), None);
         assert_eq!(extensions.insert(2u8), Some(1));
         assert_eq!(extensions.get(), Some(&2u8));
+        assert!(extensions.has::<u8>() && !extensions.has::<u16>());
         *extensions.get_or_default::<u16>() += 3;
         *extensions.get_or_default::<u16>() += 4;
         assert_eq!(extensions.get_mut::<u16>(), Some(&mut 7));

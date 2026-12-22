@@ -48,6 +48,7 @@ use vortex_view::{Document, DocumentId, Editor, ViewId};
 
 use crate::commands::{self, MappableCommand};
 use crate::compositor::Compositor;
+use crate::events::{FocusMoved, Started};
 use crate::ui::{self, keyhelp::KeyHelp, overlay::overlaid, Picker, PickerColumn, PromptEvent};
 
 use page::Page;
@@ -68,6 +69,28 @@ pub fn opens_rendered(editor: &Editor, doc: &Document, browsing: bool) -> bool {
             MarkdownViewStartup::Browse => browsing,
             MarkdownViewStartup::Never => false,
         }
+}
+
+/// A Markdown file named on the command line opens rendered.
+pub(crate) fn started(event: &mut Started) {
+    let editor = &mut *event.editor;
+    if event.files_named && !event.over_files && opens_rendered(editor, doc!(editor), true) {
+        open(editor, Start::Source);
+    }
+}
+
+/// `markdown-view = "always"`: a Markdown buffer the focus comes to is rendered.
+pub(crate) fn follows_focus(editor: &Editor) -> bool {
+    editor.config().markdown_view == MarkdownViewStartup::Always
+}
+
+/// The focus came to another text window or buffer: a Markdown one shows its page from the next
+/// frame.
+pub(crate) fn focus_moved(event: &mut FocusMoved) {
+    let editor = &mut *event.editor;
+    if is_markdown(doc!(editor)) && editor.mode() == Mode::Normal {
+        open(editor, Start::Source);
+    }
 }
 
 /// Where the render mode starts.

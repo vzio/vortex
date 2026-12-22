@@ -25,6 +25,7 @@ use vortex_view::events::{DocumentDidChange, DocumentDidOpen, DocumentFocusLost}
 use vortex_view::handlers::Handlers;
 use vortex_view::Editor;
 
+use crate::events::Started;
 use crate::job;
 
 type Files = BTreeMap<PathBuf, Vec<ConflictBlock>>;
@@ -111,6 +112,11 @@ fn apply(editor: &mut Editor, number: u64, files: Files) {
         }
     }
     vortex_event::request_redraw();
+}
+
+/// The merge conflicts in the repository of the working directory.
+pub(crate) fn started(event: &mut Started) {
+    refresh(event.editor);
 }
 
 /// Reads which files are unmerged again, in the background.

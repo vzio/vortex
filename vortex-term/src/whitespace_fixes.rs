@@ -17,7 +17,9 @@ use std::ops::Range;
 use vortex_core::{line_ending, Rope, RopeSlice, Selection, Transaction};
 use vortex_stdx::rope::RopeSliceExt;
 use vortex_vcs::DiffHandle;
-use vortex_view::{editor::WhitespaceFixes, Document, ViewId};
+use vortex_view::{doc_mut, editor::WhitespaceFixes, Document, ViewId};
+
+use crate::events::BeforeSave;
 
 /// Where the fixes apply.
 enum Scope {
@@ -30,18 +32,19 @@ enum Scope {
     },
 }
 
+pub(crate) fn before_save(event: &mut BeforeSave) {
+    let config = event.editor.config();
+    let doc = doc_mut!(event.editor, &event.doc);
+    fix(doc, event.view, &config, event.fix);
+}
+
 /// Runs the whitespace fixes the config and `.editorconfig` ask for on `doc`, where they apply.
-/// `fix` is false for `--no-format`: write exactly what you see.
-pub fn before_save(
-    doc: &mut Document,
-    view_id: ViewId,
-    config: &vortex_view::editor::Config,
-    fix: bool,
-) {
+/// `asked` is false for `--no-format`: write exactly what you see.
+fn fix(doc: &mut Document, view_id: ViewId, config: &vortex_view::editor::Config, asked: bool) {
     let trim_whitespace = doc.trim_trailing_whitespace();
     let trim_newlines = config.trim_final_newlines;
     let insert_newline = doc.insert_final_newline();
-    if !fix || !(trim_whitespace || trim_newlines || insert_newline) {
+    if !asked || !(trim_whitespace || trim_newlines || insert_newline) {
         return;
     }
     let scope = match (config.whitespace_fixes, doc.diff_handle()) {
@@ -207,7 +210,7 @@ mod tests {
         assert_eq!(doc.text().to_string(), "one  \ntwo  \nthree  !\nfour  \n");
         assert_ne!(*doc.diff_handle().unwrap().load().doc(), *doc.text());
 
-        before_save(&mut doc, view_id, &config(), true);
+        fix(&mut doc, view_id, &config(), true);
         // only the edited line lost its trailing whitespace
         assert_eq!(doc.text().to_string(), "one  \ntwo  \nthree  !\nfour  \n");
     }
@@ -222,7 +225,7 @@ mod tests {
         doc.apply(&transaction, view_id);
         assert_ne!(*doc.diff_handle().unwrap().load().doc(), *doc.text());
 
-        before_save(&mut doc, view_id, &config(), true);
+        fix(&mut doc, view_id, &config(), true);
         assert_eq!(doc.text().to_string(), "one  \ntwo2\nthree  \nfour  \n");
     }
 
@@ -244,7 +247,7 @@ mod tests {
         }
         assert_eq!(*handle.load().doc(), *doc.text());
 
-        before_save(&mut doc, view_id, &config(), true);
+        fix(&mut doc, view_id, &config(), true);
         assert_eq!(doc.text().to_string(), "one  \ntwo  \nthree  \nfour4\n");
     }
 }

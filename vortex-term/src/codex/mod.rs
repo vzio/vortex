@@ -24,6 +24,7 @@ pub mod kind;
 pub mod screen;
 pub mod session;
 
+use crate::events::Started;
 use std::path::{Path, PathBuf};
 
 use vortex_view::{
@@ -46,6 +47,20 @@ pub(crate) fn root_of(path: Option<&Path>) -> PathBuf {
             vortex_loader::find_workspace_in(dir).0
         }
         None => vortex_loader::find_workspace().0,
+    }
+}
+
+/// `vx --codex [path]`.
+pub(crate) fn started(event: &mut Started) {
+    let Some(path) = &event.args.codex else {
+        return;
+    };
+    let target = match path {
+        Some(path) => Target::Path(path.clone()),
+        None => Target::Repo,
+    };
+    if let Err(err) = open(event.editor, target) {
+        event.editor.set_error(err.to_string());
     }
 }
 

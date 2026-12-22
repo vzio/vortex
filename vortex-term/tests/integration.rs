@@ -41,6 +41,7 @@ mod test {
     mod explorer;
     #[allow(dead_code)]
     mod fake_lsp;
+    mod features;
     mod file_history;
     mod folio_documents;
     mod folio_runs;

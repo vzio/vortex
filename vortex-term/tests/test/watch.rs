@@ -1721,6 +1721,25 @@ async fn the_watch_flag_starts_watch_mode() {
     assert_eq!(hunks(&session.app, "a.txt"), [(4, 5)]);
 }
 
+/// `vx --watch --debug`: one mode at a time, and debug mode comes last.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_last_mode_asked_for_at_the_start_wins() {
+    let Some(_) = enter("the_last_mode_asked_for_at_the_start_wins") else {
+        return;
+    };
+    let app = super::helpers::AppBuilder::new()
+        .with_watch()
+        .with_debug()
+        .build()
+        .unwrap();
+    let mode = vortex_term::modes::current(&app.editor);
+    assert_eq!(mode, Some(vortex_term::debug::mode::MODE));
+    assert!(
+        app.editor.watch.session.is_some(),
+        "watch mode was on before, and its session goes on"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn without_the_watch_flag_nothing_is_watched() {
     let Some(_) = enter("without_the_watch_flag_nothing_is_watched") else {

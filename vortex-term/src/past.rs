@@ -8,7 +8,7 @@
 //! version it is, with the commit's hunks marked against the other side as watch mode marks its
 //! changes. The lists (or the diff) it was opened from wait, set aside: they come back when it
 //! is closed while you look at it (`q`, `:q`, `:q!`, `:bc`), and are dropped when it leaves
-//! every window or closes any other way ([`sync`]). It can't be edited, and insert mode is
+//! every window or closes any other way ([`before_frame`]). It can't be edited, and insert mode is
 //! refused on it ([`refuses_insert`]). Nothing is read before the key is pressed, nothing is
 //! written.
 
@@ -26,6 +26,7 @@ use vortex_view::screen::{Closed, Placement, Screen};
 use vortex_view::{align_view, Align, Document, DocumentId, Editor, Past, ViewId};
 
 use crate::compositor::{Component, Compositor};
+use crate::events::{BeforeCommand, BeforeFrame};
 
 /// The two versions around a commit: what it left, and what was there before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -352,8 +353,9 @@ pub fn open(editor: &mut Editor, compositor: &mut Compositor, request: Request, 
         }
     };
     // a second press: what the first one set aside is stale, what this one did comes back
-    compositor.aside.retain(|aside| aside.doc != doc);
-    compositor.aside.push(Aside { doc, back });
+    let open = editor.extensions.get_or_default::<Open>();
+    open.aside.retain(|aside| aside.doc != doc);
+    open.aside.push(Aside { doc, back });
     go_to_line(editor, line);
 }
 
@@ -430,9 +432,10 @@ pub fn focused(editor: &Editor) -> Option<DocumentId> {
 }
 
 /// `q`, `:q`, `:q!` and `:bc` on the focused past version: it closes, and what it set aside
-/// comes back ([`sync`]).
+/// comes back ([`before_frame`]).
 pub fn close(editor: &mut Editor, doc: DocumentId) {
-    editor.past_closed.push(doc);
+    let open = editor.extensions.get_or_default::<Open>();
+    open.closed.push(doc);
     // never modified: closing can't fail on unsaved changes
     let _ = editor.close_document(doc, true);
 }
@@ -456,17 +459,48 @@ pub fn refuses_insert(editor: &mut Editor) -> bool {
     true
 }
 
+/// Kept in the editor from the first past version opened until none is left.
+#[derive(Default)]
+struct Open {
+    aside: Vec<Aside>,
+    /// The ones closed on purpose while focused (`q`, `:q`, `:q!`, `:bc`), since the last frame.
+    closed: Vec<DocumentId>,
+}
+
+/// Whether a past version is open, or closed since the last frame.
+pub(crate) fn any(editor: &Editor) -> bool {
+    editor.extensions.has::<Open>()
+}
+
+pub(crate) fn is_focused(editor: &Editor) -> bool {
+    any(editor) && focused(editor).is_some()
+}
+
+/// `q` closes a past version, as it closes the diff it can come from.
+pub(crate) fn before_command(event: &mut BeforeCommand) {
+    if event.name == "replay_macro" && event.editor.mode() == Mode::Normal {
+        if let Some(doc) = focused(event.editor) {
+            close(event.editor, doc);
+            event.taken = true;
+        }
+    }
+}
+
 /// Before each frame:
 /// - what a past version closed on purpose while focused set aside comes back ([`close`]);
 /// - what one that closed any other way, or that no window shows any more (another buffer took
 ///   its window, its window closed), set aside is dropped: its lists' walks stop, as when a
 ///   picker closes. Left like that, it was left for good: closing it later brings nothing back;
 /// - an edit tried on one is refused with a message.
-pub fn sync(compositor: &mut Compositor, editor: &mut Editor) {
-    let closed = std::mem::take(&mut editor.past_closed);
-    if !compositor.aside.is_empty() {
+pub(crate) fn before_frame(event: &mut BeforeFrame) {
+    let (compositor, editor) = (&mut *event.compositor, &mut *event.editor);
+    let Some(mut open) = editor.extensions.remove::<Open>() else {
+        return;
+    };
+    let closed = std::mem::take(&mut open.closed);
+    if !open.aside.is_empty() {
         let shown: HashSet<DocumentId> = editor.tree.all_views().map(|view| view.doc).collect();
-        for aside in std::mem::take(&mut compositor.aside) {
+        for aside in std::mem::take(&mut open.aside) {
             if editor.document(aside.doc).is_none() {
                 if closed.contains(&aside.doc) {
                     bring_back(compositor, editor, aside.back);
@@ -474,16 +508,21 @@ pub fn sync(compositor: &mut Compositor, editor: &mut Editor) {
                 continue;
             }
             if shown.contains(&aside.doc) {
-                compositor.aside.push(aside);
+                open.aside.push(aside);
             }
         }
     }
     // past versions whose lists were dropped refuse edits too
     let mut refused = None;
-    for doc in editor.documents_mut() {
-        if doc.past().is_some() && doc.take_refused_edit() {
+    let mut any = false;
+    for doc in editor.documents_mut().filter(|doc| doc.past().is_some()) {
+        any = true;
+        if doc.take_refused_edit() {
             refused = Some(doc.display_name().into_owned());
         }
+    }
+    if any {
+        editor.extensions.insert(open);
     }
     if let Some(name) = refused {
         editor.set_error(uneditable(&name));

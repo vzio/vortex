@@ -26,6 +26,7 @@ use vortex_view::{Document, DocumentId, Editor, Theme};
 use super::blocks::{self, Runnable, Tag};
 use super::chars;
 use super::store::{self, Result, Runs, State};
+use crate::events::LineEnds;
 use crate::ui::document::{LinePos, TextRenderer};
 use crate::ui::text_decorations::Decoration;
 
@@ -212,7 +213,7 @@ const GAP: usize = 3;
 
 impl Results {
     /// The decoration of a Folio document with results; `None` for any other.
-    pub fn new(doc: &Document, theme: &Theme) -> Option<Self> {
+    fn new(doc: &Document, theme: &Theme) -> Option<Self> {
         let path = doc.path()?;
         if !store::with(|runs| runs.has(path)) {
             return None;
@@ -228,6 +229,13 @@ impl Results {
     /// The label of the document's line `line` (for tests).
     pub fn label(&self, line: usize) -> Option<&str> {
         self.labels.get(&line).map(|(text, _)| text.as_str())
+    }
+}
+
+/// The results of a Folio document's shell blocks, after their opening fences.
+pub(crate) fn results(event: &mut LineEnds) {
+    if let Some(results) = Results::new(event.doc, &event.editor.theme) {
+        event.decorations.add_decoration(results);
     }
 }
 
