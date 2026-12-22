@@ -56,6 +56,7 @@ use vortex_view::{
 use super::super::animate;
 use super::super::session::{self, Map, Session, Wants};
 use super::{live_children, Codex, KeyResult, Place};
+use crate::folios::runs::store::{self, Store};
 use crate::folios::scan::Documents;
 
 /// The functions whose callers and calls are asked at most, around the cursor.
@@ -93,31 +94,34 @@ impl Row {
 /// the document, the room's width and height.
 pub(super) type FolioMapKey = (usize, usize, usize, usize);
 
-/// The Folio documents listed below `id`, each with its index among them: all of them at the
-/// repository's level, those that mention it below a file or a symbol (with the line they
-/// first do).
-fn folio_texts(docs: &Documents, graph: &Graph, id: GraphId) -> Vec<(usize, Text)> {
+/// The Folio documents listed below `id`, by their index among them: all of them at the
+/// repository's level, those that mention it below a file or a symbol.
+fn documents_below(docs: &Documents, graph: &Graph, id: GraphId) -> Vec<usize> {
     if id == Graph::ROOT {
-        return docs
-            .entries
-            .iter()
-            .enumerate()
-            .map(|(at, entry)| (at, Text::new(&entry.title, entry.counts())))
-            .collect();
+        return (0..docs.entries.len()).collect();
     }
     if !matches!(graph.node(id).kind, Kind::File | Kind::Type | Kind::Member) {
         return Vec::new();
     }
+    docs.mentioning(&graph.path(id)).to_vec()
+}
+
+/// Their rows: what each holds at the repository's level, elsewhere the line it first mentions
+/// `id` on.
+fn folio_texts(docs: &Documents, runs: &Store, graph: &Graph, id: GraphId) -> Vec<Text> {
     let path = graph.path(id);
-    docs.mentioning(&path)
-        .iter()
-        .map(|&at| {
+    documents_below(docs, graph, id)
+        .into_iter()
+        .map(|at| {
             let entry = &docs.entries[at];
-            let line = entry
-                .first_mention(&path)
-                .map(|line| format!("line {}", line + 1))
-                .unwrap_or_default();
-            (at, Text::new(&entry.title, line))
+            let beside = match id == Graph::ROOT {
+                true => entry.counts(runs),
+                false => entry
+                    .first_mention(&path)
+                    .map(|line| format!("line {}", line + 1))
+                    .unwrap_or_default(),
+            };
+            Text::new(&entry.title, beside)
         })
         .collect()
 }
@@ -319,6 +323,7 @@ impl Codex {
             session.folio_docs = Some(Arc::new(Documents::read(&session.root, &open)));
         }
         let docs = session.folio_docs.clone().unwrap_or_default();
+        let runs = store::of(editor);
         let version = session.version;
         let asked = session.epoch();
         let behind = session.maps_behind();
@@ -416,9 +421,8 @@ impl Codex {
                 below.push(cursor);
             }
             for id in below {
-                let texts = folio_texts(&docs, &map.graph, id);
+                let texts = folio_texts(&docs, runs, &map.graph, id);
                 if !texts.is_empty() {
-                    let texts = texts.into_iter().map(|(_, text)| text).collect();
                     view.texts
                         .push((id, Section::of_texts(SectionKind::Folios, texts)));
                 }
@@ -432,9 +436,9 @@ impl Codex {
             view.in_folios.sort();
             if let Some((_, section, index)) = self.text {
                 view.text_cursor = Some((section, index));
-                if let Some((at, _)) = folio_texts(&docs, &map.graph, focus).get(index) {
-                    view.outline = docs.entries[*at]
-                        .outline()
+                if let Some(&at) = documents_below(&docs, &map.graph, focus).get(index) {
+                    view.outline = docs.entries[at]
+                        .outline(runs)
                         .into_iter()
                         .map(|(_, line)| Text::new(line, ""))
                         .collect();
@@ -511,7 +515,12 @@ impl Codex {
             Some(at) => {
                 let entry = &docs.entries[at];
                 let path = entry.path.strip_prefix(&model.root).unwrap_or(&entry.path);
-                format!("{} · {} · {}", entry.title, path.display(), entry.counts())
+                format!(
+                    "{} · {} · {}",
+                    entry.title,
+                    path.display(),
+                    entry.counts(runs)
+                )
             }
             None => hovered
                 .map(|(_, cursor)| {
@@ -1115,7 +1124,9 @@ impl Codex {
     fn document(&self, docs: &Documents, map: &Map) -> Option<usize> {
         let (focus, _, index) = self.text?;
         let focus = map.to_graph.get(&focus)?;
-        Some(folio_texts(docs, &map.graph, *focus).get(index)?.0)
+        documents_below(docs, &map.graph, *focus)
+            .get(index)
+            .copied()
     }
 
     /// Draws the first diagram of the document under the cursor for the minimap's room, when

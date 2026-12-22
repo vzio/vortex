@@ -61,6 +61,9 @@ events! {
         editor: &'a mut Editor
     }
 
+    // a file was read to be shown without being open: the pickers' preview
+    PreviewDidOpen<'a> { doc: &'a mut Document }
+
     // a frame is about to be drawn
     BeforeFrame<'a> { compositor: &'a mut Compositor, editor: &'a mut Editor }
     // the windows are laid out, none is drawn
@@ -100,6 +103,7 @@ pub fn register() {
     register_event::<BeforeSave>();
     register_event::<BeforeUnformattedSave>();
     register_event::<DocumentDidSave>();
+    register_event::<PreviewDidOpen>();
     register_event::<BeforeFrame>();
     register_event::<BeforeWindows>();
     register_event::<LineBackgrounds>();

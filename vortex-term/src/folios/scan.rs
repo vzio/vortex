@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use vortex_codex_layout::block;
 
 use super::doc::{self, Doc};
+use super::runs::store::{State, Store};
 
 /// A Folio document, as its text says.
 #[derive(Debug, Clone)]
@@ -55,7 +56,7 @@ impl Entry {
 
 impl Entry {
     /// What it holds, for its row: `2 diagrams · 3 snippets`.
-    pub fn counts(&self) -> String {
+    pub fn counts(&self, runs: &Store) -> String {
         let count = |n: usize, one: &str, many: &str| match n {
             1 => format!("1 {one}"),
             n => format!("{n} {many}"),
@@ -71,18 +72,15 @@ impl Entry {
             parts.push("text only".to_string());
         }
         // the runs of its shell blocks in this session (nothing in Codex runs them)
-        let runs = super::runs::store::with(|runs| {
-            super::runs::store::counts(runs, &self.path, &self.runnable)
-        });
+        let runs = runs.with(|runs| super::runs::store::counts(runs, &self.path, &self.runnable));
         parts.extend(runs);
         parts.join(" · ")
     }
 
     /// Its checklist items with their boxes, and for those with shell blocks what their last
     /// whole runs say: `[x] build · ok`, `[ ] deploy · failed`.
-    fn tasks(&self) -> Vec<(usize, String)> {
-        use super::runs::store::{self, State};
-        let wholes: Vec<Option<State>> = store::with(|runs| {
+    fn tasks(&self, runs: &Store) -> Vec<(usize, String)> {
+        let wholes: Vec<Option<State>> = runs.with(|runs| {
             self.runnable
                 .blocks
                 .iter()
@@ -120,7 +118,7 @@ impl Entry {
     /// Its outline, in the order of its lines: its headings (`## Login`), its diagrams
     /// (`diagram 1 · 4 items`), its snippets (`src/auth.rs:12-30`) and its checklist items
     /// (`[x] build · ok`).
-    pub fn outline(&self) -> Vec<(usize, String)> {
+    pub fn outline(&self, runs: &Store) -> Vec<(usize, String)> {
         let mut lines: Vec<(usize, String)> = Vec::new();
         for heading in &self.doc.headings {
             let marks = "#".repeat(heading.level.max(1));
@@ -136,7 +134,7 @@ impl Entry {
         for snippet in &self.doc.snippets {
             lines.push((snippet.line, snippet.reference.text()));
         }
-        lines.extend(self.tasks());
+        lines.extend(self.tasks(runs));
         lines.sort_by_key(|(line, _)| *line);
         lines
     }

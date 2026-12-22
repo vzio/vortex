@@ -3,11 +3,12 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use vortex_view::screen::ScreenId;
+use vortex_view::Editor;
 
 use super::blocks::{Key, Runnable};
 
@@ -156,25 +157,37 @@ pub struct Runs {
     pub changes: u64,
 }
 
-/// Counts what is drawn of the runs: a page laid out for another count is laid out again. While a
-/// run goes on it changes every 100 ms (the spinner, the time so far).
-pub fn generation() -> u64 {
-    with(|runs| {
-        let ticking = if runs.going.is_empty() {
-            0
-        } else {
-            static START: LazyLock<Instant> = LazyLock::new(Instant::now);
-            (START.elapsed().as_millis() / 100) as u64
-        };
-        runs.changes.wrapping_mul(1_000_003).wrapping_add(ticking)
-    })
+/// The runs of an editor. The hooks on a document's change, which don't have the editor, and the
+/// tasks of the runs going on hold on to them too.
+#[derive(Clone, Default)]
+pub struct Store(Arc<Mutex<Runs>>);
+
+impl Store {
+    /// The runs, locked for `f`.
+    pub fn with<T>(&self, f: impl FnOnce(&mut Runs) -> T) -> T {
+        f(&mut self.0.lock())
+    }
 }
 
-static RUNS: LazyLock<Mutex<Runs>> = LazyLock::new(Default::default);
+/// The store of `editor`, given to it with its hooks (see [`super::register_hooks`]).
+pub fn of(editor: &Editor) -> &Store {
+    editor.extensions.get().expect("made with the hooks")
+}
 
-/// The runs, locked for `f`.
-pub fn with<T>(f: impl FnOnce(&mut Runs) -> T) -> T {
-    f(&mut RUNS.lock())
+/// The runs of `editor`, locked for `f`.
+pub fn with<T>(editor: &Editor, f: impl FnOnce(&mut Runs) -> T) -> T {
+    of(editor).with(f)
+}
+
+/// Counts what is drawn of the runs: a page laid out for another count is laid out again. While a
+/// run goes on it changes every 100 ms (the spinner, the time so far).
+pub fn generation(editor: &Editor) -> u64 {
+    with(editor, |runs| {
+        // (since the first of them started)
+        let first = runs.going.values().map(|going| going.started).min();
+        let ticking = first.map_or(0, |first| (first.elapsed().as_millis() / 100) as u64 + 1);
+        runs.changes.wrapping_mul(1_000_003).wrapping_add(ticking)
+    })
 }
 
 impl Runs {

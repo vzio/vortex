@@ -19,7 +19,7 @@ use crate::{
     events::{
         AfterInput, AfterWindows, BeforeCommand, BeforeFrame, BeforeInput, BeforeSave,
         BeforeUnformattedSave, BeforeWindows, DocumentDidSave, FocusMoved, LineBackgrounds,
-        LineEnds, PlaybackEnded, Started, TerminalFocusGained,
+        LineEnds, PlaybackEnded, PreviewDidOpen, Started, TerminalFocusGained,
     },
     folios,
     handlers::{blame, conflicts, disk},
@@ -94,6 +94,10 @@ pub(crate) fn register_hooks() {
         folios::runs::any => folios::runs::saved;
         // the file is what the blame is about: cheap unless `HEAD` changed
         blame::is_on => blame::saved;
+    );
+
+    hooks!(PreviewDidOpen<'_>:
+        always => folios::runs::preview;
     );
 
     // A frame

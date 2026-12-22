@@ -2188,7 +2188,7 @@ impl Editor {
         theme_loader: Arc<theme::Loader>,
         syn_loader: Arc<ArcSwap<syntax::Loader>>,
         config: Arc<dyn DynAccess<Config>>,
-        handlers: Handlers,
+        mut handlers: Handlers,
         workspace_trust: WorkspaceTrust,
     ) -> Self {
         let language_servers = vortex_lsp::Registry::new(syn_loader.clone());
@@ -2201,7 +2201,7 @@ impl Editor {
         Self {
             mode: Mode::Normal,
             screens: Default::default(),
-            extensions: Default::default(),
+            extensions: std::mem::take(&mut handlers.extensions),
             terminals: Default::default(),
             debug: {
                 let mut debug = crate::debug::DebugState::default();

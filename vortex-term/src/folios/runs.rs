@@ -24,21 +24,23 @@ pub mod store;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::bail;
 use tokio::sync::mpsc::unbounded_channel;
 use vortex_view::{
+    handlers::Handlers,
     screen::{Placement, Screen, ScreenId},
     terminal::{Exit, RerunWatch, RunTerminal, Shell, ShellEvent, ShellOptions, Size, Terminal},
     tree::Layout,
-    DocumentId, Editor, ViewId,
+    Document, DocumentId, Editor, ViewId,
 };
 
-use crate::events::DocumentDidSave;
+use crate::events::{DocumentDidSave, PreviewDidOpen};
 use crate::job;
-use blocks::{Key, Tag};
-use store::{Going, State};
+use blocks::{Key, Runnable, Tag};
+use store::{Going, State, Store};
 
 /// The folder a document's commands run in: the root of the git repository it is in, else its
 /// own folder.
@@ -78,7 +80,7 @@ impl Asked {
     }
 
     /// The lines of the document's selection in the window `view`.
-    pub fn selection(doc: &vortex_view::Document, view: ViewId) -> Self {
+    pub fn selection(doc: &Document, view: ViewId) -> Self {
         let text = doc.text().slice(..);
         let selection = doc.selection(view);
         let cursor = selection.len() == 1 && selection.primary().len() <= 1;
@@ -175,7 +177,7 @@ pub fn request(
         bail!("nothing to run: the block is empty");
     };
     let key = block.key.clone();
-    if store::with(|runs| runs.going_of(&path, &key).is_some()) {
+    if store::with(editor, |runs| runs.going_of(&path, &key).is_some()) {
         bail!("this block is already running");
     }
     let lines = only
@@ -184,7 +186,9 @@ pub fn request(
     let command = match shell(editor, block.tag) {
         Ok(command) => command,
         Err(why) => {
-            store::with(|runs| runs.set(&path, &key, State::Error(why.clone()), lines));
+            store::with(editor, |runs| {
+                runs.set(&path, &key, State::Error(why.clone()), lines)
+            });
             vortex_event::request_redraw();
             bail!(why);
         }
@@ -359,7 +363,7 @@ fn start(editor: &mut Editor, prepared: Prepared) -> anyhow::Result<()> {
         from,
     } = prepared;
     // it may have started while the question was asked
-    if store::with(|runs| runs.going_of(&path, &key).is_some()) {
+    if store::with(editor, |runs| runs.going_of(&path, &key).is_some()) {
         bail!("this block is already running");
     }
     command.push(script.clone());
@@ -380,9 +384,9 @@ fn start(editor: &mut Editor, prepared: Prepared) -> anyhow::Result<()> {
     let (sender, mut receiver) = unbounded_channel();
     let shell = Shell::spawn(options, sender)?;
     let screen = editor.add_screen(Screen::new(vortex_view::terminal::KIND, name(&script)));
-    let id = store::with(|runs| runs.next_id());
+    let id = store::with(editor, |runs| runs.next_id());
     let started = Instant::now();
-    store::with(|runs| {
+    store::with(editor, |runs| {
         runs.started(
             id,
             Going {
@@ -407,10 +411,11 @@ fn start(editor: &mut Editor, prepared: Prepared) -> anyhow::Result<()> {
         }
     });
     // the spinner and the time so far, while it runs
+    let store = store::of(editor).clone();
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_millis(100)).await;
-            if !store::with(|runs| runs.going.contains_key(&id)) {
+            if !store.with(|runs| runs.going.contains_key(&id)) {
                 break;
             }
             vortex_event::request_redraw();
@@ -450,7 +455,7 @@ fn show(editor: &mut Editor, screen: ScreenId, doc: DocumentId, from: ViewId) {
 /// The run `id` in the terminal `screen` ended: how, on its screen and beside its block; its
 /// items' boxes after a whole run.
 fn ended(editor: &mut Editor, id: u64, screen: ScreenId, exit: Exit) {
-    let Some(going) = store::with(|runs| runs.going.get(&id).cloned()) else {
+    let Some(going) = store::with(editor, |runs| runs.going.get(&id).cloned()) else {
         return;
     };
     let took = going.started.elapsed();
@@ -488,7 +493,7 @@ fn ended(editor: &mut Editor, id: u64, screen: ScreenId, exit: Exit) {
         })
         .map(|doc| doc.id());
     let whole = going.lines.is_none();
-    store::with(|runs| runs.ended(id, state, doc.is_some()));
+    store::with(editor, |runs| runs.ended(id, state, doc.is_some()));
     if let (Some(doc), true) = (doc, whole) {
         check::apply(editor, doc, &going.key);
     }
@@ -521,7 +526,7 @@ pub fn stop(editor: &mut Editor) -> anyhow::Result<()> {
     let Some(id) = id else {
         bail!("no run of this block is going");
     };
-    let Some(screen) = store::with(|runs| {
+    let Some(screen) = store::with(editor, |runs| {
         let going = runs.going.get_mut(&id)?;
         going.stopping = true;
         Some(going.terminal)
@@ -534,7 +539,7 @@ pub fn stop(editor: &mut Editor) -> anyhow::Result<()> {
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(1)).await;
             job::dispatch(move |editor, _| {
-                if store::with(|runs| runs.going.contains_key(&id)) {
+                if store::with(editor, |runs| runs.going.contains_key(&id)) {
                     signal(editor, screen, libc::SIGKILL);
                 }
             })
@@ -561,10 +566,10 @@ fn signal(editor: &Editor, screen: ScreenId, signal: i32) {
 /// The run of the focused terminal, if it is a run's.
 fn focused_run(editor: &Editor) -> Option<u64> {
     let (screen, _) = crate::terminal::modes::focused(editor)?;
-    // (by the document too: screen ids are an editor's own, the store is the process's)
+    // (a document saved under another name since is not the one that ran it)
     let run = editor.terminals.get(screen)?.run?;
     let path = editor.document(run.doc)?.path()?;
-    store::with(|runs| {
+    store::with(editor, |runs| {
         runs.going
             .iter()
             .find(|(_, going)| going.terminal == screen && going.path == path)
@@ -580,28 +585,30 @@ fn cursor_run(editor: &Editor) -> Option<u64> {
     let line = text.char_to_line(doc.selection(view.id).primary().cursor(text.slice(..)));
     let runnable = blocks::read(&text.to_string());
     let block = &runnable.blocks[runnable.block_at(line)?];
-    store::with(|runs| runs.going_of(path, &block.key))
+    store::with(editor, |runs| runs.going_of(path, &block.key))
 }
 
 /// Whether there are results of runs, or runs.
-pub(crate) fn any(_editor: &Editor) -> bool {
-    store::with(|runs| !runs.results.is_empty() || !runs.going.is_empty())
+pub(crate) fn any(editor: &Editor) -> bool {
+    store::with(editor, |runs| {
+        !runs.results.is_empty() || !runs.going.is_empty()
+    })
 }
 
 /// A save makes the results in its repository stale.
 pub(crate) fn saved(event: &mut DocumentDidSave) {
     if let Some(doc) = event.editor.document(event.doc) {
-        changed(event.old_path.as_deref(), doc);
+        changed(store::of(event.editor), event.old_path.as_deref(), doc);
     }
 }
 
 /// A file changed (a buffer edited or read again, a save): results go stale; a Folio document's
 /// edit drops the results of the blocks it no longer has.
-fn changed(path: Option<&Path>, doc: &vortex_view::Document) {
+fn changed(store: &Store, path: Option<&Path>, doc: &Document) {
     let Some(path) = path else {
         return;
     };
-    store::with(|runs| {
+    store.with(|runs| {
         if runs.has(path) {
             let runnable = blocks::read(&doc.text().to_string());
             runs.keep_only(path, &runnable);
@@ -610,23 +617,38 @@ fn changed(path: Option<&Path>, doc: &vortex_view::Document) {
     });
 }
 
-/// The lines of the shell blocks of `doc` when it is a Folio document: they always soft wrap, so
-/// that what runs shows whole.
-fn always_wrapped(doc: &vortex_view::Document) -> Vec<std::ops::Range<usize>> {
-    if !super::is_folio_doc(doc) {
-        return Vec::new();
+/// What a document keeps while it is a Folio document: its blocks, as its text is now.
+struct Read(Arc<Runnable>);
+
+/// The runnable blocks of `doc`, read once per version of its text.
+pub fn runnable_of(doc: &Document) -> Arc<Runnable> {
+    match doc.extensions.get::<Read>() {
+        Some(read) => read.0.clone(),
+        None => Arc::new(blocks::read(&doc.text().to_string())),
     }
-    draw::runnable_of(doc)
-        .blocks
-        .iter()
-        .map(blocks::Block::span)
-        .collect()
+}
+
+/// Reads the blocks of a Folio document again: its text is new. Their lines always soft wrap in
+/// the editing view, so that what runs shows whole.
+fn read(doc: &mut Document) {
+    if super::is_folio_doc(doc) {
+        let runnable = Arc::new(blocks::read(&doc.text().to_string()));
+        doc.set_always_wrapped(runnable.blocks.iter().map(blocks::Block::span).collect());
+        doc.extensions.insert(Read(runnable));
+    } else if doc.extensions.remove::<Read>().is_some() {
+        doc.set_always_wrapped(Vec::new());
+    }
+}
+
+/// [`read`], for a document shown without being open: the pickers' preview.
+pub(crate) fn preview(event: &mut PreviewDidOpen) {
+    read(event.doc);
 }
 
 /// The marks of the characters that may hide in the shell blocks of `doc`, when it is a Folio
 /// document: zero-width characters, bidi controls and ASCII controls (not tabs; a lone carriage
 /// return is a line break, which the editor draws already). Visible non-ASCII stays as it is.
-pub fn char_marks(doc: &vortex_view::Document) -> vortex_view::document::CharMarks {
+pub fn char_marks(doc: &Document) -> vortex_view::document::CharMarks {
     use vortex_core::graphemes::{ensure_grapheme_boundary_prev, next_grapheme_boundary};
     use vortex_core::text_annotations::{InlineAnnotation, Overlay};
     let mut marks = vortex_view::document::CharMarks::default();
@@ -634,7 +656,7 @@ pub fn char_marks(doc: &vortex_view::Document) -> vortex_view::document::CharMar
         return marks;
     }
     let text = doc.text().slice(..);
-    for block in &draw::runnable_of(doc).blocks {
+    for block in &runnable_of(doc).blocks {
         for i in 0..block.lines.len() {
             let line = block.line_of(i);
             if line >= text.len_lines() {
@@ -665,16 +687,18 @@ pub fn char_marks(doc: &vortex_view::Document) -> vortex_view::document::CharMar
 }
 
 /// Registers the hooks that keep the results: edits and reloads make them stale, a document's
-/// close drops its results.
-pub fn register_hooks() {
+/// close drops its results. The editor gets its store of them.
+pub fn register_hooks(handlers: &mut Handlers) {
     use vortex_event::register_hook;
-    // the shell blocks of Folio documents always soft wrap in the editing view
-    let _ = vortex_view::document::ALWAYS_WRAPPED.set(always_wrapped);
     use vortex_view::events::{DocumentDidChange, DocumentDidClose, DocumentDidOpen};
+    let store = Store::default();
+    handlers.extensions.insert(store.clone());
+    let changes = store.clone();
     register_hook!(move |event: &mut DocumentDidChange<'_>| {
         if !event.ghost_transaction {
-            changed(event.doc.path(), event.doc);
+            changed(&changes, event.doc.path(), event.doc);
         }
+        read(event.doc);
         if super::is_folio_doc(event.doc) || !event.doc.char_marks.before.is_empty() {
             event.doc.char_marks = char_marks(event.doc);
         }
@@ -682,6 +706,7 @@ pub fn register_hooks() {
     });
     register_hook!(move |event: &mut DocumentDidOpen<'_>| {
         if let Some(doc) = event.editor.document_mut(event.doc) {
+            read(doc);
             if super::is_folio_doc(doc) {
                 doc.char_marks = char_marks(doc);
             }
@@ -690,7 +715,7 @@ pub fn register_hooks() {
     });
     register_hook!(move |event: &mut DocumentDidClose<'_>| {
         if let Some(path) = event.doc.path() {
-            store::with(|runs| runs.closed(path));
+            store.with(|runs| runs.closed(path));
         }
         Ok(())
     });
