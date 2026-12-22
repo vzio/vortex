@@ -1999,11 +1999,6 @@ pub struct Editor {
     /// is set here.
     pub theme: Theme,
 
-    /// The primary Selection prior to starting a goto_line_number preview. This is
-    /// restored when the preview is aborted, or added to the jumplist when it is
-    /// confirmed.
-    pub last_selection: Option<Selection>,
-
     status: StatusLine,
     pub autoinfo: Option<Info>,
 
@@ -2182,7 +2177,6 @@ impl Editor {
             diff_providers: DiffProviderRegistry::default(),
             syn_loader,
             themes: Themes::new(theme_loader),
-            last_selection: None,
             history: Default::default(),
             registers: Registers::new(Box::new(arc_swap::access::Map::new(
                 Arc::clone(&config),

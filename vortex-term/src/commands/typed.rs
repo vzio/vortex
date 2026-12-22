@@ -2376,8 +2376,21 @@ fn vortex(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyh
     Ok(())
 }
 
+/// The primary Selection prior to starting a goto_line_number preview. This is restored when
+/// the preview is aborted, or added to the jumplist when it is confirmed.
+#[derive(Default)]
+struct GotoPreview {
+    last_selection: Option<Selection>,
+}
+
 fn abort_goto_line_number_preview(cx: &mut compositor::Context) {
-    if let Some(last_selection) = cx.editor.last_selection.take() {
+    let last_selection = cx
+        .editor
+        .extensions
+        .get_or_default::<GotoPreview>()
+        .last_selection
+        .take();
+    if let Some(last_selection) = last_selection {
         let scrolloff = cx.editor.config().scrolloff;
 
         let (view, doc) = current!(cx.editor);
@@ -2387,10 +2400,19 @@ fn abort_goto_line_number_preview(cx: &mut compositor::Context) {
 }
 
 fn update_goto_line_number_preview(cx: &mut compositor::Context, args: Args) -> anyhow::Result<()> {
-    cx.editor.last_selection.get_or_insert_with(|| {
+    let previewing = cx
+        .editor
+        .extensions
+        .get::<GotoPreview>()
+        .is_some_and(|preview| preview.last_selection.is_some());
+    if !previewing {
         let (view, doc) = current!(cx.editor);
-        doc.selection(view.id).clone()
-    });
+        let selection = doc.selection(view.id).clone();
+        cx.editor
+            .extensions
+            .get_or_default::<GotoPreview>()
+            .last_selection = Some(selection);
+    }
 
     let scrolloff = cx.editor.config().scrolloff;
     let line = args[0].parse::<usize>()?;
@@ -2432,6 +2454,8 @@ pub(super) fn goto_line_number(
 
             let last_selection = cx
                 .editor
+                .extensions
+                .get_or_default::<GotoPreview>()
                 .last_selection
                 .take()
                 .expect("update_goto_line_number_preview should always set last_selection");
