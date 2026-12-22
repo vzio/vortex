@@ -262,8 +262,8 @@ in `vortex-core/src/diagnostic.rs`, and every match on them (gutter, statusline,
 diagnostics in `ui/editor.rs` and `ui/text_decorations/diagnostics.rs`, the pickers in
 `commands/lsp.rs`, `DiagnosticFilter`); `Document::set_conflicted` and
 `update_conflict_diagnostics`, and `replace_diagnostics` without a provider keeping the editor's own
-diagnostics, in `vortex-view/src/document.rs`; `Editor::conflicts` and `workspace_conflict_count` in
-`vortex-view/src/editor.rs`; `Theme::get_or`; refresh calls in `disk::check_all`, `live.rs` and
+diagnostics, in `vortex-view/src/document.rs`; `Conflicts` and `workspace_count` in
+`vortex-term/src/handlers/conflicts.rs`; `Theme::get_or`; refresh calls in `disk::check_all`, `live.rs` and
 `Application::new`.
 
 The debugger changes core files directly: the `Editor::debug` field and the per-session state of

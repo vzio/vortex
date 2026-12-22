@@ -199,7 +199,7 @@ fn doc_editor_rows(doc: &Document) -> Vec<PickerDiagnostic> {
 /// on disk for the others.
 fn workspace_conflict_rows(editor: &Editor) -> Vec<PickerDiagnostic> {
     let mut rows = Vec::new();
-    for (path, blocks) in &editor.conflicts.files {
+    for (path, blocks) in crate::handlers::conflicts::files(editor) {
         if let Some(doc) = editor.document_by_path(path) {
             rows.extend(doc_conflict_rows(doc));
             continue;

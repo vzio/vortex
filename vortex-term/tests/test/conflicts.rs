@@ -548,21 +548,33 @@ async fn the_workspace_count_is_live_for_open_files_and_on_disk_for_the_others()
     };
     merge();
     let mut session = Session::new();
-    assert_eq!(session.app.editor.workspace_conflict_count(), 0);
+    assert_eq!(
+        vortex_term::conflicts::workspace_count(&session.app.editor),
+        0
+    );
     // the unmerged files are read when a document is opened: a.txt and b.txt, 2 blocks each
     session.keys(":o clean.txt<ret>").await;
     session
         .wait_until("the unmerged files", |app| {
-            app.editor.workspace_conflict_count() == 4
+            vortex_term::conflicts::workspace_count(&app.editor) == 4
         })
         .await;
 
     // opening one doesn't change the count, editing it does
     session.open_conflicted("a.txt", 2).await;
-    assert_eq!(session.app.editor.workspace_conflict_count(), 4);
+    assert_eq!(
+        vortex_term::conflicts::workspace_count(&session.app.editor),
+        4
+    );
     session.keys("gg").await;
     session.keys("jxd").await;
-    assert_eq!(session.app.editor.workspace_conflict_count(), 3);
+    assert_eq!(
+        vortex_term::conflicts::workspace_count(&session.app.editor),
+        3
+    );
     session.keys("u").await;
-    assert_eq!(session.app.editor.workspace_conflict_count(), 4);
+    assert_eq!(
+        vortex_term::conflicts::workspace_count(&session.app.editor),
+        4
+    );
 }

@@ -338,7 +338,7 @@ where
     F: Fn(&mut RenderContext<'a>, Span<'a>) + Copy,
 {
     use vortex_core::diagnostic::Severity;
-    let conflicts = context.editor.workspace_conflict_count();
+    let conflicts = crate::handlers::conflicts::workspace_count(context.editor);
     let (hints, info, warnings, errors) = context.editor.diagnostics.values().flatten().fold(
         (0u32, 0u32, 0u32, 0u32),
         |mut counts, (diag, _)| {

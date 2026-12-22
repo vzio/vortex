@@ -1961,19 +1961,6 @@ pub use themes::Themes;
 
 type Diagnostics = BTreeMap<Uri, Vec<(lsp::Diagnostic, DiagnosticProvider)>>;
 
-/// Git merge conflicts (this fork), kept by `vortex_term::handlers::conflicts`.
-#[derive(Debug, Default)]
-pub struct Conflicts {
-    /// The unmerged files of the repositories of the working directory and of the open
-    /// documents, canonical, with their conflict blocks as read from disk. An open document has
-    /// its own, live, as diagnostics.
-    pub files: BTreeMap<PathBuf, Vec<vortex_vcs::conflict::ConflictBlock>>,
-    /// The number of the latest refresh started.
-    pub started: u64,
-    /// The number of the latest refresh applied: one that finishes after a newer one is dropped.
-    pub applied: u64,
-}
-
 pub struct Editor {
     /// Current editing mode.
     pub mode: Mode,
@@ -2002,8 +1989,6 @@ pub struct Editor {
     pub macros: crate::key_macro::Macros,
     pub language_servers: vortex_lsp::Registry,
     pub diagnostics: Diagnostics,
-    /// Git merge conflicts (this fork).
-    pub conflicts: Conflicts,
     /// Watch mode and the changes of its session (this fork).
     pub watch: crate::watch::WatchState,
     pub diff_providers: DiffProviderRegistry,
@@ -2193,7 +2178,6 @@ impl Editor {
             theme: theme_loader.default(),
             language_servers,
             diagnostics: Diagnostics::new(),
-            conflicts: Conflicts::default(),
             watch: Default::default(),
             diff_providers: DiffProviderRegistry::default(),
             syn_loader,
@@ -3379,23 +3363,6 @@ impl Editor {
     #[inline]
     pub fn documents_mut(&mut self) -> impl Iterator<Item = &mut Document> {
         self.documents.values_mut()
-    }
-
-    /// The number of conflict blocks in the unmerged files: as the document is now for an open
-    /// file, as on disk for the others.
-    pub fn workspace_conflict_count(&self) -> usize {
-        self.conflicts
-            .files
-            .iter()
-            .map(|(path, blocks)| match self.document_by_path(path) {
-                Some(doc) => doc
-                    .diagnostics()
-                    .iter()
-                    .filter(|d| d.provider == DiagnosticProvider::Conflict)
-                    .count(),
-                None => blocks.len(),
-            })
-            .sum()
     }
 
     pub fn document_by_path<P: AsRef<Path>>(&self, path: P) -> Option<&Document> {
