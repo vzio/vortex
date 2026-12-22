@@ -23,7 +23,6 @@ use vortex_event::AsyncHook;
 
 use std::{
     borrow::Cow,
-    collections::HashMap,
     path::Path,
     sync::{
         atomic::{self, AtomicUsize},
@@ -45,6 +44,7 @@ pub use self::handlers::PickerLookup;
 use self::handlers::{DynamicQueryChange, PreviewHighlightHandler};
 use self::injector::{inject_nucleo_item, redraw_notifier};
 pub use self::injector::{Column, Injector, InjectorShutdown};
+use self::preview::PreviewCache;
 pub use self::preview::{CachedPreview, FileLocation, PathOrId, Preview};
 use self::rows::{ListedRow, Preferred};
 
@@ -101,7 +101,7 @@ pub struct Picker<T: 'static + Send + Sync, D: 'static> {
 
     pub truncate_start: bool,
     /// Caches paths to documents
-    preview_cache: HashMap<Arc<Path>, CachedPreview>,
+    preview_cache: PreviewCache,
     read_buffer: Vec<u8>,
     /// Given an item in the picker, return the file path and line number to display.
     file_fn: Option<FileCallback<T>>,
@@ -268,7 +268,7 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
             default_action: Action::Replace,
             completion_height: 0,
             widths,
-            preview_cache: HashMap::new(),
+            preview_cache: PreviewCache::default(),
             read_buffer: Vec::with_capacity(1024),
             file_fn: None,
             draw_preview: None,
