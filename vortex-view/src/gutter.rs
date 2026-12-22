@@ -330,7 +330,9 @@ pub fn breakpoints<'doc>(
         .try_get_exact("ui.debug.breakpoint.disabled")
         .unwrap_or_else(|| theme.get("ui.text.inactive"));
 
-    let breakpoints = doc.path().and_then(|path| editor.breakpoints.get(path));
+    let breakpoints = doc
+        .path()
+        .and_then(|path| editor.debug.breakpoints.get(path));
 
     let breakpoints = match breakpoints {
         Some(breakpoints) => breakpoints,

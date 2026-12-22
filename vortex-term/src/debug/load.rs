@@ -146,7 +146,7 @@ async fn load_frame(
 /// What the frame load needs from the editor: the requester of the session the panel follows
 /// and the selected frame.
 fn frame_context(editor: &Editor) -> Option<(Requester, usize, String, bool)> {
-    let client = editor.debug_adapters.get_active_client()?;
+    let client = editor.debug.adapters.get_active_client()?;
     let thread = client.thread_id?;
     let index = client.active_frame?;
     let frame = client.stack_frames.get(&thread)?.get(index)?;
@@ -239,7 +239,7 @@ pub fn after_stop(
     thread: Option<ThreadId>,
     reason: String,
 ) {
-    let Some(client) = editor.debug_adapters.get_client(id) else {
+    let Some(client) = editor.debug.adapters.get_client(id) else {
         return;
     };
     let requester = client.requester();
@@ -262,7 +262,7 @@ pub fn after_stop(
             if editor.debug.generation != generation {
                 return;
             }
-            let Some(client) = editor.debug_adapters.get_client_mut(id) else {
+            let Some(client) = editor.debug.adapters.get_client_mut(id) else {
                 return;
             };
             client.stack_frames.insert(thread, frames.clone());
@@ -295,12 +295,12 @@ pub fn select_frame(editor: &mut Editor, key: ThreadKey, index: usize) {
         rewind::select_frame(editor, index);
         return;
     }
-    if editor.debug_adapters.get_client(key.session).is_none() {
+    if editor.debug.adapters.get_client(key.session).is_none() {
         return;
     }
-    editor.debug_adapters.set_active_client(key.session);
+    editor.debug.adapters.set_active_client(key.session);
     let thread = key.thread;
-    let client = editor.debug_adapters.get_client_mut(key.session).unwrap();
+    let client = editor.debug.adapters.get_client_mut(key.session).unwrap();
     if let Some(frame) = client
         .stack_frames
         .get(&thread)
@@ -335,7 +335,7 @@ pub fn select_frame(editor: &mut Editor, key: ThreadKey, index: usize) {
             if editor.debug.generation != generation {
                 return;
             }
-            let Some(client) = editor.debug_adapters.get_client_mut(id) else {
+            let Some(client) = editor.debug.adapters.get_client_mut(id) else {
                 return;
             };
             let has_frame = frames.len() > index;
@@ -350,7 +350,7 @@ pub fn select_frame(editor: &mut Editor, key: ThreadKey, index: usize) {
 
 /// Loads the frames of the thread `key` to show them in the call stack, without selecting it.
 pub fn load_thread(editor: &mut Editor, key: ThreadKey) {
-    let Some(client) = editor.debug_adapters.get_client(key.session) else {
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return;
     };
     let id = client.id();
@@ -361,7 +361,7 @@ pub fn load_thread(editor: &mut Editor, key: ThreadKey) {
             return;
         };
         job::dispatch(move |editor, _| {
-            if let Some(client) = editor.debug_adapters.get_client_mut(id) {
+            if let Some(client) = editor.debug.adapters.get_client_mut(id) {
                 client.stack_frames.insert(thread, frames);
             }
         })
@@ -382,7 +382,7 @@ pub fn expand(editor: &mut Editor, path: VarPath) {
         return;
     }
     let reference = node.reference;
-    let Some(client) = editor.debug_adapters.get_active_client() else {
+    let Some(client) = editor.debug.adapters.get_active_client() else {
         return;
     };
     let requester = client.requester();
@@ -414,7 +414,7 @@ pub fn evaluate(editor: &mut Editor, expression: String) {
         editor.set_error(rewind::READ_ONLY);
         return;
     }
-    let Some(client) = editor.debug_adapters.get_active_client() else {
+    let Some(client) = editor.debug.adapters.get_active_client() else {
         editor
             .debug
             .console
@@ -453,7 +453,8 @@ pub fn set_value(editor: &mut Editor, path: VarPath, value: String) -> anyhow::R
         anyhow::bail!(rewind::READ_ONLY);
     }
     let client = editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_active_client()
         .ok_or_else(|| anyhow::anyhow!("No debug session"))?;
     let caps = client.caps.clone();

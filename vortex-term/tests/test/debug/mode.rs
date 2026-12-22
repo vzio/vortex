@@ -279,6 +279,7 @@ fn text(app: &Application) -> String {
 fn breakpoints(e: &Env) -> Vec<(usize, BreakpointKind)> {
     e.h.app
         .editor
+        .debug
         .breakpoints
         .get(&e.path)
         .map(|list| list.iter().map(|b| (b.line + 1, b.kind)).collect())
@@ -1637,8 +1638,10 @@ async fn the_breakpoint_commands_error_outside_debug_mode() -> anyhow::Result<()
     e.h.keys("<space>?dap_toggle_breakpoint").await?;
     e.h.pump_for(Duration::from_millis(150)).await;
     e.h.keys("<ret>").await?;
-    e.h.until("a breakpoint", |app| !app.editor.breakpoints.is_empty())
-        .await;
+    e.h.until("a breakpoint", |app| {
+        !app.editor.debug.breakpoints.is_empty()
+    })
+    .await;
     assert!(e.h.errors.is_empty(), "{:?}", e.h.errors);
     e.h.finish().await
 }
@@ -1988,7 +1991,7 @@ async fn several_debuggers_that_fit_open_a_picker_and_none_is_an_error() -> anyh
     assert!(picker.is_some(), "two fit: a picker");
     assert!(on(&h.app), "debug mode is on with the picker");
     assert_eq!(h.app.editor.debug.session_name, "", "nothing launched yet");
-    assert!(h.app.editor.debug_adapters.iter().next().is_none());
+    assert!(h.app.editor.debug.adapters.iter().next().is_none());
 
     // the fitting ones, by the module's own rule
     let all = launch::all(&h.app.editor);
@@ -2031,7 +2034,7 @@ async fn without_a_program_the_template_picker_opens_and_a_missing_program_is_an
     let picker = launch::start_cli(&mut h.app.editor, launch::Target::default());
     assert!(picker.is_some(), "vx --debug alone: the template picker");
     assert!(on(&h.app));
-    assert!(h.app.editor.debug_adapters.iter().next().is_none());
+    assert!(h.app.editor.debug.adapters.iter().next().is_none());
 
     h.app.editor.clear_status();
     let none = launch::start_cli(&mut h.app.editor, target(tmp.path(), "does-not-exist", &[]));

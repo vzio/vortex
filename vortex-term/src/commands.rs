@@ -3898,7 +3898,7 @@ fn debug_play_pause(cx: &mut Context) {
     crate::debug::mode::play_pause(cx.editor, |editor| {
         // the spectated thread, else the one the panel shows, else the first
         let key = crate::debug::playback::spectated(editor).or_else(|| {
-            let client = editor.debug_adapters.get_active_client()?;
+            let client = editor.debug.adapters.get_active_client()?;
             let thread = client
                 .thread_id
                 .or_else(|| editor.debug.threads_of(client.id()).first().map(|t| t.id))?;

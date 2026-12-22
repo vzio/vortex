@@ -1678,7 +1678,7 @@ async fn the_gutter_shows_bookmarks_outside_debug_mode_and_breakpoints_in_it() -
         let (_, doc) = current_ref!(h.app.editor);
         doc.path().unwrap().to_owned()
     };
-    h.app.editor.breakpoints.insert(
+    h.app.editor.debug.breakpoints.insert(
         path,
         vec![
             vortex_view::editor::Breakpoint {
@@ -1693,7 +1693,7 @@ async fn the_gutter_shows_bookmarks_outside_debug_mode_and_breakpoints_in_it() -
             },
         ],
     );
-    assert!(h.app.editor.debug_adapters.get_active_client().is_none());
+    assert!(h.app.editor.debug.adapters.get_active_client().is_none());
     // outside debug mode a breakpoint isn't drawn
     assert_eq!(cell(&h.app, 1), None);
     assert_eq!(cell(&h.app, 2), None);
@@ -1733,7 +1733,7 @@ async fn in_a_debug_session_the_gutter_follows_debug_mode() -> anyhow::Result<()
     };
     let fake = FakeAdapter::start(Script::new(path.to_string_lossy()).stop(Stop::new(15, "entry")))
         .await?;
-    h.app.editor.breakpoints.insert(
+    h.app.editor.debug.breakpoints.insert(
         path,
         vec![vortex_view::editor::Breakpoint {
             line: 2,
@@ -1772,7 +1772,7 @@ async fn in_a_debug_session_the_gutter_follows_debug_mode() -> anyhow::Result<()
         serde_json::json!({"program": "prog"}),
     )?;
     let start = std::time::Instant::now();
-    while !(h.app.editor.debug_adapters.get_active_client().is_some()
+    while !(h.app.editor.debug.adapters.get_active_client().is_some()
         && matches!(h.app.editor.debug.status, Status::Stopped { .. }))
     {
         assert!(

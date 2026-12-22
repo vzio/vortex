@@ -21,7 +21,7 @@ pub fn mark_resumed(editor: &mut Editor, key: ThreadKey, generation: u64) {
     if editor.debug.generation != generation {
         return;
     }
-    let Some(client) = editor.debug_adapters.get_client_mut(key.session) else {
+    let Some(client) = editor.debug.adapters.get_client_mut(key.session) else {
         return;
     };
     if client.thread_id == Some(key.thread) || client.thread_id.is_none() {
@@ -30,7 +30,7 @@ pub fn mark_resumed(editor: &mut Editor, key: ThreadKey, generation: u64) {
     client
         .thread_states
         .insert(key.thread, "running".to_owned());
-    if editor.debug_adapters.get_active_client().map(|c| c.id()) == Some(key.session) {
+    if editor.debug.adapters.get_active_client().map(|c| c.id()) == Some(key.session) {
         editor.debug.resumed();
     }
 }
@@ -60,7 +60,8 @@ pub fn spectate(editor: &mut Editor, key: ThreadKey) {
     if playback::is_stopped(editor, key) {
         // the first frame whose code is here: a thread waiting in libc shows where it waits
         let index = editor
-            .debug_adapters
+            .debug
+            .adapters
             .get_client(key.session)
             .and_then(|client| client.stack_frames.get(&key.thread))
             .and_then(|frames| {
@@ -146,7 +147,7 @@ pub fn toggle_freeze(editor: &mut Editor, key: ThreadKey) {
 pub fn toggle_solo(editor: &mut Editor) {
     let session = playback::spectated(editor)
         .map(|key| key.session)
-        .or_else(|| editor.debug_adapters.get_active_client().map(|c| c.id()));
+        .or_else(|| editor.debug.adapters.get_active_client().map(|c| c.id()));
     if let Some(reason) = session.and_then(|session| scheduling_unavailable(editor, session)) {
         editor.set_error(format!("{reason}: other threads run during steps"));
         return;
@@ -175,7 +176,7 @@ pub fn pause_or_continue(editor: &mut Editor, key: ThreadKey) {
 
 /// Pauses one thread (the adapter may stop the others with it).
 pub fn pause(editor: &mut Editor, key: ThreadKey) {
-    let Some(client) = editor.debug_adapters.get_client(key.session) else {
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return;
     };
     let request = client.requester().pause(key.thread);
@@ -194,7 +195,7 @@ pub fn continue_thread(editor: &mut Editor, key: ThreadKey) {
         editor.set_error("This thread is frozen: thaw it to continue it");
         return;
     }
-    let Some(client) = editor.debug_adapters.get_client(key.session) else {
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return;
     };
     let alone = playback::single_thread(editor, key);
@@ -208,7 +209,7 @@ pub fn continue_thread(editor: &mut Editor, key: ThreadKey) {
                 mark_resumed(editor, key, generation);
                 if all != Some(false) && !stopped_since {
                     // every thread of the session runs
-                    if let Some(client) = editor.debug_adapters.get_client_mut(key.session) {
+                    if let Some(client) = editor.debug.adapters.get_client_mut(key.session) {
                         for state in client.thread_states.values_mut() {
                             *state = "running".to_owned();
                         }
@@ -229,7 +230,7 @@ fn resume_others(editor: &mut Editor, key: ThreadKey) {
     if spectator.solo || !spectator.non_stop.contains(&key.session) || spectator.frozen.is_empty() {
         return;
     }
-    let Some(client) = editor.debug_adapters.get_client(key.session) else {
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return;
     };
     let requester = client.requester();
@@ -263,7 +264,7 @@ pub fn step(editor: &mut Editor, kind: StepKind) {
     if editor.debug.spectator.is_playing() {
         playback::pause(editor);
     }
-    let Some(client) = editor.debug_adapters.get_active_client() else {
+    let Some(client) = editor.debug.adapters.get_active_client() else {
         editor.set_error("No debug session");
         return;
     };
@@ -283,7 +284,7 @@ pub fn step(editor: &mut Editor, kind: StepKind) {
         // the hidden breakpoints stop it at its next line, and the step ends where it would
         return;
     }
-    let Some(client) = editor.debug_adapters.get_client(key.session) else {
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return;
     };
     let requester = client.requester();
@@ -325,7 +326,7 @@ pub fn event(editor: &mut Editor, session: DebugAdapterId, reason: &str, thread:
             let mut threads = editor.debug.threads_of(session).to_vec();
             threads.retain(|t| t.id != thread);
             editor.debug.set_threads(session, threads);
-            if let Some(client) = editor.debug_adapters.get_client_mut(session) {
+            if let Some(client) = editor.debug.adapters.get_client_mut(session) {
                 client.thread_states.remove(&thread);
                 client.stack_frames.remove(&thread);
             }

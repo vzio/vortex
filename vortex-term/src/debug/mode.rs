@@ -108,7 +108,8 @@ fn follow_now(editor: &mut Editor) {
     let frame = match history.current() {
         Some(snapshot) => snapshot.frames.get(history.frame).cloned(),
         None => editor
-            .debug_adapters
+            .debug
+            .adapters
             .current_stack_frame()
             .cloned()
             .or_else(|| editor.debug.spectator.shown_frame.clone()),

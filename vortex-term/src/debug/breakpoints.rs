@@ -46,6 +46,7 @@ fn file_to_send(breakpoints: &[Breakpoint]) -> Vec<Sent> {
 /// when it goes to a line of this file without a breakpoint.
 pub fn path_to_send(editor: &Editor, path: &Path) -> Vec<Sent> {
     let list = editor
+        .debug
         .breakpoints
         .get(path)
         .map(Vec::as_slice)
@@ -71,6 +72,7 @@ pub fn path_to_send(editor: &Editor, path: &Path) -> Vec<Sent> {
 /// Every file's breakpoints, for a session's configuration.
 pub fn to_send(editor: &Editor) -> Vec<(PathBuf, Vec<Sent>)> {
     editor
+        .debug
         .breakpoints
         .keys()
         .map(|path| (path.clone(), path_to_send(editor, path)))
@@ -80,13 +82,15 @@ pub fn to_send(editor: &Editor) -> Vec<(PathBuf, Vec<Sent>)> {
 /// Checks that the active session supports what the breakpoints of `path` use.
 pub fn check_support(editor: &Editor, path: &Path) -> anyhow::Result<()> {
     let Some(caps) = editor
-        .debug_adapters
+        .debug
+        .adapters
         .get_active_client()
         .and_then(|client| client.caps.as_ref())
     else {
         return Ok(());
     };
     let breakpoints = editor
+        .debug
         .breakpoints
         .get(path)
         .map(Vec::as_slice)
@@ -114,7 +118,8 @@ pub fn check_support(editor: &Editor, path: &Path) -> anyhow::Result<()> {
 /// queue.
 pub fn sync(editor: &mut Editor, path: &Path) {
     let sessions: Vec<_> = editor
-        .debug_adapters
+        .debug
+        .adapters
         .iter()
         .filter(|(_, client)| client.configured)
         .map(|(id, _)| id)
@@ -135,7 +140,7 @@ pub fn sync_then(
 ) {
     let sent = path_to_send(editor, path);
     let hidden = super::engine::hidden_lines(editor, session, path, &sent);
-    let Some(client) = editor.debug_adapters.get_client(session) else {
+    let Some(client) = editor.debug.adapters.get_client(session) else {
         return;
     };
     let requester = client.requester();
@@ -194,7 +199,7 @@ pub fn apply(
     sent: &[Sent],
     result: dap::Result<Option<Vec<dap::Breakpoint>>>,
 ) {
-    if editor.debug_adapters.get_client(session).is_none() {
+    if editor.debug.adapters.get_client(session).is_none() {
         return;
     }
     let answers = match result {
@@ -204,7 +209,7 @@ pub fn apply(
             return;
         }
     };
-    let Some(list) = editor.breakpoints.get_mut(path) else {
+    let Some(list) = editor.debug.breakpoints.get_mut(path) else {
         return;
     };
     for ((line, _), answer) in sent.iter().zip(answers) {
@@ -261,7 +266,7 @@ pub fn event(
         return false;
     }
     let find = |editor: &mut Editor, id: usize| -> Option<(PathBuf, usize)> {
-        editor.breakpoints.iter().find_map(|(path, list)| {
+        editor.debug.breakpoints.iter().find_map(|(path, list)| {
             let index = list.iter().position(|b| {
                 b.sessions
                     .iter()
@@ -278,7 +283,7 @@ pub fn event(
             let Some((path, index)) = find(editor, id) else {
                 return false;
             };
-            let list = editor.breakpoints.get_mut(&path).unwrap();
+            let list = editor.debug.breakpoints.get_mut(&path).unwrap();
             let moved = answer
                 .line
                 .map(|line| line.saturating_sub(1))
@@ -304,7 +309,7 @@ pub fn event(
             ) else {
                 return false;
             };
-            let list = editor.breakpoints.entry(path).or_default();
+            let list = editor.debug.breakpoints.entry(path).or_default();
             let line = line.saturating_sub(1);
             let index = match list.iter().position(|b| b.line == line) {
                 Some(index) => index,
@@ -325,7 +330,7 @@ pub fn event(
                 return false;
             };
             if let Some((path, index)) = find(editor, id) {
-                let breakpoint = &mut editor.breakpoints.get_mut(&path).unwrap()[index];
+                let breakpoint = &mut editor.debug.breakpoints.get_mut(&path).unwrap()[index];
                 breakpoint
                     .sessions
                     .retain(|s| !(s.session == session && s.id == Some(id)));
@@ -339,7 +344,7 @@ pub fn event(
 
 /// Sets or removes the breakpoint on `line` of `path`, and tells the sessions.
 pub fn toggle(editor: &mut Editor, path: PathBuf, line: usize) {
-    let list = editor.breakpoints.entry(path.clone()).or_default();
+    let list = editor.debug.breakpoints.entry(path.clone()).or_default();
     match list.iter().position(|b| b.line == line) {
         Some(index) => {
             list.remove(index);
@@ -352,7 +357,7 @@ pub fn toggle(editor: &mut Editor, path: PathBuf, line: usize) {
     if list.is_empty() {
         // sent once more as an empty list, so sessions drop it
         sync(editor, &path);
-        editor.breakpoints.remove(&path);
+        editor.debug.breakpoints.remove(&path);
     } else {
         sync(editor, &path);
     }
@@ -367,6 +372,7 @@ pub fn edit(
     edit: impl FnOnce(&mut Breakpoint),
 ) -> anyhow::Result<bool> {
     let Some(breakpoint) = editor
+        .debug
         .breakpoints
         .get_mut(path)
         .and_then(|list| list.iter_mut().find(|b| b.line == line))
@@ -377,6 +383,7 @@ pub fn edit(
     edit(breakpoint);
     if let Err(err) = check_support(editor, path) {
         if let Some(breakpoint) = editor
+            .debug
             .breakpoints
             .get_mut(path)
             .and_then(|list| list.iter_mut().find(|b| b.line == line))
@@ -391,11 +398,16 @@ pub fn edit(
 
 /// Removes the breakpoint on `line` of `path`.
 pub fn remove(editor: &mut Editor, path: &Path, line: usize) {
-    if let Some(list) = editor.breakpoints.get_mut(path) {
+    if let Some(list) = editor.debug.breakpoints.get_mut(path) {
         list.retain(|b| b.line != line);
     }
     sync(editor, path);
-    if editor.breakpoints.get(path).is_some_and(Vec::is_empty) {
-        editor.breakpoints.remove(path);
+    if editor
+        .debug
+        .breakpoints
+        .get(path)
+        .is_some_and(Vec::is_empty)
+    {
+        editor.debug.breakpoints.remove(path);
     }
 }

@@ -71,7 +71,7 @@ pub fn to_live(editor: &mut Editor) {
 }
 
 fn live_shown(editor: &mut Editor) {
-    if let Some(frame) = editor.debug_adapters.current_stack_frame().cloned() {
+    if let Some(frame) = editor.debug.adapters.current_stack_frame().cloned() {
         super::playback::show_frame(editor, &frame, false);
     }
     super::mode::say(editor, "Live");

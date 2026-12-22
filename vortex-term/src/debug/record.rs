@@ -70,7 +70,7 @@ pub fn capture(
     if !caps.records() {
         return None;
     }
-    let requester = editor.debug_adapters.get_client(session)?.requester();
+    let requester = editor.debug.adapters.get_client(session)?.requester();
     let watches: Vec<String> = editor
         .debug
         .watches

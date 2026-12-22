@@ -2006,9 +2006,6 @@ pub struct Editor {
     pub watch: crate::watch::WatchState,
     pub diff_providers: DiffProviderRegistry,
 
-    pub debug_adapters: dap::registry::Registry,
-    pub breakpoints: HashMap<PathBuf, Vec<Breakpoint>>,
-
     pub syn_loader: Arc<ArcSwap<syntax::Loader>>,
     pub themes: Themes,
     /// The currently applied editor theme. While previewing a theme, the previewed theme
@@ -2197,8 +2194,6 @@ impl Editor {
             conflicts: Conflicts::default(),
             watch: Default::default(),
             diff_providers: DiffProviderRegistry::default(),
-            debug_adapters: dap::registry::Registry::new(),
-            breakpoints: HashMap::new(),
             syn_loader,
             themes: Themes::new(theme_loader),
             last_selection: None,
@@ -3524,7 +3519,7 @@ impl Editor {
                 Some(message) = self.language_servers.incoming.next() => {
                     return EditorEvent::LanguageServerMessage(message)
                 }
-                Some(event) = self.debug_adapters.incoming.next() => {
+                Some(event) = self.debug.adapters.incoming.next() => {
                     return EditorEvent::DebuggerEvent(event)
                 }
 
@@ -3609,7 +3604,7 @@ impl Editor {
         if let Some(snapshot) = spectator.history.current() {
             return snapshot.frames.get(spectator.history.frame);
         }
-        self.debug_adapters.current_stack_frame().or_else(|| {
+        self.debug.adapters.current_stack_frame().or_else(|| {
             spectator
                 .shown_frame
                 .as_ref()

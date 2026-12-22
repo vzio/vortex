@@ -8,7 +8,7 @@ use vortex_core::Selection;
 #[macro_export]
 macro_rules! debugger {
     ($editor:expr) => {{
-        let Some(debugger) = $editor.debug_adapters.get_active_client_mut() else {
+        let Some(debugger) = $editor.debug.adapters.get_active_client_mut() else {
             return;
         };
         debugger
