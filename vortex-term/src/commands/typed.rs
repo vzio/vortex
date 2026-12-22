@@ -1222,12 +1222,12 @@ fn theme(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow
                 // Ensures that a preview theme gets cleaned up if the user backspaces until the prompt is empty.
                 cx.editor.unset_theme_preview()?;
             } else if let Some(theme_name) = args.first() {
-                if let Ok(theme) = cx.editor.theme_loader.load(theme_name) {
+                if let Ok(theme) = cx.editor.themes.loader.load(theme_name) {
                     if !(true_color || theme.is_16_color()) {
                         bail!("Unsupported theme: theme requires true color support");
                     }
                     // a preview starts from the main theme, not a language's (this fork)
-                    if cx.editor.last_theme.is_none() {
+                    if !cx.editor.themes.previewing() {
                         cx.editor.restore_main_theme();
                     }
                     cx.editor.set_theme_preview(theme)?;
@@ -1238,7 +1238,8 @@ fn theme(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow
             if let Some(theme_name) = args.first() {
                 let theme = cx
                     .editor
-                    .theme_loader
+                    .themes
+                    .loader
                     .load(theme_name)
                     .map_err(|err| anyhow::anyhow!("Could not load theme: {}", err))?;
                 if !(true_color || theme.is_16_color()) {
@@ -1247,7 +1248,7 @@ fn theme(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow
                 cx.editor.set_theme(theme)?;
                 // an explicit theme overrides the languages' themes (this fork) until
                 // `:language-themes` or quitting
-                cx.editor.language_themes.overridden = true;
+                cx.editor.themes.languages.overridden = true;
             } else {
                 let name = cx.editor.theme.name().to_string();
 

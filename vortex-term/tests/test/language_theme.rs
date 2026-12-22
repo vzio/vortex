@@ -35,7 +35,7 @@ async fn session(path: &Path, overrides: &str) -> Session {
         .unwrap();
     let mut session = Session::with_app(app);
     // (a complete theme: the tests' own has no scopes for the syntax highlighting)
-    session.app.editor.theme = session.app.editor.theme_loader.default_theme(true);
+    session.app.editor.theme = session.app.editor.themes.loader.default_theme(true);
     session.first_frame().await;
     session
 }
@@ -47,7 +47,13 @@ fn theme(session: &Session) -> String {
 
 /// The name of the language theme shown, if one is.
 fn shown(session: &Session) -> Option<String> {
-    session.app.editor.language_themes.shown().map(String::from)
+    session
+        .app
+        .editor
+        .themes
+        .languages
+        .shown()
+        .map(String::from)
 }
 
 /// Asserts that the language theme `name` is the one shown.
@@ -109,7 +115,7 @@ async fn an_explicit_theme_overrides_the_languages_themes() {
     session.keys(":theme nord<ret>").await;
     assert_eq!(theme(&session), "nord");
     assert_eq!(shown(&session), None);
-    assert!(session.app.editor.language_themes.overridden);
+    assert!(session.app.editor.themes.languages.overridden);
 
     session
         .keys(&format!(":vsplit {}<ret>", toml.path().display()))
@@ -120,7 +126,7 @@ async fn an_explicit_theme_overrides_the_languages_themes() {
 
     session.keys(":language-themes<ret>").await;
     assert_language_theme(&session, "gruvbox");
-    assert!(!session.app.editor.language_themes.overridden);
+    assert!(!session.app.editor.themes.languages.overridden);
 }
 
 /// `:language-themes` turns the feature off and on, and says so.

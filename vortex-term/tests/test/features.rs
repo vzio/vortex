@@ -127,7 +127,7 @@ async fn the_flash_is_over_the_frame_line() {
         )
         .unwrap(),
     );
-    session.app.editor.set_theme(theme);
+    session.app.editor.set_theme(theme).unwrap();
     let background = |session: &Session| {
         let screen = session.app.screen();
         let rows = screen_rows(&session.app);

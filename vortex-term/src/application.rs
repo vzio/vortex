@@ -508,7 +508,8 @@ impl Application {
             .and_then(|theme_config| {
                 let theme = theme_config.choose(mode);
                 editor
-                    .theme_loader
+                    .themes
+                    .loader
                     .load(theme)
                     .map_err(|e| {
                         log::warn!("failed to load theme `{}` - {}", theme, e);
@@ -527,7 +528,7 @@ impl Application {
                         colors_ok
                     })
             })
-            .unwrap_or_else(|| editor.theme_loader.default_theme(true_color));
+            .unwrap_or_else(|| editor.themes.loader.default_theme(true_color));
         let _ = editor.set_theme(theme);
     }
 

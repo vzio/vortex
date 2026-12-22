@@ -1952,7 +1952,9 @@ impl Breakpoint {
 }
 
 mod saving;
+mod themes;
 pub use saving::Saving;
+pub use themes::Themes;
 
 type Diagnostics = BTreeMap<Uri, Vec<(lsp::Diagnostic, DiagnosticProvider)>>;
 
@@ -2010,15 +2012,10 @@ pub struct Editor {
     pub breakpoints: HashMap<PathBuf, Vec<Breakpoint>>,
 
     pub syn_loader: Arc<ArcSwap<syntax::Loader>>,
-    pub theme_loader: Arc<theme::Loader>,
-    /// last_theme is used for theme previews. We store the current theme here,
-    /// and if previewing is cancelled, we can return to it.
-    pub last_theme: Option<Theme>,
+    pub themes: Themes,
     /// The currently applied editor theme. While previewing a theme, the previewed theme
     /// is set here.
     pub theme: Theme,
-    /// The languages' themes (this fork): the main theme while one is shown, the themes loaded.
-    pub language_themes: crate::language_theme::LanguageThemes,
 
     /// The primary Selection prior to starting a goto_line_number preview. This is
     /// restored when the preview is aborted, or added to the jumplist when it is
@@ -2206,9 +2203,7 @@ impl Editor {
             debug_adapters: dap::registry::Registry::new(),
             breakpoints: HashMap::new(),
             syn_loader,
-            theme_loader,
-            last_theme: None,
-            language_themes: Default::default(),
+            themes: Themes::new(theme_loader),
             last_selection: None,
             history_paused: false,
             bookmark_state: Default::default(),
@@ -2350,7 +2345,7 @@ impl Editor {
     }
 
     pub fn unset_theme_preview(&mut self) -> anyhow::Result<()> {
-        if let Some(last_theme) = self.last_theme.take() {
+        if let Some(last_theme) = self.themes.previewed_over.take() {
             self.set_theme(last_theme)?;
         }
         // None likely occurs when the user types ":theme" and then exits before previewing
@@ -2378,13 +2373,13 @@ impl Editor {
             ThemeAction::Preview => {
                 let last_theme = std::mem::replace(&mut self.theme, theme);
                 // only insert on first preview: this will be the last theme the user has saved
-                self.last_theme.get_or_insert(last_theme);
+                self.themes.previewed_over.get_or_insert(last_theme);
             }
             ThemeAction::Set => {
-                self.last_theme = None;
+                self.themes.previewed_over = None;
                 self.theme = theme;
                 // the main theme now (this fork): a language's theme goes on top of it again
-                self.language_themes.main_set();
+                self.themes.languages.main_set();
             }
         }
 

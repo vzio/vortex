@@ -1387,7 +1387,8 @@ async fn with_the_phosphor_theme_the_lineline_is_ascii() -> anyhow::Result<()> {
     let phosphor =
         e.h.app
             .editor
-            .theme_loader
+            .themes
+            .loader
             .load(vortex_view::theme::PHOSPHOR_THEME_NAME)?;
     e.h.app.editor.set_theme(phosphor)?;
     assert_eq!(
