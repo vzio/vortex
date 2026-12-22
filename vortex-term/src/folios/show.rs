@@ -56,7 +56,7 @@ pub struct Page {
 /// Counts what render mode's drawing of a Folio document depends on beside its text: Codex's
 /// facts and the Folio window. A page laid out for another count is laid out again.
 pub fn generation(editor: &Editor) -> u64 {
-    let codex = session::with(|session| {
+    let codex = session::with(editor, |session| {
         let folio = session.folio.as_ref().map_or(0, |state| state.version);
         session.version.wrapping_mul(1_000_003).wrapping_add(folio)
     })
@@ -95,7 +95,7 @@ impl Page {
                 swallowed.extend(captured.lines.clone());
             }
             let symbol = match &snippet.reference {
-                Reference::Symbol { path } => super::commands::symbol_lines(&root, path),
+                Reference::Symbol { path } => super::commands::symbol_lines(editor, &root, path),
                 Reference::Lines { .. } => None,
             };
             let shown = pin::show(editor, &git, parsed.pin.as_ref(), snippet, symbol);
@@ -227,7 +227,7 @@ fn folio_of(
     diagram: &block::Diagram,
     pinned: bool,
 ) -> (layout::Folio, bool) {
-    let made = session::with(|session| {
+    let made = session::with(editor, |session| {
         if session.root != root {
             return None;
         }
@@ -377,7 +377,7 @@ pub fn follow(cx: &mut crate::commands::Context, from: &Path, place: &str) {
     let parsed = doc::parse(&text);
     let file = root.join(reference.file());
     let symbol = match &reference {
-        Reference::Symbol { path } => super::commands::symbol_lines(&root, path),
+        Reference::Symbol { path } => super::commands::symbol_lines(editor, &root, path),
         Reference::Lines { .. } => None,
     };
     let git = Git::of(editor, &root);

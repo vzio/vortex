@@ -286,8 +286,8 @@ impl Codex {
     }
 
     /// The focus and the cursor, as paths in the repository (for tests and the statusline).
-    pub fn focus_and_cursor(&self) -> Option<(String, String)> {
-        session::with(|session| {
+    pub fn focus_and_cursor(&self, editor: &Editor) -> Option<(String, String)> {
+        session::with(editor, |session| {
             let model = session.model.as_ref()?;
             let name = |id: NodeId| match model.symbol_path(id) {
                 Some(symbol) => format!("{} > {symbol}", model.path(id).display()),
@@ -427,7 +427,7 @@ impl Codex {
         let (width, height) = (area.width as usize, area.height as usize - 2);
         self.size = (width, height);
         let search = self.search.borrow_mut().take();
-        let ready = session::with(|session| {
+        let ready = session::with(editor, |session| {
             session.sync(editor);
             session.poll();
             let header_progress = progress(session);
@@ -728,8 +728,8 @@ impl Codex {
     }
 
     /// The Index at `node` (a card of the Folio), the cursor on it; recorded for `ga`.
-    pub fn go_to(&mut self, node: NodeId) {
-        let parent = session::with(|session| {
+    pub fn go_to(&mut self, editor: &Editor, node: NodeId) {
+        let parent = session::with(editor, |session| {
             let model = session.model.as_ref()?;
             Some(model.node(node).parent.unwrap_or(Model::ROOT))
         })
@@ -760,7 +760,7 @@ impl Codex {
     /// its users, callers, callees or implementations, `F` shows the Folio.
     fn folio_key(&mut self, c: char, cx: &mut crate::commands::Context) -> KeyResult {
         use super::folio;
-        let cursor = session::with(|session| {
+        let cursor = session::with(cx.editor, |session| {
             let model = session.model.as_ref()?;
             Some(Self::alive(model, self.place.cursor))
         })
@@ -832,7 +832,7 @@ impl Codex {
     }
 
     /// Moves the cursor to `to`, scrolling the map when its card is at the canvas's edge.
-    fn move_cursor(&mut self, to: GraphId) {
+    fn move_cursor(&mut self, editor: &Editor, to: GraphId) {
         let Some((view, drawing)) = self.current() else {
             return;
         };
@@ -860,8 +860,10 @@ impl Codex {
             }
         }
         let moved_camera = camera != view.camera;
-        let cursor =
-            session::with(|session| session.map.as_ref()?.to_model.get(&to).copied()).flatten();
+        let cursor = session::with(editor, |session| {
+            session.map.as_ref()?.to_model.get(&to).copied()
+        })
+        .flatten();
         if let Some(cursor) = cursor {
             self.place.cursor = cursor;
             if moved_camera {
@@ -872,8 +874,8 @@ impl Codex {
 
     /// `Enter`: one level in on the cursor's node, or the editor on a function or the focused
     /// file.
-    fn enter(&mut self) -> KeyResult {
-        let opened = session::with(|session| {
+    fn enter(&mut self, editor: &Editor) -> KeyResult {
+        let opened = session::with(editor, |session| {
             let model = session.model.as_ref()?;
             let cursor = Self::alive(model, self.place.cursor);
             let node = model.node(cursor);
@@ -908,11 +910,11 @@ impl Codex {
     }
 
     /// `Esc`: one level out, or `Close` at the repository.
-    fn leave_level(&mut self) -> KeyResult {
+    fn leave_level(&mut self, editor: &Editor) -> KeyResult {
         if self.place.focus == Model::ROOT {
             return KeyResult::Close;
         }
-        let parent = session::with(|session| {
+        let parent = session::with(editor, |session| {
             let model = session.model.as_ref()?;
             let focus = Self::alive(model, self.place.focus);
             Some((focus, model.node(focus).parent.unwrap_or(Model::ROOT)))
@@ -934,18 +936,18 @@ impl Codex {
 
     /// `+` `-`: the view scaled around the focus, between the closest zoom and the whole
     /// repository.
-    fn zoom(&mut self, closer: bool) {
+    fn zoom(&mut self, editor: &Editor, closer: bool) {
         let Some((view, _)) = self.current() else {
             return;
         };
-        let farthest = session::with(|session| {
+        let farthest = session::with(editor, |session| {
             let map = session.map.as_ref()?;
             Some(Camera::fit(&map.layout, Graph::ROOT, view.width, view.height).scale)
         })
         .flatten()
         .unwrap_or(f64::MAX);
         let factor = if closer { 1.0 / STEP } else { STEP };
-        let center = session::with(|session| {
+        let center = session::with(editor, |session| {
             let map = session.map.as_ref()?;
             map.layout.point(view.focus)
         })
@@ -1007,8 +1009,8 @@ impl Codex {
             _ => None,
         };
         match key.code {
-            KeyCode::Esc => return self.leave_level(),
-            KeyCode::Enter => return self.enter(),
+            KeyCode::Esc => return self.leave_level(cx.editor),
+            KeyCode::Enter => return self.enter(cx.editor),
             KeyCode::Char(c @ ('h' | 'j' | 'k' | 'l' | 'H' | 'J' | 'K' | 'L')) => {
                 let Some((view, drawing)) = self.current() else {
                     return KeyResult::Consumed;
@@ -1019,7 +1021,7 @@ impl Codex {
                     .unwrap_or(view.focus);
                 let dir = direction(c).expect("a direction key");
                 let to = if c.is_ascii_uppercase() {
-                    session::with(|session| {
+                    session::with(cx.editor, |session| {
                         let map = session.map.as_ref()?;
                         next_group(&map.graph, &drawing.placement, from, dir)
                     })
@@ -1028,11 +1030,11 @@ impl Codex {
                     nearest(&drawing.placement, from, dir)
                 };
                 if let Some(to) = to {
-                    self.move_cursor(to);
+                    self.move_cursor(cx.editor, to);
                 }
             }
-            KeyCode::Char('+' | '=') => self.zoom(true),
-            KeyCode::Char('-') => self.zoom(false),
+            KeyCode::Char('+' | '=') => self.zoom(cx.editor, true),
+            KeyCode::Char('-') => self.zoom(cx.editor, false),
             KeyCode::Char('t') => self.tree_lines = !self.tree_lines,
             KeyCode::Char('c') => self.tint = !self.tint,
             _ => return KeyResult::Ignored,
@@ -1046,12 +1048,12 @@ impl Codex {
         let prompt = crate::ui::Prompt::new(
             "codex:".into(),
             None,
-            |_editor, input: &str| {
+            |editor, input: &str| {
                 let input = input.to_lowercase();
                 if input.is_empty() {
                     return Vec::new();
                 }
-                session::with(|session| {
+                session::with(editor, |session| {
                     let map = session.map.as_ref()?;
                     let mut names: Vec<String> = ranked(&map.graph, &input)
                         .into_iter()
@@ -1082,7 +1084,7 @@ impl Codex {
 
     /// The right of the statusline: the index number being typed (its missing digits as `_`),
     /// else the focus's level.
-    pub fn status(&self) -> String {
+    pub fn status(&self, editor: &Editor) -> String {
         if !self.digits.is_empty() {
             let width = self
                 .index()
@@ -1094,7 +1096,7 @@ impl Codex {
             return format!("#{}{}", self.digits, "_".repeat(missing));
         }
         let view = if self.expanded { "atlas" } else { "index" };
-        session::with(|session| {
+        session::with(editor, |session| {
             let model = session.model.as_ref()?;
             let kind = match model.node(Self::alive(model, self.place.focus)).kind {
                 NodeKind::Repo => "repository",

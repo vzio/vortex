@@ -176,8 +176,8 @@ pub fn browse(editor: &mut Editor, package: Option<&str>) -> anyhow::Result<()> 
 
 /// The packages outside the repository Codex knows of (for `:codex-browse`'s completion):
 /// those an answer pointed into this session.
-pub fn packages() -> Vec<String> {
-    session::with(|session| {
+pub fn packages(editor: &Editor) -> Vec<String> {
+    session::with(editor, |session| {
         session
             .model
             .as_ref()

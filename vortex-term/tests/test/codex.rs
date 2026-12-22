@@ -74,7 +74,7 @@ pub(super) fn codex(session: &Session) -> Option<&Codex> {
 
 /// The focus and the cursor, as paths (`src/net`, `src/net/http.rs > send`).
 pub(super) fn place(session: &Session) -> Option<(String, String)> {
-    codex(session)?.focus_and_cursor()
+    codex(session)?.focus_and_cursor(&session.app.editor)
 }
 
 impl Session {
@@ -270,13 +270,18 @@ async fn the_session_stays_after_closing_and_an_edit_invalidates_its_file() {
     session
         .wait_for_place("src/net/http.rs", "src/net/http.rs > get")
         .await;
-    assert_eq!(session::with(|s| s.is_running()), Some(true));
+    assert_eq!(
+        session::with(&session.app.editor, |s| s.is_running()),
+        Some(true)
+    );
     session.keys("V").await;
     // closed: the model stays, nothing runs
-    assert_eq!(session::with(|s| s.is_running()), Some(false));
+    assert_eq!(
+        session::with(&session.app.editor, |s| s.is_running()),
+        Some(false)
+    );
     let functions = |session: &mut Session| {
-        let _ = session;
-        session::with(|s| {
+        session::with(&session.app.editor, |s| {
             let model = s.model.as_ref()?;
             let file = model.file(&model.root.join("src/net/http.rs"))?;
             Some(

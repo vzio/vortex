@@ -3054,9 +3054,8 @@ fn folio_remove(
     if event != PromptEvent::Validate {
         return Ok(());
     }
-    let _ = cx;
     let path = (!args.is_empty()).then(|| args.join(" "));
-    crate::codex::folio::remove(path.as_deref())
+    crate::codex::folio::remove(cx.editor, path.as_deref())
 }
 
 fn folio_clear(
@@ -3067,8 +3066,7 @@ fn folio_clear(
     if event != PromptEvent::Validate {
         return Ok(());
     }
-    let _ = cx;
-    crate::codex::folio::clear();
+    crate::codex::folio::clear(cx.editor);
     Ok(())
 }
 
@@ -3080,8 +3078,7 @@ fn folio_restore(
     if event != PromptEvent::Validate {
         return Ok(());
     }
-    let _ = cx;
-    crate::codex::folio::restore()
+    crate::codex::folio::restore(cx.editor)
 }
 
 fn folio_save(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyhow::Result<()> {

@@ -538,8 +538,8 @@ pub mod completers {
     }
 
     /// The packages Codex knows of (this fork's `:codex-browse`).
-    pub fn codex_package(_editor: &Editor, input: &str) -> Vec<Completion> {
-        fuzzy_match(input, crate::codex::packages(), false)
+    pub fn codex_package(editor: &Editor, input: &str) -> Vec<Completion> {
+        fuzzy_match(input, crate::codex::packages(editor), false)
             .into_iter()
             .map(|(name, _)| ((0..), name.into()))
             .collect()

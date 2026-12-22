@@ -45,7 +45,7 @@ impl ScreenUi for CodexUi {
 
     fn status(&self, editor: &Editor, screen: ScreenId) -> String {
         let codex = editor.screens.state::<Codex>(screen);
-        codex.map(Codex::status).unwrap_or_default()
+        codex.map(|codex| codex.status(editor)).unwrap_or_default()
     }
 
     /// Its own keys, with nothing pending (`ga` goes through the keymap).

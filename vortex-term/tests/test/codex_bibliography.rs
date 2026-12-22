@@ -1088,7 +1088,8 @@ async fn codex_browse_opens_the_package_once_it_is_known_and_the_dependencies_wi
     })
     .await;
     // the session knows it now
-    assert!(vortex_term::codex::packages().contains(&"serde_like".to_string()));
+    assert!(vortex_term::codex::packages(&fixture.harness.app.editor)
+        .contains(&"serde_like".to_string()));
     // leave, and without a name: the buffer's file, the cursor in its Dependencies
     fixture.keys("V").await;
     assert!(codex_of(&fixture.harness.app).is_none());

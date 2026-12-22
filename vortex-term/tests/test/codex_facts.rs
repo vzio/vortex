@@ -160,7 +160,9 @@ impl Fixture {
         let start = Instant::now();
         loop {
             let root = self.root.clone();
-            let done = session::with(|s| s.model.as_ref().is_some_and(|m| check(m, &root)));
+            let done = session::with(&self.harness.app.editor, |s| {
+                s.model.as_ref().is_some_and(|m| check(m, &root))
+            });
             if done == Some(true) {
                 return;
             }
@@ -178,7 +180,7 @@ impl Fixture {
 
     /// The model's edges as `kind from -> to`.
     pub(super) fn edges(&self) -> Vec<String> {
-        session::with(|s| {
+        session::with(&self.harness.app.editor, |s| {
             let model = s.model.as_ref()?;
             Some(
                 model
@@ -303,7 +305,7 @@ async fn imports_stream_in_and_are_lifted_to_folders() {
         .await;
 
     // the facts of the folders: edges crossing their subtrees
-    session::with(|s| {
+    session::with(&fixture.harness.app.editor, |s| {
         let model = s.model.as_ref().unwrap();
         let (graph, ids) = model.graph();
         let facts = vortex_codex_layout::Facts::new(&graph);
@@ -435,7 +437,7 @@ async fn public_functions_are_marked() {
         })
         .await;
     let root = fixture.root.clone();
-    session::with(|s| {
+    session::with(&fixture.harness.app.editor, |s| {
         let model = s.model.as_ref().unwrap();
         let public = |name: &str| {
             model
@@ -496,7 +498,7 @@ async fn incomplete_fixture(lib: &'static str, resolved: bool) -> Fixture {
 
 async fn assert_incomplete_with_two_sites(mut fixture: Fixture) {
     let root = fixture.root.clone();
-    session::with(|s| {
+    session::with(&fixture.harness.app.editor, |s| {
         let model = s.model.as_ref().unwrap();
         let twice = node(model, &root, "src/lib.rs", Some("twice")).unwrap();
         assert_eq!(
@@ -559,8 +561,8 @@ async fn an_edit_drops_the_file_edges_and_asks_again() {
         })
         .await;
     let root = fixture.root.clone();
-    let generation = |root: &Path| {
-        session::with(|s| {
+    let generation = |fixture: &Fixture, root: &Path| {
+        session::with(&fixture.harness.app.editor, |s| {
             let model = s.model.as_ref()?;
             Some(
                 model
@@ -571,11 +573,14 @@ async fn an_edit_drops_the_file_edges_and_asks_again() {
         .flatten()
         .unwrap()
     };
-    let before = generation(&root);
+    let before = generation(&fixture, &root);
 
     // close Codex, delete the `use` line in the editor, open Codex again
     fixture.keys("V").await;
-    assert_eq!(session::with(|s| s.is_running()), Some(false));
+    assert_eq!(
+        session::with(&fixture.harness.app.editor, |s| s.is_running()),
+        Some(false)
+    );
     fixture.keys("xd").await;
     fixture.keys("V").await;
     fixture
@@ -588,7 +593,7 @@ async fn an_edit_drops_the_file_edges_and_asks_again() {
             })
         })
         .await;
-    assert!(generation(&root) > before);
+    assert!(generation(&fixture, &root) > before);
     assert_eq!(
         fixture
             .edges()
@@ -634,7 +639,7 @@ async fn no_server_means_tags_only() {
     fixture.harness.pump_for(Duration::from_millis(300)).await;
     assert_eq!(fixture.edges(), Vec::<String>::new());
     let root = fixture.root.clone();
-    session::with(|s| {
+    session::with(&fixture.harness.app.editor, |s| {
         let model = s.model.as_ref().unwrap();
         let file = model.file(&root.join("src/one.rs")).unwrap();
         assert!(matches!(model.node(file).kind, NodeKind::File { .. }));
