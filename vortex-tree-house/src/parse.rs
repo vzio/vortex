@@ -2,14 +2,29 @@ use std::mem::take;
 use std::time::Duration;
 
 use ropey::RopeSlice;
-use tree_sitter::Parser;
+use tree_sitter::{Parser, Tree};
 
 use crate::config::LanguageLoader;
-use crate::{Error, LayerData, Syntax};
+use crate::incremental::{changed_ranges, Edits, Regions};
+use crate::{Error, Layer, LayerData, Syntax};
+
+/// What changed in a layer: where its queries look again.
+pub(crate) struct Change<'a> {
+    pub edits: Edits<'a>,
+    /// The layer's tree before the edits, and the text it was of; `None` when all is new.
+    pub before: Option<(Tree, RopeSlice<'a>)>,
+    pub regions: Regions,
+}
 
 impl Syntax {
+    /// Brings the trees up to date after the `edits` that made `source` of `old_source`. The
+    /// edits are sorted and don't overlap, with their positions in `old_source`.
+    ///
+    /// What the edits don't change is only moved: a layer without an edit in its text isn't
+    /// parsed, and the queries run where the trees have new nodes (see [`crate::incremental`]).
     pub fn update(
         &mut self,
+        old_source: RopeSlice,
         source: RopeSlice,
         timeout: Duration,
         edits: &[tree_sitter::InputEdit],
@@ -32,31 +47,17 @@ impl Syntax {
 
         let mut parser = Parser::new();
 
+        let edits = Edits(edits);
         while let Some(layer) = queue.pop() {
             let layer_data = self.layer_mut(layer);
             if layer_data.ranges.is_empty() {
                 // Skip re-parsing and querying layers without any ranges.
                 continue;
             }
-            if let Some(tree) = &mut layer_data.parse_tree {
-                if layer_data.flags.moved || layer_data.flags.modified {
-                    for edit in edits.iter().rev() {
-                        // Apply the edits in reverse.
-                        // If we applied them in order then edit 1 would disrupt the positioning
-                        // of edit 2.
-                        tree.edit(edit);
-                    }
-                }
-                if layer_data.flags.modified {
-                    // Re-parse the tree.
-                    layer_data.parse(&mut parser, source, timeout, loader)?;
-                }
-            } else {
-                // always parse if this layer has never been parsed before
-                layer_data.parse(&mut parser, source, timeout, loader)?;
-            }
-            self.run_injection_query(layer, edits, source, loader, |layer| queue.push(layer));
-            self.run_local_query(layer, source, loader);
+            let change =
+                layer_data.update(&mut parser, old_source, source, timeout, edits, loader)?;
+            self.run_injection_query(layer, &change, source, loader, |layer| queue.push(layer));
+            self.run_local_query(layer, &change, source, loader);
         }
 
         if self.layer(self.root).parse_tree.is_none() {
@@ -67,6 +68,47 @@ impl Syntax {
         Ok(())
     }
 
+    /// The first thing [`update`](Self::update) left that the queries, run over all of the trees
+    /// as they are, say otherwise: nothing, or it forgot to look somewhere. For tests.
+    #[doc(hidden)]
+    pub fn stale(&self, source: RopeSlice, loader: &impl LanguageLoader) -> Option<String> {
+        // which layers go together, not their numbers
+        let shape = |syntax: &Self, layer: Layer| {
+            let mut layers = Vec::new();
+            let shape = syntax.layer(layer).injections.iter().map(|injection| {
+                let known = layers.iter().position(|layer| *layer == injection.layer);
+                let number = known.unwrap_or_else(|| {
+                    layers.push(injection.layer);
+                    layers.len() - 1
+                });
+                let language = syntax.layer(injection.layer).language;
+                (injection.range.clone(), number, language)
+            });
+            shape.collect::<Vec<_>>()
+        };
+        self.layers.iter().find_map(|(layer, data)| {
+            let query = &loader.get_config(data.language)?.injection_query;
+            if query.overflows(data.parse_tree.as_ref()?, source) {
+                return None;
+            }
+            let layer = Layer(layer as u32);
+            let change = Change {
+                edits: Edits(&[]),
+                before: None,
+                regions: Regions::all(),
+            };
+            let mut full = self.clone();
+            full.run_injection_query(layer, &change, source, loader, |_| ());
+            full.run_local_query(layer, &change, source, loader);
+            let (is, should) = (shape(self, layer), shape(&full, layer));
+            if is != should {
+                return Some(format!("injections of {layer:?}: {is:?}, not {should:?}"));
+            }
+            let (is, should) = (&data.locals, &full.layer(layer).locals);
+            (is != should).then(|| format!("locals of {layer:?}: {is:?}, not {should:?}"))
+        })
+    }
+
     /// Reset all `LayerUpdateFlags` and remove all untouched layers
     fn prune_dead_layers(&mut self) {
         self.layers
@@ -75,15 +117,65 @@ impl Syntax {
 }
 
 impl LayerData {
+    /// Brings the layer's tree up to date, and says where it changed.
+    fn update<'a>(
+        &mut self,
+        parser: &mut Parser,
+        old_source: RopeSlice<'a>,
+        source: RopeSlice<'a>,
+        timeout: Duration,
+        edits: Edits<'a>,
+        loader: &impl LanguageLoader,
+    ) -> Result<Change<'a>, Error> {
+        let flags = self.flags.clone();
+        let Some(tree) = &mut self.parse_tree else {
+            // always parse if this layer has never been parsed before
+            self.parse(parser, source, timeout, loader)?;
+            return Ok(Change {
+                edits,
+                before: None,
+                regions: Regions::all(),
+            });
+        };
+        let before = tree.clone();
+        if flags.moved || flags.modified {
+            for edit in edits.0.iter().rev() {
+                // Apply the edits in reverse.
+                // If we applied them in order then edit 1 would disrupt the positioning
+                // of edit 2.
+                tree.edit(edit);
+            }
+        }
+        let regions = if flags.modified {
+            let edited = tree.clone();
+            let reused = self.parse(parser, source, timeout, loader)?;
+            match &self.parse_tree {
+                Some(tree) if reused && !flags.reshaped => changed_ranges(&edited, tree, edits),
+                _ => Regions::all(),
+            }
+        } else {
+            // not in its text, but maybe between two pieces of it, where a node may span both
+            let mut regions = Regions::of_edits(edits);
+            regions.keep_within(&(self.ranges[0].end_byte..self.ranges.last().unwrap().start_byte));
+            regions
+        };
+        Ok(Change {
+            edits,
+            before: Some((before, old_source)),
+            regions,
+        })
+    }
+
+    /// Whether the tree it had was a start for the new one.
     fn parse(
         &mut self,
         parser: &mut Parser,
         source: RopeSlice,
         timeout: Duration,
         loader: &impl LanguageLoader,
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
         let Some(config) = loader.get_config(self.language) else {
-            return Ok(());
+            return Ok(false);
         };
         if let Err(err) = parser.set_grammar(config.grammar) {
             return Err(Error::IncompatibleGrammar(self.language, err));
@@ -115,18 +207,29 @@ impl LayerData {
                 && tree_range.end >= included_ranges_range.end
         });
 
+        let reused = tree.is_some();
         let tree = parser
             .parse_with_timeout(source, tree, timeout)
             .ok_or(Error::Timeout)?;
         self.parse_tree = Some(tree);
-        Ok(())
+        Ok(reused)
     }
 }
 
 #[derive(Debug, PartialEq, Eq, Default, Clone)]
 pub(crate) struct LayerUpdateFlags {
+    /// An injection found now has taken the layer over.
     pub reused: bool,
+    /// Its text changed: it is parsed again.
     pub modified: bool,
+    /// Its text is elsewhere, or not all its pieces are, relative to each other.
+    pub reshaped: bool,
+    /// Its text moved.
     pub moved: bool,
+    /// Its ranges are where the edits moved them.
+    pub mapped: bool,
+    /// The ranges it has now are being collected.
+    pub collected: bool,
+    /// It is still there.
     pub touched: bool,
 }

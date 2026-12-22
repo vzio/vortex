@@ -11,12 +11,13 @@ use ropey::RopeSlice;
 
 use crate::config::{LanguageConfig, LanguageLoader};
 use crate::highlighter::Highlight;
+use crate::incremental::{Edits, Found, Mapper};
 use crate::locals::Locals;
-use crate::parse::LayerUpdateFlags;
+use crate::parse::{Change, LayerUpdateFlags};
 use crate::{Injection, Language, Layer, LayerData, Range, Syntax, TREE_SITTER_MATCH_LIMIT};
 use tree_sitter::{
     query::{self, InvalidPredicateError, UserPredicate},
-    Capture, Grammar, InactiveQueryCursor, MatchedNodeIdx, Node, Pattern, Query, QueryMatch,
+    Capture, Grammar, InactiveQueryCursor, MatchedNodeIdx, Node, Pattern, Query, QueryMatch, Tree,
 };
 
 const SHEBANG: &str = r"#!\s*(?:\S*[/\\](?:env\s+(?:\-\S+\s+)*)?)?([^\s\.\d]+)";
@@ -193,19 +194,28 @@ impl InjectionsQuery {
             .store(Arc::new(local_definition_captures));
     }
 
-    fn process_match<'a, 'tree>(
-        &self,
-        query_match: &QueryMatch<'a, 'tree>,
-        node_idx: MatchedNodeIdx,
-        source: RopeSlice<'a>,
-        loader: impl LanguageLoader,
-    ) -> Option<InjectionQueryMatch<'tree>> {
-        let properties = self.injection_properties.get(&query_match.pattern());
+    /// Whether a query over the whole tree has more matches under way than a cursor follows: it
+    /// then leaves some out, which one that runs over a part finds.
+    pub(crate) fn overflows(&self, tree: &Tree, source: RopeSlice) -> bool {
+        [&self.injection_query, &self.local_query]
+            .into_iter()
+            .any(|query| {
+                let mut cursor = InactiveQueryCursor::new(0..u32::MAX, TREE_SITTER_MATCH_LIMIT)
+                    .execute_query(query, &tree.root_node(), source);
+                while cursor.next_match().is_some() {}
+                cursor.reuse().did_exceed_match_limit()
+            })
+    }
 
+    /// The language of the injections of a match, if there is one for it.
+    fn language_of<'a>(
+        &self,
+        query_match: &QueryMatch<'_, '_>,
+        source: RopeSlice<'a>,
+        loader: &impl LanguageLoader,
+    ) -> Option<Language> {
         let mut marker = None;
-        let mut last_content_node = 0;
-        let mut content_nodes = 0;
-        for (i, matched_node) in query_match.matched_nodes().enumerate() {
+        for matched_node in query_match.matched_nodes() {
             let capture = Some(matched_node.capture);
             if capture == self.injection_language_capture {
                 let range = matched_node.node.byte_range();
@@ -236,17 +246,35 @@ impl InjectionsQuery {
                         InjectionLanguageMarker::Shebang(cap)
                     })
                     .next()
-            } else if capture == self.injection_content_capture {
+            }
+        }
+        let properties = self.injection_properties.get(&query_match.pattern());
+        let marker = marker.or(properties
+            .and_then(|p| p.language.as_deref())
+            .map(InjectionLanguageMarker::Name))?;
+        loader.language_for_marker(marker)
+    }
+
+    fn process_match<'tree>(
+        &self,
+        query_match: &QueryMatch<'_, 'tree>,
+        node_idx: MatchedNodeIdx,
+        source: RopeSlice<'_>,
+        loader: &impl LanguageLoader,
+    ) -> Option<InjectionQueryMatch<'tree>> {
+        let properties = self.injection_properties.get(&query_match.pattern());
+
+        let mut last_content_node = 0;
+        let mut content_nodes = 0;
+        for (i, matched_node) in query_match.matched_nodes().enumerate() {
+            if Some(matched_node.capture) == self.injection_content_capture {
                 content_nodes += 1;
 
                 last_content_node = i as u32;
             }
         }
-        let marker = marker.or(properties
-            .and_then(|p| p.language.as_deref())
-            .map(InjectionLanguageMarker::Name))?;
 
-        let language = loader.language_for_marker(marker)?;
+        let language = self.language_of(query_match, source, loader)?;
         let scope = if properties.is_some_and(|p| p.combined) {
             Some(InjectionScope::Pattern {
                 pattern: query_match.pattern(),
@@ -270,6 +298,40 @@ impl InjectionsQuery {
         })
     }
 
+    /// The injections of the matches rooted in `within`, as they come: a match with several
+    /// contents counts as one, from the first to the last.
+    fn found(
+        &self,
+        tree: &Tree,
+        within: Range,
+        source: RopeSlice,
+        loader: &impl LanguageLoader,
+    ) -> Vec<Found<(Pattern, Language)>> {
+        let mut cursor = InactiveQueryCursor::new(within, TREE_SITTER_MATCH_LIMIT).execute_query(
+            &self.injection_query,
+            &tree.root_node(),
+            source,
+        );
+        let mut found = Vec::new();
+        while let Some(query_match) = cursor.next_match() {
+            let contents = query_match.nodes_for_capture(self.injection_content_capture.unwrap());
+            let range = contents
+                .map(Node::byte_range)
+                .reduce(|a, b| a.start.min(b.start)..a.end.max(b.end));
+            let (Some(range), Some(language)) =
+                (range, self.language_of(&query_match, source, loader))
+            else {
+                continue;
+            };
+            found.push(Found {
+                start: range.start,
+                end: range.end,
+                what: (query_match.pattern(), language),
+            });
+        }
+        found
+    }
+
     /// Executes the query on the given input and return an iterator of
     /// injection ranges together with their injection properties
     ///
@@ -284,14 +346,20 @@ impl InjectionsQuery {
     /// ```
     /// is possible and will always result in iteration order [range1, range2].
     /// This case should be handled by the calling function
+    ///
+    /// Only the ranges with something in `within` are given.
     fn execute<'a>(
         &'a self,
         node: &Node<'a>,
+        within: Range,
         source: RopeSlice<'a>,
         loader: &'a impl LanguageLoader,
     ) -> impl Iterator<Item = InjectionQueryMatch<'a>> + 'a {
-        let mut cursor = InactiveQueryCursor::new(0..u32::MAX, TREE_SITTER_MATCH_LIMIT)
-            .execute_query(&self.injection_query, node, source);
+        let mut cursor = InactiveQueryCursor::new(within, TREE_SITTER_MATCH_LIMIT).execute_query(
+            &self.injection_query,
+            node,
+            source,
+        );
         let injection_content_capture = self.injection_content_capture.unwrap();
         let iter = iter::from_fn(move || loop {
             let (query_match, node_idx) = cursor.next_matched_node()?;
@@ -357,37 +425,156 @@ impl InjectionsQuery {
 }
 
 impl Syntax {
+    /// Brings the injections of a layer up to date with its new tree: those in the regions that
+    /// changed are looked up again, the others only move.
     pub(crate) fn run_injection_query(
         &mut self,
         layer: Layer,
-        edits: &[tree_sitter::InputEdit],
+        change: &Change,
         source: RopeSlice<'_>,
         loader: &impl LanguageLoader,
         mut parse_layer: impl FnMut(Layer),
     ) {
-        self.map_injections(layer, None, edits);
-        let layer_data = &mut self.layer_mut(layer);
+        let layer_data = self.layer_mut(layer);
         let Some(LanguageConfig {
-            injection_query: ref injections_query,
+            injection_query: query,
             ..
         }) = loader.get_config(layer_data.language)
         else {
             return;
         };
-        if injections_query.injection_content_capture.is_none() {
+        if query.injection_content_capture.is_none() {
             return;
         }
 
         // work around borrow checker
         let parent_ranges = take(&mut layer_data.ranges);
-        let parse_tree = layer_data.parse_tree.take().unwrap();
-        let mut injections: Vec<Injection> = Vec::with_capacity(layer_data.injections.len());
-        let mut old_injections = take(&mut layer_data.injections).into_iter().peekable();
+        let tree = layer_data.parse_tree.take().unwrap();
+        let mut old_injections = take(&mut layer_data.injections);
+        self.map_injections(&mut old_injections, change.edits);
 
-        let injection_query = injections_query.execute(&parse_tree.root_node(), source, loader);
+        let mut regions = change.regions.clone();
+        if let Some((old_tree, old_source)) = &change.before {
+            let edits = change.edits;
+            regions.settle(
+                edits,
+                true,
+                |range| {
+                    let mut found = query.found(old_tree, range, *old_source, loader);
+                    for found in &mut found {
+                        found.start = edits.map_start(found.start);
+                        found.end = edits.map_end(found.end).max(found.start);
+                    }
+                    found
+                },
+                |range| query.found(&tree, range, source, loader),
+            );
+        }
 
-        let mut combined_injections: HashMap<InjectionScope, Layer> = HashMap::with_capacity(32);
-        for mat in injection_query {
+        let mut injections: Vec<Injection> = Vec::with_capacity(old_injections.len() + 1);
+        if regions.is_empty() {
+            injections = old_injections;
+        } else {
+            // the layers whose ranges may not be what they were
+            let mut changed: Vec<(Layer, Vec<tree_sitter::Range>)> = Vec::new();
+            let mut combined: HashMap<(Pattern, Language), Layer> = HashMap::new();
+            if query.injection_properties.values().any(|p| p.combined) {
+                for injection in &old_injections {
+                    let child = self.layer(injection.layer);
+                    if let Some(pattern) = child.combined {
+                        combined.insert((pattern, child.language), injection.layer);
+                    }
+                }
+            }
+            let mut old_injections = old_injections.into_iter().peekable();
+            for region in regions.iter() {
+                while let Some(kept) = old_injections.next_if(|old| old.range.end <= region.start) {
+                    self.keep(kept, &mut injections, &mut changed);
+                }
+                let mut gone = Vec::new();
+                while let Some(old) = old_injections.next_if(|old| old.range.start < region.end) {
+                    self.collect(old.layer, &mut changed);
+                    gone.push(old);
+                }
+                let matches = query.execute(&tree.root_node(), region.clone(), source, loader);
+                let found = self.inject(layer, matches, gone, &parent_ranges, &mut combined);
+                for injection in &found {
+                    self.collect(injection.layer, &mut changed);
+                }
+                injections.extend(found);
+            }
+            for kept in old_injections {
+                self.keep(kept, &mut injections, &mut changed);
+            }
+
+            if !changed.is_empty() {
+                for injection in &injections {
+                    let child = self.layer_mut(injection.layer);
+                    if child.flags.collected {
+                        child.ranges.push(ts_range(&injection.range));
+                    }
+                }
+            }
+            for (child, old_ranges) in changed {
+                let child = self.layer_mut(child);
+                if child.ranges != old_ranges {
+                    child.flags.modified = true;
+                    child.flags.reshaped = true;
+                }
+            }
+        }
+
+        for injection in &injections {
+            let child = self.layer_mut(injection.layer);
+            if !child.flags.touched {
+                child.flags.touched = true;
+                parse_layer(injection.layer);
+            }
+        }
+
+        let layer_data = self.layer_mut(layer);
+        layer_data.ranges = parent_ranges;
+        layer_data.parse_tree = Some(tree);
+        layer_data.injections = injections;
+    }
+
+    /// Keeps an injection outside the regions looked up again, unless its text was deleted.
+    fn keep(
+        &mut self,
+        injection: Injection,
+        injections: &mut Vec<Injection>,
+        changed: &mut Vec<(Layer, Vec<tree_sitter::Range>)>,
+    ) {
+        if injection.range.is_empty() {
+            self.collect(injection.layer, changed);
+        } else {
+            injections.push(injection);
+        }
+    }
+
+    /// Has the ranges of `layer` collected again, once all its injections are known.
+    fn collect(&mut self, layer: Layer, changed: &mut Vec<(Layer, Vec<tree_sitter::Range>)>) {
+        let layer_data = self.layer_mut(layer);
+        if !layer_data.flags.collected {
+            layer_data.flags.collected = true;
+            changed.push((layer, take(&mut layer_data.ranges)));
+        }
+    }
+
+    /// The injections of `matches`, those of a region of `parent`, taking over the layers of the
+    /// ones that were there before (`old`) and the layers its patterns combine.
+    fn inject<'a>(
+        &mut self,
+        parent: Layer,
+        matches: impl Iterator<Item = InjectionQueryMatch<'a>>,
+        old: Vec<Injection>,
+        parent_ranges: &[tree_sitter::Range],
+        combined: &mut HashMap<(Pattern, Language), Layer>,
+    ) -> Vec<Injection> {
+        let mut old = old.into_iter().peekable();
+        let mut injections: Vec<Injection> = Vec::new();
+        let mut of_match: HashMap<u32, Layer> = HashMap::new();
+        for mat in matches {
             let matched_node_range = mat.node.byte_range();
             let mut insert_position = injections.len();
             // if a parent node already has an injection ignore this injection
@@ -419,222 +606,99 @@ impl Syntax {
             }
 
             let language = mat.language;
-            let reused_injection =
-                self.reuse_injection(language, matched_node_range.clone(), &mut old_injections);
             let layer = match mat.scope {
-                Some(scope @ InjectionScope::Match { .. }) if mat.last_match => {
-                    combined_injections.remove(&scope).unwrap_or_else(|| {
-                        self.init_injection(layer, mat.language, reused_injection.clone())
-                    })
+                Some(InjectionScope::Pattern { pattern, .. }) => *combined
+                    .entry((pattern, language))
+                    .or_insert_with(|| self.new_layer(parent, language, Some(pattern))),
+                scope => {
+                    let mut reuse = || {
+                        self.reuse_injection(language, &matched_node_range, &mut old)
+                            .unwrap_or_else(|| self.new_layer(parent, language, None))
+                    };
+                    match scope {
+                        Some(InjectionScope::Match { id }) if mat.last_match => {
+                            of_match.remove(&id).unwrap_or_else(reuse)
+                        }
+                        Some(InjectionScope::Match { id }) => {
+                            *of_match.entry(id).or_insert_with(reuse)
+                        }
+                        _ => reuse(),
+                    }
                 }
-                Some(scope) => *combined_injections.entry(scope).or_insert_with(|| {
-                    self.init_injection(layer, mat.language, reused_injection.clone())
-                }),
-                None => self.init_injection(layer, mat.language, reused_injection.clone()),
             };
-            let mut layer_data = self.layer_mut(layer);
-            if !layer_data.flags.touched {
-                layer_data.flags.touched = true;
-                parse_layer(layer)
-            }
-            if layer_data.flags.reused {
-                layer_data.flags.modified |= reused_injection.as_ref().is_none_or(|injection| {
-                    injection.matched_node_range != matched_node_range || injection.layer != layer
-                });
-            } else if let Some(reused_injection) = reused_injection {
-                layer_data.flags.reused = true;
-                layer_data.flags.modified = true;
-                let reused_parse_tree = self.layer(reused_injection.layer).tree().cloned();
-                layer_data = self.layer_mut(layer);
-                layer_data.parse_tree = reused_parse_tree;
-            }
 
             let old_len = injections.len();
-            for range in intersect_ranges(mat.include_children, mat.node, &parent_ranges) {
-                layer_data.ranges.push(tree_sitter::Range::new(
-                    tree_sitter::Point::ZERO,
-                    tree_sitter::Point::ZERO,
-                    range.start,
-                    range.end,
-                ));
-                injections.push(Injection {
-                    range,
-                    layer,
-                    matched_node_range: matched_node_range.clone(),
-                });
+            for range in intersect_ranges(mat.include_children, mat.node, parent_ranges) {
+                injections.push(Injection { range, layer });
             }
             if old_len != insert_position {
                 let inserted = injections.len() - old_len;
                 injections[insert_position..].rotate_right(inserted);
-                layer_data.ranges[insert_position..].rotate_right(inserted);
             }
         }
-
-        // Any remaining injections which were not reused should have their layers marked as
-        // modified. These layers might have a new set of ranges (if they were visited) and so
-        // their trees need to be re-parsed.
-        for old_injection in old_injections {
-            self.layer_mut(old_injection.layer).flags.modified = true;
-        }
-
-        let layer_data = &mut self.layer_mut(layer);
-        layer_data.ranges = parent_ranges;
-        layer_data.parse_tree = Some(parse_tree);
-        layer_data.injections = injections;
+        injections
     }
 
-    /// Maps the layers injection ranges through edits to enable incremental re-parsing.
-    fn map_injections(
-        &mut self,
-        layer: Layer,
-        // TODO: drop this parameter?
-        offset: Option<i32>,
-        mut edits: &[tree_sitter::InputEdit],
-    ) {
-        if edits.is_empty() && offset.unwrap_or(0) == 0 {
-            return;
-        }
-        let layer_data = self.layer_mut(layer);
-        let first_relevant_injection = layer_data
-            .injections
-            .partition_point(|injection| injection.range.end < edits[0].start_byte);
-        if first_relevant_injection == layer_data.injections.len() {
-            return;
-        }
-        let mut offset = if let Some(offset) = offset {
-            let first_relevant_edit = edits.partition_point(|edit| {
-                (edit.old_end_byte as i32) < (layer_data.ranges[0].end_byte as i32 - offset)
-            });
-            edits = &edits[first_relevant_edit..];
-            offset
-        } else {
-            0
-        };
-        // injections and edits are non-overlapping and sorted so we can
-        // apply edits in O(M+N) instead of O(NM)
-        let mut edits = edits.iter().peekable();
-        let mut injections = take(&mut layer_data.injections);
-        for injection in &mut injections[first_relevant_injection..] {
-            let injection_range = &mut injection.range;
-            let matched_node_range = &mut injection.matched_node_range;
-            let flags = &mut self.layer_mut(injection.layer).flags;
-
-            debug_assert!(matched_node_range.start <= injection_range.start);
-            debug_assert!(matched_node_range.end >= injection_range.end);
-
-            while let Some(edit) =
-                edits.next_if(|edit| edit.old_end_byte < matched_node_range.start)
-            {
-                offset += edit.offset();
-            }
-            let mut mapped_node_range_start = (matched_node_range.start as i32 + offset) as u32;
-            if let Some(edit) = edits
-                .peek()
-                .filter(|edit| edit.start_byte <= matched_node_range.start)
-            {
-                mapped_node_range_start = (edit.new_end_byte as i32 + offset) as u32;
-            }
-            while let Some(edit) = edits.next_if(|edit| edit.old_end_byte < injection_range.start) {
-                offset += edit.offset();
-            }
-            flags.moved = offset != 0;
-            let mut mapped_start = (injection_range.start as i32 + offset) as u32;
-            if let Some(edit) = edits.next_if(|edit| edit.old_end_byte <= injection_range.end) {
-                if edit.start_byte < injection_range.start {
-                    flags.moved = true;
-                    mapped_start = (edit.new_end_byte as i32 + offset) as u32;
-                } else {
-                    flags.modified = true;
-                }
-                offset += edit.offset();
-                while let Some(edit) =
-                    edits.next_if(|edit| edit.old_end_byte <= injection_range.end)
-                {
-                    offset += edit.offset();
-                }
-            }
-            let mut mapped_end = (injection_range.end as i32 + offset) as u32;
-            if let Some(edit) = edits
-                .peek()
-                .filter(|edit| edit.start_byte <= injection_range.end)
-            {
-                flags.modified = true;
-
-                if edit.start_byte < injection_range.start {
-                    mapped_start = (edit.new_end_byte as i32 + offset) as u32;
-                    mapped_end = mapped_start;
-                }
-            }
-            let mut mapped_node_range_end = (matched_node_range.end as i32 + offset) as u32;
-            if let Some(edit) = edits
-                .peek()
-                .filter(|edit| edit.start_byte <= matched_node_range.end)
-            {
-                if edit.start_byte < matched_node_range.start {
-                    mapped_node_range_start = (edit.new_end_byte as i32 + offset) as u32;
-                    mapped_node_range_end = mapped_node_range_start;
-                }
-            }
-            *injection_range = mapped_start..mapped_end;
-            *matched_node_range = mapped_node_range_start..mapped_node_range_end;
-        }
-        self.layer_mut(layer).injections = injections;
-    }
-
-    fn init_injection(
-        &mut self,
-        parent: Layer,
-        language: Language,
-        reuse: Option<Injection>,
-    ) -> Layer {
-        match reuse {
-            Some(old_injection) => {
-                let layer_data = self.layer_mut(old_injection.layer);
-                debug_assert_eq!(layer_data.parent, Some(parent));
-                layer_data.flags.reused = true;
+    /// Moves the injections of a layer with the edits, and the ranges of their layers. Says of
+    /// these layers whether they moved and whether their text was edited.
+    fn map_injections(&mut self, injections: &mut [Injection], edits: Edits) {
+        let mut mapper = Mapper::new(edits);
+        for injection in injections {
+            let mapped = mapper.map(&injection.range);
+            let layer_data = self.layer_mut(injection.layer);
+            if !layer_data.flags.mapped {
+                layer_data.flags.mapped = true;
                 layer_data.ranges.clear();
-                old_injection.layer
             }
-            None => {
-                let layer = self.layers.insert(LayerData {
-                    language,
-                    parse_tree: None,
-                    ranges: Vec::new(),
-                    injections: Vec::new(),
-                    flags: LayerUpdateFlags::default(),
-                    parent: Some(parent),
-                    locals: Locals::default(),
-                });
-                Layer(layer as u32)
-            }
+            layer_data.flags.moved |= mapped.range != injection.range;
+            layer_data.flags.modified |= mapped.edited;
+            layer_data.ranges.push(ts_range(&mapped.range));
+            injection.range = mapped.range;
         }
     }
 
+    fn new_layer(&mut self, parent: Layer, language: Language, combined: Option<Pattern>) -> Layer {
+        let layer = self.layers.insert(LayerData {
+            language,
+            parse_tree: None,
+            ranges: Vec::new(),
+            injections: Vec::new(),
+            combined,
+            flags: LayerUpdateFlags::default(),
+            parent: Some(parent),
+            locals: Locals::default(),
+        });
+        Layer(layer as u32)
+    }
+
+    /// The layer of the injection that was where `new_range` is, if it can be its layer: with its
+    /// tree, the new one is found faster.
     // TODO: only reuse if same pattern is matched
     fn reuse_injection(
         &mut self,
         language: Language,
-        new_range: Range,
+        new_range: &Range,
         injections: &mut Peekable<impl Iterator<Item = Injection>>,
-    ) -> Option<Injection> {
-        while let Some(skipped) =
-            injections.next_if(|injection| injection.range.end <= new_range.start)
-        {
-            // If the layer had an injection and now does not have the injection, consider the
-            // skipped layer to be modified so that its tree is re-parsed. It must be re-parsed
-            // since the skipped layer now has a different set of ranges than it used to. Note
-            // that the layer isn't marked as `touched` so it could be discarded if the layer
-            // is not ever visited.
-            self.layer_mut(skipped.layer).flags.modified = true;
-        }
-        injections
-            .next_if(|injection| {
-                injection.range.start < new_range.end
-                    && self.layer(injection.layer).language == language
-                    && !self.layer(injection.layer).flags.reused
-            })
-            .clone()
+    ) -> Option<Layer> {
+        while injections
+            .next_if(|injection| injection.range.end <= new_range.start)
+            .is_some()
+        {}
+        let injection = injections.next_if(|injection| {
+            let layer_data = self.layer(injection.layer);
+            injection.range.start < new_range.end
+                && layer_data.language == language
+                && layer_data.combined.is_none()
+                && !layer_data.flags.reused
+        })?;
+        self.layer_mut(injection.layer).flags.reused = true;
+        Some(injection.layer)
     }
+}
+
+fn ts_range(range: &Range) -> tree_sitter::Range {
+    let point = tree_sitter::Point::ZERO;
+    tree_sitter::Range::new(point, point, range.start, range.end)
 }
 
 fn intersect_ranges<'tree, 'p>(

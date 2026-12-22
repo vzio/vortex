@@ -6,7 +6,7 @@ use slab::Slab;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::time::Duration;
-use tree_sitter::{IncompatibleGrammarError, Node, Tree};
+use tree_sitter::{IncompatibleGrammarError, Node, Pattern, Tree};
 
 pub use crate::config::{read_query, LanguageConfig, LanguageLoader};
 pub use crate::injections_query::{InjectionLanguageMarker, InjectionsQuery};
@@ -17,6 +17,7 @@ pub use tree_sitter;
 
 mod config;
 pub mod highlighter;
+mod incremental;
 mod injections_query;
 pub mod locals;
 mod parse;
@@ -99,6 +100,7 @@ impl Syntax {
                 u32::MAX,
             )],
             injections: Vec::new(),
+            combined: None,
             parent: None,
             locals: Locals::default(),
         };
@@ -109,7 +111,9 @@ impl Syntax {
             layers,
         };
 
-        syntax.update(source, timeout, &[], loader).map(|_| syntax)
+        syntax
+            .update(source, source, timeout, &[], loader)
+            .map(|_| syntax)
     }
 
     pub fn layer(&self, layer: Layer) -> &LayerData {
@@ -201,7 +205,6 @@ impl Syntax {
 pub struct Injection {
     pub range: Range,
     pub layer: Layer,
-    matched_node_range: Range,
 }
 
 #[derive(Debug, Clone)]
@@ -213,6 +216,9 @@ pub struct LayerData {
     /// injection ranges are not relative to the start of this layer but the
     /// start of the root layer
     injections: Vec<Injection>,
+    /// The pattern of the parent's injections query whose matches are all in this layer, if it
+    /// combines them.
+    combined: Option<Pattern>,
     /// internal flags used during parsing to track incremental invalidation
     flags: LayerUpdateFlags,
     parent: Option<Layer>,
@@ -307,7 +313,7 @@ impl fmt::Display for Error {
 ///
 /// Old tree sitter versions used a limit of 32 by default until this limit was removed in version `0.19.5` (must now be set manually).
 /// However, this causes performance issues for medium to large files.
-/// In Helix, this problem caused tree-sitter motions to take multiple seconds to complete in medium-sized rust files (3k loc).
+/// In an editor, this problem caused tree-sitter motions to take multiple seconds to complete in medium-sized rust files (3k loc).
 ///
 ///
 /// Neovim also encountered this problem and reintroduced this limit after it was removed upstream
@@ -334,7 +340,6 @@ mod unit_tests {
         Injection {
             range: start..end,
             layer: Layer(0),
-            matched_node_range: start..end,
         }
     }
 
@@ -344,6 +349,7 @@ mod unit_tests {
             parse_tree: None,
             ranges: vec![],
             injections,
+            combined: None,
             flags: LayerUpdateFlags::default(),
             parent: None,
             locals: Locals::default(),
