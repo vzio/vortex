@@ -3371,15 +3371,15 @@ fn append_mode(cx: &mut Context) {
             })
             .collect();
         doc.set_selection(view.id, Selection::new(ranges, selection.primary_index()));
-        doc.line_end_spaces = Some(LineEndSpaces {
+        doc.set_line_end_spaces(Some(LineEndSpaces {
             positions: spaces
                 .iter()
                 .map(|&pos| changes.map_pos(pos, Assoc::Before))
                 .collect(),
             version: doc.version(),
-        });
+        }));
     } else {
-        doc.line_end_spaces = None;
+        doc.set_line_end_spaces(None);
     }
     let text = doc.text().slice(..);
 
@@ -5556,10 +5556,7 @@ fn paste_impl(
 
     // a paste in insert mode is its own undo step, but a space `a` just put before a line break
     // (this fork) goes with the text that follows it
-    let only_line_end_spaces = doc
-        .line_end_spaces
-        .as_ref()
-        .is_some_and(|spaces| spaces.version == doc.version());
+    let only_line_end_spaces = doc.only_line_end_spaces();
     if mode == Mode::Insert && !only_line_end_spaces {
         doc.append_changes_to_history(view);
     }

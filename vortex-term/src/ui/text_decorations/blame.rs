@@ -51,7 +51,7 @@ impl<'a> InlineBlame<'a> {
         if !config.enable
             || !matches!(editor.mode(), Mode::Normal | Mode::Select)
             || matches!(
-                doc.blame.state(),
+                doc.blame().state(),
                 BlameState::Unknown | BlameState::Pending | BlameState::Unavailable
             )
         {
@@ -67,7 +67,7 @@ impl<'a> InlineBlame<'a> {
                     .selection(view.id)
                     .primary()
                     .cursor_line(doc.text().slice(..));
-                if config.delay > 0 && doc.blame.ready_line(view.id) != Some(line) {
+                if config.delay > 0 && doc.blame().ready_line(view.id) != Some(line) {
                     crate::handlers::blame::arm_delay(
                         editor,
                         doc.id(),
@@ -198,8 +198,8 @@ mod test {
             Arc::new(ArcSwap::from_pointee(syntax::Loader::default())),
         );
         // every line is not committed yet
-        let request = doc.blame.begin(Path::new("/repo/file")).unwrap();
-        doc.blame
+        let request = doc.blame_mut().begin(Path::new("/repo/file")).unwrap();
+        doc.blame_mut()
             .finish(request.generation, BlameOutcome::NotCommitted);
         doc
     }

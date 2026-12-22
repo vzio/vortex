@@ -89,7 +89,7 @@ pub(crate) fn request_unconditionally(editor: &mut Editor, doc_id: DocumentId) {
     if tokio::runtime::Handle::try_current().is_err() {
         return;
     }
-    let Some(request) = doc.blame.begin(&path) else {
+    let Some(request) = doc.blame_mut().begin(&path) else {
         // a computation is in flight, it will start another one when it is done
         return;
     };
@@ -129,7 +129,7 @@ fn finish(editor: &mut Editor, doc_id: DocumentId, generation: u64, computed: Co
     let Some(doc) = editor.document_mut(doc_id) else {
         return;
     };
-    match doc.blame.finish(generation, computed.outcome) {
+    match doc.blame_mut().finish(generation, computed.outcome) {
         Finished::Stale => (),
         Finished::Applied { rerun } => {
             // The blame is for the new `HEAD`, which the diff has to be against too to find
@@ -137,7 +137,7 @@ fn finish(editor: &mut Editor, doc_id: DocumentId, generation: u64, computed: Co
             if let Some(diff_base) = computed.diff_base {
                 doc.set_diff_base(diff_base);
             }
-            if let Some(line) = doc.blame.take_status_line() {
+            if let Some(line) = doc.blame_mut().take_status_line() {
                 crate::commands::blame::show_in_statusline(editor, doc_id, line);
             }
             if rerun {
@@ -254,7 +254,7 @@ impl vortex_event::AsyncHook for DelayHandler {
             });
             if still_there {
                 if let Some(doc) = editor.document_mut(event.doc) {
-                    doc.blame.set_ready_line(event.view, event.line);
+                    doc.blame_mut().set_ready_line(event.view, event.line);
                 }
                 vortex_event::request_redraw();
             }
@@ -296,11 +296,11 @@ pub(super) fn register_hooks(handlers: &Handlers) {
         let Some(line) = cursor_line(event.doc, event.view) else {
             return Ok(());
         };
-        if event.doc.blame.ready_line(event.view) == Some(line) {
+        if event.doc.blame().ready_line(event.view) == Some(line) {
             return Ok(());
         }
         // moving to another line hides the blame until the delay is over
-        event.doc.blame.clear_ready_line(event.view);
+        event.doc.blame_mut().clear_ready_line(event.view);
         if blame_config.delay > 0 && event.doc.path().is_some() {
             send_blocking(
                 &tx,
@@ -322,7 +322,7 @@ pub(super) fn register_hooks(handlers: &Handlers) {
             // don't hold on to what is not shown
             (true, false) => {
                 for doc in event.editor.documents_mut() {
-                    doc.blame.reset();
+                    doc.blame_mut().reset();
                 }
             }
             _ => (),
@@ -338,7 +338,7 @@ pub(crate) fn describe(
     line: usize,
 ) -> Result<String, &'static str> {
     let doc = editor.document(doc_id).ok_or("No such document")?;
-    match doc.blame.state() {
+    match doc.blame().state() {
         BlameState::Unknown | BlameState::Pending => Err("Blame is not ready yet"),
         BlameState::Unavailable => Err("No blame available for this file"),
         BlameState::NotCommitted | BlameState::Ready(_) => doc

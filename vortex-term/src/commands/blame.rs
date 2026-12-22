@@ -21,12 +21,15 @@ pub fn blame_line(cx: &mut Context) {
         .selection(view.id)
         .primary()
         .cursor_line(doc.text().slice(..));
-    if matches!(doc.blame.state(), BlameState::Unknown | BlameState::Pending) {
+    if matches!(
+        doc.blame().state(),
+        BlameState::Unknown | BlameState::Pending
+    ) {
         // show it as soon as it is known
         handler::request_unconditionally(cx.editor, doc_id);
         // (after the request, which starts over for another file)
         doc_mut!(cx.editor, &doc_id)
-            .blame
+            .blame_mut()
             .set_status_line(Some(line));
     } else {
         show_in_statusline(cx.editor, doc_id, line);
@@ -72,7 +75,7 @@ pub(crate) fn line_commit(
     if !editor.config().inline_blame.enable {
         return Err("");
     }
-    match doc.blame.state() {
+    match doc.blame().state() {
         BlameState::Unknown | BlameState::Pending => Err(", and the blame isn't ready yet"),
         BlameState::Unavailable => Err(", and no blame for this file"),
         BlameState::NotCommitted | BlameState::Ready(_) => match doc.line_blame(line) {
