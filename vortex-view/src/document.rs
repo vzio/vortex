@@ -23,7 +23,7 @@ use ::parking_lot::Mutex;
 use serde::de::{self, Deserialize, Deserializer};
 use serde::Serialize;
 use std::borrow::Cow;
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::fmt::Display;
 use std::future::Future;
@@ -39,7 +39,7 @@ use vortex_core::{
     history::{History, State, UndoKind},
     indent::{auto_detect_indent_style, IndentStyle},
     line_ending::auto_detect_line_ending,
-    selective_wrap::{self, UnwrappedLines},
+    selective_wrap::UnwrappedLines,
     syntax::{self, config::LanguageConfiguration},
     ChangeSet, Diagnostic, LineEnding, Range, Rope, RopeBuilder, Selection, Syntax, Transaction,
 };
@@ -148,15 +148,6 @@ pub struct CharMarks {
     pub over: Vec<Overlay>,
 }
 
-/// What the unwrapped lines of a document were computed for.
-#[derive(Debug)]
-struct UnwrappedKey {
-    version: i32,
-    /// The root node of the syntax tree, new with every parse.
-    tree: usize,
-    except: Box<[String]>,
-}
-
 /// See [`Document::line_end_spaces`].
 #[derive(Debug, Clone)]
 pub struct LineEndSpaces {
@@ -231,11 +222,8 @@ pub struct Document {
     // be more troublesome.
     pub history: Cell<History>,
     pub config: Arc<dyn DynAccess<Config>>,
-    /// The lines that don't soft wrap (this fork: selective soft wrap), for the key they were
-    /// computed for: they're found again when the text, the syntax tree or the setting changes.
-    unwrapped: RefCell<Option<(UnwrappedKey, UnwrappedLines)>>,
-    /// The lines that soft wrap whatever `soft-wrap` says ([`Self::set_always_wrapped`]).
-    always_wrapped: UnwrappedLines,
+    /// The lines that wrap or don't, besides what `soft-wrap` says.
+    wrapping: Wrapping,
 
     savepoints: Vec<Weak<SavePoint>>,
 
@@ -380,7 +368,9 @@ mod decorations;
 mod disk;
 pub use decorations::Decorations;
 use disk::DiskState;
+mod wrapping;
 pub use disk::{DiskChange, OnDisk};
+use wrapping::Wrapping;
 
 use std::{fmt, mem};
 impl fmt::Debug for Document {
@@ -814,8 +804,7 @@ impl Document {
             conflicted: false,
             version: 0,
             history: Cell::new(History::default()),
-            unwrapped: RefCell::new(None),
-            always_wrapped: UnwrappedLines::default(),
+            wrapping: Wrapping::default(),
             extensions: Default::default(),
             savepoints: Vec::new(),
             disk: OnDisk::new(),
@@ -2702,7 +2691,7 @@ impl Document {
         let tab_width = self.tab_width() as u16;
         // a screen's lines (this fork) are already as wide as its window was
         // lines that always wrap (this fork): with soft wrap off, only they wrap
-        let always = &self.always_wrapped;
+        let always = self.wrapping.always();
         let soft_wrap = (enable_soft_wrap || !always.is_empty())
             && viewport_width > 10
             && self.lines_of.is_none();
@@ -2764,31 +2753,19 @@ impl Document {
     /// The lines of the nodes of kind `except` (selective soft wrap), from the syntax tree; none
     /// without one. Computed once per version of the text and tree.
     fn unwrapped_lines(&self, except: &[String]) -> UnwrappedLines {
-        let Some(syntax) = self.syntax.as_ref().filter(|_| !except.is_empty()) else {
-            return UnwrappedLines::default();
-        };
-        let (version, tree) = (self.version, syntax.tree().root_node().id());
-        let mut cache = self.unwrapped.borrow_mut();
-        if let Some((key, lines)) = cache.as_ref() {
-            if key.version == version && key.tree == tree && *key.except == *except {
-                return lines.clone();
-            }
-        }
-        let lines = selective_wrap::unwrapped_lines(syntax, self.text.slice(..), except);
-        let key = UnwrappedKey {
-            version,
-            tree,
-            except: except.into(),
-        };
-        *cache = Some((key, lines.clone()));
-        lines
+        self.wrapping.unwrapped_lines(
+            self.version,
+            self.syntax.as_ref(),
+            self.text.slice(..),
+            except,
+        )
     }
 
     /// Makes `lines` soft wrap whatever `soft-wrap` says (a Folio document's shell blocks, so that
     /// every character of a command that may run shows): whoever sets them finds them again when
     /// the text changes.
     pub fn set_always_wrapped(&mut self, lines: Vec<std::ops::Range<usize>>) {
-        self.always_wrapped = UnwrappedLines::new(lines);
+        self.wrapping.set_always(lines);
     }
 
     /// Set the inlay hints for this document and `view_id`.
