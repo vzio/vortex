@@ -50,7 +50,7 @@ fn request_document_colors(editor: &mut Editor, doc_id: DocumentId) {
         return;
     };
 
-    let cancel = doc.color_swatch_controller.restart();
+    let cancel = doc.decorations.color_swatch_controller.restart();
 
     let mut seen_language_servers = HashSet::new();
     let mut futures: FuturesUnordered<_> = doc
@@ -114,7 +114,7 @@ fn attach_document_colors(
     };
 
     if doc_colors.is_empty() {
-        doc.color_swatches.take();
+        doc.decorations.color_swatches.take();
         return;
     }
 
@@ -134,7 +134,7 @@ fn attach_document_colors(
         ));
     }
 
-    doc.color_swatches = Some(DocumentColorSwatches {
+    doc.decorations.color_swatches = Some(DocumentColorSwatches {
         color_swatches,
         colors,
         color_swatches_padding,
@@ -165,7 +165,7 @@ pub(super) fn register_hooks(handlers: &Handlers) {
             color_swatches,
             colors: _colors,
             color_swatches_padding,
-        }) = &mut event.doc.color_swatches
+        }) = &mut event.doc.decorations.color_swatches
         {
             apply_color_swatch_changes(color_swatches);
             apply_color_swatch_changes(color_swatches_padding);
@@ -176,7 +176,7 @@ pub(super) fn register_hooks(handlers: &Handlers) {
         // give out-of-date locations.
         if !event.ghost_transaction {
             // Cancel the ongoing request, if present.
-            event.doc.color_swatch_controller.cancel();
+            event.doc.decorations.color_swatch_controller.cancel();
             vortex_event::send_blocking(&tx, DocumentColorsEvent(event.doc.id()));
         }
 
@@ -197,7 +197,7 @@ pub(super) fn register_hooks(handlers: &Handlers) {
         // Clear and re-request all color swatches when a server exits.
         for doc in event.editor.documents_mut() {
             if doc.supports_language_server(event.server_id) {
-                doc.color_swatches.take();
+                doc.decorations.color_swatches.take();
             }
         }
 

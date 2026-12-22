@@ -24,7 +24,7 @@ use serde::de::{self, Deserialize, Deserializer};
 use serde::Serialize;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt::Display;
 use std::future::Future;
 use std::io;
@@ -239,22 +239,8 @@ pub struct Document {
     /// The bookmarks of its lines (this fork).
     pub bookmarks: crate::bookmarks::Marks,
 
-    /// Inlay hints annotations for the document, by view.
-    ///
-    /// To know if they're up-to-date, check the `id` field in `DocumentInlayHints`.
-    pub(crate) inlay_hints: HashMap<ViewId, DocumentInlayHints>,
-    /// Jump label overlays for each view.
-    pub(crate) jump_labels: HashMap<ViewId, Vec<Overlay>>,
-    /// Marks drawn on characters that may hide (this fork: in a Folio document's shell blocks,
-    /// see FORK.md, "Running commands"), kept by the application as the text changes.
-    pub char_marks: CharMarks,
-    /// LSP document highlights for each view, stored as char ranges.
-    pub(crate) document_highlights: HashMap<ViewId, DocumentHighlights>,
-    /// LSP code action hints for each view.
-    pub(crate) code_action_hints: HashSet<ViewId>,
-    /// Set to `true` when the document is updated, reset to `false` on the next inlay hints
-    /// update from the LSP
-    pub inlay_hints_oudated: bool,
+    /// What language servers and features draw over the text.
+    pub decorations: Decorations,
 
     path: Option<PathBuf>,
     relative_path: OnceLock<Option<PathBuf>>,
@@ -348,20 +334,6 @@ pub struct Document {
     refused_edit: bool,
 
     pub previous_diagnostic_ids: HashMap<LanguageServerId, String>,
-
-    /// Annotations for LSP document color swatches
-    pub color_swatches: Option<DocumentColorSwatches>,
-    /// Cached LSP document links for navigation (e.g. goto_file).
-    pub document_links: Vec<DocumentLink>,
-    // NOTE: ideally this would live on the handler for color swatches. This is blocked on a
-    // large refactor that would make `&mut Editor` available on the `DocumentDidChange` event.
-    pub color_swatch_controller: TaskController,
-    /// Per-view task controllers for canceling in-flight document highlight requests.
-    pub document_highlight_controllers: HashMap<ViewId, TaskController>,
-    /// Per-view task controllers for canceling in-flight code action requests.
-    pub code_action_controllers: HashMap<ViewId, TaskController>,
-    pub pull_diagnostic_controller: TaskController,
-    pub document_link_controller: TaskController,
 
     /// What the features keep about this document, each under its own type: dropped with it.
     pub extensions: crate::extensions::Extensions,
@@ -461,6 +433,9 @@ pub struct DocumentInlayHintsId {
     pub last_line: usize,
 }
 
+mod decorations;
+pub use decorations::Decorations;
+
 use std::{fmt, mem};
 impl fmt::Debug for Document {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -468,8 +443,11 @@ impl fmt::Debug for Document {
             .field("id", &self.id)
             .field("text", &self.text)
             .field("selections", &self.selections)
-            .field("inlay_hints_oudated", &self.inlay_hints_oudated)
-            .field("text_annotations", &self.inlay_hints)
+            .field(
+                "inlay_hints_outdated",
+                &self.decorations.inlay_hints_outdated,
+            )
+            .field("text_annotations", &self.decorations.inlay_hints)
             .field("view_data", &self.view_data)
             .field("path", &self.path)
             .field("encoding", &self.encoding)
@@ -876,8 +854,6 @@ impl Document {
             has_bom,
             text,
             selections: HashMap::default(),
-            inlay_hints: HashMap::default(),
-            inlay_hints_oudated: false,
             view_data: Default::default(),
             indent_style: DEFAULT_INDENT,
             editor_config: EditorConfig::default(),
@@ -915,19 +891,9 @@ impl Document {
             marks: None,
             refused_edit: false,
             bookmarks: Default::default(),
-            jump_labels: HashMap::new(),
-            char_marks: CharMarks::default(),
-            document_highlights: HashMap::new(),
-            code_action_hints: HashSet::new(),
-            color_swatches: None,
-            document_links: Vec::new(),
-            color_swatch_controller: TaskController::new(),
-            document_highlight_controllers: HashMap::new(),
-            code_action_controllers: HashMap::new(),
+            decorations: Default::default(),
             syn_loader,
             previous_diagnostic_ids: HashMap::new(),
-            pull_diagnostic_controller: TaskController::new(),
-            document_link_controller: TaskController::new(),
         }
     }
 
@@ -1713,12 +1679,14 @@ impl Document {
     pub fn remove_view(&mut self, view_id: ViewId) {
         self.selections.remove(&view_id);
         self.view_data.remove(&view_id);
-        self.inlay_hints.remove(&view_id);
-        self.jump_labels.remove(&view_id);
-        self.document_highlights.remove(&view_id);
-        self.document_highlight_controllers.remove(&view_id);
-        self.code_action_hints.remove(&view_id);
-        self.code_action_controllers.remove(&view_id);
+        self.decorations.inlay_hints.remove(&view_id);
+        self.decorations.jump_labels.remove(&view_id);
+        self.decorations.document_highlights.remove(&view_id);
+        self.decorations
+            .document_highlight_controllers
+            .remove(&view_id);
+        self.decorations.code_action_hints.remove(&view_id);
+        self.decorations.code_action_controllers.remove(&view_id);
     }
 
     /// Apply a [`Transaction`] to the [`Document`] to change its text.
@@ -1867,54 +1835,7 @@ impl Document {
             )
         });
 
-        // Update the inlay hint annotations' positions, helping ensure they are displayed in the proper place
-        let apply_inlay_hint_changes = |annotations: &mut Vec<InlineAnnotation>| {
-            changes.update_positions(
-                annotations
-                    .iter_mut()
-                    .map(|annotation| (&mut annotation.char_idx, Assoc::After)),
-            );
-        };
-
-        self.inlay_hints_oudated = true;
-        for text_annotation in self.inlay_hints.values_mut() {
-            let DocumentInlayHints {
-                id: _,
-                type_inlay_hints,
-                parameter_inlay_hints,
-                other_inlay_hints,
-                padding_before_inlay_hints,
-                padding_after_inlay_hints,
-            } = text_annotation;
-
-            apply_inlay_hint_changes(padding_before_inlay_hints);
-            apply_inlay_hint_changes(type_inlay_hints);
-            apply_inlay_hint_changes(parameter_inlay_hints);
-            apply_inlay_hint_changes(other_inlay_hints);
-            apply_inlay_hint_changes(padding_after_inlay_hints);
-        }
-
-        for highlights in self.document_highlights.values_mut() {
-            let text_len = self.text.len_chars();
-            let mut updated = Vec::with_capacity(highlights.ranges.len());
-            for mut range in highlights.ranges.drain(..) {
-                changes.update_positions(
-                    [
-                        (&mut range.start, Assoc::After),
-                        (&mut range.end, Assoc::After),
-                    ]
-                    .into_iter(),
-                );
-                if range.start >= text_len {
-                    continue;
-                }
-                let end = range.end.min(text_len);
-                if range.start < end {
-                    updated.push(range.start..end);
-                }
-            }
-            highlights.ranges = updated;
-        }
+        self.decorations.map(changes, &self.text);
 
         vortex_event::dispatch(DocumentDidChange {
             doc: self,
@@ -2956,15 +2877,15 @@ impl Document {
 
     /// Set the inlay hints for this document and `view_id`.
     pub fn set_inlay_hints(&mut self, view_id: ViewId, inlay_hints: DocumentInlayHints) {
-        self.inlay_hints.insert(view_id, inlay_hints);
+        self.decorations.inlay_hints.insert(view_id, inlay_hints);
     }
 
     pub fn set_jump_labels(&mut self, view_id: ViewId, labels: Vec<Overlay>) {
-        self.jump_labels.insert(view_id, labels);
+        self.decorations.jump_labels.insert(view_id, labels);
     }
 
     pub fn remove_jump_labels(&mut self, view_id: ViewId) {
-        self.jump_labels.remove(&view_id);
+        self.decorations.jump_labels.remove(&view_id);
     }
 
     pub fn set_document_highlights(
@@ -2973,64 +2894,70 @@ impl Document {
         ranges: Vec<std::ops::Range<usize>>,
     ) {
         if ranges.is_empty() {
-            self.document_highlights.remove(&view_id);
+            self.decorations.document_highlights.remove(&view_id);
         } else {
-            self.document_highlights
+            self.decorations
+                .document_highlights
                 .insert(view_id, DocumentHighlights { ranges });
         }
     }
 
     pub fn clear_document_highlights(&mut self, view_id: ViewId) {
-        self.document_highlights.remove(&view_id);
+        self.decorations.document_highlights.remove(&view_id);
     }
 
     pub fn clear_all_document_highlights(&mut self) {
-        self.document_highlights.clear();
-        self.document_highlight_controllers.clear();
+        self.decorations.document_highlights.clear();
+        self.decorations.document_highlight_controllers.clear();
     }
 
     pub fn document_highlights(&self, view_id: ViewId) -> Option<&[std::ops::Range<usize>]> {
-        self.document_highlights
+        self.decorations
+            .document_highlights
             .get(&view_id)
             .map(|highlights| highlights.ranges.as_slice())
     }
 
     pub fn document_highlight_controller(&mut self, view_id: ViewId) -> &mut TaskController {
-        self.document_highlight_controllers
+        self.decorations
+            .document_highlight_controllers
             .entry(view_id)
             .or_default()
     }
 
     pub fn set_code_action_hints(&mut self, view_id: ViewId) {
-        self.code_action_hints.insert(view_id);
+        self.decorations.code_action_hints.insert(view_id);
     }
 
     pub fn clear_code_action_hints(&mut self, view_id: ViewId) {
-        self.code_action_hints.remove(&view_id);
+        self.decorations.code_action_hints.remove(&view_id);
     }
 
     pub fn clear_all_code_action_hints(&mut self) {
-        self.code_action_hints.clear();
-        self.code_action_controllers.clear();
+        self.decorations.code_action_hints.clear();
+        self.decorations.code_action_controllers.clear();
     }
 
     pub fn code_action_hints(&self, view_id: ViewId) -> bool {
-        self.code_action_hints.contains(&view_id)
+        self.decorations.code_action_hints.contains(&view_id)
     }
 
     pub fn code_action_controller(&mut self, view_id: ViewId) -> &mut TaskController {
-        self.code_action_controllers.entry(view_id).or_default()
+        self.decorations
+            .code_action_controllers
+            .entry(view_id)
+            .or_default()
     }
 
     /// Get the inlay hints for this document and `view_id`.
     pub fn inlay_hints(&self, view_id: ViewId) -> Option<&DocumentInlayHints> {
-        self.inlay_hints.get(&view_id)
+        self.decorations.inlay_hints.get(&view_id)
     }
 
     /// Completely removes all the inlay hints saved for the document, dropping them to free memory
     /// (since it often means inlay hints have been fully deactivated).
     pub fn reset_all_inlay_hints(&mut self) {
-        self.inlay_hints = Default::default();
+        self.decorations.inlay_hints = Default::default();
     }
 
     pub fn has_language_server_with_feature(&self, feature: LanguageServerFeature) -> bool {

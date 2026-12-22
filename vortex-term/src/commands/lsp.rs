@@ -1582,7 +1582,7 @@ fn compute_inlay_hints_for_view(
         last_line,
     };
     // Don't recompute the annotations in case nothing has changed about the view
-    if !doc.inlay_hints_oudated
+    if !doc.decorations.inlay_hints_outdated
         && doc
             .inlay_hints(view_id)
             .is_some_and(|dih| dih.id == new_doc_inlay_hints_id)
@@ -1624,7 +1624,7 @@ fn compute_inlay_hints_for_view(
                         view_id,
                         DocumentInlayHints::empty_with_id(new_doc_inlay_hints_id),
                     );
-                    doc.inlay_hints_oudated = false;
+                    doc.decorations.inlay_hints_outdated = false;
                     return;
                 }
             };
@@ -1717,7 +1717,7 @@ fn compute_inlay_hints_for_view(
                     padding_after_inlay_hints,
                 },
             );
-            doc.inlay_hints_oudated = false;
+            doc.decorations.inlay_hints_outdated = false;
         },
     );
 

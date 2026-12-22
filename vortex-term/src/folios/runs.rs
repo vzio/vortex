@@ -699,8 +699,8 @@ pub fn register_hooks(handlers: &mut Handlers) {
             changed(&changes, event.doc.path(), event.doc);
         }
         read(event.doc);
-        if super::is_folio_doc(event.doc) || !event.doc.char_marks.before.is_empty() {
-            event.doc.char_marks = char_marks(event.doc);
+        if super::is_folio_doc(event.doc) || !event.doc.decorations.char_marks.before.is_empty() {
+            event.doc.decorations.char_marks = char_marks(event.doc);
         }
         Ok(())
     });
@@ -708,7 +708,7 @@ pub fn register_hooks(handlers: &mut Handlers) {
         if let Some(doc) = event.editor.document_mut(event.doc) {
             read(doc);
             if super::is_folio_doc(doc) {
-                doc.char_marks = char_marks(doc);
+                doc.decorations.char_marks = char_marks(doc);
             }
         }
         Ok(())
