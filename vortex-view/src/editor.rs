@@ -1975,7 +1975,7 @@ pub struct Editor {
     pub debug: crate::debug::DebugState,
     pub history: crate::history::HistoryState,
     pub tree: Tree,
-    pub next_document_id: DocumentId,
+    next_document_id: DocumentId,
     pub documents: BTreeMap<DocumentId, Document>,
 
     pub saving: Saving,
@@ -2002,7 +2002,7 @@ pub struct Editor {
     pub config: Arc<dyn DynAccess<Config>>,
     pub auto_pairs: Option<AutoPairs>,
 
-    pub idle_timer: Pin<Box<Sleep>>,
+    idle_timer: Pin<Box<Sleep>>,
     redraw_timer: Pin<Box<Sleep>>,
     last_motion: Option<Motion>,
     pub last_completion: Option<CompleteAction>,
