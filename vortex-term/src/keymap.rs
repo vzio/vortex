@@ -32,8 +32,8 @@ pub struct KeyTrieNode {
     /// active, in place of the editor mode's.
     #[serde(skip)]
     pub mode_label: Option<&'static str>,
-    /// The group of each key in the infobox (this fork): `["files"]` in the `keymap!` of a menu.
-    /// A key a configuration adds has none: it comes last.
+    /// The group of each key in the infobox: `["files"]` in the `keymap!` of a menu. A key a
+    /// configuration adds has none: it comes last.
     #[serde(skip)]
     pub groups: IndexMap<KeyEvent, &'static str>,
 }
@@ -108,9 +108,9 @@ impl KeyTrieNode {
         })
     }
 
-    /// The infobox of a menu in groups (this fork): each group under a dim separator with its
-    /// label, in the order they were defined; keys without a group (added by a configuration)
-    /// last, under a separator without a label.
+    /// The infobox of a menu in groups: each group under a dim separator with its label, in the
+    /// order they were defined; keys without a group (added by a configuration) last, under a
+    /// separator without a label.
     fn grouped_infobox(&self) -> Info {
         let mut order: Vec<Option<&'static str>> = Vec::new();
         for group in self.groups.values() {
@@ -327,7 +327,7 @@ pub enum KeymapResult {
 /// A map of command names to keybinds that will execute the command.
 pub type ReverseKeymap = HashMap<String, Vec<Vec<KeyEvent>>>;
 
-/// A layer of keys over the editor's modes, used while a mode of this fork is on (watch mode,
+/// A layer of keys over the editor's modes, used while one of Vortex's own modes is on (watch mode,
 /// debug mode): its keys are looked up first, one key each (no menus). Configured in
 /// `[keys.watch]` and `[keys.debug]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -356,7 +356,7 @@ pub const TERMINAL_MOD: KeyEvent = KeyEvent {
 
 pub struct Keymaps {
     pub map: Box<dyn DynAccess<HashMap<Mode, KeyTrie>>>,
-    /// The layers (this fork): keys of the fork's modes, looked up before the editor's mode.
+    /// The layers: keys of Vortex's own modes, looked up before the editor's mode.
     layers: Box<dyn DynAccess<HashMap<Layer, KeyTrie>>>,
     /// Stores pending keys waiting for the next key. This is relative to a
     /// sticky node if one is in use.
@@ -437,11 +437,10 @@ impl Keymaps {
             .is_some_and(|node| node.contains_key(&key))
     }
 
-    /// Whether `key` is the terminal's mod (this fork): the key bound to `toggle_terminal` at
-    /// the top of the normal keymap, one key, so that remapping the toggle moves the mod. With no
-    /// such key (the toggle unbound, or bound to a sequence), `C-space` is the mod, so a
-    /// terminal's insert mode can always be left. One lookup per key; the whole top level is
-    /// read only for `C-space`.
+    /// Whether `key` is the terminal's mod: the key bound to `toggle_terminal` at the top of the
+    /// normal keymap, one key, so that remapping the toggle moves the mod. With no such key (the
+    /// toggle unbound, or bound to a sequence), `C-space` is the mod, so a terminal's insert mode
+    /// can always be left. One lookup per key; the whole top level is read only for `C-space`.
     pub fn is_terminal_mod(&self, key: KeyEvent) -> bool {
         let keymaps = &*self.map();
         let Some(normal) = keymaps.get(&Mode::Normal).and_then(KeyTrie::node) else {

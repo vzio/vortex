@@ -1,6 +1,5 @@
-//! Tests of the menus in groups (this fork): the `Space` and `g` menus list their keys under dim
-//! separators with a label, a key a configuration adds comes last, and `Space ?` is still the
-//! command palette.
+//! Tests of the menus in groups: the `Space` and `g` menus list their keys under dim separators
+//! with a label, a key a configuration adds comes last, and `Space ?` is still the command palette.
 
 use vortex_view::graphics::Color;
 

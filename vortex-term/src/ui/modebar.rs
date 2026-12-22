@@ -1,6 +1,6 @@
-//! The mode bar (this fork): a bar of one to three rows above the message line, shown only
-//! while a mode that uses it is on. Watch mode uses it (two rows: its state and its keys), and
-//! debug mode (three: the transport bar, the lineline, the keys).
+//! The mode bar: a bar of one to three rows above the message line, shown only while a mode that
+//! uses it is on. Watch mode uses it (two rows: its state and its keys), and debug mode (three: the
+//! transport bar, the lineline, the keys).
 //!
 //! A mode supplies a [`Bar`]: rows of segments placed left, middle and right, or a row of cells
 //! as wide as the bar (a [`Line`], like debug mode's lineline, whose cells may be clicked). Each
@@ -221,7 +221,7 @@ pub fn height(editor: &Editor) -> u16 {
 
 /// The bar of the mode that is on, if one uses it, for a bar `width` columns wide.
 pub fn current(editor: &Editor, keymaps: &Keymaps, width: u16) -> Option<Bar> {
-    // a playing macro (this fork) is short-lived, and its `Esc` comes before every mode's
+    // a playing macro is short-lived, and its `Esc` comes before every mode's
     if crate::macros::play::shows_bar(editor) {
         return crate::macros::play::bar(editor);
     }

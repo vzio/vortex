@@ -1,4 +1,4 @@
-//! Git merge conflicts as diagnostics (this fork, see FORK.md, "Conflict diagnostics").
+//! Git merge conflicts as diagnostics (see FORK.md, "Conflict diagnostics").
 //!
 //! Which files are unmerged comes from the index of the repositories of the working directory
 //! and of the open documents, read in the background:

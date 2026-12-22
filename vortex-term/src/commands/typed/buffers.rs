@@ -128,14 +128,14 @@ pub(super) fn buffer_close(
         return Ok(());
     }
 
-    // a screen's window (this fork): its screen closes, as its buffer would (a terminal's shell
-    // is killed); what it covered is shown again
+    // a screen's window: its screen closes, as its buffer would (a terminal's shell is killed);
+    // what it covered is shown again
     if args.is_empty() {
         if let Some(screen) = cx.editor.tree.focused_screen() {
             cx.editor.close_screen(screen);
             return Ok(());
         }
-        // a past version (this fork) closes, and what it was opened from comes back
+        // a past version closes, and what it was opened from comes back
         if let Some(doc) = crate::past::focused(cx.editor) {
             crate::past::close(cx.editor, doc);
             return Ok(());
@@ -159,7 +159,7 @@ pub(super) fn force_buffer_close(
             cx.editor.close_screen(screen);
             return Ok(());
         }
-        // a past version (this fork) closes, and what it was opened from comes back
+        // a past version closes, and what it was opened from comes back
         if let Some(doc) = crate::past::focused(cx.editor) {
             crate::past::close(cx.editor, doc);
             return Ok(());
@@ -182,8 +182,8 @@ fn buffer_gather_others_impl(editor: &mut Editor, skip_visible: bool) -> Vec<Doc
             .filter(|doc_id| !visible_document_ids.contains(doc_id))
             .collect()
     } else {
-        // on a terminal's lines (its normal mode, this fork), the buffer of the last text window
-        // stays, as on the terminal's own window
+        // on a terminal's lines (its normal mode), the buffer of the last text window stays, as on
+        // the terminal's own window
         let current = doc!(editor);
         let current_document = &match current.lines_of() {
             Some(_) => editor

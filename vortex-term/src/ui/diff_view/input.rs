@@ -127,8 +127,8 @@ impl DiffView {
         None
     }
 
-    /// `y` (this fork): yanks the current hunk's `file:lines`, as `Space :` writes them: the new
-    /// side's lines, or the old side's for a hunk that only removes lines.
+    /// `y`: yanks the current hunk's `file:lines`, as `Space :` writes them: the new side's lines,
+    /// or the old side's for a hunk that only removes lines.
     pub(super) fn yank_place(&self, editor: &mut Editor) {
         let Some(hunk) = self.line_hunks.get(self.current) else {
             editor.set_error("No changes");
@@ -267,9 +267,9 @@ impl DiffView {
         })))
     }
 
-    /// What only an open diff needs, dropped when history keeps it (this fork): the lists it was
-    /// opened from, what tied it to them, and its watch of the working tree. Shown again, it
-    /// reads its sides again ([`Self::returned`]).
+    /// What only an open diff needs, dropped when history keeps it: the lists it was opened from,
+    /// what tied it to them, and its watch of the working tree. Shown again, it reads its sides
+    /// again ([`Self::returned`]).
     pub fn lighten(&mut self) {
         self.lists.clear();
         self.live = None;
@@ -353,8 +353,7 @@ impl DiffView {
     }
 }
 
-/// Opens the history picker over the diff (this fork): `gA`. Going to a place leaves the
-/// diff, as `ga` does.
+/// Opens the history picker over the diff: `gA`. Going to a place leaves the diff, as `ga` does.
 pub(super) fn history_picker() -> EventResult {
     EventResult::Consumed(Some(Box::new(
         |compositor: &mut Compositor, cx: &mut Context| {
@@ -363,8 +362,8 @@ pub(super) fn history_picker() -> EventResult {
     )))
 }
 
-/// Takes a history step from the diff (this fork): `ga` shows what the window held, the diff
-/// kept in its history.
+/// Takes a history step from the diff: `ga` shows what the window held, the diff kept in its
+/// history.
 pub(super) fn history_step() -> EventResult {
     EventResult::Consumed(Some(Box::new(
         move |compositor: &mut Compositor, cx: &mut Context| {

@@ -164,8 +164,8 @@ impl DiffProviderRegistry {
     }
 
     /// The files each commit of HEAD's history changed, newest first, for at most `most`
-    /// commits (merges skipped), blocking: what Codex's change coupling counts (this fork).
-    /// Stops when `f` returns `false`. Returns HEAD's id and the working tree.
+    /// commits (merges skipped), blocking: what Codex's change coupling counts. Stops when `f`
+    /// returns `false`. Returns HEAD's id and the working tree.
     pub fn for_each_commit_files(
         &self,
         cwd: &Path,
@@ -361,7 +361,7 @@ impl DiffProviderRegistry {
     }
 
     /// `file` as it was in commit `id` (`HEAD` for HEAD), or in its first parent with `parent`
-    /// (this fork: a past version).
+    /// (a past version).
     pub fn version_at(
         &self,
         cwd: &Path,
@@ -380,9 +380,9 @@ impl DiffProviderRegistry {
         })
     }
 
-    /// The versions of `file` from commit `pin` to HEAD (this fork: a Folio document's pin): at
-    /// the pin, then at each commit of HEAD's first-parent line after it that changed the file;
-    /// the pin's and HEAD's alone when the pin isn't on that line.
+    /// The versions of `file` from commit `pin` to HEAD (a Folio document's pin): at the pin, then
+    /// at each commit of HEAD's first-parent line after it that changed the file; the pin's and
+    /// HEAD's alone when the pin isn't on that line.
     pub fn file_trail(
         &self,
         cwd: &Path,

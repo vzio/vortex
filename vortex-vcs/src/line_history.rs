@@ -147,10 +147,9 @@ pub fn map_back(ranges: &[Range<u32>], hunks: &[LineHunk]) -> Mapped {
 }
 
 /// Maps `ranges` (normalized, in the old side of the diff `hunks`) to the new side: the mirror of
-/// [`map_back`] (this fork: a Folio document's snippets, from the commit they were written at to
-/// today). In the result, `parent` holds the lines in the new side, `touched` says the diff
-/// changes some of them, and `added` that a whole range is gone from the new side (the diff
-/// removed it).
+/// [`map_back`] (a Folio document's snippets, from the commit they were written at to today). In
+/// the result, `parent` holds the lines in the new side, `touched` says the diff changes some of
+/// them, and `added` that a whole range is gone from the new side (the diff removed it).
 pub fn map_forward(ranges: &[Range<u32>], hunks: &[LineHunk]) -> Mapped {
     let mirrored: Vec<LineHunk> = hunks
         .iter()

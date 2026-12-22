@@ -1,6 +1,5 @@
-//! Markdown links (this fork), end to end: `gd` on a link, `Enter` on a link of the render mode,
-//! the completion inside a link, the broken links as diagnostics, and the backlinks and broken
-//! links pickers.
+//! Markdown links, end to end: `gd` on a link, `Enter` on a link of the render mode, the completion
+//! inside a link, the broken links as diagnostics, and the backlinks and broken links pickers.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

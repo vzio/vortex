@@ -1,6 +1,6 @@
-//! Folios (this fork): pages where you investigate. The Index can show everything; a Folio shows
-//! only what you chose, and only the relations among what you chose: five cards and the lines
-//! between them, where the Index would list a thousand connections.
+//! Folios: pages where you investigate. The Index can show everything; a Folio shows only what you
+//! chose, and only the relations among what you chose: five cards and the lines between them, where
+//! the Index would list a thousand connections.
 //!
 //! - **The model** ([`Folio`]): a plain list of [`Item`]s (each named by its path in the graph,
 //!   `src/auth/login.rs > Session > open`, which stays the same as the graph is made again and

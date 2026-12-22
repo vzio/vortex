@@ -1,7 +1,6 @@
-//! The Index on the Codex screen (this fork): three columns, the breadcrumbs, the current
-//! level and what is below the cursor, numbered by weight (`vortex_codex_layout::index` lays
-//! them out), with the minimap beside them when there is room
-//! (`vortex_codex_layout::minimap`).
+//! The Index on the Codex screen: three columns, the breadcrumbs, the current level and what is
+//! below the cursor, numbered by weight (`vortex_codex_layout::index` lays them out), with the
+//! minimap beside them when there is room (`vortex_codex_layout::minimap`).
 //!
 //! - **Place**: the focus is the node whose sections the middle column lists (the current
 //!   level's parent), the cursor one of their items, in a section. A cursor the focus doesn't
@@ -29,7 +28,7 @@
 //!   the Bibliography's relations of the focus and the cursor (implementations, definitions,
 //!   references), the history when a file's Bibliography shows, and every file's imports in the
 //!   background (they weigh).
-//! - **Folio documents** (this fork, see FORK.md, "Folio documents"): read as text when the
+//! - **Folio documents** (see FORK.md, "Folio documents"): read as text when the
 //!   Index first draws and again after `session::folio_docs_changed` (a save of one, the disk
 //!   looked at again). The repository's level lists them in a Folios section after its own; a
 //!   file or a symbol they mention lists them in its Bibliography and says `in 2 folios`. The

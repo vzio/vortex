@@ -1,5 +1,5 @@
-//! Codex's data (this fork): what a repository's map shows, gathered from its code and its
-//! language servers, never guessed.
+//! Codex's data: what a repository's map shows, gathered from its code and its language servers,
+//! never guessed.
 //!
 //! - [`coupling`]: change coupling, the files that change in the same commits, counted from
 //!   the history.

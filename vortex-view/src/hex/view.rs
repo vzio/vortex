@@ -1,7 +1,6 @@
-//! The hex view as a screen (this fork): the state of a screen of [`KIND`], and how the
-//! editor opens one. A window shows either a text document or a screen; the hex view is a screen,
-//! so a file in it never becomes a [`Document`](crate::Document), and nothing about bytes lives
-//! in the documents.
+//! The hex view as a screen: the state of a screen of [`KIND`], and how the editor opens one. A
+//! window shows either a text document or a screen; the hex view is a screen, so a file in it never
+//! becomes a [`Document`](crate::Document), and nothing about bytes lives in the documents.
 //!
 //! A [`HexView`] owns the bytes ([`HexBuffer`]), the file they are from (none for a debugged
 //! program's memory), what that file looked like on disk when it was read or last written (to

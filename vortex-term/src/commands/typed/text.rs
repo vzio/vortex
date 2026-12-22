@@ -18,7 +18,7 @@ pub(super) fn format(
 
     let (view, doc) = current_ref!(cx.editor);
     let Some(format) = doc.format(cx.editor) else {
-        // Markdown (this fork): the built-in table alignment
+        // Markdown: the built-in table alignment
         let (doc_id, view_id) = (doc.id(), view.id);
         let note = crate::markdown_writing::format::fall_back(
             cx.editor,

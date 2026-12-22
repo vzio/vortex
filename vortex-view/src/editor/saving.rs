@@ -26,8 +26,8 @@ pub struct Saving {
     /// Messages shown instead of `'file' written` when the save of these documents completes
     /// (fork feature: a hunk revert says how to undo it).
     messages: HashMap<DocumentId, String>,
-    /// A note said after the message of a document's next save, in parentheses (this fork: the
-    /// Markdown formatter's fallback, `prettier not found: tables aligned`).
+    /// A note said after the message of a document's next save, in parentheses (the Markdown
+    /// formatter's fallback, `prettier not found: tables aligned`).
     notes: HashMap<DocumentId, String>,
 }
 

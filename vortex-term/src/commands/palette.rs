@@ -28,7 +28,7 @@ pub fn remember_command(editor: &mut Editor, name: &str) {
     recent.truncate(RECENT_COMMANDS);
 }
 
-/// How the palette remembers a command it ran (this fork): `:name` for a typed command.
+/// How the palette remembers a command it ran: `:name` for a typed command.
 pub(crate) fn palette_key(command: &MappableCommand) -> String {
     match command {
         MappableCommand::Typable { name, .. } => format!(":{name}"),
@@ -56,8 +56,8 @@ pub fn command_palette(cx: &mut Context) {
                         doc: cmd.doc.to_owned(),
                     }),
             );
-            // the commands run this session first, the most recent first (this fork); with a
-            // query, they win ties
+            // the commands run this session first, the most recent first; with a query, they win
+            // ties
             let recent: HashMap<String, u32> = recent_commands(cx.editor)
                 .iter()
                 .enumerate()
@@ -135,7 +135,7 @@ pub fn command_palette(cx: &mut Context) {
                     }
                 }
             })
-            // its commands record their own jumps (this fork: history)
+            // its commands record their own jumps (history)
             .without_jumps()
             .with_after_close(pending)
             .with_tie_rank(move |command| {

@@ -1,5 +1,5 @@
-//! Saved macros (this fork): `:save-macro` keeps the macro just recorded in a file, for the
-//! current file's language or for every language, and `space a` offers it in those files.
+//! Saved macros: `:save-macro` keeps the macro just recorded in a file, for the current file's
+//! language or for every language, and `space a` offers it in those files.
 //!
 //! # The files
 //!

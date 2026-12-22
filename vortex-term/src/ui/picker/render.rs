@@ -62,8 +62,8 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         );
 
         let area = inner.clip_left(1).with_height(1);
-        // the info (this fork) before the count: the rest of the row once the prompt has room
-        // for what is typed and some more, cut if it doesn't fit
+        // the info before the count: the rest of the row once the prompt has room for what is typed
+        // and some more, cut if it doesn't fit
         let info = self.info.as_deref().map(|info| {
             let typed =
                 vortex_core::unicode::width::UnicodeWidthStr::width(self.prompt.line().as_str())

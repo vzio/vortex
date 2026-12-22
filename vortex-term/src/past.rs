@@ -1,7 +1,7 @@
-//! A file as it was at a commit (this fork, see `FORK.md`, "A file as it was"): `>` opens the
-//! version a commit (or the newest commit of a range) left, `<` the version before it (its first
-//! parent's, or the oldest commit's first parent for a range), from the lists of changes, the
-//! diff of a commit and the line and file histories.
+//! A file as it was at a commit (see `FORK.md`, "A file as it was"): `>` opens the version a commit
+//! (or the newest commit of a range) left, `<` the version before it (its first parent's, or the
+//! oldest commit's first parent for a range), from the lists of changes, the diff of a commit and
+//! the line and file histories.
 //!
 //! The version opens as a read-only buffer without a file (see
 //! [`vortex_view::Document::past_version`]), named `src/main.rs @ a1b2c3d` after the commit whose

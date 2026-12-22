@@ -153,7 +153,7 @@ fn reload(editor: &mut Editor, doc_id: DocumentId) {
 }
 
 pub(super) fn register_hooks(_handlers: &Handlers) {
-    // leaving a terminal (this fork): its shell may have changed any file
+    // leaving a terminal: its shell may have changed any file
     register_hook!(move |event: &mut ScreenFocusLost<'_>| {
         if event.editor.terminals.is_terminal(event.screen) {
             job::dispatch_blocking(|editor, _| check_all(editor));
@@ -161,8 +161,7 @@ pub(super) fn register_hooks(_handlers: &Handlers) {
         Ok(())
     });
     register_hook!(move |event: &mut DocumentFocusLost<'_>| {
-        // leaving a terminal's lines in view mode (this fork): its shell may have changed any
-        // file
+        // leaving a terminal's lines in view mode: its shell may have changed any file
         let left_terminal = event.editor.terminals.of_lines(event.doc).is_some();
         // The caller may still change the new document's selection, so look later.
         job::dispatch_blocking(move |editor, _| {

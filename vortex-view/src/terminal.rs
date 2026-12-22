@@ -1,6 +1,6 @@
-//! The terminals (this fork): each one a shell in a window of its own, a screen (see
-//! [`crate::screen`]). Here are their shells, the scratch terminal that the mod (`C-space`) shows and hides,
-//! the place its window had while hidden, and the buffers a `vx` in a terminal waits on.
+//! The terminals: each one a shell in a window of its own, a screen (see [`crate::screen`]). Here
+//! are their shells, the scratch terminal that the mod (`C-space`) shows and hides, the place its
+//! window had while hidden, and the buffers a `vx` in a terminal waits on.
 //! `vortex-term` draws them and sends them keys. In view mode a terminal's lines are a read-only
 //! text document ([`crate::Document::screen_lines`]) in a text window over the terminal's.
 
@@ -186,7 +186,7 @@ pub struct Waiter {
 /// One terminal: the shell in it, and its lines while it is in normal mode.
 pub struct Terminal {
     pub shell: Shell,
-    /// Normal mode (this fork): the lines as they were when it started, which the text of
+    /// Normal mode: the lines as they were when it started, which the text of
     /// `lines` is made of. `None`: the window shows the live screen (insert mode).
     pub snapshot: Option<Snapshot>,
     /// Normal mode's text document, in the text window over the terminal's.
@@ -196,12 +196,12 @@ pub struct Terminal {
     pub awaiting_command_line: bool,
     /// A rerun of the last command waiting for its end, shared with the shell's events.
     pub rerun: RerunWatch,
-    /// The block of a Folio document it runs (this fork), if it runs one instead of a shell.
+    /// The block of a Folio document it runs, if it runs one instead of a shell.
     pub run: Option<RunTerminal>,
 }
 
-/// A terminal a Folio document's block runs in (this fork, see FORK.md, "Running commands"): its
-/// program is the block's shell, running the block's text; it stays when the command ends.
+/// A terminal a Folio document's block runs in (see FORK.md, "Running commands"): its program is
+/// the block's shell, running the block's text; it stays when the command ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RunTerminal {
     /// The window it was run from, which `Esc` goes back to once the command ended.
@@ -444,7 +444,7 @@ impl crate::Editor {
         edge_placement(config.position, share, None)
     }
 
-    /// Where the debug panel's window goes (this fork): where it was, else along the edge of
+    /// Where the debug panel's window goes: where it was, else along the edge of
     /// `[editor.debugger.panel]`.
     pub fn debug_panel_placement(&mut self) -> Placement {
         let config = self.config().debugger.panel;

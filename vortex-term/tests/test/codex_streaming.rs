@@ -1,8 +1,8 @@
-//! Codex (this fork): the map while it is still being made. Answers (symbols, calls, imports,
-//! a package outside the repository) and files created on disk arrive after the layout was
-//! made; the screen must draw and move on the map it has, never index past it, and the new
-//! nodes must appear once the map catches up. Against the scripted fake server with delays,
-//! so that the answers come while keys are being pressed.
+//! Codex: the map while it is still being made. Answers (symbols, calls, imports, a package outside
+//! the repository) and files created on disk arrive after the layout was made; the screen must draw
+//! and move on the map it has, never index past it, and the new nodes must appear once the map
+//! catches up. Against the scripted fake server with delays, so that the answers come while keys
+//! are being pressed.
 //!
 //! The big-repository tests (submodules, responsiveness) are in `codex_submodules.rs`.
 

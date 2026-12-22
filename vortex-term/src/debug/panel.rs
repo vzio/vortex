@@ -33,8 +33,8 @@ pub const FOCUS_KEY: KeyEvent = KeyEvent {
     modifiers: KeyModifiers::CONTROL,
 };
 
-/// Shows the panel's window (this fork: a window of the tree, where `[editor.debugger.panel]`
-/// says), the focus staying where it is.
+/// Shows the panel's window (a window of the tree, where `[editor.debugger.panel]` says), the focus
+/// staying where it is.
 pub fn show(editor: &mut Editor) {
     editor.show_debug_panel(false);
 }

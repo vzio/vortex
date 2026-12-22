@@ -49,7 +49,7 @@ pub fn hover(cx: &mut Context) {
         })
         .collect();
     // the window it was asked in: an answer that arrives after the focus left it (to the
-    // terminal, this fork) shows nothing
+    // terminal) shows nothing
     let asked_in = view.id;
 
     cx.jobs.callback(async move {

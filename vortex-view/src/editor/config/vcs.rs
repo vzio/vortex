@@ -81,7 +81,7 @@ impl Default for InlineBlameConfig {
     }
 }
 
-/// `[editor.diff]` (this fork): the diff's layout.
+/// `[editor.diff]`: the diff's layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default, deny_unknown_fields)]
 pub struct DiffConfig {

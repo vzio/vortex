@@ -395,9 +395,9 @@ pub struct Cursor {
     pub scroll: usize,
 }
 
-/// The debug panel and what it shows. The panel is a screen in a window of its own (this fork:
-/// see `crate::screen`), shown and focused like any window; this is what it shows, which lives on
-/// while its window is hidden.
+/// The debug panel and what it shows. The panel is a screen in a window of its own (see
+/// `crate::screen`), shown and focused like any window; this is what it shows, which lives on while
+/// its window is hidden.
 #[derive(Default)]
 pub struct DebugState {
     /// The debug adapters of the running sessions.
@@ -448,9 +448,9 @@ pub struct DebugState {
     pub spectator: Spectator,
     /// The per-line breakpoint engine, and the lineline.
     pub engine: engine::Engine,
-    /// Debug mode (this fork): on while `Some`. Its keys come first, and its bar shows.
+    /// Debug mode: on while `Some`. Its keys come first, and its bar shows.
     pub mode: Option<DebugMode>,
-    /// The panel's screen, while its window is open (this fork: a window of the tree, see
+    /// The panel's screen, while its window is open (a window of the tree, see
     /// `crate::screen`).
     pub panel: Option<crate::screen::ScreenId>,
     /// Where the panel's window was when it was hidden, to show it there again.
@@ -474,7 +474,7 @@ pub struct SessionThreads {
 }
 
 impl crate::Editor {
-    /// The debug panel's window, while it is shown (this fork).
+    /// The debug panel's window, while it is shown.
     pub fn debug_panel_view(&self) -> Option<crate::ViewId> {
         let view = self.view_of(self.debug.panel?)?;
         self.tree.is_visible(view).then_some(view)

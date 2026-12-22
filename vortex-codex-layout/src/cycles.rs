@@ -1,6 +1,6 @@
-//! Import cycles (this fork): the strongly connected components of the files' import graph.
-//! Two files are in a cycle together, directly or through others, when each reaches the other
-//! by imports: then they are in the same component of more than one file.
+//! Import cycles: the strongly connected components of the files' import graph. Two files are in a
+//! cycle together, directly or through others, when each reaches the other by imports: then they
+//! are in the same component of more than one file.
 
 use crate::graph::{EdgeKind, Graph, Kind, NodeId};
 

@@ -1,4 +1,4 @@
-//! Codex's map (this fork): a graph of a repository in, character cells out.
+//! Codex's map: a graph of a repository in, character cells out.
 //!
 //! Pure and deterministic: no editor, no I/O, no clock; the same graph and the same view always
 //! give the same cells. `vortex-codex` gathers the graph (from the code and the language

@@ -214,7 +214,7 @@ pub fn goto_declaration(cx: &mut Context) {
 }
 
 pub fn goto_definition(cx: &mut Context) {
-    // a link of a Markdown buffer (this fork): the built-in resolver first
+    // a link of a Markdown buffer: the built-in resolver first
     if crate::markdown_links::goto::goto_definition(cx) {
         return;
     }

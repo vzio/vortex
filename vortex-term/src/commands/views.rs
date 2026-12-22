@@ -1,8 +1,9 @@
-//! Opening the views and pickers of this fork: markdown, codex, folio, history, bookmarks, backlinks, git diff, commits, line history and symbols.
+//! Opening Vortex's views and pickers: markdown, codex, folio, history, bookmarks, backlinks, git
+//! diff, commits, line history and symbols.
 
 use super::*;
 
-/// `:yank-diagnostic` on a key (this fork): to the clipboard, or to the register typed before.
+/// `:yank-diagnostic` on a key: to the clipboard, or to the register typed before.
 pub(super) fn yank_diagnostic(cx: &mut Context) {
     let reg = cx.register.unwrap_or('+');
     if let Err(err) = typed::yank_diagnostic_impl(cx.editor, reg) {
@@ -12,43 +13,43 @@ pub(super) fn yank_diagnostic(cx: &mut Context) {
 
 //
 
-/// `V` (this fork): the Markdown render mode of the buffer, or back to its source (the render
-/// mode takes this command over while it is up).
+/// `V`: the Markdown render mode of the buffer, or back to its source (the render mode takes this
+/// command over while it is up).
 pub(super) fn markdown_view(cx: &mut Context) {
     crate::markdown_view::toggle(cx.editor);
 }
 
-/// `V` (this fork): Codex at the buffer's file; the render mode on a Markdown buffer.
+/// `V`: Codex at the buffer's file; the render mode on a Markdown buffer.
 pub(super) fn codex_view(cx: &mut Context) {
     if let Err(error) = crate::codex::view(cx.editor) {
         cx.editor.set_error(error.to_string());
     }
 }
 
-/// `Space V` (this fork): Codex at the buffer's file's folder.
+/// `Space V`: Codex at the buffer's file's folder.
 pub(super) fn codex_folder(cx: &mut Context) {
     if let Err(error) = crate::codex::folder(cx.editor) {
         cx.editor.set_error(error.to_string());
     }
 }
 
-/// `space o` (this fork): the diagram block of the Folio document under the cursor, shown in
-/// the Folio window and bound to it (see FORK.md, "Folio documents").
+/// `space o`: the diagram block of the Folio document under the cursor, shown in the Folio window
+/// and bound to it (see FORK.md, "Folio documents").
 pub(super) fn folio_load(cx: &mut Context) {
     if let Err(error) = crate::folios::commands::load(cx.editor) {
         cx.editor.set_error(error.to_string());
     }
 }
 
-/// `space x` (this fork): runs the shell block under the cursor of a Folio document, or the
-/// selected lines of it; never more than that one block.
+/// `space x`: runs the shell block under the cursor of a Folio document, or the selected lines of
+/// it; never more than that one block.
 pub(super) fn folio_run(cx: &mut Context) {
     if let Some(ask) = crate::folios::runs::run_focused(cx.editor) {
         cx.push_layer(Box::new(crate::folios::runs::question(ask)));
     }
 }
 
-/// `C-w V` (this fork): the page of the Markdown buffer in a split beside its source.
+/// `C-w V`: the page of the Markdown buffer in a split beside its source.
 pub(super) fn markdown_view_vsplit(cx: &mut Context) {
     if !crate::markdown_view::is_markdown(doc!(cx.editor)) {
         cx.editor.set_error("Not a Markdown buffer");
@@ -100,7 +101,7 @@ pub(super) fn git_diff_view(cx: &mut Context) {
     }));
 }
 
-/// `C-w =` (this fork): the diff of the current file in a split beside it.
+/// `C-w =`: the diff of the current file in a split beside it.
 pub(super) fn git_diff_view_vsplit(cx: &mut Context) {
     cx.callback.push(Box::new(|compositor, cx| {
         diff_view::open_current(cx.editor, compositor, true)

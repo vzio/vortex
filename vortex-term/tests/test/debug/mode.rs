@@ -1,7 +1,7 @@
-//! Debug mode (this fork) against the scripted fake adapter: entering and leaving, one mode at a
-//! time, every key of the debug layer (live, in rewind and without a session), the three-row bar
-//! and its clicks, the lineline, following and view mode, breakpoints (set in debug mode only,
-//! their types), `vx --debug`, and that nothing but errors reaches the status line.
+//! Debug mode against the scripted fake adapter: entering and leaving, one mode at a time, every
+//! key of the debug layer (live, in rewind and without a session), the three-row bar and its
+//! clicks, the lineline, following and view mode, breakpoints (set in debug mode only, their
+//! types), `vx --debug`, and that nothing but errors reaches the status line.
 //!
 //! The bar is read from the test backend's screen (the transport row starts with `DEBUG `, the
 //! lineline is the row below it, the keys row the one below that), and through

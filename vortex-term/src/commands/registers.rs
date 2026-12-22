@@ -97,7 +97,7 @@ pub(super) fn record_macro(cx: &mut Context) {
 pub(super) fn replay_macro(cx: &mut Context) {
     let reg = cx.register.unwrap_or('@');
     let count = cx.count();
-    // played one step at a time (this fork), the first at once, drawn with the key's frame
+    // played one step at a time, the first at once, drawn with the key's frame
     if crate::macros::play::replay_register(cx.editor, reg, count, None) {
         cx.callback.push(Box::new(crate::macros::play::tick));
     }

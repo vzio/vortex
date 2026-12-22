@@ -1,5 +1,5 @@
-//! The backlinks picker and the broken links of `space D` (this fork): a fresh scan of the work
-//! tree's Markdown files each time one opens, nothing kept (no index, no cache on disk).
+//! The backlinks picker and the broken links of `space D`: a fresh scan of the work tree's Markdown
+//! files each time one opens, nothing kept (no index, no cache on disk).
 //!
 //! The scan runs on a background thread and streams its rows into the picker as they are found,
 //! so a big repository never freezes the editor; it stops as soon as the picker closes. It walks

@@ -1,6 +1,6 @@
-//! Codex (this fork): the facts a language server gives it, against the scripted fake server
-//! (`tests/fake_lsp/main.rs`): imports resolved by `textDocument/definition` and lifted to
-//! folders, calls function by function (the one under the cursor first), visibility, the
+//! Codex: the facts a language server gives it, against the scripted fake server
+//! (`tests/fake_lsp/main.rs`): imports resolved by `textDocument/definition` and lifted to folders,
+//! calls function by function (the one under the cursor first), visibility, the
 //! `possibly incomplete` mark, an edit dropping a file's edges, and a repository with no server
 //! (the tags query only). Also `vx --codex <dir>`.
 //!

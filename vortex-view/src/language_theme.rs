@@ -1,7 +1,7 @@
-//! A theme per language (this fork): a language can name a theme in `languages.toml`
-//! (`theme = "gruvbox"`), and the whole editor takes the theme of the focused buffer's language,
-//! to tell at a glance which language (and which mental gear) you are in. Languages without one
-//! use the main theme (the config's, or the last `:theme`).
+//! A theme per language: a language can name a theme in `languages.toml` (`theme = "gruvbox"`), and
+//! the whole editor takes the theme of the focused buffer's language, to tell at a glance which
+//! language (and which mental gear) you are in. Languages without one use the main theme (the
+//! config's, or the last `:theme`).
 //!
 //! - An explicit `:theme` overrides the languages' themes until the feature is toggled back on
 //!   (`:language-themes`) or `vx` quits.

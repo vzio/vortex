@@ -60,7 +60,7 @@ fn pipe_impl(
     Ok(())
 }
 
-/// `:terminal`, `:vterminal` (this fork): a new terminal in a horizontal or vertical split.
+/// `:terminal`, `:vterminal`: a new terminal in a horizontal or vertical split.
 pub(super) fn new_terminal(
     cx: &mut compositor::Context,
     _args: Args,
@@ -120,8 +120,8 @@ pub(super) fn terminal_prev_prompt(
     terminal_prompt(cx, args, false)
 }
 
-/// `:terminal-select-output` (this fork): selects the output of the command under the cursor in a
-/// terminal's lines.
+/// `:terminal-select-output`: selects the output of the command under the cursor in a terminal's
+/// lines.
 pub(super) fn terminal_select_output(
     cx: &mut compositor::Context,
     _args: Args,
@@ -134,7 +134,7 @@ pub(super) fn terminal_select_output(
     Ok(())
 }
 
-/// `:terminal-edit-command` (this fork): edits a terminal's command line in a buffer.
+/// `:terminal-edit-command`: edits a terminal's command line in a buffer.
 pub(super) fn terminal_edit_command(
     cx: &mut compositor::Context,
     _args: Args,

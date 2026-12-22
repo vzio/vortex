@@ -1,5 +1,5 @@
-//! Bookmarks (this fork): lines set by hand with `C-s`, walked with `C-i`/`C-o` in the order they
-//! were set, across files, as a ring.
+//! Bookmarks: lines set by hand with `C-s`, walked with `C-i`/`C-o` in the order they were set,
+//! across files, as a ring.
 //!
 //! A buffer keeps the bookmarks of its lines ([`Marks`]) and maps them through every change, as
 //! it does its selections: a bookmark stays on its line when lines come and go above it, and goes

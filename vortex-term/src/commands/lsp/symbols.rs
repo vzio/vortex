@@ -57,8 +57,8 @@ fn display_symbol_kind(kind: lsp::SymbolKind) -> &'static str {
 }
 
 pub fn symbol_picker(cx: &mut Context) {
-    // The client asks for nested symbols (the API browser wants them, this fork); the parent's
-    // name fills the container column that flat answers have.
+    // The client asks for nested symbols (the API browser wants them); the parent's name fills the
+    // container column that flat answers have.
     fn nested_to_flat(
         list: &mut Vec<SymbolInformationItem>,
         file: &lsp::TextDocumentIdentifier,

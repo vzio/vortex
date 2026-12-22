@@ -5,8 +5,8 @@ use crate::screen::ScreenId;
 
 use std::path::PathBuf;
 
-/// What a past version is (this fork): a file as it was at a commit, opened from the commit log
-/// or the line history.
+/// What a past version is: a file as it was at a commit, opened from the commit log or the line
+/// history.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Past {
     /// The file, under the path it had in that commit (absolute).
@@ -23,11 +23,11 @@ pub struct Past {
 /// a file as it was at a commit. Empty for an ordinary buffer.
 #[derive(Default)]
 pub struct ReadOnly {
-    /// The screen whose lines this text is (this fork: a terminal's in view mode), with the
-    /// screen's name: a read-only text that isn't a buffer of its own (no path, never modified;
-    /// the buffer picker and the window for documents leave it out). Transactions are refused.
+    /// The screen whose lines this text is (a terminal's in view mode), with the screen's name: a
+    /// read-only text that isn't a buffer of its own (no path, never modified; the buffer picker
+    /// and the window for documents leave it out). Transactions are refused.
     lines_of: Option<(ScreenId, String)>,
-    /// A file as it was at a commit (this fork, see [`Past`]): read-only, never saved, no path.
+    /// A file as it was at a commit (see [`Past`]): read-only, never saved, no path.
     past: Option<Box<Past>>,
     /// The hunks of a past version's commit (see [`Self::past_marks`]).
     marks: Option<DiffHandle>,

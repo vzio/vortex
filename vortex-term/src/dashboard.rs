@@ -1,6 +1,6 @@
-//! The dashboard (this fork, see FORK.md, "Dashboard"): the main menu `vx` and `vx <folder>`
-//! open on, and `:dashboard` brings back. A logo, the project's git state and languages, and
-//! the actions to start with, each a key.
+//! The dashboard (see FORK.md, "Dashboard"): the main menu `vx` and `vx <folder>` open on, and
+//! `:dashboard` brings back. A logo, the project's git state and languages, and the actions to
+//! start with, each a key.
 //!
 //! It isn't a buffer nor a window: it is an overlay of the compositor, over everything (every
 //! window and the statuslines), that takes every key while it is up. Typing does nothing: only

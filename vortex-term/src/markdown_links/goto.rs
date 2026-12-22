@@ -1,6 +1,6 @@
-//! Following a link (this fork): `gd` on a link in a Markdown buffer, `Enter` on a link in the
-//! render mode. Both resolve with [`super::resolve`]; a wiki link that names several files offers
-//! them in a picker, the closest first. A web link is yanked, never opened.
+//! Following a link: `gd` on a link in a Markdown buffer, `Enter` on a link in the render mode.
+//! Both resolve with [`super::resolve`]; a wiki link that names several files offers them in a
+//! picker, the closest first. A web link is yanked, never opened.
 
 use std::path::{Path, PathBuf};
 

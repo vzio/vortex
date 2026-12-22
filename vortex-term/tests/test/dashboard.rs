@@ -1,5 +1,5 @@
-//! Tests of the dashboard (this fork): when it is up, which keys it takes, what makes it vanish,
-//! and that it doesn't delay the first frame.
+//! Tests of the dashboard: when it is up, which keys it takes, what makes it vanish, and that it
+//! doesn't delay the first frame.
 //!
 //! The dashboard is drawn by the editor view, which the tests can't reach, so they look at the
 //! screen: it is up when its menu is on it. The working directory is the one of the process,

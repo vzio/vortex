@@ -1,6 +1,6 @@
-//! History and bookmarks in the terminal UI (this fork): `ga`, the history picker (`gA`),
-//! showing a screen again, and the bookmark commands and picker. What a jump records and how history
-//! toggles are in `vortex_view::history`; bookmarks are in `vortex_view::bookmarks`.
+//! History and bookmarks in the terminal UI: `ga`, the history picker (`gA`), showing a screen
+//! again, and the bookmark commands and picker. What a jump records and how history toggles are in
+//! `vortex_view::history`; bookmarks are in `vortex_view::bookmarks`.
 
 use std::path::PathBuf;
 

@@ -1,6 +1,6 @@
-//! Codex (this fork), the Index: its columns, its keys (`j` `k` `h` `l`, `Enter`, `Esc`), the
-//! index numbers typed with digits, the settling of the focus column's order, no calls asked
-//! and no connection lines drawn, and `e` to the Atlas and back.
+//! Codex, the Index: its columns, its keys (`j` `k` `h` `l`, `Enter`, `Esc`), the index numbers
+//! typed with digits, the settling of the focus column's order, no calls asked and no connection
+//! lines drawn, and `e` to the Atlas and back.
 //!
 //! The repositories are small and made for each test. What the language server gives (imports,
 //! calls) comes from the scripted fake server of `codex_facts.rs`; every wait has a deadline.

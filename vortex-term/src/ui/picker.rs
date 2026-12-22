@@ -92,7 +92,7 @@ pub struct Picker<T: 'static + Send + Sync, D: 'static> {
     widths: Vec<Constraint>,
 
     callback_fn: PickerCallback<T>,
-    /// Whether picking a result records a jump in history (this fork); not for the command palette.
+    /// Whether picking a result records a jump in history; not for the command palette.
     records_jumps: bool,
     /// Callbacks for the compositor that the picked item left behind, run once the picker is
     /// closed: the command palette's (a command that opens or steps through something).
@@ -137,14 +137,14 @@ pub struct Picker<T: 'static + Send + Sync, D: 'static> {
     /// The table has a header row with the names of the columns; the fork's lists don't, see
     /// [`Picker::without_header`].
     header: bool,
-    /// A short text on the prompt's row, before the count (this fork): the totals of a list, a
-    /// range, what is being loaded. Not the status line's.
+    /// A short text on the prompt's row, before the count: the totals of a list, a range, what is
+    /// being loaded. Not the status line's.
     info: Option<String>,
-    /// The title and the picker's own keys in the key help overlay, `?` in normal mode (this
-    /// fork, see [`Picker::with_help`]).
+    /// The title and the picker's own keys in the key help overlay, `?` in normal mode (see
+    /// [`Picker::with_help`]).
     help: Option<(String, Vec<HelpGroup>)>,
-    /// Breaks ties between matches of the same score: the lower rank first (this fork: recent
-    /// commands in the palette), see [`Picker::with_tie_rank`].
+    /// Breaks ties between matches of the same score: the lower rank first (recent commands in the
+    /// palette), see [`Picker::with_tie_rank`].
     tie_rank: Option<TieRank<T>>,
 }
 
@@ -156,7 +156,7 @@ pub type HelpGroup = (&'static str, crate::ui::keyhelp::Keys);
 
 impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
     /// The columns the prompt keeps beyond what is typed in it, before the info on its row takes
-    /// the rest (this fork).
+    /// the rest.
     const PROMPT_ROOM: u16 = 16;
 
     pub fn stream(
@@ -324,8 +324,7 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         self.update_order();
     }
 
-    /// Runs the callback on a picked result: a jump in history (this fork) when it lands
-    /// somewhere else.
+    /// Runs the callback on a picked result: a jump in history when it lands somewhere else.
     fn pick(&self, ctx: &mut Context, option: &T, action: Action) {
         if !self.records_jumps {
             return (self.callback_fn)(ctx, option, action);
@@ -532,7 +531,7 @@ impl<I: 'static + Send + Sync, D: 'static + Send + Sync> Component for Picker<I,
             key!('g') if normal => self.goto = true,
             key!('G') if normal => self.to_end(),
             key!('s') if normal => self.mode = Some(PickerMode::Filter),
-            // the key help overlay (this fork); in filter mode `?` is typed
+            // the key help overlay; in filter mode `?` is typed
             key!('?') if normal => return EventResult::Consumed(Some(self.key_help().push())),
             key!('w') if normal && self.section_keys => self.move_to_section(Direction::Forward),
             key!('b') if normal && self.section_keys => self.move_to_section(Direction::Backward),

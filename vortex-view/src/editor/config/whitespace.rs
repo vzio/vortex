@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Where the whitespace fixes of a save apply: `editor.whitespace-fixes` (this fork).
+/// Where the whitespace fixes of a save apply: `editor.whitespace-fixes`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum WhitespaceFixes {
@@ -98,8 +98,8 @@ impl WhitespaceRender {
 }
 
 /// The glyphs whitespace is drawn with when `editor.whitespace.render` turns it on. Each is a
-/// string of 1 to [`MAX_WHITESPACE_GLYPH_WIDTH`] cells (this fork: the escapes people know for
-/// line breaks and tabs).
+/// string of 1 to [`MAX_WHITESPACE_GLYPH_WIDTH`] cells (the escapes people know for line breaks and
+/// tabs).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WhitespaceCharacters {
@@ -118,10 +118,10 @@ pub struct WhitespaceCharacters {
     /// A line break (a line feed).
     #[serde(deserialize_with = "deserialize_whitespace_glyph")]
     pub newline: String,
-    /// A line break in a file with Windows line endings (this fork).
+    /// A line break in a file with Windows line endings.
     #[serde(deserialize_with = "deserialize_whitespace_glyph")]
     pub crlf: String,
-    /// A carriage return that isn't part of a line break (this fork).
+    /// A carriage return that isn't part of a line break.
     #[serde(deserialize_with = "deserialize_whitespace_glyph")]
     pub cr: String,
 }

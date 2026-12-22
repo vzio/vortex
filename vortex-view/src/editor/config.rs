@@ -219,7 +219,7 @@ pub struct Config {
     /// The terminal panel, opened with the mod (`C-space`) and `:sh` (fork feature), and the external
     /// terminal the debugger runs programs in.
     pub terminal: crate::terminal::TerminalConfig,
-    /// `[editor.diff]`: the side by side diff's layout (this fork).
+    /// `[editor.diff]`: the side by side diff's layout.
     pub diff: DiffConfig,
     /// Spectator mode's defaults: playback speed, what it follows, what each stop records
     /// (fork feature).
@@ -251,9 +251,9 @@ pub struct Config {
     /// Whether to automatically remove all whitespace characters preceding line-endings on write.
     /// Defaults to `false`.
     pub trim_trailing_whitespace: bool,
-    /// Where the whitespace fixes of a save apply (this fork): only to the lines that differ
-    /// from git's `HEAD` (the default), or to the whole file. Whether each fix runs is still
-    /// the settings above and `.editorconfig`'s.
+    /// Where the whitespace fixes of a save apply: only to the lines that differ from git's `HEAD`
+    /// (the default), or to the whole file. Whether each fix runs is still the settings above and
+    /// `.editorconfig`'s.
     pub whitespace_fixes: WhitespaceFixes,
     /// Enables smart tab
     pub smart_tab: Option<SmartTabConfig>,

@@ -371,8 +371,8 @@ pub fn char_idx_at_visual_offset(
 /// [`char_idx_at_visual_offset`] for a cell of a view scrolled `horizontal_offset` columns
 /// sideways: `column` counts from the view's left edge, and the sideways offset of the line on
 /// the targeted visual line ([`TextFormat::col_offset`]) is added to it. With soft wrap off that's
-/// `horizontal_offset` for every line; with selective soft wrap (this fork) only the lines that
-/// don't wrap are scrolled sideways.
+/// `horizontal_offset` for every line; with selective soft wrap only the lines that don't wrap are
+/// scrolled sideways.
 pub fn char_idx_at_screen_offset(
     text: RopeSlice,
     anchor: usize,

@@ -16,8 +16,8 @@ pub struct Tree {
     // used for traversals
     stack: Vec<(ViewId, Rect)>,
 
-    /// The text window that last had the focus (this fork): what text commands act on while a
-    /// screen's window has the focus (see [`Self::text_focus`]).
+    /// The text window that last had the focus: what text commands act on while a screen's window
+    /// has the focus (see [`Self::text_focus`]).
     last_text: Option<ViewId>,
 }
 
@@ -25,22 +25,22 @@ pub struct Tree {
 pub struct Node {
     parent: ViewId,
     content: Content,
-    /// The node's size in percent of its container, along the container's layout (this fork):
-    /// a terminal's window takes `[editor.terminal] size`. `None` shares what the sized nodes
-    /// leave equally with the other unsized ones.
+    /// The node's size in percent of its container, along the container's layout: a terminal's
+    /// window takes `[editor.terminal] size`. `None` shares what the sized nodes leave equally with
+    /// the other unsized ones.
     share: Option<u16>,
-    /// The window this one covers (this fork): a screen opened in a window (a diff, the Markdown
-    /// page, the hex view) or a terminal's lines in view mode cover what the window showed, which
-    /// is parked meanwhile and takes its place again when the cover closes ([`Tree::uncover`]).
+    /// The window this one covers: a screen opened in a window (a diff, the Markdown page, the hex
+    /// view) or a terminal's lines in view mode cover what the window showed, which is parked
+    /// meanwhile and takes its place again when the cover closes ([`Tree::uncover`]).
     under: Option<ViewId>,
-    /// Out of the layout (this fork): covered by another window, or the last text window, closed
-    /// while screens' windows stay ([`Tree::park`]). Kept, so that text commands always have a
-    /// text window to act on.
+    /// Out of the layout: covered by another window, or the last text window, closed while screens'
+    /// windows stay ([`Tree::park`]). Kept, so that text commands always have a text window to act
+    /// on.
     parked: bool,
 }
 
-/// Where a node was in the tree (this fork), to put a window back there after it left the tree
-/// (the scratch terminal hidden with the mod).
+/// Where a node was in the tree, to put a window back there after it left the tree (the scratch
+/// terminal hidden with the mod).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Place {
     /// The container it was in.
@@ -52,7 +52,7 @@ pub struct Place {
     pub share: Option<u16>,
 }
 
-/// What a node holds (this fork: a window holds a text document or a screen).
+/// What a node holds (a window holds a text document or a screen).
 #[derive(Debug)]
 pub enum Content {
     /// A text window: a [`View`] of a text document.
@@ -62,8 +62,8 @@ pub enum Content {
     Container(Box<Container>),
 }
 
-/// A window that shows a screen (this fork): no text, no cursor of the editor's; the screen
-/// draws itself in `area` and takes its own keys (`vortex-term`'s `screens`).
+/// A window that shows a screen: no text, no cursor of the editor's; the screen draws itself in
+/// `area` and takes its own keys (`vortex-term`'s `screens`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScreenView {
     pub id: ViewId,
@@ -86,7 +86,7 @@ impl ScreenView {
     }
 }
 
-/// A new window (this fork): a text window or a screen's.
+/// A new window: a text window or a screen's.
 // only passed by value to the tree's insertions, which box it: no need to box it here too
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
@@ -107,8 +107,8 @@ impl From<ScreenView> for Leaf {
     }
 }
 
-/// A window of the tree (this fork): a text window or a screen's. Text code takes [`View`]s
-/// ([`Tree::get`], [`Tree::views`]), so it never meets a screen; code about windows takes these.
+/// A window of the tree: a text window or a screen's. Text code takes [`View`]s ([`Tree::get`],
+/// [`Tree::views`]), so it never meets a screen; code about windows takes these.
 #[derive(Debug, Clone, Copy)]
 pub enum Window<'a> {
     Text(&'a View),
@@ -275,14 +275,14 @@ impl Tree {
         self.last_text.filter(|&id| self.try_get(id).is_some())
     }
 
-    /// Puts back the last text window noted before (this fork): a terminal's lines, a text
-    /// window over the terminal's, aren't one for documents.
+    /// Puts back the last text window noted before: a terminal's lines, a text window over the
+    /// terminal's, aren't one for documents.
     pub(crate) fn restore_last_text(&mut self, id: Option<ViewId>) {
         self.last_text = id;
     }
 
-    /// Notes the focused window as the last text window to have it, if it is one (this fork):
-    /// called by whoever sets `focus`, see [`Self::text_focus`].
+    /// Notes the focused window as the last text window to have it, if it is one: called by whoever
+    /// sets `focus`, see [`Self::text_focus`].
     pub fn note_focus(&mut self) {
         if matches!(
             self.nodes.get(self.focus),
@@ -441,8 +441,8 @@ impl Tree {
         }
     }
 
-    /// Removes the window `index` from the tree, with the windows it covers (this fork: see
-    /// [`Self::chain`]). A parked window just goes.
+    /// Removes the window `index` from the tree, with the windows it covers (see [`Self::chain`]).
+    /// A parked window just goes.
     pub fn remove(&mut self, index: ViewId) {
         // what it covers goes with it
         let mut under = self.nodes[index].under;
@@ -482,8 +482,8 @@ impl Tree {
         self.recalculate()
     }
 
-    /// The text windows shown (this fork: not the screens' windows, nor the windows parked
-    /// under a cover), with whether each has the focus.
+    /// The text windows shown (not the screens' windows, nor the windows parked under a cover),
+    /// with whether each has the focus.
     pub fn views(&self) -> impl Iterator<Item = (&View, bool)> {
         let focus = self.focus;
         self.nodes.iter().filter_map(move |(key, node)| match node {
@@ -511,8 +511,8 @@ impl Tree {
             })
     }
 
-    /// Every text window, the parked ones too (this fork): what must follow a document (its
-    /// closing, its changes) whether or not it is shown.
+    /// Every text window, the parked ones too: what must follow a document (its closing, its
+    /// changes) whether or not it is shown.
     pub fn all_views(&self) -> impl Iterator<Item = &View> {
         self.nodes.values().filter_map(|node| match &node.content {
             Content::View(view) => Some(view.as_ref()),
@@ -530,7 +530,7 @@ impl Tree {
             })
     }
 
-    /// The windows shown, text and screens' (this fork), with whether each has the focus.
+    /// The windows shown, text and screens', with whether each has the focus.
     pub fn windows(&self) -> impl Iterator<Item = (Window<'_>, bool)> {
         let focus = self.focus;
         self.nodes.iter().filter_map(move |(key, node)| {
@@ -541,7 +541,7 @@ impl Tree {
         })
     }
 
-    /// Every screen's window, the parked ones too (this fork).
+    /// Every screen's window, the parked ones too.
     pub fn all_screen_views(&self) -> impl Iterator<Item = &ScreenView> {
         self.nodes.values().filter_map(|node| match &node.content {
             Content::Screen(view) => Some(view.as_ref()),
@@ -549,12 +549,12 @@ impl Tree {
         })
     }
 
-    /// The window `id`, text or a screen's, shown or parked (this fork).
+    /// The window `id`, text or a screen's, shown or parked.
     pub fn window(&self, id: ViewId) -> Option<Window<'_>> {
         self.nodes.get(id)?.window()
     }
 
-    /// The screen's window `id`, shown or parked (this fork); `None` for any other node.
+    /// The screen's window `id`, shown or parked; `None` for any other node.
     pub fn screen_view(&self, id: ViewId) -> Option<&ScreenView> {
         match self.nodes.get(id) {
             Some(Node {
@@ -565,12 +565,12 @@ impl Tree {
         }
     }
 
-    /// The screen shown in the focused window, if it shows one (this fork).
+    /// The screen shown in the focused window, if it shows one.
     pub fn focused_screen(&self) -> Option<ScreenId> {
         self.screen_view(self.focus).map(|view| view.screen)
     }
 
-    /// Whether `id` is a window shown in the layout (this fork): not parked, not gone.
+    /// Whether `id` is a window shown in the layout: not parked, not gone.
     pub fn is_visible(&self, id: ViewId) -> bool {
         self.nodes
             .get(id)
@@ -582,12 +582,12 @@ impl Tree {
         self.nodes.get(id).is_some_and(|node| node.parked)
     }
 
-    /// The window that `id` covers, if any (this fork).
+    /// The window that `id` covers, if any.
     pub fn under(&self, id: ViewId) -> Option<ViewId> {
         self.nodes.get(id)?.under
     }
 
-    /// The window that covers the parked window `id`, if any (this fork).
+    /// The window that covers the parked window `id`, if any.
     pub fn cover_of(&self, id: ViewId) -> Option<ViewId> {
         self.nodes
             .iter()
@@ -603,7 +603,7 @@ impl Tree {
         id
     }
 
-    /// `id` and the windows it covers, top first (this fork).
+    /// `id` and the windows it covers, top first.
     pub fn chain(&self, id: ViewId) -> Vec<ViewId> {
         let mut chain = vec![id];
         let mut under = self.under(id);
@@ -614,9 +614,9 @@ impl Tree {
         chain
     }
 
-    /// The text window text commands act on (this fork): the focused window when it is one; else
-    /// (a screen's window has the focus) the text window the focused screen covers, else the
-    /// text window that last had the focus, else any shown, else one parked. The macros
+    /// The text window text commands act on: the focused window when it is one; else (a screen's
+    /// window has the focus) the text window the focused screen covers, else the text window that
+    /// last had the focus, else any shown, else one parked. The macros
     /// `current!`, `view!` and `doc!` go through here, so they always give a text window.
     pub fn text_focus(&self) -> ViewId {
         let is_text = |id: ViewId| {
@@ -687,7 +687,7 @@ impl Tree {
         }
     }
 
-    /// The text window `index`, mutably, if it is one (this fork).
+    /// The text window `index`, mutably, if it is one.
     pub fn try_get_mut(&mut self, index: ViewId) -> Option<&mut View> {
         match self.nodes.get_mut(index) {
             Some(Node {
@@ -698,15 +698,15 @@ impl Tree {
         }
     }
 
-    /// Check if tree contains a [Node] with a given index (this fork: shown or parked; see
+    /// Check if tree contains a [Node] with a given index (shown or parked; see
     /// [`Self::is_visible`]).
     pub fn contains(&self, index: ViewId) -> bool {
         self.nodes.contains_key(index)
     }
 
     /// Puts the new window `leaf` in the place of the window `id` in the layout, `id` parked
-    /// under it until the new one closes with [`Self::uncover`] (this fork). The new window takes
-    /// the focus if `id` had it. Returns its id.
+    /// under it until the new one closes with [`Self::uncover`]. The new window takes the focus if
+    /// `id` had it. Returns its id.
     pub fn cover(&mut self, id: ViewId, leaf: impl Into<Leaf>) -> ViewId {
         let parent = self.nodes[id].parent;
         let share = self.nodes[id].share;
@@ -730,9 +730,9 @@ impl Tree {
         new
     }
 
-    /// Takes the cover `id` out of the tree (this fork): the window it covers takes its place
-    /// again, with the focus if `id` had it. Returns the window shown again; `None` (and nothing
-    /// changes) when `id` covers nothing.
+    /// Takes the cover `id` out of the tree: the window it covers takes its place again, with the
+    /// focus if `id` had it. Returns the window shown again; `None` (and nothing changes) when `id`
+    /// covers nothing.
     pub fn uncover(&mut self, id: ViewId) -> Option<ViewId> {
         let under = self.nodes.get(id)?.under?;
         let (parent, share, parked) = {
@@ -766,9 +766,9 @@ impl Tree {
         Some(under)
     }
 
-    /// Takes the text window `id` out of the layout but keeps it, parked (this fork): the last
-    /// text window, closed while screens' windows stay, so that text commands still have one to
-    /// act on (see [`Self::text_focus`]). Its next shown text window drops it.
+    /// Takes the text window `id` out of the layout but keeps it, parked: the last text window,
+    /// closed while screens' windows stay, so that text commands still have one to act on (see
+    /// [`Self::text_focus`]). Its next shown text window drops it.
     pub fn park(&mut self, id: ViewId) {
         if self.focus == id {
             let prev = self.prev();
@@ -792,8 +792,8 @@ impl Tree {
         self.recalculate();
     }
 
-    /// Puts the parked window `id` back in the layout as the only window, focused (this fork:
-    /// the last text window, kept by [`Self::park`], once its screens closed).
+    /// Puts the parked window `id` back in the layout as the only window, focused (the last text
+    /// window, kept by [`Self::park`], once its screens closed).
     pub fn unpark(&mut self, id: ViewId) {
         let root = self.root;
         let node = &mut self.nodes[id];
@@ -805,8 +805,8 @@ impl Tree {
         self.recalculate();
     }
 
-    /// The parked text windows that cover nothing and lie under nothing (this fork): the last
-    /// text window kept by [`Self::park`].
+    /// The parked text windows that cover nothing and lie under nothing: the last text window kept
+    /// by [`Self::park`].
     pub fn orphans(&self) -> Vec<ViewId> {
         self.nodes
             .iter()
@@ -854,7 +854,7 @@ impl Tree {
         // b) node is container, calculate areas for each child and push them on the stack
 
         while let Some((key, area)) = self.stack.pop() {
-            // the sizes of a container's children (this fork), read before borrowing it
+            // the sizes of a container's children, read before borrowing it
             let shares: Vec<Option<u16>> = match &self.nodes[key].content {
                 Content::Container(container) => container
                     .children
@@ -1099,7 +1099,7 @@ impl Tree {
     pub fn swap_split_in_direction(&mut self, direction: Direction) -> Option<()> {
         let focus = self.focus;
         let target = self.find_split_in_direction(focus, direction)?;
-        // windows only, text or screens' (this fork)
+        // windows only, text or screens'
         self.nodes[target].leaf_area()?;
         let focus_parent = self.nodes[focus].parent;
         let target_parent = self.nodes[target].parent;
@@ -1128,7 +1128,7 @@ impl Tree {
         self.area
     }
 
-    /// Puts `view` along an edge of the whole tree (this fork): at the bottom (`Horizontal`,
+    /// Puts `view` along an edge of the whole tree: at the bottom (`Horizontal`,
     /// `at_end`), top, left (`Vertical`) or right, across everything else, taking `share`
     /// percent of the tree in that direction. Focuses it.
     pub fn split_root(
@@ -1269,7 +1269,7 @@ impl<'a> Traverse<'a> {
     }
 }
 
-/// The windows shown, in the order of the layout (this fork: text and screens' windows).
+/// The windows shown, in the order of the layout (text and screens' windows).
 impl<'a> Iterator for Traverse<'a> {
     type Item = (ViewId, Window<'a>);
 

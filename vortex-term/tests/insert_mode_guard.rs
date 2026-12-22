@@ -1,7 +1,7 @@
 //! A text buffer enters insert mode in one place: `enter_insert_mode` in
-//! `vortex-term/src/commands.rs`, which refuses it on a past version (this fork, see FORK.md, "A
-//! file as it was") before the command changes anything. This test keeps it that way: it fails on
-//! any other assignment of `Mode::Insert` in the sources. A command that enters insert mode calls
+//! `vortex-term/src/commands.rs`, which refuses it on a past version (see FORK.md, "A file as it
+//! was") before the command changes anything. This test keeps it that way: it fails on any other
+//! assignment of `Mode::Insert` in the sources. A command that enters insert mode calls
 //! `enter_insert_mode` first and stops when it returns `false`. The allowlist below says why each
 //! other place may set it: keep it to terminals, whose insert mode types into the shell.
 use std::path::Path;

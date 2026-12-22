@@ -1,5 +1,5 @@
-//! A diagram block and the Folio it draws (this fork): the block's text is the truth; the Folio
-//! is made from it, and what the Folio window does to the Folio is written back into it.
+//! A diagram block and the Folio it draws: the block's text is the truth; the Folio is made from
+//! it, and what the Folio window does to the Folio is written back into it.
 //!
 //! **Against today's facts.** A block stores the relations found when it was written (language
 //! servers can't answer for an old commit). When Codex's model has the facts of every item on it

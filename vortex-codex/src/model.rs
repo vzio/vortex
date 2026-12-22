@@ -278,8 +278,8 @@ pub struct Part {
     pub site: Option<(u32, u32)>,
 }
 
-/// What the Bibliography asks of one symbol at its name (this fork), each answered on demand
-/// and kept until a file of the repository changes.
+/// What the Bibliography asks of one symbol at its name, each answered on demand and kept until a
+/// file of the repository changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Relation {
     /// `textDocument/implementation`: what implements a trait or an interface (or a method of

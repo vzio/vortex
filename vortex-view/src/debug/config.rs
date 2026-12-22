@@ -44,7 +44,7 @@ pub struct DebuggerConfig {
     pub panel: PanelConfig,
 }
 
-/// `[editor.debugger.panel]`: the debug panel's window (this fork).
+/// `[editor.debugger.panel]`: the debug panel's window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default, deny_unknown_fields)]
 pub struct PanelConfig {

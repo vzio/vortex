@@ -1,6 +1,5 @@
-//! Change coupling (this fork): which files change in the same commits, from the repository's
-//! history, even with no import between them (through config, SQL, anything a language server
-//! can't follow).
+//! Change coupling: which files change in the same commits, from the repository's history, even
+//! with no import between them (through config, SQL, anything a language server can't follow).
 //!
 //! The rules, counted over a window of the newest commits of HEAD (merges left out):
 //!

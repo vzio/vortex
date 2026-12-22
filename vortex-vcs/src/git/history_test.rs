@@ -1,4 +1,4 @@
-//! The walk of HEAD's history for Codex's change coupling (this fork).
+//! The walk of HEAD's history for Codex's change coupling.
 
 use std::fs;
 use std::path::{Path, PathBuf};

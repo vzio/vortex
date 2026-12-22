@@ -246,7 +246,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
 
         // z family for save/restore/combine from/to sels from register
 
-        // bookmarks (this fork); tab is C-i without the kitty keyboard protocol
+        // bookmarks; tab is C-i without the kitty keyboard protocol
         "C-i" | "tab" => next_bookmark,
         "S-tab" => prev_bookmark,
         "C-o" => history_back,

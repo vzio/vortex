@@ -1,8 +1,7 @@
-//! A theme's effects (this fork, see FORK.md, "Theme effects"): the optional `[effects]` table
-//! of a theme file. Themes are data, and so are their effects: how the dashboard draws its
-//! background and title, the glitch rates, the terminal panel's phosphor filter. The table is
-//! read once, when the theme loads, and inherited through `inherits` key by key, like the
-//! palette.
+//! A theme's effects (see FORK.md, "Theme effects"): the optional `[effects]` table of a theme
+//! file. Themes are data, and so are their effects: how the dashboard draws its background and
+//! title, the glitch rates, the terminal panel's phosphor filter. The table is read once, when the
+//! theme loads, and inherited through `inherits` key by key, like the palette.
 //!
 //! Every effect is off when a theme doesn't set it. A wrong value is a warning (shown like the
 //! theme's other warnings) and falls back to the default; it never stops the theme from loading.

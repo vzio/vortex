@@ -180,8 +180,8 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         self
     }
 
-    /// Picking a result doesn't record a jump in history (this fork): the command palette, whose
-    /// commands record their own.
+    /// Picking a result doesn't record a jump in history: the command palette, whose commands
+    /// record their own.
     pub fn without_jumps(mut self) -> Self {
         self.records_jumps = false;
         self
@@ -219,7 +219,7 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         self
     }
 
-    /// Like [`Self::with_stacked_key_handler`], for a key of normal mode only (this fork, for
+    /// Like [`Self::with_stacked_key_handler`], for a key of normal mode only (for
     /// [`Self::with_modes`]): in filter mode the key is typed.
     pub fn with_normal_key_handler(
         mut self,

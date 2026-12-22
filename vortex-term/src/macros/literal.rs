@@ -1,4 +1,4 @@
-//! The literal register (this fork): a paste from it while recording is kept as its text.
+//! The literal register: a paste from it while recording is kept as its text.
 //!
 //! Outside recording the register is a register like the others: yank to it, paste from it.
 //! While a macro records, a paste from it (`p`, `P`, `R`, `C-r` in insert mode) replaces the

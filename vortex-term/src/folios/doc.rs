@@ -1,5 +1,5 @@
-//! A Folio document's text (this fork): what Codex adds to Markdown, found line by line, outside
-//! fenced code blocks.
+//! A Folio document's text: what Codex adds to Markdown, found line by line, outside fenced code
+//! blocks.
 //!
 //! - **The pin**, an HTML comment: `<!-- codex: commit <full id> -->`, with ` + uncommitted` when
 //!   it was saved with uncommitted changes.

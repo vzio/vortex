@@ -1,4 +1,4 @@
-//! The phosphor filter of the terminal panel (this fork, `terminal-phosphor` in a theme's
+//! The phosphor filter of the terminal panel (`terminal-phosphor` in a theme's
 //! `[effects]`): every color the programs in the panel use is drawn as the phosphor's color at
 //! the original's brightness, like an old monochrome monitor. `ls`, `htop` and the prompt all
 //! turn phosphor and stay readable, since what was bright stays bright and what was dark stays

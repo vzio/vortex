@@ -218,8 +218,8 @@ fn annotation_and_overlay() {
     );
 }
 
-/// The visual lines of `text` with soft wrap on except on `unwrapped` lines (this fork: selective
-/// soft wrap), each with its document line.
+/// The visual lines of `text` with soft wrap on except on `unwrapped` lines (selective soft wrap),
+/// each with its document line.
 fn selective_rows(text: &str, unwrapped: Vec<std::ops::Range<usize>>) -> Vec<(usize, String)> {
     let mut text_fmt = TextFormat::new_test(true);
     text_fmt.unwrapped = crate::selective_wrap::UnwrappedLines::new(unwrapped);
@@ -327,7 +327,7 @@ fn col_offset_applies_to_the_lines_that_dont_wrap() {
     assert!(!text_fmt.is_selective());
 }
 
-/// The positions of the graphemes of `text`, its line breaks `lf` cells wide (this fork).
+/// The positions of the graphemes of `text`, its line breaks `lf` cells wide.
 fn positions_with_wide_breaks(text: &str, soft_wrap: bool, lf: u8) -> Vec<(String, Position)> {
     let mut text_fmt = TextFormat::new_test(soft_wrap);
     text_fmt.line_breaks.lf = lf;

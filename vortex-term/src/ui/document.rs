@@ -138,9 +138,9 @@ pub fn render_text(
                 is_in_indent_area = true;
                 decorations.render_virtual_lines(renderer, last_line_pos, last_line_end)
             }
-            // with selective soft wrap (this fork) only the lines that don't wrap are scrolled
-            // sideways: everything drawn on this visual line (the text, the cursor, the
-            // decorations, the ghost text below it) uses its offset
+            // with selective soft wrap only the lines that don't wrap are scrolled sideways:
+            // everything drawn on this visual line (the text, the cursor, the decorations, the
+            // ghost text below it) uses its offset
             renderer
                 .set_col_offset(text_fmt.col_offset(grapheme.line_idx, renderer.horizontal_offset));
             last_line_pos = LinePos {
@@ -203,7 +203,7 @@ pub struct TextRenderer<'a> {
     pub indent_guide_style: Style,
     pub newline: String,
     /// The glyph of a line break in a CRLF file, and of a carriage return that isn't part of a
-    /// line break (this fork).
+    /// line break.
     pub crlf: String,
     pub cr: String,
     pub nbsp: String,
@@ -217,7 +217,7 @@ pub struct TextRenderer<'a> {
     pub draw_indent_guides: bool,
     pub viewport: Rect,
     /// The vertical offset, and the sideways offset of the visual line being drawn: the view's
-    /// `horizontal_offset`, or 0 on a line that wraps (this fork: selective soft wrap).
+    /// `horizontal_offset`, or 0 on a line that wraps (selective soft wrap).
     pub offset: Position,
     /// The view's sideways offset, shared by the lines that don't wrap.
     pub horizontal_offset: usize,
@@ -243,7 +243,7 @@ impl<'a> TextRenderer<'a> {
             characters: ws_chars,
         } = &editor_config.whitespace;
 
-        // a terminal's lines (this fork) draw no whitespace
+        // a terminal's lines draw no whitespace
         let draws = doc.draws_whitespace();
         let glyph = |value: WhitespaceRenderValue, glyph: &str| {
             if draws && value == WhitespaceRenderValue::All {
@@ -405,7 +405,7 @@ impl<'a> TextRenderer<'a> {
                 is_tab = true;
                 &self.tabs[width.clamp(1, self.tabs.len()) - 1]
             }
-            // a line break's glyph takes the cells the layout gave it (this fork)
+            // a line break's glyph takes the cells the layout gave it
             Grapheme::Newline { ending, .. } => {
                 is_glyph = true;
                 match ending {

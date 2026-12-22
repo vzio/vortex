@@ -489,7 +489,7 @@ fn relative(baseline: &Baseline, path: &Path) -> String {
 fn go_to(editor: &mut Editor, target: &Target, action: Action) {
     // the session keeps its own order of changes (`n`/`N`, `:watch-changes`): following and `n`
     // are not history's jumps (a pick in `:watch-changes` is, as any picker's); with a terminal
-    // focused (this fork), it happens in the window for documents, the terminal keeping the keys
+    // focused, it happens in the window for documents, the terminal keeping the keys
     editor.without_history(|editor| {
         editor.in_document_window(|editor| go_to_unrecorded(editor, target, action))
     });

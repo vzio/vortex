@@ -17,7 +17,7 @@ impl Component for Info {
         let height = self.height + 2; // +2 for border
         let area = viewport.intersection(Rect::new(
             viewport.width.saturating_sub(width),
-            // +2 for statusline, and the mode bar's rows (this fork)
+            // +2 for statusline, and the mode bar's rows
             viewport
                 .height
                 .saturating_sub(height + 2 + crate::ui::modebar::height(cx.editor)),
@@ -38,7 +38,7 @@ impl Component for Info {
             .style(text_style)
             .render(inner, surface);
 
-        // the separators of a menu in groups (this fork), dim
+        // the separators of a menu in groups, dim
         if !self.separators.is_empty() {
             let dim = cx
                 .editor

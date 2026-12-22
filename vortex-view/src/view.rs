@@ -32,7 +32,7 @@ pub struct View {
     pub id: ViewId,
     pub area: Rect,
     pub doc: DocumentId,
-    /// The places this view jumped away from (this fork: history, `ga`/`gA`).
+    /// The places this view jumped away from (history, `ga`/`gA`).
     pub history: crate::history::History,
     // documents accessed from this view from the oldest one to last viewed one
     pub docs_access_history: Vec<DocumentId>,
@@ -110,8 +110,8 @@ impl View {
     }
 
     pub fn gutter_offset(&self, doc: &Document) -> u16 {
-        // a screen's lines (this fork: a terminal's in view mode) have no gutter: they take the
-        // whole window, as the screen did
+        // a screen's lines (a terminal's in view mode) have no gutter: they take the whole window,
+        // as the screen did
         if doc.lines_of().is_some() {
             return 0;
         }
@@ -207,7 +207,7 @@ impl View {
         }
 
         // only the lines that don't wrap scroll sideways (all of them with soft wrap off): on a
-        // line that wraps, the view goes back to its left edge (this fork: selective soft wrap)
+        // line that wraps, the view goes back to its left edge (selective soft wrap)
         if text_fmt.wraps(doc_text.char_to_line(cursor)) {
             offset.horizontal_offset = 0;
         } else {
@@ -364,7 +364,7 @@ impl View {
             text_annotations.add_overlay(labels, style);
         }
 
-        // characters that may hide, as marks (this fork: a Folio document's shell blocks)
+        // characters that may hide, as marks (a Folio document's shell blocks)
         if !doc.decorations.char_marks.before.is_empty() {
             let style = theme.and_then(|t| {
                 t.find_highlight("ui.folio.run.char")
@@ -428,7 +428,7 @@ impl View {
                 .primary()
                 .cursor(doc.text().slice(..));
             // the ghost text of a line is laid out from where the line is drawn: scrolled
-            // sideways or not (this fork: selective soft wrap)
+            // sideways or not (selective soft wrap)
             let horizontal = doc.view_offset(self.id).horizontal_offset;
             let offsets = if horizontal == 0 {
                 LineOffsets::default()
@@ -592,8 +592,8 @@ impl View {
             .insert(doc.id(), doc.get_current_revision());
     }
 
-    /// The view is up to date with `doc` at `revision` (this fork: after
-    /// [`Document::squash_history`], which renumbers the revisions).
+    /// The view is up to date with `doc` at `revision` (after [`Document::squash_history`], which
+    /// renumbers the revisions).
     pub(crate) fn set_doc_revision(&mut self, doc: DocumentId, revision: usize) {
         if let Some(synced) = self.doc_revisions.get_mut(&doc) {
             *synced = revision;

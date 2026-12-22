@@ -53,7 +53,7 @@ pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
     let word_index = word_index::Handler::spawn();
     let pull_diagnostics = PullDiagnosticsHandler::default().spawn();
     let pull_all_documents_diagnostics = PullAllDocumentsDiagnosticHandler::default().spawn();
-    // broken links of Markdown buffers (this fork)
+    // broken links of Markdown buffers
     let markdown_links = crate::markdown_links::check::Checker::default().spawn();
 
     let mut handlers = Handlers {

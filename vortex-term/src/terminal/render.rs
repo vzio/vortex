@@ -21,7 +21,7 @@ fn base(editor: &Editor) -> (Style, Option<Phosphor>) {
     let base = theme
         .try_get_exact("ui.terminal")
         .unwrap_or_else(|| theme.get("ui.background"));
-    // the phosphor filter (this fork), only when the theme sets one
+    // the phosphor filter, only when the theme sets one
     let phosphor = theme
         .effects()
         .terminal_phosphor

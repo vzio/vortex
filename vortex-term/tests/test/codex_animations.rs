@@ -1,6 +1,6 @@
-//! Codex's animations (this fork): the minimap's and the Atlas's camera gliding instead of
-//! snapping, on a clock the test sets (`animate::set_clock`): the test draws each frame
-//! (`app.render()`) at the time it sets, so no test sleeps and no frame is missed.
+//! Codex's animations: the minimap's and the Atlas's camera gliding instead of snapping, on a clock
+//! the test sets (`animate::set_clock`): the test draws each frame (`app.render()`) at the time it
+//! sets, so no test sleeps and no frame is missed.
 //!
 //! - frames: a glide lasts its duration however many frames are drawn, and a slow frame drops
 //!   frames instead of stretching it; nothing is asked for at rest or with the toggles off;

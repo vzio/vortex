@@ -1,6 +1,6 @@
-//! Markdown writing helpers (this fork): list continuation on `Enter` and `o`/`O`, the built-in
-//! Markdown actions of `space a`, and the table alignment that formats on save when the
-//! formatter is missing or fails. All of it only for buffers whose language is `markdown`.
+//! Markdown writing helpers: list continuation on `Enter` and `o`/`O`, the built-in Markdown
+//! actions of `space a`, and the table alignment that formats on save when the formatter is missing
+//! or fails. All of it only for buffers whose language is `markdown`.
 
 pub mod actions;
 pub mod format;

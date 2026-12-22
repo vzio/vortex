@@ -1,5 +1,5 @@
-//! Folio documents in Codex's Index (this fork, see FORK.md, "Folio documents"): the Folios
-//! section at the repository's level, a document's outline and first diagram under the cursor,
+//! Folio documents in Codex's Index (see FORK.md, "Folio documents"): the Folios section at the
+//! repository's level, a document's outline and first diagram under the cursor,
 //! `in 2 folios` on what they mention, the Bibliography's Folios section, `Enter` on each, and
 //! the documents read again after a save.
 //!

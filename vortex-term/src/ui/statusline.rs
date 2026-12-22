@@ -403,7 +403,7 @@ where
     }
 }
 
-/// The count of git merge conflicts (this fork), with their gutter symbol.
+/// The count of git merge conflicts, with their gutter symbol.
 fn write_conflicts<'a, F>(context: &mut RenderContext<'a>, write: F, count: usize)
 where
     F: Fn(&mut RenderContext<'a>, Span<'a>) + Copy,

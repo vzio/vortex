@@ -1,4 +1,4 @@
-//! Tests of the `:worktrees` picker (this fork) and of what the dashboard shows of worktrees.
+//! Tests of the `:worktrees` picker and of what the dashboard shows of worktrees.
 //!
 //! They look at a repository with a main worktree and linked ones, built by [`fleet`]. The
 //! working directory is the process's, which tests can't change, so each test runs itself again

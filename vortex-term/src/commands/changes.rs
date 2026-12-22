@@ -653,8 +653,7 @@ impl PreviewStyles {
 }
 
 /// An added line of a hunk's preview: the sign's color, on `diff.plus.line`'s background when
-/// the theme sets it (this fork: a theme whose additions are white next to near-white code
-/// gives them a band).
+/// the theme sets it (a theme whose additions are white next to near-white code gives them a band).
 fn added_line(editor: &Editor, sign: Style) -> Style {
     match editor.theme.try_get_exact("diff.plus.line") {
         Some(line) => sign.patch(line),

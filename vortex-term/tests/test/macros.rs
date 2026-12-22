@@ -1,4 +1,4 @@
-//! Macros you keep (this fork): the literal register, playback one step at a time, saved macros.
+//! Macros you keep: the literal register, playback one step at a time, saved macros.
 
 use super::*;
 

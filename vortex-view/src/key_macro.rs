@@ -1,4 +1,4 @@
-//! Macros as steps (this fork): what `Q` records and `q` plays.
+//! Macros as steps: what `Q` records and `q` plays.
 //!
 //! A macro is a list of steps: keys, and literal insertions. A literal insertion is what a paste
 //! from the literal register ([`LITERAL_REGISTER`]) becomes while recording: the text itself,
@@ -24,8 +24,8 @@ use vortex_core::history::State;
 
 use crate::{input::KeyEvent, DocumentId};
 
-/// The register whose pastes a recording keeps as text (this fork). None of the registers
-/// Vortex reserves: `"` yanks, `@` records, `_` `#` `.` `%` `*` `+` `/` are special.
+/// The register whose pastes a recording keeps as text. None of the registers Vortex reserves: `"`
+/// yanks, `@` records, `_` `#` `.` `%` `*` `+` `/` are special.
 pub const LITERAL_REGISTER: char = '=';
 
 /// How a literal insertion puts its text in, as the paste it was recorded from.
@@ -252,7 +252,7 @@ pub struct UndoBase {
     pub original: State,
 }
 
-/// A macro that plays one step at a time (this fork: `macro-speed`), or all at once.
+/// A macro that plays one step at a time (`macro-speed`), or all at once.
 #[derive(Debug)]
 pub struct Playback {
     pub queue: VecDeque<Queued>,

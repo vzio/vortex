@@ -1,4 +1,4 @@
-//! Debug mode's mode bar (this fork): three rows on the shared [mode bar](crate::ui::modebar).
+//! Debug mode's mode bar: three rows on the shared [mode bar](crate::ui::modebar).
 //!
 //! 1. The transport bar: the state on the left (`DEBUG ▶ playing`, `❚❚ paused`, `◀◀ rewind
 //!    128/2,048`, `○ no session`, the engine's loading animation while it installs), the

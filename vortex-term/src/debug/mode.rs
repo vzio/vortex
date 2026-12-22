@@ -1,4 +1,4 @@
-//! Debug mode (this fork): the debugger as a video player over the lineline.
+//! Debug mode: the debugger as a video player over the lineline.
 //!
 //! - A mode that overrides every key, like watch mode: its keys (`[keys.debug]`, the layer
 //!   [`Layer::Debug`](crate::keymap::Layer)) come first while it is on, and its three rows are on
@@ -123,7 +123,7 @@ fn follow_now(editor: &mut Editor) {
 /// third of the view (another file opens centered, as any jump; within the file the view
 /// scrolls only when the line leaves the middle third, and then centers it).
 pub(crate) fn camera(editor: &mut Editor, frame: &StackFrame) {
-    // with a terminal focused (this fork), in the window for documents
+    // with a terminal focused, in the window for documents
     vortex_view::handlers::dap::in_source_view(editor, |editor| camera_here(editor, frame))
 }
 

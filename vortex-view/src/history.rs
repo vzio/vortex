@@ -1,4 +1,4 @@
-//! History (this fork): the automatic "take me back" of `ga` and `gA`.
+//! History: the automatic "take me back" of `ga` and `gA`.
 //!
 //! Each view keeps the places it jumped away from, oldest first. Only teleports record one (see
 //! [`Jump`] and [`records`]): going to a definition, a search, the start or end of the file, a
@@ -276,9 +276,8 @@ pub struct HistoryState {
 }
 
 impl Editor {
-    /// Where the text window commands act on is (this fork: the focused one, or the one a
-    /// focused screen covers or was opened from, see [`crate::tree::Tree::text_focus`]): its
-    /// cursor.
+    /// Where the text window commands act on is (the focused one, or the one a focused screen
+    /// covers or was opened from, see [`crate::tree::Tree::text_focus`]): its cursor.
     pub fn place(&self) -> Place {
         let view = self.tree.get(self.tree.text_focus());
         let doc = &self.documents[&view.doc];

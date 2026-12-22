@@ -1,9 +1,8 @@
-//! Broken links as diagnostics (this fork): a link of an open Markdown buffer whose file or
-//! heading doesn't exist is a hint (the least severity) on the link, from the editor itself
-//! ([`DiagnosticProvider::Links`], as conflicts are [`DiagnosticProvider::Conflict`]), so it
-//! shows in the gutter, in `]d`/`[d` and in the diagnostics pickers like any other. `space D`
-//! also lists those of the work tree's other Markdown files (see
-//! [`super::scan::broken_links`]).
+//! Broken links as diagnostics: a link of an open Markdown buffer whose file or heading doesn't
+//! exist is a hint (the least severity) on the link, from the editor itself
+//! ([`DiagnosticProvider::Links`], as conflicts are [`DiagnosticProvider::Conflict`]), so it shows
+//! in the gutter, in `]d`/`[d` and in the diagnostics pickers like any other. `space D` also lists
+//! those of the work tree's other Markdown files (see [`super::scan::broken_links`]).
 //!
 //! - **When**: a Markdown buffer is checked when it opens and 250 ms after it stops changing,
 //!   and every open one again after switching buffers (a file may have been created). Buffers

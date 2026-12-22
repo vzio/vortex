@@ -1,7 +1,7 @@
-//! Codex (this fork): opening (`V`, `Space V`, `:codex`, the dashboard's `c`), the keys
-//! (moving without re-centring, `Enter`, `Esc`, `V`, zoom, search, history, toggles) and the
-//! session (kept in memory after closing, an edited buffer invalidated). No language server
-//! here: the files' functions come from their tags query; the facts from a server are in
+//! Codex: opening (`V`, `Space V`, `:codex`, the dashboard's `c`), the keys (moving without
+//! re-centring, `Enter`, `Esc`, `V`, zoom, search, history, toggles) and the session (kept in
+//! memory after closing, an edited buffer invalidated). No language server here: the files'
+//! functions come from their tags query; the facts from a server are in
 //! `codex_facts.rs`.
 
 use std::path::PathBuf;

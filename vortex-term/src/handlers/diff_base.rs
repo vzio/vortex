@@ -1,4 +1,4 @@
-//! The base of git's gutter follows `HEAD` (this fork).
+//! The base of git's gutter follows `HEAD`.
 //!
 //! The gutter diffs a buffer against its file at `HEAD`, read when the file is opened or
 //! reloaded. A commit, a checkout or a reset made by another program moves `HEAD` without

@@ -1,6 +1,6 @@
-//! Codex (this fork) on a repository with a great many folders, most of them in submodules:
-//! the screen must answer while the scan, the map and the facts load in the background, and a
-//! nested repository (a folder with a `.git`) is a node scanned only when Codex focuses it.
+//! Codex on a repository with a great many folders, most of them in submodules: the screen must
+//! answer while the scan, the map and the facts load in the background, and a nested repository (a
+//! folder with a `.git`) is a node scanned only when Codex focuses it.
 //!
 //! The responsiveness budget, for this debug build on a busy machine (the release build is
 //! several times faster):

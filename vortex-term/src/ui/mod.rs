@@ -103,7 +103,7 @@ pub fn raw_regex_prompt(
     prompt: std::borrow::Cow<'static, str>,
     history_register: Option<char>,
     completion_fn: impl FnMut(&Editor, &str) -> Vec<prompt::Completion> + 'static,
-    // what validating records in history (this fork): a search does, a selection doesn't
+    // what validating records in history: a search does, a selection doesn't
     jump: Option<vortex_view::history::Jump>,
     fun: impl Fn(&mut crate::compositor::Context, rope::Regex, &str, PromptEvent) + 'static,
 ) {
@@ -472,7 +472,7 @@ pub mod completers {
             .collect()
     }
 
-    /// The saved macros `:delete-macro` can delete (this fork): the current language's first.
+    /// The saved macros `:delete-macro` can delete: the current language's first.
     pub fn saved_macro(editor: &Editor, input: &str) -> Vec<Completion> {
         let names = crate::macros::saved::names(editor);
         fuzzy_match(input, names, false)
@@ -537,7 +537,7 @@ pub mod completers {
             .collect()
     }
 
-    /// The packages Codex knows of (this fork's `:codex-browse`).
+    /// The packages Codex knows of.
     pub fn codex_package(editor: &Editor, input: &str) -> Vec<Completion> {
         fuzzy_match(input, crate::codex::packages(editor), false)
             .into_iter()
@@ -545,7 +545,7 @@ pub mod completers {
             .collect()
     }
 
-    /// What `:folio-story` brings (this fork's Folio).
+    /// What `:folio-story` brings.
     pub fn folio_story(_editor: &Editor, input: &str) -> Vec<Completion> {
         let stories = ["users", "callers", "callees", "implementations"];
         fuzzy_match(input, stories.iter().map(|s| s.to_string()), false)

@@ -1,4 +1,4 @@
-//! The saved macros in `space a` (this fork): `macro - <name>` plays it at `macro-speed`, and
+//! The saved macros in `space a`: `macro - <name>` plays it at `macro-speed`, and
 //! `macro - <name> (watch)` at the speed of `:macro-watch`, even while `macro-speed` is `0`.
 //!
 //! The macros of the file's language come first, then those for every language; the macros of

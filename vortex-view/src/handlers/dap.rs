@@ -26,8 +26,8 @@ pub fn dap_pos_to_pos(doc: &vortex_core::Rope, line: usize, column: usize) -> Op
 
 /// Opens the frame's source at its line (and range, when the adapter gives one).
 /// Runs `f` in a view showing source code: the focused view, unless it shows a debugged
-/// program's memory (this fork) or a screen (a terminal), which keep their place and the focus
-/// while the source moves in another view (a split of it when there is none).
+/// program's memory or a screen (a terminal), which keep their place and the focus while the source
+/// moves in another view (a split of it when there is none).
 pub fn in_source_view<R>(editor: &mut Editor, f: impl FnOnce(&mut Editor) -> R) -> R {
     // a screen (a terminal, the debug panel) or a terminal's lines: the window for documents
     let on_buffer = editor
@@ -64,8 +64,8 @@ pub fn in_source_view<R>(editor: &mut Editor, f: impl FnOnce(&mut Editor) -> R) 
 }
 
 pub fn jump_to_stack_frame(editor: &mut Editor, frame: &vortex_dap::StackFrame) {
-    // the debugger's stops aren't the user's jumps (this fork: history): stepping through
-    // files would fill the history
+    // the debugger's stops aren't the user's jumps (history): stepping through files would fill the
+    // history
     editor.without_history(|editor| in_source_view(editor, |editor| jump_in_view(editor, frame)))
 }
 

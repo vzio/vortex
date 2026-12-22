@@ -1,5 +1,5 @@
-//! The Folio (this fork): a screen beside Codex's Index that shows only what was chosen (files,
-//! symbols, packages, the used parts of a package) and only the relations among it.
+//! The Folio: a screen beside Codex's Index that shows only what was chosen (files, symbols,
+//! packages, the used parts of a package) and only the relations among it.
 //!
 //! - **The model** is the layout crate's [`Folio`]: a plain list of items (by their paths in
 //!   the graph, kept across the graph's rebuilds) and the relations found among them, with each

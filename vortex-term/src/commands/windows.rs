@@ -86,20 +86,20 @@ pub(super) fn vsplit_new(cx: &mut Context) {
 }
 
 pub(super) fn wclose(cx: &mut Context) {
-    // the last window (this fork: of either kind)
+    // the last window (of either kind)
     if cx.editor.tree.windows().count() == 1 {
         if let Err(err) = typed::buffers_remaining_impl(cx.editor) {
             cx.editor.set_error(err.to_string());
             return;
         }
     }
-    // close the focused window, a screen's too (this fork), with what it covers
+    // close the focused window, a screen's too, with what it covers
     let focus = cx.editor.tree.focus;
     cx.editor.close(focus);
 }
 
 pub(super) fn wonly(cx: &mut Context) {
-    // every other window, of either kind (this fork)
+    // every other window, of either kind
     let windows = cx
         .editor
         .tree

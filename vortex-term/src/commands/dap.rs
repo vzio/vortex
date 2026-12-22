@@ -132,7 +132,7 @@ pub fn dap_start_impl(
 }
 
 /// Starts a session of `template` of the debugger `config`, its prompts answered with `params`
-/// (this fork: `vx --debug`, and the templates of any language).
+/// (`vx --debug`, and the templates of any language).
 pub fn start_with(
     editor: &mut Editor,
     config: &vortex_core::syntax::config::DebugAdapterConfig,

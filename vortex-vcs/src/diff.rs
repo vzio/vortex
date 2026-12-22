@@ -41,7 +41,7 @@ pub struct DiffHandle {
     channel: UnboundedSender<Event>,
     diff: Arc<RwLock<DiffInner>>,
     /// The latest diff base, set as soon as it is given: the worker's diff may still be on an
-    /// older one (this fork: [`DiffHandle::changed_lines`] must never use a stale diff).
+    /// older one ([`DiffHandle::changed_lines`] must never use a stale diff).
     base: Arc<RwLock<Rope>>,
     inverted: bool,
 }
@@ -112,15 +112,15 @@ impl DiffHandle {
         self.update_document_impl(diff_base, !self.inverted, None)
     }
 
-    /// The latest diff base (this fork), even before the worker has diffed against it.
+    /// The latest diff base, even before the worker has diffed against it.
     pub fn diff_base(&self) -> Rope {
         self.base.read().clone()
     }
 
-    /// The lines of `doc` that differ from the latest diff base (this fork): the new side of
-    /// each hunk, added or modified lines, as ranges of line indices. The worker's diff is used
-    /// when it is of `doc` and that base; when it lags behind (it is debounced), the same diff
-    /// is computed here, in memory. `None` when the texts are too large to diff.
+    /// The lines of `doc` that differ from the latest diff base: the new side of each hunk, added
+    /// or modified lines, as ranges of line indices. The worker's diff is used when it is of `doc`
+    /// and that base; when it lags behind (it is debounced), the same diff is computed here, in
+    /// memory. `None` when the texts are too large to diff.
     pub fn changed_lines(&self, doc: &Rope) -> Option<Vec<std::ops::Range<u32>>> {
         let base = self.diff_base();
         {

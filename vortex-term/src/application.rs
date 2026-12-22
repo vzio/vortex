@@ -326,7 +326,7 @@ impl Application {
 
             use futures_util::StreamExt;
 
-            // the next step of a playing macro (this fork); nothing to wait for otherwise
+            // the next step of a playing macro; nothing to wait for otherwise
             let macro_step = crate::macros::play::deadline(&self.editor);
 
             tokio::select! {
@@ -380,7 +380,7 @@ impl Application {
                         // Don't report idle while a save is still in flight, or an assertion on the post-save document state (e.g. its path,
                         // set in `handle_document_write`) can run before the `DocumentSavedEvent` is processed.
                         // Errors produce an event too, so it cannot hang.
-                        // nor while a macro plays (this fork): it isn't done
+                        // nor while a macro plays: it isn't done
                         if _idle_handled
                             && !self.editor.saving.pending()
                             && self.editor.macros.playback.is_none()
@@ -779,8 +779,8 @@ impl Application {
             event if event.is_escape() => false,
             event => {
                 let event = event.into();
-                // a playing macro (this fork) takes the keys: `Esc` stops it, the others wait
-                // for it to be over (dropped)
+                // a playing macro takes the keys: `Esc` stops it, the others wait for it to be over
+                // (dropped)
                 match crate::macros::play::takes(&event, cx.editor) {
                     Some(crate::macros::play::Taken::Stop) => {
                         crate::macros::play::stop(&mut self.compositor, &mut cx);

@@ -152,16 +152,16 @@ pub struct TextFormat {
     pub wrap_indicator_highlight: Option<Highlight>,
     pub viewport_width: u16,
     pub soft_wrap_at_text_width: bool,
-    /// The lines that don't wrap although `soft_wrap` is on (this fork: selective soft wrap).
+    /// The lines that don't wrap although `soft_wrap` is on (selective soft wrap).
     pub unwrapped: UnwrappedLines,
-    /// How many cells line breaks take (this fork): their glyphs' widths when whitespace
-    /// rendering draws them, so the layout gives a glyph its room.
+    /// How many cells line breaks take: their glyphs' widths when whitespace rendering draws them,
+    /// so the layout gives a glyph its room.
     pub line_breaks: LineBreakWidths,
 }
 
-/// How many cells each kind of line break takes (this fork): 1 by default, the width of its glyph
-/// when whitespace rendering draws line breaks. A carriage return that isn't part of a break
-/// takes `cr` too.
+/// How many cells each kind of line break takes: 1 by default, the width of its glyph when
+/// whitespace rendering draws line breaks. A carriage return that isn't part of a break takes `cr`
+/// too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LineBreakWidths {
     /// A line feed, and the other line endings.
@@ -250,7 +250,7 @@ pub struct DocumentFormatter<'t> {
     line_pos: usize,
     exhausted: bool,
     /// Whether the current document line wraps: `soft_wrap`, unless the line is one of the
-    /// format's unwrapped lines (this fork: selective soft wrap).
+    /// format's unwrapped lines (selective soft wrap).
     wraps: bool,
 
     inline_annotation_graphemes: Option<(Graphemes<'t>, Option<Highlight>)>,
@@ -357,7 +357,7 @@ impl<'t> DocumentFormatter<'t> {
             };
 
         let mut grapheme = GraphemeWithSource::new(grapheme, col, self.text_fmt.tab_width, source);
-        // a line break takes the cells of its glyph (this fork)
+        // a line break takes the cells of its glyph
         match &mut grapheme.grapheme {
             Grapheme::Newline { ending, width } => *width = self.text_fmt.line_breaks.of(*ending),
             Grapheme::CarriageReturn { width } => *width = self.text_fmt.line_breaks.cr,
@@ -478,9 +478,9 @@ impl<'t> DocumentFormatter<'t> {
             let Some(grapheme) = self.next_grapheme(col, char_pos) else {
                 return;
             };
-            // a line break's glyph wider than a cell gets its room, never drawn past the edge
-            // (this fork): the word goes to the next visual line with it, or, a word too long to
-            // move, ends here and the break goes alone (the next word, empty, is moved)
+            // a line break's glyph wider than a cell gets its room, never drawn past the edge: the
+            // word goes to the next visual line with it, or, a word too long to move, ends here
+            // and the break goes alone (the next word, empty, is moved)
             if grapheme.is_newline()
                 && grapheme.width() > 1
                 && col + grapheme.width() > self.text_fmt.viewport_width as usize

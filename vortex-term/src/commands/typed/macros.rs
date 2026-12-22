@@ -3,11 +3,10 @@
 use super::*;
 use vortex_core::command_line::Args;
 
-/// `:terminal-next-prompt [count]`, `:terminal-prev-prompt [count]` (this fork): the next or
-/// previous prompt in a terminal's lines, in its normal mode.
-/// `:save-macro [--all] <name>` (this fork): saves the macro of the register typed before (the
-/// macro register by default) for the current file's language, or with `--all` for every
-/// language.
+/// `:terminal-next-prompt [count]`, `:terminal-prev-prompt [count]`: the next or previous prompt in
+/// a terminal's lines, in its normal mode.
+/// `:save-macro [--all] <name>`: saves the macro of the register typed before (the macro register
+/// by default) for the current file's language, or with `--all` for every language.
 pub(super) fn save_macro(
     cx: &mut compositor::Context,
     args: Args,
@@ -23,7 +22,7 @@ pub(super) fn save_macro(
     Ok(())
 }
 
-/// `:delete-macro <name>` (this fork): removes a saved macro, the current language's first.
+/// `:delete-macro <name>`: removes a saved macro, the current language's first.
 pub(super) fn delete_macro(
     cx: &mut compositor::Context,
     args: Args,
@@ -37,7 +36,7 @@ pub(super) fn delete_macro(
     Ok(())
 }
 
-/// `:macro-watch [count]` (this fork): plays the macro of the register typed before at
+/// `:macro-watch [count]`: plays the macro of the register typed before at
 /// `macro-speed`, or at the default speed while `macro-speed` is `0`.
 pub(super) fn macro_watch(
     cx: &mut compositor::Context,

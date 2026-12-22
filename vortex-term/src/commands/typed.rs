@@ -1952,7 +1952,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
 ];
 
 /// Commands that run when typed in full but that neither the command palette nor the command
-/// line's completion offer (this fork): unfinished work. None now.
+/// line's completion offer: unfinished work. None now.
 pub const HIDDEN_COMMANDS: &[&str] = &[];
 
 pub static TYPABLE_COMMAND_MAP: LazyLock<HashMap<&'static str, &'static TypableCommand>> =
@@ -2019,7 +2019,7 @@ pub(super) fn execute_command(
 
     if event == PromptEvent::Validate {
         crate::modes::before_typed(cx.editor, cmd.in_mode);
-        // the palette lists the commands run this session first (this fork)
+        // the palette lists the commands run this session first
         super::remember_command(cx.editor, &format!(":{}", cmd.name));
     }
     (cmd.fun)(cx, args, event).map_err(|err| anyhow!("'{}': {err}", cmd.name))
