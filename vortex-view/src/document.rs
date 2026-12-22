@@ -158,20 +158,6 @@ pub struct LineEndSpaces {
     pub version: i32,
 }
 
-/// What a past version is (this fork): a file as it was at a commit, opened from the commit log
-/// or the line history.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Past {
-    /// The file, under the path it had in that commit (absolute).
-    pub path: PathBuf,
-    /// The commit whose version it is (its full id).
-    pub commit: String,
-    /// The commit as git abbreviates it (`core.abbrev`).
-    pub short_id: String,
-    /// `src/main.rs @ a1b2c3d`.
-    pub name: String,
-}
-
 pub struct Document {
     pub(crate) id: DocumentId,
     text: Rope,
@@ -250,16 +236,9 @@ pub struct Document {
 
     pub readonly: bool,
 
-    /// The screen whose lines this text is (this fork: a terminal's in view mode), with the
-    /// screen's name: a read-only text that isn't a buffer of its own (no path, never modified;
-    /// the buffer picker and the window for documents leave it out). Transactions are refused.
-    lines_of: Option<(crate::screen::ScreenId, String)>,
-    /// A file as it was at a commit (this fork, see [`Past`]): read-only, never saved, no path.
-    past: Option<Box<Past>>,
-    /// The hunks of a past version's commit (see [`Self::past_marks`]).
-    marks: Option<DiffHandle>,
-    /// An edit was refused since this was last asked (a past version, see [`Self::past`]).
-    refused_edit: bool,
+    /// What makes the text a screen's lines or a file at a commit: read-only, not a buffer of
+    /// its own.
+    read_only: ReadOnly,
 
     pub previous_diagnostic_ids: HashMap<LanguageServerId, String>,
 
@@ -364,9 +343,11 @@ pub struct DocumentInlayHintsId {
 mod decorations;
 mod diffs;
 mod disk;
+mod past;
 pub use decorations::Decorations;
 use diffs::Diffs;
 use disk::DiskState;
+pub use past::{Past, ReadOnly};
 mod wrapping;
 pub use disk::{DiskChange, OnDisk};
 use wrapping::Wrapping;
@@ -815,10 +796,7 @@ impl Document {
             blame: Default::default(),
             focused_at: std::time::Instant::now(),
             readonly: false,
-            lines_of: None,
-            past: None,
-            marks: None,
-            refused_edit: false,
+            read_only: ReadOnly::default(),
             bookmarks: Default::default(),
             decorations: Default::default(),
             syn_loader,
@@ -900,7 +878,7 @@ impl Document {
         syn_loader: Arc<ArcSwap<syntax::Loader>>,
     ) -> Self {
         let mut doc = Self::from(text, None, config, syn_loader);
-        doc.lines_of = Some((screen, name));
+        doc.read_only.set_lines_of(screen, name);
         doc
     }
 
@@ -923,30 +901,32 @@ impl Document {
             .map(|language| loader.language(language).config().clone());
         doc.set_language(language, &loader);
         doc.detect_indent_and_line_ending();
-        doc.marks = Some(DiffHandle::new(other.unwrap_or_default(), doc.text.clone()));
-        doc.past = Some(Box::new(past));
+        doc.read_only.set_past(
+            past,
+            DiffHandle::new(other.unwrap_or_default(), doc.text.clone()),
+        );
         doc
     }
 
     /// The commit and file this is a past version of, if it is one (see
     /// [`Self::past_version`]).
     pub fn past(&self) -> Option<&Past> {
-        self.past.as_deref()
+        self.read_only.past()
     }
 
     /// The hunks a past version marks: the commit's, against the other side of it.
     pub fn past_marks(&self) -> Option<&DiffHandle> {
-        self.past.as_ref().and(self.marks.as_ref())
+        self.read_only.past_marks()
     }
 
     /// Whether an edit was refused since the last call (a past version can't change).
     pub fn take_refused_edit(&mut self) -> bool {
-        std::mem::take(&mut self.refused_edit)
+        self.read_only.take_refused_edit()
     }
 
     /// The screen whose lines this text is, if it is one's (see [`Self::screen_lines`]).
     pub fn lines_of(&self) -> Option<crate::screen::ScreenId> {
-        self.lines_of.as_ref().map(|(screen, _)| *screen)
+        self.read_only.lines_of()
     }
 
     /// The same as [`format`], but only returns formatting changes if auto-formatting
@@ -1602,14 +1582,11 @@ impl Document {
         use vortex_core::Assoc;
 
         // a screen's lines (this fork) are as the screen showed them
-        if self.lines_of.is_some() {
+        if self.read_only.lines_of().is_some() {
             return false;
         }
         // a past version (this fork) is as the commit had it
-        if self.past.is_some() {
-            if !transaction.changes().is_empty() {
-                self.refused_edit = true;
-            }
+        if self.read_only.refuses(transaction.changes()) {
             return false;
         }
 
@@ -1766,10 +1743,7 @@ impl Document {
     ) -> bool {
         // a past version (this fork) refuses the edit before anything is recorded: no pending
         // changes, no undo step, not modified
-        if self.past.is_some() {
-            if !transaction.changes().is_empty() {
-                self.refused_edit = true;
-            }
+        if self.read_only.refuses(transaction.changes()) {
             return false;
         }
         // store the state just before any changes are made. This allows us to undo to the
@@ -2354,10 +2328,10 @@ impl Document {
     }
 
     pub fn display_name(&self) -> Cow<'_, str> {
-        if let Some((_, name)) = &self.lines_of {
-            return name.as_str().into();
+        if let Some(name) = self.read_only.screen_name() {
+            return name.into();
         }
-        if let Some(past) = &self.past {
+        if let Some(past) = self.read_only.past() {
             return past.name.as_str().into();
         }
         self.relative_path()
@@ -2678,7 +2652,7 @@ impl Document {
         let always = self.wrapping.always();
         let soft_wrap = (enable_soft_wrap || !always.is_empty())
             && viewport_width > 10
-            && self.lines_of.is_none();
+            && self.read_only.lines_of().is_none();
         let except = language_soft_wrap
             .and_then(|soft_wrap| soft_wrap.except.as_deref())
             .or(editor_soft_wrap.except.as_deref())
@@ -2712,7 +2686,7 @@ impl Document {
     /// Whether whitespace rendering may draw glyphs in this document (this fork): not in a
     /// screen's lines, such as a terminal's, which aren't text you edit.
     pub fn draws_whitespace(&self) -> bool {
-        self.lines_of.is_none()
+        self.read_only.lines_of().is_none()
     }
 
     /// How many cells line breaks take in this document's layout (this fork): the widths of their
