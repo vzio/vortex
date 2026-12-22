@@ -625,7 +625,7 @@ pub(crate) fn draw_panel(event: &mut AfterWindows) {
 /// Draws the panel in `editor_area`, if there is an exercise open in the focused view, the panel
 /// is not hidden and the popup with the keys of a pending command isn't showing.
 fn render(editor: &Editor, editor_area: Rect, surface: &mut Surface) {
-    if !session::panel_visible() {
+    if !session::panel_visible(editor) {
         return;
     }
     let Some(attempt) = session::live_attempt(editor) else {
@@ -635,7 +635,7 @@ fn render(editor: &Editor, editor_area: Rect, surface: &mut Surface) {
     if view.doc != attempt.doc || (editor.autoinfo.is_some() && editor.config().auto_info) {
         return;
     }
-    let Ok(exercises) = session::exercises() else {
+    let Ok(exercises) = session::exercises(editor) else {
         return;
     };
     if attempt.exercise >= exercises.len() {

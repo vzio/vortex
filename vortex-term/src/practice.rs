@@ -18,9 +18,9 @@ pub mod session;
 pub use daily::{daily_set, DAILY_SIZE};
 pub use exercise::{load_exercise_file, load_exercises, load_exercises_from, validate, Exercise};
 pub(crate) use panel::draw_panel;
-pub use progress::{set_progress_file, Progress, Status};
+pub use progress::{Progress, Status};
 pub(crate) use session::{after_input, before_input, is_open, playback_ended};
 pub use session::{
-    attempt, exercises, key_name, reset_session, set_exercises, start_exercise, start_index,
+    attempt, exercises, key_name, set_exercises, set_progress_file, start_exercise, start_index,
     Attempt,
 };

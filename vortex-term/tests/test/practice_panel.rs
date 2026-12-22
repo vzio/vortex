@@ -103,10 +103,10 @@ of the line and starts inserting there. Without it you walk with `l`, or use
 /// An application with these exercises and a progress file in the returned directory.
 fn setup(exercises: Vec<Exercise>) -> (tempfile::TempDir, Application) {
     let dir = tempfile::tempdir().unwrap();
-    practice::reset_session();
-    practice::set_progress_file(dir.path().join("practice.toml"));
-    practice::set_exercises(exercises);
-    (dir, AppBuilder::new().build().unwrap())
+    let mut app = AppBuilder::new().build().unwrap();
+    practice::set_progress_file(&mut app.editor, dir.path().join("practice.toml"));
+    practice::set_exercises(&app.editor, exercises);
+    (dir, app)
 }
 
 fn rows(app: &Application) -> Vec<String> {

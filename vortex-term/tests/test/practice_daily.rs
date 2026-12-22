@@ -48,10 +48,9 @@ fn on_screen(app: &Application, text: &str) -> bool {
 #[tokio::test(flavor = "multi_thread")]
 async fn daily_opens_the_set_and_enter_starts_its_first_exercise() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
-    practice::reset_session();
-    practice::set_progress_file(dir.path().join("practice.toml"));
-    practice::set_exercises((1..=7).map(exercise).collect());
     let mut app = AppBuilder::new().build()?;
+    practice::set_progress_file(&mut app.editor, dir.path().join("practice.toml"));
+    practice::set_exercises(&app.editor, (1..=7).map(exercise).collect());
 
     test_key_sequences(
         &mut app,
@@ -69,13 +68,13 @@ async fn daily_opens_the_set_and_enter_starts_its_first_exercise() -> anyhow::Re
                     assert!(!on_screen(app, "Daily exercise 6"));
                     assert!(!on_screen(app, "Daily exercise 7"));
                     assert!(on_screen(app, "next 5 unsolved"));
-                    assert!(practice::attempt().is_none());
+                    assert!(practice::attempt(&app.editor).is_none());
                 }),
             ),
             (
                 Some("<ret>"),
-                Some(&|_| {
-                    let attempt = practice::attempt().expect("an exercise started");
+                Some(&|app| {
+                    let attempt = practice::attempt(&app.editor).expect("an exercise started");
                     assert_eq!(attempt.exercise, 0);
                 }),
             ),

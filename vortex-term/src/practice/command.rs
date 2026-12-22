@@ -104,7 +104,7 @@ pub fn practice(
         return Ok(());
     }
     // The keys that typed this command don't count, whatever comes of it.
-    session::command_ran();
+    session::command_ran(cx.editor);
 
     match args.first() {
         None => resume(cx.editor, None),
@@ -117,7 +117,7 @@ pub fn practice(
         }
         Some("next") => {
             let attempt = running(cx.editor)?;
-            if attempt.exercise + 1 >= exercises()?.len() {
+            if attempt.exercise + 1 >= exercises(cx.editor)?.len() {
                 anyhow::bail!("this is the last exercise");
             }
             start_index(cx.editor, attempt.exercise + 1)
@@ -130,7 +130,7 @@ pub fn practice(
             start_index(cx.editor, attempt.exercise - 1)
         }
         Some("lesson") => {
-            session::toggle_panel();
+            session::toggle_panel(cx.editor);
             Ok(())
         }
         Some(chapter) => resume(cx.editor, Some(chapter)),
@@ -142,9 +142,9 @@ fn running(editor: &Editor) -> anyhow::Result<session::Attempt> {
 }
 
 fn resume(editor: &mut Editor, chapter: Option<&str>) -> anyhow::Result<()> {
-    let exercises = exercises()?;
+    let exercises = exercises(editor)?;
     // (a progress file that can't be read is reported when the exercise starts)
-    let (progress, _) = session::load_progress();
+    let (progress, _) = session::load_progress(editor);
     let (index, notice) = choose(&exercises, &progress, chapter)?;
     open(editor, index)?;
     if let Some(notice) = notice {
@@ -155,7 +155,7 @@ fn resume(editor: &mut Editor, chapter: Option<&str>) -> anyhow::Result<()> {
 
 fn hint(editor: &mut Editor) -> anyhow::Result<()> {
     running(editor)?;
-    match session::reveal_hint()? {
+    match session::reveal_hint(editor)? {
         Some((number, text)) => editor.set_status(format!(
             "Hint {number}/{}: {text}",
             super::exercise::HINT_COUNT
@@ -182,8 +182,8 @@ fn rows(exercises: &[Exercise], progress: &Progress) -> Vec<Row> {
 }
 
 fn list(cx: &mut compositor::Context) -> anyhow::Result<()> {
-    let exercises = exercises()?;
-    let (progress, error) = session::load_progress();
+    let exercises = exercises(cx.editor)?;
+    let (progress, error) = session::load_progress(cx.editor);
     if let Some(error) = error {
         cx.editor
             .set_error(format!("progress is not saved: {error}"));
@@ -203,11 +203,11 @@ fn list(cx: &mut compositor::Context) -> anyhow::Result<()> {
 
 /// `:practice daily`: the exercises of the day in the picker of the list.
 fn daily(cx: &mut compositor::Context) -> anyhow::Result<()> {
-    let exercises = exercises()?;
+    let exercises = exercises(cx.editor)?;
     if exercises.is_empty() {
         anyhow::bail!("there are no exercises");
     }
-    let (progress, error) = session::load_progress();
+    let (progress, error) = session::load_progress(cx.editor);
     if let Some(error) = error {
         cx.editor
             .set_error(format!("progress is not saved: {error}"));
@@ -268,9 +268,9 @@ fn picker(rows: Vec<Row>, initial: usize) -> Picker<Row, ()> {
 }
 
 /// The subcommands and chapters that match what is typed.
-pub fn complete(_editor: &Editor, input: &str) -> Vec<Completion> {
+pub fn complete(editor: &Editor, input: &str) -> Vec<Completion> {
     let mut words: Vec<String> = SUBCOMMANDS.iter().map(|word| word.to_string()).collect();
-    if let Ok(exercises) = exercises() {
+    if let Ok(exercises) = exercises(editor) {
         words.extend(chapters(&exercises).into_iter().map(str::to_owned));
     }
     fuzzy_match(input, words, false)

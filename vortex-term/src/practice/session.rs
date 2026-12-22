@@ -1,8 +1,7 @@
 //! The state of the running attempt, the counting of keys, and the check for the goal.
 //!
-//! The state is per thread rather than a global, like the marker of `x` on empty lines: the
-//! application handles its events on one thread, and the integration tests run an application on
-//! each of their threads.
+//! The state lives in the editor's extensions ([`Session`]), so two editors never share an
+//! attempt, and a new editor starts with none.
 //!
 //! [`before_input`] and [`after_input`] wrap the handling of every event that comes from the
 //! terminal (keys replayed by a macro or typed by the tests' helpers through the same path count
@@ -11,6 +10,7 @@
 //! goes back to what it was before the `:` that opened the command line.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use anyhow::anyhow;
@@ -23,7 +23,7 @@ use vortex_view::{current, Document, DocumentId, Editor};
 
 use super::command::Row;
 use super::exercise::{load_exercises, Exercise};
-use super::progress::{progress_file, Progress};
+use super::progress::Progress;
 use crate::compositor::Compositor;
 use crate::events::{AfterInput, BeforeInput, PlaybackEnded};
 use crate::ui::overlay::Overlay;
@@ -57,9 +57,16 @@ pub struct Attempt {
     pub prompt_typed: usize,
 }
 
+/// The exercises of an editor, shared: read where only the editor can be borrowed (the panel's
+/// drawing, the completion of `:practice`), loaded on first use.
+#[derive(Default)]
+struct Library(RefCell<Option<Rc<[Exercise]>>>);
+
+/// What the practice of an editor keeps: its attempt and the counting of its keys.
 #[derive(Default)]
 struct Session {
-    exercises: Option<Rc<[Exercise]>>,
+    /// The file with the progress; `None`: the one in the data directory. Only tests set it.
+    progress_file: Option<PathBuf>,
     attempt: Option<Attempt>,
     panel_hidden: bool,
     /// The count before the key that is being handled.
@@ -78,58 +85,69 @@ struct Session {
     commands_before_prompt: Option<usize>,
 }
 
-thread_local! {
-    static SESSION: RefCell<Session> = RefCell::new(Session::default());
+/// Runs `f` on the session of `editor`, made now if there is none yet.
+fn with<R>(editor: &mut Editor, f: impl FnOnce(&mut Session) -> R) -> R {
+    f(editor.extensions.get_or_default::<Session>())
 }
 
-fn with<R>(f: impl FnOnce(&mut Session) -> R) -> R {
-    SESSION.with_borrow_mut(f)
-}
-
-/// Forgets everything about this thread's session: the attempt, the loaded exercises. For tests
-/// that run many applications on a thread.
-pub fn reset_session() {
-    with(|session| *session = Session::default());
+/// Runs `f` on the session of `editor`, if there is one.
+fn read<R>(editor: &Editor, f: impl FnOnce(&Session) -> R) -> Option<R> {
+    editor.extensions.get::<Session>().map(f)
 }
 
 /// All the exercises, loaded from the runtime directory on first use.
-pub fn exercises() -> anyhow::Result<Rc<[Exercise]>> {
-    if let Some(exercises) = with(|session| session.exercises.clone()) {
+pub fn exercises(editor: &Editor) -> anyhow::Result<Rc<[Exercise]>> {
+    let library = editor.extensions.shared::<Library>();
+    if let Some(exercises) = library.0.borrow().clone() {
         return Ok(exercises);
     }
     let loaded: Rc<[Exercise]> = load_exercises()?.into();
-    with(|session| session.exercises = Some(loaded.clone()));
+    *library.0.borrow_mut() = Some(loaded.clone());
     Ok(loaded)
 }
 
 /// Uses `exercises` instead of the ones of the runtime directory.
-pub fn set_exercises(exercises: Vec<Exercise>) {
-    with(|session| session.exercises = Some(exercises.into()));
+pub fn set_exercises(editor: &Editor, exercises: Vec<Exercise>) {
+    *editor.extensions.shared::<Library>().0.borrow_mut() = Some(exercises.into());
 }
 
-/// Whether there is a running attempt: nothing is counted nor drawn without one.
-pub(crate) fn is_open(_editor: &Editor) -> bool {
-    with(|session| session.attempt.is_some())
+/// Makes `editor` keep its progress in `path` rather than in the data directory. Tests use it so
+/// that they never touch the real file.
+pub fn set_progress_file(editor: &mut Editor, path: impl Into<PathBuf>) {
+    with(editor, |session| session.progress_file = Some(path.into()));
 }
+
+/// The file with the progress.
+pub fn progress_file(editor: &Editor) -> PathBuf {
+    read(editor, |session| session.progress_file.clone())
+        .flatten()
+        .unwrap_or_else(|| vortex_loader::data_dir().join("practice.toml"))
+}
+
+/// Whether there is a running attempt: nothing is counted nor drawn without one. Asked on every
+/// key, so it never makes the session.
+pub(crate) fn is_open(editor: &Editor) -> bool {
+    read(editor, |session| session.attempt.is_some()).unwrap_or(false)
+}
+
+/// Set on the buffer of the running attempt (in its extensions) when the attempt starts, and
+/// taken off when another one takes its place: the buffer says it is an exercise, for what is
+/// asked of a document alone.
+struct ExerciseMark;
 
 /// Whether `doc` is the buffer of the running attempt.
-pub fn is_exercise(doc: DocumentId) -> bool {
-    with(|session| {
-        session
-            .attempt
-            .as_ref()
-            .is_some_and(|attempt| attempt.doc == doc)
-    })
+pub fn is_exercise(doc: &Document) -> bool {
+    doc.extensions.has::<ExerciseMark>()
 }
 
 /// The running attempt, if there is one.
-pub fn attempt() -> Option<Attempt> {
-    with(|session| session.attempt.clone())
+pub fn attempt(editor: &Editor) -> Option<Attempt> {
+    read(editor, |session| session.attempt.clone()).flatten()
 }
 
 /// The progress, and what is wrong with the file if it can't be read.
-pub(super) fn load_progress() -> (Progress, Option<anyhow::Error>) {
-    match Progress::load(&progress_file()) {
+pub(super) fn load_progress(editor: &Editor) -> (Progress, Option<anyhow::Error>) {
+    match Progress::load(&progress_file(editor)) {
         Ok(progress) => (progress, None),
         Err(err) => (Progress::default(), Some(err)),
     }
@@ -137,7 +155,7 @@ pub(super) fn load_progress() -> (Progress, Option<anyhow::Error>) {
 
 /// Starts the exercise with this id in the current view.
 pub fn start_exercise(editor: &mut Editor, id: &str) -> anyhow::Result<()> {
-    let exercises = exercises()?;
+    let exercises = exercises(editor)?;
     let index = exercises
         .iter()
         .position(|exercise| exercise.id == id)
@@ -154,7 +172,7 @@ pub fn start_exercise(editor: &mut Editor, id: &str) -> anyhow::Result<()> {
 /// history as a revision of its own, so that `u` goes back through them one by one. The buffer is
 /// never modified as far as saving goes.
 pub fn start_index(editor: &mut Editor, index: usize) -> anyhow::Result<()> {
-    let exercises = exercises()?;
+    let exercises = exercises(editor)?;
     let exercise = exercises
         .get(index)
         .ok_or_else(|| anyhow!("no exercise number {index}"))?;
@@ -196,10 +214,10 @@ pub fn start_index(editor: &mut Editor, index: usize) -> anyhow::Result<()> {
     doc.reset_modified();
 
     let (best, error) = {
-        let (progress, error) = load_progress();
+        let (progress, error) = load_progress(editor);
         (progress.best(&exercise.id), error)
     };
-    let previous = with(|session| {
+    let previous = with(editor, |session| {
         session.restore_count = false;
         session.count_before_prompt = None;
         let previous = session.attempt.replace(Attempt {
@@ -223,9 +241,17 @@ pub fn start_index(editor: &mut Editor, index: usize) -> anyhow::Result<()> {
         }
         previous
     });
+    if let Some(doc) = editor.documents.get_mut(&doc_id) {
+        doc.extensions.insert(ExerciseMark);
+    }
     if let Some(previous) = previous {
-        if previous.doc != doc_id && editor.documents.contains_key(&previous.doc) {
-            let _ = editor.close_document(previous.doc, true);
+        if previous.doc != doc_id {
+            if let Some(doc) = editor.documents.get_mut(&previous.doc) {
+                doc.extensions.remove::<ExerciseMark>();
+            }
+            if editor.documents.contains_key(&previous.doc) {
+                let _ = editor.close_document(previous.doc, true);
+            }
         }
     }
     if let Some(error) = error {
@@ -236,7 +262,7 @@ pub fn start_index(editor: &mut Editor, index: usize) -> anyhow::Result<()> {
 
 /// Shows the buffer of the running attempt: in the view that has it, else in the current view.
 pub(super) fn focus_attempt(editor: &mut Editor) -> anyhow::Result<()> {
-    let attempt = attempt().ok_or_else(|| anyhow!("no exercise is open"))?;
+    let attempt = attempt(editor).ok_or_else(|| anyhow!("no exercise is open"))?;
     let shown = editor
         .tree
         .views()
@@ -250,54 +276,59 @@ pub(super) fn focus_attempt(editor: &mut Editor) -> anyhow::Result<()> {
 
 /// The running attempt of a buffer that is still open.
 pub(super) fn live_attempt(editor: &Editor) -> Option<Attempt> {
-    attempt().filter(|attempt| editor.documents.contains_key(&attempt.doc))
+    attempt(editor).filter(|attempt| editor.documents.contains_key(&attempt.doc))
 }
 
 /// `:practice` was run: the keys that typed it don't count.
-pub(super) fn command_ran() {
-    with(|session| session.restore_count = true);
+pub(super) fn command_ran(editor: &mut Editor) {
+    with(editor, |session| session.restore_count = true);
 }
 
 /// Reveals the next hint of the running attempt. Returns its number and text, or `None` when
 /// all were shown.
-pub(super) fn reveal_hint() -> anyhow::Result<Option<(usize, String)>> {
-    let attempt = attempt().ok_or_else(|| anyhow!("no exercise is open"))?;
-    let exercises = exercises()?;
+pub(super) fn reveal_hint(editor: &mut Editor) -> anyhow::Result<Option<(usize, String)>> {
+    let attempt = attempt(editor).ok_or_else(|| anyhow!("no exercise is open"))?;
+    let exercises = exercises(editor)?;
     let hints = &exercises[attempt.exercise].hints;
     if attempt.hints >= hints.len() {
         return Ok(None);
     }
-    with(|session| session.attempt.as_mut().unwrap().hints += 1);
+    with(editor, |session| {
+        session.attempt.as_mut().unwrap().hints += 1
+    });
     Ok(Some((attempt.hints + 1, hints[attempt.hints].clone())))
 }
 
 /// Shows or hides the panel, returns whether it shows now.
-pub(super) fn toggle_panel() -> bool {
-    with(|session| {
+pub(super) fn toggle_panel(editor: &mut Editor) -> bool {
+    with(editor, |session| {
         session.panel_hidden = !session.panel_hidden;
         !session.panel_hidden
     })
 }
 
-pub(super) fn panel_visible() -> bool {
-    with(|session| !session.panel_hidden)
+pub(super) fn panel_visible(editor: &Editor) -> bool {
+    read(editor, |session| !session.panel_hidden).unwrap_or(true)
 }
 
 /// Ends the session when the buffer of the attempt is gone.
-fn sync(editor: &Editor) {
-    with(|session| {
-        if session
+fn sync(editor: &mut Editor) {
+    let gone = read(editor, |session| {
+        session
             .attempt
             .as_ref()
             .is_some_and(|attempt| !editor.documents.contains_key(&attempt.doc))
-        {
+    })
+    .unwrap_or(false);
+    if gone {
+        with(editor, |session| {
             session.attempt = None;
             session.restore_count = false;
             session.count_before_prompt = None;
             session.commands_before_prompt = None;
             session.pending_keys.clear();
-        }
-    });
+        });
+    }
 }
 
 fn command_line_open(compositor: &mut Compositor) -> bool {
@@ -407,7 +438,7 @@ pub(crate) fn before_input(event: &mut BeforeInput) {
     let (editor, compositor) = (&mut *event.editor, &mut *event.compositor);
     let event = event.input;
     sync(editor);
-    if with(|session| session.attempt.is_none()) {
+    if !is_open(editor) {
         return;
     }
     // The picker of `:practice list` is open before and after the keys that use it.
@@ -425,7 +456,7 @@ pub(crate) fn before_input(event: &mut BeforeInput) {
         Event::Key(key) if !picker => classify(key, editor, compositor),
         _ => (Class::Nothing, Typed::No),
     };
-    with(|session| {
+    with(editor, |session| {
         let attempt = session.attempt.as_mut().unwrap();
         session.count_before_key = attempt.keys;
         session.commands_before_key = attempt.commands.len();
@@ -456,7 +487,7 @@ pub(crate) fn after_input(event: &mut AfterInput) {
     let keymap_idle = compositor
         .find::<EditorView>()
         .is_none_or(|view| view.keymaps.pending().is_empty());
-    let doc_id = with(|session| {
+    let doc_id = with(editor, |session| {
         let was_open = std::mem::replace(&mut session.prompt_open, prompt_open);
         let Some(attempt) = session.attempt.as_mut() else {
             session.count_before_prompt = None;
@@ -508,7 +539,7 @@ pub(crate) fn after_input(event: &mut AfterInput) {
 pub(crate) fn playback_ended(event: &mut PlaybackEnded) {
     let editor = &mut *event.editor;
     sync(editor);
-    with(|session| {
+    with(editor, |session| {
         let Some(attempt) = session.attempt.as_mut() else {
             return;
         };
@@ -524,13 +555,15 @@ pub(crate) fn playback_ended(event: &mut PlaybackEnded) {
 
 /// Whether the buffer holds the goal while in normal mode.
 fn check_solved(editor: &mut Editor) {
-    let Some(attempt) = attempt().filter(|attempt| attempt.solved_at.is_none()) else {
+    let Some(attempt) = attempt(editor).filter(|attempt| attempt.solved_at.is_none()) else {
         return;
     };
     if editor.mode != Mode::Normal {
         return;
     }
-    let Ok(exercises) = exercises() else { return };
+    let Ok(exercises) = exercises(editor) else {
+        return;
+    };
     let exercise = &exercises[attempt.exercise];
     let Some(doc) = editor.documents.get(&attempt.doc) else {
         return;
@@ -542,13 +575,13 @@ fn check_solved(editor: &mut Editor) {
 }
 
 fn solved(editor: &mut Editor, exercise: &Exercise, keys: usize) {
-    let path = progress_file();
+    let path = progress_file(editor);
     let saved = Progress::load(&path).and_then(|mut progress| {
         let new_best = progress.record(&exercise.id, keys);
         progress.save(&path)?;
         Ok((new_best, progress.best(&exercise.id).unwrap_or(keys)))
     });
-    with(|session| {
+    with(editor, |session| {
         let attempt = session.attempt.as_mut().unwrap();
         attempt.solved_at = Some(keys);
         if let Ok((_, best)) = &saved {
