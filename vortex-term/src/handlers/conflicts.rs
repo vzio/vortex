@@ -17,6 +17,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use vortex_core::diagnostic::DiagnosticProvider;
 use vortex_event::register_hook;
 use vortex_loader::workspace_trust::TrustQuery;
 use vortex_vcs::conflict::{conflict_blocks, ConflictBlock};
@@ -29,6 +30,43 @@ use crate::events::Started;
 use crate::job;
 
 type Files = BTreeMap<PathBuf, Vec<ConflictBlock>>;
+
+/// Git merge conflicts, kept in the editor's extensions.
+#[derive(Debug, Default)]
+struct Conflicts {
+    /// The unmerged files of the repositories of the working directory and of the open
+    /// documents, canonical, with their conflict blocks as read from disk. An open document has
+    /// its own, live, as diagnostics.
+    files: Files,
+    /// The number of the latest refresh started.
+    started: u64,
+    /// The number of the latest refresh applied: one that finishes after a newer one is dropped.
+    applied: u64,
+}
+
+/// The unmerged files, with their conflict blocks as read from disk.
+pub fn files(editor: &Editor) -> impl Iterator<Item = (&PathBuf, &Vec<ConflictBlock>)> {
+    editor
+        .extensions
+        .get::<Conflicts>()
+        .into_iter()
+        .flat_map(|conflicts| conflicts.files.iter())
+}
+
+/// The number of conflict blocks in the unmerged files: as the document is now for an open
+/// file, as on disk for the others.
+pub fn workspace_count(editor: &Editor) -> usize {
+    files(editor)
+        .map(|(path, blocks)| match editor.document_by_path(path) {
+            Some(doc) => doc
+                .diagnostics()
+                .iter()
+                .filter(|d| d.provider == DiagnosticProvider::Conflict)
+                .count(),
+            None => blocks.len(),
+        })
+        .sum()
+}
 
 /// Where to look for repositories, each with the workspace-trust decision for it.
 fn places(editor: &Editor) -> Vec<(PathBuf, bool)> {
@@ -96,12 +134,13 @@ fn disk_blocks(file: &Path) -> Vec<ConflictBlock> {
 /// Takes the result of refresh number `number`, unless a newer one was taken already, and marks
 /// the open documents as unmerged or not.
 fn apply(editor: &mut Editor, number: u64, files: Files) {
-    if number <= editor.conflicts.applied {
+    let conflicts = editor.extensions.get_or_default::<Conflicts>();
+    if number <= conflicts.applied {
         return;
     }
-    editor.conflicts.applied = number;
-    editor.conflicts.files = files;
-    let conflicts = &editor.conflicts;
+    conflicts.applied = number;
+    conflicts.files = files;
+    let conflicts = &*conflicts;
     for doc in editor.documents.values_mut() {
         let conflicted = doc
             .path()
@@ -121,8 +160,9 @@ pub(crate) fn started(event: &mut Started) {
 
 /// Reads which files are unmerged again, in the background.
 pub fn refresh(editor: &mut Editor) {
-    editor.conflicts.started += 1;
-    let number = editor.conflicts.started;
+    let conflicts = editor.extensions.get_or_default::<Conflicts>();
+    conflicts.started += 1;
+    let number = conflicts.started;
     let places = places(editor);
     let providers = editor.diff_providers.clone();
     tokio::task::spawn_blocking(move || {
@@ -134,8 +174,9 @@ pub fn refresh(editor: &mut Editor) {
 /// Reads which files are unmerged again, now: for `space D`, which lists the conflicts of the
 /// files that aren't open.
 pub fn refresh_now(editor: &mut Editor) {
-    editor.conflicts.started += 1;
-    let number = editor.conflicts.started;
+    let conflicts = editor.extensions.get_or_default::<Conflicts>();
+    conflicts.started += 1;
+    let number = conflicts.started;
     let files = read(&editor.diff_providers, &places(editor));
     apply(editor, number, files);
 }
@@ -146,7 +187,7 @@ pub(super) fn register_hooks(_handlers: &Handlers) {
         let conflicted = editor
             .document(event.doc)
             .and_then(|doc| doc.path())
-            .is_some_and(|path| editor.conflicts.files.contains_key(path));
+            .is_some_and(|path| files(editor).any(|(file, _)| file == path));
         if conflicted {
             if let Some(doc) = editor.document_mut(event.doc) {
                 doc.set_conflicted(true);

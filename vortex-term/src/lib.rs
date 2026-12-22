@@ -40,6 +40,7 @@ use std::process::Stdio;
 
 use futures_util::Future;
 mod handlers;
+pub use handlers::conflicts;
 mod live;
 
 use ignore::DirEntry;
