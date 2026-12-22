@@ -162,13 +162,17 @@ impl EventAccumulator {
             }
         }
 
+        // From here on, not from when the task below first runs: a small diff is over by then, and
+        // the frame would wait for the whole timeout.
+        let diff_finished = diff_finished_notify.notified_owned();
+
         // setup task to trigger the rendering
         match self.render_lock.take() {
             // diff is performed outside of the rendering loop
             // request a redraw after the diff is done
             None => {
                 tokio::spawn(async move {
-                    diff_finished_notify.notified().await;
+                    diff_finished.await;
                     vortex_event::request_redraw();
                 });
             }
@@ -179,11 +183,12 @@ impl EventAccumulator {
                 timeout: Some(timeout),
             }) => {
                 tokio::spawn(async move {
+                    tokio::pin!(diff_finished);
                     let res = {
                         // Acquire a lock on the redraw handle.
                         // The lock will block the rendering from occurring while held.
                         // The rendering waits for the diff if it doesn't time out
-                        timeout_at(timeout, diff_finished_notify.notified()).await
+                        timeout_at(timeout, &mut diff_finished).await
                     };
                     // we either reached the timeout or the diff is finished, release the render lock
                     drop(lock);
@@ -194,7 +199,7 @@ impl EventAccumulator {
                     // Diff failed to complete in time log the event
                     // and wait until the diff occurs to trigger an async redraw
                     log::info!("Diff computation timed out, update of diffs might appear delayed");
-                    diff_finished_notify.notified().await;
+                    diff_finished.await;
                     vortex_event::request_redraw()
                 });
             }
@@ -205,7 +210,7 @@ impl EventAccumulator {
                 timeout: None,
             }) => {
                 tokio::spawn(async move {
-                    diff_finished_notify.notified().await;
+                    diff_finished.await;
                     // diff is done release the lock
                     drop(lock)
                 });
