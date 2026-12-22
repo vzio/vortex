@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use vortex_vcs::summary::{Changes, Dated, Head, InProgress, Remote, Repo, Upstream};
+use vortex_vcs::summary::{Changes, Dated, Head, InProgress, Remote, Repo, Statuses, Upstream};
 
 use super::languages::{self, Counts};
 use super::timeline::{Timeline, FRAME};
@@ -143,6 +143,7 @@ pub fn load(
     loader: Arc<vortex_core::syntax::Loader>,
     lockfiles: vortex_view::editor::ChangesConfig,
     timeline: Timeline,
+    statuses: Arc<Statuses>,
 ) -> Arc<Stats> {
     let stats = Arc::new(Stats {
         git: in_git_repo(&dir),
@@ -175,20 +176,25 @@ pub fn load(
 
         // each stat on its own, so a slow one (the status of a large tree) doesn't hold the others
         macro_rules! stat {
-            ($slot:ident, $method:ident) => {{
+            ($slot:ident, $read:expr) => {{
                 let stats = stats.clone();
                 let repo = repo.clone();
                 spawner.spawn_blocking(move || {
                     if !stats.closed.load(Ordering::Relaxed) {
-                        stats.$slot.set(read(repo.$method()));
+                        stats.$slot.set(read($read(&repo)));
                     }
                 });
             }};
         }
-        stat!(head, head);
-        stat!(remote, remote);
-        stat!(upstream, upstream);
-        stat!(in_progress, in_progress);
+        stat!(head, Repo::head);
+        stat!(remote, Repo::remote);
+        stat!(upstream, Repo::upstream);
+        stat!(in_progress, Repo::in_progress);
+        // the status of this worktree is asked for before those of the others
+        {
+            let statuses = statuses.clone();
+            stat!(changes, move |repo: &Repo| Ok(statuses.read(repo)?.changes));
+        }
         {
             let stats = stats.clone();
             let repo = repo.clone();
@@ -201,10 +207,12 @@ pub fn load(
                     let others = worktrees.iter().any(|worktree| !worktree.missing);
                     stats.other_worktrees.set(Ok(others));
                 }
-                stats.worktrees.set(read(repo.dated_worktrees()));
+                let closed = || stats.closed.load(Ordering::Relaxed);
+                stats
+                    .worktrees
+                    .set(read(repo.dated_worktrees(&statuses, closed)));
             });
         }
-        stat!(changes, changes);
 
         let files = match repo.tracked_files() {
             Ok(files) => files,

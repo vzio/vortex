@@ -1,10 +1,11 @@
 //! `:worktrees` (`:wt`, this fork, see FORK.md, "Worktrees"): a picker of the repository's
 //! worktrees, the current one first and marked, the others by when they were last modified,
 //! newest first. It opens at once with their paths and branches; their uncommitted changes,
-//! unpushed commits and last modified times fill in from a background job per worktree, in the
-//! dashboard's loading style. `Enter` does what `:cd <worktree>` does, nothing more. Only local
+//! unpushed commits and last modified times fill in from the background, a few worktrees at a
+//! time from the top, in the dashboard's loading style. `Enter` does what `:cd <worktree>` does, nothing more. Only local
 //! git is read, never the network.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime};
@@ -14,7 +15,7 @@ use tui::{
     text::{Span, Spans},
     widgets::Cell,
 };
-use vortex_vcs::summary::{Details, Repo, Worktree};
+use vortex_vcs::summary::{Details, Repo, Statuses, Worktree};
 use vortex_view::{
     graphics::{CursorKind, Rect, Style},
     Editor,
@@ -173,6 +174,11 @@ fn order(rows: &mut [Arc<Row>], time: impl Fn(&Row) -> Option<SystemTime>) {
     });
 }
 
+/// The statuses of worktrees being read, for the dashboard and `:worktrees`.
+pub(crate) fn statuses(editor: &Editor) -> Arc<Statuses> {
+    Arc::clone(&editor.extensions.shared::<Arc<Statuses>>())
+}
+
 /// `:worktrees`: the picker of the repository's worktrees, or `None` (and a message) outside a
 /// repository or without other worktrees (missing ones don't count).
 pub(crate) fn worktree_picker(editor: &mut Editor) -> Option<WorktreePicker> {
@@ -251,13 +257,22 @@ pub(crate) fn worktree_picker(editor: &mut Editor) -> Option<WorktreePicker> {
         vec![("worktrees", vec![("Enter", "go to the worktree (:cd)")])],
     );
 
-    let pending = Arc::new(AtomicUsize::new(0));
-    for row in rows.iter().filter(|row| !row.worktree.missing) {
-        pending.fetch_add(1, Ordering::Relaxed);
-        let row = row.clone();
-        let pending = pending.clone();
-        let read = move || {
-            let loaded = match row.worktree.details(trust_full) {
+    let left: VecDeque<_> = (rows.iter().filter(|row| !row.worktree.missing))
+        .cloned()
+        .collect();
+    let pending = Arc::new(AtomicUsize::new(left.len()));
+    let left = Arc::new(Mutex::new(left));
+    for _ in 0..Statuses::AT_ONCE {
+        let left = left.clone();
+        let picker = Arc::downgrade(&pending);
+        let statuses = statuses(editor);
+        let read = move || loop {
+            let row = left.lock().unwrap().pop_front();
+            // (until the picker closes)
+            let (Some(row), Some(pending)) = (row, picker.upgrade()) else {
+                break;
+            };
+            let loaded = match row.worktree.details(trust_full, &statuses) {
                 Ok(details) => Loaded::Ready(details),
                 Err(err) => {
                     log::debug!("worktrees: {}: {err:#}", row.worktree.path.display());
