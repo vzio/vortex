@@ -14,7 +14,7 @@ use vortex_view::{
 };
 
 use crate::{
-    commands::Context,
+    commands::{Context, Effect},
     compositor::Compositor,
     ctrl, job,
     ui::{self, overlay::overlaid, Picker, PickerColumn},
@@ -53,12 +53,7 @@ pub fn forward(cx: &mut Context) {
 /// no walk on, that is the step, as for `ga`); a screen shown again over its source is reached
 /// like any other place. Returns whether it moved; it says why not.
 pub fn walk(compositor: &mut Compositor, editor: &mut Editor, forward: bool, count: usize) -> bool {
-    let name = if forward {
-        "history_forward"
-    } else {
-        "history_back"
-    };
-    if !crate::watch::before_command(editor, name) {
+    if !crate::watch::before_command(editor, Effect::Opens) {
         return false;
     }
     let _ = compositor;
@@ -125,7 +120,7 @@ pub fn walk(compositor: &mut Compositor, editor: &mut Editor, forward: bool, cou
 pub fn step(compositor: &mut Compositor, editor: &mut Editor, count: usize) -> bool {
     // a step may open another buffer or screen: it waits for watch mode to end, also from the keys that
     // don't go through the keymap (the hex view, a diff)
-    if !crate::watch::before_command(editor, "history_toggle") {
+    if !crate::watch::before_command(editor, Effect::Opens) {
         // watch mode holds it: the bar says so
         return false;
     }
@@ -316,7 +311,7 @@ pub fn history_picker(cx: &mut Context) {
 /// diff view, shown as the present), `None` for the editor's place.
 pub fn open_history_picker(compositor: &mut Compositor, editor: &mut Editor, here: Option<Place>) {
     // it may open another buffer or screen: it waits for watch mode to end, as `ga` does
-    if !crate::watch::before_command(editor, "history_picker") {
+    if !crate::watch::before_command(editor, Effect::Opens) {
         return;
     }
     // the picker lists the places in the order of the toggle: a walk (`C-o`) ends

@@ -17,6 +17,8 @@ use vortex_view::document::{read_to_string, DEFAULT_LANGUAGE_NAME};
 use vortex_view::editor::{CloseError, ConfigEvent};
 use vortex_view::expansion;
 
+use super::effect::InMode;
+
 #[derive(Clone)]
 pub struct TypableCommand {
     pub name: &'static str,
@@ -27,6 +29,8 @@ pub struct TypableCommand {
     /// What completion methods, if any, does this command have?
     pub completer: CommandCompleter,
     pub signature: Signature,
+    /// What it does to the mode that is on.
+    pub in_mode: InMode,
 }
 
 #[derive(Clone)]
@@ -3778,6 +3782,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG, WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "exit!",
@@ -3790,6 +3795,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG, WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "quit",
@@ -3801,6 +3807,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "quit!",
@@ -3812,6 +3819,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "open",
@@ -3823,6 +3831,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "buffer-close",
@@ -3834,6 +3843,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "buffer-close!",
@@ -3845,6 +3855,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "buffer-close-others",
@@ -3853,6 +3864,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         fun: buffer_close_others,
         completer: CommandCompleter::none(),
         signature: BUFFER_CLOSE_OTHERS_SIGNATURE,
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "buffer-close-others!",
@@ -3861,6 +3873,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         fun: force_buffer_close_others,
         completer: CommandCompleter::none(),
         signature: BUFFER_CLOSE_OTHERS_SIGNATURE,
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "buffer-close-all",
@@ -3872,6 +3885,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "buffer-close-all!",
@@ -3883,6 +3897,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "buffer-next",
@@ -3894,6 +3909,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "buffer-previous",
@@ -3905,6 +3921,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "write",
@@ -3917,6 +3934,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG, WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "write!",
@@ -3929,6 +3947,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG,WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "write-buffer-close",
@@ -3941,6 +3960,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG,WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "write-buffer-close!",
@@ -3953,6 +3973,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG,WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "new",
@@ -3964,6 +3985,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "format",
@@ -3975,6 +3997,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "indent-style",
@@ -3986,6 +4009,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "line-ending",
@@ -4000,6 +4024,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "earlier",
@@ -4011,6 +4036,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "later",
@@ -4022,6 +4048,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "write-quit",
@@ -4034,6 +4061,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG, WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "write-quit!",
@@ -4046,6 +4074,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG, WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "write-all",
@@ -4058,6 +4087,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG, WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "write-all!",
@@ -4070,6 +4100,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG, WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "write-quit-all",
@@ -4082,6 +4113,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG, WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "write-quit-all!",
@@ -4094,6 +4126,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG, WRITE_NO_CODE_ACTIONS_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "quit-all",
@@ -4105,6 +4138,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "quit-all!",
@@ -4116,6 +4150,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "cquit",
@@ -4127,6 +4162,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "cquit!",
@@ -4138,6 +4174,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "language-themes",
@@ -4149,6 +4186,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "theme",
@@ -4160,6 +4198,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "yank-join",
@@ -4171,6 +4210,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "clipboard-yank",
@@ -4182,6 +4222,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "clipboard-yank-join",
@@ -4193,6 +4234,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "primary-clipboard-yank",
@@ -4204,6 +4246,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "primary-clipboard-yank-join",
@@ -4215,6 +4258,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "clipboard-paste-after",
@@ -4226,6 +4270,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "clipboard-paste-before",
@@ -4237,6 +4282,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "clipboard-paste-replace",
@@ -4248,6 +4294,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "primary-clipboard-paste-after",
@@ -4259,6 +4306,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "primary-clipboard-paste-before",
@@ -4270,6 +4318,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "primary-clipboard-paste-replace",
@@ -4281,6 +4330,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "show-clipboard-provider",
@@ -4292,6 +4342,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "change-current-directory",
@@ -4303,6 +4354,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "show-directory-stack",
@@ -4314,6 +4366,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "push-directory",
@@ -4325,6 +4378,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "pop-directory",
@@ -4336,6 +4390,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "show-directory",
@@ -4347,6 +4402,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "encoding",
@@ -4358,6 +4414,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "character-info",
@@ -4369,6 +4426,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "reload",
@@ -4380,6 +4438,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "hex",
@@ -4391,6 +4450,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "reload-all",
@@ -4402,6 +4462,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "update",
@@ -4414,6 +4475,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             flags: &[WRITE_NO_FORMAT_FLAG],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "lsp-workspace-command",
@@ -4426,6 +4488,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             raw_after: Some(1),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "lsp-restart",
@@ -4437,6 +4500,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "lsp-stop",
@@ -4448,6 +4512,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "tree-sitter-scopes",
@@ -4459,6 +4524,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "tree-sitter-highlight-name",
@@ -4470,6 +4536,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "tree-sitter-layers",
@@ -4481,6 +4548,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "debug-start",
@@ -4492,6 +4560,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "debug-remote",
@@ -4503,6 +4572,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "debug-eval",
@@ -4515,6 +4585,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             raw_after: Some(0),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "debug-memory",
@@ -4527,6 +4598,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             raw_after: Some(0),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "vsplit",
@@ -4538,6 +4610,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "vsplit-new",
@@ -4549,6 +4622,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "hsplit",
@@ -4560,6 +4634,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "hsplit-new",
@@ -4571,6 +4646,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "tutor",
@@ -4582,6 +4658,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "dashboard",
@@ -4593,6 +4670,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "markdown-view",
@@ -4604,6 +4682,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "vortex",
@@ -4615,6 +4694,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "goto",
@@ -4626,6 +4706,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Looks,
     },
     TypableCommand {
         name: "set-language",
@@ -4637,6 +4718,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "set-option",
@@ -4650,6 +4732,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             raw_after: Some(1),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "toggle-option",
@@ -4662,6 +4745,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             raw_after: Some(1),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "toggle-inline-blame",
@@ -4673,6 +4757,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "get-option",
@@ -4684,6 +4769,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "sort",
@@ -4709,6 +4795,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             ],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "reflow",
@@ -4720,6 +4807,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "move-lines-up",
@@ -4731,6 +4819,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "move-lines-down",
@@ -4742,6 +4831,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "tree-sitter-subtree",
@@ -4753,6 +4843,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "config-reload",
@@ -4764,6 +4855,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "config-open",
@@ -4775,6 +4867,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "config-open-workspace",
@@ -4786,6 +4879,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "log-open",
@@ -4797,6 +4891,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "insert-output",
@@ -4805,6 +4900,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         fun: insert_output,
         completer: SHELL_COMPLETER,
         signature: SHELL_SIGNATURE,
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "append-output",
@@ -4813,6 +4909,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         fun: append_output,
         completer: SHELL_COMPLETER,
         signature: SHELL_SIGNATURE,
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "pipe",
@@ -4821,6 +4918,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         fun: pipe,
         completer: SHELL_COMPLETER,
         signature: SHELL_SIGNATURE,
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "pipe-to",
@@ -4829,6 +4927,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         fun: pipe_to,
         completer: SHELL_COMPLETER,
         signature: SHELL_SIGNATURE,
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "run-shell-command",
@@ -4840,6 +4939,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..SHELL_SIGNATURE
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "terminal",
@@ -4851,6 +4951,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "vterminal",
@@ -4862,6 +4963,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "save-macro",
@@ -4878,6 +4980,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             }],
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "delete-macro",
@@ -4889,6 +4992,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "macro-watch",
@@ -4900,6 +5004,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "terminal-next-prompt",
@@ -4911,6 +5016,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "terminal-prev-prompt",
@@ -4922,6 +5028,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "terminal-select-output",
@@ -4933,6 +5040,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "terminal-edit-command",
@@ -4944,6 +5052,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "shell-popup",
@@ -4952,6 +5061,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         fun: shell_popup,
         completer: SHELL_COMPLETER,
         signature: SHELL_SIGNATURE,
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "line-history",
@@ -4963,6 +5073,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "file-history",
@@ -4974,6 +5085,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "git-log",
@@ -4985,6 +5097,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "worktrees",
@@ -4996,6 +5109,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "codex-browse",
@@ -5007,6 +5121,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "codex",
@@ -5018,6 +5133,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio",
@@ -5029,6 +5145,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-add",
@@ -5040,6 +5157,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-both",
@@ -5051,6 +5169,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-story",
@@ -5062,6 +5181,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-remove",
@@ -5073,6 +5193,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-clear",
@@ -5084,6 +5205,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-restore",
@@ -5095,6 +5217,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-save",
@@ -5106,6 +5229,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-save!",
@@ -5117,6 +5241,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-new",
@@ -5128,6 +5253,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-open",
@@ -5139,6 +5265,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-load",
@@ -5150,6 +5277,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-run",
@@ -5161,6 +5289,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-run-stop",
@@ -5172,6 +5301,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-unbind",
@@ -5183,6 +5313,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-repin",
@@ -5194,6 +5325,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-export",
@@ -5205,6 +5337,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "folio-export!",
@@ -5216,6 +5349,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "watch",
@@ -5227,6 +5361,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Keeps,
     },
     TypableCommand {
         name: "debug-mode",
@@ -5238,6 +5373,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "watch-stop",
@@ -5249,6 +5385,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Keeps,
     },
     TypableCommand {
         name: "watch-clear",
@@ -5260,6 +5397,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Keeps,
     },
     TypableCommand {
         name: "watch-changes",
@@ -5271,6 +5409,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Keeps,
     },
     TypableCommand {
         name: "reset-diff-change",
@@ -5282,6 +5421,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "clear-register",
@@ -5293,6 +5433,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "set-register",
@@ -5305,6 +5446,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             raw_after: Some(1),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "redraw",
@@ -5316,6 +5458,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(0)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "move",
@@ -5327,6 +5470,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "move!",
@@ -5338,6 +5482,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "yank-diagnostic",
@@ -5349,6 +5494,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "read",
@@ -5360,6 +5506,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "echo",
@@ -5371,6 +5518,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (1, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "noop",
@@ -5382,6 +5530,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, None),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "workspace-trust",
@@ -5390,6 +5539,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         fun: trust_workspace,
         completer: CommandCompleter::none(),
         signature: Signature { positionals: (0, None), ..Signature::DEFAULT },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "workspace-untrust",
@@ -5398,6 +5548,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         fun: untrust_workspace,
         completer: CommandCompleter::none(),
         signature: Signature { positionals: (0, None), ..Signature::DEFAULT },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "workspace-exclude",
@@ -5406,6 +5557,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         fun: exclude_workspace,
         completer: CommandCompleter::none(),
         signature: Signature { positionals: (0, None), ..Signature::DEFAULT },
+        in_mode: InMode::Leaves,
     },
     TypableCommand {
         name: "practice",
@@ -5417,6 +5569,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
             positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
+        in_mode: InMode::Leaves,
     },
 ];
 
@@ -5487,7 +5640,7 @@ pub(super) fn execute_command(
     };
 
     if event == PromptEvent::Validate {
-        crate::watch::before_typed(cx.editor, cmd.name);
+        crate::watch::before_typed(cx.editor, cmd.in_mode);
         // the palette lists the commands run this session first (this fork)
         cx.editor.remember_command(&format!(":{}", cmd.name));
     }

@@ -13,6 +13,7 @@ use vortex_view::{
 };
 
 use super::modes;
+use crate::commands::Effect;
 use crate::compositor::{Context, EventResult};
 use crate::screens::{Gate, Key, ScreenUi};
 
@@ -74,12 +75,12 @@ impl ScreenUi for TerminalUi {
         super::handle_mouse(cx.editor, mouse).then_some(EventResult::Consumed(None))
     }
 
-    fn takes(&self, name: &str) -> bool {
-        modes::takes(name)
+    fn takes(&self, effect: Effect) -> bool {
+        modes::takes(effect)
     }
 
-    fn before_command(&self, editor: &mut Editor, name: &str) -> Gate {
-        modes::before_command(editor, name)
+    fn before_command(&self, editor: &mut Editor, effect: Effect) -> Gate {
+        modes::before_command(editor, effect)
     }
 
     fn after_key(&self, editor: &mut Editor) {

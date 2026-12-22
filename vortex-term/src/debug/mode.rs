@@ -21,6 +21,8 @@ use vortex_dap::StackFrame;
 use vortex_view::{debug::DebugMode, Editor};
 
 use super::{bar, playback, rewind};
+use crate::commands::Effect;
+use crate::modes::Held;
 
 /// Says what a debugger command did: on debug mode's bar while it is on, else on the status line
 /// (the short result of a command run from the palette).
@@ -305,64 +307,45 @@ fn no_session(editor: &mut Editor) -> bool {
     true
 }
 
-/// What a command does in debug mode, by name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Effect {
-    /// Runs: the debugger's commands, the command line, the palette, the panels.
-    Runs,
-    /// Moves or searches: runs in view mode, waits while following.
-    Moves,
-    /// Edits or opens something else: waits for `Esc`.
-    Waits,
-}
-
 /// The note on the bar for a key that waits for debug mode to end.
 pub const LEAVE_TO_EDIT: &str = "Esc leaves debug mode, then edit";
 /// The note on the bar for a movement while following.
 pub const VIEW_TO_MOVE: &str = "following: v looks around to move";
 
-fn effect(name: &str) -> Effect {
-    if name.starts_with("dap_")
-        || name.starts_with("debug_")
-        || matches!(
-            name,
-            "no_op"
-                | "normal_mode"
-                | "command_mode"
-                | "command_palette"
-                | "select_register"
-                | "toggle_terminal"
-                | "rerun_last_command"
-                | "toggle_bookmark"
-        )
-    {
-        return Effect::Runs;
-    }
-    match crate::watch::effect_of(name) {
-        crate::watch::Effect::None => Effect::Runs,
-        crate::watch::Effect::Move | crate::watch::Effect::Search => Effect::Moves,
-        crate::watch::Effect::End => Effect::Waits,
+/// What debug mode holds: moving waits for view mode, and an edit, a file or a picker you open
+/// yourself until the mode ends. The focus moves freely: the debugger stops in the window for
+/// documents, wherever it is.
+fn held(effect: Effect) -> Held {
+    match effect {
+        Effect::Nothing
+        | Effect::Marks
+        | Effect::Terminal
+        | Effect::NextMatch
+        | Effect::Focuses
+        | Effect::Debugs => Held::Never,
+        Effect::Moves | Effect::Searches => Held::WhileFollowing,
+        Effect::Inserts
+        | Effect::Edits
+        | Effect::OpensHere
+        | Effect::OpensPath
+        | Effect::Opens
+        | Effect::Macros => Held::UntilItEnds,
     }
 }
 
-/// Called before a static command runs: `false` when debug mode holds it (the bar says why).
-pub(crate) fn before_command(editor: &mut Editor, name: &str) -> bool {
+/// Before a static command runs: `false` when debug mode holds it (the bar says why).
+pub(crate) fn before_command(editor: &mut Editor, effect: Effect) -> bool {
     let Some(mode) = editor.debug.mode.as_ref() else {
         return true;
     };
-    let viewing = mode.viewing;
-    match effect(name) {
-        Effect::Runs => true,
-        Effect::Moves if viewing => true,
-        Effect::Moves => {
-            editor.debug.note(VIEW_TO_MOVE);
-            false
-        }
-        Effect::Waits => {
-            editor.debug.note(LEAVE_TO_EDIT);
-            false
-        }
-    }
+    let note = match held(effect) {
+        Held::Never => return true,
+        Held::WhileFollowing if mode.viewing => return true,
+        Held::WhileFollowing => VIEW_TO_MOVE,
+        Held::UntilItEnds => LEAVE_TO_EDIT,
+    };
+    editor.debug.note(note);
+    false
 }
 
 /// The mouse moved the cursor in the text, or scrolled: view mode.
@@ -381,17 +364,23 @@ pub(crate) fn viewing(editor: &Editor) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::MappableCommand;
+
+    /// Until when debug mode holds the command `name`.
+    fn held(name: &str) -> Held {
+        super::held(name.parse::<MappableCommand>().unwrap().effect().unwrap())
+    }
 
     #[test]
     fn effects() {
-        assert_eq!(effect("dap_toggle_breakpoint"), Effect::Runs);
-        assert_eq!(effect("debug_view"), Effect::Runs);
-        assert_eq!(effect("command_palette"), Effect::Runs);
-        assert_eq!(effect("move_char_left"), Effect::Moves);
-        assert_eq!(effect("search"), Effect::Moves);
-        assert_eq!(effect("goto_file_start"), Effect::Moves);
-        assert_eq!(effect("delete_selection"), Effect::Waits);
-        assert_eq!(effect("insert_mode"), Effect::Waits);
-        assert_eq!(effect("file_picker"), Effect::Waits);
+        assert_eq!(held("dap_toggle_breakpoint"), Held::Never);
+        assert_eq!(held("debug_view"), Held::Never);
+        assert_eq!(held("command_palette"), Held::Never);
+        assert_eq!(held("move_char_left"), Held::WhileFollowing);
+        assert_eq!(held("search"), Held::WhileFollowing);
+        assert_eq!(held("goto_file_start"), Held::WhileFollowing);
+        assert_eq!(held("delete_selection"), Held::UntilItEnds);
+        assert_eq!(held("insert_mode"), Held::UntilItEnds);
+        assert_eq!(held("file_picker"), Held::UntilItEnds);
     }
 }

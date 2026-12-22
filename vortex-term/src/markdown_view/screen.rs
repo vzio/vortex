@@ -108,7 +108,10 @@ impl ScreenUi for PageUi {
                 false
             }
             Some(CommandResult::Run) => {
-                if !screens::allows(cx.editor, command.name()) {
+                let stays = command
+                    .effect()
+                    .is_some_and(|effect| screens::allows(cx.editor, effect));
+                if !stays {
                     // a text command: the page lends it to its source, synced to the reading line
                     cx.editor.screens.lent = Some(screen);
                 }
