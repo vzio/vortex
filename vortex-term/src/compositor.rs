@@ -180,8 +180,8 @@ impl Compositor {
     pub fn handle_event(&mut self, event: &Event, cx: &mut Context) -> bool {
         // If it is a key event, a macro is being recorded, and a macro isn't being replayed,
         // push the key event to the recording.
-        if let (Event::Key(key), Some(recording)) = (event, &mut cx.editor.macro_recording) {
-            if cx.editor.macro_replaying.is_empty() {
+        if let (Event::Key(key), Some(recording)) = (event, &mut cx.editor.macros.recording) {
+            if cx.editor.macros.replaying.is_empty() {
                 recording
                     .steps
                     .push(vortex_view::key_macro::Step::Key(*key));

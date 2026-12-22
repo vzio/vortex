@@ -383,7 +383,7 @@ impl Application {
                         // nor while a macro plays (this fork): it isn't done
                         if _idle_handled
                             && self.editor.write_count == 0
-                            && self.editor.macro_playback.is_none()
+                            && self.editor.macros.playback.is_none()
                         {
                             return true;
                         }

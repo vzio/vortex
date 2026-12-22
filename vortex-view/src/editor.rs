@@ -2010,13 +2010,7 @@ pub struct Editor {
     pub count: Option<std::num::NonZeroUsize>,
     pub selected_register: Option<char>,
     pub registers: Registers,
-    /// The macro being recorded: keys, and literal insertions (this fork).
-    pub macro_recording: Option<crate::key_macro::Recording>,
-    pub macro_replaying: Vec<char>,
-    /// The macro playing one step at a time (this fork: `macro-speed`), or all at once.
-    pub macro_playback: Option<crate::key_macro::Playback>,
-    /// The playbacks started so far: the token of the next.
-    pub macro_playbacks: u64,
+    pub macros: crate::key_macro::Macros,
     pub language_servers: vortex_lsp::Registry,
     pub diagnostics: Diagnostics,
     /// Git merge conflicts (this fork).
@@ -2219,10 +2213,7 @@ impl Editor {
             write_count: 0,
             count: None,
             selected_register: None,
-            macro_recording: None,
-            macro_replaying: Vec::new(),
-            macro_playback: None,
-            macro_playbacks: 0,
+            macros: Default::default(),
             theme: theme_loader.default(),
             language_servers,
             diagnostics: Diagnostics::new(),

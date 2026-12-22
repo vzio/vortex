@@ -97,7 +97,7 @@ async fn esc_stops_a_playing_macro_and_other_keys_are_dropped() -> anyhow::Resul
                 Some("uq<esc>"),
                 Some(&|app| {
                     assert_eq!(app.editor.mode, vortex_view::document::Mode::Normal);
-                    assert!(app.editor.macro_playback.is_none());
+                    assert!(app.editor.macros.playback.is_none());
                     assert_eq!(text(app), "\n");
                 }),
             ),
@@ -905,7 +905,7 @@ async fn playing(input: &str, speed: u32, keys: &str) -> anyhow::Result<Harness>
 }
 
 fn playing_now(harness: &Harness) -> bool {
-    harness.app.editor.macro_playback.is_some()
+    harness.app.editor.macros.playback.is_some()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1022,7 +1022,7 @@ async fn the_mode_bar_is_gone_once_the_macro_finished() -> anyhow::Result<()> {
     harness.keys("").await?;
     harness
         .until("the macro finished", |app| {
-            app.editor.macro_playback.is_none()
+            app.editor.macros.playback.is_none()
         })
         .await;
     assert_eq!(vortex_term::ui::modebar::height(&harness.app.editor), 0);
@@ -1040,7 +1040,7 @@ async fn a_macro_can_play_another_register_inside_it() -> anyhow::Result<()> {
         .unwrap();
     harness.keys("q").await?;
     assert_eq!(text(&harness.app), "ABCdef\n");
-    assert!(harness.app.editor.macro_replaying.is_empty());
+    assert!(harness.app.editor.macros.replaying.is_empty());
     harness.keys("u").await?;
     assert_eq!(text(&harness.app), "abcdef\n");
     harness.finish().await

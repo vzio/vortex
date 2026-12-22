@@ -19,8 +19,8 @@ use crate::commands;
 /// paste from the literal register is recorded as the text it pasted.
 pub fn record(editor: &mut Editor, register: char, paste: Paste, count: usize) {
     if register != LITERAL_REGISTER
-        || editor.macro_recording.is_none()
-        || !editor.macro_replaying.is_empty()
+        || editor.macros.recording.is_none()
+        || !editor.macros.replaying.is_empty()
     {
         return;
     }
@@ -31,7 +31,7 @@ pub fn record(editor: &mut Editor, register: char, paste: Paste, count: usize) {
     if values.is_empty() {
         return;
     }
-    if let Some(recording) = &mut editor.macro_recording {
+    if let Some(recording) = &mut editor.macros.recording {
         recording.literal(Literal { paste, values });
     }
 }
