@@ -1,3 +1,24 @@
+/// The tests wait most of the time, for a program, a timer or the editor to be idle: they run on
+/// twice as many threads as the machine has cores, unless `RUST_TEST_THREADS` or `--test-threads`
+/// says how many. The test harness reads the variable when its `main` starts, hence a function the
+/// loader calls before it.
+#[cfg(all(feature = "integration", any(target_os = "linux", target_os = "macos")))]
+mod threads {
+    #[used]
+    #[cfg_attr(target_os = "linux", link_section = ".init_array")]
+    #[cfg_attr(target_os = "macos", link_section = "__DATA,__mod_init_func")]
+    static BEFORE_MAIN: extern "C" fn() = {
+        extern "C" fn set() {
+            const NAME: &str = "RUST_TEST_THREADS";
+            if std::env::var_os(NAME).is_none() {
+                let cores = std::thread::available_parallelism().map_or(1, usize::from);
+                std::env::set_var(NAME, (2 * cores).to_string());
+            }
+        }
+        set
+    };
+}
+
 #[cfg(feature = "integration")]
 mod test {
     mod helpers;
