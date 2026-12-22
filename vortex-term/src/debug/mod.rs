@@ -8,6 +8,7 @@ pub mod breakpoints;
 pub mod cpu;
 pub mod engine;
 pub mod launch;
+pub(crate) mod lines;
 pub mod load;
 pub mod memory;
 pub mod mode;
@@ -20,9 +21,7 @@ pub mod screen;
 mod session;
 pub mod threads;
 
-pub use panel::{
-    focus_section, handle_key, handle_mouse, show, toggle, toggle_focus, Handled, FOCUS_KEY,
-};
+pub use panel::{focus_section, handle_key, show, toggle, toggle_focus, Handled, FOCUS_KEY};
 pub use render::render;
 pub use session::{end, end_with, handle_message, start};
 

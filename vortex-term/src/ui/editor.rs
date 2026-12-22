@@ -1,3 +1,6 @@
+use crate::events::{
+    AfterWindows, BeforeWindows, FocusMoved, LineBackgrounds, LineEnds, TerminalFocusGained,
+};
 use crate::{
     commands::{self, OnKeyCallback, OnKeyCallbackKind},
     compositor::{Component, Context, Event, EventResult},
@@ -8,7 +11,7 @@ use crate::{
     ui::{
         document::{render_document, LinePos, TextRenderer},
         statusline,
-        text_decorations::{self, Decoration, DecorationManager, InlineBlame, InlineDiagnostics},
+        text_decorations::{self, Decoration, DecorationManager, InlineDiagnostics},
         Completion, ProgressSpinners,
     },
 };
@@ -30,9 +33,8 @@ use vortex_view::{
     graphics::{Color, CursorKind, Modifier, Rect, Style},
     input::{KeyEvent, MouseButton, MouseEvent, MouseEventKind},
     keyboard::{KeyCode, KeyModifiers},
-    Document, Editor, Theme, View,
+    Document, DocumentId, Editor, Theme, View, ViewId,
 };
-use vortex_view::{DocumentId, ViewId};
 
 use tui::{buffer::Buffer as Surface, text::Span};
 
@@ -52,12 +54,10 @@ pub struct EditorView {
     diagnostic_cells: std::cell::RefCell<Vec<(u16, u16)>>,
     /// The mode bar as last drawn (this fork), for clicks on its badges.
     modebar: Option<crate::ui::modebar::Drawn>,
-    /// Where the statuslines drew watch mode's mark in the last frame (this fork): a click
-    /// enters watch mode.
-    watch_spots: std::cell::RefCell<Vec<Rect>>,
-    /// The focused view and buffer at the last frame: `markdown-view = "always"` renders a
-    /// Markdown buffer when the focus comes to it (this fork).
-    markdown_focus: Option<(ViewId, DocumentId)>,
+    /// The text window and its buffer that had the focus last, as of the last frame.
+    focused: Option<(ViewId, DocumentId)>,
+    /// Where the statuslines drew the elements a click acts on, in the last frame.
+    status_spots: std::cell::RefCell<Vec<statusline::Spot>>,
 }
 
 #[derive(Debug, Clone)]
@@ -89,30 +89,9 @@ impl EditorView {
             terminal_focused: true,
             diagnostic_glitch: Default::default(),
             diagnostic_cells: Default::default(),
-            watch_spots: Default::default(),
+            focused: None,
+            status_spots: Default::default(),
             modebar: None,
-            markdown_focus: None,
-        }
-    }
-
-    /// `markdown-view = "always"` (this fork): a Markdown buffer the focus just came to opens
-    /// rendered.
-    fn markdown_follow_focus(&mut self, editor: &mut Editor) {
-        // a text window only: a page is a screen's
-        let Some(view) = editor.tree.try_get(editor.tree.focus) else {
-            return;
-        };
-        let focus = (view.id, view.doc);
-        if self.markdown_focus == Some(focus) {
-            return;
-        }
-        self.markdown_focus = Some(focus);
-        let doc = &editor.documents[&focus.1];
-        if editor.config().markdown_view == vortex_view::editor::MarkdownViewStartup::Always
-            && crate::markdown_view::is_markdown(doc)
-            && editor.mode() == Mode::Normal
-        {
-            crate::markdown_view::open(editor, crate::markdown_view::Start::Source);
         }
     }
 
@@ -251,32 +230,12 @@ impl EditorView {
             Self::highlight_cursorcolumn(doc, view, surface, theme, inner, &text_annotations);
         }
 
-        // Set DAP highlights, if needed: the line the program stopped at, in its file only.
-        if let Some(frame) = editor.current_stack_frame().filter(|frame| {
-            let source = frame.source.as_ref().and_then(|s| s.path.as_deref());
-            source.is_some() && source == doc.path()
-        }) {
-            let dap_line = frame.line.saturating_sub(1);
-            let style = theme.get("ui.highlight.frameline");
-            let line_decoration = move |renderer: &mut TextRenderer, pos: LinePos| {
-                if pos.doc_line != dap_line {
-                    return;
-                }
-                renderer.set_style(Rect::new(inner.x, pos.visual_line, inner.width, 1), style);
-            };
-
-            decorations.add_decoration(line_decoration);
-        }
-
-        // watch mode: the hunk following just jumped to, fading out
-        if let Some((lines, style)) = crate::watch::flash_style(editor, doc.id()) {
-            let flash = move |renderer: &mut TextRenderer, pos: LinePos| {
-                if lines.contains(&pos.doc_line) {
-                    renderer.set_style(Rect::new(inner.x, pos.visual_line, inner.width, 1), style);
-                }
-            };
-            decorations.add_decoration(flash);
-        }
+        vortex_event::dispatch(LineBackgrounds {
+            editor,
+            doc,
+            area: inner,
+            decorations: &mut decorations,
+        });
 
         let syntax_highlighter =
             Self::doc_syntax_highlighter(doc, view_offset.anchor, inner.height, &loader);
@@ -379,18 +338,14 @@ impl EditorView {
             config.end_of_line_diagnostics,
             glitch_cells,
         ));
-        // the debugger's time per line, before the blame
-        if let Some(times) = text_decorations::StepTimes::new(editor, doc, theme) {
-            decorations.add_decoration(times);
-        }
-        // the results of a Folio document's shell blocks, after their opening fences
-        if let Some(results) = crate::folios::runs::draw::Results::new(doc, theme) {
-            decorations.add_decoration(results);
-        }
-        // after the diagnostics so that it is placed after the end of line diagnostic
-        if let Some(blame) = InlineBlame::new(editor, doc, view, is_focused, theme) {
-            decorations.add_decoration(blame);
-        }
+        // after the diagnostics, so that it is placed after the end of line diagnostic
+        vortex_event::dispatch(LineEnds {
+            editor,
+            doc,
+            view,
+            focused: is_focused,
+            decorations: &mut decorations,
+        });
         render_document(
             surface,
             inner,
@@ -445,9 +400,7 @@ impl EditorView {
         context.mode_label = self.keymaps.sticky().and_then(|node| node.mode_label);
 
         statusline::render(&mut context, statusline_area, surface);
-        if let Some(spot) = context.watch_spot {
-            self.watch_spots.borrow_mut().push(spot);
-        }
+        self.status_spots.borrow_mut().append(&mut context.spots);
     }
 
     /// The columns of the rulers of `doc` (1-based), and their style.
@@ -1450,16 +1403,18 @@ impl EditorView {
             return result;
         }
 
-        // watch mode's mark in a statusline (a left session still watching): enters it again
-        if matches!(event.kind, MouseEventKind::Down(MouseButton::Left))
-            && self.watch_spots.borrow().iter().any(|spot| {
-                (spot.left()..spot.right()).contains(&event.column) && spot.top() == event.row
-            })
-        {
-            if let Err(err) = crate::watch::toggle(cxt.editor) {
-                cxt.editor.set_error(err.to_string());
+        // an element of a statusline a click acts on
+        if matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
+            let spot = self.status_spots.get_mut().iter().find(|spot| {
+                (spot.area.left()..spot.area.right()).contains(&event.column)
+                    && spot.area.top() == event.row
+            });
+            if let Some(spot) = spot {
+                if let Err(err) = (spot.click)(cxt.editor) {
+                    cxt.editor.set_error(err.to_string());
+                }
+                return EventResult::Consumed(None);
             }
-            return EventResult::Consumed(None);
         }
 
         // a screen's window (this fork) takes the mouse over it
@@ -1927,10 +1882,9 @@ impl Component for EditorView {
             Event::IdleTimeout => self.handle_idle_timeout(&mut cx),
             Event::FocusGained => {
                 self.terminal_focused = true;
-                // other programs may have committed in the meantime
-                crate::handlers::blame::request_all(context.editor);
-                // and so may have other programs with the files
-                crate::handlers::disk::check_all(context.editor);
+                vortex_event::dispatch(TerminalFocusGained {
+                    editor: context.editor,
+                });
                 EventResult::Consumed(None)
             }
             Event::FocusLost => {
@@ -1991,11 +1945,10 @@ impl Component for EditorView {
             Self::render_bufferline(cx.editor, area.with_height(1), surface);
         }
 
-        // memory views (this fork) show the bytes recorded at the rewind marker, if any
-        crate::debug::memory::sync_rewind(cx.editor);
+        vortex_event::dispatch(BeforeWindows { editor: cx.editor });
 
         self.diagnostic_cells.get_mut().clear();
-        self.watch_spots.get_mut().clear();
+        self.status_spots.get_mut().clear();
         for (view, is_focused) in cx.editor.tree.views() {
             let doc = cx.editor.document(view.doc).unwrap();
             self.render_view(cx.editor, doc, view, area, surface, is_focused);
@@ -2030,14 +1983,19 @@ impl Component for EditorView {
             }
         }
 
-        // memory views (this fork) read the bytes they just drew without having them
-        crate::debug::memory::load_wanted(cx.editor);
+        // a text window only: a screen has its own ways to take the focus
+        let focused = cx.editor.tree.try_get(cx.editor.tree.focus);
+        if let Some(focus) = focused.map(|view| (view.id, view.doc)) {
+            if self.focused.replace(focus) != Some(focus) {
+                vortex_event::dispatch(FocusMoved { editor: cx.editor });
+            }
+        }
 
-        // `markdown-view = "always"` (this fork): next frame, the page of a Markdown buffer the
-        // focus came to
-        self.markdown_follow_focus(cx.editor);
-
-        crate::practice::render(cx.editor, editor_area, surface);
+        vortex_event::dispatch(AfterWindows {
+            area: editor_area,
+            surface,
+            editor: cx.editor,
+        });
 
         self.modebar = match (&modebar, modebar_area) {
             (Some(bar), Some(area)) => Some(crate::ui::modebar::render(

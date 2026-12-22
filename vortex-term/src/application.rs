@@ -19,6 +19,7 @@ use vortex_view::{
     Align, Editor,
 };
 
+use crate::events::{AfterInput, BeforeFrame, BeforeInput, DocumentDidSave, Started};
 use crate::{
     args::Args,
     compositor::{Compositor, Event},
@@ -80,7 +81,7 @@ fn setup_integration_logging() {
 
 impl Application {
     pub fn new(
-        args: Args,
+        mut args: Args,
         config: Config,
         lang_loader: syntax::Loader,
         workspace_trust: vortex_loader::workspace_trust::WorkspaceTrust,
@@ -131,25 +132,7 @@ impl Application {
 
         let jobs = Jobs::new();
 
-        // `vx` and `vx <folder>` open on the dashboard (this fork), `vx <file>` never does
-        // `"auto"`, the default, decides by the situation (no SSH, not the Linux console); `vx
-        // --plain` never shows it
-        let dashboard = !args.plain
-            && args.debug.is_none()
-            && args.codex.is_none()
-            && config
-                .load()
-                .editor
-                .dashboard
-                .shows(|name| std::env::var(name).ok())
-            && !args.load_tutor
-            && match args.files.len() {
-                0 => stdin().is_terminal() || cfg!(feature = "integration"),
-                1 => args.files.first().is_some_and(|(dir, _)| dir.is_dir()),
-                _ => false,
-            };
-
-        // a Markdown file named on the command line opens rendered (this fork)
+        let over_files = crate::dashboard::opens_at_start(&args, &config.load().editor);
         let files_named = !args.load_tutor && !args.files.is_empty();
         if args.load_tutor {
             let path = vortex_loader::runtime_file(Path::new("tutor"));
@@ -157,11 +140,11 @@ impl Application {
             // Unset path to prevent accidentally saving to the original tutor file.
             doc_mut!(editor).set_path(None);
         } else if !args.files.is_empty() {
-            let mut files_it = args.files.into_iter().peekable();
+            let mut files_it = std::mem::take(&mut args.files).into_iter().peekable();
 
             // If the first file is a directory, skip it and open a picker
             if let Some((first, _)) = files_it.next_if(|(p, _)| p.is_dir()) {
-                if !dashboard {
+                if !over_files {
                     let picker = ui::file_picker(&editor, first);
                     compositor.push(Box::new(overlaid(picker)));
                 }
@@ -245,41 +228,13 @@ impl Application {
                 .unwrap_or_else(|_| editor.new_file(Action::VerticalSplit));
         }
 
-        if dashboard {
-            crate::dashboard::open(&mut compositor, &mut editor, false);
-        } else if files_named && crate::markdown_view::opens_rendered(&editor, doc!(editor), true) {
-            crate::markdown_view::open(&mut editor, crate::markdown_view::Start::Source);
-        }
-
-        // git merge conflicts in the repository of the working directory, for `space D` and the
-        // statusline before any file is opened
-        crate::handlers::conflicts::refresh(&mut editor);
-
-        // `vx --watch` (this fork)
-        if args.watch {
-            if let Err(err) = crate::watch::start(&mut editor) {
-                editor.set_error(err.to_string());
-            }
-        }
-
-        // `vx --codex [path]` (this fork)
-        if let Some(path) = args.codex {
-            let target = match path {
-                Some(path) => crate::codex::Target::Path(path),
-                None => crate::codex::Target::Repo,
-            };
-            if let Err(err) = crate::codex::open(&mut editor, target) {
-                editor.set_error(err.to_string());
-            }
-        }
-
-        // `vx --debug [program] [-- args]` (this fork): debug mode, and the program launched, or
-        // the picker of the templates that fit it
-        if let Some(target) = args.debug {
-            if let Some(picker) = crate::debug::launch::start_cli(&mut editor, target) {
-                compositor.push(picker);
-            }
-        }
+        vortex_event::dispatch(Started {
+            args: &args,
+            files_named,
+            over_files,
+            compositor: &mut compositor,
+            editor: &mut editor,
+        });
 
         let signals = Signals::new([
             signal::SIGTSTP,
@@ -306,9 +261,10 @@ impl Application {
 
     #[doc(hidden)]
     pub async fn render(&mut self) {
-        // what a closed past version set aside comes back, an edit tried on one is refused (this
-        // fork)
-        crate::past::sync(&mut self.compositor, &mut self.editor);
+        vortex_event::dispatch(BeforeFrame {
+            compositor: &mut self.compositor,
+            editor: &mut self.editor,
+        });
         if self.compositor.full_redraw {
             self.terminal.clear().expect("Cannot clear the terminal");
             self.compositor.full_redraw = false;
@@ -330,9 +286,9 @@ impl Application {
 
         // TODO: need to recalculate view tree if necessary
 
-        // the focused buffer's language's theme (this fork), but the screens keep the main one
-        let main = crate::screens::keeps_main_theme(cx.editor)
-            || crate::dashboard::is_up(&mut self.compositor);
+        // the focused buffer's language's theme, but the screens keep the main one
+        let main =
+            crate::screens::keeps_main_theme(cx.editor) || self.compositor.keeps_main_theme();
         cx.editor.sync_language_theme(main);
 
         let surface = self.terminal.current_buffer_mut();
@@ -679,8 +635,7 @@ impl Application {
         );
 
         doc.set_last_saved_revision(doc_save_event.revision, doc_save_event.save_time);
-        // a save makes the results of Folio runs in its repository stale (this fork)
-        crate::folios::runs::changed(doc);
+        let old_path = doc.path().map(ToOwned::to_owned);
 
         let lines = doc_save_event.text.len_lines();
         let size = doc_save_event.text.len_bytes();
@@ -714,9 +669,11 @@ impl Application {
 
         self.editor
             .set_doc_path(doc_save_event.doc_id, &doc_save_event.path);
-        // the file now is what is on disk: bring its blame up to date (this is cheap unless
-        // `HEAD` changed)
-        crate::handlers::blame::request(&mut self.editor, doc_save_event.doc_id);
+        vortex_event::dispatch(DocumentDidSave {
+            doc: doc_save_event.doc_id,
+            old_path,
+            editor: &mut self.editor,
+        });
         // TODO: fix being overwritten by lsp
         let mut message = self
             .editor
@@ -832,15 +789,18 @@ impl Application {
                     Some(crate::macros::play::Taken::Dropped) => return,
                     None => (),
                 }
-                crate::practice::before_event(&event, cx.editor, &mut self.compositor);
-                let debug_mouse = match &event {
-                    vortex_view::input::Event::Mouse(mouse) => {
-                        crate::debug::handle_mouse(mouse, cx.editor, &mut self.compositor)
-                    }
-                    _ => false,
+                let mut before = BeforeInput {
+                    input: &event,
+                    taken: false,
+                    compositor: &mut self.compositor,
+                    editor: cx.editor,
                 };
-                let redraw = debug_mouse || self.compositor.handle_event(&event, &mut cx);
-                crate::practice::after_event(cx.editor, &mut self.compositor);
+                vortex_event::dispatch_mut(&mut before);
+                let redraw = before.taken || self.compositor.handle_event(&event, &mut cx);
+                vortex_event::dispatch(AfterInput {
+                    compositor: &mut self.compositor,
+                    editor: cx.editor,
+                });
                 redraw
             }
         };

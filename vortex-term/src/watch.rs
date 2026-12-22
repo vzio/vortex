@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use vortex_view::graphics::Rect;
 
 use anyhow::{bail, Context as _};
 use tui::text::Span;
@@ -46,10 +47,12 @@ use vortex_view::{
 use crate::commands::changes::{self, ChangeRow, What};
 use crate::commands::{effect::InMode, Effect};
 use crate::compositor::{Compositor, Context};
+use crate::events::{LineBackgrounds, Started};
 use crate::job::Callback;
 use crate::keymap::{Layer, ReverseKeymap};
 use crate::live::RepoWatch;
 use crate::modes::{EditorMode, Held, Mode};
+use crate::ui::document::{LinePos, TextRenderer};
 use crate::ui::{modebar, overlay::overlaid, picker};
 
 /// How long the hunk following jumped to stays highlighted, fading out.
@@ -878,8 +881,37 @@ pub(crate) fn bar(editor: &Editor, keys: &ReverseKeymap) -> Option<modebar::Bar>
     })
 }
 
+/// `vx --watch`.
+pub(crate) fn started(event: &mut Started) {
+    if event.args.watch {
+        if let Err(err) = start(event.editor) {
+            event.editor.set_error(err.to_string());
+        }
+    }
+}
+
+pub(crate) fn is_flashing(editor: &Editor) -> bool {
+    let session = editor.watch.session.as_ref();
+    session.is_some_and(|session| session.flash.is_some())
+}
+
+/// The hunk that following just jumped to, fading out.
+pub(crate) fn flash_lines(event: &mut LineBackgrounds) {
+    let Some((lines, style)) = flash_style(event.editor, event.doc.id()) else {
+        return;
+    };
+    let area = event.area;
+    event
+        .decorations
+        .add_decoration(move |renderer: &mut TextRenderer, pos: LinePos| {
+            if lines.contains(&pos.doc_line) {
+                renderer.set_style(Rect::new(area.x, pos.visual_line, area.width, 1), style);
+            }
+        });
+}
+
 /// The lines of `doc` flashing and their style, fading out; `None` when it isn't flashing.
-pub(crate) fn flash_style(
+fn flash_style(
     editor: &Editor,
     doc: vortex_view::DocumentId,
 ) -> Option<(std::ops::Range<usize>, Style)> {

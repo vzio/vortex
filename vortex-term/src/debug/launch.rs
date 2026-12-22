@@ -15,6 +15,7 @@
 //! - within an adapter, the first fitting template in the config's order is the one (`binary`
 //!   rather than `binary (terminal)`): the choice that is left is which debugger.
 
+use crate::events::Started;
 use std::path::{Path, PathBuf};
 
 use vortex_core::syntax::config::{
@@ -177,6 +178,15 @@ pub fn fitting(
         out.push(candidate);
     }
     out
+}
+
+/// `vx --debug [program] [-- args]`.
+pub(crate) fn started(event: &mut Started) {
+    if let Some(target) = &event.args.debug {
+        if let Some(picker) = start_cli(event.editor, target.clone()) {
+            event.compositor.push(picker);
+        }
+    }
 }
 
 /// `vx --debug [program] [-- args]`, once the editor is up: debug mode is on; launches the one

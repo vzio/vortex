@@ -4,7 +4,7 @@
 //! application handles its events on one thread, and the integration tests run an application on
 //! each of their threads.
 //!
-//! [`before_event`] and [`after_event`] wrap the handling of every event that comes from the
+//! [`before_input`] and [`after_input`] wrap the handling of every event that comes from the
 //! terminal (keys replayed by a macro or typed by the tests' helpers through the same path count
 //! too, the replay of `@` doesn't). The count includes every key, the ones typed into prompts too.
 //! `:practice` commands don't count: when the command is run from the command line, the count
@@ -25,6 +25,7 @@ use super::command::Row;
 use super::exercise::{load_exercises, Exercise};
 use super::progress::{progress_file, Progress};
 use crate::compositor::Compositor;
+use crate::events::{AfterInput, BeforeInput, PlaybackEnded};
 use crate::ui::overlay::Overlay;
 use crate::ui::{EditorView, Picker, Prompt};
 
@@ -104,6 +105,11 @@ pub fn exercises() -> anyhow::Result<Rc<[Exercise]>> {
 /// Uses `exercises` instead of the ones of the runtime directory.
 pub fn set_exercises(exercises: Vec<Exercise>) {
     with(|session| session.exercises = Some(exercises.into()));
+}
+
+/// Whether there is a running attempt: nothing is counted nor drawn without one.
+pub(crate) fn is_open(_editor: &Editor) -> bool {
+    with(|session| session.attempt.is_some())
 }
 
 /// Whether `doc` is the buffer of the running attempt.
@@ -397,7 +403,9 @@ fn classify(key: &KeyEvent, editor: &Editor, compositor: &mut Compositor) -> (Cl
 }
 
 /// Call before an event from the terminal is handled: counts the keys and names the commands.
-pub fn before_event(event: &Event, editor: &mut Editor, compositor: &mut Compositor) {
+pub(crate) fn before_input(event: &mut BeforeInput) {
+    let (editor, compositor) = (&mut *event.editor, &mut *event.compositor);
+    let event = event.input;
     sync(editor);
     if with(|session| session.attempt.is_none()) {
         return;
@@ -441,7 +449,8 @@ pub fn before_event(event: &Event, editor: &mut Editor, compositor: &mut Composi
 /// Call after an event from the terminal was handled: names the command of a finished sequence
 /// of keys, takes back the keys of `:practice` commands, keeps the buffer of the exercise
 /// unmodified so that it never blocks quitting, and checks for the goal.
-pub fn after_event(editor: &mut Editor, compositor: &mut Compositor) {
+pub(crate) fn after_input(event: &mut AfterInput) {
+    let (editor, compositor) = (&mut *event.editor, &mut *event.compositor);
     sync(editor);
     let prompt_open = command_line_open(compositor);
     let keymap_idle = compositor
@@ -494,9 +503,10 @@ pub fn after_event(editor: &mut Editor, compositor: &mut Compositor) {
 }
 
 /// A macro finished playing (this fork): its last step may solve the exercise. An instant macro
-/// finishes inside the key that played it, before [`after_event`] names that key's command, so
+/// finishes inside the key that played it, before [`after_input`] names that key's command, so
 /// it is named here first (no other key can be pending while a macro plays).
-pub fn after_playback(editor: &mut Editor) {
+pub(crate) fn playback_ended(event: &mut PlaybackEnded) {
+    let editor = &mut *event.editor;
     sync(editor);
     with(|session| {
         let Some(attempt) = session.attempt.as_mut() else {

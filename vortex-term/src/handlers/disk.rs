@@ -19,6 +19,7 @@ use vortex_view::{
     DocumentId, Editor,
 };
 
+use crate::events::TerminalFocusGained;
 use crate::job;
 
 /// Applies the rule above to these documents.
@@ -41,6 +42,10 @@ pub fn check_paths(editor: &mut Editor, paths: &[PathBuf]) {
         .collect();
     check_docs(editor, docs);
     check_hex(editor, Some(&paths));
+}
+
+pub(crate) fn focus_gained(event: &mut TerminalFocusGained) {
+    check_all(event.editor);
 }
 
 /// Checks all open documents. Called when the editor regains focus, so it also looks at which

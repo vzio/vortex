@@ -73,6 +73,12 @@ pub trait Component: Any + AnyComponent {
     fn id(&self) -> Option<&'static str> {
         None
     }
+
+    /// Whether the whole editor keeps the main theme while it is up, whatever the theme of the
+    /// focused buffer's language.
+    fn keeps_main_theme(&self) -> bool {
+        false
+    }
 }
 
 pub struct Compositor {
@@ -81,8 +87,6 @@ pub struct Compositor {
 
     pub(crate) last_picker: Option<Box<dyn Component>>,
     pub(crate) full_redraw: bool,
-    /// What the past versions that are open set aside (this fork, see `crate::past`).
-    pub(crate) aside: Vec<crate::past::Aside>,
 }
 
 impl Compositor {
@@ -92,12 +96,15 @@ impl Compositor {
             area,
             last_picker: None,
             full_redraw: false,
-            aside: Vec::new(),
         }
     }
 
     pub fn size(&self) -> Rect {
         self.area
+    }
+
+    pub fn keeps_main_theme(&self) -> bool {
+        self.layers.iter().any(|layer| layer.keeps_main_theme())
     }
 
     pub fn resize(&mut self, area: Rect) {

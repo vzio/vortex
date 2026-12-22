@@ -17,9 +17,10 @@ pub mod session;
 
 pub use daily::{daily_set, DAILY_SIZE};
 pub use exercise::{load_exercise_file, load_exercises, load_exercises_from, validate, Exercise};
-pub use panel::render;
+pub(crate) use panel::draw_panel;
 pub use progress::{set_progress_file, Progress, Status};
+pub(crate) use session::{after_input, before_input, is_open, playback_ended};
 pub use session::{
-    after_event, after_playback, attempt, before_event, exercises, key_name, reset_session,
-    set_exercises, start_exercise, start_index, Attempt,
+    attempt, exercises, key_name, reset_session, set_exercises, start_exercise, start_index,
+    Attempt,
 };

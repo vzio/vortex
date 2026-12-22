@@ -23,6 +23,7 @@ pub mod title;
 pub mod vortex;
 pub mod wrap;
 
+use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -37,8 +38,10 @@ use vortex_view::{screen::Content, Editor, ViewId};
 
 use tui::buffer::Buffer as Surface;
 
+use crate::args::Args;
 use crate::commands::{self, MappableCommand};
 use crate::compositor::{self, Component, Compositor, Event, EventResult};
+use crate::events::Started;
 use crate::keymap::Keymaps;
 use vortex_view::editor::DashboardBackground;
 
@@ -117,11 +120,26 @@ pub fn open(compositor: &mut Compositor, editor: &mut Editor, vortex_only: bool)
     compositor.push(Box::new(dashboard));
 }
 
-/// Whether the dashboard is up (a screen of its own, which keeps the main theme).
-pub fn is_up(compositor: &mut Compositor) -> bool {
-    compositor
-        .find_id::<Dashboard>(ID)
-        .is_some_and(|dashboard| !dashboard.gone)
+/// Whether `vx` opens on the dashboard: `vx` and `vx <folder>` do, `vx <file>` never does.
+/// `"auto"`, the default, decides by the situation (no SSH, not the Linux console); `vx --plain`
+/// never shows it.
+pub(crate) fn opens_at_start(args: &Args, config: &vortex_view::editor::Config) -> bool {
+    !args.plain
+        && args.debug.is_none()
+        && args.codex.is_none()
+        && config.dashboard.shows(|name| std::env::var(name).ok())
+        && !args.load_tutor
+        && match args.files.len() {
+            0 => std::io::stdin().is_terminal() || cfg!(feature = "integration"),
+            1 => args.files.first().is_some_and(|(dir, _)| dir.is_dir()),
+            _ => false,
+        }
+}
+
+pub(crate) fn started(event: &mut Started) {
+    if event.over_files {
+        open(event.compositor, event.editor, false);
+    }
 }
 
 impl Dashboard {
@@ -325,6 +343,10 @@ impl Component for Dashboard {
 
     fn id(&self) -> Option<&'static str> {
         Some(ID)
+    }
+
+    fn keeps_main_theme(&self) -> bool {
+        !self.gone
     }
 }
 

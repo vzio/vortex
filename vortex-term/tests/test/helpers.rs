@@ -425,6 +425,12 @@ impl AppBuilder {
         self
     }
 
+    /// `vx --debug`: starts in debug mode, with the picker of the templates.
+    pub fn with_debug(mut self) -> Self {
+        self.args.debug = Some(Default::default());
+        self
+    }
+
     /// `vx --codex [path]`: starts in Codex, at the path when one is given.
     pub fn with_codex(mut self, path: Option<PathBuf>) -> Self {
         self.args.codex = Some(path);

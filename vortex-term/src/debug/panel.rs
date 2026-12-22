@@ -21,6 +21,7 @@ use vortex_view::{
 };
 
 use super::{breakpoints, load, playback, rewind, threads};
+use crate::events::BeforeInput;
 use crate::{
     compositor::{self, Compositor},
     ui::{self, Prompt, PromptEvent},
@@ -682,10 +683,20 @@ fn yank(editor: &mut Editor) {
     }
 }
 
+pub(crate) fn shown(editor: &Editor) -> bool {
+    editor.debug_panel_shown()
+}
+
+pub(crate) fn before_input(event: &mut BeforeInput) {
+    if let vortex_view::input::Event::Mouse(mouse) = event.input {
+        event.taken |= handle_mouse(mouse, event.editor, event.compositor);
+    }
+}
+
 /// The mouse over the panel: a click focuses it and puts the cursor on the row (a second click
 /// on the same row acts like Enter, a click on a tab switches to it), the wheel scrolls. A click
 /// elsewhere gives the keys back to the editor. Returns whether the event was the panel's.
-pub fn handle_mouse(mouse: &MouseEvent, editor: &mut Editor, compositor: &mut Compositor) -> bool {
+fn handle_mouse(mouse: &MouseEvent, editor: &mut Editor, compositor: &mut Compositor) -> bool {
     // a picker or a popup over the panel gets its clicks
     if !editor.debug_panel_shown() || compositor.layer_count() > 1 {
         return false;

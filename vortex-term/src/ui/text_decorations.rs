@@ -6,7 +6,6 @@ use vortex_view::editor::CursorCache;
 
 use crate::ui::document::{LinePos, TextRenderer};
 
-pub use blame::InlineBlame;
 pub use diagnostics::InlineDiagnostics;
 pub use step_times::StepTimes;
 

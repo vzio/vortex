@@ -2,6 +2,7 @@ use std::fmt::Write;
 use std::io::BufReader;
 use std::ops::{self, Deref};
 
+use crate::events::{BeforeSave, BeforeUnformattedSave};
 use crate::job::Job;
 
 use super::*;
@@ -493,17 +494,16 @@ fn write_impl(
         let doc_id = doc!(cx.editor).id();
         crate::handlers::disk::check_docs(cx.editor, [doc_id]);
     }
-    // a Folio document (this fork) gets its pin, and keeps the text of uncommitted snippets
-    let current = doc!(cx.editor).id();
-    crate::folios::commands::before_save(cx.editor, current);
+    let (view, doc) = current!(cx.editor);
+    let (view_id, doc_id) = (view.id, doc.id());
+    vortex_event::dispatch(BeforeSave {
+        doc: doc_id,
+        view: view_id,
+        fix: options.auto_format,
+        editor: cx.editor,
+    });
     let config = cx.editor.config();
     let (view, doc) = current!(cx.editor);
-    let doc_id = doc.id();
-    let view_id = view.id;
-
-    // `--no-format` writes exactly what you see; the fixes otherwise only touch what you changed
-    // (this fork)
-    crate::whitespace_fixes::before_save(doc, view_id, &config, options.auto_format);
 
     // Save an undo checkpoint for any outstanding changes.
     doc.append_changes_to_history(view);
@@ -578,7 +578,11 @@ fn format_and_save(
         });
     if fmt_job.is_none() {
         if auto_format {
-            crate::markdown_writing::format::before_save(editor, doc_id, view_id);
+            vortex_event::dispatch(BeforeUnformattedSave {
+                doc: doc_id,
+                view: view_id,
+                editor,
+            });
         }
         if let Err(err) = editor.save(doc_id, path, force) {
             editor.save_notes.remove(&doc_id);
@@ -991,12 +995,14 @@ pub fn write_all_impl(
         .collect();
 
     for (doc_id, target_view) in saves {
-        // a Folio document (this fork): its pin, and its uncommitted snippets' text
-        crate::folios::commands::before_save(cx.editor, doc_id);
+        vortex_event::dispatch(BeforeSave {
+            doc: doc_id,
+            view: target_view,
+            fix: options.auto_format,
+            editor: cx.editor,
+        });
         let doc = doc_mut!(cx.editor, &doc_id);
         let view = view_mut!(cx.editor, target_view);
-
-        crate::whitespace_fixes::before_save(doc, target_view, &config, options.auto_format);
 
         // Save an undo checkpoint for any outstanding changes.
         doc.append_changes_to_history(view);

@@ -12,6 +12,7 @@ use vortex_view::{editor::Action, DocumentId, Editor};
 use super::doc::{self, Reference};
 use super::pin::{self, Git};
 use crate::codex::session;
+use crate::events::BeforeSave;
 
 /// Where a command finds the repository: the focused Folio document's, else Codex's, else the
 /// buffer's.
@@ -272,7 +273,8 @@ pub fn load(editor: &mut Editor) -> anyhow::Result<()> {
 /// if it has none, kept otherwise. While the pin is HEAD, the snippets of files with uncommitted
 /// changes keep their text (captured under them) unless they have it already, and the pin says
 /// `+ uncommitted` if a file it names has some. Outside git: nothing.
-pub fn before_save(editor: &mut Editor, doc_id: DocumentId) {
+pub(crate) fn before_save(event: &mut BeforeSave) {
+    let (editor, doc_id) = (&mut *event.editor, event.doc);
     let Some(document) = editor.document(doc_id) else {
         return;
     };

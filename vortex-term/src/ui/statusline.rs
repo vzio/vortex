@@ -15,6 +15,18 @@ use tui::buffer::Buffer as Surface;
 use tui::text::{Span, Spans};
 use vortex_view::editor::StatusLineElement as StatusLineElementID;
 
+/// What a click on an element does.
+pub type Click = fn(&mut Editor) -> anyhow::Result<()>;
+
+/// The elements a click acts on.
+fn click_of(element: StatusLineElementID) -> Option<Click> {
+    match element {
+        // the mark of a session left with `Esc`: enters watch mode again
+        StatusLineElementID::Watch => Some(crate::watch::toggle),
+        _ => None,
+    }
+}
+
 pub struct RenderContext<'a> {
     pub editor: &'a Editor,
     pub doc: &'a Document,
@@ -25,8 +37,15 @@ pub struct RenderContext<'a> {
     /// keymap node, like "MOV" for the move mode). The colors still follow the editor mode.
     pub mode_label: Option<&'a str>,
     pub parts: RenderBuffer<'a>,
-    /// Where the `watch` element was drawn, for a click on it (this fork).
-    pub watch_spot: Option<Rect>,
+    /// Where the elements a click acts on were drawn.
+    pub spots: Vec<Spot>,
+}
+
+/// Where an element a click acts on was drawn.
+pub struct Spot {
+    element: StatusLineElementID,
+    pub area: Rect,
+    pub click: Click,
 }
 
 impl<'a> RenderContext<'a> {
@@ -45,7 +64,27 @@ impl<'a> RenderContext<'a> {
             spinners,
             mode_label: None,
             parts: RenderBuffer::default(),
-            watch_spot: None,
+            spots: Vec::new(),
+        }
+    }
+
+    /// Adds the spots of a part drawn from the column `x`: the elements a click acts on, by
+    /// their columns in the part. An element drawn twice takes the click where it is last.
+    fn add_spots(
+        &mut self,
+        clicks: impl Iterator<Item = (StatusLineElementID, usize, usize, Click)>,
+        viewport: Rect,
+        x: usize,
+    ) {
+        for (element, start, end, click) in clicks {
+            self.spots.retain(|spot| spot.element != element);
+            if let Some(area) = spot(viewport, x + start, end - start) {
+                self.spots.push(Spot {
+                    element,
+                    area,
+                    click,
+                });
+            }
         }
     }
 }
@@ -70,20 +109,19 @@ pub fn render(context: &mut RenderContext, viewport: Rect, surface: &mut Surface
 
     let config = context.editor.config();
 
-    let mut watch = None;
+    // the elements a click acts on, by their columns in their part
+    let mut clicks: Vec<(StatusLineElementID, usize, usize, Click)> = Vec::new();
     for element_id in &config.statusline.left {
         let render = get_render_function(*element_id);
         let before = context.parts.left.width();
         (render)(context, |context, span| {
             append(&mut context.parts.left, span, base_style)
         });
-        if *element_id == StatusLineElementID::Watch {
-            watch = Some((before, context.parts.left.width()));
+        if let Some(click) = click_of(*element_id) {
+            clicks.push((*element_id, before, context.parts.left.width(), click));
         }
     }
-    if let Some((start, end)) = watch.take() {
-        context.watch_spot = spot(viewport, viewport.x as usize + start, end - start);
-    }
+    context.add_spots(clicks.drain(..), viewport, viewport.x as usize);
 
     surface.set_spans(
         viewport.x,
@@ -100,15 +138,13 @@ pub fn render(context: &mut RenderContext, viewport: Rect, surface: &mut Surface
         (render)(context, |context, span| {
             append(&mut context.parts.right, span, base_style)
         });
-        if *element_id == StatusLineElementID::Watch {
-            watch = Some((before, context.parts.right.width()));
+        if let Some(click) = click_of(*element_id) {
+            clicks.push((*element_id, before, context.parts.right.width(), click));
         }
     }
-    if let Some((start, end)) = watch.take() {
-        let right = viewport.x as usize
-            + (viewport.width as usize).saturating_sub(context.parts.right.width());
-        context.watch_spot = spot(viewport, right + start, end - start);
-    }
+    let right =
+        viewport.x as usize + (viewport.width as usize).saturating_sub(context.parts.right.width());
+    context.add_spots(clicks.drain(..), viewport, right);
 
     surface.set_spans(
         viewport.x
