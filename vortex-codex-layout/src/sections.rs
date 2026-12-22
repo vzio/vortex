@@ -53,8 +53,8 @@ pub enum SectionKind {
     /// The parts of a package the repository uses.
     Used,
     /// The Folio documents of the repository (at its level), or those that mention the node
-    /// (its Bibliography): entries outside the graph, given by the screen as [`Text`]s (this
-    /// fork, see FORK.md, "Folio documents").
+    /// (its Bibliography): entries outside the graph, given by the screen as [`Text`]s (see
+    /// FORK.md, "Folio documents").
     Folios,
     /// What a Folio document holds, below one: its headings, diagrams and snippets.
     Outline,

@@ -1,6 +1,6 @@
-//! A theme per language (this fork): a language can name a theme in `languages.toml`, and the
-//! editor shows the one of the focused buffer's language, unless `:theme` overrides it, the
-//! feature is off, or a screen (the dashboard, the diff) is up.
+//! A theme per language: a language can name a theme in `languages.toml`, and the editor shows the
+//! one of the focused buffer's language, unless `:theme` overrides it, the feature is off, or a
+//! screen (the dashboard, the diff) is up.
 
 use std::path::{Path, PathBuf};
 

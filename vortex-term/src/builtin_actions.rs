@@ -1,5 +1,5 @@
-//! Vortex's own actions in `space a` (this fork), merged into the same menu as the language
-//! servers' code actions, and offered with no language server at all.
+//! Vortex's own actions in `space a`, merged into the same menu as the language servers' code
+//! actions, and offered with no language server at all.
 //!
 //! A feature offers actions with a [`Provider`]: a function of the editor that returns the
 //! actions that apply where the cursors are, each built with [`Action::new`] and labelled with

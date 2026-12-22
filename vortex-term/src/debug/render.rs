@@ -99,7 +99,7 @@ pub fn hit(editor: &Editor, column: u16, row: u16) -> Option<Hit> {
     (index < panel::rows(editor, *section).len()).then_some(Hit::Row(*section, index))
 }
 
-/// A theme scope of this fork, or a scope every theme has.
+/// A theme scope of Vortex's own, or a scope every theme has.
 fn exact_or(theme: &Theme, scope: &str, fallback: &str) -> Style {
     theme
         .try_get_exact(scope)

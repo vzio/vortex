@@ -33,12 +33,11 @@ pub struct EditorView {
     spinners: ProgressSpinners,
     /// Tracks if the terminal window is focused by reaction to terminal focus events
     terminal_focused: bool,
-    /// The keys of the hex view kept between keys (this fork).
-    /// The glitch over the ghost text of error diagnostics (this fork, `glitch-diagnostics` in
-    /// the theme's `[effects]`), and the cells of that ghost text in the frame being drawn.
+    /// The glitch over the ghost text of error diagnostics (`glitch-diagnostics` in the theme's
+    /// `[effects]`), and the cells of that ghost text in the frame being drawn.
     diagnostic_glitch: crate::ui::glitch::Slot,
     diagnostic_cells: std::cell::RefCell<Vec<(u16, u16)>>,
-    /// The mode bar as last drawn (this fork), for clicks on its badges.
+    /// The mode bar as last drawn, for clicks on its badges.
     modebar: Option<crate::ui::modebar::Drawn>,
     /// The text window and its buffer that had the focus last, as of the last frame.
     focused: Option<(ViewId, DocumentId)>,
@@ -156,16 +155,16 @@ impl Component for EditorView {
                 // clear status
                 cx.editor.clear_status();
 
-                // a screen (this fork: a terminal) takes its keys first: in insert mode all of
-                // them (the mod enters normal mode), in normal mode Esc (back to insert)
+                // a screen (a terminal) takes its keys first: in insert mode all of them (the mod
+                // enters normal mode), in normal mode Esc (back to insert)
                 let idle = self.keymaps.pending().is_empty()
                     && self.keymaps.sticky().is_none()
                     && self.pseudo_pending.is_empty()
                     && self.on_next_key.is_none()
                     && cx.editor.count.is_none()
                     && cx.editor.selected_register.is_none();
-                // a command begins with this key: a paste from the literal register (this
-                // fork) replaces the keys recorded since with its text
+                // a command begins with this key: a paste from the literal register replaces the
+                // keys recorded since with its text
                 if idle && cx.editor.macros.replaying.is_empty() {
                     if let Some(recording) = &mut cx.editor.macros.recording {
                         recording.command_starts();
@@ -194,8 +193,8 @@ impl Component for EditorView {
                     }
                 }
 
-                // the keys of a screen, then of watch mode and debug mode (this fork) come first
-                // while they are on
+                // the keys of a screen, then of watch mode and debug mode come first while they are
+                // on
                 let layer_handled = mode_first || self.layer_key(key, &mut cx).is_some();
 
                 let mode = cx.editor.mode();
@@ -258,7 +257,7 @@ impl Component for EditorView {
                     }
                 }
 
-                // a command that entered insert mode in a terminal (this fork) types again
+                // a command that entered insert mode in a terminal types again
                 crate::screens::after_key(cx.editor);
 
                 self.on_next_key = cx.on_next_key_callback.take();
@@ -347,7 +346,7 @@ impl Component for EditorView {
             editor_area = editor_area.clip_top(1);
         }
 
-        // the mode bar (this fork) above the message line, below everything else
+        // the mode bar above the message line, below everything else
         let modebar = crate::ui::modebar::current(cx.editor, &self.keymaps, editor_area.width);
         let modebar_area = modebar.as_ref().map(|bar| {
             let height = bar.height().min(editor_area.height.saturating_sub(1));
@@ -376,7 +375,7 @@ impl Component for EditorView {
             let doc = cx.editor.document(view.doc).unwrap();
             self.render_view(cx.editor, doc, view, area, surface, is_focused);
         }
-        // the screens' windows (this fork), each within its own area
+        // the screens' windows, each within its own area
         let screens: Vec<(vortex_view::tree::ScreenView, bool)> = cx
             .editor
             .tree
@@ -390,10 +389,9 @@ impl Component for EditorView {
             crate::screens::render(cx, view, surface, *focused);
         }
         self.glitch_diagnostics(cx.editor, surface);
-        // a mode's screen (this fork) has a background of its own: over the text windows' plain
-        // background (text, gutter), not what has its own (the cursor line, selections,
-        // statuslines), nor over the screens' windows nor a terminal's lines, whose colors are
-        // their own
+        // a mode's screen has a background of its own: over the text windows' plain background
+        // (text, gutter), not what has its own (the cursor line, selections, statuslines), nor over
+        // the screens' windows nor a terminal's lines, whose colors are their own
         if crate::modes::current(cx.editor).is_some() {
             for (view, _) in cx.editor.tree.views() {
                 let lines = cx
@@ -519,12 +517,12 @@ impl Component for EditorView {
     }
 
     fn cursor(&self, _area: Rect, editor: &Editor) -> (Option<Position>, CursorKind) {
-        // a screen (this fork: a terminal) has its own cursor
+        // a screen (a terminal) has its own cursor
         if let Some(cursor) = crate::screens::cursor(editor) {
             return cursor;
         }
         let mut cursor = editor.cursor();
-        // looking around in watch mode (this fork): the cursor of select mode
+        // looking around in watch mode: the cursor of select mode
         if crate::modes::looking_around(editor) && cursor.0.is_some() {
             cursor.1 = editor.config().cursor_shape.from_mode(Mode::Select);
         }

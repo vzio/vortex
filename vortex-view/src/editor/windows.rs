@@ -15,7 +15,7 @@ use vortex_core::Range;
 use super::{Action, Editor};
 
 impl Editor {
-    /// Tells each terminal shown (this fork) the size of its window.
+    /// Tells each terminal shown the size of its window.
     pub fn resize_terminals(&self) {
         for (window, _) in self.tree.windows() {
             let crate::tree::Window::Screen(view) = window else {
@@ -45,14 +45,14 @@ impl Editor {
         view.ensure_cursor_in_view(doc, scrolloff)
     }
 
-    /// From a screen's window (this fork), a document opens in the window for documents; else
-    /// in the window of the screen, when the screen covers a text window (it closes); else in a
-    /// new split (`action` becomes a split). Does nothing for the split actions, for
+    /// From a screen's window, a document opens in the window for documents; else in the window of
+    /// the screen, when the screen covers a text window (it closes); else in a new split (`action`
+    /// becomes a split). Does nothing for the split actions, for
     /// `Action::Load` (it loads a buffer in the background: reverting a hunk from the diff, LSP
     /// edits, watch), or from a text window. Leaves the focus on the text window the document
     /// opens in.
     pub(crate) fn leave_screen_for_text(&mut self, action: &mut Action) {
-        // a terminal's lines (its normal mode, this fork) are the terminal's, as its window is
+        // a terminal's lines (its normal mode) are the terminal's, as its window is
         let on_lines = self
             .tree
             .try_get(self.tree.focus)
@@ -122,7 +122,7 @@ impl Editor {
 
         let focust_lost = match action {
             Action::Replace => {
-                // another buffer is a jump (this fork: history)
+                // another buffer is a jump (history)
                 let from = self.place();
                 let (view, doc) = current_ref!(self);
                 // If the current view is an empty scratch buffer and is not displayed in any other views, delete it.
@@ -131,7 +131,7 @@ impl Editor {
                 let remove_empty_scratch = !doc.is_modified()
                     // If the buffer has no path and is not modified, it is an empty scratch buffer.
                     && doc.path().is_none()
-                    // a past version (this fork) stays until it is closed
+                    // a past version stays until it is closed
                     && doc.past().is_none()
                     // If the buffer we are changing to is not this buffer
                     && id != doc.id
@@ -208,7 +208,7 @@ impl Editor {
                 let doc = doc_mut!(self, &id);
                 doc.ensure_view_init(view_id);
                 doc.mark_as_focused();
-                // leaving a terminal (this fork) gives normal mode back
+                // leaving a terminal gives normal mode back
                 self.focus_moved(left);
                 focus_lost
             }
@@ -223,9 +223,9 @@ impl Editor {
         }
     }
 
-    /// `:q`, `C-w q`: closes the window `id` with what it covers (this fork: a screen opened
-    /// over a buffer goes with it). A window that shows the scratch terminal or the debug panel,
-    /// unless it is the last window, is only hidden, to come back where it was.
+    /// `:q`, `C-w q`: closes the window `id` with what it covers (a screen opened over a buffer
+    /// goes with it). A window that shows the scratch terminal or the debug panel, unless it is the
+    /// last window, is only hidden, to come back where it was.
     pub fn close(&mut self, id: ViewId) {
         let chain = self.tree.chain(id);
         let kept = chain.iter().find_map(|&window| {
@@ -266,10 +266,10 @@ impl Editor {
         }
     }
 
-    /// Closes the window `id`, whatever it shows, with what it covers (this fork): the screens
-    /// among them close (a terminal's shell is killed), the documents forget the text windows.
-    /// The last text window, closed while screens' windows stay, is kept, parked out of the
-    /// layout, so that text commands always have one to act on.
+    /// Closes the window `id`, whatever it shows, with what it covers: the screens among them close
+    /// (a terminal's shell is killed), the documents forget the text windows. The last text window,
+    /// closed while screens' windows stay, is kept, parked out of the layout, so that text commands
+    /// always have one to act on.
     pub fn close_window(&mut self, id: ViewId) {
         let chain = self.tree.chain(id);
         let screens: Vec<crate::screen::ScreenId> = chain
@@ -331,7 +331,7 @@ impl Editor {
         for doc in lines {
             let _ = self.close_document(doc, true);
         }
-        // the focus may land on a terminal, or leave one (this fork)
+        // the focus may land on a terminal, or leave one
         if focused {
             self.focus_moved(from);
         }
@@ -353,7 +353,7 @@ impl Editor {
         self.enter_normal_mode();
         let (view, doc) = current!(self);
         doc.append_changes_to_history(view);
-        // a screen's window (this fork) has no cursor of the editor's
+        // a screen's window has no cursor of the editor's
         if self.tree.try_get(view_id).is_some() {
             self.ensure_cursor_in_view(view_id);
         }
@@ -367,7 +367,7 @@ impl Editor {
         if self.tree.try_get(view_id).is_some() {
             doc_mut!(self).mark_as_focused();
         }
-        // a screen (this fork): a terminal entered types, one left is told
+        // a screen: a terminal entered types, one left is told
         self.screen_focused(prev_id);
 
         if let Some(focus_lost) = self.tree.try_get(prev_id).map(|view| view.doc) {

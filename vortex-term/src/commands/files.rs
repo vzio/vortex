@@ -147,7 +147,7 @@ pub(super) fn buffer_picker(cx: &mut Context) {
     let current = view!(cx.editor).doc;
     let focused_screen = cx.editor.tree.focused_screen();
 
-    /// A buffer, or a screen open in a window (this fork: shown or hidden), named by its kind.
+    /// A buffer, or a screen open in a window (shown or hidden), named by its kind.
     enum Item {
         Text(DocumentId),
         Screen(vortex_view::screen::ScreenId),
@@ -172,7 +172,7 @@ pub(super) fn buffer_picker(cx: &mut Context) {
             .path()
             .map(ToOwned::to_owned)
             .map(vortex_stdx::path::get_relative_path),
-        // a past version (this fork) has no path: its name, `src/main.rs @ a1b2c3d`
+        // a past version has no path: its name, `src/main.rs @ a1b2c3d`
         name: doc.past().map(|past| past.name.clone()),
         is_modified: doc.is_modified(),
         is_current: doc.id() == current && focused_screen.is_none(),

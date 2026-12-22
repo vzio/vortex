@@ -1,6 +1,6 @@
-//! The mono theme (`mono_theme.toml`, this fork): Alabaster Mono's greys over the vortex theme,
-//! with its reds as the only hue. It must leave no purple anywhere, take over every syntax and
-//! Markdown scope of its parent, and keep Alabaster Mono's type weights.
+//! The mono theme (`mono_theme.toml`): Alabaster Mono's greys over the vortex theme, with its reds
+//! as the only hue. It must leave no purple anywhere, take over every syntax and Markdown scope of
+//! its parent, and keep Alabaster Mono's type weights.
 
 use super::*;
 

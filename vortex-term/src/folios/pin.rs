@@ -1,5 +1,5 @@
-//! A Folio document's pin (this fork): the commit it describes, and its snippets as they were
-//! there, mapped to today.
+//! A Folio document's pin: the commit it describes, and its snippets as they were there, mapped to
+//! today.
 //!
 //! A snippet shows its lines **as they were at the pin's commit**, read through git, or the text
 //! the document kept for it (captured, when its file had uncommitted changes as the pin was set).

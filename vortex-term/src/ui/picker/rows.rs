@@ -8,8 +8,8 @@ use vortex_core::movement::Direction;
 
 use super::Picker;
 
-/// Items listed first for some queries (this fork): the commits whose hash starts with a
-/// hash-looking query, in the commit log.
+/// Items listed first for some queries: the commits whose hash starts with a hash-looking query, in
+/// the commit log.
 pub(super) struct Preferred<T> {
     /// Whether the primary query is one that prefers items.
     pub(super) applies: fn(&str) -> bool,

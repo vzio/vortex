@@ -1,6 +1,5 @@
-//! The whitespace fixes of a save (this fork): trimming trailing whitespace, trimming extra final
-//! newlines and inserting a missing final newline, each when the config or `.editorconfig` asks
-//! for it.
+//! The whitespace fixes of a save: trimming trailing whitespace, trimming extra final newlines and
+//! inserting a missing final newline, each when the config or `.editorconfig` asks for it.
 //!
 //! They never touch lines you didn't edit: in a file git tracks, trailing whitespace is trimmed
 //! only on the lines that differ from `HEAD` (the new side of the gutter's hunks), and the

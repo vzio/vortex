@@ -138,15 +138,14 @@ impl Compositor {
         self.layers.pop()
     }
 
-    /// Removes every layer above the editor (this fork: history leaving a screen and the pickers
-    /// it was opened from).
+    /// Removes every layer above the editor (history leaving a screen and the pickers it was opened
+    /// from).
     pub fn pop_to_editor(&mut self) {
         self.layers.truncate(1);
     }
 
-    /// Takes every layer above the editor off the compositor (this fork: the lists a diff is
-    /// opened from wait under it, off the compositor, until it closes; see
-    /// [`Self::put_back`]).
+    /// Takes every layer above the editor off the compositor (the lists a diff is opened from wait
+    /// under it, off the compositor, until it closes; see [`Self::put_back`]).
     pub fn take_overlays(&mut self) -> Vec<Box<dyn Component>> {
         self.layers.split_off(self.layers.len().min(1))
     }
@@ -164,9 +163,9 @@ impl Compositor {
         Some(self.layers.remove(idx))
     }
 
-    /// Closes the popups (hover, signature help, code actions...) that float over a window (this
-    /// fork: switching to or from the terminal leaves the window they belong to). Pickers,
-    /// prompts and menus stay.
+    /// Closes the popups (hover, signature help, code actions...) that float over a window
+    /// (switching to or from the terminal leaves the window they belong to). Pickers, prompts and
+    /// menus stay.
     pub fn close_popups(&mut self) {
         self.layers
             .retain(|layer| !layer.type_name().contains("::popup::Popup<"));
@@ -336,7 +335,7 @@ impl dyn AnyComponent {
     }
 }
 
-/// The first of `layers` that is a `T` (this fork: a list set aside under a diff, see
+/// The first of `layers` that is a `T` (a list set aside under a diff, see
 /// [`Compositor::take_overlays`]).
 pub fn find_layer<T: 'static>(layers: &mut [Box<dyn Component>]) -> Option<&mut T> {
     let type_name = std::any::type_name::<T>();

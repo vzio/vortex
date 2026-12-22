@@ -1,4 +1,4 @@
-//! The memory of a debugged program as the bytes of a hex view (this fork).
+//! The memory of a debugged program as the bytes of a hex view.
 //!
 //! The address space is huge and is read through the debug adapter (`readMemory`), which answers
 //! later: a [`MemorySource`] is a cache of pages read at a stop. Drawing asks for bytes; the pages

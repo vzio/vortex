@@ -3,9 +3,9 @@
 use super::*;
 
 /// Enters insert mode: every command that does goes through here, before it changes anything,
-/// and stops when it returns `false`. A past version (this fork) refuses it, saying why in the
-/// status line: the mode stays, nothing is edited, and a playing macro stops there, as it would
-/// on a typo it can't take back.
+/// and stops when it returns `false`. A past version refuses it, saying why in the status line: the
+/// mode stays, nothing is edited, and a playing macro stops there, as it would on a typo it can't
+/// take back.
 #[must_use]
 pub(super) fn enter_insert_mode(cx: &mut Context) -> bool {
     if crate::past::refuses_insert(cx.editor) {
@@ -278,7 +278,7 @@ pub(super) async fn make_format_callback(
             }
             Err(err) => {
                 log::info!("failed to format '{}': {err}", doc.display_name());
-                // Markdown (this fork): the built-in table alignment instead
+                // Markdown: the built-in table alignment instead
                 let id = doc.id();
                 let why = crate::markdown_writing::format::Why::Failed;
                 match crate::markdown_writing::format::fall_back(editor, id, view_id, why) {

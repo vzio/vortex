@@ -172,7 +172,7 @@ impl Client {
                     call_hierarchy: Some(lsp::DynamicRegistrationClientCapabilities {
                         dynamic_registration: Some(false),
                     }),
-                    // Codex (this fork) asks for supertypes and subtypes
+                    // Codex asks for supertypes and subtypes
                     type_hierarchy: Some(lsp::TypeHierarchyClientCapabilities {
                         dynamic_registration: Some(false),
                     }),

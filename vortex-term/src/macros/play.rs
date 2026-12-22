@@ -1,4 +1,4 @@
-//! Playing a macro (this fork): one step at a time at `macro-speed`, each step drawn.
+//! Playing a macro: one step at a time at `macro-speed`, each step drawn.
 //!
 //! `q` (and a saved macro from `space a`) starts a [`Playback`]: its steps wait in a queue, and
 //! the application's event loop plays the next one when its time comes ([`deadline`], then

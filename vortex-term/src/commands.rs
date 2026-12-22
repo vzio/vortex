@@ -333,8 +333,8 @@ impl MappableCommand {
             Self::Static {
                 name, fun, effect, ..
             } => {
-                // on a screen's window (this fork), only the commands about windows and the
-                // editor run, and the screen's own: a text command has no text to act on there
+                // on a screen's window, only the commands about windows and the editor run, and the
+                // screen's own: a text command has no text to act on there
                 if !crate::screens::allows(cx.editor, *effect) {
                     return;
                 }
@@ -349,10 +349,10 @@ impl MappableCommand {
                     return;
                 }
                 // in watch mode and debug mode, moving waits until you look around, and editing
-                // until you leave it; a command that walks a terminal's lines (this fork) is the
-                // terminal's, not theirs, and one that changes text does nothing there; moving
-                // the focus between windows is neither mode's, since they follow and play in the
-                // window for documents
+                // until you leave it; a command that walks a terminal's lines is the terminal's,
+                // not theirs, and one that changes text does nothing there; moving the focus
+                // between windows is neither mode's, since they follow and play in the window for
+                // documents
                 let run = match crate::screens::before_command(cx.editor, *effect) {
                     crate::screens::Gate::Run => true,
                     crate::screens::Gate::Done => false,

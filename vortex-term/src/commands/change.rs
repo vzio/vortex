@@ -186,7 +186,7 @@ pub(super) enum YankAction {
 }
 
 pub(super) fn delete_selection_impl(cx: &mut Context, op: Operation, yank: YankAction) {
-    // a change enters insert mode: refused (this fork), it yanks and deletes nothing either
+    // a change enters insert mode: refused, it yanks and deletes nothing either
     if matches!(op, Operation::Change) && !enter_insert_mode(cx) {
         return;
     }

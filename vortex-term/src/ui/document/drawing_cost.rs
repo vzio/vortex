@@ -1,5 +1,5 @@
-//! The cost of drawing a large Markdown buffer (this fork: selective soft wrap keeps it flat).
-//! Ignored: run it with optimizations and look at the numbers it prints,
+//! The cost of drawing a large Markdown buffer (selective soft wrap keeps it flat). Ignored: run it
+//! with optimizations and look at the numbers it prints,
 //!
 //! ```sh
 //! VORTEX_RUNTIME=$PWD/runtime cargo test --profile integration -p vortex-term --lib drawing_cost -- --ignored --nocapture

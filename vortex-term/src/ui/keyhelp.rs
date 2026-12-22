@@ -1,6 +1,5 @@
-//! The key help overlay (this fork): `?` in the normal mode of the fork's modal pickers and
-//! views lists their keys in a box over them, instead of printing them to the status line. Any
-//! key closes it.
+//! The key help overlay: `?` in the normal mode of the fork's modal pickers and views lists their
+//! keys in a box over them, instead of printing them to the status line. Any key closes it.
 
 use tui::buffer::Buffer as Surface;
 use tui::text::Text;

@@ -1,6 +1,6 @@
-//! The Markdown render mode (this fork), end to end: the reading width, the keys, the toggle with
-//! the source, the keys that edit, the code blocks that scroll sideways, when a file opens
-//! rendered, history, and the themes' markup.
+//! The Markdown render mode, end to end: the reading width, the keys, the toggle with the source,
+//! the keys that edit, the code blocks that scroll sideways, when a file opens rendered, history,
+//! and the themes' markup.
 //!
 //! The mode is drawn by the editor view over the buffer, so the tests look at the screen and at
 //! the mode itself (`Application::markdown`).

@@ -74,8 +74,8 @@ pub struct Client {
     partial: PartialResults,
 }
 
-/// The partial results of one request (this fork): what the server sends in `$/progress` for
-/// its partial result token while the request runs. Dropping it forgets the token.
+/// The partial results of one request: what the server sends in `$/progress` for its partial result
+/// token while the request runs. Dropping it forgets the token.
 pub struct Partial {
     pub token: lsp::ProgressToken,
     key: String,
@@ -316,7 +316,7 @@ impl Client {
     }
 
     /// How many requests this client has sent, whoever asked: a background asker (Codex) sees
-    /// from it whether anyone else asked meanwhile, and waits for them (this fork).
+    /// from it whether anyone else asked meanwhile, and waits for them.
     pub fn requests_sent(&self) -> u64 {
         self.request_counter.load(Ordering::Relaxed)
     }

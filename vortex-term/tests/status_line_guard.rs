@@ -127,7 +127,7 @@ fn no_key_hints_in_the_status_line() {
     );
 }
 
-/// The patterns catch the hints this fork used to print, and leave errors and results alone.
+/// The patterns catch the hints Vortex used to print, and leave errors and results alone.
 #[test]
 fn what_a_key_hint_looks_like() {
     let hints: Vec<Regex> = HINTS.iter().map(|hint| Regex::new(hint).unwrap()).collect();

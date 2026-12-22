@@ -121,8 +121,8 @@ pub fn trigger_auto_completion(editor: &Editor, trigger_char_only: bool) {
         return;
     }
     let (view, doc): (&vortex_view::View, &vortex_view::Document) = current_ref!(editor);
-    // a screen (this fork: a terminal's insert mode types in its shell) completes nothing, nor
-    // a screen's lines
+    // a screen (a terminal's insert mode types in its shell) completes nothing, nor a screen's
+    // lines
     if editor.is_screen_view(editor.tree.focus) || doc.lines_of().is_some() {
         return;
     }
@@ -146,7 +146,7 @@ pub fn trigger_auto_completion(editor: &Editor, trigger_char_only: bool) {
     let is_path_completion_trigger = matches!(cursor_char, Some(b'/'));
 
     let handler = &editor.handlers.completions;
-    // `[[`, `](`, the `#` of a link in Markdown (this fork)
+    // `[[`, `](`, the `#` of a link in Markdown
     let is_link_trigger = crate::markdown_links::complete::triggers(doc, cursor);
     if is_trigger_char
         || is_link_trigger

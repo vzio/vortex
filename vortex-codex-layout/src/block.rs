@@ -1,5 +1,5 @@
-//! A Folio diagram as text (this fork): the body of a ```` ```codex ```` block in a Folio
-//! document. Line-based, so that it can be written and fixed by hand, and diffed in git.
+//! A Folio diagram as text: the body of a ```` ```codex ```` block in a Folio document. Line-based,
+//! so that it can be written and fixed by hand, and diffed in git.
 //!
 //! ```text
 //! codex 1

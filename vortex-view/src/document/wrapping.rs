@@ -14,8 +14,7 @@ struct UnwrappedKey {
     except: Box<[String]>,
 }
 
-/// The lines of a document that wrap or don't, besides what `soft-wrap` says (this fork:
-/// selective soft wrap).
+/// The lines of a document that wrap or don't, besides what `soft-wrap` says (selective soft wrap).
 #[derive(Default)]
 pub struct Wrapping {
     /// The lines that don't soft wrap, for the key they were computed for: they're found again

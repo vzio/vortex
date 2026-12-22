@@ -1,6 +1,5 @@
-//! A file's versions from a commit to HEAD (this fork: a Folio document's snippets are pinned to
-//! the commit they describe, and mapped from there to today through each commit that changed
-//! their file).
+//! A file's versions from a commit to HEAD (a Folio document's snippets are pinned to the commit
+//! they describe, and mapped from there to today through each commit that changed their file).
 
 use std::path::Path;
 

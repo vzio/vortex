@@ -1003,7 +1003,7 @@ impl Component for CommitLog {
                 self.open_whole(cx);
                 return EventResult::Consumed(None);
             }
-            // the file as it was after, before the commit, in the line history (this fork)
+            // the file as it was after, before the commit, in the line history
             key!('>') if normal && self.lines.is_some() => {
                 self.open_past(cx, crate::past::Side::After);
                 return EventResult::Consumed(None);
@@ -1012,7 +1012,7 @@ impl Component for CommitLog {
                 self.open_past(cx, crate::past::Side::Before);
                 return EventResult::Consumed(None);
             }
-            // the line history ↔ the file history (this fork)
+            // the line history ↔ the file history
             key!('%') if normal && self.lines.is_some() => {
                 self.switch_history(cx.editor);
                 return EventResult::Consumed(None);

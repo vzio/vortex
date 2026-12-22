@@ -61,8 +61,8 @@ type Diagnostics = BTreeMap<Uri, Vec<(lsp::Diagnostic, DiagnosticProvider)>>;
 pub struct Editor {
     /// Current editing mode.
     pub mode: Mode,
-    /// The screens open (this fork, see `crate::screen`): what windows show when they don't
-    /// show a text document. Empty, and costing nothing, until one opens.
+    /// The screens open (see `crate::screen`): what windows show when they don't show a text
+    /// document. Empty, and costing nothing, until one opens.
     pub screens: crate::screen::Screens,
     /// What the features keep for this editor's session, each under its own type.
     pub extensions: crate::extensions::Extensions,
@@ -83,7 +83,7 @@ pub struct Editor {
     pub macros: crate::key_macro::Macros,
     pub language_servers: vortex_lsp::Registry,
     pub diagnostics: Diagnostics,
-    /// Watch mode and the changes of its session (this fork).
+    /// Watch mode and the changes of its session.
     pub watch: crate::watch::WatchState,
     pub diff_providers: DiffProviderRegistry,
 
@@ -192,7 +192,7 @@ pub enum CloseError {
 }
 
 impl Editor {
-    /// Where every document's history stands now (this fork: a macro begins).
+    /// Where every document's history stands now (a macro begins).
     pub fn undo_bases(&self) -> Vec<crate::key_macro::UndoBase> {
         let focus = self.tree.text_focus();
         self.documents
@@ -201,9 +201,8 @@ impl Editor {
             .collect()
     }
 
-    /// Folds what each document committed since `bases` into one revision (this fork: a macro
-    /// is one undo step), the views brought up to date first so that none keeps a revision
-    /// that goes.
+    /// Folds what each document committed since `bases` into one revision (a macro is one undo
+    /// step), the views brought up to date first so that none keeps a revision that goes.
     pub fn squash_undo(&mut self, bases: &[crate::key_macro::UndoBase]) {
         let focus = self.tree.text_focus();
         for base in bases {
@@ -417,7 +416,7 @@ impl Editor {
             ThemeAction::Set => {
                 self.themes.previewed_over = None;
                 self.theme = theme;
-                // the main theme now (this fork): a language's theme goes on top of it again
+                // the main theme now: a language's theme goes on top of it again
                 self.themes.languages.main_set();
             }
         }
@@ -428,8 +427,8 @@ impl Editor {
         Ok(())
     }
 
-    /// The theme was swapped for a language's, or back (this fork): the same updates as
-    /// [`Editor::set_theme`], without touching the main theme.
+    /// The theme was swapped for a language's, or back: the same updates as [`Editor::set_theme`],
+    /// without touching the main theme.
     pub(crate) fn theme_swapped(&mut self) {
         let scopes = self.theme.scopes();
         (*self.syn_loader).load().set_scopes(scopes.to_vec());
@@ -452,8 +451,8 @@ impl Editor {
             }
         }
 
-        // the last text window, kept parked while only screens were shown (this fork), goes
-        // once a text window is shown again
+        // the last text window, kept parked while only screens were shown, goes once a text window
+        // is shown again
         if self.tree.views().next().is_some() {
             for orphan in self.tree.orphans() {
                 for doc in self.documents.values_mut() {

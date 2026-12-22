@@ -1,4 +1,4 @@
-//! The bytes shown in the hex view (this fork), a screen of its own ([`HexView`]).
+//! The bytes shown in the hex view, a screen of its own ([`HexView`]).
 //!
 //! A [`HexBuffer`] never loads its file: it reads the bytes it is asked for, through a small
 //! window cache, so a file of any size opens at once and only what is on screen is read. The

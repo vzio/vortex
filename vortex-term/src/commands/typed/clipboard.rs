@@ -243,7 +243,7 @@ pub(super) fn yank_diagnostic(
 }
 
 /// Yanks the messages of the diagnostics under the primary selection to `reg`. With none and
-/// inline blame on (this fork), yanks the full hash of the commit of the cursor's line instead.
+/// inline blame on, yanks the full hash of the commit of the cursor's line instead.
 pub(in crate::commands) fn yank_diagnostic_impl(
     editor: &mut Editor,
     reg: char,

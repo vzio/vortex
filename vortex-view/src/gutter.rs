@@ -48,7 +48,7 @@ impl GutterType {
     }
 }
 
-/// The symbol of a git merge conflict (this fork) in the diagnostics gutter and the statusline.
+/// The symbol of a git merge conflict in the diagnostics gutter and the statusline.
 pub const CONFLICT_SYMBOL: &str = "◆";
 
 pub fn diagnostic<'doc>(
@@ -148,7 +148,7 @@ pub fn diff<'doc>(
     let rejected_style = theme.get_or("diff.watch.rejected", "diff.minus.gutter");
     let (accepted, rejected) = reviews(editor, doc);
     let mut git = doc.diff_handle().map(|handle| HunkWalk::new(handle.load()));
-    // a past version (this fork) marks its commit's hunks as watch mode marks its changes
+    // a past version marks its commit's hunks as watch mode marks its changes
     let mut watch = doc
         .watch_diff()
         .or(doc.past_marks())
@@ -412,8 +412,8 @@ pub fn diagnostics_or_breakpoints<'doc>(
     let mut breakpoints = breakpoints(editor, doc, view, theme, is_focused);
     let mut execution_pause_indicator = execution_pause_indicator(editor, doc, theme, is_focused);
     let mut bookmarks = bookmarks(editor, doc, view, theme, is_focused);
-    // the column is debug mode's breakpoints while it is on, the bookmarks otherwise (this fork):
-    // breakpoints aren't drawn outside debug mode, bookmarks aren't in it
+    // the column is debug mode's breakpoints while it is on, the bookmarks otherwise: breakpoints
+    // aren't drawn outside debug mode, bookmarks aren't in it
     let debug_mode = editor.debug.mode_on();
 
     Box::new(move |line, selected, first_visual_line: bool, out| {
@@ -432,8 +432,8 @@ pub fn diagnostics_or_breakpoints<'doc>(
 /// The marker of a bookmark past the ninth.
 pub const BOOKMARK_SYMBOL: &str = "◆";
 
-/// Bookmarks (this fork): their number, `1` to `9`, then [`BOOKMARK_SYMBOL`]; in the color of a
-/// diagnostic on the same line, so that it isn't lost.
+/// Bookmarks: their number, `1` to `9`, then [`BOOKMARK_SYMBOL`]; in the color of a diagnostic on
+/// the same line, so that it isn't lost.
 pub fn bookmarks<'doc>(
     editor: &'doc Editor,
     doc: &'doc Document,

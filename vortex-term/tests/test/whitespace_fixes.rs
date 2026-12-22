@@ -1,6 +1,6 @@
-//! Tests of the whitespace fixes of a save (this fork, `src/whitespace_fixes.rs`): in a file git
-//! tracks they touch only the lines you changed (and the end of the file only when it changed),
-//! in a file it doesn't know they touch the whole file.
+//! Tests of the whitespace fixes of a save (`src/whitespace_fixes.rs`): in a file git tracks they
+//! touch only the lines you changed (and the end of the file only when it changed), in a file it
+//! doesn't know they touch the whole file.
 //!
 //! Each test makes a git repository in a temporary directory and opens its files by absolute
 //! path, so they don't depend on the working directory.

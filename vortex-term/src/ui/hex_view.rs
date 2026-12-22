@@ -1,6 +1,5 @@
-//! Drawing the hex view (this fork): a screen that shows bytes in rows of offsets, hex digits (or
-//! bits) and ASCII characters. See `commands/hex.rs` for its keys and `vortex_view::hex` for the
-//! bytes.
+//! Drawing the hex view: a screen that shows bytes in rows of offsets, hex digits (or bits) and
+//! ASCII characters. See `commands/hex.rs` for its keys and `vortex_view::hex` for the bytes.
 //!
 //! ```text
 //! 0x00000000  89 50 4e 47 0d 0a 1a 0a  00 00 00 0d 49 48 44 52  .PNG........IHDR

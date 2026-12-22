@@ -1,4 +1,4 @@
-//! Selective soft wrap (this fork): with soft wrap on, the lines of some syntax nodes (a language's
+//! Selective soft wrap: with soft wrap on, the lines of some syntax nodes (a language's
 //! `soft-wrap.except`, Markdown's tables and code blocks) don't wrap. They stay one visual line
 //! each, extend past the right edge, and share the view's sideways offset, while the other lines
 //! wrap to the window and always start at its left edge.
@@ -52,7 +52,7 @@ impl UnwrappedLines {
     }
 
     /// These lines but `wrapped` (sorted, disjoint): lines that always wrap whatever the rest
-    /// does (this fork: a Folio document's shell blocks).
+    /// does (a Folio document's shell blocks).
     pub fn without(&self, wrapped: &UnwrappedLines) -> Self {
         let mut kept = Vec::new();
         for range in self.ranges() {

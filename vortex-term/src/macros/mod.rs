@@ -1,5 +1,5 @@
-//! Macros you keep (this fork): the literal register, playback one step at a time, and saved
-//! macros in `space a`.
+//! Macros you keep: the literal register, playback one step at a time, and saved macros in `space
+//! a`.
 //!
 //! - [`literal`]: a paste from the literal register (`=`) while recording becomes the text it
 //!   pasted, so the macro inserts what was yanked when it was recorded.

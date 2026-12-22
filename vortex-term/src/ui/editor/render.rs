@@ -24,8 +24,8 @@ use tui::{buffer::Buffer as Surface, text::Span};
 use super::EditorView;
 
 impl EditorView {
-    /// The glitch over the ghost text of error diagnostics just drawn (this fork): over the
-    /// characters only, not the spaces between words, and only when the theme sets a rate.
+    /// The glitch over the ghost text of error diagnostics just drawn: over the characters only,
+    /// not the spaces between words, and only when the theme sets a rate.
     pub(super) fn glitch_diagnostics(&mut self, editor: &Editor, surface: &mut Surface) {
         let rate = editor.theme.effects().glitch_diagnostics;
         let Some(glitch) = self.diagnostic_glitch.at(rate) else {
@@ -66,8 +66,8 @@ impl EditorView {
         let text_annotations = view.text_annotations(doc, Some(theme));
         let mut decorations = DecorationManager::default();
 
-        // with selective soft wrap (this fork) the lines are scrolled sideways by different
-        // amounts: each line draws the rulers, first, at its own offset
+        // with selective soft wrap the lines are scrolled sideways by different amounts: each line
+        // draws the rulers, first, at its own offset
         let selective = doc.text_format(inner.width, None).is_selective();
         if selective {
             let (columns, style) = Self::rulers(editor, doc, theme);
@@ -133,7 +133,7 @@ impl EditorView {
             if let Some(tabstops) = Self::tabstop_highlights(doc, theme) {
                 overlays.push(tabstops);
             }
-            // looking around in watch mode (this fork), your cursor is drawn as in select mode
+            // looking around in watch mode, your cursor is drawn as in select mode
             let mode = if crate::modes::looking_around(editor) {
                 Mode::Select
             } else {
@@ -544,7 +544,7 @@ impl EditorView {
 
             let Position { col, .. } =
                 visual_offset_from_block(text, cursor, cursor, &text_format, text_annotations).0;
-            // the cursor's line may be scrolled sideways or not (this fork: selective soft wrap)
+            // the cursor's line may be scrolled sideways or not (selective soft wrap)
             let offset =
                 text_format.col_offset(text.char_to_line(cursor), view_offset.horizontal_offset);
 

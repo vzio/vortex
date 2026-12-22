@@ -209,7 +209,7 @@ impl EditorView {
                 highlight: get_scope_of("diagnostic.error"),
                 ranges: error_vec,
             },
-            // conflict blocks (this fork) look like errors in themes that don't style them
+            // conflict blocks look like errors in themes that don't style them
             OverlayHighlights::Homogeneous {
                 highlight: theme
                     .find_highlight_exact("diagnostic.conflict")

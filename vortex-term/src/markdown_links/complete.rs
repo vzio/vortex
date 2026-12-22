@@ -1,5 +1,5 @@
-//! Link completion (this fork): a built-in completion source next to paths and words, in
-//! Markdown buffers only, through the usual completion menu.
+//! Link completion: a built-in completion source next to paths and words, in Markdown buffers only,
+//! through the usual completion menu.
 //!
 //! - `[[` offers the notes, the Markdown files of the work tree by name, the closest to the file
 //!   first (a name several files share is offered by its path in the work tree, `docs/setup`);

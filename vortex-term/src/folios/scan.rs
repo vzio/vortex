@@ -1,6 +1,6 @@
-//! The Folio documents of a repository, read as text (this fork, see FORK.md, "Folio
-//! documents"): for `:folio-open`'s picker and Codex's Index. No render, no git: each file's
-//! title, its diagrams, snippets and references, and the paths they name.
+//! The Folio documents of a repository, read as text (see FORK.md, "Folio documents"): for
+//! `:folio-open`'s picker and Codex's Index. No render, no git: each file's title, its diagrams,
+//! snippets and references, and the paths they name.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

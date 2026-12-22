@@ -8,8 +8,7 @@ use vortex_core::command_line::Args;
 use vortex_view::document::DEFAULT_LANGUAGE_NAME;
 use vortex_view::editor::ConfigEvent;
 
-/// `:language-themes` (this fork): the languages' themes back on after an explicit `:theme`, or
-/// off.
+/// `:language-themes`: the languages' themes back on after an explicit `:theme`, or off.
 pub(super) fn language_themes(
     cx: &mut compositor::Context,
     _args: Args,
@@ -46,7 +45,7 @@ pub(super) fn theme(
                     if !(true_color || theme.is_16_color()) {
                         bail!("Unsupported theme: theme requires true color support");
                     }
-                    // a preview starts from the main theme, not a language's (this fork)
+                    // a preview starts from the main theme, not a language's
                     if !cx.editor.themes.previewing() {
                         cx.editor.restore_main_theme();
                     }
@@ -66,7 +65,7 @@ pub(super) fn theme(
                     bail!("Unsupported theme: theme requires true color support");
                 }
                 cx.editor.set_theme(theme)?;
-                // an explicit theme overrides the languages' themes (this fork) until
+                // an explicit theme overrides the languages' themes until
                 // `:language-themes` or quitting
                 cx.editor.themes.languages.overridden = true;
             } else {

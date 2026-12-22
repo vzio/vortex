@@ -1,6 +1,6 @@
-//! The rulers of a view whose lines are scrolled sideways by different amounts (this fork:
-//! selective soft wrap): each visual line draws them at its own offset, so a ruler stays on the
-//! same column of the text on the lines that wrap and on those that don't.
+//! The rulers of a view whose lines are scrolled sideways by different amounts (selective soft
+//! wrap): each visual line draws them at its own offset, so a ruler stays on the same column of the
+//! text on the lines that wrap and on those that don't.
 //!
 //! Without selective soft wrap every line has the same offset and `EditorView::render_rulers`
 //! draws them down the whole view at once.

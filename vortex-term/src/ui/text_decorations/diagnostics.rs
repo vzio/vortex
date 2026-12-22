@@ -51,7 +51,7 @@ pub struct InlineDiagnostics<'a> {
     state: InlineDiagnosticAccumulator<'a>,
     eol_diagnostics: DiagnosticFilter,
     styles: Styles,
-    /// Where the ghost text of errors is drawn, kept for a glitch over it (this fork).
+    /// Where the ghost text of errors is drawn, kept for a glitch over it.
     glitch_cells: Option<&'a RefCell<Vec<(u16, u16)>>>,
 }
 
@@ -125,7 +125,7 @@ impl Renderer<'_, '_> {
         let width = self.renderer.viewport.width;
         let viewport_x = self.renderer.viewport.x;
         // `col` and `draw_col` are columns of the text; the line may be scrolled sideways by
-        // `offset` (this fork: with selective soft wrap, or soft wrap off)
+        // `offset` (with selective soft wrap, or soft wrap off)
         let offset = self.renderer.offset.col;
         let start_col = col.saturating_sub(offset) as u16;
         let mut end_col = start_col;

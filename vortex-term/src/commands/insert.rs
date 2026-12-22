@@ -173,7 +173,7 @@ pub fn insert_newline(cx: &mut Context) {
     let mut new_text = String::new();
 
     let mut last_pos = 0;
-    // Markdown (this fork): `Enter` continues list items and block quotes
+    // Markdown: `Enter` continues list items and block quotes
     let markdown = config.continue_comments && crate::markdown_writing::is_markdown(doc);
     let cursors: Vec<usize> = if markdown {
         selection.iter().map(|range| range.cursor(text)).collect()

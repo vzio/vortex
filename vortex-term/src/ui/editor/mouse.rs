@@ -17,7 +17,7 @@ use vortex_view::{
 use super::EditorView;
 
 impl EditorView {
-    /// Runs the command of the mode bar's badge under a click (this fork).
+    /// Runs the command of the mode bar's badge under a click.
     fn click_modebar(
         &mut self,
         event: &MouseEvent,
@@ -79,7 +79,7 @@ impl EditorView {
             }
         }
 
-        // a screen's window (this fork) takes the mouse over it
+        // a screen's window takes the mouse over it
         {
             let mut ccx = Context {
                 editor: cxt.editor,
@@ -219,8 +219,7 @@ impl EditorView {
                 commands::scroll(cxt, offset, direction, false);
 
                 cxt.editor.tree.focus = current_view;
-                // the focus may be a screen's window (this fork): it has no text cursor to keep
-                // in view
+                // the focus may be a screen's window: it has no text cursor to keep in view
                 if cxt.editor.tree.try_get(current_view).is_some() {
                     cxt.editor.ensure_cursor_in_view(current_view);
                 }

@@ -1,4 +1,4 @@
-//! Diagrams drawn as text (this fork): Mermaid source in, lines of styled cells out, for a
+//! Diagrams drawn as text: Mermaid source in, lines of styled cells out, for a
 //! width. The render mode draws ```` ```mermaid ```` blocks with it; it is built to be reused
 //! (Codex's maps), so it knows nothing of pages.
 //!

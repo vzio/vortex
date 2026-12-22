@@ -1,5 +1,5 @@
-//! Tests of the command palette's recent commands (this fork): the commands run this session
-//! first, most recent first, winning ties; in memory only.
+//! Tests of the command palette's recent commands: the commands run this session first, most recent
+//! first, winning ties; in memory only.
 
 use super::git_log::Session;
 

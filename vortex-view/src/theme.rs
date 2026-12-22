@@ -32,8 +32,8 @@ pub const BUILT_IN_THEMES: &[&str] = &[
     "base16_default",
 ];
 
-/// Vortex's own family of themes (this fork): the checks that cover them, like the contrast
-/// test, loop over this list, so a theme added here can't be forgotten there.
+/// Vortex's own family of themes: the checks that cover them, like the contrast test, loop over
+/// this list, so a theme added here can't be forgotten there.
 pub const VORTEX_THEMES: &[&str] = &[DEFAULT_THEME_NAME, PHOSPHOR_THEME_NAME, MONO_THEME_NAME];
 
 /// The name of the mono theme (`mono_theme.toml`): Alabaster Mono's sober greys, in Vortex's
@@ -47,8 +47,8 @@ pub const PHOSPHOR_THEME_NAME: &str = "vortex_phosphor";
 /// [`BUILT_IN_THEMES`], so no completer or checker shows it).
 pub const MATRIX_ALIAS: &str = "matrix";
 
-/// Codex's tints, one per top folder in turn (this fork): each its own scope, or else a syntax
-/// scope every theme has (see [`Theme::codex_tint`]).
+/// Codex's tints, one per top folder in turn: each its own scope, or else a syntax scope every
+/// theme has (see [`Theme::codex_tint`]).
 pub const CODEX_TINTS: [(&str, &str); 6] = [
     ("ui.codex.tint.1", "type"),
     ("ui.codex.tint.2", "string"),
@@ -305,7 +305,7 @@ impl Loader {
         let mut palette = Map::new();
         palette.insert(String::from("palette"), palette_values);
 
-        // the effects (this fork) are merged key by key too
+        // the effects are merged key by key too
         let effects =
             crate::effects::merge(parent_theme_toml.get("effects"), theme_toml.get("effects"));
 
@@ -390,7 +390,7 @@ pub struct Theme {
     /// is called many times per frame, so we optimize lookups.
     scope_index: HashMap<String, Highlight>,
     rainbow_length: usize,
-    /// The `[effects]` table (this fork).
+    /// The `[effects]` table.
     effects: Effects,
 }
 
@@ -448,7 +448,7 @@ fn build_theme_values(
         .unwrap_or_default();
     // remove inherits from value to prevent errors
     let _ = values.remove("inherits");
-    // the effects (this fork) aren't a style
+    // the effects aren't a style
     let effects = values
         .remove("effects")
         .map(|value| Effects::parse(value, |color| palette.parse_color(color), &mut warnings))
@@ -560,8 +560,8 @@ impl Theme {
     }
 
     /// The style of `scope` (or of a broader scope, as with [`Theme::try_get`]), or else the
-    /// style of `fallback`. For scopes a theme may not have yet, like `conflict` (this fork),
-    /// which falls back to `error`.
+    /// style of `fallback`. For scopes a theme may not have yet, like `conflict`, which falls back
+    /// to `error`.
     pub fn get_or(&self, scope: &str, fallback: &str) -> Style {
         self.try_get(scope).unwrap_or_else(|| self.get(fallback))
     }
@@ -579,8 +579,8 @@ impl Theme {
         }
     }
 
-    /// The characters a picker's fuzzy match found (this fork): `ui.picker.match`, else `special`
-    /// (which is also a syntax scope, Rust's `?` and `derive`), bold.
+    /// The characters a picker's fuzzy match found: `ui.picker.match`, else `special` (which is
+    /// also a syntax scope, Rust's `?` and `derive`), bold.
     pub fn picker_match(&self) -> Style {
         self.try_get_exact("ui.picker.match")
             .unwrap_or_else(|| self.get("special"))
@@ -612,8 +612,8 @@ impl Theme {
         .add_modifier(Modifier::BOLD)
     }
 
-    /// What a Folio document marks (this fork, see FORK.md, "Folio documents"), each a foreground
-    /// from its scope or else a fallback: your relations `ui.codex.mine` (else `hint`), new ones
+    /// What a Folio document marks (see FORK.md, "Folio documents"), each a foreground from its
+    /// scope or else a fallback: your relations `ui.codex.mine` (else `hint`), new ones
     /// `ui.codex.new` (else `diff.plus`), snippets changed since the pin `ui.codex.changed` (else
     /// `warning`), what is gone `ui.codex.gone` (else `error`).
     pub fn codex_mark(&self, mark: &str) -> Style {
@@ -682,7 +682,7 @@ impl Theme {
         self.rainbow_length
     }
 
-    /// The theme's effects (this fork): all off for a theme without an `[effects]` table.
+    /// The theme's effects: all off for a theme without an `[effects]` table.
     pub fn effects(&self) -> &Effects {
         &self.effects
     }

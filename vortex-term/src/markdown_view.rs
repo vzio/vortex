@@ -1,5 +1,5 @@
-//! The Markdown render mode (this fork, see FORK.md, "Markdown render mode"): a Markdown buffer
-//! shown as a rendered, read-only page, one key away from its source.
+//! The Markdown render mode (see FORK.md, "Markdown render mode"): a Markdown buffer shown as a
+//! rendered, read-only page, one key away from its source.
 //!
 //! It isn't a buffer: it is a screen ([`KIND`], see FORK.md, "Screens") that covers
 //! the text window of its source, and [`crate::screens`] draws it in that window and routes its
@@ -510,7 +510,7 @@ impl MarkdownView {
         }
     }
 
-    /// Whether the page is a Folio document's (this fork).
+    /// Whether the page is a Folio document's.
     fn is_folio(&self, editor: &Editor) -> bool {
         editor
             .document(self.doc)
@@ -587,8 +587,8 @@ pub fn markdown_of(editor: &mut Editor) -> Option<&mut MarkdownView> {
     editor.screens.state_mut::<MarkdownView>(screen)
 }
 
-/// The render mode of the focused text window's buffer (this fork): its page, a screen over the
-/// window (`Esc` and `V` show the source again), at `start`. Says why not when it can't.
+/// The render mode of the focused text window's buffer: its page, a screen over the window (`Esc`
+/// and `V` show the source again), at `start`. Says why not when it can't.
 pub fn open(editor: &mut Editor, start: Start) -> bool {
     match MarkdownView::open(editor, start) {
         Ok(markdown) => {
@@ -636,8 +636,7 @@ pub fn close(editor: &mut Editor, sync: bool) {
     crate::screens::close(editor, view);
 }
 
-/// `V`, `:markdown-view` (this fork): the render mode of the focused Markdown buffer, or back to
-/// its source.
+/// `V`, `:markdown-view`: the render mode of the focused Markdown buffer, or back to its source.
 pub fn toggle(editor: &mut Editor) {
     if markdown_of(editor).is_some() {
         close(editor, true);

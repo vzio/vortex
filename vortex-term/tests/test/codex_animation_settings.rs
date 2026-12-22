@@ -1,4 +1,4 @@
-//! The settings of Codex's animations (this fork): `[editor.codex.animations]`, and `:set` taking
+//! The settings of Codex's animations: `[editor.codex.animations]`, and `:set` taking
 //! `false`, `true` and `auto` at run time.
 
 use vortex_term::application::Application;

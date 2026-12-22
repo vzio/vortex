@@ -85,9 +85,9 @@ impl Serialize for Mode {
     }
 }
 
-/// Marks drawn on characters that may hide (this fork): each a mark before the character
-/// (`<U+202E`) and one over it (`>`), or, for a character that is part of another grapheme, the
-/// whole mark (`<U+200D>`) after that grapheme.
+/// Marks drawn on characters that may hide: each a mark before the character (`<U+202E`) and one
+/// over it (`>`), or, for a character that is part of another grapheme, the whole mark (`<U+200D>`)
+/// after that grapheme.
 #[derive(Debug, Clone, Default)]
 pub struct CharMarks {
     pub before: Vec<InlineAnnotation>,
@@ -100,7 +100,7 @@ pub struct Document {
     selections: HashMap<ViewId, Selection>,
     view_data: HashMap<ViewId, ViewData>,
     pub active_snippet: Option<ActiveSnippet>,
-    /// The bookmarks of its lines (this fork).
+    /// The bookmarks of its lines.
     pub bookmarks: crate::bookmarks::Marks,
 
     /// What language servers and features draw over the text.
@@ -157,8 +157,8 @@ pub struct Document {
     pub(crate) modified_since_accessed: bool,
 
     pub(crate) diagnostics: Vec<Diagnostic>,
-    /// Whether git reports the file as unmerged (this fork): its conflict blocks are then
-    /// diagnostics, found again on every edit.
+    /// Whether git reports the file as unmerged: its conflict blocks are then diagnostics, found
+    /// again on every edit.
     conflicted: bool,
     pub(crate) language_servers: HashMap<LanguageServerName, Arc<Client>>,
 
@@ -411,8 +411,8 @@ impl Document {
         Self::from(text, None, config, syn_loader)
     }
 
-    /// The lines of the screen `screen` as a read-only text (this fork: a terminal's in view
-    /// mode), named `name`, `text` with `selection` in the window `view` and its top at `top`.
+    /// The lines of the screen `screen` as a read-only text (a terminal's in view mode), named
+    /// `name`, `text` with `selection` in the window `view` and its top at `top`.
     pub fn screen_lines(
         screen: crate::screen::ScreenId,
         name: String,
@@ -425,10 +425,9 @@ impl Document {
         doc
     }
 
-    /// A file as it was at a commit (this fork): `text` read-only, named `src/main.rs @
-    /// a1b2c3d`, highlighted as `past.path`'s language, with the hunks of the commit marked
-    /// against `other` (the version on the other side of the commit; `None`: there is none, all of
-    /// it is marked).
+    /// A file as it was at a commit: `text` read-only, named `src/main.rs @ a1b2c3d`, highlighted
+    /// as `past.path`'s language, with the hunks of the commit marked against `other` (the version
+    /// on the other side of the commit; `None`: there is none, all of it is marked).
     pub fn past_version(
         text: Rope,
         past: Past,

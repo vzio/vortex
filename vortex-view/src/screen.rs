@@ -1,5 +1,5 @@
-//! Screens (this fork): what a window shows when it isn't a text document. A window's content is
-//! either a **text document** ([`crate::Document`], in `editor.documents`, shown by a text window,
+//! Screens: what a window shows when it isn't a text document. A window's content is either a
+//! **text document** ([`crate::Document`], in `editor.documents`, shown by a text window,
 //! [`crate::View`]) or a **screen** ([`Screen`], in [`Editor::screens`], shown by a screen's
 //! window, [`ScreenView`]): a terminal, the hex view, a diff, a Markdown page, the debug panel.
 //! Each is a type of its own with its own rules:
@@ -537,8 +537,8 @@ impl Editor {
         self._refresh();
     }
 
-    /// The terminal `screen`'s lines (its normal mode, this fork) go: the text window over its
-    /// window closes, and its live screen shows again, at its bottom.
+    /// The terminal `screen`'s lines (its normal mode) go: the text window over its window closes,
+    /// and its live screen shows again, at its bottom.
     pub fn drop_terminal_lines(&mut self, screen: ScreenId) {
         let Some(terminal) = self.terminals.get_mut(screen) else {
             return;

@@ -1,7 +1,7 @@
-//! Whitespace rendering (this fork), end to end: `[editor.whitespace] render` draws line breaks
-//! (`\n`, `\r\n`, a lone `\r`), tabs (`\t` and its padding, `→` in one cell), spaces, nbsp and
-//! nnbsp, and the glyph of a break takes its cells in the layout: end-of-line virtual text starts
-//! after it, the cursor and selection cover all of it, and soft wrap never cuts it.
+//! Whitespace rendering, end to end: `[editor.whitespace] render` draws line breaks (`\n`, `\r\n`,
+//! a lone `\r`), tabs (`\t` and its padding, `→` in one cell), spaces, nbsp and nnbsp, and the
+//! glyph of a break takes its cells in the layout: end-of-line virtual text starts after it, the
+//! cursor and selection cover all of it, and soft wrap never cuts it.
 //!
 //! The tests open a file in a small terminal and read the drawn cells.
 

@@ -114,9 +114,9 @@ pub enum Block {
         /// Its lines all come from its first line of the source (a snippet, a diagram drawn).
         drawn: bool,
     },
-    /// A Folio document's runnable block (this fork, see `crate::folios::runs`): its caption
-    /// (the shell, the last run's result), then its lines, which wrap at the window's width
-    /// instead of scrolling sideways, so that every character of a command is on the screen.
+    /// A Folio document's runnable block (see `crate::folios::runs`): its caption (the shell, the
+    /// last run's result), then its lines, which wrap at the window's width instead of scrolling
+    /// sideways, so that every character of a command is on the screen.
     Run {
         caption: Vec<(String, Style)>,
         lines: Vec<Vec<(String, Style)>>,
@@ -174,8 +174,8 @@ pub enum Target {
     Footnote(String),
     /// Back from a footnote to its first reference.
     FootnoteBack(String),
-    /// A place in the repository a Folio document names (this fork): `src/auth.rs:12-30` or a
-    /// symbol's path, as written.
+    /// A place in the repository a Folio document names: `src/auth.rs:12-30` or a symbol's path, as
+    /// written.
     Place(String),
 }
 
@@ -282,7 +282,7 @@ pub struct Diagrams<'a> {
     pub commands: &'a std::collections::BTreeMap<String, String>,
     /// The drawings made so far.
     pub drawings: &'a Drawings,
-    /// What a Folio document adds (this fork), when the page is one.
+    /// What a Folio document adds, when the page is one.
     pub folio: Option<&'a dyn Additions>,
 }
 
@@ -298,8 +298,8 @@ pub struct Snippet {
     pub target: String,
 }
 
-/// What a Folio document (this fork, see `crate::folios::show`) adds to its page, by the byte in
-/// the source where each thing starts.
+/// What a Folio document (see `crate::folios::show`) adds to its page, by the byte in the source
+/// where each thing starts.
 pub trait Additions {
     /// The snippet whose line starts at `at`, if one does.
     fn snippet(&self, at: usize) -> Option<Snippet>;

@@ -85,7 +85,7 @@ impl PreviewCache {
 pub enum CachedPreview {
     Document(Box<Document>),
     Directory(Vec<(String, bool)>),
-    /// A binary file, previewed in the hex view (this fork), which reads only what it shows.
+    /// A binary file, previewed in the hex view, which reads only what it shows.
     Binary(Box<vortex_view::hex::HexBuffer>),
     LargeFile,
     NotFound,

@@ -1,6 +1,5 @@
-//! Codex (this fork): the repository as an Atlas, from its folders down to one file's
-//! functions and their calls. Facts only: what the code and the language
-//! servers say, never a guess.
+//! Codex: the repository as an Atlas, from its folders down to one file's functions and their
+//! calls. Facts only: what the code and the language servers say, never a guess.
 //!
 //! - [`screen`]: the screen's state, its cursor, focus, zoom and keys; [`kind`], what the windows
 //!   and the editor ask of it.

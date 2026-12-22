@@ -1,5 +1,5 @@
-//! Choosing a debugger template for a program (this fork): `vx --debug <program> [-- args]`, and
-//! the template picker when the current file's language has no debugger.
+//! Choosing a debugger template for a program: `vx --debug <program> [-- args]`, and the template
+//! picker when the current file's language has no debugger.
 //!
 //! Everything is decided by the debugger configs (`languages.toml`) and what is installed, never
 //! by the name of a language or an adapter:

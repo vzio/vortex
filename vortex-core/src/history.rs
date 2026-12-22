@@ -127,12 +127,12 @@ impl History {
         self.revisions.is_empty()
     }
 
-    /// Folds everything committed since a moment into one revision (this fork: a played macro
-    /// is one undo step): `base` was the current revision and `len` the number of revisions at
-    /// that moment, and `original` the state at `base`. The revisions committed since are
-    /// dropped, undos and redos between them included, and one revision goes from `base`
-    /// straight to the current state, with `selection` restored by redo. Returns whether the
-    /// history changed. Nothing changes when nothing was committed since.
+    /// Folds everything committed since a moment into one revision (a played macro is one undo
+    /// step): `base` was the current revision and `len` the number of revisions at that moment, and
+    /// `original` the state at `base`. The revisions committed since are dropped, undos and redos
+    /// between them included, and one revision goes from `base` straight to the current state, with
+    /// `selection` restored by redo. Returns whether the history changed. Nothing changes when
+    /// nothing was committed since.
     pub fn squash(
         &mut self,
         base: usize,

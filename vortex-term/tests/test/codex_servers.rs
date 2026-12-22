@@ -1,7 +1,7 @@
-//! Codex starts the language servers it needs (this fork, `editor.codex.start-servers`): opened
-//! on a repository with no buffer of its language, it starts the language's server, as opening
-//! a file would, and its sections fill; with the setting off, or a server that can't start,
-//! the sections say why nothing answers and what to do about it.
+//! Codex starts the language servers it needs (`editor.codex.start-servers`): opened on a
+//! repository with no buffer of its language, it starts the language's server, as opening a file
+//! would, and its sections fill; with the setting off, or a server that can't start, the sections
+//! say why nothing answers and what to do about it.
 
 use std::path::Path;
 use std::time::{Duration, Instant};

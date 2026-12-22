@@ -13,7 +13,7 @@ pub struct Info {
     pub width: u16,
     /// Body height.
     pub height: u16,
-    /// The lines of the body that separate groups (this fork), drawn dim.
+    /// The lines of the body that separate groups, drawn dim.
     pub separators: Vec<u16>,
 }
 
@@ -64,8 +64,8 @@ impl Info {
         }
     }
 
-    /// An infobox in groups (this fork): each group's entries under a separator line with its
-    /// label (`── files ───`), or without one for `None`. The keys line up across groups.
+    /// An infobox in groups: each group's entries under a separator line with its label (`── files
+    /// ───`), or without one for `None`. The keys line up across groups.
     pub fn grouped<T, K, V>(title: T, sections: &[Section<'_, K, V>]) -> Self
     where
         T: Into<Cow<'static, str>>,

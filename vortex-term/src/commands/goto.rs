@@ -13,7 +13,7 @@ pub(super) fn goto_previous_buffer(cx: &mut Context) {
 
 pub(super) fn goto_buffer(editor: &mut Editor, direction: Direction, count: usize) {
     let current = view!(editor).doc;
-    // the buffers to go through: not a screen's lines (this fork: a terminal's in view mode)
+    // the buffers to go through: not a screen's lines (a terminal's in view mode)
     let ids: Vec<DocumentId> = editor
         .documents
         .keys()
@@ -94,8 +94,8 @@ pub(super) fn goto_window_bottom(cx: &mut Context) {
     goto_window(cx, Align::Bottom)
 }
 
-/// The place a jump leaves, to record once it lands with [`Editor::record_jump`] (this fork:
-/// history). Commits the changes made so far, so that undo and the jump agree.
+/// The place a jump leaves, to record once it lands with [`Editor::record_jump`] (history). Commits
+/// the changes made so far, so that undo and the jump agree.
 pub(crate) fn jump_from(view: &mut View, doc: &mut Document) -> Place {
     doc.append_changes_to_history(view);
     Place::Text {
@@ -360,7 +360,7 @@ pub(super) fn goto_next_change_impl(cx: &mut Context, direction: Direction) {
     let motion = move |editor: &mut Editor| {
         let (view, doc) = current!(editor);
         let doc_text = doc.text().slice(..);
-        // a past version (this fork): its commit's hunks
+        // a past version: its commit's hunks
         let diff_handle = if let Some(diff_handle) = doc.diff_handle().or(doc.past_marks()) {
             diff_handle
         } else {

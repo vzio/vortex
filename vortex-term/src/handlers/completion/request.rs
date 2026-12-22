@@ -241,7 +241,7 @@ fn request_completions(
             savepoint.clone(),
         ));
     }
-    // in a Markdown link (this fork), the link's own completion: notes, paths, headings
+    // in a Markdown link, the link's own completion: notes, paths, headings
     if let Some(link_completion_request) = crate::markdown_links::complete::completion(
         links,
         doc.selection(view.id).clone(),

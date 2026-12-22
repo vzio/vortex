@@ -144,8 +144,8 @@ impl Document {
             .or_else(|| config.soft_wrap.wrap_indicator.clone())
             .unwrap_or_else(|| "↪ ".into());
         let tab_width = self.tab_width() as u16;
-        // a screen's lines (this fork) are already as wide as its window was
-        // lines that always wrap (this fork): with soft wrap off, only they wrap
+        // a screen's lines are already as wide as its window was
+        // lines that always wrap: with soft wrap off, only they wrap
         let always = self.wrapping.always();
         let soft_wrap = (enable_soft_wrap || !always.is_empty())
             && viewport_width > 10
@@ -180,14 +180,14 @@ impl Document {
         }
     }
 
-    /// Whether whitespace rendering may draw glyphs in this document (this fork): not in a
-    /// screen's lines, such as a terminal's, which aren't text you edit.
+    /// Whether whitespace rendering may draw glyphs in this document: not in a screen's lines, such
+    /// as a terminal's, which aren't text you edit.
     pub fn draws_whitespace(&self) -> bool {
         self.read_only.lines_of().is_none()
     }
 
-    /// How many cells line breaks take in this document's layout (this fork): the widths of their
-    /// glyphs when whitespace rendering draws line breaks, else 1.
+    /// How many cells line breaks take in this document's layout: the widths of their glyphs when
+    /// whitespace rendering draws line breaks, else 1.
     pub fn line_break_widths(&self) -> vortex_core::doc_formatter::LineBreakWidths {
         use crate::editor::{WhitespaceRenderValue, MAX_WHITESPACE_GLYPH_WIDTH};
         use vortex_core::unicode::width::UnicodeWidthStr;

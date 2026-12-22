@@ -1,9 +1,9 @@
-//! Codex (this fork): the Bibliography through the real editor, against the scripted fake server
+//! Codex: the Bibliography through the real editor, against the scripted fake server
 //! (`tests/fake_lsp/main.rs`) and a repository made with the `git` command: what each node's
 //! sections list (Dependencies, Changes with, import cycles, Implementations, Definition, Type
-//! definition, References streamed and grouped), which are left out where no server answers
-//! them, `Enter` on each kind of entry (and `ga` back), a package as a node with its docs, the
-//! Atlas's relations and `:codex-browse`.
+//! definition, References streamed and grouped), which are left out where no server answers them,
+//! `Enter` on each kind of entry (and `ga` back), a package as a node with its docs, the Atlas's
+//! relations and `:codex-browse`.
 //!
 //! The sections' contents are read from the Index the screen holds (`Codex::index`), its text
 //! from the sheet it drew. Every wait has a deadline (`until`), never a fixed sleep alone.

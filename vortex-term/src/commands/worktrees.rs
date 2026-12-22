@@ -1,9 +1,9 @@
-//! `:worktrees` (`:wt`, this fork, see FORK.md, "Worktrees"): a picker of the repository's
-//! worktrees, the current one first and marked, the others by when they were last modified,
-//! newest first. It opens at once with their paths and branches; their uncommitted changes,
-//! unpushed commits and last modified times fill in from the background, a few worktrees at a
-//! time from the top, in the dashboard's loading style. `Enter` does what `:cd <worktree>` does, nothing more. Only local
-//! git is read, never the network.
+//! `:worktrees` (`:wt`, see FORK.md, "Worktrees"): a picker of the repository's worktrees, the
+//! current one first and marked, the others by when they were last modified, newest first. It opens
+//! at once with their paths and branches; their uncommitted changes, unpushed commits and last
+//! modified times fill in from the background, a few worktrees at a time from the top, in the
+//! dashboard's loading style. `Enter` does what `:cd <worktree>` does, nothing more. Only local git
+//! is read, never the network.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};

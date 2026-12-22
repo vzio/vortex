@@ -18,7 +18,7 @@ pub(super) fn yank_to_clipboard(cx: &mut Context) {
     exit_select_mode(cx);
 }
 
-// `file:lines` (this fork): see `crate::yank_place`
+// `file:lines`: see `crate::yank_place`
 pub(super) fn yank_place(cx: &mut Context) {
     crate::yank_place::yank_selections(cx.editor, crate::yank_place::Form::Lines);
     exit_select_mode(cx);
@@ -297,7 +297,7 @@ pub(crate) fn replace_selections_with_register(editor: &mut Editor, register: ch
 }
 
 /// Replaces each selection with its value (the last value for the selections after the last),
-/// repeated `count` times: `R`, and a literal insertion of a macro (this fork).
+/// repeated `count` times: `R`, and a literal insertion of a macro.
 pub(crate) fn replace_selections_with_values(editor: &mut Editor, values: &[String], count: usize) {
     let Some(last) = values.last() else {
         return;
@@ -350,7 +350,7 @@ pub(crate) fn paste(editor: &mut Editor, register: char, pos: Paste, count: usiz
 }
 
 /// Pastes each selection's value (the last value for the selections after the last), repeated
-/// `count` times: `p`, `P`, `C-r`, and a literal insertion of a macro (this fork).
+/// `count` times: `p`, `P`, `C-r`, and a literal insertion of a macro.
 pub(crate) fn paste_values(editor: &mut Editor, values: &[String], pos: Paste, count: usize) {
     let mode = editor.mode;
     let (view, doc) = current!(editor);

@@ -1,5 +1,5 @@
-//! Yanking places (this fork): `src/main.rs:42`, `src/main.rs:12-14`, to the clipboard, from the
-//! selections (`Space :`) and from the rows of the pickers that list places (`C-y`).
+//! Yanking places: `src/main.rs:42`, `src/main.rs:12-14`, to the clipboard, from the selections
+//! (`Space :`) and from the rows of the pickers that list places (`C-y`).
 //!
 //! A path is relative to the workspace root (the folder with `.git`, `.jj`, ... above the working
 //! directory) when the file is in it, absolute otherwise or when asked for. Lines count from 1.
@@ -64,7 +64,7 @@ fn range_place(path: &str, text: RopeSlice, range: &Range, form: Form) -> String
 /// The places of the selections of the focused view, one per selection, without repeats.
 pub fn selection_places(editor: &Editor, form: Form) -> Result<Vec<String>, &'static str> {
     let (view, doc) = vortex_view::current_ref!(editor);
-    // a past version (this fork) is the file at a commit: `src/main.rs:12-14 @ a1b2c3d`
+    // a past version is the file at a commit: `src/main.rs:12-14 @ a1b2c3d`
     let (path, commit) = match (doc.path(), doc.past()) {
         (Some(path), _) => (path, None),
         (None, Some(past)) => (past.path.as_path(), Some(past.short_id.as_str())),

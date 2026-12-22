@@ -601,11 +601,10 @@ impl Hold {
     }
 }
 
-/// The forms held through an animation (this fork's animated minimap and Atlas): while the
-/// camera moves, each node keeps the form it was first drawn with, or loses room for it, never
-/// gains: a box may become a smaller box, a block or a blip, never the other way, so no card
-/// flickers between forms as the scale crosses the room a form needs. The frame after the
-/// animation is placed afresh, as snapping would.
+/// The forms held through an animation: while the camera moves, each node keeps the form it was
+/// first drawn with, or loses room for it, never gains: a box may become a smaller box, a block or
+/// a blip, never the other way, so no card flickers between forms as the scale crosses the room a
+/// form needs. The frame after the animation is placed afresh, as snapping would.
 #[derive(Debug, Clone, Default)]
 pub struct Held {
     forms: HashMap<NodeId, Hold>,

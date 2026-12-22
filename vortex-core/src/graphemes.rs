@@ -23,7 +23,7 @@ pub fn tab_width_at(visual_x: usize, tab_width: u16) -> usize {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Grapheme<'a> {
     /// A line break, `width` cells wide: 1, or the width of its glyph when whitespace rendering
-    /// draws it (this fork: [`crate::doc_formatter::LineBreakWidths`]).
+    /// draws it ([`crate::doc_formatter::LineBreakWidths`]).
     Newline {
         ending: LineEnding,
         width: u8,
@@ -31,8 +31,7 @@ pub enum Grapheme<'a> {
     Tab {
         width: usize,
     },
-    /// A carriage return that isn't part of a line break (this fork), `width` cells wide like a
-    /// line break.
+    /// A carriage return that isn't part of a line break, `width` cells wide like a line break.
     CarriageReturn {
         width: u8,
     },

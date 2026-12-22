@@ -282,7 +282,7 @@ impl Editor {
         let id = if let Some(id) = id {
             id
         } else {
-            // a binary file opens in the hex view (this fork), without being read
+            // a binary file opens in the hex view, without being read
             if crate::hex::file_is_binary(&path) {
                 return self.open_binary(&path, action);
             }
@@ -343,7 +343,7 @@ impl Editor {
             ReplaceDoc(ViewId, DocumentId),
         }
 
-        // the windows parked under a cover too (this fork)
+        // the windows parked under a cover too
         let actions: Vec<Action> = self
             .tree
             .all_views_mut()
@@ -380,8 +380,8 @@ impl Editor {
             return Ok(());
         };
 
-        // the last text window, kept parked while screens are shown (this fork), shows another
-        // buffer, or a new one
+        // the last text window, kept parked while screens are shown, shows another buffer, or a new
+        // one
         let stale: Vec<ViewId> = self
             .tree
             .all_views()

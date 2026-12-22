@@ -69,7 +69,7 @@ pub fn format_relative_time(timestamp: i64, timezone_offset: i32) -> String {
     format!("{value} {unit} {label}")
 }
 
-/// How long ago `then` was, in a few characters (this fork): `just now` under a minute, then
+/// How long ago `then` was, in a few characters: `just now` under a minute, then
 /// `5m ago`, `2h ago`, `3d ago`, `4mo ago` (30 days), `2y ago` (365 days). A time in the future
 /// (a clock that moved) is `just now`.
 pub fn format_ago(then: SystemTime, now: SystemTime) -> String {

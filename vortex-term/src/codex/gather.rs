@@ -1,5 +1,5 @@
-//! Codex's gathering task (this fork): one task per session while a Codex screen is open, fed
-//! a plan of jobs in the order the screen needs them, answering each with an [`Update`].
+//! Codex's gathering task: one task per session while a Codex screen is open, fed a plan of jobs in
+//! the order the screen needs them, answering each with an [`Update`].
 //!
 //! - **The plan** comes through a `watch` channel: the screen makes it again when what it shows
 //!   changes (the focus, the cursor, the zoom, new nodes), and the task always takes the first

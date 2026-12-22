@@ -76,19 +76,19 @@ pub(super) fn quit(
             return buffer_close_by_ids_impl(cx, &[doc_id], false);
         }
     }
-    // a past version (this fork) closes, and what it was opened from comes back
+    // a past version closes, and what it was opened from comes back
     if let Some(doc) = crate::past::focused(cx.editor) {
         crate::past::close(cx.editor, doc);
         return Ok(());
     }
 
-    // the last window (this fork: of either kind) and we have unsaved changes
+    // the last window (of either kind) and we have unsaved changes
     if cx.editor.tree.windows().count() == 1 {
         buffers_remaining_impl(cx.editor)?
     }
 
     cx.block_try_flush_writes()?;
-    // the focused window, a screen's too (this fork), with what it covers
+    // the focused window, a screen's too, with what it covers
     cx.editor.close(focus);
 
     Ok(())
@@ -180,7 +180,7 @@ pub(super) fn quit_all_impl(cx: &mut compositor::Context, force: bool) -> anyhow
         buffers_remaining_impl(cx.editor)?;
     }
 
-    // close all windows, the screens' too (this fork)
+    // close all windows, the screens' too
     loop {
         let Some(window) = cx
             .editor

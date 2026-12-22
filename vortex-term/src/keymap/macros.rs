@@ -123,8 +123,7 @@ macro_rules! keymap {
         }
     };
 
-    // a menu in groups (this fork): `["files"]` before the keys of a group labels them in the
-    // infobox
+    // a menu in groups: `["files"]` before the keys of a group labels them in the infobox
     (
         { $label:literal $(sticky=$sticky:literal)? $(mode=$mode:literal)? $([$group:literal] $($($key:literal)|+ => $value:tt,)+)+ }
     ) => {

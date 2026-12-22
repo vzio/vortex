@@ -1,7 +1,7 @@
-//! Codex (this fork): the Folio through the real editor, against the scripted fake server
-//! (`tests/fake_lsp/main.rs`): how it opens beside the Index and the marks it leaves there,
-//! sending (an item, both ends of a relation, a symbol's stories), the relations it draws (only
-//! among its items), the layout and the drawing, its keys, and closing and showing it again.
+//! Codex: the Folio through the real editor, against the scripted fake server
+//! (`tests/fake_lsp/main.rs`): how it opens beside the Index and the marks it leaves there, sending
+//! (an item, both ends of a relation, a symbol's stories), the relations it draws (only among its
+//! items), the layout and the drawing, its keys, and closing and showing it again.
 //!
 //! The Folio's state is read from the Codex session (`session.folio`), its drawing from the
 //! page its screen made (`FolioScreen::page`), the Index's marks from the sheet it drew. Every

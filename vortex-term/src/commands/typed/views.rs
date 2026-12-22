@@ -20,7 +20,7 @@ pub(super) fn tutor(
     Ok(())
 }
 
-/// `:dashboard` (this fork): the dashboard over the focused view.
+/// `:dashboard`: the dashboard over the focused view.
 pub(super) fn dashboard(
     cx: &mut compositor::Context,
     _args: Args,
@@ -41,7 +41,7 @@ pub(super) fn dashboard(
     Ok(())
 }
 
-/// `:markdown-view` (this fork): the Markdown render mode of the buffer, or back to its source.
+/// `:markdown-view`: the Markdown render mode of the buffer, or back to its source.
 pub(super) fn markdown_view(
     cx: &mut compositor::Context,
     _args: Args,
@@ -63,7 +63,7 @@ pub(super) fn markdown_view(
     Ok(())
 }
 
-/// `:vortex` (this fork): only the dashboard's vortex, without its blocks.
+/// `:vortex`: only the dashboard's vortex, without its blocks.
 pub(super) fn vortex(
     cx: &mut compositor::Context,
     _args: Args,
@@ -103,8 +103,8 @@ pub(super) fn git_log(
     Ok(())
 }
 
-/// `:line-history` (this fork): the commits that changed the selected lines, or the file when
-/// they are all of it, as `Space L`.
+/// `:line-history`: the commits that changed the selected lines, or the file when they are all of
+/// it, as `Space L`.
 pub(super) fn line_history(
     cx: &mut compositor::Context,
     _args: Args,
@@ -113,7 +113,7 @@ pub(super) fn line_history(
     open_history(cx, event, None)
 }
 
-/// `:file-history` (this fork): the commits that changed the file.
+/// `:file-history`: the commits that changed the file.
 pub(super) fn file_history(
     cx: &mut compositor::Context,
     _args: Args,
@@ -141,7 +141,7 @@ fn open_history(
     Ok(())
 }
 
-/// `:worktrees` (this fork): the picker of the repository's worktrees.
+/// `:worktrees`: the picker of the repository's worktrees.
 pub(super) fn worktrees(
     cx: &mut compositor::Context,
     _args: Args,

@@ -3,9 +3,9 @@
 //! narrower than `[editor.diff] stack-below` the sides are stacked instead (unified: the old lines
 //! of a hunk above the new ones), and `t` switches the layout by hand.
 //!
-//! It is a screen (this fork, see `vortex_view::screen`): it covers the window it is opened in,
-//! and the lists it is opened from wait, off the compositor, until it closes (`q`, `Esc`), when
-//! they come back; `Enter` opens the file in the window instead.
+//! It is a screen (see `vortex_view::screen`): it covers the window it is opened in, and the lists
+//! it is opened from wait, off the compositor, until it closes (`q`, `Esc`), when they come back;
+//! `Enter` opens the file in the window instead.
 //!
 //! The text is read-only, but a diff of the working tree can stage, unstage and revert its hunks
 //! (see `commands/hunks.rs`), and the diffs opened from a list of files (the uncommitted changes,
@@ -219,8 +219,8 @@ pub struct DiffView {
     /// The other files of the entry, for `n`/`N`.
     nav: Option<FileNav>,
     confirm: Option<Confirm>,
-    /// The commits around the file, for `<` and `>` to open it as it was (this fork, see
-    /// [`crate::past`]), with a directory of its repository.
+    /// The commits around the file, for `<` and `>` to open it as it was (see [`crate::past`]),
+    /// with a directory of its repository.
     past: Option<(crate::past::Source, PathBuf)>,
 }
 
@@ -426,7 +426,7 @@ impl DiffView {
 }
 
 impl DiffView {
-    /// Shown again from history (this fork): reads its sides again.
+    /// Shown again from history: reads its sides again.
     pub fn returned(&mut self, editor: &Editor) {
         self.reload(editor);
     }
@@ -440,8 +440,8 @@ impl DiffView {
     }
 }
 
-/// Opens `diff` over the window for documents (this fork): the lists on the compositor (the
-/// pickers it is opened from) wait under it until it closes.
+/// Opens `diff` over the window for documents: the lists on the compositor (the pickers it is
+/// opened from) wait under it until it closes.
 pub fn open(compositor: &mut Compositor, editor: &mut Editor, mut diff: DiffView) {
     diff.lists = compositor.take_overlays();
     let screen = editor.add_screen(Screen::new(KIND, diff.name()).with_state(diff));
@@ -474,7 +474,7 @@ impl Component for DiffView {
     }
 
     /// Draws the diff in its window's `area`: the titles on the first row, the status on the
-    /// last one (this fork: the diff's status row), side by side or stacked by the width.
+    /// last one (the diff's status row), side by side or stacked by the width.
     fn render(&mut self, area: Rect, surface: &mut Surface, cx: &mut Context) {
         self.refresh(cx.editor);
         let layout = layout_for(self, cx.editor, area.width);

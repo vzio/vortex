@@ -123,11 +123,11 @@ impl Document {
     ) -> bool {
         use vortex_core::Assoc;
 
-        // a screen's lines (this fork) are as the screen showed them
+        // a screen's lines are as the screen showed them
         if self.read_only.lines_of().is_some() {
             return false;
         }
-        // a past version (this fork) is as the commit had it
+        // a past version is as the commit had it
         if self.read_only.refuses(transaction.changes()) {
             return false;
         }
@@ -281,8 +281,8 @@ impl Document {
         view_id: ViewId,
         emit_lsp_notification: bool,
     ) -> bool {
-        // a past version (this fork) refuses the edit before anything is recorded: no pending
-        // changes, no undo step, not modified
+        // a past version refuses the edit before anything is recorded: no pending changes, no undo
+        // step, not modified
         if self.read_only.refuses(transaction.changes()) {
             return false;
         }
@@ -319,8 +319,8 @@ impl Document {
     }
 
     /// Removes the spaces `a` put before line breaks that are still bare: followed by the break,
-    /// with no text after them (this fork). Composed into the pending changes, so a space and
-    /// the text after it are one undo step, and a bare one leaves no change at all.
+    /// with no text after them. Composed into the pending changes, so a space and the text after it
+    /// are one undo step, and a bare one leaves no change at all.
     pub fn remove_bare_line_end_spaces(&mut self, view_id: ViewId) {
         let Some(spaces) = self.line_end_spaces.take() else {
             return;
@@ -519,7 +519,7 @@ impl Document {
 
     /// Save modifications to history, and so [`Self::is_modified`] will return false.
     /// Where the history stands now, to fold what follows into one revision with
-    /// [`Self::squash_history`] (this fork: a macro is one undo step).
+    /// [`Self::squash_history`] (a macro is one undo step).
     pub fn undo_base(&self, view: Option<ViewId>) -> crate::key_macro::UndoBase {
         let history = self.history.take();
         let (revision, len) = (history.current_revision(), history.len());

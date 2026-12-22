@@ -52,8 +52,8 @@ pub struct LanguageConfiguration {
     pub block_comment_tokens: Option<Vec<BlockCommentToken>>,
     pub text_width: Option<usize>,
     pub soft_wrap: Option<SoftWrap>,
-    /// A theme for the buffers of this language (this fork): the whole editor takes it while
-    /// one of them is focused.
+    /// A theme for the buffers of this language: the whole editor takes it while one of them is
+    /// focused.
     pub theme: Option<String>,
 
     #[serde(default)]
@@ -634,9 +634,9 @@ pub struct SoftWrap {
     pub wrap_indicator: Option<String>,
     /// Softwrap at `text_width` instead of viewport width if it is shorter
     pub wrap_at_text_width: Option<bool>,
-    /// The tree-sitter node types whose lines never wrap (this fork: selective soft wrap), like
-    /// Markdown's tables and code blocks: they stay one visual line each and scroll sideways
-    /// together. Names the grammar doesn't have match nothing.
+    /// The tree-sitter node types whose lines never wrap (selective soft wrap), like Markdown's
+    /// tables and code blocks: they stay one visual line each and scroll sideways together. Names
+    /// the grammar doesn't have match nothing.
     pub except: Option<Vec<String>>,
 }
 

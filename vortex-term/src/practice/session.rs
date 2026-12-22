@@ -533,9 +533,9 @@ pub(crate) fn after_input(event: &mut AfterInput) {
     check_solved(editor);
 }
 
-/// A macro finished playing (this fork): its last step may solve the exercise. An instant macro
-/// finishes inside the key that played it, before [`after_input`] names that key's command, so
-/// it is named here first (no other key can be pending while a macro plays).
+/// A macro finished playing: its last step may solve the exercise. An instant macro finishes inside
+/// the key that played it, before [`after_input`] names that key's command, so it is named here
+/// first (no other key can be pending while a macro plays).
 pub(crate) fn playback_ended(event: &mut PlaybackEnded) {
     let editor = &mut *event.editor;
     sync(editor);

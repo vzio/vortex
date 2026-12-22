@@ -1,5 +1,5 @@
-//! Markdown writing helpers (this fork), end to end: list continuation on `Enter` and `o`/`O`,
-//! the built-in actions of `space a`, format on save with its fallback.
+//! Markdown writing helpers, end to end: list continuation on `Enter` and `o`/`O`, the built-in
+//! actions of `space a`, format on save with its fallback.
 
 use std::time::Duration;
 

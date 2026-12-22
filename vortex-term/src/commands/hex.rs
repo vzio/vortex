@@ -1,4 +1,4 @@
-//! The keys and commands of the hex view (this fork). The hex view is a screen (see
+//! The keys and commands of the hex view. The hex view is a screen (see
 //! `vortex_view::hex::HexView`, `screens.rs` and `ui/hex_view.rs`) that shows bytes; its keys are
 //! handled here, before the keymap ([`handle_screen_key`]), which still gets the ones the view
 //! leaves alone: `:`, `space`, and the keys with `Ctrl` or `Alt` that it doesn't use (`C-w` for
@@ -430,7 +430,7 @@ fn undo(cx: &mut Context, undo: bool) {
 
 /// The second key of a `g` sequence.
 fn goto_key(cx: &mut Context, prefix: char, key: KeyEvent) {
-    // history (this fork): the hex view is a place in a window's history
+    // history: the hex view is a place in a window's history
     match (prefix, key.code) {
         ('g', KeyCode::Char('a')) => return crate::history::toggle(cx),
         ('g', KeyCode::Char('A')) => return crate::history::history_picker(cx),

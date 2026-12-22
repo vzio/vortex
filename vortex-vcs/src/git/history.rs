@@ -1,5 +1,5 @@
 //! The files each commit of HEAD's history changed, newest first: what Codex's change coupling
-//! counts (this fork).
+//! counts.
 
 use std::path::{Path, PathBuf};
 

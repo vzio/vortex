@@ -1,7 +1,7 @@
-//! The glitch (this fork, see FORK.md, "Theme effects"): a reusable effect that makes cells of
-//! the screen show random characters for a short time, then go back to what they were. The
-//! dashboard's title and background and the ghost text of error diagnostics use it, each with
-//! the rate its theme sets (`[effects]`).
+//! The glitch (see FORK.md, "Theme effects"): a reusable effect that makes cells of the screen show
+//! random characters for a short time, then go back to what they were. The dashboard's title and
+//! background and the ghost text of error diagnostics use it, each with the rate its theme sets
+//! (`[effects]`).
 //!
 //! - **Rate**: a chance per cell per second. Glitches are a Poisson process over the cells on
 //!   screen: with `n` cells at rate `r`, the time to the next glitch is drawn from an

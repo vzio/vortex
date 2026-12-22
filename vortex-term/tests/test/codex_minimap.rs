@@ -1,6 +1,6 @@
-//! Codex (this fork), the Index's three columns and its minimap: what each column lists, `Enter`
-//! on a relation, the minimap's room, its two modes, its relation lines and style, and the
-//! callers asked on demand (against the scripted fake server of `codex_facts.rs`).
+//! Codex, the Index's three columns and its minimap: what each column lists, `Enter` on a relation,
+//! the minimap's room, its two modes, its relation lines and style, and the callers asked on demand
+//! (against the scripted fake server of `codex_facts.rs`).
 //!
 //! The terminal of the tests is 120 columns wide (room for the minimap); narrower and shorter
 //! ones are made with `resize`. Every wait has a deadline.

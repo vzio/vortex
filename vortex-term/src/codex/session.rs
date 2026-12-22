@@ -1,6 +1,6 @@
-//! What Codex knows, kept for the session (this fork): one repository's model in memory, from
-//! the first time Codex opens until the editor quits, so that opening it again is instant.
-//! Nothing is written to disk.
+//! What Codex knows, kept for the session: one repository's model in memory, from the first time
+//! Codex opens until the editor quits, so that opening it again is instant. Nothing is written to
+//! disk.
 //!
 //! - **Pay for what you use**: nothing exists before Codex first opens. While no Codex screen is
 //!   open, the model only sits in memory: no task, no watcher, nothing per keystroke.
@@ -158,8 +158,8 @@ pub struct Session {
     pub servers_started: bool,
     /// The running servers that are initialized, last seen: one more and the screens ask again.
     ready_servers: usize,
-    /// The repository's Folio documents, read as text for the Index (this fork, see FORK.md,
-    /// "Folio documents"): when the Index first draws, again after [`folio_docs_changed`].
+    /// The repository's Folio documents, read as text for the Index (see FORK.md, "Folio
+    /// documents"): when the Index first draws, again after [`folio_docs_changed`].
     pub folio_docs: Option<std::sync::Arc<crate::folios::scan::Documents>>,
 }
 

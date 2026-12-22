@@ -53,7 +53,7 @@ pub(super) fn open(cx: &mut Context, open: Open, comment_continuation: CommentCo
     let mut offs = 0;
 
     let mut ranges = SmallVec::with_capacity(selection.len());
-    // Markdown (this fork): `o` and `O` continue list items and block quotes
+    // Markdown: `o` and `O` continue list items and block quotes
     let markdown = comment_continuation == CommentContinuation::Enabled
         && config.continue_comments
         && crate::markdown_writing::is_markdown(doc);

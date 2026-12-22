@@ -392,7 +392,7 @@ impl ExplorerPicker {
     }
 
     /// Opens the selected file, and closes the tree when `close`.
-    /// `C-y`: the selected file or directory's path to the clipboard (this fork: yank places).
+    /// `C-y`: the selected file or directory's path to the clipboard (yank places).
     fn yank_place(&self, editor: &mut Editor) {
         if let Some(entry) = self.selected() {
             let path = crate::yank_place::shown_path(&entry.node.path, false);
@@ -406,7 +406,7 @@ impl ExplorerPicker {
         };
         let path = entry.node.path.clone();
         match editor.open(&path, action) {
-            // browsing: a Markdown file opens rendered (this fork)
+            // browsing: a Markdown file opens rendered
             Ok(_) if crate::markdown_view::opens_rendered(editor, doc!(editor), true) => {
                 EventResult::Consumed(Some(Box::new(move |compositor: &mut Compositor, cx| {
                     if close {

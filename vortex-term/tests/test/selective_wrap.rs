@@ -1,7 +1,7 @@
-//! Selective soft wrap (this fork): with soft wrap on, the lines of some syntax nodes (a
-//! language's `soft-wrap.except`: Markdown's tables and code blocks) don't wrap. They stay one
-//! visual line each, run past the right edge and share the view's sideways offset, while the
-//! other lines wrap to the window and always start at its left edge.
+//! Selective soft wrap: with soft wrap on, the lines of some syntax nodes (a language's
+//! `soft-wrap.except`: Markdown's tables and code blocks) don't wrap. They stay one visual line
+//! each, run past the right edge and share the view's sideways offset, while the other lines wrap
+//! to the window and always start at its left edge.
 //!
 //! The tests open a Markdown file in a narrow terminal and read the drawn screen: where each
 //! thing is found by its words, never by a fixed row.

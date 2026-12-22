@@ -1,4 +1,4 @@
-//! The Codex screen (this fork): the repository as a book. Two views of one place:
+//! The Codex screen: the repository as a book. Two views of one place:
 //!
 //! - **The Index** (the default, [`index`]): Miller columns of the focus's children, numbered by
 //!   weight, with its parents on the left and the cursor's children on the right.

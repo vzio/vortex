@@ -26,7 +26,7 @@ struct DiagnosticStyles {
 struct PickerDiagnostic {
     location: Location,
     diag: lsp::Diagnostic,
-    /// The severity, which a conflict (this fork) can't have in `diag`.
+    /// The severity, which a conflict can't have in `diag`.
     severity: Option<Severity>,
 }
 
@@ -40,7 +40,7 @@ fn lsp_severity(severity: Option<DiagnosticSeverity>) -> Option<Severity> {
     }
 }
 
-/// A git merge conflict block (this fork) as a picker row, from `start` to `end` in `uri`.
+/// A git merge conflict block as a picker row, from `start` to `end` in `uri`.
 fn conflict_row(
     uri: Uri,
     start: lsp::Position,
@@ -50,7 +50,7 @@ fn conflict_row(
     own_row(uri, start, end, message, "git", Severity::Conflict)
 }
 
-/// A diagnostic of the editor's own (this fork: a conflict block, a broken link) as a picker row.
+/// A diagnostic of the editor's own (a conflict block, a broken link) as a picker row.
 fn own_row(
     uri: Uri,
     start: lsp::Position,
@@ -265,9 +265,9 @@ pub fn diagnostics_picker(cx: &mut Context) {
     }
 }
 
-/// The broken links of the work tree's Markdown files that aren't open (this fork: the open ones
-/// are diagnostics of their buffers already), as hints, streamed into `space D` from a fresh scan
-/// on a background thread that stops when the picker closes.
+/// The broken links of the work tree's Markdown files that aren't open (the open ones are
+/// diagnostics of their buffers already), as hints, streamed into `space D` from a fresh scan on a
+/// background thread that stops when the picker closes.
 fn stream_broken_links(
     editor: &Editor,
     injector: ui::picker::Injector<PickerDiagnostic, DiagnosticStyles>,

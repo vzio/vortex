@@ -6,8 +6,8 @@ pub use vortex_stdx::range::Range;
 
 /// Describes the severity level of a [`Diagnostic`].
 ///
-/// Ordered from the least to the most severe. `Conflict` (this fork) is a git merge conflict in
-/// the text, above `Error`: nothing builds until it is resolved.
+/// Ordered from the least to the most severe. `Conflict` is a git merge conflict in the text, above
+/// `Error`: nothing builds until it is resolved.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[derive(Default)]
@@ -68,10 +68,10 @@ pub enum DiagnosticProvider {
         /// not clear the pull diagnostics and vice-versa.
         identifier: Option<Arc<str>>,
     },
-    /// A git merge conflict block (this fork), found by the editor itself, see
+    /// A git merge conflict block, found by the editor itself, see
     /// `vortex_vcs::conflict`.
     Conflict,
-    /// A broken link of a Markdown buffer (this fork), found by the editor itself, see
+    /// A broken link of a Markdown buffer, found by the editor itself, see
     /// `vortex_term::markdown_links::check`.
     Links,
 }

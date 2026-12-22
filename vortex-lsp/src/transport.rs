@@ -41,7 +41,7 @@ enum ServerMessage {
 }
 
 /// Where the partial results of requests under way go (`$/progress` notifications whose token
-/// is a request's partial result token, this fork), by token.
+/// is a request's partial result token), by token.
 pub type PartialResults = Arc<parking_lot::Mutex<HashMap<String, UnboundedSender<Value>>>>;
 
 /// A progress token as the key of [`PartialResults`].

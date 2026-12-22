@@ -15,15 +15,15 @@ pub(super) fn write_impl(
     if let Some((screen, file)) = crate::screens::file(cx.editor) {
         return file.write(cx.editor, screen, path, options.force);
     }
-    // a past version (this fork) is the file at a commit, never saved
+    // a past version is the file at a commit, never saved
     if let Some(message) = crate::past::unwritable(cx.editor) {
         bail!(message);
     }
-    // a terminal's lines (its normal mode, this fork) aren't a file
+    // a terminal's lines (its normal mode) aren't a file
     if doc!(cx.editor).lines_of().is_some() {
         bail!("a terminal's lines aren't a file: they can't be written");
     }
-    // a terminal's command line (this fork) isn't a file: `:w` sends it back to the shell's line
+    // a terminal's command line isn't a file: `:w` sends it back to the shell's line
     if cx
         .editor
         .terminals
@@ -95,7 +95,7 @@ pub(super) fn write_impl(
 
 /// The tail of the on-save chain: re-builds the auto-format job against the latest document (so
 /// it formats after any code-action edits), or saves directly when there's no formatter. For
-/// Markdown (this fork), no formatter to run means the built-in table alignment first.
+/// Markdown, no formatter to run means the built-in table alignment first.
 fn format_and_save(
     editor: &mut Editor,
     doc_id: DocumentId,

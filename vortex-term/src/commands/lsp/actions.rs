@@ -33,7 +33,7 @@ impl ui::menu::Item for CodeActionItem {
 }
 
 pub fn code_action(cx: &mut Context) {
-    // the editor's own actions (this fork), merged with the language servers'
+    // the editor's own actions, merged with the language servers'
     let builtin = crate::builtin_actions::actions(cx.editor);
     let source_style = cx.editor.theme.get("ui.text.inactive");
     let (view, doc) = current!(cx.editor);
@@ -148,8 +148,7 @@ pub(crate) fn code_actions_for_range(
                     .diagnostics()
                     .iter()
                     .filter(|&diag| {
-                        // conflicts and broken links (this fork) are the editor's own, no
-                        // server knows them
+                        // conflicts and broken links are the editor's own, no server knows them
                         diag.provider.language_server_id().is_some()
                             && range.overlaps(&vortex_core::Range::new(
                                 diag.range.start,
