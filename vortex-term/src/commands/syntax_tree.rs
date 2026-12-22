@@ -1,6 +1,7 @@
 //! Selecting by the syntax tree: expanding and shrinking, siblings, children, parent node bounds and matching brackets.
 
 use super::*;
+use vortex_core::movement;
 
 // tree sitter node selection
 

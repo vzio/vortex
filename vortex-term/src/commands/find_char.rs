@@ -1,6 +1,7 @@
 //! Finding a character on the line (`f`, `t` and friends) and repeating the last motion.
 
 use super::*;
+use vortex_core::search;
 
 /// Separate branch to find_char designed only for `<ret>` char.
 //

@@ -1,6 +1,7 @@
 //! Commands on lines: indent, join, open a line, add a newline, toggle comments and format the selections.
 
 use super::*;
+use vortex_core::movement;
 
 #[derive(PartialEq, Eq)]
 pub enum Open {

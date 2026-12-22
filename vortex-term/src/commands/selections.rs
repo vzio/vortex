@@ -1,6 +1,7 @@
 //! Commands on the selections themselves: trimming, aligning, copying, splitting, merging, line bounds, collapsing, rotating and reordering their contents.
 
 use super::*;
+use vortex_core::movement;
 
 pub(super) fn trim_selections(cx: &mut Context) {
     let (view, doc) = current!(cx.editor);

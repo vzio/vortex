@@ -1,6 +1,7 @@
 //! Jumping to a word by its label (`gw` and friends).
 
 use super::*;
+use vortex_core::movement;
 
 pub(super) fn goto_word(cx: &mut Context) {
     jump_to_word(cx, Movement::Move)
