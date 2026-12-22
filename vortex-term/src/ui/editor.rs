@@ -1743,8 +1743,8 @@ impl Component for EditorView {
                     && cx.editor.selected_register.is_none();
                 // a command begins with this key: a paste from the literal register (this
                 // fork) replaces the keys recorded since with its text
-                if idle && cx.editor.macro_replaying.is_empty() {
-                    if let Some(recording) = &mut cx.editor.macro_recording {
+                if idle && cx.editor.macros.replaying.is_empty() {
+                    if let Some(recording) = &mut cx.editor.macros.recording {
                         recording.command_starts();
                     }
                 }
@@ -2047,7 +2047,7 @@ impl Component for EditorView {
                 disp.push_str(&key.key_sequence_format());
             }
             let style = cx.editor.theme.get("ui.text");
-            let macro_width = if cx.editor.macro_recording.is_some() {
+            let macro_width = if cx.editor.macros.recording.is_some() {
                 3
             } else {
                 0
@@ -2076,7 +2076,7 @@ impl Component for EditorView {
                     style,
                 );
             }
-            if let Some(recording) = &cx.editor.macro_recording {
+            if let Some(recording) = &cx.editor.macros.recording {
                 let disp = format!("[{}]", recording.register);
                 let style = style
                     .fg(vortex_view::graphics::Color::Yellow)

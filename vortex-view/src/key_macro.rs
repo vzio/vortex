@@ -186,6 +186,20 @@ fn parse_values(text: &str) -> anyhow::Result<(Vec<String>, usize)> {
     }
 }
 
+/// What the editor knows of macros: the one being recorded, the registers being replayed and the
+/// playback in progress.
+#[derive(Debug, Default)]
+pub struct Macros {
+    /// The macro being recorded: keys, and literal insertions.
+    pub recording: Option<Recording>,
+    /// The registers of the macros being replayed, innermost last.
+    pub replaying: Vec<char>,
+    /// The macro playing one step at a time (`macro-speed`), or all at once.
+    pub playback: Option<Playback>,
+    /// The playbacks started so far: the token of the next.
+    pub started: u64,
+}
+
 /// A macro being recorded.
 #[derive(Debug)]
 pub struct Recording {

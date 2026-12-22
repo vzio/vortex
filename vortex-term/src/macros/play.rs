@@ -56,7 +56,7 @@ pub fn replay_register(
     count: usize,
     speed: Option<u32>,
 ) -> bool {
-    if editor.macro_replaying.contains(&register) {
+    if editor.macros.replaying.contains(&register) {
         editor.set_error(format!(
             "Cannot replay from register [{}] because already replaying from same register",
             register
@@ -95,19 +95,19 @@ pub fn begin(
     times: usize,
     speed: Option<u32>,
 ) -> bool {
-    editor.macro_replaying.push(register);
-    if let Some(playback) = &mut editor.macro_playback {
+    editor.macros.replaying.push(register);
+    if let Some(playback) = &mut editor.macros.playback {
         playback.push_front(register, steps, times);
         return false;
     }
     // inside a key's macro of the keymap (`"@..."`), which plays its keys at once, at once too:
     // its next keys come right after
-    let speed = if editor.macro_replaying.len() > 1 {
+    let speed = if editor.macros.replaying.len() > 1 {
         0
     } else {
         speed.unwrap_or(editor.config().macro_speed)
     };
-    editor.macro_playbacks += 1;
+    editor.macros.started += 1;
     let mut playback = Playback {
         queue: Default::default(),
         interval: Playback::interval(speed),
@@ -115,24 +115,24 @@ pub fn begin(
         played: 0,
         total: 0,
         name,
-        token: editor.macro_playbacks,
+        token: editor.macros.started,
         undo: editor.undo_bases(),
     };
     playback.push_front(register, steps, times);
-    editor.macro_playback = Some(playback);
+    editor.macros.playback = Some(playback);
     true
 }
 
 /// When the playing macro's next step is due; `None` while no macro plays.
 pub fn deadline(editor: &Editor) -> Option<Instant> {
-    editor.macro_playback.as_ref().map(Playback::next_at)
+    editor.macros.playback.as_ref().map(Playback::next_at)
 }
 
 /// Plays what is due: the next step (all of them at `macro-speed = 0`), and finishes the macro
 /// after its last.
 pub fn tick(compositor: &mut Compositor, cx: &mut compositor::Context) {
     loop {
-        let Some(playback) = cx.editor.macro_playback.as_mut() else {
+        let Some(playback) = cx.editor.macros.playback.as_mut() else {
             return;
         };
         let instant = playback.interval.is_none();
@@ -151,7 +151,7 @@ pub fn tick(compositor: &mut Compositor, cx: &mut compositor::Context) {
                     Step::Literal(literal) => super::literal::play(cx.editor, &literal),
                 }
                 // the macros whose last step that was are over
-                while let Some(playback) = cx.editor.macro_playback.as_mut() {
+                while let Some(playback) = cx.editor.macros.playback.as_mut() {
                     match playback.queue.front() {
                         Some(Queued::End(register)) => {
                             let register = *register;
@@ -163,7 +163,8 @@ pub fn tick(compositor: &mut Compositor, cx: &mut compositor::Context) {
                 }
                 let over = cx
                     .editor
-                    .macro_playback
+                    .macros
+                    .playback
                     .as_ref()
                     .is_none_or(|playback| playback.queue.is_empty());
                 if over {
@@ -182,14 +183,14 @@ pub fn tick(compositor: &mut Compositor, cx: &mut compositor::Context) {
 
 /// A macro played from `register` is over: it may play again.
 fn end_register(editor: &mut Editor, register: char) {
-    if let Some(index) = editor.macro_replaying.iter().rposition(|r| *r == register) {
-        editor.macro_replaying.remove(index);
+    if let Some(index) = editor.macros.replaying.iter().rposition(|r| *r == register) {
+        editor.macros.replaying.remove(index);
     }
 }
 
 /// The macro is over: it becomes one undo step.
 fn finish(editor: &mut Editor) {
-    let Some(playback) = editor.macro_playback.take() else {
+    let Some(playback) = editor.macros.playback.take() else {
         return;
     };
     #[cfg(feature = "integration")]
@@ -197,7 +198,7 @@ fn finish(editor: &mut Editor) {
         frames::record(editor);
     }
     // nothing else plays once it is over (a key's macro of the keymap that played it included)
-    editor.macro_replaying.clear();
+    editor.macros.replaying.clear();
     editor.squash_undo(&playback.undo);
     vortex_event::dispatch(PlaybackEnded { editor });
 }
@@ -205,7 +206,7 @@ fn finish(editor: &mut Editor) {
 /// `Esc` while a macro plays: it stops where it is, and what it left half done is left as
 /// `Esc` leaves it (insert mode ends, a prompt or a menu closes). What it did is one undo step.
 pub fn stop(compositor: &mut Compositor, cx: &mut compositor::Context) {
-    let Some(playback) = cx.editor.macro_playback.as_mut() else {
+    let Some(playback) = cx.editor.macros.playback.as_mut() else {
         return;
     };
     playback.queue.clear();
@@ -233,7 +234,7 @@ pub fn stop(compositor: &mut Compositor, cx: &mut compositor::Context) {
 /// Whether the playing macro takes `event` from the user: `Esc` stops it ([`stop`]), and other
 /// keys, clicks and pastes are dropped. Returns `None` while no macro plays.
 pub fn takes(event: &Event, editor: &Editor) -> Option<Taken> {
-    editor.macro_playback.as_ref()?;
+    editor.macros.playback.as_ref()?;
     match event {
         Event::Key(key) if key.code == KeyCode::Esc && key.modifiers.is_empty() => {
             Some(Taken::Stop)
@@ -250,14 +251,15 @@ pub const BAR_ROWS: u16 = 1;
 /// plays at once is over before anything is drawn).
 pub fn shows_bar(editor: &Editor) -> bool {
     editor
-        .macro_playback
+        .macros
+        .playback
         .as_ref()
         .is_some_and(|playback| playback.interval.is_some())
 }
 
 /// The mode bar of a playing macro: what plays, how far it is, and `Esc` to stop it.
 pub fn bar(editor: &Editor) -> Option<modebar::Bar> {
-    let playback = editor.macro_playback.as_ref()?;
+    let playback = editor.macros.playback.as_ref()?;
     let name = format!("MACRO {}", playback.name);
     let stop = modebar::Segment {
         part: modebar::Part::Keys,

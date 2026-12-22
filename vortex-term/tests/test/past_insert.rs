@@ -236,7 +236,7 @@ async fn a_macro_stops_where_the_past_version_refuses_insert_mode() {
     let (_, text, line) = focused(&session.app.editor);
     assert!(text.starts_with("XYZfirst\n"), "{text:?}");
     assert_eq!(line, 3);
-    assert!(session.app.editor.macro_playback.is_none());
+    assert!(session.app.editor.macros.playback.is_none());
 
     session
         .app
@@ -250,7 +250,7 @@ async fn a_macro_stops_where_the_past_version_refuses_insert_mode() {
     assert_eq!(said(&session.app), refused());
     // the past version is focused, as it was left, and `jj` didn't run
     assert_open(&session, &past_name(), &lines24_changed(), 3);
-    assert!(session.app.editor.macro_playback.is_none());
+    assert!(session.app.editor.macros.playback.is_none());
     assert!(!snapshot(&mut session.app).modified);
 }
 

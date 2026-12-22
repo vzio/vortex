@@ -316,19 +316,19 @@ impl MappableCommand {
             }
             Self::Macro { keys, .. } => {
                 // Protect against recursive macros.
-                if cx.editor.macro_replaying.contains(&'@') {
+                if cx.editor.macros.replaying.contains(&'@') {
                     cx.editor.set_error(
                         "Cannot execute macro because the [@] register is already playing a macro",
                     );
                     return;
                 }
-                cx.editor.macro_replaying.push('@');
+                cx.editor.macros.replaying.push('@');
                 let keys = keys.clone();
                 cx.callback.push(Box::new(move |compositor, cx| {
                     for key in keys.into_iter() {
                         compositor.handle_event(&compositor::Event::Key(key), cx);
                     }
-                    cx.editor.macro_replaying.pop();
+                    cx.editor.macros.replaying.pop();
                 }));
             }
         }
@@ -3296,7 +3296,7 @@ fn ensure_selections_forward(cx: &mut Context) {
 #[must_use]
 fn enter_insert_mode(cx: &mut Context) -> bool {
     if crate::past::refuses_insert(cx.editor) {
-        if let Some(playback) = cx.editor.macro_playback.as_mut() {
+        if let Some(playback) = cx.editor.macros.playback.as_mut() {
             playback.queue.clear();
         }
         return false;
@@ -7703,7 +7703,7 @@ fn goto_next_tabstop_impl(cx: &mut Context, direction: Direction) {
 }
 
 fn record_macro(cx: &mut Context) {
-    if let Some(mut recording) = cx.editor.macro_recording.take() {
+    if let Some(mut recording) = cx.editor.macros.recording.take() {
         // Remove the keypress which ends the recording
         recording.steps.pop();
         let s = vortex_view::key_macro::format(&recording.steps);
@@ -7715,7 +7715,7 @@ fn record_macro(cx: &mut Context) {
         }
     } else {
         let reg = cx.register.take().unwrap_or('@');
-        cx.editor.macro_recording = Some(vortex_view::key_macro::Recording::new(reg));
+        cx.editor.macros.recording = Some(vortex_view::key_macro::Recording::new(reg));
         cx.editor
             .set_status(format!("Recording to register [{}]", reg));
     }
