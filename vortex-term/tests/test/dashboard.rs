@@ -709,6 +709,7 @@ mod worktree_rows {
         };
         let fleet = Fleet::at(main.parent().unwrap());
         let mut session = session().await;
+        crate::test::helpers::patient(&session.app);
         session
             .wait_for_screen("the worktrees", |rows| on_screen(rows, "3d ago"))
             .await;

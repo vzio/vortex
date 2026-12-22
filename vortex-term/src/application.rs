@@ -68,7 +68,13 @@ pub struct Application {
     lsp_progress: LspProgressMap,
 
     theme_mode: Option<theme::Mode>,
+
+    #[cfg(feature = "integration")]
+    settling: settle::Settling,
 }
+
+#[cfg(feature = "integration")]
+mod settle;
 
 #[cfg(feature = "integration")]
 fn setup_integration_logging() {
@@ -254,6 +260,8 @@ impl Application {
             jobs,
             lsp_progress: LspProgressMap::new(),
             theme_mode,
+            #[cfg(feature = "integration")]
+            settling: settle::Settling::new(),
         };
 
         Ok(app)
@@ -373,6 +381,18 @@ impl Application {
                     self.render().await;
                 }
                 event = self.editor.wait_event() => {
+                    #[cfg(feature = "integration")]
+                    let is_redraw = matches!(event, EditorEvent::Redraw);
+                    #[cfg(feature = "integration")]
+                    if matches!(event, EditorEvent::IdleTimer)
+                        && self.settling.is_busy(&self.editor, &self.jobs)
+                    {
+                        if self.editor.needs_redraw {
+                            self.render().await;
+                        }
+                        self.editor.reset_idle_timer();
+                        continue;
+                    }
                     let _idle_handled = self.handle_editor_event(event).await;
 
                     #[cfg(feature = "integration")]
@@ -387,6 +407,11 @@ impl Application {
                         {
                             return true;
                         }
+                        if is_redraw {
+                            self.settling.redrawn();
+                            self.editor.reset_idle_timer();
+                            continue;
+                        }
                     }
                 }
             }
@@ -395,6 +420,7 @@ impl Application {
             // event to signal when test events are done processing
             #[cfg(feature = "integration")]
             {
+                self.settling.changed();
                 self.editor.reset_idle_timer();
             }
         }

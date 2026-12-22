@@ -830,6 +830,10 @@ async fn the_workspace_diagnostics_picker_lists_broken_links_of_closed_files() {
     let name = tree.name();
     // only index.md is open: guide.md is read from the disk
     let mut session = source(&tree.path("index.md")).await;
+    wait_until(&mut session, "the problems of the open file", |s| {
+        !doc!(s.app.editor).diagnostics().is_empty()
+    })
+    .await;
     session.keys("<space>D").await;
     session
         .wait_for_screen("the broken links", |rows| {
