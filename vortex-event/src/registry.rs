@@ -1,11 +1,10 @@
-//! A global registry where events are registered and can be
-//! subscribed to by registering hooks. The registry identifies event
-//! types using their type name so multiple event with the same type name
-//! may not be registered (will cause a panic to ensure soundness)
+//! The registry of the events and of the hooks on each. An event is known by its type (its
+//! `'static` version: an event may borrow what it is about), and its hooks run in the order they
+//! were registered.
 
 use std::any::TypeId;
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 use hashbrown::hash_map::Entry;
 use hashbrown::HashMap;
 use parking_lot::RwLock;
@@ -14,27 +13,21 @@ use crate::hook::ErasedHook;
 use crate::runtime_local;
 
 pub struct Registry {
-    events: HashMap<&'static str, TypeId, foldhash::fast::FixedState>,
-    handlers: HashMap<&'static str, Vec<ErasedHook>, foldhash::fast::FixedState>,
+    hooks: HashMap<TypeId, Vec<ErasedHook>, foldhash::fast::FixedState>,
 }
 
 impl Registry {
     pub fn register_event<E: Event + 'static>(&mut self) {
         let ty = TypeId::of::<E>();
         assert_eq!(ty, TypeId::of::<E::Static>());
-        match self.events.entry(E::ID) {
-            Entry::Occupied(entry) => {
-                if entry.get() == &ty {
-                    // don't warn during tests to avoid log spam
-                    #[cfg(not(feature = "integration_test"))]
-                    panic!("Event {} was registered multiple times", E::ID);
-                } else {
-                    panic!("Multiple events with ID {} were registered", E::ID);
-                }
+        match self.hooks.entry(ty) {
+            Entry::Occupied(_) => {
+                // don't warn during tests to avoid log spam
+                #[cfg(not(feature = "integration_test"))]
+                panic!("Event {} was registered multiple times", E::ID);
             }
-            Entry::Vacant(ent) => {
-                ent.insert(ty);
-                self.handlers.insert(E::ID, Vec::new());
+            Entry::Vacant(entry) => {
+                entry.insert(Vec::new());
             }
         }
     }
@@ -50,50 +43,20 @@ impl Registry {
         &mut self,
         hook: impl Fn(&mut E) -> Result<()> + 'static + Send + Sync,
     ) {
-        // ensure event type ids match so we can rely on them always matching
-        let id = E::ID;
-        let Some(&event_id) = self.events.get(id) else {
-            panic!("Tried to register handler for unknown event {id}");
+        let Some(hooks) = self.hooks.get_mut(&TypeId::of::<E::Static>()) else {
+            panic!("Tried to register handler for unknown event {}", E::ID);
         };
-        assert!(
-            TypeId::of::<E::Static>() == event_id,
-            "Tried to register invalid hook for event {id}"
-        );
-        let hook = ErasedHook::new(hook);
-        self.handlers.get_mut(id).unwrap().push(hook);
+        hooks.push(ErasedHook::new(hook));
     }
 
-    pub fn register_dynamic_hook(
-        &mut self,
-        hook: impl Fn() -> Result<()> + 'static + Send + Sync,
-        id: &str,
-    ) -> Result<()> {
-        // ensure event type ids match so we can rely on them always matching
-        if self.events.get(id).is_none() {
-            bail!("Tried to register handler for unknown event {id}");
-        };
-        let hook = ErasedHook::new_dynamic(hook);
-        self.handlers.get_mut(id).unwrap().push(hook);
-        Ok(())
-    }
-
-    pub fn dispatch<E: Event>(&self, mut event: E) {
-        let Some(hooks) = self.handlers.get(E::ID) else {
+    pub fn dispatch<E: Event>(&self, event: &mut E) {
+        let Some(hooks) = self.hooks.get(&TypeId::of::<E::Static>()) else {
             log::error!("Dispatched unknown event {}", E::ID);
             return;
         };
-        let event_id = self.events[E::ID];
-
-        assert_eq!(
-            TypeId::of::<E::Static>(),
-            event_id,
-            "Tried to dispatch invalid event {}",
-            E::ID
-        );
-
         for hook in hooks {
-            // safety: event type is the same
-            if let Err(err) = unsafe { hook.call(&mut event) } {
+            // safety: the hooks of a type were registered for it
+            if let Err(err) = unsafe { hook.call(event) } {
                 log::error!("{} hook failed: {err:#?}", E::ID);
                 crate::status::report_blocking(err);
             }
@@ -105,8 +68,7 @@ runtime_local! {
     static REGISTRY: RwLock<Registry> = RwLock::new(Registry {
         // hardcoded random number is good enough here we don't care about DOS resistance
         // and avoids the additional complexity of `Option<Registry>`
-        events: HashMap::with_hasher(foldhash::fast::FixedState::with_seed(72536814787)),
-        handlers: HashMap::with_hasher(foldhash::fast::FixedState::with_seed(72536814787)),
+        hooks: HashMap::with_hasher(foldhash::fast::FixedState::with_seed(72536814787)),
     });
 }
 
@@ -118,13 +80,30 @@ pub(crate) fn with_mut<T>(f: impl FnOnce(&mut Registry) -> T) -> T {
     f(&mut REGISTRY.write())
 }
 
+/// How many times a hook with a condition ran, for the tests of what an idle feature costs.
+#[cfg(feature = "integration_test")]
+pub mod runs {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    crate::runtime_local! {
+        static RUNS: AtomicUsize = AtomicUsize::new(0);
+    }
+
+    pub fn count() -> usize {
+        RUNS.load(Ordering::Relaxed)
+    }
+
+    pub fn add() {
+        RUNS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// # Safety
 /// The number of specified lifetimes and the static type *must* be correct.
 /// This is ensured automatically by the [`events`](crate::events)
 /// macro.
 pub unsafe trait Event: Sized {
-    /// Globally unique (case sensitive)  string that identifies this type.
-    /// A good candidate is the events type name
+    /// Its type's name, for messages.
     const ID: &'static str;
     const LIFETIMES: usize;
     type Static: Event + 'static;

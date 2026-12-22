@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 
-use crate::{dispatch, events, register_dynamic_hook, register_event, register_hook};
+use crate::{dispatch, dispatch_mut, events, register_event, register_hook};
 #[test]
 fn smoke_test() {
     events! {
@@ -56,36 +56,30 @@ fn smoke_test() {
 }
 
 #[test]
-#[allow(dead_code)]
-fn dynamic() {
+fn a_hook_with_a_condition_runs_when_it_holds() {
     events! {
-        Event3 {}
-        Event4 { count: usize }
-    };
+        Event3 { count: usize }
+    }
     register_event::<Event3>();
-    register_event::<Event4>();
-
-    let count = Arc::new(AtomicUsize::new(0));
-    let count1 = count.clone();
-    let count2 = count.clone();
-    register_dynamic_hook(
-        move || {
-            count1.fetch_add(2, Ordering::Relaxed);
-            Ok(())
-        },
-        "Event3",
-    )
-    .unwrap();
-    register_dynamic_hook(
-        move || {
-            count2.fetch_add(3, Ordering::Relaxed);
-            Ok(())
-        },
-        "Event4",
-    )
-    .unwrap();
-    dispatch(Event3 {});
-    dispatch(Event4 { count: 0 });
-    dispatch(Event3 {});
-    assert_eq!(count.load(Ordering::Relaxed), 7)
+    let order: Arc<Mutex<Vec<(&str, usize)>>> = Arc::default();
+    let first = Arc::clone(&order);
+    register_hook!(if event.count > 1; move |event: &mut Event3| {
+        first.lock().push(("above one", event.count));
+        event.count *= 10;
+        Ok(())
+    });
+    let second = Arc::clone(&order);
+    register_hook!(move |event: &mut Event3| {
+        second.lock().push(("always", event.count));
+        Ok(())
+    });
+    dispatch(Event3 { count: 1 });
+    let mut event = Event3 { count: 2 };
+    dispatch_mut(&mut event);
+    assert_eq!(event.count, 20);
+    // in the order they were registered, each seeing what the one before did to the event
+    assert_eq!(
+        *order.lock(),
+        [("always", 1), ("above one", 2), ("always", 20)]
+    );
 }
