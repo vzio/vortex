@@ -11,7 +11,7 @@ use ropey::RopeSlice;
 
 use crate::config::{LanguageConfig, LanguageLoader};
 use crate::highlighter::Highlight;
-use crate::incremental::{Edits, Found, Mapper};
+use crate::incremental::{uses_supertypes, Edits, Found, Mapper};
 use crate::locals::Locals;
 use crate::parse::{Change, LayerUpdateFlags};
 use crate::{Injection, Language, Layer, LayerData, Range, Syntax, TREE_SITTER_MATCH_LIMIT};
@@ -92,6 +92,9 @@ pub struct InjectionsQuery {
     injection_shebang_capture: Option<Capture>,
     // Note that the injections query is concatenated with the locals query.
     pub(crate) local_query: Query,
+    /// Whether they ask for supertypes: see [`crate::incremental`].
+    injections_use_supertypes: bool,
+    pub(crate) locals_use_supertypes: bool,
     // TODO: Use a Vec<bool> instead?
     pub(crate) not_scope_inherits: HashSet<Pattern>,
     pub(crate) local_scope_capture: Option<Capture>,
@@ -178,6 +181,8 @@ impl InjectionsQuery {
             local_scope_capture: local_query.get_capture("local.scope"),
             local_definition_captures: ArcSwap::from_pointee(HashMap::new()),
             local_query,
+            injections_use_supertypes: uses_supertypes(injection_query_text),
+            locals_use_supertypes: uses_supertypes(local_query_text),
         })
     }
 
@@ -453,11 +458,15 @@ impl Syntax {
         let mut old_injections = take(&mut layer_data.injections);
         self.map_injections(&mut old_injections, change.edits);
 
-        let mut regions = change.regions.clone();
+        let mut regions = match query.injections_use_supertypes {
+            true => change.regions.for_supertypes(),
+            false => change.regions.clone(),
+        };
         if let Some((old_tree, old_source)) = &change.before {
             let edits = change.edits;
             regions.settle(
                 edits,
+                &tree,
                 true,
                 |range| {
                     let mut found = query.found(old_tree, range, *old_source, loader);
@@ -496,7 +505,13 @@ impl Syntax {
                     self.collect(old.layer, &mut changed);
                     gone.push(old);
                 }
-                let matches = query.execute(&tree.root_node(), region.clone(), source, loader);
+                // what a match has outside the region is kept
+                let matches = query
+                    .execute(&tree.root_node(), region.clone(), source, loader)
+                    .filter(|found| {
+                        let node = found.node.byte_range();
+                        node.start < region.end && region.start < node.end
+                    });
                 let found = self.inject(layer, matches, gone, &parent_ranges, &mut combined);
                 for injection in &found {
                     self.collect(injection.layer, &mut changed);

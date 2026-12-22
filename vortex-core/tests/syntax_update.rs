@@ -5,8 +5,9 @@
 use std::time::{Duration, Instant};
 
 use tree_house::{
+    highlighter::{Highlight, Highlighter},
     tree_sitter::{InputEdit, Point},
-    Syntax,
+    Language, Syntax,
 };
 use vortex_core::{config::default_lang_loader, syntax::Loader, Rope, RopeSlice};
 
@@ -71,6 +72,48 @@ fn twice(x: u32) -> u32 { x * 2 }
 <style>p { color: red; }</style>
 <script>const x = `a${1 + 2}`;</script>
 ```
+"##;
+
+/// Its locals are found by supertypes: a variable in a pattern or in an expression.
+const HASKELL: &str = r##"{-# LANGUAGE QuasiQuotes #-}
+module Main (main) where
+
+import qualified Data.Map as Map
+import Data.List (sortBy)
+
+-- | A record of a page
+data Page = Page
+  { title :: String
+  , hits :: Int
+  } deriving (Show, Eq)
+
+class Named a where
+  name :: a -> String
+
+instance Named Page where
+  name page = title page
+
+count :: [Page] -> Map.Map String Int
+count pages = foldr add Map.empty pages
+  where
+    add page acc = Map.insertWith (+) (name page) (hits page) acc
+
+query :: String
+query = [sql| select id, title from pages where hits > 3 |]
+
+best :: Int -> [Page] -> [Page]
+best n = take n . sortBy (\a b -> compare (hits b) (hits a))
+
+main :: IO ()
+main = do
+  let pages = [Page "one" 3, Page "two" 5]
+      limit = 10
+  mapM_ (\(k, v) -> putStrLn (k ++ ": " ++ show v)) (Map.toList (count pages))
+  case best limit pages of
+    [] -> putStrLn "none"
+    (first : rest) -> do
+      print first
+      print (length rest)
 "##;
 
 const HTML: &str = r##"<!DOCTYPE html>
@@ -236,9 +279,129 @@ fn an_update_finds_what_the_queries_find_in_the_whole_file() {
         ("markdown", MARKDOWN),
         ("html", HTML),
         ("nix", NIX),
+        ("haskell", HASKELL),
     ] {
         check(&loader, language, source);
     }
+}
+
+/// A text whose trees are updated, to compare with a new parse.
+#[derive(Clone)]
+struct Edited<'a> {
+    loader: &'a Loader,
+    language: Language,
+    text: Rope,
+    syntax: Syntax,
+}
+
+impl<'a> Edited<'a> {
+    fn new(loader: &'a Loader, language: &str, text: &str) -> Self {
+        let language = loader.language_for_name(language).unwrap();
+        let text = Rope::from(text);
+        let syntax = Self::parse(loader, language, &text);
+        Self {
+            loader,
+            language,
+            text,
+            syntax,
+        }
+    }
+
+    fn parse(loader: &Loader, language: Language, text: &Rope) -> Syntax {
+        Syntax::new(text.slice(..), language, Duration::from_secs(60), loader).unwrap()
+    }
+
+    /// Replaces these ranges at once, and compares what is highlighted with a new parse.
+    fn edit(&mut self, edits: &[(usize, usize, &str)]) {
+        let old = self.text.clone();
+        for (start, end, insert) in edits.iter().rev() {
+            self.text.remove(*start..*end);
+            self.text.insert(*start, insert);
+        }
+        let input: Vec<_> = edits
+            .iter()
+            .map(|(start, end, insert)| InputEdit {
+                start_byte: *start as u32,
+                old_end_byte: *end as u32,
+                new_end_byte: (start + insert.len()) as u32,
+                start_point: Point::ZERO,
+                old_end_point: Point::ZERO,
+                new_end_point: Point::ZERO,
+            })
+            .collect();
+        let (old, new) = (old.slice(..), self.text.slice(..));
+        let timeout = Duration::from_secs(60);
+        self.syntax
+            .update(old, new, timeout, &input, self.loader)
+            .unwrap();
+        let parsed = Self::parse(self.loader, self.language, &self.text);
+        assert_eq!(
+            self.highlights(&self.syntax),
+            self.highlights(&parsed),
+            "{edits:?} in {:?}",
+            old.to_string()
+        );
+    }
+
+    fn highlights(&self, syntax: &Syntax) -> Vec<(u32, Vec<Highlight>)> {
+        let mut highlighter = Highlighter::new(syntax, self.text.slice(..), self.loader, ..);
+        let mut highlights = Vec::new();
+        while highlighter.next_event_offset() != u32::MAX {
+            let at = highlighter.next_event_offset();
+            let (_, active) = highlighter.advance();
+            highlights.push((at, active.collect()));
+        }
+        highlights
+    }
+}
+
+fn loader_with_scopes() -> Loader {
+    let loader = default_lang_loader();
+    let scopes = "comment constructor function keyword label markup operator punctuation string \
+                  type variable variable.parameter";
+    loader.set_scopes(scopes.split_whitespace().map(String::from).collect());
+    loader
+}
+
+/// What is highlighted after an update is what a new parse of the text has, wherever the edit is
+/// and whatever is next to it: one at the start moves all the layers, another goes to every place.
+#[test]
+fn an_update_highlights_what_a_new_parse_does() {
+    let loader = loader_with_scopes();
+    for (language, source) in [
+        ("svelte", "<p>{t }</p> {#if a }b{/if}\n"),
+        (
+            "markdown",
+            "`a` *b* c\n\n```js\nx: y; \n```\n\n- <b>c</b>\n",
+        ),
+        (
+            "rust",
+            "/// a `b` *c*\n/// d\nfn f() { vec![a, b ]; } // TODO: x\n",
+        ),
+    ] {
+        let edited = Edited::new(&loader, language, source);
+        for start in 1..=source.len() {
+            for (end, insert) in [(start, "x"), (start + 1, ""), (start + 1, " ")] {
+                if end <= source.len() {
+                    edited.clone().edit(&[(0, 0, "\n"), (start, end, insert)]);
+                }
+            }
+        }
+    }
+}
+
+/// The names of a function's parameters are asked for with the function's own, around which an
+/// edit is.
+#[test]
+fn an_update_forgets_the_old_name_of_a_parameter() {
+    let loader = loader_with_scopes();
+    let function = |name: &str| format!("{name} first second =\n    first + second\n\n");
+    let source: String = ["add", "sub", "mul", "div", "rem"].map(function).concat();
+    let mut edited = Edited::new(&loader, "gren", &source);
+    edited.edit(&[(3, 3, "x")]);
+    edited.edit(&[(4, 4, "y")]);
+    edited.edit(&[(9, 9, "z")]);
+    edited.edit(&[(10, 10, "z")]);
 }
 
 /// The budget of typing: what a key costs must not come back to the size of the file. Times, but

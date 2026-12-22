@@ -9,6 +9,11 @@
 //! A match may capture nodes far from what changed in it. [`Regions::settle`] therefore asks the
 //! old tree and the new one for the matches around the change, and widens the ranges over the
 //! captures that differ, until nothing outside them does.
+//!
+//! All of this is about the nodes a tree shows. The hidden ones around them say what supertype a
+//! node is of, so a query that asks for that ([`uses_supertypes`]) runs over the whole layer.
+
+use std::cmp::Reverse;
 
 use tree_sitter::{InputEdit, Node, Tree, TreeCursor};
 
@@ -121,12 +126,9 @@ impl<'a> Mapper<'a> {
             pos => (pos as i32 + self.offset) as u32,
         };
         let rest = Edits(&self.edits[self.passed..]);
-        let edited = rest.0.first().is_some_and(|edit| {
-            // text inserted right after it isn't in it, but tree-sitter takes it for a part of
-            // the nodes that end there, until they are parsed again
-            let inserted = edit.start_byte == edit.old_end_byte;
-            edit.start_byte < range.end || inserted && edit.start_byte == range.end
-        });
+        // what is edited right after it isn't in it, but tree-sitter applies the edit to the nodes
+        // that end there too, and their places are wrong until they are parsed again
+        let edited = (rest.0.first()).is_some_and(|edit| edit.start_byte <= range.end);
         if !edited {
             return Mapped {
                 range: shift(range.start)..shift(range.end),
@@ -144,6 +146,33 @@ impl<'a> Mapper<'a> {
         }
     }
 }
+
+/// Whether a query has a pattern like `(pattern/variable)`: a variable where it is a pattern.
+///
+/// `(pattern)` alone asks for the supertype too. Where Vortex's queries do that, what is around the
+/// node says which one it is of, and that is a change of the tree.
+pub(crate) fn uses_supertypes(query: &str) -> bool {
+    let mut chars = query.chars();
+    while let Some(char) = chars.next() {
+        match char {
+            '/' => return true,
+            // comments and strings may have slashes of their own
+            ';' => drop(chars.by_ref().find(|char| *char == '\n')),
+            '"' => loop {
+                match chars.next() {
+                    Some('\\') => drop(chars.next()),
+                    Some('"') | None => break,
+                    Some(_) => (),
+                }
+            },
+            _ => (),
+        }
+    }
+    false
+}
+
+/// Past so many ranges, going to each from the root costs more than what is between them.
+const MANY: usize = 100;
 
 /// Sorted ranges of the new text, none touching another: where a layer's matches are looked up
 /// again.
@@ -171,6 +200,14 @@ impl Regions {
         Self(std::iter::once(0..u32::MAX).collect())
     }
 
+    /// The whole layer if anything in it changed, for a query that asks for supertypes.
+    pub fn for_supertypes(&self) -> Self {
+        match self.is_empty() {
+            true => Self::default(),
+            false => Self::all(),
+        }
+    }
+
     pub fn is_all(&self) -> bool {
         matches!(&self.0[..], [range] if *range == (0..u32::MAX))
     }
@@ -181,6 +218,22 @@ impl Regions {
 
     pub fn iter(&self) -> impl Iterator<Item = &Range> {
         self.0.iter()
+    }
+
+    /// Whether they are so much of a layer that the queries take less time once over all of it than
+    /// three times over them: in the old tree, in the new one, and for what they find now.
+    fn are_much_of(&self, tree: &Tree) -> bool {
+        let len = match self.0.len() > MANY {
+            true => self.hull().len(),
+            false => self.0.iter().map(Range::len).sum(),
+        };
+        len * 3 > tree.root_node().byte_range().len()
+    }
+
+    /// From the first to the last.
+    fn hull(&self) -> Range {
+        let end = self.0.last().map_or(0, |last| last.end);
+        self.0.first().map_or(0, |first| first.start)..end
     }
 
     /// The new text of the edits, and a byte on each side: what is next to an edit may depend on it.
@@ -237,10 +290,12 @@ impl Regions {
     /// Widens the regions until no capture of a match around them differs outside them between
     /// the text as it was and as it is. `before` finds the captures of the matches rooted in a
     /// range of the old text, `after` in a range of the new one, both in the positions of the new
-    /// text. With `whole`, a capture that is partly in a region ends up in it as a whole.
+    /// text. With `whole`, a capture that is partly in a region ends up in it as a whole. `tree`
+    /// is the layer's new one.
     pub fn settle<K: Ord>(
         &mut self,
         edits: Edits,
+        tree: &Tree,
         whole: bool,
         mut before: impl FnMut(Range) -> Vec<Found<K>>,
         mut after: impl FnMut(Range) -> Vec<Found<K>>,
@@ -250,6 +305,9 @@ impl Regions {
         for _ in 0..TRIES {
             if self.is_all() {
                 return;
+            }
+            if self.are_much_of(tree) {
+                break;
             }
             let mut old = Vec::new();
             let mut new = Vec::new();
@@ -298,82 +356,99 @@ fn each_of_two<T: Ord>(a: &[T], b: &[T], mut each: impl FnMut(&T, bool)) {
     }
 }
 
-/// Where the nodes of `new` are not those of `old`, the tree before with the edits applied to it:
-/// a node of `new` outside these ranges was there, its text and all it holds unchanged.
+/// Where the nodes of `new` are not those of `old`, the tree before with the edits applied to it.
+///
+/// The parser takes the nodes it reads again over as they were. In a file with an error they may
+/// have other parents from one key to the next, up to the root, so the trees are walked together
+/// and a node is found again at any depth. A node that came or went is in the ranges with the byte
+/// it starts at, which is enough for the matches rooted at it, and what it holds is looked into.
 pub(crate) fn changed_ranges(old: &Tree, new: &Tree, edits: Edits) -> Regions {
-    /// Past so many nodes, the parser didn't reuse much: the whole layer is quicker.
-    const NODES: usize = 100_000;
     let mut regions = Regions::of_edits(edits);
-    let mut nodes = 0;
-    // the nodes in the same place in both that differ inside
-    let mut pairs = vec![(old.root_node(), new.root_node())];
-    while let Some((old, new)) = pairs.pop() {
-        if !alike(&old, &new) {
-            regions.add(pad(&old.byte_range()));
-            regions.add(pad(&new.byte_range()));
-            continue;
-        }
-        let (mut old, mut new) = (Children::of(&old), Children::of(&new));
-        loop {
-            nodes += 1;
-            if nodes > NODES {
-                return Regions::all();
-            }
-            match (old.node(), new.node()) {
-                (None, None) => break,
-                (Some(a), Some(b)) if alike(&a, &b) => {
-                    if old.field() != new.field() {
-                        regions.add(pad(&b.byte_range()));
-                    }
-                    // the parser takes nodes over as they are where nothing changed
-                    if a.id() != b.id() {
-                        pairs.push((a, b));
-                    }
-                    old.advance();
-                    new.advance();
+    let (mut before, mut after) = (Walk::of(old), Walk::of(new));
+    while !regions.are_much_of(new) {
+        let old_first = match (before.node(), after.node()) {
+            (Some(a), Some(b)) if alike(&a, &b) => {
+                if before.field() != after.field() {
+                    regions.add(pad(&b.byte_range()));
                 }
-                (a, b) => {
-                    // the one that ends first changed, the other may be found further on
-                    let end = |node: &Option<Node>| node.as_ref().map_or(u32::MAX, Node::end_byte);
-                    let (old_end, new_end) = (end(&a), end(&b));
-                    if let Some(a) = a.filter(|_| old_end <= new_end) {
-                        regions.add(pad(&a.byte_range()));
-                        old.advance();
-                    }
-                    if let Some(b) = b.filter(|_| new_end <= old_end) {
-                        regions.add(pad(&b.byte_range()));
-                        new.advance();
-                    }
+                if a.id() == b.id() {
+                    before.skip();
+                    after.skip();
+                } else {
+                    before.step();
+                    after.step();
+                }
+                continue;
+            }
+            // the one that is over before the other starts is nowhere in the other tree; else the
+            // one that starts first, or is longer, may hold the other
+            (Some(a), Some(b)) => {
+                let (a, b) = (a.byte_range(), b.byte_range());
+                if a.end <= b.start || b.end <= a.start {
+                    a.end <= b.start
+                } else {
+                    (a.start, Reverse(a.end)) <= (b.start, Reverse(b.end))
                 }
             }
-        }
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            (None, None) => {
+                if regions.0.len() > MANY {
+                    regions.add(regions.hull());
+                }
+                return regions;
+            }
+        };
+        let walk = if old_first { &mut before } else { &mut after };
+        let node = walk.node().unwrap().byte_range();
+        let range = match walk.step() {
+            true => node.start..node.start,
+            false => node,
+        };
+        regions.add(pad(&range));
     }
-    regions
+    Regions::all()
 }
 
-/// The children of a node, one after another.
-struct Children<'tree> {
+/// The nodes of a tree in the order of the text, a node before what it holds.
+struct Walk<'tree> {
     cursor: TreeCursor<'tree>,
-    more: bool,
+    over: bool,
 }
 
-impl<'tree> Children<'tree> {
-    fn of(node: &Node<'tree>) -> Self {
-        let mut cursor = node.walk();
-        let more = cursor.goto_first_child();
-        Self { cursor, more }
+impl<'tree> Walk<'tree> {
+    fn of(tree: &'tree Tree) -> Self {
+        Self {
+            cursor: tree.root_node().walk(),
+            over: false,
+        }
     }
 
     fn node(&self) -> Option<Node<'tree>> {
-        self.more.then(|| self.cursor.node())
+        (!self.over).then(|| self.cursor.node())
     }
 
     fn field(&self) -> Option<&'tree str> {
         self.cursor.field_name()
     }
 
-    fn advance(&mut self) {
-        self.more = self.cursor.goto_next_sibling();
+    /// To what the node holds, or else past it. Whether it holds something.
+    fn step(&mut self) -> bool {
+        let holds = self.cursor.goto_first_child();
+        if !holds {
+            self.skip();
+        }
+        holds
+    }
+
+    /// Past the node and all it holds.
+    fn skip(&mut self) {
+        while !self.cursor.goto_next_sibling() {
+            if !self.cursor.goto_parent() {
+                self.over = true;
+                return;
+            }
+        }
     }
 }
 
@@ -387,4 +462,17 @@ fn alike(old: &Node, new: &Node) -> bool {
 
 fn pad(range: &Range) -> Range {
     range.start.saturating_sub(1)..range.end.saturating_add(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn supertypes_are_seen_outside_comments_and_strings() {
+        assert!(uses_supertypes("(call) @a ; one\n(pattern/variable) @b"));
+        assert!(uses_supertypes(r#"((a) @a (#eq? @a "\\"))(b/c)"#));
+        assert!(!uses_supertypes("; a pattern (paren/typed)\n(call) @a"));
+        assert!(!uses_supertypes(r#"((a) @a (#match? @a "^\"//;"))"#));
+    }
 }
