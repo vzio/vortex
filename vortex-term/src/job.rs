@@ -158,7 +158,6 @@ impl Jobs {
 
                     if let Some(callback) = callback {
                         // clippy doesn't realize this is an error without the derefs
-                        #[allow(clippy::needless_option_as_deref)]
                         if let Some(job) = match callback {
                             Callback::EditorCompositor(call) if compositor.is_some() => {
                                 call(editor, compositor.as_deref_mut().unwrap());

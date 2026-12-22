@@ -19,7 +19,7 @@ use std::path::Path;
 
 use vortex_core::Position;
 use vortex_view::graphics::{Modifier, Style};
-use vortex_view::{Document, DocumentId, Editor, Theme};
+use vortex_view::{Document, Editor, Theme};
 
 use super::blocks::{self, Runnable, Tag};
 use super::chars;
@@ -254,21 +254,4 @@ impl Decoration for Results {
         );
         Position::new(0, GAP - 1 + (end_x - x) as usize)
     }
-}
-
-/// The editing view's results of the document `doc`, for tests: by line.
-pub fn editing_labels(editor: &Editor, doc: DocumentId) -> Vec<(usize, String)> {
-    let Some(document) = editor.document(doc) else {
-        return Vec::new();
-    };
-    let Some(results) = Results::new(editor, document) else {
-        return Vec::new();
-    };
-    let mut labels: Vec<(usize, String)> = results
-        .labels
-        .into_iter()
-        .map(|(line, (text, _))| (line, text))
-        .collect();
-    labels.sort();
-    labels
 }

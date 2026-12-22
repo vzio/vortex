@@ -367,14 +367,6 @@ impl Editor {
         view.history.insert(index, place, same_as_previous);
     }
 
-    /// Runs `move_to`, recording the place it leaves as a jump of kind `jump`.
-    pub fn teleport<R>(&mut self, jump: Jump, move_to: impl FnOnce(&mut Self) -> R) -> R {
-        let from = self.place();
-        let result = move_to(self);
-        self.record_jump(jump, from);
-        result
-    }
-
     /// Runs `f` without recording jumps: history's own steps, and moves that aren't the user's
     /// (the debugger's stops).
     pub fn without_history<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {

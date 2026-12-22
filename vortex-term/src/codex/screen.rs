@@ -269,15 +269,6 @@ impl Codex {
         }
     }
 
-    /// The minimap as last painted (a frame while it glides), and the picture fading out with
-    /// how far the fade is, for tests.
-    pub fn minimap_painted(&self) -> Option<&vortex_codex_layout::minimap::Minimap> {
-        match &self.minimap_frame {
-            Some((_, map)) => Some(map),
-            None => self.minimap(),
-        }
-    }
-
     /// The cross-fade under way: the picture fading out and how far along it is, for tests.
     pub fn minimap_fading(&self) -> Option<(&vortex_codex_layout::minimap::Minimap, f64)> {
         self.minimap_fade

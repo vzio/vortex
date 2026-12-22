@@ -128,15 +128,6 @@ impl View {
         }
     }
 
-    //
-    pub fn offset_coords_to_in_view(
-        &self,
-        doc: &Document,
-        scrolloff: usize,
-    ) -> Option<ViewPosition> {
-        self.offset_coords_to_in_view_center::<false>(doc, scrolloff)
-    }
-
     pub fn offset_coords_to_in_view_center<const CENTERING: bool>(
         &self,
         doc: &Document,
@@ -255,10 +246,6 @@ impl View {
         } else {
             align_view(doc, self, Align::Center);
         }
-    }
-
-    pub fn is_cursor_in_view(&mut self, doc: &Document, scrolloff: usize) -> bool {
-        self.offset_coords_to_in_view(doc, scrolloff).is_none()
     }
 
     /// Estimates the last visible document line on screen.

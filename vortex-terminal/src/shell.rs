@@ -609,7 +609,6 @@ impl Shell {
         let mode = *self.term.lock().mode();
         InputModes {
             app_cursor: mode.contains(TermMode::APP_CURSOR),
-            app_keypad: mode.contains(TermMode::APP_KEYPAD),
             bracketed_paste: mode.contains(TermMode::BRACKETED_PASTE),
             mouse: if mode.contains(TermMode::MOUSE_MOTION) {
                 MouseTracking::Motion

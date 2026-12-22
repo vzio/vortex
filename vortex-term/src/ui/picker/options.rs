@@ -196,17 +196,6 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         self
     }
 
-    /// Pressing `key` runs `handler` on the selected item and closes the picker.
-    pub fn with_key_handler(
-        mut self,
-        key: KeyEvent,
-        handler: impl Fn(&mut Context, &T) + 'static,
-    ) -> Self {
-        self.key_handlers
-            .push((key, Box::new(handler), true, false));
-        self
-    }
-
     /// Pressing `key` runs `handler` on the selected item and keeps the picker open, so that
     /// whatever `handler` pushes on top of it goes back to the picker when closed.
     pub fn with_stacked_key_handler(

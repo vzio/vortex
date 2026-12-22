@@ -294,13 +294,6 @@ impl Column {
         }
     }
 
-    /// The entry of `id` in section `section`.
-    pub fn entry_of(&self, section: usize, id: NodeId) -> Option<usize> {
-        self.entries.iter().position(|entry| {
-            matches!(entry, Entry::Item(s, i) if *s == section && self.sections[*s].items.get(*i) == Some(&id))
-        })
-    }
-
     /// The marked item: the cursor's section and node.
     pub fn marked_item(&self) -> Option<(usize, NodeId)> {
         self.item(self.marked?)
@@ -358,13 +351,6 @@ impl Index {
     /// The cursor's item: its section and node.
     pub fn hovered(&self) -> Option<(usize, NodeId)> {
         self.middle()?.marked_item()
-    }
-
-    /// Where `id` is drawn in the middle column (its first entry).
-    pub fn rect_of(&self, id: NodeId) -> Option<Rect> {
-        let column = self.middle()?;
-        let entry = (0..column.entries.len()).find(|&e| column.item(e).map(|i| i.1) == Some(id))?;
-        column.rect(entry)
     }
 }
 

@@ -91,7 +91,6 @@ impl Flag {
 /// struct. The `raw_after` option may be set optionally to avoid evaluating quotes in parts of
 /// the command line (useful for shell commands for example).
 #[derive(Debug, Clone, Copy)]
-#[allow(clippy::manual_non_exhaustive)]
 pub struct Signature {
     /// The minimum and (optionally) maximum number of positional arguments a command may take.
     ///

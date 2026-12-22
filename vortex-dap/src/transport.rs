@@ -54,7 +54,6 @@ pub enum Payload {
 
 #[derive(Debug)]
 pub struct Transport {
-    #[allow(unused)]
     id: DebugAdapterId,
     pending_requests: Mutex<HashMap<u64, Sender<Result<Response>>>>,
 }

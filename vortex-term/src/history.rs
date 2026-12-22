@@ -576,9 +576,6 @@ fn rows(editor: &Editor) -> Vec<Row> {
         .collect()
 }
 
-/// The key of the bookmark picker that removes the selected bookmark.
-pub const REMOVE_KEY: &str = "C-x";
-
 /// `space j`: the bookmarks in the order they were set, with their number, file and line; `Enter`
 /// goes to one, `C-x` removes it.
 pub fn bookmark_picker(cx: &mut Context) {
@@ -688,18 +685,4 @@ pub fn picker_rows(editor: &Editor) -> Vec<String> {
             )
         })
         .collect()
-}
-
-/// The documents with bookmarks, for tests.
-pub fn bookmarked_docs(editor: &Editor) -> Vec<DocumentId> {
-    let mut docs: Vec<DocumentId> = editor
-        .bookmarks()
-        .iter()
-        .filter_map(|bookmark| match bookmark.at {
-            At::Buffer { doc, .. } => Some(doc),
-            At::File { .. } => None,
-        })
-        .collect();
-    docs.dedup();
-    docs
 }

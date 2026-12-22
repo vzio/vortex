@@ -458,9 +458,6 @@ pub struct Trail {
     /// The file's text at the pin, then at each commit after it that changed it, oldest first:
     /// the last is HEAD's. `None` where the commit doesn't have the file.
     pub texts: Vec<Option<String>>,
-    /// The pin isn't on HEAD's first-parent line (or is too far back): `texts` holds the pin's
-    /// version and HEAD's only, mapped through one diff.
-    pub direct: bool,
 }
 
 /// A file as it was at a commit, see [`DiffProviderRegistry::version_at`].

@@ -26,8 +26,6 @@ pub const HUGE: usize = 100;
 pub const MIN_SHARED: u32 = 3;
 /// The least share of a file's commits the other file must be in.
 pub const MIN_RATIO: f64 = 0.3;
-/// The default window: the newest commits walked (`editor.codex.history-commits`).
-pub const DEFAULT_COMMITS: usize = 5000;
 
 /// The counts of a walk under way.
 #[derive(Debug, Default, Clone)]

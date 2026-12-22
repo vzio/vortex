@@ -7,7 +7,6 @@ use vortex_view::graphics::{CursorKind, Rect};
 use tui::buffer::Buffer as Surface;
 
 pub type Callback = Box<dyn FnOnce(&mut Compositor, &mut Context)>;
-pub type SyncCallback = Box<dyn FnOnce(&mut Compositor, &mut Context) + Sync>;
 
 // Cursive-inspired
 pub enum EventResult {
@@ -43,11 +42,6 @@ pub trait Component: Any + AnyComponent {
         EventResult::Ignored(None)
     }
     // , args: ()
-
-    /// Should redraw? Useful for saving redraw cycles if we know component didn't change.
-    fn should_update(&self) -> bool {
-        true
-    }
 
     /// Render the component onto the provided surface.
     fn render(&mut self, area: Rect, frame: &mut Surface, ctx: &mut Context);
@@ -136,12 +130,6 @@ impl Compositor {
 
     pub fn pop(&mut self) -> Option<Box<dyn Component>> {
         self.layers.pop()
-    }
-
-    /// Removes every layer above the editor (history leaving a screen and the pickers it was opened
-    /// from).
-    pub fn pop_to_editor(&mut self) {
-        self.layers.truncate(1);
     }
 
     /// Takes every layer above the editor off the compositor (the lists a diff is opened from wait

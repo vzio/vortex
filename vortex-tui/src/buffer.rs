@@ -1,5 +1,5 @@
 //! Contents of a terminal screen. A [Buffer] is made up of [Cell]s.
-use crate::text::{Span, Spans};
+use crate::text::Spans;
 use std::cmp::min;
 use unicode_segmentation::UnicodeSegmentation;
 use vortex_core::unicode::width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -627,24 +627,6 @@ impl Buffer {
             remaining_width = remaining_width.saturating_sub(w);
         }
         (x, y)
-    }
-
-    /// Print at most the first `width` characters of a [Span] if enough space is available
-    /// until the end of the line
-    pub fn set_span(&mut self, x: u16, y: u16, span: &Span, width: u16) -> (u16, u16) {
-        self.set_stringn(x, y, span.content.as_ref(), width as usize, span.style)
-    }
-
-    #[deprecated(
-        since = "0.10.0",
-        note = "You should use styling capabilities of `Buffer::set_style`"
-    )]
-    pub fn set_background(&mut self, area: Rect, color: Color) {
-        for y in area.top()..area.bottom() {
-            for x in area.left()..area.right() {
-                self[(x, y)].set_bg(color);
-            }
-        }
     }
 
     /// Set all cells in the [area](Rect) to the given [Style]

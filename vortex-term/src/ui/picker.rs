@@ -211,22 +211,6 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         )
     }
 
-    pub fn with_stream(
-        matcher: Nucleo<T>,
-        primary_column: usize,
-        injector: Injector<T, D>,
-        callback_fn: impl Fn(&mut Context, &T, Action) + 'static,
-    ) -> Self {
-        Self::with(
-            matcher,
-            injector.columns,
-            primary_column,
-            injector.editor_data,
-            injector.picker_version,
-            callback_fn,
-        )
-    }
-
     fn with(
         matcher: Nucleo<T>,
         columns: Arc<[Column<T, D>]>,

@@ -171,20 +171,6 @@ impl Dashboard {
         dashboard
     }
 
-    /// A dashboard with the given stats, for tests: nothing is read.
-    pub fn with_stats(editor: &Editor, stats: Arc<Stats>, born: Instant, hints: Hints) -> Self {
-        Self {
-            stats,
-            timeline: Timeline::new(born, editor.config().dashboard_background),
-            dir: vortex_stdx::env::current_working_dir(),
-            hints,
-            under: Under::of(editor),
-            gone: false,
-            vortex_only: false,
-            glitches: Default::default(),
-        }
-    }
-
     /// Reads the stats again, its animations from the start, when the working directory is no
     /// longer the one they were read in (`:cd`, a pick in `:worktrees`): the dashboard always
     /// shows the working directory.

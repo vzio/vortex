@@ -8,7 +8,6 @@ use vortex_core::command_line::{Args, Flag, Signature, Token, TokenKind};
 use vortex_core::fuzzy::fuzzy_match;
 use vortex_view::expansion;
 
-#[allow(clippy::unnecessary_unwrap)]
 pub(in crate::commands) fn command_mode(cx: &mut Context) {
     // the register typed before `:` (`"a:yank-join`, `"a:save-macro x`) is the command's: `:`
     // took it from the editor, so it goes back while the command runs
