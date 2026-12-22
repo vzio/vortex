@@ -12,7 +12,7 @@ use regex::Regex;
 /// The files that may set `Mode::Insert`, how many times, and why.
 const ALLOWED: &[(&str, usize, &str)] = &[
     (
-        "vortex-term/src/commands.rs",
+        "vortex-term/src/commands/mode.rs",
         1,
         "`enter_insert_mode` itself, the one way in for text buffers",
     ),
