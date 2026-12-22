@@ -376,7 +376,7 @@ History and bookmarks change core files: the jumplist in `vortex-view/src/view.r
 `View::history` (`View::push_jump` is gone); `Editor::switch` records a buffer switch and the old
 `Editor::jump_forward`/`jump_backward` are gone, `jump_to` shows a history place, `new_document` and
 `close_document` hand a file's bookmarks over (`vortex-view/src/editor.rs`, with the fields
-`screen_cover`, `history_paused`, `bookmark_state`); `Document::bookmarks`, mapped in
+`screen_cover`, `history`); `Document::bookmarks`, mapped in
 `apply_impl` (`vortex-view/src/document.rs`); the recording calls in `commands.rs` (`jump_from` and
 `record_jump` where `push_jump` was, `n`/`N`), `commands/lsp.rs`, `commands/typed.rs` (`:<line>`),
 `ui/mod.rs` (a search prompt; `regex_prompt` says what its prompt records); `Picker::pick` and

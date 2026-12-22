@@ -266,6 +266,15 @@ impl History {
     }
 }
 
+/// What the editor keeps of history and of the bookmarks that outlive their buffers.
+#[derive(Debug, Default)]
+pub struct HistoryState {
+    /// No jump records while set: history's own steps, the debugger's stops.
+    pub(crate) paused: bool,
+    /// The bookmarks of closed files and the one the ring is at.
+    pub bookmarks: crate::bookmarks::Bookmarks,
+}
+
 impl Editor {
     /// Where the text window commands act on is (this fork: the focused one, or the one a
     /// focused screen covers or was opened from, see [`crate::tree::Tree::text_focus`]): its
@@ -313,7 +322,7 @@ impl Editor {
     /// [`Editor::without_history`]), for a jump that landed on the line it left, or for a place
     /// in a buffer that is closed; a place that is the same as the last one replaces it.
     pub fn record_jump(&mut self, jump: Jump, from: Place) {
-        if self.history_paused || !records(jump) {
+        if self.history.paused || !records(jump) {
             return;
         }
         // a screen opens over the place: the editor's place is still `from`
@@ -370,9 +379,9 @@ impl Editor {
     /// Runs `f` without recording jumps: history's own steps, and moves that aren't the user's
     /// (the debugger's stops).
     pub fn without_history<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
-        let paused = std::mem::replace(&mut self.history_paused, true);
+        let paused = std::mem::replace(&mut self.history.paused, true);
         let result = f(self);
-        self.history_paused = paused;
+        self.history.paused = paused;
         result
     }
 
@@ -555,7 +564,7 @@ impl Editor {
                 return;
             }
         }
-        if self.history_paused {
+        if self.history.paused {
             return;
         }
         window

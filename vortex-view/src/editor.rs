@@ -1983,10 +1983,7 @@ pub struct Editor {
     pub terminals: crate::terminal::Terminals,
     /// The debug panel and what it shows (fork feature).
     pub debug: crate::debug::DebugState,
-    /// No jump records while set: history's own steps, the debugger's stops (this fork).
-    pub history_paused: bool,
-    /// The bookmarks of closed files and the one the ring is at (this fork).
-    pub bookmark_state: crate::bookmarks::Bookmarks,
+    pub history: crate::history::HistoryState,
     /// The commands run from the command palette or the command line this session, the most
     /// recent first (this fork): the palette lists them first. In memory only.
     pub recent_commands: Vec<String>,
@@ -2205,8 +2202,7 @@ impl Editor {
             syn_loader,
             themes: Themes::new(theme_loader),
             last_selection: None,
-            history_paused: false,
-            bookmark_state: Default::default(),
+            history: Default::default(),
             registers: Registers::new(Box::new(arc_swap::access::Map::new(
                 Arc::clone(&config),
                 |config: &Config| &config.clipboard_provider,

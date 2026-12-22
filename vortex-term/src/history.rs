@@ -435,7 +435,7 @@ pub fn toggle_bookmark(cx: &mut Context) {
 
 /// The number of the bookmark set last.
 fn number_of_last(editor: &Editor) -> usize {
-    let current = editor.bookmark_state.current;
+    let current = editor.history.bookmarks.current;
     editor
         .bookmarks()
         .iter()
@@ -471,7 +471,7 @@ fn go_round(editor: &mut Editor, direction: Direction) {
 
 /// Goes to a bookmark, a jump; returns whether it got there.
 pub fn go_to(editor: &mut Editor, bookmark: &Bookmark) -> bool {
-    editor.bookmark_state.current = Some(bookmark.seq);
+    editor.history.bookmarks.current = Some(bookmark.seq);
     let from = editor.place();
     let opened = editor.without_history(|editor| match &bookmark.at {
         At::Buffer { doc, .. } => Ok(*doc),
