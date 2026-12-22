@@ -3288,6 +3288,7 @@ dependencies = [
  "nucleo",
  "open",
  "parking_lot",
+ "portable-pty",
  "pulldown-cmark",
  "regex",
  "same-file",
