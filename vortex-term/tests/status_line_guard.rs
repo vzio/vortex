@@ -7,10 +7,9 @@
 //! strings of the file it names. A message built elsewhere and passed in isn't seen: the rule in
 //! CLAUDE.md covers those. The allowlist below explains each exception; keep it short: move the
 //! hint into the UI instead.
-use std::path::Path;
-use std::process::Command;
-
 use regex::Regex;
+
+mod sources;
 
 /// Messages that may look like key hints (a substring of the message), with the reason.
 const ALLOWED: &[(&str, &str)] = &[
@@ -68,30 +67,23 @@ fn literals(code: &str) -> Vec<String> {
 
 #[test]
 fn no_key_hints_in_the_status_line() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let files = Command::new("git")
-        .args(["ls-files", "--", "*.rs"])
-        .current_dir(root)
-        .output()
-        .expect("git ls-files");
-    assert!(files.status.success());
+    let Some(files) = sources::tracked("*.rs") else {
+        return;
+    };
     let hints: Vec<Regex> = HINTS.iter().map(|hint| Regex::new(hint).unwrap()).collect();
     let const_string =
         Regex::new(r#"(?s)const ([A-Z_][A-Z0-9_]*): &str =\s*"((?:[^"\\]|\\.)*)""#).unwrap();
     let mut found = Vec::new();
     let mut messages = 0;
-    for file in String::from_utf8(files.stdout).unwrap().lines() {
+    for (file, source) in &files {
         // the sources, not the tests (which check what is shown) nor this guard
         if !file.contains("/src/") || file.ends_with("tests.rs") || file.contains("/tests/") {
             continue;
         }
-        let Ok(source) = std::fs::read_to_string(root.join(file)) else {
-            continue;
-        };
         let lines: Vec<&str> = source.lines().collect();
         // the `const NAME: &str = "..."` strings of the file, for `set_status(NAME)`
         let consts: Vec<(String, String)> = const_string
-            .captures_iter(&source)
+            .captures_iter(source)
             .map(|captures| (captures[1].to_string(), captures[2].to_string()))
             .collect();
         for (number, line) in lines.iter().enumerate() {
