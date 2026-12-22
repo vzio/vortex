@@ -28,7 +28,7 @@ use vortex_codex::lsp as asks;
 use vortex_codex::model::{
     Caller, EdgeKind, NodeId, Place, Relation, Request, Source, Symbol, Target, Update,
 };
-use vortex_core::syntax::Loader;
+use vortex_core::syntax::{config::RootMarkers, Loader};
 use vortex_core::Rope;
 use vortex_lsp::{lsp, Client, HiddenDocuments, LanguageServerId, OffsetEncoding};
 
@@ -174,9 +174,16 @@ pub struct Gather {
     pub loader: Arc<Loader>,
     pub root: PathBuf,
     pub sender: UnboundedSender<Message>,
+    /// The packages' folders looked at, for the names of dependencies.
+    pub folders: asks::Folders,
 }
 
 impl Gather {
+    fn roots<'a>(&'a self, markers: &'a RootMarkers) -> asks::Roots<'a> {
+        let folders = &self.folders;
+        asks::Roots { markers, folders }
+    }
+
     fn send(&self, message: Message) {
         let _ = self.sender.send(message);
         vortex_event::request_redraw();
@@ -340,7 +347,7 @@ impl Gather {
                     &uri,
                     std::slice::from_ref(&alone),
                     &sites.calls,
-                    &config.roots,
+                    self.roots(&config.roots),
                 )
                 .await
                 {
@@ -438,7 +445,14 @@ impl Gather {
                     else {
                         return;
                     };
-                    asks::imports(client, &self.root, &uri, &sites.imports, &config.roots).await
+                    asks::imports(
+                        client,
+                        &self.root,
+                        &uri,
+                        &sites.imports,
+                        self.roots(&config.roots),
+                    )
+                    .await
                 };
                 let update = match found {
                     Ok(found) => Update::Edges {
@@ -524,7 +538,7 @@ impl Gather {
         locations: Vec<lsp::Location>,
     ) -> (Vec<Place>, Vec<Target>) {
         let config = self.config(file);
-        let roots = config.as_ref().map(|config| &config.roots);
+        let roots = config.as_ref().map(|config| self.roots(&config.roots));
         let (mut places, mut outside) = (Vec::new(), Vec::new());
         for location in locations {
             let Ok(path) = location.uri.to_file_path() else {

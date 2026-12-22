@@ -417,6 +417,7 @@ impl Session {
             loader,
             root: self.root.clone(),
             sender: self.sender.clone(),
+            folders: Default::default(),
         };
         let handle = tokio::spawn(gather.run(receiver));
         self.done.clear();

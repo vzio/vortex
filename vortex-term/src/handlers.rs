@@ -79,7 +79,7 @@ pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
     snippet::register_hooks(&handlers);
     document_colors::register_hooks(&handlers);
     document_links::register_hooks(&handlers);
-    line_select::register_hooks(&handlers);
+    line_select::register_hooks(&mut handlers);
     crate::markdown_links::check::register_hooks(markdown_links);
     blame::register_hooks(&handlers);
     disk::register_hooks(&handlers);

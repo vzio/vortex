@@ -2,7 +2,9 @@
 //! how answers become the model's [`Symbol`]s and [`Found`] edges. Shared by the map and the
 //! measurement harness, so the harness measures the map's own requests.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use anyhow::Result;
 use vortex_codex_layout::SymbolKind;
@@ -519,7 +521,7 @@ pub async fn type_hierarchy(
 pub fn target(
     root: &Path,
     location: &lsp::Location,
-    roots: &RootMarkers,
+    roots: Roots<'_>,
     name: Option<&str>,
 ) -> Option<Target> {
     let path = location.uri.to_file_path().ok()?;
@@ -573,33 +575,42 @@ pub fn part_name(site: &str) -> String {
         .to_string()
 }
 
-/// A package's name (its folder's name) and its folder, for a file of it.
-fn dependency_name(path: &Path, roots: &RootMarkers) -> (String, Option<PathBuf>) {
-    thread_local! {
-        /// Folders found to hold a root marker or not: a package's files share them.
-        static MARKED: std::cell::RefCell<std::collections::HashMap<(usize, PathBuf), bool>> =
-            Default::default();
-    }
-    // per set of markers (a language's), by its address
-    let set = roots as *const RootMarkers as usize;
-    let marked = |dir: &Path| {
-        MARKED.with(|marked| {
-            *marked
-                .borrow_mut()
-                .entry((set, dir.to_path_buf()))
-                .or_insert_with(|| {
-                    std::fs::read_dir(dir)
-                        .into_iter()
-                        .flatten()
-                        .flatten()
-                        .any(|entry| roots.is_match(entry.file_name()))
-                })
+/// Folders found to hold one of a language's root markers or not: a package's files share them.
+/// Kept by who asks, as long as what it asks about.
+#[derive(Debug, Default)]
+pub struct Folders(Mutex<HashMap<(usize, PathBuf), bool>>);
+
+/// The root markers of a language, with the folders already looked at.
+#[derive(Debug, Clone, Copy)]
+pub struct Roots<'a> {
+    pub markers: &'a RootMarkers,
+    pub folders: &'a Folders,
+}
+
+impl Roots<'_> {
+    fn is_root(&self, dir: &Path) -> bool {
+        // per set of markers (a language's), by its address
+        let key = (
+            self.markers as *const RootMarkers as usize,
+            dir.to_path_buf(),
+        );
+        let mut folders = self.folders.0.lock().unwrap();
+        *folders.entry(key).or_insert_with(|| {
+            std::fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|entry| self.markers.is_match(entry.file_name()))
         })
-    };
+    }
+}
+
+/// A package's name (its folder's name) and its folder, for a file of it.
+fn dependency_name(path: &Path, roots: Roots) -> (String, Option<PathBuf>) {
     let package = path
         .ancestors()
         .skip(1)
-        .find(|dir| marked(dir))
+        .find(|dir| roots.is_root(dir))
         .or_else(|| path.parent());
     let name = package
         .and_then(|dir| dir.file_name())
@@ -615,7 +626,7 @@ pub async fn imports(
     root: &Path,
     uri: &lsp::Url,
     sites: &[Site],
-    roots: &RootMarkers,
+    roots: Roots<'_>,
 ) -> Result<Vec<Found>> {
     let mut found: Vec<Found> = Vec::new();
     let mut unresolved = 0;
@@ -672,7 +683,7 @@ pub async fn calls(
     uri: &lsp::Url,
     symbols: &[Symbol],
     call_sites: &[Site],
-    roots: &RootMarkers,
+    roots: Roots<'_>,
 ) -> Result<Vec<Found>> {
     let mut functions = Vec::new();
     collect_callables(symbols, &mut functions);
@@ -777,14 +788,13 @@ mod tests {
         let markers = |globs: &[&str]| -> RootMarkers {
             serde_json::from_value(serde_json::json!(globs)).unwrap()
         };
-        assert_eq!(
-            dependency_name(&file, &markers(&["Cargo.toml"])).0,
-            "serde-1.0.0"
-        );
-        assert_eq!(
-            dependency_name(&file.with_file_name("x.rs"), &markers(&[])).0,
-            "de"
-        );
+        let folders = Folders::default();
+        let name = |path: &Path, markers: &RootMarkers| {
+            let folders = &folders;
+            dependency_name(path, Roots { markers, folders }).0
+        };
+        assert_eq!(name(&file, &markers(&["Cargo.toml"])), "serde-1.0.0");
+        assert_eq!(name(&file.with_file_name("x.rs"), &markers(&[])), "de");
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -48,6 +48,7 @@ use vortex_view::{Document, DocumentId, Editor, ViewId};
 
 use crate::commands::{self, MappableCommand};
 use crate::compositor::Compositor;
+use crate::diagram::Drawings;
 use crate::events::{FocusMoved, Started};
 use crate::ui::{self, keyhelp::KeyHelp, overlay::overlaid, Picker, PickerColumn, PromptEvent};
 
@@ -313,7 +314,8 @@ impl MarkdownView {
         };
         let version = doc.version();
         let theme = editor.theme.name().to_string();
-        let diagrams = crate::diagram::generation();
+        let drawings = Drawings::of(editor);
+        let diagrams = drawings.generation();
         let folio = crate::folios::is_folio_doc(doc)
             .then(|| (crate::folios::show::generation(editor), self.today.clone()));
         if self.laid.as_ref().is_some_and(|laid| {
@@ -340,12 +342,13 @@ impl MarkdownView {
             }
             _ => None,
         };
-        let page = Page::with_folio(
+        let page = Page::new(
             &text,
             widths,
             &editor.theme,
             &loader,
             &commands,
+            &drawings,
             additions
                 .as_ref()
                 .map(|page| page as &dyn crate::markdown_view::parse::Additions),

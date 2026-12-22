@@ -23,17 +23,28 @@ fn render(source: &str, width: usize) -> Vec<String> {
 
 fn render_at(source: &str, widths: Widths) -> Vec<String> {
     let theme = Theme::default();
-    Page::new(source, widths, &theme, &loader())
+    page_of(source, widths, &theme, &loader())
         .lines
         .iter()
         .map(|line| line.text().trim_end().to_string())
         .collect()
 }
 
+/// The page of `source`, no command drawing its diagrams.
+fn page_of(
+    source: &str,
+    widths: Widths,
+    theme: &Theme,
+    loader: &vortex_core::syntax::Loader,
+) -> Page {
+    let (commands, drawings) = Default::default();
+    Page::new(source, widths, theme, loader, &commands, &drawings, None)
+}
+
 /// The page with the theme `name` (a built-in one).
 fn themed(source: &str, width: usize, name: &str) -> Page {
     let theme = Loader::new(&[]).load(name).unwrap();
-    Page::new(source, Widths::uniform(width), &theme, &loader())
+    page_of(source, Widths::uniform(width), &theme, &loader())
 }
 
 fn theme_named(name: &str) -> Theme {
@@ -536,7 +547,7 @@ fn width_of(lines: &[String]) -> usize {
 }
 
 fn pages(source: &str, widths: Widths) -> Page {
-    Page::new(source, widths, &Theme::default(), &loader())
+    page_of(source, widths, &Theme::default(), &loader())
 }
 
 const PROSE_AND_TABLE: &str = "\
@@ -922,7 +933,7 @@ fn a_wide_diagram_is_a_code_block_that_scrolls() {
         })
         .collect();
     let source = format!("```mermaid\nflowchart LR\n{chain}```\n");
-    let page = Page::new(&source, Widths::uniform(40), &Theme::default(), &loader());
+    let page = page_of(&source, Widths::uniform(40), &Theme::default(), &loader());
     assert_eq!(page.code_blocks.len(), 1);
     assert!(
         page.code_blocks[0].max_offset() > 0,
@@ -935,13 +946,16 @@ fn a_command_draws_its_language() {
     let mut commands = std::collections::BTreeMap::new();
     commands.insert("shout".to_string(), "tr a-z A-Z".to_string());
     let source = "```shout\nhello ▸ there\n```\n";
+    let drawings = Default::default();
     let page = || {
-        Page::with_diagrams(
+        Page::new(
             source,
             Widths::uniform(40),
             &Theme::default(),
             &loader(),
             &commands,
+            &drawings,
+            None,
         )
     };
     // the command runs on its own thread: the source shows until its drawing arrives

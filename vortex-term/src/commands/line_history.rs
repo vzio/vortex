@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tui::buffer::Buffer as Surface;
@@ -289,35 +289,36 @@ impl LineHistory {
 }
 
 /// The walks of line histories running, by file: for the tests to see a walk stop.
-static RUNNING: LazyLock<Mutex<HashMap<PathBuf, usize>>> = LazyLock::new(Default::default);
+#[derive(Clone, Default)]
+struct Walks(Arc<Mutex<HashMap<PathBuf, usize>>>);
 
 /// The number of walks of the line history of `file` running (for the tests: closing the picker
 /// stops its walk).
-pub fn walks_running(file: &Path) -> usize {
-    RUNNING.lock().unwrap().get(file).copied().unwrap_or(0)
+pub fn walks_running(editor: &Editor, file: &Path) -> usize {
+    let walks = editor.extensions.shared::<Walks>();
+    let running = walks.0.lock().unwrap();
+    running.get(file).copied().unwrap_or(0)
 }
 
-/// Counts a walk in [`RUNNING`] while it lives.
-struct Running(PathBuf);
+/// Counts a walk in the editor's [`Walks`] while it lives.
+struct Running(Walks, PathBuf);
 
 impl Running {
-    fn start(file: &Path) -> Running {
-        *RUNNING
-            .lock()
-            .unwrap()
-            .entry(file.to_path_buf())
-            .or_default() += 1;
-        Running(file.to_path_buf())
+    fn start(walks: Walks, file: &Path) -> Running {
+        let mut running = walks.0.lock().unwrap();
+        *running.entry(file.to_path_buf()).or_default() += 1;
+        drop(running);
+        Running(walks, file.to_path_buf())
     }
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
-        let mut running = RUNNING.lock().unwrap();
-        if let Some(count) = running.get_mut(&self.0) {
+        let mut running = self.0 .0.lock().unwrap();
+        if let Some(count) = running.get_mut(&self.1) {
             *count -= 1;
             if *count == 0 {
-                running.remove(&self.0);
+                running.remove(&self.1);
             }
         }
     }
@@ -547,6 +548,7 @@ fn start(editor: &Editor, log: &CommitLog, walk: Walk, search: Arc<Search>, spec
     let injector = log.injector();
     spec.pickers.lock().unwrap().push(injector.clone());
     let providers = editor.diff_providers.clone();
+    let walks = Walks::clone(&editor.extensions.shared());
     let Walk {
         path,
         dir,
@@ -567,7 +569,7 @@ fn start(editor: &Editor, log: &CommitLog, walk: Walk, search: Arc<Search>, spec
     });
 
     tokio::task::spawn_blocking(move || {
-        let _running = Running::start(&path);
+        let _running = Running::start(walks, &path);
         // a row's position is its index among the rows
         let mut pos = first;
         let on_event = |event: LineEvent<'_>| match event {

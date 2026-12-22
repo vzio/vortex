@@ -24,7 +24,7 @@ use vortex_view::{document::SavePoint, handlers::completion::ResponseContext, Do
 
 use super::{
     parse::{self, Link},
-    resolve::{self, NameSource, Resolved},
+    resolve::{self, Cache, NameSource, Resolved},
 };
 use crate::{
     handlers::completion::{CompletionItem, CompletionItems, CompletionResponse},
@@ -123,6 +123,7 @@ pub fn triggers(doc: &Document, cursor: usize) -> bool {
 /// The link completion at the cursor of `doc`, if it is Markdown and the cursor is in a link: a
 /// job for a background thread (it may list the work tree's names, read a folder or a file).
 pub(crate) fn completion(
+    cache: Cache,
     selection: Selection,
     doc: &Document,
     handle: TaskHandle,
@@ -139,7 +140,7 @@ pub(crate) fn completion(
         let offers = if handle.is_canceled() {
             Vec::new()
         } else {
-            offers(&place, path.as_deref(), &text)
+            offers(&cache, &place, path.as_deref(), &text)
         };
         let typed = place.typed().chars().count();
         let items = offers
@@ -184,10 +185,10 @@ pub struct Offer {
 }
 
 /// What is offered at `place` in the buffer of `file` whose text is `text`, in order.
-pub fn offers(place: &Place, file: Option<&Path>, text: &Rope) -> Vec<Offer> {
+pub fn offers(cache: &Cache, place: &Place, file: Option<&Path>, text: &Rope) -> Vec<Offer> {
     let (dir, root) = resolve::base(file);
     match place {
-        Place::Note { .. } => notes(&dir, &root),
+        Place::Note { .. } => notes(cache, &dir, &root),
         Place::Path { typed } => paths(&dir, typed),
         Place::Heading { wiki, target, .. } => {
             let headings = if target.is_empty() {
@@ -199,13 +200,14 @@ pub fn offers(place: &Place, file: Option<&Path>, text: &Rope) -> Vec<Offer> {
                 let names = NameSource {
                     root: &root,
                     stale_after: super::check::STALE_NAMES,
+                    cache,
                 };
                 let path = match resolve::resolve(&link, file, &names) {
                     Resolved::File { path, .. } => path,
                     Resolved::Several { paths, .. } => paths[0].clone(),
                     Resolved::Web(_) | Resolved::Missing => return Vec::new(),
                 };
-                resolve::headings_of(&path, &Default::default()).to_vec()
+                resolve::headings_of(cache, &path, &Default::default()).to_vec()
             };
             headings
                 .into_iter()
@@ -221,8 +223,8 @@ pub fn offers(place: &Place, file: Option<&Path>, text: &Rope) -> Vec<Offer> {
 }
 
 /// The notes of the work tree `root`, the closest to `dir` first.
-fn notes(dir: &Path, root: &Path) -> Vec<Offer> {
-    let names = resolve::names(root, super::check::STALE_NAMES);
+fn notes(cache: &Cache, dir: &Path, root: &Path) -> Vec<Offer> {
+    let names = resolve::names(cache, root, super::check::STALE_NAMES);
     let mut files: Vec<PathBuf> = names.markdown().map(Path::to_path_buf).collect();
     resolve::closest_first(&mut files, dir);
     let stem = |path: &Path| {
@@ -367,7 +369,7 @@ mod tests {
         let from = root.join("notes/today.md");
         let text = Rope::from("# Here\n\n## There\n");
         let labels = |place: Place| -> Vec<String> {
-            offers(&place, Some(&from), &text)
+            offers(&Cache::default(), &place, Some(&from), &text)
                 .into_iter()
                 .map(|offer| offer.label)
                 .collect()

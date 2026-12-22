@@ -754,7 +754,7 @@ async fn closing_the_picker_stops_the_walk() {
         &mut session,
         "the walk to run",
         Duration::from_secs(20),
-        |_| walks_running(&repo.tracked) == 1,
+        |s| walks_running(&s.app.editor, &repo.tracked) == 1,
     )
     .await;
     eprintln!("walk seen running after {started:?}");
@@ -771,7 +771,7 @@ async fn closing_the_picker_stops_the_walk() {
         &mut session,
         "the walk to stop",
         Duration::from_secs(1),
-        |_| walks_running(&repo.tracked) == 0,
+        |s| walks_running(&s.app.editor, &repo.tracked) == 0,
     )
     .await;
     eprintln!("walk stopped {:?} after q", closed.elapsed());

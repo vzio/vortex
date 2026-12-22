@@ -17,6 +17,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use vortex_vcs::line_history::{map_back, map_forward, normalize};
@@ -34,6 +35,7 @@ pub struct Git {
     trust: bool,
     /// HEAD's commit, `None` outside git (or without a commit).
     pub head: Option<String>,
+    trails: Rc<Trails>,
 }
 
 impl Git {
@@ -49,6 +51,7 @@ impl Git {
             providers,
             trust,
             head,
+            trails: editor.extensions.shared(),
         }
     }
 
@@ -56,23 +59,21 @@ impl Git {
     fn trail(&self, pin: &str, file: &Path) -> Option<Arc<Trail>> {
         let head = self.head.clone()?;
         let key = (pin.to_string(), head, file.to_path_buf());
-        TRAILS.with(|trails| {
-            if let Some(trail) = trails.borrow().get(&key) {
-                return trail.clone();
-            }
-            let trail = self
-                .providers
-                .file_trail(&self.root, self.trust, pin, file)
-                .ok()
-                .map(Arc::new);
-            let mut trails = trails.borrow_mut();
-            // a document has few files: a bound keeps a long session in check
-            if trails.len() > 256 {
-                trails.clear();
-            }
-            trails.insert(key, trail.clone());
-            trail
-        })
+        if let Some(trail) = self.trails.0.borrow().get(&key) {
+            return trail.clone();
+        }
+        let trail = self
+            .providers
+            .file_trail(&self.root, self.trust, pin, file)
+            .ok()
+            .map(Arc::new);
+        let mut trails = self.trails.0.borrow_mut();
+        // a document has few files: a bound keeps a long session in check
+        if trails.len() > 256 {
+            trails.clear();
+        }
+        trails.insert(key, trail.clone());
+        trail
     }
 
     /// Whether `file` (absolute) differs from HEAD: its buffer, saved or not, or the file on disk.
@@ -89,11 +90,12 @@ impl Git {
     }
 }
 
-type TrailKey = (String, String, PathBuf);
+/// The versions of files read.
+#[derive(Default)]
+struct Trails(RefCell<HashMap<TrailKey, Option<Arc<Trail>>>>);
 
-thread_local! {
-    static TRAILS: RefCell<HashMap<TrailKey, Option<Arc<Trail>>>> = RefCell::new(HashMap::new());
-}
+/// The pin, HEAD and the file.
+type TrailKey = (String, String, PathBuf);
 
 /// `file`'s text today: its buffer if it is open, else the file; `None` when there is neither.
 pub fn today(editor: &Editor, file: &Path) -> Option<String> {

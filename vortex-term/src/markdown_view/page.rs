@@ -8,6 +8,8 @@ use vortex_core::syntax;
 use vortex_core::unicode::{segmentation::UnicodeSegmentation, width::UnicodeWidthStr};
 use vortex_view::{graphics::Style, Theme};
 
+use crate::diagram::Drawings;
+
 use super::parse::{self, Block, Node, Styles, Target};
 use super::table;
 use super::wrap::{self, push_piece, Piece};
@@ -133,45 +135,25 @@ pub struct Page {
 }
 
 impl Page {
-    /// Parses and lays out `source` at `widths`.
-    pub fn new(source: &str, widths: Widths, theme: &Theme, loader: &syntax::Loader) -> Self {
-        Self::with_diagrams(source, widths, theme, loader, &Default::default())
-    }
-
-    /// [`Page::with_diagrams`], with what a Folio document adds (this fork).
-    pub fn with_folio(
+    /// Parses and lays out `source` at `widths`: its diagrams drawn by `commands` for their
+    /// languages (Mermaid built in, see [`crate::diagram`]) and kept in `drawings`, with what a
+    /// Folio document adds.
+    pub fn new(
         source: &str,
         widths: Widths,
         theme: &Theme,
         loader: &syntax::Loader,
         commands: &std::collections::BTreeMap<String, String>,
+        drawings: &Drawings,
         folio: Option<&dyn parse::Additions>,
     ) -> Self {
         let styles = Styles::new(theme);
         let diagrams = parse::Diagrams {
+            // as wide as the window lets code blocks be, but their margins: a cell on each side
             width: widths.wide.max(widths.prose).saturating_sub(2).max(1),
             commands,
+            drawings,
             folio,
-        };
-        let parsed = parse::parse(source, &styles, theme, loader, &diagrams);
-        Self::lay_out(source, parsed, widths, &styles)
-    }
-
-    /// The page, its diagrams drawn by `commands` for their languages (Mermaid built in, see
-    /// [`crate::diagram`]), as wide as the window lets code blocks be.
-    pub fn with_diagrams(
-        source: &str,
-        widths: Widths,
-        theme: &Theme,
-        loader: &syntax::Loader,
-        commands: &std::collections::BTreeMap<String, String>,
-    ) -> Self {
-        let styles = Styles::new(theme);
-        let diagrams = parse::Diagrams {
-            // a code block's own margins: a cell on each side
-            width: widths.wide.max(widths.prose).saturating_sub(2).max(1),
-            commands,
-            folio: None,
         };
         let parsed = parse::parse(source, &styles, theme, loader, &diagrams);
         Self::lay_out(source, parsed, widths, &styles)
