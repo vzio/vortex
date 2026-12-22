@@ -161,3 +161,21 @@ async fn changed_lines_are_of_the_text_given_never_a_stale_diff() {
     assert_eq!(differ.changed_lines(&same), Some(vec![]));
     differ.into_diff(handle).await;
 }
+
+/// A frame after a change waits until the gutter is up to date, and no longer: the diff of a small
+/// file is over before anything else runs.
+#[tokio::test]
+async fn a_frame_waits_for_the_diff_only() {
+    let (differ, _worker) = DiffHandle::new_test("foo\n", "foo\n");
+    // no time limit: a frame that misses the end of the diff is never drawn
+    assert!(differ.update_document(Rope::from_str("foo\nbar\n"), true));
+    let (drawn, frame) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        vortex_event::start_frame();
+        drawn.send(()).unwrap();
+    });
+    let limit = std::time::Duration::from_secs(20);
+    let frame = tokio::time::timeout(limit, frame).await;
+    frame.expect("the frame still waits").unwrap();
+    assert_eq!(differ.load().len(), 1);
+}
