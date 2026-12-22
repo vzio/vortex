@@ -15,8 +15,16 @@ use std::{
 };
 
 use termina::event::{Event, KeyEvent};
+use vortex_core::{
+    diagnostic::{Diagnostic, DiagnosticProvider, Range, Severity},
+    text_annotations::InlineAnnotation,
+};
 use vortex_term::application::Application;
-use vortex_view::input::parse_macro;
+use vortex_view::{
+    document::{DocumentInlayHints, DocumentInlayHintsId},
+    input::parse_macro,
+    Document,
+};
 
 use super::helpers::*;
 
@@ -205,6 +213,96 @@ async fn editing_cost() -> anyhow::Result<()> {
         2000,
         time_keys(&mut app, &"j".repeat(2000)).await,
     );
+
+    let errs = app.close().await;
+    anyhow::ensure!(errs.is_empty(), "errors closing the app: {errs:?}");
+    Ok(())
+}
+
+/// Every tenth line has an error or a warning.
+fn add_diagnostics(doc: &mut Document) {
+    let text = doc.text().clone();
+    let diagnostics = (0..text.len_lines() - 1).step_by(10).map(|line| {
+        let start = text.line_to_char(line);
+        Diagnostic {
+            range: Range {
+                start,
+                end: start + text.line(line).len_chars().saturating_sub(1),
+            },
+            ends_at_word: false,
+            starts_at_word: false,
+            zero_width: false,
+            line,
+            message: "mismatched types: expected `u64`, found `&'static str`".into(),
+            severity: Some(match line % 20 {
+                0 => Severity::Error,
+                _ => Severity::Warning,
+            }),
+            code: None,
+            provider: DiagnosticProvider::Links,
+            tags: Vec::new(),
+            source: None,
+            data: None,
+        }
+    });
+    let diagnostics: Vec<_> = diagnostics.collect();
+    doc.replace_diagnostics(diagnostics, &[], None);
+}
+
+/// Two hints on every line, in the windows the document is in.
+fn add_hints(doc: &mut Document) {
+    let text = doc.text().clone();
+    let hint = |line: usize, at: usize, hint: &str| {
+        let len = text.line(line).len_chars();
+        InlineAnnotation::new(text.line_to_char(line) + at.min(len - 1), hint)
+    };
+    let lines = 0..text.len_lines() - 1;
+    let views: Vec<_> = doc.selections().keys().copied().collect();
+    for view in views {
+        let mut hints = DocumentInlayHints::empty_with_id(DocumentInlayHintsId {
+            first_line: lines.start,
+            last_line: lines.end,
+        });
+        hints.type_inlay_hints = lines.clone().map(|line| hint(line, 12, ": u64")).collect();
+        hints.parameter_inlay_hints = lines.clone().map(|line| hint(line, 20, "id: ")).collect();
+        doc.set_inlay_hints(view, hints);
+    }
+}
+
+/// What each thing drawn over the text adds to a frame of three windows on a big file.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn drawing_cost() -> anyhow::Result<()> {
+    let source = rust_source();
+    let (mut app, _file) = open(&source).await;
+    println!(
+        "\n{:<44} {:>6} {:>9} {:>9}",
+        "", "n", "median us", "mean us"
+    );
+    let doc = |app: &mut Application, change: fn(&mut Document)| {
+        change(app.editor.documents_mut().next().unwrap())
+    };
+    row("1 window", FRAMES, frames(&mut app).await);
+    send(&mut app, ":vsplit<ret>:vsplit<ret>").await;
+    row("3 windows", FRAMES, frames(&mut app).await);
+    doc(&mut app, add_diagnostics);
+    row("+ diagnostics", FRAMES, frames(&mut app).await);
+    send(&mut app, ":set inline-diagnostics.cursor-line hint<ret>").await;
+    send(&mut app, ":set inline-diagnostics.other-lines hint<ret>").await;
+    row("+ inline diagnostics", FRAMES, frames(&mut app).await);
+    doc(&mut app, add_hints);
+    row("+ inlay hints", FRAMES, frames(&mut app).await);
+    send(&mut app, ":set soft-wrap.enable true<ret>").await;
+    row("+ soft wrap", FRAMES, frames(&mut app).await);
+    send(&mut app, "5000Gi").await;
+    let typed = "abcdefghij ".repeat(10);
+    row(
+        "key typed in insert mode",
+        typed.len(),
+        time_keys(&mut app, &typed).await,
+    );
+    send(&mut app, "<esc>5000G").await;
+    row("key j", 200, time_keys(&mut app, &"j".repeat(200)).await);
 
     let errs = app.close().await;
     anyhow::ensure!(errs.is_empty(), "errors closing the app: {errs:?}");
