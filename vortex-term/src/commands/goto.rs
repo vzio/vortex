@@ -1,6 +1,7 @@
 //! Going to a place: buffers, window positions, lines and columns, diagnostics, changes, tabstops and tree-sitter objects.
 
 use super::*;
+use vortex_core::movement;
 
 pub(super) fn goto_next_buffer(cx: &mut Context) {
     goto_buffer(cx.editor, Direction::Forward, cx.count());

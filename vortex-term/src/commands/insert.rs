@@ -3,6 +3,7 @@
 use crate::{events::PostInsertChar, key};
 
 use super::*;
+use vortex_core::movement;
 pub type Hook = fn(&Rope, &Selection, char) -> Option<Transaction>;
 
 /// Exclude the cursor in range.
