@@ -1277,7 +1277,7 @@ async fn watch_follows_with_a_screen_focused(screen: ScreenKind) {
     assert_eq!(focus(&session), screen_view);
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Watch)
+        Some(vortex_term::watch::MODE)
     );
     // the text window shows c.txt at the line, and its text has the edit
     let doc = session.app.editor.tree.get(followed).doc;
@@ -1319,7 +1319,7 @@ async fn debug_mode_keys_come_before_the_hex_view_s() {
     session.keys("<space>G").await;
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug)
+        Some(vortex_term::debug::mode::MODE)
     );
     assert_eq!(
         focused_kind(&session),
@@ -1350,7 +1350,7 @@ async fn debug_mode_keys_come_before_the_hex_view_s() {
     assert_eq!(focused_kind(&session), None);
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug)
+        Some(vortex_term::debug::mode::MODE)
     );
 }
 
@@ -1374,7 +1374,7 @@ async fn the_hex_view_s_modal_keys_come_before_debug_mode() {
     vortex_term::debug::mode::enter(&mut session.app.editor);
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug)
+        Some(vortex_term::debug::mode::MODE)
     );
     session.keys("f").await;
     assert_eq!(
@@ -1393,7 +1393,7 @@ async fn the_hex_view_s_modal_keys_come_before_debug_mode() {
     assert_eq!(focused_kind(&session), Some(kinds::HEX));
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug)
+        Some(vortex_term::debug::mode::MODE)
     );
     session.keys("<esc>").await;
     assert_eq!(focused_kind(&session), Some(kinds::HEX), "unwritten bytes");
@@ -1404,7 +1404,7 @@ async fn the_hex_view_s_modal_keys_come_before_debug_mode() {
     );
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug)
+        Some(vortex_term::debug::mode::MODE)
     );
 }
 
@@ -1420,7 +1420,7 @@ async fn debug_mode_keys_come_before_the_page_s() {
     session.keys("<space>G").await;
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug)
+        Some(vortex_term::debug::mode::MODE)
     );
     assert_eq!(focused_kind(&session), Some(kinds::PAGE));
     let speed = session.app.editor.debug.spectator.speed_label();
@@ -1435,7 +1435,7 @@ async fn debug_mode_keys_come_before_the_page_s() {
     assert_eq!(focused_kind(&session), None);
     assert_eq!(
         modes::current(&session.app.editor),
-        Some(modes::Mode::Debug)
+        Some(vortex_term::debug::mode::MODE)
     );
     session.keys("<esc>").await;
     assert_eq!(modes::current(&session.app.editor), None);

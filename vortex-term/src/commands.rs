@@ -307,10 +307,7 @@ impl MappableCommand {
                 let run = match crate::screens::before_command(cx.editor, *effect) {
                     crate::screens::Gate::Run => true,
                     crate::screens::Gate::Done => false,
-                    crate::screens::Gate::Pass => {
-                        crate::watch::before_command(cx.editor, *effect)
-                            && crate::debug::mode::before_command(cx.editor, *effect)
-                    }
+                    crate::screens::Gate::Pass => crate::modes::before_command(cx.editor, *effect),
                 };
                 if run {
                     (fun)(cx)
