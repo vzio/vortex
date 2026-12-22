@@ -271,9 +271,9 @@ async fn off_snaps_and_set_turns_them_on_and_off_at_once() {
 }
 
 /// The node the minimap's hovered item is in the map, and its place in the world.
-fn hovered_point(codex: &Codex) -> vortex_codex_layout::Point {
+fn hovered_point(editor: &vortex_view::Editor, codex: &Codex) -> vortex_codex_layout::Point {
     let (_, id) = codex.index().unwrap().hovered().unwrap();
-    session::with(|session| session.map.as_ref()?.layout.point(id))
+    session::with(editor, |session| session.map.as_ref()?.layout.point(id))
         .flatten()
         .unwrap()
 }
@@ -285,7 +285,10 @@ async fn keys_mid_glide_move_the_cursor_at_once_and_retarget_without_a_queue() {
     let mut session = open_root(&root, true, false).await;
     settle(&mut session, &mut clock).await;
     let first = screen(&session).minimap_camera().unwrap();
-    assert_eq!(first.center, hovered_point(screen(&session)));
+    assert_eq!(
+        first.center,
+        hovered_point(&session.app.editor, screen(&session))
+    );
     let folders = ["alpha", "beta", "gamma"];
     let mut drawn = first;
     for (i, folder) in folders.iter().enumerate().skip(1) {
@@ -306,7 +309,7 @@ async fn keys_mid_glide_move_the_cursor_at_once_and_retarget_without_a_queue() {
         assert!(screen(&session).animating());
     }
     // the last key's glide ends a duration after it, at the last target: nothing queued
-    let last = hovered_point(screen(&session));
+    let last = hovered_point(&session.app.editor, screen(&session));
     clock.advance(animate::MINIMAP - Duration::from_millis(51));
     frame(&mut session).await;
     assert!(screen(&session).animating());
@@ -423,8 +426,8 @@ async fn a_new_map_mid_glide_moves_nothing() {
     frame(&mut session).await;
     let before = screen(&session).atlas_camera().unwrap();
     let target = rest(&session);
-    let points = || {
-        session::with(|codex| {
+    let points = |session: &Session| {
+        session::with(&session.app.editor, |codex| {
             let map = codex.map.as_ref()?;
             Some(
                 map.graph
@@ -436,9 +439,9 @@ async fn a_new_map_mid_glide_moves_nothing() {
         .flatten()
         .unwrap()
     };
-    let old = points();
+    let old = points(&session);
     // a new map arrives, laid out again from the graph, as the background does
-    session::with(|codex| {
+    session::with(&session.app.editor, |codex| {
         if let Some(map) = codex.map.as_mut() {
             map.layout = vortex_codex_layout::layout(&map.graph);
         }
@@ -448,7 +451,7 @@ async fn a_new_map_mid_glide_moves_nothing() {
     // the same moment: the same camera, the same target, every node where it was
     assert_eq!(screen(&session).atlas_camera(), Some(before));
     assert_eq!(rest(&session), target);
-    assert_eq!(points(), old);
+    assert_eq!(points(&session), old);
     // and it goes on to rest on time
     clock.advance(animate::ATLAS - Duration::from_millis(100));
     frame(&mut session).await;

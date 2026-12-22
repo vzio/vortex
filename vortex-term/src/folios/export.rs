@@ -43,7 +43,7 @@ pub fn export(editor: &Editor, root: &Path, text: &str) -> String {
         }
         if let Some(snippet) = parsed.snippets.iter().find(|snippet| snippet.line == at) {
             let symbol = match &snippet.reference {
-                Reference::Symbol { path } => super::commands::symbol_lines(root, path),
+                Reference::Symbol { path } => super::commands::symbol_lines(editor, root, path),
                 Reference::Lines { .. } => None,
             };
             let shown = pin::show(editor, &git, parsed.pin.as_ref(), snippet, symbol);

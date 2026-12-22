@@ -21,7 +21,7 @@ pub fn root(editor: &Editor) -> PathBuf {
     if let Some(root) = buffer.as_deref().and_then(pin::root_of) {
         return root;
     }
-    session::root().unwrap_or_else(|| crate::codex::root_of(buffer.as_deref()))
+    session::root(editor).unwrap_or_else(|| crate::codex::root_of(buffer.as_deref()))
 }
 
 fn focused_path(editor: &Editor) -> Option<PathBuf> {
@@ -45,8 +45,8 @@ pub fn path_of(root: &Path, name: &str) -> anyhow::Result<PathBuf> {
 
 /// Where the symbol a path names is today (its lines), if Codex's model has read it in this
 /// repository. Never asks: a document never opens Codex.
-pub fn symbol_lines(root: &Path, path: &str) -> Option<Range<u32>> {
-    session::with(|session| {
+pub fn symbol_lines(editor: &Editor, root: &Path, path: &str) -> Option<Range<u32>> {
+    session::with(editor, |session| {
         if session.root != root {
             return None;
         }
@@ -116,7 +116,7 @@ fn block_of(folio: &Folio) -> Diagram {
 /// The block the Folio window shows: its bound block as it is, else the session's Folio.
 fn page_block(editor: &mut Editor) -> Diagram {
     crate::codex::folio::flush(editor);
-    session::with(|session| {
+    session::with(editor, |session| {
         let state = session.folio.as_ref()?;
         Some(match &state.binding {
             Some(binding) => binding.diagram.clone(),
@@ -143,7 +143,7 @@ fn open_doc(editor: &mut Editor, path: &Path) -> anyhow::Result<DocumentId> {
 /// `:folio-save <name>`: a new document of the Folio window's page, written, opened, and the
 /// window bound to its block. An existing one only with `!`.
 pub fn save(editor: &mut Editor, name: &str, force: bool) -> anyhow::Result<()> {
-    let root = session::root().unwrap_or_else(|| root(editor));
+    let root = session::root(editor).unwrap_or_else(|| root(editor));
     let path = path_of(&root, name)?;
     if path.exists() && !force {
         bail!("{} exists: :folio-save! replaces it", super::name_of(&path));
@@ -289,7 +289,7 @@ pub(crate) fn before_save(event: &mut BeforeSave) {
         return;
     };
     // Codex's Index reads the documents again
-    crate::codex::session::folio_docs_changed();
+    crate::codex::session::folio_docs_changed(editor);
     let text = document.text().to_string();
     let parsed = doc::parse(&text);
     let git = Git::of(editor, &root);
@@ -336,7 +336,7 @@ fn captures(
         }
         let file = root.join(snippet.reference.file());
         let symbol = match &snippet.reference {
-            Reference::Symbol { path } => symbol_lines(root, path),
+            Reference::Symbol { path } => symbol_lines(editor, root, path),
             Reference::Lines { .. } => None,
         };
         let capture = git
@@ -424,7 +424,7 @@ pub fn repin(editor: &mut Editor) -> anyhow::Result<String> {
     let reparsed = doc::parse(&new);
     for (index, found) in reparsed.diagrams.iter().enumerate() {
         let (diagram, _) = block::parse(&found.text);
-        let today = session::with(|session| {
+        let today = session::with(editor, |session| {
             if session.root != root {
                 return None;
             }

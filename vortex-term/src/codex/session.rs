@@ -51,13 +51,15 @@ pub const IMPORTS_AHEAD: usize = 256;
 /// The history walk reports how far it is every this many commits.
 const HISTORY_STEP: usize = 250;
 
-thread_local! {
-    static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
-}
+/// The session of an editor, kept in its extensions (`editor.extensions.shared::<Kept>()`).
+#[derive(Default)]
+pub struct Kept(RefCell<Option<Session>>);
 
 /// Runs `f` on the session, if Codex has opened in this editor.
-pub fn with<R>(f: impl FnOnce(&mut Session) -> R) -> Option<R> {
-    SESSION.with(|session| session.borrow_mut().as_mut().map(f))
+pub fn with<R>(editor: &Editor, f: impl FnOnce(&mut Session) -> R) -> Option<R> {
+    let kept = editor.extensions.shared_if_made::<Kept>()?;
+    let mut session = kept.0.borrow_mut();
+    session.as_mut().map(f)
 }
 
 /// The graph of the model, with what is made from it.
@@ -170,24 +172,29 @@ pub enum Owner {
 
 /// Held by each open Codex screen and the Folio: the last one dropped stops the gathering. The
 /// wants of its owner go with it.
-pub struct Lease(Owner);
+pub struct Lease {
+    owner: Owner,
+    kept: std::rc::Weak<Kept>,
+}
 
 impl Drop for Lease {
     fn drop(&mut self) {
-        SESSION.with(|session| {
-            // a lease is never dropped while the session is borrowed (screens drop outside it);
-            // if it were, the task would stop with the session instead
-            let Ok(mut session) = session.try_borrow_mut() else {
-                return;
-            };
-            if let Some(session) = session.as_mut() {
-                session.drop_wants(self.0);
-                session.leases = session.leases.saturating_sub(1);
-                if session.leases == 0 {
-                    session.stop();
-                }
+        // nothing if the editor is gone
+        let Some(kept) = self.kept.upgrade() else {
+            return;
+        };
+        // a lease is never dropped while the session is borrowed (screens drop outside it);
+        // if it were, the task would stop with the session instead
+        let Ok(mut session) = kept.0.try_borrow_mut() else {
+            return;
+        };
+        if let Some(session) = session.as_mut() {
+            session.drop_wants(self.owner);
+            session.leases = session.leases.saturating_sub(1);
+            if session.leases == 0 {
+                session.stop();
             }
-        });
+        }
     }
 }
 
@@ -199,8 +206,9 @@ pub fn acquire(editor: &Editor, root: &Path) -> Lease {
 
 /// [`acquire`] for `owner`.
 pub fn acquire_for(editor: &Editor, root: &Path, owner: Owner) -> Lease {
-    SESSION.with(|cell| {
-        let mut cell = cell.borrow_mut();
+    let kept = editor.extensions.shared::<Kept>();
+    {
+        let mut cell = kept.0.borrow_mut();
         if cell.as_ref().is_none_or(|session| session.root != root) {
             *cell = Some(Session::new(root.to_path_buf()));
         }
@@ -210,8 +218,11 @@ pub fn acquire_for(editor: &Editor, root: &Path, owner: Owner) -> Lease {
             session.start(editor);
         }
         session.sync(editor);
-    });
-    Lease(owner)
+    }
+    Lease {
+        owner,
+        kept: std::rc::Rc::downgrade(&kept),
+    }
 }
 
 /// `editor.codex.start-servers`: once the scan is in, starts the language servers of the code
@@ -227,7 +238,7 @@ pub fn start_servers(editor: &mut Editor) {
     }
     let (snippets, root_dirs) = (config.lsp.snippets, config.workspace_lsp_roots.clone());
     drop(config);
-    let Some(files) = with(|session| {
+    let Some(files) = with(editor, |session| {
         if session.servers_started {
             return None;
         }
@@ -308,19 +319,19 @@ fn representatives(model: &Model) -> Vec<PathBuf> {
 }
 
 /// The repository of the session, if Codex or the Folio opened in this editor.
-pub fn root() -> Option<PathBuf> {
-    with(|session| session.root.clone())
+pub fn root(editor: &Editor) -> Option<PathBuf> {
+    with(editor, |session| session.root.clone())
 }
 
 /// Folio documents may have changed (one was saved, or the disk is looked at again): the
 /// Index reads them again when it next draws. Nothing while no session is open.
-pub fn folio_docs_changed() {
-    with(|session| session.folio_docs = None);
+pub fn folio_docs_changed(editor: &Editor) {
+    with(editor, |session| session.folio_docs = None);
 }
 
 /// Whether a screen holds the session (Codex or the Folio is open).
-pub fn in_use() -> bool {
-    with(|session| session.leases > 0).unwrap_or(false)
+pub fn in_use(editor: &Editor) -> bool {
+    with(editor, |session| session.leases > 0).unwrap_or(false)
 }
 
 impl Session {

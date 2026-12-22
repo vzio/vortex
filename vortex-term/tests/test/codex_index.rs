@@ -69,7 +69,9 @@ fn sheet(session: &Session) -> String {
 }
 
 fn codex_status(session: &Session) -> String {
-    codex(session).expect("Codex is open").status()
+    codex(session)
+        .expect("Codex is open")
+        .status(&session.app.editor)
 }
 
 /// Runs the editor until `check` holds, or fails after the deadline.
@@ -400,8 +402,8 @@ fn settled(app: &Application) -> bool {
     codex_of(app).is_some_and(Codex::order_settled)
 }
 
-fn weights_in() -> bool {
-    session::with(|session| session.weights_in()).unwrap_or(false)
+fn weights_in(app: &Application) -> bool {
+    session::with(&app.editor, |session| session.weights_in()).unwrap_or(false)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -413,7 +415,10 @@ async fn the_order_settles_once_the_weights_are_in() {
         .await;
     // no key is pressed: the weights alone settle it
     until(&mut fixture, "the order settled", settled).await;
-    assert!(weights_in(), "settled before the imports were answered");
+    assert!(
+        weights_in(&fixture.harness.app),
+        "settled before the imports were answered"
+    );
     // the imports were asked and answered
     assert!(
         fixture
@@ -441,14 +446,20 @@ async fn moving_in_the_column_settles_the_order_at_once() {
         place_of(app).is_some_and(|(focus, cursor)| focus == "src" && cursor != "src")
     })
     .await;
-    assert!(!weights_in(), "the imports were answered already");
+    assert!(
+        !weights_in(&fixture.harness.app),
+        "the imports were answered already"
+    );
     assert!(!settled(&fixture.harness.app));
     let before = place_of(&fixture.harness.app).unwrap();
     fixture.keys("j").await;
     let after = place_of(&fixture.harness.app).unwrap();
     assert_ne!(before.1, after.1, "the cursor moved");
     assert!(settled(&fixture.harness.app));
-    assert!(!weights_in(), "settled by the key, not the weights");
+    assert!(
+        !weights_in(&fixture.harness.app),
+        "settled by the key, not the weights"
+    );
     fixture.finish().await;
 }
 
@@ -463,7 +474,10 @@ async fn after_l_into_another_folder_the_order_is_unsettled_until_its_weights_ar
         place_of(app).is_some_and(|(focus, cursor)| focus == "src" && cursor != "src")
     })
     .await;
-    assert!(!weights_in(), "the imports were answered already");
+    assert!(
+        !weights_in(&fixture.harness.app),
+        "the imports were answered already"
+    );
     // moving settles `src`'s order
     fixture.keys("j").await;
     assert!(settled(&fixture.harness.app));
@@ -477,7 +491,7 @@ async fn after_l_into_another_folder_the_order_is_unsettled_until_its_weights_ar
     );
     // it settles by itself when the imports are answered
     until(&mut fixture, "the order settled again", settled).await;
-    assert!(weights_in());
+    assert!(weights_in(&fixture.harness.app));
     assert_eq!(place_of(&fixture.harness.app).unwrap().0, focus);
     fixture.finish().await;
 }
@@ -540,7 +554,7 @@ async fn the_index_asks_calls_only_for_the_functions_it_shows() {
     // both files, the order settled)
     until(&mut fixture, "the Index settled with its symbols", |app| {
         settled(app)
-            && session::with(|s| {
+            && session::with(&app.editor, |s| {
                 s.model.as_ref().is_some_and(|model| {
                     ["src/lib.rs", "src/util.rs"].iter().all(|file| {
                         model
@@ -664,7 +678,11 @@ async fn in_the_index_plus_t_and_c_change_nothing() {
             codex.scale().is_none(),
             "after {key:?}: a camera in the Index"
         );
-        assert_eq!(codex.status(), "index, folder", "after {key:?}");
+        assert_eq!(
+            codex.status(&session.app.editor),
+            "index, folder",
+            "after {key:?}"
+        );
         assert_eq!(
             place(&session),
             Some(("src".to_string(), "src/net".to_string())),

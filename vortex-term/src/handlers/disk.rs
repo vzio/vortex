@@ -59,7 +59,7 @@ pub fn check_all(editor: &mut Editor) {
     // and `HEAD` may have moved: the base of git's gutter
     super::diff_base::refresh_all(editor);
     // and Folio documents may have changed: Codex's Index reads them again
-    crate::codex::session::folio_docs_changed();
+    crate::codex::session::folio_docs_changed(editor);
 }
 
 /// Checks the hex views of files (those of `paths`, canonical, when given): one that changed on

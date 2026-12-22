@@ -141,12 +141,15 @@ fn file_paths(model: &Model) -> Vec<PathBuf> {
     model.files().map(|id| model.path(id)).collect()
 }
 
-fn nested(path: &str) -> Option<Nested> {
-    session_model(|model| Some(model.node(model.find(Path::new(path))?).nested)).flatten()
+fn nested(app: &Application, path: &str) -> Option<Nested> {
+    session_model(app, |model| {
+        Some(model.node(model.find(Path::new(path))?).nested)
+    })
+    .flatten()
 }
 
-fn session_model<R>(f: impl FnOnce(&Model) -> R) -> Option<R> {
-    vortex_term::codex::session::with(|s| s.model.as_ref().map(f)).flatten()
+fn session_model<R>(app: &Application, f: impl FnOnce(&Model) -> R) -> Option<R> {
+    vortex_term::codex::session::with(&app.editor, |s| s.model.as_ref().map(f)).flatten()
 }
 
 /// Pumps the harness (frames, background messages) until `check`, at most `within`.
@@ -197,7 +200,7 @@ async fn a_repository_of_16000_folders_opens_and_answers_at_once() -> anyhow::Re
             .with_codex(Some(big.root.clone())),
     )?;
     until(&mut harness, "the map on the screen", FIRST_FRAME, |app| {
-        vortex_term::codex::session::with(|s| s.map.is_some()) == Some(true)
+        vortex_term::codex::session::with(&app.editor, |s| s.map.is_some()) == Some(true)
             && place_of(app).is_some()
     })
     .await;
@@ -295,13 +298,13 @@ async fn keys_answer_while_the_facts_of_a_big_repository_load() {
         "the map on the screen",
         FIRST_FRAME,
         |app| {
-            vortex_term::codex::session::with(|s| s.map.is_some()) == Some(true)
+            vortex_term::codex::session::with(&app.editor, |s| s.map.is_some()) == Some(true)
                 && place_of(app).is_some()
         },
     )
     .await;
     eprintln!("first frame with the map (server): {:?}", start.elapsed());
-    let pending = vortex_term::codex::session::with(|s| {
+    let pending = vortex_term::codex::session::with(&fixture.harness.app.editor, |s| {
         s.progress().iter().any(|(done, total)| done < total)
     });
     assert_eq!(
@@ -334,14 +337,17 @@ async fn submodules_are_nodes_scanned_only_when_focused() {
         .await;
 
     // the submodules are nodes, none of their files are in the model
-    assert_eq!(nested("vendor/sub05"), Some(Nested::Unscanned));
     assert_eq!(
-        nested("vendor/sub00"),
+        nested(&fixture.harness.app, "vendor/sub05"),
+        Some(Nested::Unscanned)
+    );
+    assert_eq!(
+        nested(&fixture.harness.app, "vendor/sub00"),
         Some(Nested::Unscanned),
         "a `.git` directory counts too"
     );
-    assert_eq!(nested("vendor"), Some(Nested::No));
-    let files = session_model(file_paths).unwrap();
+    assert_eq!(nested(&fixture.harness.app, "vendor"), Some(Nested::No));
+    let files = session_model(&fixture.harness.app, file_paths).unwrap();
     assert!(
         files.iter().all(|path| !path.starts_with("vendor")),
         "files of the submodules before focusing: {:?}",
@@ -351,7 +357,10 @@ async fn submodules_are_nodes_scanned_only_when_focused() {
             .take(3)
             .collect::<Vec<_>>()
     );
-    assert!(session_model(|m| m.find(Path::new("vendor/sub05/lib0")).is_none()).unwrap());
+    assert!(session_model(&fixture.harness.app, |m| m
+        .find(Path::new("vendor/sub05/lib0"))
+        .is_none())
+    .unwrap());
 
     // the cursor on one: the info line says it is not scanned
     fixture.keys("ssub05<ret>").await;
@@ -369,7 +378,10 @@ async fn submodules_are_nodes_scanned_only_when_focused() {
     let rows = fixture.rows().join("\n");
     assert!(rows.contains("repository, not scanned"), "{rows}");
     // and still nothing in it
-    assert_eq!(nested("vendor/sub05"), Some(Nested::Unscanned));
+    assert_eq!(
+        nested(&fixture.harness.app, "vendor/sub05"),
+        Some(Nested::Unscanned)
+    );
     // the server was asked about no file of `vendor/` so far
     assert!(
         uris_seen(&fixture)
@@ -391,12 +403,24 @@ async fn submodules_are_nodes_scanned_only_when_focused() {
                     .is_some()
         })
         .await;
-    assert_eq!(nested("vendor/sub05"), Some(Nested::Scanned));
+    assert_eq!(
+        nested(&fixture.harness.app, "vendor/sub05"),
+        Some(Nested::Scanned)
+    );
     // its own repositories stay unscanned, and so do its siblings
-    assert_eq!(nested("vendor/sub05/inner"), Some(Nested::Unscanned));
-    assert!(session_model(|m| m.find(Path::new("vendor/sub05/inner/part0")).is_none()).unwrap());
-    assert_eq!(nested("vendor/sub06"), Some(Nested::Unscanned));
-    let files = session_model(file_paths).unwrap();
+    assert_eq!(
+        nested(&fixture.harness.app, "vendor/sub05/inner"),
+        Some(Nested::Unscanned)
+    );
+    assert!(session_model(&fixture.harness.app, |m| m
+        .find(Path::new("vendor/sub05/inner/part0"))
+        .is_none())
+    .unwrap());
+    assert_eq!(
+        nested(&fixture.harness.app, "vendor/sub06"),
+        Some(Nested::Unscanned)
+    );
+    let files = session_model(&fixture.harness.app, file_paths).unwrap();
     assert!(
         files
             .iter()
@@ -444,9 +468,9 @@ async fn a_path_inside_a_submodule_opens_codex_on_that_repository() -> anyhow::R
         place_of(app) == Some(("lib3/mod4/f1.rs".into(), "lib3/mod4/f1.rs".into()))
     })
     .await;
-    let root = vortex_term::codex::session::with(|s| s.root.clone()).unwrap();
+    let root = vortex_term::codex::session::with(&harness.app.editor, |s| s.root.clone()).unwrap();
     assert_eq!(root, big.root.join("vendor/sub07"));
     // the repository inside this one is a node, unscanned
-    assert_eq!(nested("inner"), Some(Nested::Unscanned));
+    assert_eq!(nested(&harness.app, "inner"), Some(Nested::Unscanned));
     harness.finish().await
 }

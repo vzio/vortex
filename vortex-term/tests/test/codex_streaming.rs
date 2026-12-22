@@ -27,7 +27,7 @@ pub(super) fn codex_of(app: &Application) -> Option<&Codex> {
 
 /// The focus and the cursor of the open Codex, as paths.
 pub(super) fn place_of(app: &Application) -> Option<(String, String)> {
-    codex_of(app)?.focus_and_cursor()
+    codex_of(app)?.focus_and_cursor(&app.editor)
 }
 
 /// A `DocumentSymbol` of a function over the lines `from..=to`.
@@ -51,8 +51,8 @@ fn has_dependency(model: &Model, name: &str) -> bool {
 }
 
 /// Whether the map (the graph the screen draws) has a card for the model's node at `path`.
-fn mapped(path: &str) -> bool {
-    session::with(|s| {
+fn mapped(app: &Application, path: &str) -> bool {
+    session::with(&app.editor, |s| {
         let (Some(model), Some(map)) = (s.model.as_ref(), s.map.as_ref()) else {
             return false;
         };
@@ -64,8 +64,8 @@ fn mapped(path: &str) -> bool {
 }
 
 /// Whether the map has a card for the package `name`.
-fn dependency_mapped(name: &str) -> bool {
-    session::with(|s| {
+fn dependency_mapped(app: &Application, name: &str) -> bool {
+    session::with(&app.editor, |s| {
         let (Some(model), Some(map)) = (s.model.as_ref(), s.map.as_ref()) else {
             return false;
         };
@@ -81,9 +81,9 @@ fn dependency_mapped(name: &str) -> bool {
 
 /// Whether a path of `focus_and_cursor` (`src/a.rs > f`) is a node of the model: a folder or a
 /// file, a function of a file (its file is checked), the repository (empty), or a package.
-fn is_a_node(path: &str) -> bool {
+fn is_a_node(app: &Application, path: &str) -> bool {
     let file = path.split(" > ").next().unwrap_or(path);
-    session::with(|s| {
+    session::with(&app.editor, |s| {
         let Some(model) = s.model.as_ref() else {
             return false;
         };
@@ -102,7 +102,7 @@ fn assert_valid_place(fixture: &Fixture, after: &str) {
         );
     };
     assert!(
-        is_a_node(&focus) && is_a_node(&cursor),
+        is_a_node(&fixture.harness.app, &focus) && is_a_node(&fixture.harness.app, &cursor),
         "focus {focus:?} or cursor {cursor:?} is no node after {after}\n{}",
         fixture.rows().join("\n")
     );
@@ -140,7 +140,7 @@ async fn v_before_the_symbols_arrive_ends_on_the_function_under_the_cursor() {
     let mut waited = false;
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
-        let loaded = session::with(|s| {
+        let loaded = session::with(&fixture.harness.app.editor, |s| {
             let model = s.model.as_ref()?;
             let file = model.file(&s.root.join("src/lib.rs"))?;
             Some(!model.symbols(file).is_empty())
@@ -271,7 +271,7 @@ async fn calls_into_a_dependency_add_a_node_the_map_places_at_the_next_rebuild()
         assert_valid_place(&fixture, key);
     }
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !dependency_mapped("serde_like") {
+    while !dependency_mapped(&fixture.harness.app, "serde_like") {
         fixture.harness.pump_for(Duration::from_millis(30)).await;
         assert!(
             Instant::now() < deadline,
@@ -307,14 +307,15 @@ async fn symbols_a_package_and_a_new_file_arrive_while_the_map_is_older() {
     loop {
         fixture.harness.pump_for(Duration::from_millis(15)).await;
         assert_valid_place(&fixture, "a frame");
-        let model_has = session::with(|s| {
+        let model_has = session::with(&fixture.harness.app.editor, |s| {
             s.model.as_ref().is_some_and(|model| {
                 model.find(Path::new("src/extra.rs")).is_some()
                     || has_dependency(model, "serde_like")
             })
         })
         .unwrap_or(false);
-        let done = mapped("src/extra.rs") && dependency_mapped("serde_like");
+        let done = mapped(&fixture.harness.app, "src/extra.rs")
+            && dependency_mapped(&fixture.harness.app, "serde_like");
         if model_has && !done {
             older += 1;
         }

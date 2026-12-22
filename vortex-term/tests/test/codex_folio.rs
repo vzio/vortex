@@ -41,8 +41,8 @@ fn folio_screen(app: &Application) -> Option<&FolioScreen> {
         .state::<FolioScreen>()
 }
 
-fn folio_paths() -> Vec<String> {
-    session::with(|session| {
+fn folio_paths(app: &Application) -> Vec<String> {
+    session::with(&app.editor, |session| {
         let state = session.folio.as_ref()?;
         Some(state.folio.items.iter().map(|i| i.path.clone()).collect())
     })
@@ -50,8 +50,8 @@ fn folio_paths() -> Vec<String> {
     .unwrap_or_default()
 }
 
-fn folio_links() -> Vec<String> {
-    session::with(|session| {
+fn folio_links(app: &Application) -> Vec<String> {
+    session::with(&app.editor, |session| {
         let state = session.folio.as_ref()?;
         Some(
             state
@@ -70,28 +70,28 @@ fn folio_links() -> Vec<String> {
 // helpers
 
 /// Reads the Folio of the session.
-fn with_folio<R>(f: impl FnOnce(&FolioState) -> R) -> Option<R> {
-    session::with(|session| session.folio.as_ref().map(f)).flatten()
+fn with_folio<R>(app: &Application, f: impl FnOnce(&FolioState) -> R) -> Option<R> {
+    session::with(&app.editor, |session| session.folio.as_ref().map(f)).flatten()
 }
 
-fn folio_set() -> BTreeSet<String> {
-    folio_paths().into_iter().collect()
+fn folio_set(app: &Application) -> BTreeSet<String> {
+    folio_paths(app).into_iter().collect()
 }
 
 fn set(paths: &[&str]) -> BTreeSet<String> {
     paths.iter().map(|path| path.to_string()).collect()
 }
 
-fn has_item(path: &str) -> bool {
-    with_folio(|state| state.folio.contains(path)).unwrap_or(false)
+fn has_item(app: &Application, path: &str) -> bool {
+    with_folio(app, |state| state.folio.contains(path)).unwrap_or(false)
 }
 
-fn folio_cursor() -> Option<String> {
-    with_folio(|state| state.cursor.clone()).flatten()
+fn folio_cursor(app: &Application) -> Option<String> {
+    with_folio(app, |state| state.cursor.clone()).flatten()
 }
 
-fn slot_of(path: &str) -> Option<Slot> {
-    with_folio(|state| {
+fn slot_of(app: &Application, path: &str) -> Option<Slot> {
+    with_folio(app, |state| {
         state
             .folio
             .items
@@ -102,8 +102,8 @@ fn slot_of(path: &str) -> Option<Slot> {
     .flatten()
 }
 
-fn kind_of(path: &str) -> Option<ItemKind> {
-    with_folio(|state| {
+fn kind_of(app: &Application, path: &str) -> Option<ItemKind> {
+    with_folio(app, |state| {
         state
             .folio
             .items
@@ -114,8 +114,8 @@ fn kind_of(path: &str) -> Option<ItemKind> {
     .flatten()
 }
 
-fn has_link(from: &str, kind: RelationKind, to: &str) -> bool {
-    with_folio(|state| {
+fn has_link(app: &Application, from: &str, kind: RelationKind, to: &str) -> bool {
+    with_folio(app, |state| {
         state
             .folio
             .links
@@ -125,13 +125,13 @@ fn has_link(from: &str, kind: RelationKind, to: &str) -> bool {
     .unwrap_or(false)
 }
 
-fn link_count() -> usize {
-    with_folio(|state| state.folio.links.len()).unwrap_or(0)
+fn link_count(app: &Application) -> usize {
+    with_folio(app, |state| state.folio.links.len()).unwrap_or(0)
 }
 
 /// Every relation of the Folio is between two of its items, and joins two different ones.
-fn assert_links_among_items() {
-    let (items, links) = with_folio(|state| {
+fn assert_links_among_items(app: &Application) {
+    let (items, links) = with_folio(app, |state| {
         (
             state
                 .folio
@@ -209,8 +209,8 @@ fn screen_says(app: &Application, text: &str) -> bool {
     screen_rows(app).iter().any(|row| row.contains(text))
 }
 
-fn graph_has(path: &str) -> bool {
-    session::with(|session| {
+fn graph_has(app: &Application, path: &str) -> bool {
+    session::with(&app.editor, |session| {
         session
             .map
             .as_ref()
@@ -221,8 +221,8 @@ fn graph_has(path: &str) -> bool {
 }
 
 /// The model's edges, as `Kind from -> to`.
-fn model_edges() -> Vec<String> {
-    session::with(|session| {
+fn model_edges(app: &Application) -> Vec<String> {
+    session::with(&app.editor, |session| {
         let model = session.model.as_ref()?;
         Some(
             model
@@ -242,8 +242,8 @@ fn model_edges() -> Vec<String> {
     .unwrap_or_default()
 }
 
-fn has_edge(text: &str) -> bool {
-    model_edges().iter().any(|edge| edge == text)
+fn has_edge(app: &Application, text: &str) -> bool {
+    model_edges(app).iter().any(|edge| edge == text)
 }
 
 /// Whether the server got a request of `method` at `line` of a file ending in `suffix`.
@@ -266,15 +266,15 @@ async fn settle(fixture: &mut Fixture, ms: u64) {
 /// `:folio-add <path>`, once Codex's map has the path.
 async fn add_path(fixture: &mut Fixture, path: &str) {
     let wanted = path.to_string();
-    until(fixture, &format!("{path} in Codex's map"), move |_| {
-        graph_has(&wanted)
+    until(fixture, &format!("{path} in Codex's map"), move |app| {
+        graph_has(app, &wanted)
     })
     .await;
     let typed = path.replace('>', "<gt>");
     fixture.keys(&format!(":folio-add {typed}<ret>")).await;
     let wanted = path.to_string();
-    until(fixture, &format!("{path} on the Folio"), move |_| {
-        has_item(&wanted)
+    until(fixture, &format!("{path} on the Folio"), move |app| {
+        has_item(app, &wanted)
     })
     .await;
 }
@@ -286,7 +286,7 @@ async fn up_to_the_folder(fixture: &mut Fixture, symbols_of: &str) {
     until(
         fixture,
         &format!("{symbols_of} in Codex's map"),
-        move |_| graph_has(&wanted),
+        move |app| graph_has(app, &wanted),
     )
     .await;
 }
@@ -320,7 +320,7 @@ fn assert_drawing_sane(app: &Application) {
             }
         }
     }
-    let directed: BTreeSet<RelationKind> = with_folio(|state| {
+    let directed: BTreeSet<RelationKind> = with_folio(app, |state| {
         state
             .folio
             .links
@@ -334,7 +334,7 @@ fn assert_drawing_sane(app: &Application) {
         assert!(arrows.contains(kind), "no arrow for {kind:?}:\n{text}");
     }
     // the cards: one for each item, inside the page, none over another
-    let items = with_folio(|state| state.folio.len()).unwrap_or(0);
+    let items = with_folio(app, |state| state.folio.len()).unwrap_or(0);
     assert_eq!(page.cards.len(), items, "a card for each item:\n{text}");
     let cards: Vec<layout_rect::Rect> = page
         .cards
@@ -363,7 +363,7 @@ fn assert_drawing_sane(app: &Application) {
 /// Waits until the Folio's page has a card for each of its items.
 async fn until_drawn(fixture: &mut Fixture) {
     until(fixture, "a page with a card for each item", |app| {
-        let items = with_folio(|state| state.folio.len()).unwrap_or(0);
+        let items = with_folio(app, |state| state.folio.len()).unwrap_or(0);
         folio_screen(app)
             .and_then(FolioScreen::page)
             .is_some_and(|page| page.cards.len() == items && page.cards.iter().all(Option::is_some))
@@ -482,8 +482,8 @@ async fn calls_codex() -> Fixture {
     open_codex(&mut fixture, "src").await;
     for path in [START_PATH, RUN_PATH, FIRST_PATH, SECOND_PATH] {
         let wanted = path.to_string();
-        until(&mut fixture, "every symbol in the map", move |_| {
-            graph_has(&wanted)
+        until(&mut fixture, "every symbol in the map", move |app| {
+            graph_has(app, &wanted)
         })
         .await;
     }
@@ -517,8 +517,9 @@ async fn calls_folio() -> Fixture {
     let mut fixture = calls_codex().await;
     fixture.keys("C").await;
     fixture.keys("O").await;
-    until(&mut fixture, "run, its caller and its callees", |_| {
-        folio_set() == set(&[START_PATH, RUN_PATH, FIRST_PATH, SECOND_PATH]) && link_count() == 3
+    until(&mut fixture, "run, its caller and its callees", |app| {
+        folio_set(app) == set(&[START_PATH, RUN_PATH, FIRST_PATH, SECOND_PATH])
+            && link_count(app) == 3
     })
     .await;
     fixture
@@ -631,10 +632,10 @@ async fn trait_codex() -> Fixture {
 async fn trait_folio() -> Fixture {
     let mut fixture = trait_codex().await;
     fixture.keys("I").await;
-    until(&mut fixture, "the implementations", |_| {
-        folio_set() == set(&[SHAPE_PATH, CIRCLE_PATH, SQUARE_PATH])
-            && has_link(CIRCLE_PATH, RelationKind::Implements, SHAPE_PATH)
-            && has_link(SQUARE_PATH, RelationKind::Implements, SHAPE_PATH)
+    until(&mut fixture, "the implementations", |app| {
+        folio_set(app) == set(&[SHAPE_PATH, CIRCLE_PATH, SQUARE_PATH])
+            && has_link(app, CIRCLE_PATH, RelationKind::Implements, SHAPE_PATH)
+            && has_link(app, SQUARE_PATH, RelationKind::Implements, SHAPE_PATH)
     })
     .await;
     fixture
@@ -660,7 +661,7 @@ async fn f_opens_the_folio_beside_the_index_and_the_focus_stays() {
     .await;
     settle(&mut fixture, 200).await;
     let app = &fixture.harness.app;
-    assert_eq!(folio_paths(), ["src/square.rs"]);
+    assert_eq!(folio_paths(&fixture.harness.app), ["src/square.rs"]);
     // both windows are shown, side by side, the Folio took room from Codex
     let codex = window_of(app, kinds::CODEX).expect("Codex is still shown");
     let folio = window_of(app, kinds::FOLIO).expect("the Folio is shown");
@@ -685,7 +686,7 @@ async fn f_opens_the_folio_beside_the_index_and_the_focus_stays() {
     })
     .await;
     // moving did not touch the Folio
-    assert_eq!(folio_paths(), ["src/square.rs"]);
+    assert_eq!(folio_paths(&fixture.harness.app), ["src/square.rs"]);
     fixture.finish().await;
 }
 
@@ -742,7 +743,7 @@ async fn an_item_on_the_folio_is_marked_on_its_row_in_the_index() {
         marked_text(app).is_empty()
     })
     .await;
-    assert!(folio_paths().is_empty());
+    assert!(folio_paths(&fixture.harness.app).is_empty());
     fixture.finish().await;
 }
 
@@ -758,29 +759,38 @@ async fn a_function_and_a_file_are_sent_once_each() {
     })
     .await;
     fixture.keys("f").await;
-    until(&mut fixture, "the function on the Folio", |_| {
-        has_item(MAIN_PATH)
+    until(&mut fixture, "the function on the Folio", |app| {
+        has_item(app, MAIN_PATH)
     })
     .await;
-    assert_eq!(kind_of(MAIN_PATH), Some(ItemKind::Function));
+    assert_eq!(
+        kind_of(&fixture.harness.app, MAIN_PATH),
+        Some(ItemKind::Function)
+    );
     // sent again: still one
     fixture.keys("f").await;
     settle(&mut fixture, 100).await;
-    assert_eq!(folio_paths(), [MAIN_PATH]);
+    assert_eq!(folio_paths(&fixture.harness.app), [MAIN_PATH]);
     // up to the file
     fixture.keys("h").await;
     cursor_to(&mut fixture, "src/main.rs").await;
     fixture.keys("f").await;
-    until(&mut fixture, "the file on the Folio", |_| {
-        has_item("src/main.rs")
+    until(&mut fixture, "the file on the Folio", |app| {
+        has_item(app, "src/main.rs")
     })
     .await;
-    assert_eq!(kind_of("src/main.rs"), Some(ItemKind::File));
+    assert_eq!(
+        kind_of(&fixture.harness.app, "src/main.rs"),
+        Some(ItemKind::File)
+    );
     // by the command, again: nothing is added twice
     fixture.keys(":folio-add src/main.rs<ret>").await;
     settle(&mut fixture, 100).await;
-    assert_eq!(folio_set(), set(&[MAIN_PATH, "src/main.rs"]));
-    assert_eq!(folio_paths().len(), 2);
+    assert_eq!(
+        folio_set(&fixture.harness.app),
+        set(&[MAIN_PATH, "src/main.rs"])
+    );
+    assert_eq!(folio_paths(&fixture.harness.app).len(), 2);
     assert!(!fixture.harness.app.editor.is_err());
     fixture.finish().await;
 }
@@ -801,14 +811,14 @@ async fn a_folder_is_refused_with_an_error() {
     assert!(app.editor.is_err(), "{:?}", app.editor.get_status());
     let status = app.editor.get_status().expect("a message").0.to_string();
     assert!(status.contains("folders"), "{status}");
-    assert!(folio_paths().is_empty());
+    assert!(folio_paths(&fixture.harness.app).is_empty());
     assert!(folio_screen(app).is_none(), "a refused send opens nothing");
     // the same by the command
     fixture.keys(":folio-add src<ret>").await;
     settle(&mut fixture, 100).await;
     let app = &fixture.harness.app;
     assert!(app.editor.is_err(), "{:?}", app.editor.get_status());
-    assert!(folio_paths().is_empty());
+    assert!(folio_paths(&fixture.harness.app).is_empty());
     fixture.finish().await;
 }
 
@@ -821,11 +831,14 @@ async fn folio_add_from_a_buffer_sends_the_symbol_under_the_cursor() {
     until(
         &mut fixture,
         "the symbol on the Folio once the map has it",
-        |_| has_item(MAIN_PATH),
+        |app| has_item(app, MAIN_PATH),
     )
     .await;
-    assert_eq!(folio_paths(), [MAIN_PATH]);
-    assert_eq!(kind_of(MAIN_PATH), Some(ItemKind::Function));
+    assert_eq!(folio_paths(&fixture.harness.app), [MAIN_PATH]);
+    assert_eq!(
+        kind_of(&fixture.harness.app, MAIN_PATH),
+        Some(ItemKind::Function)
+    );
     assert!(folio_screen(&fixture.harness.app).is_some());
     fixture.finish().await;
 }
@@ -839,11 +852,14 @@ async fn folio_add_from_a_buffer_outside_any_symbol_sends_the_file() {
     until(
         &mut fixture,
         "the file on the Folio once the map has it",
-        |_| has_item("src/circle.rs"),
+        |app| has_item(app, "src/circle.rs"),
     )
     .await;
-    assert_eq!(folio_paths(), ["src/circle.rs"]);
-    assert_eq!(kind_of("src/circle.rs"), Some(ItemKind::File));
+    assert_eq!(folio_paths(&fixture.harness.app), ["src/circle.rs"]);
+    assert_eq!(
+        kind_of(&fixture.harness.app, "src/circle.rs"),
+        Some(ItemKind::File)
+    );
     fixture.finish().await;
 }
 
@@ -865,17 +881,17 @@ async fn b_on_an_implementation_sends_it_and_the_trait_with_the_relation() {
     .await;
     cursor_to(&mut fixture, SQUARE_PATH).await;
     fixture.keys("b").await;
-    until(&mut fixture, "both ends and the relation", |_| {
-        folio_set() == set(&[SHAPE_PATH, SQUARE_PATH])
-            && has_link(SQUARE_PATH, RelationKind::Implements, SHAPE_PATH)
+    until(&mut fixture, "both ends and the relation", |app| {
+        folio_set(app) == set(&[SHAPE_PATH, SQUARE_PATH])
+            && has_link(app, SQUARE_PATH, RelationKind::Implements, SHAPE_PATH)
     })
     .await;
     // Circle is not on the Folio, so it has no line
     assert_eq!(
-        folio_links(),
+        folio_links(&fixture.harness.app),
         [format!("{SQUARE_PATH} implements {SHAPE_PATH}")]
     );
-    assert_links_among_items();
+    assert_links_among_items(&fixture.harness.app);
     until_drawn(&mut fixture).await;
     assert_drawing_sane(&fixture.harness.app);
     assert_eq!(
@@ -902,12 +918,12 @@ async fn b_on_a_caller_sends_it_and_the_function_with_the_relation() {
     .await;
     cursor_to(&mut fixture, MAIN_PATH).await;
     fixture.keys("b").await;
-    until(&mut fixture, "both ends and the call", |_| {
-        folio_set() == set(&[MAIN_PATH, AREA_PATH])
-            && has_link(MAIN_PATH, RelationKind::Calls, AREA_PATH)
+    until(&mut fixture, "both ends and the call", |app| {
+        folio_set(app) == set(&[MAIN_PATH, AREA_PATH])
+            && has_link(app, MAIN_PATH, RelationKind::Calls, AREA_PATH)
     })
     .await;
-    assert_links_among_items();
+    assert_links_among_items(&fixture.harness.app);
     until_drawn(&mut fixture).await;
     assert_drawing_sane(&fixture.harness.app);
     fixture.finish().await;
@@ -921,7 +937,7 @@ async fn b_on_something_that_is_not_a_relation_is_an_error() {
     settle(&mut fixture, 100).await;
     let app = &fixture.harness.app;
     assert!(app.editor.is_err(), "{:?}", app.editor.get_status());
-    assert!(folio_paths().is_empty());
+    assert!(folio_paths(&fixture.harness.app).is_empty());
     assert!(folio_screen(app).is_none());
     fixture.finish().await;
 }
@@ -937,44 +953,61 @@ async fn users_story(strict: bool) {
     cursor_to(&mut fixture, TARGET_PATH).await;
     fixture.keys("U").await;
     // the first batch: two references, both in `one`
-    until(&mut fixture, "the first user", |_| has_item(ONE_PATH)).await;
-    let early = folio_set();
+    until(&mut fixture, "the first user", |app| {
+        has_item(app, ONE_PATH)
+    })
+    .await;
+    let early = folio_set(&fixture.harness.app);
     assert!(
         early.contains(TARGET_PATH) && !early.contains(THREE_PATH) && !early.contains(TWO_PATH),
         "the rest is still on its way: {early:?}"
     );
     assert!(early.len() < 5, "{early:?}");
     // then the others: the count grows as they arrive
-    until(&mut fixture, "all the users", |_| {
+    until(&mut fixture, "all the users", |app| {
         [TARGET_PATH, ONE_PATH, TWO_PATH, THREE_PATH, "src/extra.rs"]
             .iter()
-            .all(|path| has_item(path))
+            .all(|path| has_item(app, path))
     })
     .await;
-    assert!(folio_paths().len() > early.len());
+    assert!(folio_paths(&fixture.harness.app).len() > early.len());
     settle(&mut fixture, 400).await;
     // grouped: `one` once for its two references, `two` and `three` as functions, and the file
     // whose reference is in no function
-    assert_eq!(kind_of(ONE_PATH), Some(ItemKind::Function));
-    assert_eq!(kind_of(THREE_PATH), Some(ItemKind::Function));
-    assert_eq!(kind_of("src/extra.rs"), Some(ItemKind::File));
-    assert!(!has_item("src/lib.rs"));
+    assert_eq!(
+        kind_of(&fixture.harness.app, ONE_PATH),
+        Some(ItemKind::Function)
+    );
+    assert_eq!(
+        kind_of(&fixture.harness.app, THREE_PATH),
+        Some(ItemKind::Function)
+    );
+    assert_eq!(
+        kind_of(&fixture.harness.app, "src/extra.rs"),
+        Some(ItemKind::File)
+    );
+    assert!(!has_item(&fixture.harness.app, "src/lib.rs"));
     if strict {
         assert_eq!(
-            folio_set(),
+            folio_set(&fixture.harness.app),
             set(&[TARGET_PATH, ONE_PATH, TWO_PATH, THREE_PATH, "src/extra.rs"]),
             "a file whose function holds the reference is not a card"
         );
-        assert_eq!(folio_paths().len(), 5, "{:?}", folio_paths());
+        assert_eq!(
+            folio_paths(&fixture.harness.app).len(),
+            5,
+            "{:?}",
+            folio_paths(&fixture.harness.app)
+        );
     }
     // each user uses the symbol
-    until(&mut fixture, "the users' lines", |_| {
+    until(&mut fixture, "the users' lines", |app| {
         [ONE_PATH, TWO_PATH, THREE_PATH, "src/extra.rs"]
             .iter()
-            .all(|user| has_link(user, RelationKind::Uses, TARGET_PATH))
+            .all(|user| has_link(app, user, RelationKind::Uses, TARGET_PATH))
     })
     .await;
-    assert_links_among_items();
+    assert_links_among_items(&fixture.harness.app);
     until_drawn(&mut fixture).await;
     assert_drawing_sane(&fixture.harness.app);
     fixture.finish().await;
@@ -999,14 +1032,20 @@ async fn callers_bring_the_functions_that_call_the_symbol() {
     })
     .await;
     fixture.keys("C").await;
-    until(&mut fixture, "the method and its caller", |_| {
-        folio_set() == set(&[AREA_PATH, MAIN_PATH])
-            && has_link(MAIN_PATH, RelationKind::Calls, AREA_PATH)
+    until(&mut fixture, "the method and its caller", |app| {
+        folio_set(app) == set(&[AREA_PATH, MAIN_PATH])
+            && has_link(app, MAIN_PATH, RelationKind::Calls, AREA_PATH)
     })
     .await;
-    assert_eq!(folio_links().len(), 1);
-    assert_eq!(kind_of(MAIN_PATH), Some(ItemKind::Function));
-    assert_eq!(kind_of(AREA_PATH), Some(ItemKind::Method));
+    assert_eq!(folio_links(&fixture.harness.app).len(), 1);
+    assert_eq!(
+        kind_of(&fixture.harness.app, MAIN_PATH),
+        Some(ItemKind::Function)
+    );
+    assert_eq!(
+        kind_of(&fixture.harness.app, AREA_PATH),
+        Some(ItemKind::Method)
+    );
     until_drawn(&mut fixture).await;
     assert_drawing_sane(&fixture.harness.app);
     fixture.finish().await;
@@ -1016,17 +1055,17 @@ async fn callers_bring_the_functions_that_call_the_symbol() {
 async fn callees_bring_the_functions_the_symbol_calls() {
     let mut fixture = calls_codex().await;
     fixture.keys("O").await;
-    until(&mut fixture, "run and its callees", |_| {
-        folio_set() == set(&[RUN_PATH, FIRST_PATH, SECOND_PATH])
-            && has_link(RUN_PATH, RelationKind::Calls, FIRST_PATH)
-            && has_link(RUN_PATH, RelationKind::Calls, SECOND_PATH)
+    until(&mut fixture, "run and its callees", |app| {
+        folio_set(app) == set(&[RUN_PATH, FIRST_PATH, SECOND_PATH])
+            && has_link(app, RUN_PATH, RelationKind::Calls, FIRST_PATH)
+            && has_link(app, RUN_PATH, RelationKind::Calls, SECOND_PATH)
     })
     .await;
     settle(&mut fixture, 200).await;
     // its caller is not a callee: it did not come
-    assert!(!has_item(START_PATH));
-    assert_eq!(folio_links().len(), 2);
-    assert_links_among_items();
+    assert!(!has_item(&fixture.harness.app, START_PATH));
+    assert_eq!(folio_links(&fixture.harness.app).len(), 2);
+    assert_links_among_items(&fixture.harness.app);
     until_drawn(&mut fixture).await;
     assert_drawing_sane(&fixture.harness.app);
     fixture.finish().await;
@@ -1036,8 +1075,8 @@ async fn callees_bring_the_functions_the_symbol_calls() {
 async fn callees_are_functions_even_when_their_files_symbols_were_not_known() {
     let mut fixture = calls_codex_cold().await;
     fixture.keys("O").await;
-    until(&mut fixture, "run and its callees as functions", |_| {
-        folio_set() == set(&[RUN_PATH, FIRST_PATH, SECOND_PATH])
+    until(&mut fixture, "run and its callees as functions", |app| {
+        folio_set(app) == set(&[RUN_PATH, FIRST_PATH, SECOND_PATH])
     })
     .await;
     fixture.finish().await;
@@ -1048,8 +1087,8 @@ async fn callers_are_functions_even_when_their_files_symbols_were_not_known() {
     // Codex opens on `first`: the file of its caller, app.rs, was never listed
     let mut fixture = calls_codex_cold_at("src/one.rs", FIRST_PATH).await;
     fixture.keys("C").await;
-    until(&mut fixture, "first and its caller as functions", |_| {
-        folio_set() == set(&[FIRST_PATH, RUN_PATH])
+    until(&mut fixture, "first and its caller as functions", |app| {
+        folio_set(app) == set(&[FIRST_PATH, RUN_PATH])
     })
     .await;
     fixture.finish().await;
@@ -1059,9 +1098,16 @@ async fn callers_are_functions_even_when_their_files_symbols_were_not_known() {
 async fn implementations_bring_the_types_that_implement_the_interface() {
     let mut fixture = trait_folio().await;
     settle(&mut fixture, 200).await;
-    assert_eq!(folio_links().len(), 2, "{:?}", folio_links());
-    assert!(!has_item(MAIN_PATH) && !has_item(AREA_PATH));
-    assert_links_among_items();
+    assert_eq!(
+        folio_links(&fixture.harness.app).len(),
+        2,
+        "{:?}",
+        folio_links(&fixture.harness.app)
+    );
+    assert!(
+        !has_item(&fixture.harness.app, MAIN_PATH) && !has_item(&fixture.harness.app, AREA_PATH)
+    );
+    assert_links_among_items(&fixture.harness.app);
     until_drawn(&mut fixture).await;
     assert_drawing_sane(&fixture.harness.app);
     fixture.finish().await;
@@ -1075,7 +1121,7 @@ async fn a_story_on_a_folder_or_where_no_server_answers_is_an_error() {
     settle(&mut fixture, 100).await;
     let app = &fixture.harness.app;
     assert!(app.editor.is_err(), "{:?}", app.editor.get_status());
-    assert!(folio_paths().is_empty());
+    assert!(folio_paths(&fixture.harness.app).is_empty());
     // a folder has no story
     fixture.keys("h").await;
     fixture.keys("h").await;
@@ -1086,7 +1132,7 @@ async fn a_story_on_a_folder_or_where_no_server_answers_is_an_error() {
     fixture.keys("C").await;
     settle(&mut fixture, 100).await;
     assert!(fixture.harness.app.editor.is_err());
-    assert!(folio_paths().is_empty());
+    assert!(folio_paths(&fixture.harness.app).is_empty());
     fixture.finish().await;
 }
 
@@ -1099,28 +1145,42 @@ async fn imports_join_files_on_the_folio_and_a_file_between_them_is_not_followed
     // a and c, not b: a imports b, b imports c, and nothing joins a and c
     add_path(&mut fixture, "src/a.rs").await;
     add_path(&mut fixture, "src/c.rs").await;
-    until(&mut fixture, "the model knows a imports b", |_| {
-        has_edge("Imports src/a.rs -> src/b.rs")
+    until(&mut fixture, "the model knows a imports b", |app| {
+        has_edge(app, "Imports src/a.rs -> src/b.rs")
     })
     .await;
     settle(&mut fixture, 400).await;
-    assert_eq!(folio_set(), set(&["src/a.rs", "src/c.rs"]));
-    assert_eq!(folio_links(), Vec::<String>::new());
-    assert_links_among_items();
+    assert_eq!(
+        folio_set(&fixture.harness.app),
+        set(&["src/a.rs", "src/c.rs"])
+    );
+    assert_eq!(folio_links(&fixture.harness.app), Vec::<String>::new());
+    assert_links_among_items(&fixture.harness.app);
     // b comes: both imports are among the items now
     add_path(&mut fixture, "src/b.rs").await;
-    until(&mut fixture, "both imports", |_| {
-        has_link("src/a.rs", RelationKind::Imports, "src/b.rs")
-            && has_link("src/b.rs", RelationKind::Imports, "src/c.rs")
+    until(&mut fixture, "both imports", |app| {
+        has_link(app, "src/a.rs", RelationKind::Imports, "src/b.rs")
+            && has_link(app, "src/b.rs", RelationKind::Imports, "src/c.rs")
     })
     .await;
-    assert_eq!(folio_links().len(), 2, "{:?}", folio_links());
-    assert!(has_edge("Imports src/b.rs -> src/c.rs"));
-    assert_links_among_items();
+    assert_eq!(
+        folio_links(&fixture.harness.app).len(),
+        2,
+        "{:?}",
+        folio_links(&fixture.harness.app)
+    );
+    assert!(has_edge(
+        &fixture.harness.app,
+        "Imports src/b.rs -> src/c.rs"
+    ));
+    assert_links_among_items(&fixture.harness.app);
     // and off again: the lines go with the card
     fixture.keys(":folio-remove src/b.rs<ret>").await;
-    until(&mut fixture, "no line left", |_| link_count() == 0).await;
-    assert_eq!(folio_set(), set(&["src/a.rs", "src/c.rs"]));
+    until(&mut fixture, "no line left", |app| link_count(app) == 0).await;
+    assert_eq!(
+        folio_set(&fixture.harness.app),
+        set(&["src/a.rs", "src/c.rs"])
+    );
     fixture.finish().await;
 }
 
@@ -1130,25 +1190,35 @@ async fn calls_join_the_functions_on_the_folio_only() {
     // run and first: run also calls second, and start calls run, but they are not here
     add_path(&mut fixture, RUN_PATH).await;
     add_path(&mut fixture, FIRST_PATH).await;
-    until(&mut fixture, "run calls first", |_| {
-        has_link(RUN_PATH, RelationKind::Calls, FIRST_PATH)
+    until(&mut fixture, "run calls first", |app| {
+        has_link(app, RUN_PATH, RelationKind::Calls, FIRST_PATH)
     })
     .await;
-    until(&mut fixture, "the model has the other calls", |_| {
-        has_edge("Calls src/app.rs > run -> src/two.rs > second")
+    until(&mut fixture, "the model has the other calls", |app| {
+        has_edge(app, "Calls src/app.rs > run -> src/two.rs > second")
     })
     .await;
     settle(&mut fixture, 300).await;
-    assert_eq!(folio_links().len(), 1, "{:?}", folio_links());
-    assert_links_among_items();
+    assert_eq!(
+        folio_links(&fixture.harness.app).len(),
+        1,
+        "{:?}",
+        folio_links(&fixture.harness.app)
+    );
+    assert_links_among_items(&fixture.harness.app);
     // its caller comes: one more line, and it is the caller's
     add_path(&mut fixture, START_PATH).await;
-    until(&mut fixture, "start calls run", |_| {
-        has_link(START_PATH, RelationKind::Calls, RUN_PATH)
+    until(&mut fixture, "start calls run", |app| {
+        has_link(app, START_PATH, RelationKind::Calls, RUN_PATH)
     })
     .await;
-    assert_eq!(folio_links().len(), 2, "{:?}", folio_links());
-    assert_links_among_items();
+    assert_eq!(
+        folio_links(&fixture.harness.app).len(),
+        2,
+        "{:?}",
+        folio_links(&fixture.harness.app)
+    );
+    assert_links_among_items(&fixture.harness.app);
     fixture.finish().await;
 }
 
@@ -1158,15 +1228,20 @@ async fn implements_joins_the_implementation_on_the_folio_and_not_the_one_that_i
     up_to_the_folder(&mut fixture, CIRCLE_PATH).await;
     add_path(&mut fixture, SHAPE_PATH).await;
     add_path(&mut fixture, CIRCLE_PATH).await;
-    until(&mut fixture, "Circle implements Shape", |_| {
-        has_link(CIRCLE_PATH, RelationKind::Implements, SHAPE_PATH)
+    until(&mut fixture, "Circle implements Shape", |app| {
+        has_link(app, CIRCLE_PATH, RelationKind::Implements, SHAPE_PATH)
     })
     .await;
     // Square implements it too (the server's one answer), but is not on the Folio
     settle(&mut fixture, 400).await;
-    assert_eq!(folio_links().len(), 1, "{:?}", folio_links());
-    assert!(!has_item(SQUARE_PATH));
-    assert_links_among_items();
+    assert_eq!(
+        folio_links(&fixture.harness.app).len(),
+        1,
+        "{:?}",
+        folio_links(&fixture.harness.app)
+    );
+    assert!(!has_item(&fixture.harness.app, SQUARE_PATH));
+    assert_links_among_items(&fixture.harness.app);
     fixture.finish().await;
 }
 
@@ -1178,17 +1253,17 @@ async fn uses_join_a_user_and_the_symbol_both_on_the_folio() {
     // target and two: the references of `one` and `three` are not among them
     add_path(&mut fixture, TARGET_PATH).await;
     add_path(&mut fixture, TWO_PATH).await;
-    until(&mut fixture, "two uses target", |_| {
-        has_link(TWO_PATH, RelationKind::Uses, TARGET_PATH)
+    until(&mut fixture, "two uses target", |app| {
+        has_link(app, TWO_PATH, RelationKind::Uses, TARGET_PATH)
     })
     .await;
     settle(&mut fixture, 300).await;
     assert_eq!(
-        folio_links(),
+        folio_links(&fixture.harness.app),
         [format!("{TWO_PATH} uses {TARGET_PATH}")],
         "only the relation between the two"
     );
-    assert_links_among_items();
+    assert_links_among_items(&fixture.harness.app);
     fixture.finish().await;
 }
 
@@ -1207,15 +1282,20 @@ async fn type_of_joins_a_constant_and_its_type_when_both_are_on_the_folio() {
     })
     .await;
     settle(&mut fixture, 400).await;
-    assert_eq!(folio_links(), Vec::<String>::new());
+    assert_eq!(folio_links(&fixture.harness.app), Vec::<String>::new());
     // its type comes
     add_path(&mut fixture, CIRCLE_PATH).await;
-    until(&mut fixture, "ORIGIN's type", |_| {
-        has_link(origin, RelationKind::TypeOf, CIRCLE_PATH)
+    until(&mut fixture, "ORIGIN's type", |app| {
+        has_link(app, origin, RelationKind::TypeOf, CIRCLE_PATH)
     })
     .await;
-    assert_eq!(folio_links().len(), 1, "{:?}", folio_links());
-    assert_links_among_items();
+    assert_eq!(
+        folio_links(&fixture.harness.app).len(),
+        1,
+        "{:?}",
+        folio_links(&fixture.harness.app)
+    );
+    assert_links_among_items(&fixture.harness.app);
     until_drawn(&mut fixture).await;
     assert_drawing_sane(&fixture.harness.app);
     fixture.finish().await;
@@ -1231,8 +1311,8 @@ async fn the_drawing_has_arrows_orthogonal_lines_and_cards_that_never_overlap() 
     for file in ["src/lonely.rs", "src/app.rs", "src/one.rs"] {
         fixture.keys(&format!(":folio-add {file}<ret>")).await;
     }
-    until(&mut fixture, "the files on the Folio", |_| {
-        folio_paths().len() == 7
+    until(&mut fixture, "the files on the Folio", |app| {
+        folio_paths(app).len() == 7
     })
     .await;
     until_drawn(&mut fixture).await;
@@ -1275,37 +1355,37 @@ async fn the_drawing_of_implementations_uses_double_lines_with_arrows() {
 #[tokio::test(flavor = "multi_thread")]
 async fn callers_are_left_of_what_they_call_and_the_layout_is_stable() {
     let mut fixture = calls_folio().await;
-    until(&mut fixture, "every card has a slot", |_| {
+    until(&mut fixture, "every card has a slot", |app| {
         [START_PATH, RUN_PATH, FIRST_PATH, SECOND_PATH]
             .iter()
-            .all(|path| slot_of(path).is_some())
+            .all(|path| slot_of(app, path).is_some())
     })
     .await;
-    let column = |path: &str| slot_of(path).expect("a slot").column;
+    let column = |path: &str| slot_of(&fixture.harness.app, path).expect("a slot").column;
     assert!(column(START_PATH) < column(RUN_PATH));
     assert!(column(RUN_PATH) < column(FIRST_PATH));
     assert!(column(RUN_PATH) < column(SECOND_PATH));
     // two callees are in one column, one above the other
     assert_eq!(column(FIRST_PATH), column(SECOND_PATH));
     assert_ne!(
-        slot_of(FIRST_PATH).unwrap().row,
-        slot_of(SECOND_PATH).unwrap().row
+        slot_of(&fixture.harness.app, FIRST_PATH).unwrap().row,
+        slot_of(&fixture.harness.app, SECOND_PATH).unwrap().row
     );
 
     // a card with no relation to them moves none of them
     let before: Vec<(String, Option<Slot>)> = [START_PATH, RUN_PATH, FIRST_PATH, SECOND_PATH]
         .iter()
-        .map(|path| (path.to_string(), slot_of(path)))
+        .map(|path| (path.to_string(), slot_of(&fixture.harness.app, path)))
         .collect();
     fixture.keys(":folio-add src/lonely.rs<ret>").await;
-    until(&mut fixture, "the unrelated file", |_| {
-        has_item("src/lonely.rs") && slot_of("src/lonely.rs").is_some()
+    until(&mut fixture, "the unrelated file", |app| {
+        has_item(app, "src/lonely.rs") && slot_of(app, "src/lonely.rs").is_some()
     })
     .await;
     settle(&mut fixture, 400).await;
     let after: Vec<(String, Option<Slot>)> = before
         .iter()
-        .map(|(path, _)| (path.clone(), slot_of(path)))
+        .map(|(path, _)| (path.clone(), slot_of(&fixture.harness.app, path)))
         .collect();
     assert_eq!(before, after, "adding a card moved the others");
     // and a removal moves none either
@@ -1313,7 +1393,7 @@ async fn callers_are_left_of_what_they_call_and_the_layout_is_stable() {
     settle(&mut fixture, 200).await;
     let removed: Vec<(String, Option<Slot>)> = before
         .iter()
-        .map(|(path, _)| (path.clone(), slot_of(path)))
+        .map(|(path, _)| (path.clone(), slot_of(&fixture.harness.app, path)))
         .collect();
     assert_eq!(before, removed, "removing a card moved the others");
     fixture.finish().await;
@@ -1322,13 +1402,13 @@ async fn callers_are_left_of_what_they_call_and_the_layout_is_stable() {
 #[tokio::test(flavor = "multi_thread")]
 async fn implementations_are_left_of_the_interface() {
     let mut fixture = trait_folio().await;
-    until(&mut fixture, "every card has a slot", |_| {
+    until(&mut fixture, "every card has a slot", |app| {
         [SHAPE_PATH, CIRCLE_PATH, SQUARE_PATH]
             .iter()
-            .all(|path| slot_of(path).is_some())
+            .all(|path| slot_of(app, path).is_some())
     })
     .await;
-    let column = |path: &str| slot_of(path).expect("a slot").column;
+    let column = |path: &str| slot_of(&fixture.harness.app, path).expect("a slot").column;
     assert!(column(CIRCLE_PATH) < column(SHAPE_PATH));
     assert!(column(SQUARE_PATH) < column(SHAPE_PATH));
     fixture.finish().await;
@@ -1340,24 +1420,27 @@ async fn implementations_are_left_of_the_interface() {
 #[tokio::test(flavor = "multi_thread")]
 async fn hjkl_move_the_cursor_between_cards_and_the_info_line_names_the_card() {
     let mut fixture = calls_folio().await;
-    until(&mut fixture, "every card has a slot", |_| {
+    until(&mut fixture, "every card has a slot", |app| {
         [START_PATH, RUN_PATH, FIRST_PATH, SECOND_PATH]
             .iter()
-            .all(|path| slot_of(path).is_some())
+            .all(|path| slot_of(app, path).is_some())
     })
     .await;
     fixture.keys("F").await;
     until_drawn(&mut fixture).await;
     assert_eq!(focused(&fixture.harness.app), Some(kinds::FOLIO));
     // the card the story was sent from
-    assert_eq!(folio_cursor().as_deref(), Some(RUN_PATH));
+    assert_eq!(
+        folio_cursor(&fixture.harness.app).as_deref(),
+        Some(RUN_PATH)
+    );
 
     // the info line: the card's path, kind, lines and relations on the Folio
     until(&mut fixture, "the info line of run", |app| {
         screen_says(app, "src/app.rs > run · function")
     })
     .await;
-    let info = with_folio(|state| {
+    let info = with_folio(&fixture.harness.app, |state| {
         let at = state.folio.position(RUN_PATH).expect("run");
         layout::describe(&state.folio, at)
     })
@@ -1369,21 +1452,30 @@ async fn hjkl_move_the_cursor_between_cards_and_the_info_line_names_the_card() {
 
     // left: the caller; right: back, and then a callee
     fixture.keys("h").await;
-    assert_eq!(folio_cursor().as_deref(), Some(START_PATH));
+    assert_eq!(
+        folio_cursor(&fixture.harness.app).as_deref(),
+        Some(START_PATH)
+    );
     until(&mut fixture, "the info line of start", |app| {
         screen_says(app, "src/start.rs > start · function")
     })
     .await;
     // nothing further left
     fixture.keys("h").await;
-    assert_eq!(folio_cursor().as_deref(), Some(START_PATH));
+    assert_eq!(
+        folio_cursor(&fixture.harness.app).as_deref(),
+        Some(START_PATH)
+    );
     fixture.keys("l").await;
-    assert_eq!(folio_cursor().as_deref(), Some(RUN_PATH));
+    assert_eq!(
+        folio_cursor(&fixture.harness.app).as_deref(),
+        Some(RUN_PATH)
+    );
     fixture.keys("l").await;
-    let callee = folio_cursor().expect("a cursor");
+    let callee = folio_cursor(&fixture.harness.app).expect("a cursor");
     assert!(callee == FIRST_PATH || callee == SECOND_PATH, "{callee}");
     // the callees are one above the other
-    let row = |path: &str| slot_of(path).expect("a slot").row;
+    let row = |path: &str| slot_of(&fixture.harness.app, path).expect("a slot").row;
     let (upper, lower) = if row(FIRST_PATH) < row(SECOND_PATH) {
         (FIRST_PATH, SECOND_PATH)
     } else {
@@ -1391,20 +1483,23 @@ async fn hjkl_move_the_cursor_between_cards_and_the_info_line_names_the_card() {
     };
     if callee == lower {
         fixture.keys("k").await;
-        assert_eq!(folio_cursor().as_deref(), Some(upper));
+        assert_eq!(folio_cursor(&fixture.harness.app).as_deref(), Some(upper));
     }
     fixture.keys("j").await;
-    assert_eq!(folio_cursor().as_deref(), Some(lower));
+    assert_eq!(folio_cursor(&fixture.harness.app).as_deref(), Some(lower));
     fixture.keys("j").await;
     assert_eq!(
-        folio_cursor().as_deref(),
+        folio_cursor(&fixture.harness.app).as_deref(),
         Some(lower),
         "nothing further down"
     );
     fixture.keys("k").await;
-    assert_eq!(folio_cursor().as_deref(), Some(upper));
+    assert_eq!(folio_cursor(&fixture.harness.app).as_deref(), Some(upper));
     fixture.keys("h").await;
-    assert_eq!(folio_cursor().as_deref(), Some(RUN_PATH));
+    assert_eq!(
+        folio_cursor(&fixture.harness.app).as_deref(),
+        Some(RUN_PATH)
+    );
     // the cursor is shown: the card under it is highlighted, and the info line follows it
     until(&mut fixture, "the info line back on run", |app| {
         screen_says(app, "src/app.rs > run · function")
@@ -1418,14 +1513,23 @@ async fn d_removes_the_card_and_its_lines_and_capital_d_clears() {
     let mut fixture = calls_folio().await;
     fixture.keys("F").await;
     until_drawn(&mut fixture).await;
-    assert_eq!(folio_cursor().as_deref(), Some(RUN_PATH));
+    assert_eq!(
+        folio_cursor(&fixture.harness.app).as_deref(),
+        Some(RUN_PATH)
+    );
     // run is in every line: taking it off leaves three cards and no line
     fixture.keys("d").await;
-    until(&mut fixture, "run taken off", |_| !has_item(RUN_PATH)).await;
-    assert_eq!(folio_set(), set(&[START_PATH, FIRST_PATH, SECOND_PATH]));
-    assert_eq!(folio_links(), Vec::<String>::new());
-    let cursor = folio_cursor().expect("the cursor goes to another card");
-    assert!(has_item(&cursor), "{cursor}");
+    until(&mut fixture, "run taken off", |app| {
+        !has_item(app, RUN_PATH)
+    })
+    .await;
+    assert_eq!(
+        folio_set(&fixture.harness.app),
+        set(&[START_PATH, FIRST_PATH, SECOND_PATH])
+    );
+    assert_eq!(folio_links(&fixture.harness.app), Vec::<String>::new());
+    let cursor = folio_cursor(&fixture.harness.app).expect("the cursor goes to another card");
+    assert!(has_item(&fixture.harness.app, &cursor), "{cursor}");
     assert_ne!(cursor, RUN_PATH);
     // the info line follows
     until(&mut fixture, "the info of the new card", |app| {
@@ -1437,12 +1541,18 @@ async fn d_removes_the_card_and_its_lines_and_capital_d_clears() {
     // again, down to one
     fixture.keys("d").await;
     fixture.keys("d").await;
-    until(&mut fixture, "one card left", |_| folio_paths().len() == 1).await;
+    until(&mut fixture, "one card left", |app| {
+        folio_paths(app).len() == 1
+    })
+    .await;
     // `D` clears
     fixture.keys("D").await;
-    until(&mut fixture, "an empty Folio", |_| folio_paths().is_empty()).await;
-    assert_eq!(folio_cursor(), None);
-    assert_eq!(link_count(), 0);
+    until(&mut fixture, "an empty Folio", |app| {
+        folio_paths(app).is_empty()
+    })
+    .await;
+    assert_eq!(folio_cursor(&fixture.harness.app), None);
+    assert_eq!(link_count(&fixture.harness.app), 0);
     until(&mut fixture, "the empty page says so", |app| {
         screen_says(app, "Nothing on the Folio yet")
     })
@@ -1450,7 +1560,7 @@ async fn d_removes_the_card_and_its_lines_and_capital_d_clears() {
     // the window is still there, and `d` on it does nothing
     fixture.keys("d").await;
     assert!(folio_screen(&fixture.harness.app).is_some());
-    assert!(folio_paths().is_empty());
+    assert!(folio_paths(&fixture.harness.app).is_empty());
     fixture.finish().await;
 }
 
@@ -1460,22 +1570,25 @@ async fn u_brings_back_the_folio_capital_d_cleared() {
     fixture.keys("F").await;
     until_drawn(&mut fixture).await;
     let all = set(&[START_PATH, RUN_PATH, FIRST_PATH, SECOND_PATH]);
-    let links = folio_links();
+    let links = folio_links(&fixture.harness.app);
     // nothing was cleared yet: an error, and the Folio stays
     fixture.keys("u").await;
     settle(&mut fixture, 100).await;
     let app = &fixture.harness.app;
     assert!(app.editor.is_err(), "{:?}", app.editor.get_status());
-    assert_eq!(folio_set(), all);
+    assert_eq!(folio_set(&fixture.harness.app), all);
     fixture.keys("j").await;
-    let cursor = folio_cursor();
+    let cursor = folio_cursor(&fixture.harness.app);
     fixture.keys("D").await;
-    until(&mut fixture, "an empty Folio", |_| folio_paths().is_empty()).await;
+    until(&mut fixture, "an empty Folio", |app| {
+        folio_paths(app).is_empty()
+    })
+    .await;
     // `u`: the cards, their lines and the cursor come back
     fixture.keys("u").await;
-    until(&mut fixture, "the Folio back", |_| folio_set() == all).await;
-    assert_eq!(folio_links(), links);
-    assert_eq!(folio_cursor(), cursor);
+    until(&mut fixture, "the Folio back", |app| folio_set(app) == all).await;
+    assert_eq!(folio_links(&fixture.harness.app), links);
+    assert_eq!(folio_cursor(&fixture.harness.app), cursor);
     until_drawn(&mut fixture).await;
     assert_drawing_sane(&fixture.harness.app);
     // an empty Folio isn't kept: `u` again has nothing to bring back
@@ -1483,12 +1596,12 @@ async fn u_brings_back_the_folio_capital_d_cleared() {
     settle(&mut fixture, 100).await;
     let app = &fixture.harness.app;
     assert!(app.editor.is_err(), "{:?}", app.editor.get_status());
-    assert_eq!(folio_set(), all);
+    assert_eq!(folio_set(&fixture.harness.app), all);
     // `:folio-clear` can be brought back too
     fixture.keys(":folio-clear<ret>").await;
-    until(&mut fixture, "cleared", |_| folio_paths().is_empty()).await;
+    until(&mut fixture, "cleared", |app| folio_paths(app).is_empty()).await;
     fixture.keys(":folio-restore<ret>").await;
-    until(&mut fixture, "restored", |_| folio_set() == all).await;
+    until(&mut fixture, "restored", |app| folio_set(app) == all).await;
     fixture.finish().await;
 }
 
@@ -1496,17 +1609,20 @@ async fn u_brings_back_the_folio_capital_d_cleared() {
 async fn a_story_key_on_the_folio_brings_the_stories_of_the_card_under_the_cursor() {
     let mut fixture = calls_codex().await;
     fixture.keys("f").await;
-    until(&mut fixture, "run on the Folio", |_| has_item(RUN_PATH)).await;
+    until(&mut fixture, "run on the Folio", |app| {
+        has_item(app, RUN_PATH)
+    })
+    .await;
     fixture.keys("F").await;
     until_drawn(&mut fixture).await;
     assert_eq!(focused(&fixture.harness.app), Some(kinds::FOLIO));
     fixture.keys("O").await;
-    until(&mut fixture, "the callees", |_| {
-        folio_set() == set(&[RUN_PATH, FIRST_PATH, SECOND_PATH])
+    until(&mut fixture, "the callees", |app| {
+        folio_set(app) == set(&[RUN_PATH, FIRST_PATH, SECOND_PATH])
     })
     .await;
     fixture.keys("C").await;
-    until(&mut fixture, "the caller", |_| has_item(START_PATH)).await;
+    until(&mut fixture, "the caller", |app| has_item(app, START_PATH)).await;
     // the focus stayed on the Folio
     assert_eq!(focused(&fixture.harness.app), Some(kinds::FOLIO));
     fixture.finish().await;
@@ -1517,7 +1633,10 @@ async fn enter_opens_the_cards_file_at_its_line_and_closes_the_codex_cover() {
     let mut fixture = calls_folio().await;
     fixture.keys("F").await;
     until_drawn(&mut fixture).await;
-    assert_eq!(folio_cursor().as_deref(), Some(RUN_PATH));
+    assert_eq!(
+        folio_cursor(&fixture.harness.app).as_deref(),
+        Some(RUN_PATH)
+    );
     fixture.keys("<ret>").await;
     settle(&mut fixture, 300).await;
     let app = &fixture.harness.app;
@@ -1532,7 +1651,7 @@ async fn enter_opens_the_cards_file_at_its_line_and_closes_the_codex_cover() {
         "Codex is still shown"
     );
     // the Folio is the session's: it keeps its cards
-    assert_eq!(folio_paths().len(), 4);
+    assert_eq!(folio_paths(&fixture.harness.app).len(), 4);
     fixture.finish().await;
 }
 
@@ -1542,8 +1661,8 @@ async fn enter_on_a_file_card_opens_the_file_at_the_top() {
     fixture.keys("h").await;
     cursor_to(&mut fixture, "src/lonely.rs").await;
     fixture.keys("f").await;
-    until(&mut fixture, "the file on the Folio", |_| {
-        has_item("src/lonely.rs")
+    until(&mut fixture, "the file on the Folio", |app| {
+        has_item(app, "src/lonely.rs")
     })
     .await;
     fixture.keys("F").await;
@@ -1565,7 +1684,7 @@ async fn i_shows_the_card_in_codex_and_ga_goes_back() {
     until_drawn(&mut fixture).await;
     // to a callee
     fixture.keys("l").await;
-    let card = folio_cursor().expect("a cursor");
+    let card = folio_cursor(&fixture.harness.app).expect("a cursor");
     assert!(card == FIRST_PATH || card == SECOND_PATH, "{card}");
     fixture.keys("i").await;
     until(&mut fixture, "Codex focused on the card's node", |app| {
@@ -1612,10 +1731,13 @@ async fn esc_closes_the_window_the_items_stay_and_folio_shows_them_again() {
     assert_eq!(focused(&fixture.harness.app), Some(kinds::FOLIO));
     // move the cursor off the first card: it is kept too
     fixture.keys("h").await;
-    let cursor = folio_cursor();
-    let items = folio_paths();
-    let links = folio_links();
-    let slots: Vec<_> = items.iter().map(|path| slot_of(path)).collect();
+    let cursor = folio_cursor(&fixture.harness.app);
+    let items = folio_paths(&fixture.harness.app);
+    let links = folio_links(&fixture.harness.app);
+    let slots: Vec<_> = items
+        .iter()
+        .map(|path| slot_of(&fixture.harness.app, path))
+        .collect();
 
     fixture.keys("<esc>").await;
     settle(&mut fixture, 200).await;
@@ -1624,8 +1746,8 @@ async fn esc_closes_the_window_the_items_stay_and_folio_shows_them_again() {
     assert!(window_of(app, kinds::FOLIO).is_none());
     assert_eq!(focused(app), Some(kinds::CODEX));
     // the Folio is the session's: nothing went
-    assert_eq!(folio_paths(), items);
-    assert_eq!(folio_links(), links);
+    assert_eq!(folio_paths(&fixture.harness.app), items);
+    assert_eq!(folio_links(&fixture.harness.app), links);
     // and the Index still marks them
     assert!(!marked_text(app).is_empty());
 
@@ -1637,10 +1759,13 @@ async fn esc_closes_the_window_the_items_stay_and_folio_shows_them_again() {
     until_drawn(&mut fixture).await;
     let app = &fixture.harness.app;
     assert_eq!(focused(app), Some(kinds::FOLIO));
-    assert_eq!(folio_paths(), items);
-    assert_eq!(folio_links(), links);
-    assert_eq!(folio_cursor(), cursor);
-    let again: Vec<_> = items.iter().map(|path| slot_of(path)).collect();
+    assert_eq!(folio_paths(&fixture.harness.app), items);
+    assert_eq!(folio_links(&fixture.harness.app), links);
+    assert_eq!(folio_cursor(&fixture.harness.app), cursor);
+    let again: Vec<_> = items
+        .iter()
+        .map(|path| slot_of(&fixture.harness.app, path))
+        .collect();
     assert_eq!(again, slots);
     assert_drawing_sane(app);
     // beside Codex again
@@ -1653,7 +1778,7 @@ async fn esc_closes_the_window_the_items_stay_and_folio_shows_them_again() {
 #[tokio::test(flavor = "multi_thread")]
 async fn f_shows_the_folio_again_after_esc_with_the_same_items() {
     let mut fixture = trait_folio().await;
-    let items = folio_paths();
+    let items = folio_paths(&fixture.harness.app);
     fixture.keys("F").await;
     until_drawn(&mut fixture).await;
     fixture.keys("<esc>").await;
@@ -1665,8 +1790,8 @@ async fn f_shows_the_folio_again_after_esc_with_the_same_items() {
         folio_screen(app).is_some()
     })
     .await;
-    assert_eq!(folio_paths(), items);
-    assert_eq!(folio_links().len(), 2);
+    assert_eq!(folio_paths(&fixture.harness.app), items);
+    assert_eq!(folio_links(&fixture.harness.app).len(), 2);
     fixture.finish().await;
 }
 
@@ -1682,12 +1807,12 @@ async fn smoke_a_trait_with_its_implementations() {
     })
     .await;
     fixture.keys("I").await;
-    until(&mut fixture, "the implementations on the Folio", |_| {
-        folio_paths().len() >= 3
+    until(&mut fixture, "the implementations on the Folio", |app| {
+        folio_paths(app).len() >= 3
     })
     .await;
-    until(&mut fixture, "the implements lines", |_| {
-        folio_links()
+    until(&mut fixture, "the implements lines", |app| {
+        folio_links(app)
             .iter()
             .filter(|l| l.contains("implements"))
             .count()
@@ -1702,14 +1827,18 @@ async fn smoke_a_trait_with_its_implementations() {
         "the focus stays in Codex"
     );
     assert!(folio_screen(app).is_some());
-    eprintln!("{:?}\n{:?}", folio_paths(), folio_links());
+    eprintln!(
+        "{:?}\n{:?}",
+        folio_paths(&fixture.harness.app),
+        folio_links(&fixture.harness.app)
+    );
     eprintln!("{}", fixture.rows().join("\n"));
     // up to the folder, then the main file
     fixture.keys("h").await;
     cursor_to(&mut fixture, "src/main.rs").await;
     fixture.keys("f").await;
-    until(&mut fixture, "main.rs on the Folio", |_| {
-        folio_paths().contains(&"src/main.rs".to_string())
+    until(&mut fixture, "main.rs on the Folio", |app| {
+        folio_paths(app).contains(&"src/main.rs".to_string())
     })
     .await;
     // into the Folio: F focuses it
@@ -1726,13 +1855,13 @@ async fn smoke_a_trait_with_its_implementations() {
     fixture.keys("<esc>").await;
     fixture.harness.pump_for(Duration::from_millis(100)).await;
     assert!(folio_screen(&fixture.harness.app).is_none());
-    assert_eq!(folio_paths().len(), 4);
+    assert_eq!(folio_paths(&fixture.harness.app).len(), 4);
     fixture.keys("F").await;
     fixture.harness.pump_for(Duration::from_millis(200)).await;
     assert!(folio_screen(&fixture.harness.app).is_some());
     fixture.keys("d").await;
     fixture.harness.pump_for(Duration::from_millis(100)).await;
-    assert_eq!(folio_paths().len(), 3);
+    assert_eq!(folio_paths(&fixture.harness.app).len(), 3);
     fixture.keys("<ret>").await;
     fixture.harness.pump_for(Duration::from_millis(200)).await;
     eprintln!("{}", fixture.rows().join("\n"));

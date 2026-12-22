@@ -731,7 +731,7 @@ impl FolioScreen {
             return;
         }
         let (width, height) = (area.width as usize, area.height as usize - 3);
-        let drawn = session::with(|session| {
+        let drawn = session::with(editor, |session| {
             session.sync(editor);
             session.poll();
             session.model.as_ref()?;
@@ -829,8 +829,8 @@ impl FolioScreen {
     }
 
     /// The right of the statusline: how many cards.
-    pub fn status(&self) -> String {
-        session::with(|session| {
+    pub fn status(&self, editor: &Editor) -> String {
+        session::with(editor, |session| {
             let state = session.folio.as_ref()?;
             Some(match state.folio.len() {
                 1 => "1 card".to_string(),
@@ -855,7 +855,7 @@ impl FolioScreen {
         };
         if let Some(direction) = direction {
             let page = self.page.as_ref().map(|(_, page)| page);
-            session::with(|session| {
+            session::with(cx.editor, |session| {
                 let state = session.folio.as_mut()?;
                 let from = state.cursor_index()?;
                 let to = layout::nearest(page?, from, direction)?;
@@ -871,16 +871,16 @@ impl FolioScreen {
                 KeyResult::Consumed
             }
             KeyCode::Enter => self.open_item(cx.editor),
-            KeyCode::Char('i') => match self.cursor_node() {
+            KeyCode::Char('i') => match self.cursor_node(cx.editor) {
                 Some(node) => KeyResult::Index(node),
                 None => KeyResult::Consumed,
             },
             KeyCode::Char('d') => {
-                remove_cursor();
+                remove_cursor(cx.editor);
                 KeyResult::Consumed
             }
             KeyCode::Char('D') => {
-                clear();
+                clear(cx.editor);
                 KeyResult::Consumed
             }
             KeyCode::Char('x') => {
@@ -890,14 +890,14 @@ impl FolioScreen {
                 KeyResult::Consumed
             }
             KeyCode::Char('u') => {
-                if let Err(error) = restore() {
+                if let Err(error) = restore(cx.editor) {
                     cx.editor.set_error(error.to_string());
                 }
                 KeyResult::Consumed
             }
             KeyCode::Char(c @ ('U' | 'C' | 'O' | 'I')) => {
                 let story = story_of_key(c).expect("a story key");
-                if let Some(node) = self.cursor_node() {
+                if let Some(node) = self.cursor_node(cx.editor) {
                     if let Err(error) = send_story(cx.editor, node, story) {
                         cx.editor.set_error(error.to_string());
                     }
@@ -909,8 +909,8 @@ impl FolioScreen {
     }
 
     /// The model's node of the card under the cursor.
-    fn cursor_node(&self) -> Option<NodeId> {
-        session::with(|session| {
+    fn cursor_node(&self, editor: &Editor) -> Option<NodeId> {
+        session::with(editor, |session| {
             let (state, map) = (session.folio.as_ref()?, session.map.as_ref()?);
             let item = state.folio.items.get(state.cursor_index()?)?;
             let id = map.graph.find(&item.path)?;
@@ -922,10 +922,10 @@ impl FolioScreen {
     /// `Enter`: the card's file in the editor, at its line (a part of a package: its
     /// definition).
     fn open_item(&self, editor: &mut Editor) -> KeyResult {
-        let Some(node) = self.cursor_node() else {
+        let Some(node) = self.cursor_node(editor) else {
             return KeyResult::Consumed;
         };
-        let place = session::with(|session| {
+        let place = session::with(editor, |session| {
             let model = session.model.as_ref()?;
             let item = model.node(node);
             match item.kind {
@@ -1077,9 +1077,9 @@ pub fn show(editor: &mut Editor, aside: bool) -> ScreenId {
             return id;
         }
     }
-    let root = session::root().unwrap_or_else(|| buffer_root(editor));
+    let root = session::root(editor).unwrap_or_else(|| buffer_root(editor));
     let lease = session::acquire_for(editor, &root, Owner::Folio);
-    session::with(|session| {
+    session::with(editor, |session| {
         session.folio.get_or_insert_with(FolioState::default);
     });
     let id = match screen_id(editor) {
@@ -1114,7 +1114,7 @@ pub fn show(editor: &mut Editor, aside: bool) -> ScreenId {
 
 /// Adds the nodes `ids` of the model, the first under the cursor; `story` on the first.
 fn add(editor: &mut Editor, ids: &[NodeId], story: Option<Story>) -> anyhow::Result<()> {
-    let added = session::with(|session| -> anyhow::Result<()> {
+    let added = session::with(editor, |session| -> anyhow::Result<()> {
         let Session {
             folio, map, model, ..
         } = session;
@@ -1200,7 +1200,7 @@ pub fn send_buffer(editor: &mut Editor, symbol: bool, story: Option<Story>) -> a
     let at = (symbol || story.is_some()).then_some(at);
     let path = vortex_stdx::path::canonicalize(&path);
     show(editor, true);
-    session::with(|session| {
+    session::with(editor, |session| {
         let state = session.folio.get_or_insert_with(FolioState::default);
         state.pending.push(Pending {
             file: path,
@@ -1215,7 +1215,7 @@ pub fn send_buffer(editor: &mut Editor, symbol: bool, story: Option<Story>) -> a
 /// Sends what a path names: a file of the repository, or a symbol by its path in Codex
 /// (`src/auth.rs > Session > open`).
 pub fn send_path(editor: &mut Editor, path: &str) -> anyhow::Result<()> {
-    let node = session::with(|session| {
+    let node = session::with(editor, |session| {
         let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
         if let Some(id) = map.graph.find(path) {
             return map.to_model.get(&id).copied();
@@ -1227,13 +1227,13 @@ pub fn send_path(editor: &mut Editor, path: &str) -> anyhow::Result<()> {
     match node {
         Some(node) => send(editor, node),
         // before Codex knows the repository: a file, added once it does
-        None if session::with(|session| session.map.is_none()).unwrap_or(true) => {
+        None if session::with(editor, |session| session.map.is_none()).unwrap_or(true) => {
             let file = vortex_stdx::path::canonicalize(Path::new(path));
             if !file.is_file() {
                 anyhow::bail!("No such file: {path}");
             }
             show(editor, true);
-            session::with(|session| {
+            session::with(editor, |session| {
                 let state = session.folio.get_or_insert_with(FolioState::default);
                 state.pending.push(Pending {
                     file,
@@ -1265,7 +1265,7 @@ fn from(editor: &Editor) -> From {
         From::Codex(cursor, focus)
     } else if screen.kind == KIND {
         let folio = screen.state::<FolioScreen>();
-        From::Folio(folio.and_then(FolioScreen::cursor_node))
+        From::Folio(folio.and_then(|folio| folio.cursor_node(editor)))
     } else {
         From::Buffer
     }
@@ -1307,8 +1307,8 @@ pub fn command_story(editor: &mut Editor, name: &str) -> anyhow::Result<()> {
 }
 
 /// `d`: takes the cursor's card off; the cursor goes to the next one.
-fn remove_cursor() {
-    session::with(|session| {
+fn remove_cursor(editor: &Editor) {
+    session::with(editor, |session| {
         let state = session.folio.as_mut()?;
         let at = state.cursor_index()?;
         let path = state.folio.items.get(at)?.path.clone();
@@ -1322,8 +1322,8 @@ fn remove_cursor() {
 
 /// `D`, `:folio-clear`: nothing on the Folio, nothing coming in. What it held is kept for `u`
 /// (clearing an empty Folio keeps the one cleared before).
-pub fn clear() {
-    session::with(|session| {
+pub fn clear(editor: &Editor) {
+    session::with(editor, |session| {
         if let Some(state) = session.folio.as_mut() {
             if !state.folio.is_empty() {
                 state.cleared = Some(Cleared {
@@ -1345,8 +1345,8 @@ pub fn clear() {
 /// `u`, `:folio-restore`: the Folio as it was before the last clear, cards, places, cursor and
 /// scroll. What is on it now, if anything, takes the cleared one's place, so `u` again comes back
 /// to it; the stories that were still coming in when it was cleared don't start again.
-pub fn restore() -> anyhow::Result<()> {
-    session::with(|session| {
+pub fn restore(editor: &Editor) -> anyhow::Result<()> {
+    session::with(editor, |session| {
         let state = session.folio.as_mut()?;
         let cleared = state.cleared.take()?;
         let now = Cleared {
@@ -1365,12 +1365,12 @@ pub fn restore() -> anyhow::Result<()> {
 }
 
 /// `:folio-remove`: the Folio's cursor's card, or the card of `path`.
-pub fn remove(path: Option<&str>) -> anyhow::Result<()> {
+pub fn remove(editor: &Editor, path: Option<&str>) -> anyhow::Result<()> {
     let Some(path) = path else {
-        remove_cursor();
+        remove_cursor(editor);
         return Ok(());
     };
-    let removed = session::with(|session| {
+    let removed = session::with(editor, |session| {
         let state = session.folio.as_mut()?;
         let found = state
             .folio
@@ -1410,15 +1410,15 @@ pub fn show_in_index(editor: &mut Editor, node: NodeId) -> anyhow::Result<()> {
     if let Some(view) = codex_window(editor) {
         let screen = editor.tree.screen_view(view).map(|view| view.screen);
         if let Some(screen) = screen {
-            crate::screens::with_state::<super::Codex, _>(editor, screen, |codex, _| {
-                codex.go_to(node)
+            crate::screens::with_state::<super::Codex, _>(editor, screen, |codex, editor| {
+                codex.go_to(editor, node)
             });
             let top = editor.tree.top_of(view);
             editor.focus(top);
             return Ok(());
         }
     }
-    let target = session::with(|session| {
+    let target = session::with(editor, |session| {
         let model = session.model.as_ref()?;
         let item = model.node(node);
         let path = model.root.join(model.path(node));
@@ -1545,7 +1545,7 @@ fn prepare_write(state: &mut FolioState, graph: Option<&Graph>) {
 /// Writes what the window did into the bound block, as an edit of its document: one undo step,
 /// once the stories coming in are in. Each frame the Folio draws, and before it is bound again.
 pub fn flush(editor: &mut Editor) {
-    let work = session::with(|session| {
+    let work = session::with(editor, |session| {
         let state = session.folio.as_mut()?;
         let busy = !state.stories.is_empty() || !state.pending.is_empty();
         let binding = state.binding.as_mut()?;
@@ -1576,7 +1576,7 @@ pub fn flush(editor: &mut Editor) {
         document.append_changes_to_history(view);
     }
     let version = editor.document(doc).map(|doc| doc.version());
-    session::with(|session| {
+    session::with(editor, |session| {
         let binding = session.folio.as_mut()?.binding.as_mut()?;
         binding.doc_version = version?;
         binding.uncommitted = !commit;
@@ -1622,7 +1622,7 @@ pub fn bind(editor: &mut Editor, doc: DocumentId, index: usize) -> anyhow::Resul
     let (diagram, problems) = block::parse(&found.text);
     let pin = parsed.pin.as_ref().map(|pin| pin.commit.clone());
     let live = live(editor, &root, pin.as_deref());
-    if session::root().is_some_and(|at| at != root) && session::in_use() {
+    if session::root(editor).is_some_and(|at| at != root) && session::in_use(editor) {
         anyhow::bail!("Codex is open on another repository: close it first");
     }
     flush(editor);
@@ -1630,7 +1630,7 @@ pub fn bind(editor: &mut Editor, doc: DocumentId, index: usize) -> anyhow::Resul
     let lease = session::acquire_for(editor, &root, Owner::Folio);
     show(editor, true);
     drop(lease);
-    session::with(|session| {
+    session::with(editor, |session| {
         let graph = session.map.as_ref().map(|map| &map.graph);
         let state = session.folio.get_or_insert_with(FolioState::default);
         if state.binding.is_none() {
@@ -1671,7 +1671,7 @@ pub fn bind(editor: &mut Editor, doc: DocumentId, index: usize) -> anyhow::Resul
 /// `:folio-unbind`, `x` on the window: lets the block go; the session's Folio comes back.
 pub fn unbind(editor: &mut Editor) -> anyhow::Result<()> {
     flush(editor);
-    let unbound = session::with(|session| {
+    let unbound = session::with(editor, |session| {
         let state = session.folio.as_mut()?;
         state.binding.as_ref()?;
         unbind_state(state);

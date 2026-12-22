@@ -689,11 +689,12 @@ impl Codex {
     }
 
     /// The middle column's order holds from now on (as drawn). Outside the session.
-    fn settle_order(&mut self) {
+    fn settle_order(&mut self, editor: &Editor) {
         if self.settle.order.is_some() {
             return;
         }
-        let order = session::with(|session| self.drawn_order(session.map.as_ref()?)).flatten();
+        let order =
+            session::with(editor, |session| self.drawn_order(session.map.as_ref()?)).flatten();
         if order.is_some() {
             self.settle.order = order;
         }
@@ -1031,7 +1032,7 @@ impl Codex {
         cx: &mut crate::commands::Context,
     ) -> Option<KeyResult> {
         if let KeyCode::Char(digit @ '0'..='9') = key.code {
-            self.type_digit(digit);
+            self.type_digit(cx.editor, digit);
             return Some(KeyResult::Consumed);
         }
         if key.code == KeyCode::Esc && !self.digits.is_empty() {
@@ -1044,26 +1045,26 @@ impl Codex {
         self.package = None;
         Some(match key.code {
             KeyCode::Char('j') => {
-                self.step(1);
+                self.step(cx.editor, 1);
                 KeyResult::Consumed
             }
             KeyCode::Char('k') => {
-                self.step(-1);
+                self.step(cx.editor, -1);
                 KeyResult::Consumed
             }
             KeyCode::Char('h') => {
-                self.up();
+                self.up(cx.editor);
                 KeyResult::Consumed
             }
             KeyCode::Esc => match self.place.focus == Model::ROOT {
                 true => KeyResult::Close,
                 false => {
-                    self.up();
+                    self.up(cx.editor);
                     KeyResult::Consumed
                 }
             },
             KeyCode::Char('l') => {
-                self.down();
+                self.down(cx.editor);
                 KeyResult::Consumed
             }
             KeyCode::Char('m') => {
@@ -1077,10 +1078,10 @@ impl Codex {
 
     /// The middle column's rows the cursor can be on (its items and its documents) in order,
     /// and the cursor's position among them, as drawn.
-    fn column(&self) -> Option<(Vec<Row>, Option<usize>)> {
+    fn column(&self, editor: &Editor) -> Option<(Vec<Row>, Option<usize>)> {
         let (_, _, index) = self.index.as_ref()?;
         let column = index.middle()?;
-        session::with(|session| {
+        session::with(editor, |session| {
             let map = session.map.as_ref()?;
             let mut rows = Vec::new();
             let mut at = None;
@@ -1106,8 +1107,8 @@ impl Codex {
     }
 
     /// Puts the cursor on `row`.
-    fn go_row(&mut self, row: Row) {
-        self.settle_order();
+    fn go_row(&mut self, editor: &Editor, row: Row) {
+        self.settle_order(editor);
         match row {
             Row::Node(section, id) => {
                 self.text = None;
@@ -1166,8 +1167,8 @@ impl Codex {
         Some(column.sections.get(section)?.kind)
     }
 
-    fn type_digit(&mut self, digit: char) {
-        let Some((rows, _)) = self.column() else {
+    fn type_digit(&mut self, editor: &Editor, digit: char) {
+        let Some((rows, _)) = self.column(editor) else {
             return;
         };
         let section = self.place.section;
@@ -1185,22 +1186,22 @@ impl Codex {
         let number: usize = self.digits.parse().unwrap_or(0);
         self.digits.clear();
         if (1..=in_section.len()).contains(&number) {
-            self.go_row(in_section[number - 1]);
+            self.go_row(editor, in_section[number - 1]);
         }
     }
 
     /// `j` `k`: the next or previous row of the middle column, across its sections.
-    fn step(&mut self, by: isize) {
-        let Some((rows, Some(at))) = self.column() else {
+    fn step(&mut self, editor: &Editor, by: isize) {
+        let Some((rows, Some(at))) = self.column(editor) else {
             return;
         };
         let to = (at as isize + by).clamp(0, rows.len() as isize - 1) as usize;
-        self.go_row(rows[to]);
+        self.go_row(editor, rows[to]);
     }
 
     /// `h`: up a level, the cursor on where it was.
-    fn up(&mut self) {
-        let Some(parent) = session::with(|session| {
+    fn up(&mut self, editor: &Editor) {
+        let Some(parent) = session::with(editor, |session| {
             let model = session.model.as_ref()?;
             let focus = Self::alive(model, self.place.focus);
             Some((focus, model.node(focus).parent?))
@@ -1220,11 +1221,11 @@ impl Codex {
 
     /// `l`: into the cursor's item, when something is below it (a folder, a code file, a type,
     /// a function).
-    fn down(&mut self) {
+    fn down(&mut self, editor: &Editor) {
         if self.text.is_some() {
             return;
         }
-        let into = session::with(|session| {
+        let into = session::with(editor, |session| {
             let (model, map) = (session.model.as_ref()?, session.map.as_ref()?);
             let cursor = Self::alive(model, self.place.cursor);
             let node = model.node(cursor);
@@ -1262,7 +1263,7 @@ impl Codex {
         }
         if self.text.is_some() {
             // a Folio document: opened, at its first mention of the focus
-            let opened = session::with(|session| {
+            let opened = session::with(cx.editor, |session| {
                 let (docs, map, model) = (
                     session.folio_docs.as_ref()?,
                     session.map.as_ref()?,
@@ -1287,7 +1288,7 @@ impl Codex {
         }
         let kind = self.section_kind(self.place.section);
         let focus = self.place.focus;
-        let entered = session::with(|session| {
+        let entered = session::with(cx.editor, |session| {
             let model = session.model.as_ref()?;
             let cursor = Self::alive(model, self.place.cursor);
             let node = model.node(cursor);
@@ -1342,7 +1343,7 @@ impl Codex {
                 KeyResult::Consumed
             }
             Some(Enter::Down) | None => {
-                self.down();
+                self.down(cx.editor);
                 KeyResult::Consumed
             }
         }
@@ -1352,7 +1353,7 @@ impl Codex {
     /// at a place of the repository that uses it, else at its definition in the package.
     fn show_docs(&self, part: NodeId, cx: &mut crate::commands::Context) {
         let editor = &*cx.editor;
-        let asked = session::with(|session| {
+        let asked = session::with(editor, |session| {
             let model = session.model.as_ref()?;
             let place = model.part_place(part)?;
             let place = place
@@ -1364,7 +1365,7 @@ impl Codex {
         })
         .flatten();
         let Some((place, client)) = asked else {
-            let message = session::with(|session| {
+            let message = session::with(editor, |session| {
                 let model = session.model.as_ref()?;
                 let place = model.part_place(part)?;
                 let path = place

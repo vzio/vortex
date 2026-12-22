@@ -728,7 +728,11 @@ async fn the_old_name_of_the_atlas_is_nowhere_on_screen() {
     let seen = |session: &Session| {
         let rows = screen_rows(&session.app).join("\n").to_lowercase();
         let caption = minimap(session).to_text().to_lowercase();
-        (rows, caption, screen(session).status().to_lowercase())
+        (
+            rows,
+            caption,
+            screen(session).status(&session.app.editor).to_lowercase(),
+        )
     };
     let check = |session: &Session, what: &str| {
         let (rows, caption, status) = seen(session);
@@ -743,7 +747,9 @@ async fn the_old_name_of_the_atlas_is_nowhere_on_screen() {
     session.keys("<esc>e").await;
     session.run_for(Duration::from_millis(100)).await;
     assert!(screen(&session).expanded());
-    assert!(screen(&session).status().contains("atlas"));
+    assert!(screen(&session)
+        .status(&session.app.editor)
+        .contains("atlas"));
     session.keys("?").await;
     let help = screen_rows(&session.app).join("\n").to_lowercase();
     assert!(!help.contains(old), "the Atlas's help: {help}");

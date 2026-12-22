@@ -54,7 +54,7 @@ impl ScreenUi for FolioUi {
 
     fn status(&self, editor: &Editor, screen: ScreenId) -> String {
         let folio = editor.screens.state::<FolioScreen>(screen);
-        folio.map(FolioScreen::status).unwrap_or_default()
+        folio.map(|folio| folio.status(editor)).unwrap_or_default()
     }
 
     fn handle_key(&self, cx: &mut Context, screen: ScreenId, key: Key) -> Option<EventResult> {
