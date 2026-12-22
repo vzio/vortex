@@ -115,18 +115,9 @@ fn quit(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow
         return Ok(());
     }
 
-    // the hex view (this fork) is a window of its own: bytes overwritten and not written stay
-    if super::hex::focused(cx.editor) {
-        if let Some(name) = super::hex::unwritten(cx.editor) {
-            bail!("1 unsaved buffer remaining: {:?}", [name]);
-        }
-        // last window and we have unsaved changes
-        if cx.editor.tree.windows().count() == 1 {
-            buffers_remaining_impl(cx.editor)?
-        }
-        cx.block_try_flush_writes()?;
-        cx.editor.close(cx.editor.tree.focus);
-        return Ok(());
+    // a screen's changes that aren't written (the hex view's bytes) stay
+    if let Some(name) = crate::screens::unwritten(cx.editor) {
+        bail!("1 unsaved buffer remaining: {:?}", [name]);
     }
 
     // a buffer a `vx` in a terminal waits on (`git commit`), or a terminal's command line being
@@ -156,23 +147,17 @@ fn quit(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow
     Ok(())
 }
 
-/// Whether what the focused window shows has unsaved changes: the text buffer, or the bytes of
-/// the hex view.
+/// Whether what the focused window shows has unsaved changes: the text buffer, or the file of a
+/// screen (the hex view's bytes).
 fn focused_is_modified(editor: &Editor) -> bool {
-    if super::hex::focused(editor) {
-        return super::hex::unwritten(editor).is_some();
+    if crate::screens::file(editor).is_some() {
+        return crate::screens::unwritten(editor).is_some();
     }
     doc!(editor).is_modified()
 }
 
 fn force_quit(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
     if event != PromptEvent::Validate {
-        return Ok(());
-    }
-
-    if super::hex::focused(cx.editor) {
-        cx.block_try_flush_writes()?;
-        cx.editor.close(cx.editor.tree.focus);
         return Ok(());
     }
 
@@ -475,15 +460,9 @@ fn write_impl(
     path: Option<&str>,
     options: WriteOptions,
 ) -> anyhow::Result<()> {
-    // the hex view (this fork) writes the bytes it changed, in place
-    if super::hex::focused(cx.editor) {
-        if path.is_some() && super::hex::focused_memory(cx.editor) {
-            bail!("memory isn't a file: it can't be written to one (:w writes it to the program)");
-        }
-        if path.is_some() {
-            bail!("the hex view writes its own file only, in place");
-        }
-        return super::hex::write(cx.editor, options.force);
+    // a screen with a file of its own (the hex view) writes it
+    if let Some((screen, file)) = crate::screens::file(cx.editor) {
+        return file.write(cx.editor, screen, path, options.force);
     }
     // a past version (this fork) is the file at a commit, never saved
     if let Some(message) = crate::past::unwritable(cx.editor) {
@@ -922,10 +901,10 @@ pub(super) fn buffers_remaining_impl(editor: &mut Editor) -> anyhow::Result<()> 
         .map(|doc| doc.id())
         .collect();
 
-    // the hex views (this fork) with bytes overwritten and not written
-    let hex = editor.unwritten_hex_screens();
+    // the screens (hex views) with changes that aren't written
+    let screens = editor.unwritten_screens();
 
-    if !modified_ids.is_empty() || !hex.is_empty() {
+    if !modified_ids.is_empty() || !screens.is_empty() {
         if let Some(first) = modified_ids.first() {
             let current = doc!(editor);
             // If the current document is unmodified, and there are modified
@@ -934,14 +913,14 @@ pub(super) fn buffers_remaining_impl(editor: &mut Editor) -> anyhow::Result<()> 
             if !modified_ids.contains(&current.id()) && !editor.is_screen_view(editor.tree.focus) {
                 editor.switch(*first, Action::Replace);
             }
-        } else if let Some((screen, _)) = hex.first() {
+        } else if let Some((screen, _)) = screens.first() {
             editor.show_screen(*screen);
         }
 
         let modified_names: Vec<_> = modified_ids
             .iter()
             .map(|doc_id| doc!(editor, doc_id).display_name().into_owned())
-            .chain(hex.into_iter().map(|(_, name)| name))
+            .chain(screens.into_iter().map(|(_, name)| name))
             .collect();
 
         bail!(
@@ -971,9 +950,12 @@ pub fn write_all_impl(
     if !options.force {
         crate::handlers::disk::check_all(cx.editor);
     }
-    // the hex views (this fork) write their bytes in place
-    for (screen, name) in cx.editor.unwritten_hex_screens() {
-        if let Err(err) = super::hex::write_screen(cx.editor, screen, options.force) {
+    // the screens (hex views) write theirs
+    for (screen, name) in cx.editor.unwritten_screens() {
+        let Some(file) = crate::screens::file_of(cx.editor, screen) else {
+            continue;
+        };
+        if let Err(err) = file.write_with_all(cx.editor, screen, options.force) {
             cx.editor.set_error(format!("{name}: {err}"));
             errors.push("cannot write a hex view");
         }
@@ -1714,9 +1696,9 @@ fn reload(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyh
         return Ok(());
     }
 
-    // the hex view (this fork): the bytes as they are on disk, the overwritten ones dropped
-    if super::hex::focused(cx.editor) {
-        return super::hex::reload(cx.editor);
+    // a screen with a file of its own (the hex view) reads it again
+    if let Some((_, file)) = crate::screens::file(cx.editor) {
+        return file.reload(cx.editor);
     }
     let scrolloff = cx.editor.config().scrolloff;
     let trust_full = doc_trust_full(cx.editor);
@@ -2216,11 +2198,10 @@ fn vsplit(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyho
         return Ok(());
     }
 
-    if args.is_empty() && crate::terminal::focused(cx.editor).is_some() {
-        // a terminal's window (this fork) splits into a new terminal, as `C-w` does
-        crate::terminal::window::open_new(cx.editor, vortex_view::tree::Layout::Vertical);
-    } else if args.is_empty() {
-        split(cx.editor, Action::VerticalSplit);
+    if args.is_empty() {
+        if !crate::screens::split(cx.editor, vortex_view::tree::Layout::Vertical) {
+            split(cx.editor, Action::VerticalSplit);
+        }
     } else {
         open_impl(cx, args, Action::VerticalSplit)?;
     }
@@ -2233,11 +2214,10 @@ fn hsplit(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> anyho
         return Ok(());
     }
 
-    if args.is_empty() && crate::terminal::focused(cx.editor).is_some() {
-        // a terminal's window (this fork) splits into a new terminal, as `C-w` does
-        crate::terminal::window::open_new(cx.editor, vortex_view::tree::Layout::Horizontal);
-    } else if args.is_empty() {
-        split(cx.editor, Action::HorizontalSplit);
+    if args.is_empty() {
+        if !crate::screens::split(cx.editor, vortex_view::tree::Layout::Horizontal) {
+            split(cx.editor, Action::HorizontalSplit);
+        }
     } else {
         open_impl(cx, args, Action::HorizontalSplit)?;
     }
@@ -2431,10 +2411,10 @@ pub(super) fn goto_line_number(
     args: Args,
     event: PromptEvent,
 ) -> anyhow::Result<()> {
-    // in the hex view (this fork), an offset: `:goto 0x1a4`, `:goto 420`
-    if super::hex::focused(cx.editor) {
+    // a place in a screen's file: in the hex view, an offset
+    if let Some((_, file)) = crate::screens::file(cx.editor) {
         if event == PromptEvent::Validate {
-            super::hex::goto(cx.editor, &args[0])?;
+            file.goto(cx.editor, &args[0])?;
         }
         return Ok(());
     }
@@ -5476,8 +5456,9 @@ fn execute_command_line(
 
     // If command is numeric, interpret as line number and go there (an offset in the hex view,
     // where `:0x1a4` goes to one in hex).
-    let hex_offset = command.starts_with("0x") && super::hex::focused(cx.editor);
-    if (command.parse::<usize>().is_ok() || hex_offset) && rest.trim().is_empty() {
+    let is_place = command.parse::<usize>().is_ok()
+        || crate::screens::file(cx.editor).is_some_and(|(_, file)| file.is_place(command));
+    if is_place && rest.trim().is_empty() {
         let cmd = TYPABLE_COMMAND_MAP.get("goto").unwrap();
         return execute_command(cx, cmd, command, event);
     }

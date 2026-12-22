@@ -29,7 +29,7 @@ use vortex_term::{
 use vortex_view::{doc, document::Mode, editor::DashboardBackground};
 
 use super::git_log::{on_screen, Repo, Session};
-use super::helpers::{temp_file_with_contents, test_config, test_syntax_loader};
+use super::helpers::{kinds, temp_file_with_contents, test_config, test_syntax_loader};
 
 /// A label of the menu of the dashboard.
 const MENU: &str = "Start typing";
@@ -128,7 +128,7 @@ async fn c_closes_it_and_opens_codex() {
             .editor
             .focused_screen()
             .map(|screen| screen.kind),
-        Some(vortex_view::screen::ScreenKind::Codex),
+        Some(kinds::CODEX),
         "{:#?}",
         session.rows()
     );

@@ -235,8 +235,8 @@ impl EditorView {
         surface: &mut Surface,
         is_focused: bool,
     ) {
-        // a terminal's lines in view mode (this fork) are drawn in the colors they had
-        if crate::terminal::render_lines(editor, doc, view, surface) {
+        // a screen's lines, shown as text, are drawn as the screen has them
+        if crate::screens::render_lines(editor, doc, view, surface) {
             self.render_view_frame(editor, doc, view, viewport, surface, is_focused);
             return;
         }
@@ -1208,26 +1208,26 @@ impl EditorView {
             last_mode = current_mode;
         };
 
-        // a Markdown page (this fork) runs its own version of some commands, and the others on
-        // the source at its reading line
-        let through_markdown = crate::markdown_view::through;
+        // a screen may run its own version of a command (a Markdown page), or lend it the text it
+        // covers
+        let before_command = crate::screens::before_keymap_command;
         match &key_result {
             KeymapResult::Matched(command) => {
-                if through_markdown(command, cxt) {
+                if before_command(cxt, command) {
                     execute_command(command, cxt);
                 }
             }
             KeymapResult::Pending(node) => cxt.editor.autoinfo = Some(node.infobox()),
             KeymapResult::MatchedSequence(commands) => {
                 for command in commands {
-                    if through_markdown(command, cxt) {
+                    if before_command(cxt, command) {
                         execute_command(command, cxt);
                     }
                 }
             }
             KeymapResult::NotFound | KeymapResult::Cancelled(_) => return Some(key_result),
         }
-        crate::markdown_view::after_commands(cxt.editor);
+        crate::screens::after_keymap_commands(cxt.editor);
         None
     }
 
@@ -1490,7 +1490,7 @@ impl EditorView {
                 jobs: cxt.jobs,
                 scroll: None,
             };
-            if let Some(result) = crate::screens::handle_mouse_event(&mut ccx, event) {
+            if let Some(result) = crate::screens::handle_mouse(&mut ccx, event) {
                 return result;
             }
         }
@@ -1774,19 +1774,11 @@ impl Component for EditorView {
         };
 
         match event {
-            Event::Paste(_)
-                if cx.editor.is_screen_view(cx.editor.tree.focus)
-                    || crate::terminal::focused(cx.editor).is_some() =>
-            {
-                // a screen (this fork) takes the paste: a terminal types it, the others have no
-                // text to put it in
-                let mut ccx = Context {
-                    editor: cx.editor,
-                    jobs: cx.jobs,
-                    scroll: None,
-                };
-                crate::screens::handle_event(event, &mut ccx, true, false)
-                    .unwrap_or(EventResult::Consumed(None))
+            Event::Paste(text) if crate::screens::is_focused(cx.editor) => {
+                // a screen takes the paste: a terminal types it, the others have no text to put it
+                // in
+                crate::screens::handle_paste(cx.editor, text);
+                EventResult::Consumed(None)
             }
             Event::Paste(contents) => {
                 self.handle_non_key_input(&mut cx);
@@ -1845,13 +1837,15 @@ impl Component for EditorView {
                         jobs: cx.jobs,
                         scroll: None,
                     };
-                    // the terminal's mod is read only with a terminal focused
-                    let is_mod = crate::terminal::focused(ccx.editor).is_some()
-                        && self.keymaps.is_terminal_mod(key);
-                    if let Some(result) =
-                        crate::screens::handle_event(&Event::Key(key), &mut ccx, idle, is_mod)
-                    {
-                        return result;
+                    if crate::screens::is_focused(ccx.editor) {
+                        let key = crate::screens::Key {
+                            event: key,
+                            idle,
+                            is_mod: self.keymaps.is_terminal_mod(key),
+                        };
+                        if let Some(result) = crate::screens::handle_key(&mut ccx, key) {
+                            return result;
+                        }
                     }
                 }
 

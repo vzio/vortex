@@ -133,15 +133,9 @@ pub fn step(compositor: &mut Compositor, editor: &mut Editor, count: usize) -> b
     // a walk (`C-o`) ends first: the places are in the order of the toggle again
     editor.end_history_walk();
     let focus = editor.tree.focus;
-    // Codex keeps its own places: `ga` swaps with the last one, while there is one
-    if let Some(screen) = editor.tree.focused_screen() {
-        let stepped =
-            crate::screens::with_state::<crate::codex::Codex, _>(editor, screen, |codex, _| {
-                codex.step_back()
-            });
-        if stepped == Some(true) {
-            return true;
-        }
+    // a screen that keeps its own places (Codex) goes back through them first
+    if crate::screens::step_back(editor) {
+        return true;
     }
     let mut count = count.max(1);
     let mut skip = 0;
@@ -262,16 +256,11 @@ fn describe(editor: &Editor, place: &Place) -> (String, String, Option<(Document
                 Some((*doc, line)),
             )
         }
-        Place::Screen(screen) => (screen_label(screen.kind, &screen.name), String::new(), None),
-    }
-}
-
-/// How the history picker names a screen: the hex view is named after its file, so it says so, to
-/// tell it from the file's places.
-fn screen_label(kind: vortex_view::screen::ScreenKind, name: &str) -> String {
-    match kind {
-        vortex_view::screen::ScreenKind::Hex => format!("{name} (hex)"),
-        _ => name.to_string(),
+        Place::Screen(screen) => (
+            crate::screens::history_name(editor, screen.kind, &screen.name),
+            String::new(),
+            None,
+        ),
     }
 }
 
@@ -288,7 +277,7 @@ pub fn history_rows(editor: &Editor, here: &Place) -> Vec<HistoryRow> {
         rows.push(HistoryRow {
             index: None,
             current: true,
-            name: screen_label(screen.kind, &screen.name),
+            name: crate::screens::history_name(editor, screen.kind, &screen.name),
             text: String::new(),
             preview: None,
         });

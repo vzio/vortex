@@ -24,6 +24,8 @@
 //!   edit of the document. The session's own Folio is set aside meanwhile, and comes back when
 //!   the block is let go ([`unbind`]).
 
+pub mod screen;
+
 use std::path::{Path, PathBuf};
 
 use tui::buffer::Buffer as Surface;
@@ -37,13 +39,15 @@ use vortex_view::{
     graphics::{Modifier, Rect, Style},
     input::KeyEvent,
     keyboard::{KeyCode, KeyModifiers},
-    screen::{Placement, Screen, ScreenId, ScreenKind},
+    screen::{Placement, Screen, ScreenId},
     tree::Layout,
     DocumentId, Editor,
 };
 
 use super::session::{self, Lease, Map, Owner, Session, Wants};
 use crate::ui::keyhelp::KeyHelp;
+
+pub use screen::KIND;
 
 /// The methods of a type whose calls are asked at most, and its fields whose types.
 const PER_TYPE: usize = 32;
@@ -1039,7 +1043,7 @@ fn screen_id(editor: &Editor) -> Option<ScreenId> {
     editor
         .screens
         .iter()
-        .find(|screen| screen.kind == ScreenKind::Folio)
+        .find(|screen| screen.kind == KIND)
         .map(Screen::id)
 }
 
@@ -1048,7 +1052,7 @@ fn codex_window(editor: &Editor) -> Option<vortex_view::ViewId> {
     editor
         .screens
         .iter()
-        .filter(|screen| screen.kind == ScreenKind::Codex)
+        .filter(|screen| screen.kind == super::KIND)
         .find_map(|screen| editor.view_of(screen.id()))
 }
 
@@ -1080,9 +1084,9 @@ pub fn show(editor: &mut Editor, aside: bool) -> ScreenId {
     });
     let id = match screen_id(editor) {
         Some(id) => id,
-        None => editor.add_screen(
-            Screen::new(ScreenKind::Folio, "folio").with_state(FolioScreen::new(root, lease)),
-        ),
+        None => {
+            editor.add_screen(Screen::new(KIND, "folio").with_state(FolioScreen::new(root, lease)))
+        }
     };
     let placement = Placement::Split(Layout::Vertical);
     let from = editor.tree.focus;
@@ -1256,20 +1260,14 @@ fn from(editor: &Editor) -> From {
     let Some(screen) = editor.focused_screen() else {
         return From::Buffer;
     };
-    match screen.kind {
-        ScreenKind::Codex => match screen.state::<super::Codex>() {
-            Some(codex) => {
-                let (cursor, focus) = codex.folio_target();
-                From::Codex(cursor, focus)
-            }
-            None => From::Buffer,
-        },
-        ScreenKind::Folio => From::Folio(
-            screen
-                .state::<FolioScreen>()
-                .and_then(FolioScreen::cursor_node),
-        ),
-        _ => From::Buffer,
+    if let Some(codex) = screen.state::<super::Codex>() {
+        let (cursor, focus) = codex.folio_target();
+        From::Codex(cursor, focus)
+    } else if screen.kind == KIND {
+        let folio = screen.state::<FolioScreen>();
+        From::Folio(folio.and_then(FolioScreen::cursor_node))
+    } else {
+        From::Buffer
     }
 }
 

@@ -16,6 +16,7 @@ pub mod playback;
 pub mod record;
 pub(crate) mod render;
 pub mod rewind;
+pub mod screen;
 mod session;
 pub mod threads;
 

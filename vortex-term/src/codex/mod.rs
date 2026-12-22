@@ -2,7 +2,8 @@
 //! functions and their calls. Facts only: what the code and the language
 //! servers say, never a guess.
 //!
-//! - [`screen`]: the screen, its cursor, focus, zoom and keys.
+//! - [`screen`]: the screen's state, its cursor, focus, zoom and keys; [`kind`], what the windows
+//!   and the editor ask of it.
 //! - [`animate`]: the minimap's and the Atlas's camera gliding instead of snapping, their frames
 //!   and their clock.
 //! - [`session`]: what Codex knows, kept in memory for the session, invalidated per file.
@@ -19,16 +20,18 @@
 pub mod animate;
 pub mod folio;
 mod gather;
+pub mod kind;
 pub mod screen;
 pub mod session;
 
 use std::path::{Path, PathBuf};
 
 use vortex_view::{
-    screen::{Placement, Screen, ScreenKind},
+    screen::{Placement, Screen},
     Editor,
 };
 
+pub use kind::KIND;
 pub use screen::{Codex, Target};
 
 /// The repository a path is in (the current directory's for none).
@@ -92,7 +95,7 @@ pub fn open(editor: &mut Editor, target: Target) -> anyhow::Result<()> {
         .map(|view| view.doc)
         .filter(|_| !editor.is_screen_view(editor.tree.focus));
     let id = editor.add_screen(
-        Screen::new(ScreenKind::Codex, name)
+        Screen::new(KIND, name)
             .with_state(Codex::new(root, lease, target))
             .with_source(source),
     );

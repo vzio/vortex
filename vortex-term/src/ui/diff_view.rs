@@ -11,6 +11,10 @@
 //! (see `commands/hunks.rs`), and the diffs opened from a list of files (the uncommitted changes,
 //! a commit, a range) go on to the next file with `n`/`N`.
 
+pub mod screen;
+
+pub use screen::KIND;
+
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -26,7 +30,7 @@ use vortex_view::editor::Action;
 use vortex_view::graphics::{Color, CursorKind, Modifier, Rect, Style};
 use vortex_view::input::{Event, KeyEvent, MouseEventKind};
 use vortex_view::keyboard::{KeyCode, KeyModifiers};
-use vortex_view::screen::{Placement, Screen, ScreenKind};
+use vortex_view::screen::{Placement, Screen};
 use vortex_view::{align_view, current, Align, DocumentId, Editor, Theme};
 
 use crate::commands::hunks;
@@ -1529,7 +1533,7 @@ impl DiffView {
 /// pickers it is opened from) wait under it until it closes.
 pub fn open(compositor: &mut Compositor, editor: &mut Editor, mut diff: DiffView) {
     diff.lists = compositor.take_overlays();
-    let screen = editor.add_screen(Screen::new(ScreenKind::Diff, diff.name()).with_state(diff));
+    let screen = editor.add_screen(Screen::new(KIND, diff.name()).with_state(diff));
     editor.open_screen(screen, Placement::Cover);
 }
 

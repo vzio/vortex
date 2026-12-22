@@ -9,8 +9,10 @@
 //!   [`crate::tree::Tree::get`] and [`crate::tree::Tree::views`] give text windows only, and the
 //!   macros `current!`, `view!` and `doc!` the text window commands act on
 //!   ([`crate::tree::Tree::text_focus`]), so text code can't be handed a screen.
-//! - A screen is drawn and driven by `vortex-term`'s `screens` module, by its [`ScreenKind`];
-//!   its state is the kind's own ([`Screen::state`]): `vortex-view`'s for the bytes of the hex
+//! - What a screen is, is a [`ScreenType`]: it answers what the windows ask (its name in the
+//!   buffer picker, where its window goes, what closing it does), and `vortex-term`'s `ScreenUi`
+//!   of the same [`ScreenKind`] draws and drives it. Nothing else knows the kinds there are.
+//! - Its state is the kind's own ([`Screen::state`]): `vortex-view`'s for the bytes of the hex
 //!   view, `vortex-term`'s for a diff or a page, none for a terminal (`crate::terminal`) or the
 //!   debug panel (`crate::debug`), which keep theirs where they always were.
 //! - A screen is shown in one window at a time, opened in a window of its own or covering the
@@ -20,7 +22,12 @@
 //! - A screen that isn't open costs nothing: nothing of it exists until it opens, and closing it
 //!   drops its state.
 
-use std::{any::Any, collections::BTreeMap, fmt, num::NonZeroUsize};
+use std::{
+    any::{Any, TypeId},
+    collections::BTreeMap,
+    fmt,
+    num::NonZeroUsize,
+};
 
 use crate::{
     editor::Action,
@@ -44,49 +51,79 @@ impl fmt::Display for ScreenId {
     }
 }
 
-/// What a screen is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ScreenKind {
-    /// A shell (`crate::terminal`).
-    Terminal,
-    /// The bytes of a file, or of a debugged program's memory (`crate::hex`).
-    Hex,
-    /// The side by side (or stacked) diff of two versions of a file.
-    Diff,
-    /// A Markdown buffer rendered as a page.
-    Markdown,
-    /// The debug panel (`crate::debug`): variables, watch, call stack, breakpoints, console.
-    DebugPanel,
-    /// Codex (`crate::codex`): the repository as a map, from its folders down to functions.
-    Codex,
-    /// The Folio (`crate::codex::folio`): what was chosen from Codex, with the relations among
-    /// it. A window of its own, beside Codex.
-    Folio,
-}
-
-impl ScreenKind {
+/// What a kind of screen says of itself to the windows. A kind is a type without data that
+/// implements this, and [`ScreenKind::of`] it is the kind; its drawing and its input are
+/// `vortex-term`'s `ScreenUi`.
+pub trait ScreenType: Any + Sync {
     /// What the buffer picker calls it.
-    pub fn label(self) -> &'static str {
-        match self {
-            ScreenKind::Terminal => "terminal",
-            ScreenKind::Hex => "hex",
-            ScreenKind::Diff => "diff",
-            ScreenKind::Markdown => "page",
-            ScreenKind::DebugPanel => "debug",
-            ScreenKind::Codex => "codex",
-            ScreenKind::Folio => "folio",
-        }
+    fn label(&self) -> &'static str;
+
+    /// Whether another screen may cover its window (the diff of a file from its rendered page):
+    /// the screens shown instead of a document may; terminals and the debug panel, windows of
+    /// their own, may not (a screen opened from them goes to the window for documents).
+    fn can_be_covered(&self) -> bool {
+        true
     }
 
-    /// Whether another screen may cover a window of this kind (the diff of a file from its
-    /// rendered page): the screens shown instead of a document may; terminals and the debug
-    /// panel, windows of their own, may not (a screen opened from them goes to the window for
-    /// documents).
-    pub fn can_be_covered(self) -> bool {
-        matches!(
-            self,
-            ScreenKind::Hex | ScreenKind::Diff | ScreenKind::Markdown | ScreenKind::Codex
-        )
+    /// Where its window goes when [`Editor::show_screen`] shows it.
+    fn placement(&self, _editor: &mut Editor, _screen: ScreenId) -> Placement {
+        Placement::Cover
+    }
+
+    /// Whether closing the window of `screen` only hides it: the screen stays, to be shown again
+    /// (the scratch terminal, the debug panel).
+    fn hides(&self, _editor: &Editor, _screen: ScreenId) -> bool {
+        false
+    }
+
+    /// The window of `screen`, which [hides](Self::hides), was hidden from `place`.
+    fn hidden(&self, _editor: &mut Editor, _screen: ScreenId, _place: Place) {}
+
+    /// The screen `screen` closed: it is out of [`Editor::screens`].
+    fn closed(&self, _editor: &mut Editor, _screen: ScreenId) {}
+
+    /// Whether `screen` holds changes that aren't written: `:q` doesn't quit with them, `:wa`
+    /// writes them, and its statusline says so.
+    fn is_modified(&self, _screen: &Screen) -> bool {
+        false
+    }
+}
+
+/// What a screen is: its [`ScreenType`]. Two kinds are the same when their types are.
+#[derive(Clone, Copy)]
+pub struct ScreenKind(&'static dyn ScreenType);
+
+impl ScreenKind {
+    pub const fn of(kind: &'static dyn ScreenType) -> Self {
+        Self(kind)
+    }
+
+    /// The type of its [`ScreenType`]: what tells it from the others.
+    fn id(self) -> TypeId {
+        let any: &dyn Any = self.0;
+        any.type_id()
+    }
+}
+
+impl std::ops::Deref for ScreenKind {
+    type Target = dyn ScreenType;
+
+    fn deref(&self) -> &Self::Target {
+        self.0
+    }
+}
+
+impl PartialEq for ScreenKind {
+    fn eq(&self, other: &Self) -> bool {
+        self.id() == other.id()
+    }
+}
+
+impl Eq for ScreenKind {}
+
+impl fmt::Debug for ScreenKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ScreenKind").field(&self.label()).finish()
     }
 }
 
@@ -279,10 +316,11 @@ pub enum Placement {
 }
 
 /// What closing a screen's window did ([`Editor::close_screen_window`]).
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Closed {
-    /// The window shows what the screen covered again: this window.
-    Uncovered(ViewId),
+    /// The window shows what the screen covered again: this window, and the screen, closed, for
+    /// history to keep.
+    Uncovered(ViewId, Screen),
     /// The window is gone (the scratch terminal and the debug panel are only hidden).
     Gone,
 }
@@ -524,14 +562,7 @@ impl Editor {
             self.focus(top);
             return Some(top);
         }
-        let placement = match self.screens.kind(screen)? {
-            ScreenKind::Terminal => self.terminal_placement(screen),
-            ScreenKind::DebugPanel => self.debug_panel_placement(),
-            ScreenKind::Hex | ScreenKind::Diff | ScreenKind::Markdown | ScreenKind::Codex => {
-                Placement::Cover
-            }
-            ScreenKind::Folio => Placement::Split(Layout::Vertical),
-        };
+        let placement = self.screens.kind(screen)?.placement(self, screen);
         Some(self.open_screen(screen, placement))
     }
 
@@ -613,32 +644,60 @@ impl Editor {
         let focused = self.tree.focus == view;
         if self.tree.under(view).is_some() {
             let shown = self.tree.uncover(view).expect("a cover");
-            self.screens.remove(screen);
-            self.terminals.screen_closed(screen);
+            let closed = self.drop_screen(screen);
             if focused {
                 self.screen_focused_from_screen(screen);
             }
             self._refresh();
-            return Closed::Uncovered(shown);
+            return match closed {
+                Some(closed) => Closed::Uncovered(shown, closed),
+                None => Closed::Gone,
+            };
         }
-        match self.screens.kind(screen) {
-            Some(ScreenKind::Terminal) if self.terminals.scratch == Some(screen) => {
-                let place = self.hide_screen(view);
-                self.terminals.scratch_hidden(place);
-            }
-            Some(ScreenKind::DebugPanel) => {
-                let place = self.hide_screen(view);
-                self.debug.panel_place = Some(place);
-            }
-            _ => {
-                self.close_window(view);
-                self.screens.remove(screen);
-                self.terminals.screen_closed(screen);
-                self.ensure_a_window();
-                self._refresh();
-            }
+        if !self.hide_kept_screen(screen, view) {
+            self.close_window(view);
+            self.drop_screen(screen);
+            self.ensure_a_window();
+            self._refresh();
         }
         Closed::Gone
+    }
+
+    /// Whether closing the window of `screen` only hides it.
+    pub(crate) fn screen_hides(&self, screen: ScreenId) -> bool {
+        self.screens
+            .kind(screen)
+            .is_some_and(|kind| kind.hides(self, screen))
+    }
+
+    /// Hides the window `view` of `screen` if closing it only hides it: it comes back where it
+    /// was. Returns whether it did.
+    pub(crate) fn hide_kept_screen(&mut self, screen: ScreenId, view: ViewId) -> bool {
+        let Some(kind) = self.screens.kind(screen) else {
+            return false;
+        };
+        if !kind.hides(self, screen) {
+            return false;
+        }
+        let place = self.hide_screen(view);
+        kind.hidden(self, screen, place);
+        true
+    }
+
+    /// Takes the closed screen `screen` out of the store and tells its kind.
+    pub(crate) fn drop_screen(&mut self, screen: ScreenId) -> Option<Screen> {
+        let closed = self.screens.remove(screen)?;
+        closed.kind.closed(self, screen);
+        Some(closed)
+    }
+
+    /// The screens with changes that aren't written, with their names.
+    pub fn unwritten_screens(&self) -> Vec<(ScreenId, String)> {
+        self.screens
+            .iter()
+            .filter(|screen| screen.kind.is_modified(screen))
+            .map(|screen| (screen.id(), screen.name.clone()))
+            .collect()
     }
 
     /// Closes the screen `screen` wherever it is: its window shows what it covered, or goes.
@@ -660,11 +719,7 @@ impl Editor {
             Some(view) => self.close_window(view),
             None => {}
         }
-        self.screens.remove(screen);
-        self.terminals.screen_closed(screen);
-        if self.debug.panel == Some(screen) {
-            self.debug.panel = None;
-        }
+        self.drop_screen(screen);
         self.ensure_a_window();
         self._refresh();
     }

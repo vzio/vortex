@@ -1978,6 +1978,8 @@ pub struct Editor {
     /// The screens open (this fork, see `crate::screen`): what windows show when they don't
     /// show a text document. Empty, and costing nothing, until one opens.
     pub screens: crate::screen::Screens,
+    /// What the features keep for this editor's session, each under its own type.
+    pub extensions: crate::extensions::Extensions,
     /// The terminals, each a screen (fork feature, see `crate::terminal`).
     pub terminals: crate::terminal::Terminals,
     /// The debug panel and what it shows (fork feature).
@@ -2203,6 +2205,7 @@ impl Editor {
         Self {
             mode: Mode::Normal,
             screens: Default::default(),
+            extensions: Default::default(),
             terminals: Default::default(),
             past_closed: Vec::new(),
             debug: {
@@ -3083,8 +3086,7 @@ impl Editor {
         let chain = self.tree.chain(id);
         let kept = chain.iter().find_map(|&window| {
             let screen = self.tree.screen_view(window)?.screen;
-            (self.terminals.scratch == Some(screen) || self.debug.panel == Some(screen))
-                .then_some((window, screen))
+            self.screen_hides(screen).then_some((window, screen))
         });
         if let Some((window, screen)) = kept {
             if self.tree.windows().count() > 1 {
@@ -3099,12 +3101,7 @@ impl Editor {
                     };
                     self.close_lines_of(top, shown);
                 }
-                let place = self.hide_screen(window);
-                if self.debug.panel == Some(screen) {
-                    self.debug.panel_place = Some(place);
-                } else {
-                    self.terminals.scratch_hidden(place);
-                }
+                self.hide_kept_screen(screen, window);
                 return;
             }
         }
@@ -3181,12 +3178,11 @@ impl Editor {
             self.tree.remove(id);
         }
         for screen in screens {
-            if self.terminals.scratch == Some(screen) || self.debug.panel == Some(screen) {
+            if self.screen_hides(screen) {
                 // the last window: the editor quits, or another screen stays
                 continue;
             }
-            self.screens.remove(screen);
-            self.terminals.screen_closed(screen);
+            self.drop_screen(screen);
         }
         for doc in lines {
             let _ = self.close_document(doc, true);

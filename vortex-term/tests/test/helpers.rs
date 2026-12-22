@@ -20,6 +20,17 @@ use vortex_view::{
 
 use termina::event::{Event, KeyEvent};
 
+/// The kinds of screens.
+pub mod kinds {
+    pub use vortex_term::{
+        codex::folio::KIND as FOLIO, codex::KIND as CODEX, markdown_view::KIND as PAGE,
+        ui::diff_view::KIND as DIFF,
+    };
+    pub use vortex_view::{
+        debug::KIND as DEBUG_PANEL, hex::KIND as HEX, terminal::KIND as TERMINAL,
+    };
+}
+
 /// Specify how to set up the input text with line feeds
 #[derive(Clone, Debug)]
 pub enum LineFeedHandling {

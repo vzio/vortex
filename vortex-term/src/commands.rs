@@ -6699,11 +6699,9 @@ fn split(editor: &mut Editor, action: Action) {
 }
 
 fn hsplit(cx: &mut Context) {
-    // a terminal's window (this fork) splits into a new terminal
-    if crate::terminal::focused(cx.editor).is_some() {
-        return hsplit_terminal(cx);
+    if !crate::screens::split(cx.editor, tree::Layout::Horizontal) {
+        split(cx.editor, Action::HorizontalSplit);
     }
-    split(cx.editor, Action::HorizontalSplit);
 }
 
 fn hsplit_new(cx: &mut Context) {
@@ -6711,11 +6709,9 @@ fn hsplit_new(cx: &mut Context) {
 }
 
 fn vsplit(cx: &mut Context) {
-    // a terminal's window (this fork) splits into a new terminal
-    if crate::terminal::focused(cx.editor).is_some() {
-        return vsplit_terminal(cx);
+    if !crate::screens::split(cx.editor, tree::Layout::Vertical) {
+        split(cx.editor, Action::VerticalSplit);
     }
-    split(cx.editor, Action::VerticalSplit);
 }
 
 fn vsplit_new(cx: &mut Context) {

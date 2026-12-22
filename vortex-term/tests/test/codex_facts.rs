@@ -14,13 +14,12 @@ use serde_json::{json, Value};
 use vortex_codex::model::{EdgeKind, Incomplete, Load, Model, NodeId, NodeKind};
 use vortex_core::Position;
 use vortex_term::codex::session;
-use vortex_view::screen::ScreenKind;
 
 use super::codex::{codex, open_at, place, repo};
 use super::debug::harness::Harness;
 use super::fake_lsp::{fake_languages_toml, languages_toml, Log, Script};
 use super::git_log::{screen_rows, Session};
-use super::helpers::{test_config, test_syntax_loader, AppBuilder};
+use super::helpers::{kinds, test_config, test_syntax_loader, AppBuilder};
 
 const DEADLINE: Duration = Duration::from_secs(20);
 
@@ -677,7 +676,7 @@ async fn vx_codex_dir_opens_codex_on_that_folder() {
             .editor
             .focused_screen()
             .map(|screen| screen.kind),
-        Some(ScreenKind::Codex)
+        Some(kinds::CODEX)
     );
     assert!(codex(&session).is_some());
     assert_eq!(

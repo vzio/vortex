@@ -23,7 +23,7 @@ use crate::ViewId;
 pub mod memory;
 mod view;
 pub use memory::{Cell, MemorySource};
-pub use view::HexView;
+pub use view::{HexView, KIND};
 
 /// Whether the start of a file looks like the bytes of a binary file rather than text: a NUL in
 /// its first KiB, or the signature of a PDF or a PNG. A byte order mark means text in a UTF

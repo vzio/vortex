@@ -9,10 +9,9 @@ use std::time::{Duration, Instant};
 
 use vortex_codex_layout::{Cell, Class};
 use vortex_term::codex::{session, Codex};
-use vortex_view::screen::ScreenKind;
 
 use super::git_log::{screen_rows, Session};
-use super::helpers::{test_config, AppBuilder};
+use super::helpers::{kinds, test_config, AppBuilder};
 
 /// A small Rust repository: two folders, a few files with functions, a README and an image.
 pub(super) fn repo() -> (tempfile::TempDir, PathBuf) {
@@ -69,7 +68,7 @@ pub(super) fn open_at(root: &std::path::Path, file: &str, line: usize) -> Sessio
 
 pub(super) fn codex(session: &Session) -> Option<&Codex> {
     let screen = session.app.editor.focused_screen()?;
-    (screen.kind == ScreenKind::Codex).then_some(())?;
+    (screen.kind == kinds::CODEX).then_some(())?;
     screen.state::<Codex>()
 }
 
@@ -136,7 +135,7 @@ async fn v_on_markdown_is_still_the_render_mode() {
     session.keys("V").await;
     let after = kind(&session);
     assert_ne!(before, after);
-    assert!(before == Some(ScreenKind::Markdown) || after == Some(ScreenKind::Markdown));
+    assert!(before == Some(kinds::PAGE) || after == Some(kinds::PAGE));
     session.keys("V").await;
     assert_eq!(kind(&session), before);
 }

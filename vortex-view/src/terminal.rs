@@ -14,12 +14,45 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{
     editor::{get_terminal_provider, ExternalTerminal},
-    screen::ScreenId,
+    screen::{Placement, ScreenId, ScreenKind, ScreenType},
     tree::Place,
     DocumentId,
 };
 
 pub use vortex_terminal::*;
+
+/// A terminal's screen: its shell is in [`Terminals`], by its screen.
+struct TerminalScreen;
+
+/// A shell in a window.
+pub const KIND: ScreenKind = ScreenKind::of(&TerminalScreen);
+
+impl ScreenType for TerminalScreen {
+    fn label(&self) -> &'static str {
+        "terminal"
+    }
+
+    fn can_be_covered(&self) -> bool {
+        false
+    }
+
+    fn placement(&self, editor: &mut crate::Editor, screen: ScreenId) -> Placement {
+        editor.terminal_placement(screen)
+    }
+
+    /// The scratch terminal's shell goes on without its window.
+    fn hides(&self, editor: &crate::Editor, screen: ScreenId) -> bool {
+        editor.terminals.scratch == Some(screen)
+    }
+
+    fn hidden(&self, editor: &mut crate::Editor, _screen: ScreenId, place: Place) {
+        editor.terminals.scratch_hidden(place);
+    }
+
+    fn closed(&self, editor: &mut crate::Editor, screen: ScreenId) {
+        editor.terminals.screen_closed(screen);
+    }
+}
 
 /// Where the scratch terminal opens: along which edge of the editor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -383,8 +416,8 @@ impl Terminals {
 impl crate::Editor {
     /// Where a terminal's window goes when it is shown: the scratch terminal back where it was
     /// hidden, else at `[editor.terminal] position` and `size`; another terminal as a split.
-    pub fn terminal_placement(&mut self, screen: ScreenId) -> crate::screen::Placement {
-        use crate::{screen::Placement, tree::Layout};
+    pub fn terminal_placement(&mut self, screen: ScreenId) -> Placement {
+        use crate::tree::Layout;
         if self.terminals.scratch != Some(screen) {
             return Placement::Split(Layout::Horizontal);
         }
@@ -396,7 +429,7 @@ impl crate::Editor {
     /// Where the rerun strip goes: along the scratch terminal's edge, `rerun-size` lines and
     /// its statusline tall at the top or bottom, never more than its usual size; at the left or
     /// right, a strip of lines can't stand, so at its usual width.
-    pub fn strip_placement(&self) -> crate::screen::Placement {
+    pub fn strip_placement(&self) -> Placement {
         let config = &self.config().terminal;
         let share = match config.position {
             TerminalPosition::Bottom | TerminalPosition::Top => {
@@ -413,7 +446,7 @@ impl crate::Editor {
 
     /// Where the debug panel's window goes (this fork): where it was, else along the edge of
     /// `[editor.debugger.panel]`.
-    pub fn debug_panel_placement(&mut self) -> crate::screen::Placement {
+    pub fn debug_panel_placement(&mut self) -> Placement {
         let config = self.config().debugger.panel;
         let place = self.debug.panel_place.take();
         edge_placement(config.position, config.share(), place)
@@ -421,12 +454,8 @@ impl crate::Editor {
 }
 
 /// A window along the edge `position`, taking `share` percent, or back at `place`.
-fn edge_placement(
-    position: TerminalPosition,
-    share: u16,
-    place: Option<Place>,
-) -> crate::screen::Placement {
-    use crate::{screen::Placement, tree::Layout};
+fn edge_placement(position: TerminalPosition, share: u16, place: Option<Place>) -> Placement {
+    use crate::tree::Layout;
     let (layout, at_end) = match position {
         TerminalPosition::Bottom => (Layout::Horizontal, true),
         TerminalPosition::Top => (Layout::Horizontal, false),

@@ -1,7 +1,7 @@
 //! The Markdown render mode (this fork, see FORK.md, "Markdown render mode"): a Markdown buffer
 //! shown as a rendered, read-only page, one key away from its source.
 //!
-//! It isn't a buffer: it is a screen (`ScreenKind::Markdown`, see FORK.md, "Screens") that covers
+//! It isn't a buffer: it is a screen ([`KIND`], see FORK.md, "Screens") that covers
 //! the text window of its source, and [`crate::screens`] draws it in that window and routes its
 //! keys. `V`, `Esc` or `ga` close it and the window shows the source again; a key that edits
 //! (`i`, `o`, `c`, `d`...) puts the source's cursor at the reading line, closes the page and runs
@@ -21,6 +21,7 @@
 
 pub mod page;
 pub mod parse;
+pub mod screen;
 pub mod table;
 pub mod wrap;
 
@@ -41,7 +42,7 @@ use vortex_view::editor::{Action, MarkdownViewStartup};
 use vortex_view::graphics::{Rect, Style};
 use vortex_view::input::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use vortex_view::keyboard::{KeyCode, KeyModifiers};
-use vortex_view::screen::{Placement, Screen, ScreenKind};
+use vortex_view::screen::{Placement, Screen};
 use vortex_view::view::ViewPosition;
 use vortex_view::{Document, DocumentId, Editor, ViewId};
 
@@ -51,6 +52,7 @@ use crate::ui::{self, keyhelp::KeyHelp, overlay::overlaid, Picker, PickerColumn,
 
 use page::Page;
 use parse::Target;
+pub use screen::KIND;
 
 /// Whether `doc` is Markdown, by its language configuration.
 pub fn is_markdown(doc: &Document) -> bool {
@@ -1365,7 +1367,7 @@ pub fn open(editor: &mut Editor, start: Start) -> bool {
                 .unwrap_or_default();
             let source = markdown.doc;
             let screen = editor.add_screen(
-                Screen::new(ScreenKind::Markdown, name)
+                Screen::new(KIND, name)
                     .with_source(Some(source))
                     .with_state(markdown),
             );
@@ -1387,7 +1389,7 @@ pub fn close(editor: &mut Editor, sync: bool) {
     let Some(screen) = editor.tree.focused_screen() else {
         return;
     };
-    if editor.screens.kind(screen) != Some(ScreenKind::Markdown) {
+    if editor.screens.kind(screen) != Some(KIND) {
         return;
     }
     if sync {
@@ -1401,59 +1403,6 @@ pub fn close(editor: &mut Editor, sync: bool) {
         }
     }
     crate::screens::close(editor, view);
-}
-
-/// A command of the keymap on the focused page (this fork): the page runs its own version (or
-/// goes, for `V`), or the command runs: a command about windows or the editor with the page
-/// staying, any other on the source at the reading line, the page gone. Returns whether the
-/// command is to run.
-pub fn through(command: &MappableCommand, cx: &mut commands::Context) -> bool {
-    let Some(screen) = cx.editor.tree.focused_screen() else {
-        return true;
-    };
-    if cx.editor.screens.kind(screen) != Some(ScreenKind::Markdown) {
-        return true;
-    }
-    let Some(mut state) = cx.editor.screens.take_state(screen) else {
-        return true;
-    };
-    let result = state
-        .downcast_mut::<MarkdownView>()
-        .map(|markdown| markdown.command(command, cx));
-    cx.editor.screens.put_state(screen, state);
-    match result {
-        Some(CommandResult::Taken) => false,
-        Some(CommandResult::Close) => {
-            close(cx.editor, true);
-            false
-        }
-        Some(CommandResult::Run) => {
-            if !crate::screens::allows(cx.editor, command.name()) {
-                // a text command: the page lends it to its source, synced to the reading line
-                cx.editor.screens.lent = Some(screen);
-            }
-            true
-        }
-        None => true,
-    }
-}
-
-/// After the commands of a key (this fork): a page that lent one to its source goes when the
-/// command edited the text or left normal mode, and the window shows the source.
-pub fn after_commands(editor: &mut Editor) {
-    let Some(screen) = editor.screens.lent.take() else {
-        return;
-    };
-    if editor.tree.focused_screen() != Some(screen) {
-        return;
-    }
-    let stays = editor
-        .screens
-        .state::<MarkdownView>(screen)
-        .is_some_and(|markdown| markdown.stays(editor));
-    if !stays {
-        close(editor, false);
-    }
 }
 
 /// `V`, `:markdown-view` (this fork): the render mode of the focused Markdown buffer, or back to

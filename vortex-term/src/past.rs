@@ -370,10 +370,8 @@ pub fn request(cx: &mut crate::compositor::Context, request: Request) {
 /// Takes the diff of window `view` off the screen as it is (with its lists, unlike closing it,
 /// which history lightens): its window shows what it covered.
 fn take_screen(editor: &mut Editor, view: ViewId) -> Option<Screen> {
-    let screen = editor.tree.screen_view(view)?.screen;
-    let kept = editor.screens.remove(screen)?;
     match editor.close_screen_window(view) {
-        Closed::Uncovered(_) => Some(kept),
+        Closed::Uncovered(_, screen) => Some(screen),
         Closed::Gone => None,
     }
 }

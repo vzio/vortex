@@ -7,7 +7,7 @@ use vortex_view::{
     align_view,
     document::Mode,
     editor::Action,
-    screen::{Placement, Screen, ScreenId, ScreenKind},
+    screen::{Placement, Screen, ScreenId},
     terminal::{
         RerunEnd, RerunWatch, Shell, ShellEvent, ShellOptions, Size, Strip, Terminal, Waiter,
     },
@@ -21,7 +21,7 @@ use crate::job;
 /// Starts a shell in a new terminal, without showing it: its screen.
 fn spawn(editor: &mut Editor) -> anyhow::Result<ScreenId> {
     let config = editor.config().terminal.clone();
-    let doc = editor.add_screen(Screen::new(ScreenKind::Terminal, "terminal"));
+    let doc = editor.add_screen(Screen::new(vortex_view::terminal::KIND, "terminal"));
 
     // `vx` in the shell talks to this editor; started first, so its directory goes on PATH
     let server = match shim::Server::start(move |request, reply| {
