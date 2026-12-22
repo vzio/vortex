@@ -26,6 +26,7 @@ use vortex_view::{
 };
 
 use super::input::{encode_key, encode_paste};
+use crate::commands::Effect;
 use crate::screens::Gate;
 
 /// The focused window's terminal, with the focused window: the terminal's own, or the text
@@ -140,79 +141,49 @@ pub fn handle_paste(editor: &mut Editor, text: &str) -> bool {
 }
 
 /// Before a static command runs with a terminal focused in normal mode: the commands that walk
-/// the lines are the terminal's, `i`/`a`/`I`/`A` snap back to insert, the commands about windows
-/// and the editor pass, and the ones that change text are refused with a message.
-pub fn before_command(editor: &mut Editor, name: &str) -> Gate {
+/// the lines (moving, selecting, scrolling, searching, yanking) are the terminal's,
+/// `i`/`a`/`I`/`A` snap back to insert, the commands about windows and the editor pass, with `gf`
+/// (a path in the output opens in the window for documents) and the macros, and the ones that
+/// change text are refused with a message.
+pub fn before_command(editor: &mut Editor, effect: Effect) -> Gate {
     let Some((screen, view)) = focused(editor) else {
         return Gate::Pass;
     };
     if editor.mode() == Mode::Insert {
         return Gate::Pass;
     }
-    if matches!(
-        name,
-        "insert_mode" | "append_mode" | "insert_at_line_start" | "insert_at_line_end"
-    ) {
-        snap_back(editor, screen);
-        return Gate::Done;
-    }
-    if name.starts_with("terminal_") {
-        return Gate::Run;
-    }
-    let walks = walks_lines(name);
-    if walks || passes(name) {
-        if !viewing(editor) {
-            enter_view(editor, screen, view);
+    let gate = match effect {
+        Effect::Inserts => {
+            snap_back(editor, screen);
+            return Gate::Done;
         }
-        return if walks { Gate::Run } else { Gate::Pass };
+        Effect::Terminal => return Gate::Run,
+        Effect::Moves | Effect::Searches | Effect::NextMatch => Gate::Run,
+        Effect::Nothing
+        | Effect::Marks
+        | Effect::Focuses
+        | Effect::Opens
+        | Effect::OpensPath
+        | Effect::Macros
+        | Effect::Debugs => Gate::Pass,
+        Effect::Edits | Effect::OpensHere => {
+            editor.set_error("a terminal has no text to edit");
+            return Gate::Done;
+        }
+    };
+    if !viewing(editor) {
+        enter_view(editor, screen, view);
     }
-    editor.set_error("a terminal has no text to edit");
-    Gate::Done
+    gate
 }
 
-/// The commands that walk a terminal's lines: moving, selecting, scrolling, searching, yanking,
-/// but not moving between windows.
-fn walks_lines(name: &str) -> bool {
-    use crate::watch::Effect;
-    if name.starts_with("jump_view_")
-        || name.starts_with("swap_view_")
-        || name.starts_with("rotate_view")
-        || name == "transpose_view"
-    {
-        return false;
-    }
-    matches!(name, "search_next" | "search_prev")
-        || matches!(crate::watch::effect_of(name), Effect::Move | Effect::Search)
-}
-
-/// The commands that change no text and run in a terminal's normal mode as anywhere: the ones
-/// about windows and the editor (pickers, `:`, the window commands, the fork's modes), `gf` (a
-/// path in the output opens in the window for documents), and a few that only replay or record
-/// keys.
-fn passes(name: &str) -> bool {
-    crate::screens::acts_on_windows(name)
-        || crate::watch::effect_of(name) == crate::watch::Effect::None
-        || matches!(
-            name,
-            "goto_file"
-                | "record_macro"
-                | "replay_macro"
-                | "command_mode"
-                | "command_palette"
-                | "select_register"
-                | "toggle_bookmark"
-        )
-}
-
-/// Whether a terminal's live window (in insert mode, or a mouse click on it) takes the static
-/// command `name`: its own, or one that walks its lines (which shows them, in normal mode).
-pub fn takes(name: &str) -> bool {
-    name.starts_with("terminal_")
-        || matches!(
-            name,
-            "insert_mode" | "append_mode" | "insert_at_line_start" | "insert_at_line_end"
-        )
-        || walks_lines(name)
+/// Whether a terminal's live window (in insert mode, or a mouse click on it) takes a static
+/// command: its own, or one that walks its lines (which shows them, in normal mode).
+pub fn takes(effect: Effect) -> bool {
+    matches!(
+        effect,
+        Effect::Terminal | Effect::Inserts | Effect::Moves | Effect::Searches | Effect::NextMatch
+    )
 }
 
 /// After a key with a terminal focused: a command that entered insert mode types in the shell

@@ -29,7 +29,7 @@ use vortex_view::{
     Document, Editor, View, ViewId,
 };
 
-use crate::commands::{self, MappableCommand};
+use crate::commands::{self, Effect, MappableCommand};
 use crate::compositor::{self, Compositor, EventResult};
 
 /// The screens there are.
@@ -173,14 +173,13 @@ pub trait ScreenUi: Sync {
     /// (`Screens::lent`).
     fn after_lent(&self, _editor: &mut Editor, _screen: ScreenId) {}
 
-    /// Whether the static command `name` is its own, beside the ones about windows and the
-    /// editor.
-    fn takes(&self, _name: &str) -> bool {
+    /// Whether a static command is its own, beside the ones about windows and the editor.
+    fn takes(&self, _effect: Effect) -> bool {
         false
     }
 
-    /// Before the static command `name` runs with it, or a text window of its lines, focused.
-    fn before_command(&self, _editor: &mut Editor, _name: &str) -> Gate {
+    /// Before a static command runs with it, or a text window of its lines, focused.
+    fn before_command(&self, _editor: &mut Editor, _effect: Effect) -> Gate {
         Gate::Pass
     }
 
@@ -578,84 +577,23 @@ pub fn after_keymap_commands(editor: &mut Editor) {
     }
 }
 
-/// Whether the static command `name` may run with the focus where it is: anything on a text
-/// window; on a screen's window, the screen's own (a terminal's, which may walk its lines) and
-/// the commands about windows and the editor, not the ones about text, which it has none of.
-pub fn allows(editor: &Editor, name: &str) -> bool {
+/// Whether a static command may run with the focus where it is: anything on a text window; on a
+/// screen's window, the screen's own (a terminal's, which may walk its lines) and the commands
+/// about windows and the editor, not the ones about text, which it has none of.
+pub fn allows(editor: &Editor, effect: Effect) -> bool {
     let Some(screen) = editor.tree.focused_screen() else {
         return true;
     };
     editor.screens.lent == Some(screen)
-        || ui_of(editor, screen).is_some_and(|ui| ui.takes(name))
-        || acts_on_windows(name)
-}
-
-/// The static commands about windows and the editor, not about the text in a window: they run
-/// on a screen's window (a file picked opens in the window for documents).
-pub(crate) fn acts_on_windows(name: &str) -> bool {
-    const PREFIXES: &[&str] = &[
-        "jump_view_",
-        "swap_view_",
-        "rotate_view",
-        "dap_",
-        "debug",
-        "watch",
-    ];
-    const NAMES: &[&str] = &[
-        "transpose_view",
-        "hsplit",
-        "vsplit",
-        "hsplit_new",
-        "vsplit_new",
-        "wclose",
-        "wonly",
-        "toggle_terminal",
-        "rerun_last_command",
-        "hsplit_terminal",
-        "vsplit_terminal",
-        "file_picker",
-        "file_picker_in_current_directory",
-        "file_explorer_in_current_buffer_directory",
-        "buffer_picker",
-        "last_picker",
-        "global_search",
-        "changed_file_picker",
-        "commit_picker",
-        "workspace_diagnostics_picker",
-        "lsp_or_syntax_workspace_symbol_picker",
-        "command_mode",
-        "command_palette",
-        "history_toggle",
-        "history_back",
-        "history_forward",
-        "history_picker",
-        "bookmark_picker",
-        "next_bookmark",
-        "prev_bookmark",
-        "toggle_explorer",
-        "toggle_explorer_root",
-        "select_register",
-        "no_op",
-        "normal_mode",
-        "suspend",
-        "goto_next_buffer",
-        "goto_previous_buffer",
-        "goto_last_accessed_file",
-        "goto_last_modified_file",
-        "markdown_view",
-        "markdown_view_vsplit",
-        "git_diff_view",
-        "git_diff_view_vsplit",
-        "line_history",
-    ];
-    PREFIXES.iter().any(|prefix| name.starts_with(prefix)) || NAMES.contains(&name)
+        || ui_of(editor, screen).is_some_and(|ui| ui.takes(effect))
+        || effect.acts_on_windows()
 }
 
 /// Before a static command runs: whether it acts on the focused screen itself (then the editor's
 /// modes don't hold it), is done or refused there, or is left to the rest.
-pub fn before_command(editor: &mut Editor, name: &str) -> Gate {
+pub fn before_command(editor: &mut Editor, effect: Effect) -> Gate {
     match focused(editor) {
-        Some((_, ui)) => ui.before_command(editor, name),
+        Some((_, ui)) => ui.before_command(editor, effect),
         None => Gate::Pass,
     }
 }

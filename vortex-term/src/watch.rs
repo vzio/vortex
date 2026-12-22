@@ -44,10 +44,12 @@ use vortex_view::{
 };
 
 use crate::commands::changes::{self, ChangeRow, What};
+use crate::commands::{effect::InMode, Effect};
 use crate::compositor::{Compositor, Context};
 use crate::job::Callback;
 use crate::keymap::ReverseKeymap;
 use crate::live::RepoWatch;
+use crate::modes::Held;
 use crate::ui::{modebar, overlay::overlaid, picker};
 
 /// How long the hunk following jumped to stays highlighted, fading out.
@@ -627,225 +629,63 @@ pub(crate) fn leave(editor: &mut Editor) {
     leave_mode(editor);
 }
 
-/// What a command is to watch mode (and, through [`effect_of`], to debug mode).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Effect {
-    /// Runs either way: the watch commands, the command line, the palette, focusing the
-    /// terminal panel, a bookmark.
-    None,
-    /// Moving (and selecting, scrolling, copying): runs while you look around, not while
-    /// following.
-    Move,
-    /// Searching: as moving; once watch mode ended, `n`/`N` repeat the search.
-    Search,
-    /// Anything else (editing, opening a file yourself, a picker...): waits for watch mode to
-    /// end (`Esc`).
-    End,
-}
-
-/// The static commands that change nothing.
-const NONE: &[&str] = &[
-    "no_op",
-    "watch_look",
-    "watch_next_change",
-    "watch_prev_change",
-    "watch_changes",
-    "watch_leave",
-    "watch_accept",
-    "watch_reject",
-    "watch_yank",
-    // entering debug mode ends watch mode (one mode at a time)
-    "debug_mode",
-    "normal_mode",
-    "command_mode",
-    "command_palette",
-    "select_register",
-    "search_next",
-    "search_prev",
-    "toggle_terminal",
-    "rerun_last_command",
-    // the terminals (this fork): a window of their own, and their own lines
-    "hsplit_terminal",
-    "vsplit_terminal",
-    "terminal_edit_command",
-    "terminal_next_prompt",
-    "terminal_prev_prompt",
-    "terminal_select_output",
-    // setting or removing a bookmark (history and bookmarks) neither moves nor opens anything
-    "toggle_bookmark",
-];
-
-/// The static commands that search.
-const SEARCH: &[&str] = &[
-    "search",
-    "rsearch",
-    "extend_search_next",
-    "extend_search_prev",
-    "search_selection",
-    "search_selection_detect_word_boundaries",
-    "make_search_word_bounded",
-];
-
-/// The static commands that move the cursor, the selections or the view, without opening anything
-/// (besides the `move_`, `extend_`, `find_`, `till_`, `rotate_selections_` and `goto_` ones).
-const MOVE: &[&str] = &[
-    "repeat_last_motion",
-    "page_up",
-    "page_down",
-    "half_page_up",
-    "half_page_down",
-    "page_cursor_up",
-    "page_cursor_down",
-    "page_cursor_half_up",
-    "page_cursor_half_down",
-    "select_all",
-    "select_regex",
-    "split_selection",
-    "split_selection_on_newline",
-    "merge_selections",
-    "merge_consecutive_selections",
-    "select_line_above",
-    "select_line_below",
-    "shrink_to_line_bounds",
-    "collapse_selection",
-    "flip_selections",
-    "ensure_selections_forward",
-    "select_mode",
-    "exit_select_mode",
-    "trim_selections",
-    "keep_selections",
-    "remove_selections",
-    "keep_primary_selection",
-    "remove_primary_selection",
-    "copy_selection_on_next_line",
-    "copy_selection_on_prev_line",
-    "expand_selection",
-    "shrink_selection",
-    "select_next_sibling",
-    "select_prev_sibling",
-    "select_all_siblings",
-    "select_all_children",
-    "match_brackets",
-    "select_textobject_around",
-    "select_textobject_inner",
-    "jump_view_right",
-    "jump_view_left",
-    "jump_view_up",
-    "jump_view_down",
-    "rotate_view",
-    "rotate_view_reverse",
-    "align_view_middle",
-    "align_view_top",
-    "align_view_center",
-    "align_view_bottom",
-    "scroll_up",
-    "scroll_down",
-    "yank",
-    "yank_to_clipboard",
-    "yank_to_primary_clipboard",
-    "yank_joined",
-    "yank_joined_to_clipboard",
-    "yank_main_selection_to_clipboard",
-    "yank_joined_to_primary_clipboard",
-    "yank_main_selection_to_primary_clipboard",
-    "goto_word",
-    "extend_to_word",
-];
-
-/// The `goto_*` static commands that may open another buffer: they end watch mode. History
-/// (`history_toggle`, `history_back`, `history_forward`, `history_picker`) and the bookmarks' `next_bookmark`,
-/// `prev_bookmark` and `bookmark_picker` end it too, as any command in no list does.
-const OPENS: &[&str] = &[
-    "goto_definition",
-    "goto_declaration",
-    "goto_type_definition",
-    "goto_implementation",
-    "goto_reference",
-    "goto_file",
-    "goto_file_hsplit",
-    "goto_file_vsplit",
-    "goto_last_accessed_file",
-    "goto_last_modified_file",
-    "goto_next_buffer",
-    "goto_previous_buffer",
-    "goto_next_tabstop",
-    "goto_prev_tabstop",
-];
-
-/// What a static command is, by name: debug mode sorts commands the same way.
-pub(crate) fn effect_of(name: &str) -> Effect {
-    effect(name)
-}
-
-/// What a static command does to watch mode, by name.
-fn effect(name: &str) -> Effect {
-    if NONE.contains(&name) {
-        Effect::None
-    } else if SEARCH.contains(&name) {
-        Effect::Search
-    } else if MOVE.contains(&name)
-        || name.starts_with("move_") && !matches!(name, "move_lines_up" | "move_lines_down")
-        || name.starts_with("extend_")
-        || name.starts_with("find_")
-        || name.starts_with("till_")
-        || name.starts_with("rotate_selections_")
-        || name.starts_with("goto_") && !OPENS.contains(&name)
-    {
-        Effect::Move
-    } else {
-        Effect::End
-    }
-}
-
 /// The note on the bar for a key that waits for watch mode to end.
 pub const LEAVE_TO_EDIT: &str = "Esc leaves watch mode, then edit";
 /// The note on the bar for a movement while following.
 pub const LOOK_TO_MOVE: &str = "following: v looks around to move";
 
-/// Decides whether a command runs in watch mode, and what it does to it. `false` when it waits
-/// for watch mode to end (the bar says so).
-fn take_effect(editor: &mut Editor, effect: Effect) -> bool {
+/// What watch mode holds: moving waits until you look around, and an edit, a buffer or a picker
+/// you open yourself until the mode ends. The focus moves freely: following goes on in the window
+/// for documents, wherever it is.
+fn held(effect: Effect) -> Held {
+    match effect {
+        Effect::Nothing
+        | Effect::Marks
+        | Effect::Terminal
+        | Effect::NextMatch
+        | Effect::Focuses => Held::Never,
+        Effect::Moves | Effect::Searches => Held::WhileFollowing,
+        Effect::Inserts
+        | Effect::Edits
+        | Effect::OpensHere
+        | Effect::OpensPath
+        | Effect::Opens
+        | Effect::Macros
+        | Effect::Debugs => Held::UntilItEnds,
+    }
+}
+
+/// Before a static command runs: `false` when watch mode holds it (the bar says so). Once watch
+/// mode ended, its session still recording, searching gives `n` and `N` back to the search.
+pub(crate) fn before_command(editor: &mut Editor, effect: Effect) -> bool {
     let Some(session) = editor.watch.session.as_mut() else {
         return true;
     };
     if !session.active {
-        if effect == Effect::Search {
+        if effect == Effect::Searches {
             session.search_owns_n = true;
         }
         return true;
     }
-    match effect {
-        Effect::None => true,
-        Effect::Move | Effect::Search if !session.following => true,
-        Effect::Move | Effect::Search => {
-            session.activity = Some(LOOK_TO_MOVE.into());
-            false
-        }
-        Effect::End => {
-            session.activity = Some(LEAVE_TO_EDIT.into());
-            false
-        }
-    }
+    let note = match held(effect) {
+        Held::Never => return true,
+        Held::WhileFollowing if !session.following => return true,
+        Held::WhileFollowing => LOOK_TO_MOVE,
+        Held::UntilItEnds => LEAVE_TO_EDIT,
+    };
+    session.activity = Some(note.into());
+    false
 }
 
-/// Called before a static command runs: `false` when it must not run (watch mode holds it).
-pub(crate) fn before_command(editor: &mut Editor, name: &str) -> bool {
-    if editor.watch.session.is_none() {
-        return true;
-    }
-    take_effect(editor, effect(name))
-}
-
-/// Called before a typed command (`:...`) runs. A typed command is meant: `:goto` looks around,
-/// the watch commands keep watch mode, any other leaves it.
-pub(crate) fn before_typed(editor: &mut Editor, name: &str) {
+/// Before a typed command (`:...`) runs, which `in_mode` tells what it does here.
+pub(crate) fn before_typed(editor: &mut Editor, in_mode: InMode) {
     let Some(session) = editor.watch.active() else {
         return;
     };
-    match name {
-        "watch" | "watch-stop" | "watch-clear" | "watch-changes" => {}
-        "goto" => session.pause(),
-        _ => leave_mode(editor),
+    match in_mode {
+        InMode::Keeps => {}
+        InMode::Looks => session.pause(),
+        InMode::Leaves => leave_mode(editor),
     }
 }
 
@@ -1481,23 +1321,29 @@ fn replace_text(editor: &mut Editor, doc: vortex_view::DocumentId, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::MappableCommand;
+
+    /// Until when watch mode holds the command `name`.
+    fn held(name: &str) -> Held {
+        super::held(name.parse::<MappableCommand>().unwrap().effect().unwrap())
+    }
 
     #[test]
     fn effects() {
-        assert_eq!(effect("move_char_left"), Effect::Move);
-        assert_eq!(effect("goto_line_start"), Effect::Move);
-        assert_eq!(effect("goto_file"), Effect::End);
-        assert_eq!(effect("goto_next_buffer"), Effect::End);
-        assert_eq!(effect("move_lines_up"), Effect::End);
-        assert_eq!(effect("extend_line_below"), Effect::Move);
-        assert_eq!(effect("search"), Effect::Search);
-        assert_eq!(effect("search_next"), Effect::None);
-        assert_eq!(effect("insert_mode"), Effect::End);
-        assert_eq!(effect("file_picker"), Effect::End);
-        assert_eq!(effect("delete_selection"), Effect::End);
-        assert_eq!(effect("toggle_terminal"), Effect::None);
+        assert_eq!(held("move_char_left"), Held::WhileFollowing);
+        assert_eq!(held("goto_line_start"), Held::WhileFollowing);
+        assert_eq!(held("goto_file"), Held::UntilItEnds);
+        assert_eq!(held("goto_next_buffer"), Held::UntilItEnds);
+        assert_eq!(held("move_lines_up"), Held::UntilItEnds);
+        assert_eq!(held("extend_line_below"), Held::WhileFollowing);
+        assert_eq!(held("search"), Held::WhileFollowing);
+        assert_eq!(held("search_next"), Held::Never);
+        assert_eq!(held("insert_mode"), Held::UntilItEnds);
+        assert_eq!(held("file_picker"), Held::UntilItEnds);
+        assert_eq!(held("delete_selection"), Held::UntilItEnds);
+        assert_eq!(held("toggle_terminal"), Held::Never);
         // history and bookmarks
-        assert_eq!(effect("toggle_bookmark"), Effect::None);
+        assert_eq!(held("toggle_bookmark"), Held::Never);
         for name in [
             "history_toggle",
             "history_back",
@@ -1508,7 +1354,7 @@ mod tests {
             "bookmark_picker",
             "goto_last_accessed_file",
         ] {
-            assert_eq!(effect(name), Effect::End, "{name}");
+            assert_eq!(held(name), Held::UntilItEnds, "{name}");
         }
     }
 
@@ -1537,27 +1383,5 @@ mod tests {
         assert_eq!(pace("watch-catch-up = 2").unwrap(), 2000);
         assert_eq!(pace("watch-catch-up = 0.25").unwrap(), 250);
         assert!(pace("watch-catch-up = -1").is_err());
-    }
-
-    /// A renamed or removed command left in a list would silently fall to "ends watch mode".
-    #[test]
-    fn every_listed_command_is_a_static_command() {
-        let names: Vec<&str> = crate::commands::MappableCommand::STATIC_COMMAND_LIST
-            .iter()
-            .map(|command| command.name())
-            .collect();
-        for (list, commands) in [
-            ("NONE", NONE),
-            ("SEARCH", SEARCH),
-            ("MOVE", MOVE),
-            ("OPENS", OPENS),
-        ] {
-            for command in commands {
-                assert!(
-                    names.contains(command),
-                    "{command} in {list} is not a static command"
-                );
-            }
-        }
     }
 }

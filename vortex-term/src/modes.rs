@@ -21,6 +21,17 @@ pub enum Mode {
     Debug,
 }
 
+/// Until when a mode holds a command (see [`crate::commands::Effect`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    /// Not at all.
+    Never,
+    /// While the mode follows: until you look around.
+    WhileFollowing,
+    /// Until the mode ends.
+    UntilItEnds,
+}
+
 /// The mode that is on, if any.
 pub fn current(editor: &Editor) -> Option<Mode> {
     if editor.watch.is_active() {
