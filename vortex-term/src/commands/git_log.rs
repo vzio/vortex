@@ -527,7 +527,7 @@ impl CommitLog {
             selection: Selection::default(),
             loading: None,
             live: None,
-            refresh: Pending::new(),
+            refresh: Pending::default(),
             uncommitted: uncommitted_count,
             work_dir,
             head: None,
