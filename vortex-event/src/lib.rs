@@ -37,6 +37,8 @@ pub use debounce::{send_blocking, AsyncHook};
 pub use redraw::{
     lock_frame, redraw_requested, request_redraw, start_frame, RenderLockGuard, RequestRedrawOnDrop,
 };
+#[cfg(feature = "integration_test")]
+pub use registry::runs;
 pub use registry::Event;
 
 mod cancel;
@@ -73,16 +75,23 @@ pub unsafe fn register_hook_raw<E: Event>(
     registry::with_mut(|registry| registry.register_hook(hook))
 }
 
-/// Register a hook solely by event name
-pub fn register_dynamic_hook(
-    hook: impl Fn() -> Result<()> + 'static + Send + Sync,
-    id: &str,
-) -> Result<()> {
-    registry::with_mut(|reg| reg.register_dynamic_hook(hook, id))
+/// Runs the hooks of the event `e`, in the order they were registered.
+pub fn dispatch(mut e: impl Event) {
+    dispatch_mut(&mut e);
 }
 
-pub fn dispatch(e: impl Event) {
+/// [`dispatch`], for an event whose hooks answer in it (whether one took a key).
+pub fn dispatch_mut(e: &mut impl Event) {
     registry::with(|registry| registry.dispatch(e));
+}
+
+/// Counts a run of a hook with a condition (`register_hook!(if ...)`), in the integration tests:
+/// see [`runs`].
+#[doc(hidden)]
+#[inline(always)]
+pub fn conditional_hook_runs() {
+    #[cfg(feature = "integration_test")]
+    runs::add();
 }
 
 /// Macro to declare events
@@ -133,8 +142,26 @@ macro_rules! events {
 }
 
 /// Safely register statically typed event hooks
+///
+/// A hook that is only for when its feature is in use says so first, so that the feature costs a
+/// check when it isn't:
+///
+/// ``` no-compile
+/// register_hook!(if event.editor.watch.is_active(); move |event: &mut AfterWindows<'_>| {
+///     ...
+/// });
+/// ```
 #[macro_export]
 macro_rules! register_hook {
+    (if $when:expr; move |$event:ident: &mut $event_ty: ident $(<$($lt: lifetime),*>)?| $body: expr) => {
+        $crate::register_hook!(move |$event: &mut $event_ty $(<$($lt),*>)?| {
+            if !$when {
+                return Ok(());
+            }
+            $crate::conditional_hook_runs();
+            $body
+        })
+    };
     // Safety: this is safe because we fully control the type of the event here and
     // ensure all lifetime arguments are fully generic and the correct number of lifetime arguments
     // is present

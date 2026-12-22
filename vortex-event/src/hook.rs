@@ -28,29 +28,6 @@ pub(crate) struct ErasedHook {
 }
 
 impl ErasedHook {
-    pub(crate) fn new_dynamic<H: Fn() -> Result<()> + 'static + Send + Sync>(
-        hook: H,
-    ) -> ErasedHook {
-        unsafe fn call<F: Fn() -> Result<()> + 'static + Send + Sync>(
-            hook: NonNull<Opaque>,
-            _event: NonNull<Opaque>,
-            result: NonNull<Opaque>,
-        ) {
-            let hook: NonNull<F> = hook.cast();
-            let result: NonNull<Result<()>> = result.cast();
-            let hook: &F = hook.as_ref();
-            let res = hook();
-            ptr::write(result.as_ptr(), res)
-        }
-
-        unsafe {
-            ErasedHook {
-                data: NonNull::new_unchecked(Box::into_raw(Box::new(hook)) as *mut Opaque),
-                call: call::<H>,
-            }
-        }
-    }
-
     pub(crate) fn new<E: Event, F: Fn(&mut E) -> Result<()>>(hook: F) -> ErasedHook {
         unsafe fn call<E: Event, F: Fn(&mut E) -> Result<()>>(
             hook: NonNull<Opaque>,
