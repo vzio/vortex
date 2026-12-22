@@ -21,7 +21,7 @@ use vortex_lsp::{Call, LanguageServerId};
 use std::{
     borrow::Cow,
     cell::Cell,
-    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{self, stdin},
     num::{NonZeroU8, NonZeroUsize},
@@ -58,7 +58,6 @@ use arc_swap::{
     ArcSwap,
 };
 
-pub const DIR_STACK_CAP: usize = 10;
 pub const DEFAULT_AUTO_SAVE_DELAY: u64 = 3000;
 
 fn deserialize_duration_millis<'de, D>(deserializer: D) -> Result<Duration, D::Error>
@@ -1951,8 +1950,10 @@ impl Breakpoint {
     }
 }
 
+mod cwd;
 mod saving;
 mod themes;
+pub use cwd::{WorkingDir, DIR_STACK_CAP};
 pub use saving::Saving;
 pub use themes::Themes;
 
@@ -2029,8 +2030,7 @@ pub struct Editor {
     redraw_timer: Pin<Box<Sleep>>,
     last_motion: Option<Motion>,
     pub last_completion: Option<CompleteAction>,
-    pub last_cwd: Option<PathBuf>,
-    pub dir_stack: VecDeque<PathBuf>,
+    pub cwd: WorkingDir,
 
     pub exit_code: i32,
 
@@ -2213,7 +2213,6 @@ impl Editor {
             redraw_timer: Box::pin(sleep(Duration::MAX)),
             last_motion: None,
             last_completion: None,
-            last_cwd: None,
             config,
             auto_pairs,
             exit_code: 0,
@@ -2222,7 +2221,7 @@ impl Editor {
             handlers,
             mouse_down_range: None,
             cursor_cache: CursorCache::default(),
-            dir_stack: VecDeque::with_capacity(DIR_STACK_CAP),
+            cwd: WorkingDir::new(),
             workspace_trust,
         }
     }
@@ -3643,13 +3642,14 @@ impl Editor {
     }
 
     pub fn set_cwd(&mut self, path: &Path) -> std::io::Result<()> {
-        self.last_cwd = vortex_stdx::env::set_current_working_dir(path)?;
+        self.cwd
+            .set_last(vortex_stdx::env::set_current_working_dir(path)?);
         self.clear_doc_relative_paths();
         Ok(())
     }
 
     pub fn get_last_cwd(&mut self) -> Option<&Path> {
-        self.last_cwd.as_deref()
+        self.cwd.last()
     }
 
     pub(crate) fn jump_to(

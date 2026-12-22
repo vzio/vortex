@@ -1482,8 +1482,8 @@ fn show_directory_stack(
 
     let serialized_stack = cx
         .editor
-        .dir_stack
-        .iter()
+        .cwd
+        .stack()
         .map(|p| p.display().to_string())
         .collect::<Vec<_>>()
         .join(" ");
@@ -1506,14 +1506,7 @@ fn push_directory(
         return Ok(());
     }
 
-    // avoid an unbounded directory stack and reallocs for perf
-    if cx.editor.dir_stack.len() == cx.editor.dir_stack.capacity() {
-        cx.editor.dir_stack.pop_back();
-    }
-
-    cx.editor
-        .dir_stack
-        .push_front(vortex_stdx::env::current_working_dir());
+    cx.editor.cwd.push(vortex_stdx::env::current_working_dir());
 
     change_current_directory(cx, args, event)
 }
@@ -1527,7 +1520,7 @@ fn pop_directory(
         return Ok(());
     }
 
-    if let Some(dir) = cx.editor.dir_stack.pop_front() {
+    if let Some(dir) = cx.editor.cwd.pop() {
         apply_directory_change(cx, &dir)?;
     } else {
         cx.editor.set_error("Stack is empty");
