@@ -585,7 +585,7 @@ fn format_and_save(
             });
         }
         if let Err(err) = editor.save(doc_id, path, force) {
-            editor.save_notes.remove(&doc_id);
+            editor.saving.forget_note(doc_id);
             editor.set_error(format!("Error saving: {}", err));
         }
     }

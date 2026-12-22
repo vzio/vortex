@@ -202,7 +202,7 @@ The move mode label (`MOV`) is a generic `mode="..."` option of sticky nodes in 
 (`mode_label` on `KeyTrieNode`, `vortex-term/src/keymap.rs` and `keymap/macros.rs`), which
 `render_view` passes to the statusline's mode element (`RenderContext::mode_label` in
 `vortex-term/src/ui/statusline.rs`).
-Saved macros change core files: `record_macro`, `replay_macro` and the paste commands (`paste_after`, `paste_before`, `replace_with_yanked`, `insert_register`) in `vortex-term/src/commands.rs`, `:save-macro`, `:delete-macro` and `:macro-watch` in `vortex-term/src/commands/typed.rs`, recording in `vortex-term/src/compositor.rs`, the start of each command in `vortex-term/src/ui/editor.rs`, the timer branch of the event loop and the interception of keys while a macro plays in `vortex-term/src/application.rs`, the macro fields, `macro-speed`, `macros` and `squash_undo` in `vortex-view/src/editor.rs`, `undo_base` and `squash_history` in `vortex-view/src/document.rs`, a view's revision in `vortex-view/src/view.rs`, `History::squash` in `vortex-core/src/history.rs`, the macro's row in `vortex-term/src/ui/modebar.rs`, `Provider` taking `&mut Editor` in `vortex-term/src/builtin_actions.rs`, and `after_playback` in `vortex-term/src/practice/session.rs`.
+Saved macros change core files: `record_macro`, `replay_macro` and the paste commands (`paste_after`, `paste_before`, `replace_with_yanked`, `insert_register`) in `vortex-term/src/commands.rs`, `:save-macro`, `:delete-macro` and `:macro-watch` in `vortex-term/src/commands/typed.rs`, recording in `vortex-term/src/compositor.rs`, the start of each command in `vortex-term/src/ui/editor.rs`, the timer branch of the event loop and the interception of keys while a macro plays in `vortex-term/src/application.rs`, `Macros` in `vortex-view/src/key_macro.rs`, `macro-speed`, `macros` and `squash_undo` in `vortex-view/src/editor.rs`, `undo_base` and `squash_history` in `vortex-view/src/document.rs`, a view's revision in `vortex-view/src/view.rs`, `History::squash` in `vortex-core/src/history.rs`, the macro's row in `vortex-term/src/ui/modebar.rs`, `Provider` taking `&mut Editor` in `vortex-term/src/builtin_actions.rs`, and `after_playback` in `vortex-term/src/practice/session.rs`.
 `:practice` counts keys from two calls around the dispatch of terminal events in
 `Application::handle_terminal_events`, draws its panel from one call in `EditorView::render`, has
 one entry in `typed.rs`, and opens its buffers with `Editor::new_file_from_document`, made public.
@@ -368,7 +368,7 @@ in `vortex-view/src/theme.rs`; `InlineDiagnostics::new` taking the list of cells
 through the filter in `terminal/render.rs`; `DashboardBackground` (`settle` with its `load`
 alias, `drain`, `grow`, `grow-on` the default) in `vortex-view/src/editor.rs`.
 
-The hunk actions add `Editor::save_messages` (`vortex-view/src/editor.rs`), a message shown
+The hunk actions add `Saving::say` (`vortex-view/src/editor/saving.rs`), a message shown
 instead of `'file' written` when a document's save completes (`handle_document_write` in
 `application.rs`), so that a revert says how to undo it.
 
@@ -444,7 +444,7 @@ transaction), `make_format_callback` there (the fallback when the formatter fail
 in `vortex-term/src/commands/lsp.rs` (the built-in actions merged, the source column),
 `format_and_save` (the on-save tail shared by `:write` and `:write-all`, with the fallback) and
 `:format` in `vortex-term/src/commands/typed.rs`, `vortex-view/src/action.rs` (an action's source),
-`save_notes` in `vortex-view/src/editor.rs` and the `written` message in
+`Saving::note` in `vortex-view/src/editor/saving.rs` and the `written` message in
 `vortex-term/src/application.rs`, and Markdown's `formatter` and `auto-format` in `languages.toml`.
 
 Selective soft wrap changes core files: `TextFormat` (the `unwrapped` lines, `wraps`,
@@ -478,7 +478,7 @@ chatter or notes from the fork's features: those are in the UI they belong to:
 
 A confirmation question that waits for its answer (`Delete src/old.rs? (y/n)`) stays there: the
 answer is typed right there. The test `vortex-term/tests/status_line_guard.rs` reads every message
-the sources write there (`set_status`, `set_error`, `set_warning`, `save_messages`) and fails on
+the sources write there (`set_status`, `set_error`, `set_warning`, `saving.say`) and fails on
 text that names a key and what it does (`n/N go through...`, `press p...`, `:reload to load it`,
 `s filter, enter cd`); its allowlist explains the exceptions. A message built elsewhere and passed
 in isn't seen by it: the rule in [CLAUDE.md](CLAUDE.md) covers those.

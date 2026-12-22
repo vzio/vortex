@@ -1318,9 +1318,9 @@ pub(crate) fn reject(editor: &mut Editor) -> anyhow::Result<Rejection> {
     replace_text(editor, doc, &reverted);
     let message = format!("rejected {}", places.join(", "));
     // said once it is written, instead of `'file' written`
-    editor.save_messages.insert(doc, message.clone());
+    editor.saving.say(doc, message.clone());
     if let Err(err) = editor.save::<PathBuf>(doc, None, false) {
-        editor.save_messages.remove(&doc);
+        editor.saving.forget_message(doc);
         return Err(err);
     }
     mark_rejected(editor, &target, &hunks, &base_text, &work);

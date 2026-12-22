@@ -70,6 +70,6 @@ pub(crate) fn before_save(event: &mut BeforeUnformattedSave) {
         return;
     }
     if let Some(note) = fall_back(editor, doc, view, Why::Missing) {
-        editor.save_notes.insert(doc, note);
+        editor.saving.note(doc, note);
     }
 }

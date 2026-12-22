@@ -27,7 +27,7 @@ lists do, and after a line ending in `In insert mode:` for an insert-mode key.
 
 ## The status line: errors and results only
 
-The message area at the bottom (`set_status`, `set_error`, `set_warning`, `save_messages`) is for
+The message area at the bottom (`set_status`, `set_error`, `set_warning`, `saving.say`) is for
 errors (LSP, I/O, git, a failed command) and the **short** result of a command the user ran (`:w`,
 `:cd`, a staged hunk). **Keys and help go in the UI, never the status line**: no key hints ("n/N go
 through...", "press p...", ":reload to load it"), no "how to use this", no progress chatter, no
