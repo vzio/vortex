@@ -187,8 +187,6 @@ pub enum CloseError {
     DoesNotExist,
     /// Buffer is modified
     BufferModified(String),
-    /// Document failed to save
-    SaveError(anyhow::Error),
 }
 
 impl Editor {

@@ -48,7 +48,6 @@ impl Args {
     }
 
     /// [`Self::parse_args`] of the command line `argv`, program name first.
-    #[allow(clippy::too_many_lines)]
     pub fn parse_from(argv: impl IntoIterator<Item = String>) -> Result<Args> {
         let mut args = Args::default();
         let mut argv = argv.into_iter().peekable();

@@ -4,7 +4,6 @@
 //! of a second instead of the minutes a `git commit` each would: a repository of 3,000 commits is
 //! made in well under a second, 50,000 in a few seconds. Everything is deterministic: the same
 //! [`RepoSpec`] always gives the same commits (same ids, since authors and dates are fixed).
-#![allow(dead_code)]
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

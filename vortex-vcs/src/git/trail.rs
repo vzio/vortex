@@ -74,6 +74,5 @@ pub fn file_trail(cwd: &Path, trust_full: bool, pin: &str, file: &Path) -> Resul
         head: head.id.to_string(),
         pin: pin_id.to_string(),
         texts,
-        direct: !found,
     })
 }

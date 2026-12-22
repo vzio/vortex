@@ -1,4 +1,4 @@
-//! Common TUI symbols including blocks, bars, braille, lines
+//! Common TUI symbols including blocks, bars and lines
 
 pub mod block {
     pub const FULL: &str = "█";
@@ -209,27 +209,4 @@ pub mod line {
         horizontal_up: THICK_HORIZONTAL_UP,
         cross: THICK_CROSS,
     };
-}
-
-pub const DOT: &str = "•";
-
-pub mod braille {
-    pub const BLANK: u16 = 0x2800;
-    pub const DOTS: [[u16; 2]; 4] = [
-        [0x0001, 0x0008],
-        [0x0002, 0x0010],
-        [0x0004, 0x0020],
-        [0x0040, 0x0080],
-    ];
-}
-
-/// Marker to use when plotting data points
-#[derive(Debug, Clone, Copy)]
-pub enum Marker {
-    /// One point per cell in shape of dot
-    Dot,
-    /// One point per cell in shape of a block
-    Block,
-    /// Up to 8 points per cell
-    Braille,
 }

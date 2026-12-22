@@ -234,7 +234,6 @@ fn word_move(slice: RopeSlice, range: Range, count: usize, target: WordMotionTar
     //
     //   1. Block-cursor semantics.
     //   2. The anchor position being irrelevant to the output result.
-    #[allow(clippy::collapsible_else_if)] // Makes the structure clearer in this case.
     let start_range = if is_prev {
         if range.anchor < range.head {
             Range::new(range.head, prev_grapheme_boundary(slice, range.head))

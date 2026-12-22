@@ -61,7 +61,6 @@ memchr = "2.7"
 notify = "8"
 ignore = "0.4"
 libc = "0.2"
-rustix = { version = "1.1", features = ["fs"] }
 
 [dev-dependencies]
 vortex-tui = { path = "../vortex-tui" }

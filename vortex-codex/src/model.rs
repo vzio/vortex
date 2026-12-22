@@ -142,13 +142,9 @@ pub enum Nested {
 /// Why what a node or an edge says may be missing something.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Incomplete {
-    /// The server doesn't answer this request at all.
-    NotSupported,
     /// Tree-sitter saw call sites (or imports) the server resolved to nothing: calls through
     /// trait objects, callbacks, dynamic dispatch, macros.
     Unresolved { sites: u32 },
-    /// The server said its answer was cut short, or Codex capped it.
-    Capped,
     /// The request failed (timeout, error).
     Failed,
 }

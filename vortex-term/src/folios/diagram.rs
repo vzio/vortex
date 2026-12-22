@@ -261,11 +261,6 @@ pub fn as_today(old: &Diagram, graph: &Graph) -> Diagram {
     }
 }
 
-/// The paths of the items whose files a diagram names (packages left out), for the Index's marks.
-pub fn item_paths(diagram: &Diagram) -> Vec<String> {
-    diagram.items.iter().map(|item| item.path.clone()).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

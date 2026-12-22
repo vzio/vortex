@@ -2,7 +2,6 @@
 
 use super::*;
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn search_impl(
     editor: &mut Editor,
     regex: &rope::Regex,

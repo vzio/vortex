@@ -200,11 +200,6 @@ impl MemorySource {
         !self.wanted.borrow().is_empty()
     }
 
-    /// Whether reads are under way.
-    pub fn is_loading(&self) -> bool {
-        !self.loading.is_empty()
-    }
-
     /// Puts back a page read at `stop` (`None` bytes are unreadable), marking the bytes that
     /// differ from the read before.
     pub fn fill(&mut self, page: u64, bytes: Vec<Option<u8>>, stop: u64) {

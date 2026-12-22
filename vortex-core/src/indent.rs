@@ -922,7 +922,6 @@ fn init_indent_query<'a, 'b>(
 ///     },
 /// );
 /// ```
-#[allow(clippy::too_many_arguments)]
 /// Whether `byte_pos` falls in the interior of an `@opaque` node spanning
 /// `[start, end)` that began on an *earlier* line — i.e. a string / heredoc /
 /// block-comment body whose leading whitespace is literal content. Shared by the

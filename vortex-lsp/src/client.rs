@@ -686,14 +686,6 @@ impl Client {
         self.notify::<lsp::notification::Exit>(())
     }
 
-    /// Tries to shut down the language server but returns
-    /// early if server responds with an error.
-    pub async fn shutdown_and_exit(&self) -> Result<()> {
-        self.shutdown().await?;
-        self.exit();
-        Ok(())
-    }
-
     /// Sends the LSP shutdown request followed immediately by the exit
     /// notification, without waiting for the shutdown response (fire-and-forget).
     /// The server receives both in order and exits on its own; any late shutdown

@@ -37,10 +37,6 @@ pub enum Side {
     Before,
 }
 
-/// The key of each side, in the lists, the diff and the histories.
-pub const AFTER_KEY: char = '>';
-pub const BEFORE_KEY: char = '<';
-
 /// Which file, around which commits.
 #[derive(Clone)]
 #[allow(clippy::large_enum_variant)] // built once per key press

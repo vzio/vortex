@@ -189,10 +189,6 @@ impl Diff<'_> {
         }
     }
 
-    pub fn is_inverted(&self) -> bool {
-        self.inverted
-    }
-
     /// Returns the `Hunk` for the `n`th change in this file.
     /// if there is no `n`th change  `Hunk::NONE` is returned instead.
     pub fn nth_hunk(&self, n: u32) -> Hunk {

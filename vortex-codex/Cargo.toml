@@ -17,7 +17,6 @@ vortex-core = { path = "../vortex-core" }
 vortex-lsp = { path = "../vortex-lsp" }
 anyhow = "1"
 ignore = "0.4"
-log = "0.4"
 futures-util.workspace = true
 tokio = { version = "1", features = ["fs", "time"] }
 serde_json = "1.0"
@@ -26,6 +25,5 @@ serde_json = "1.0"
 vortex-loader = { path = "../vortex-loader" }
 arc-swap.workspace = true
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "macros", "sync"] }
-tokio-stream.workspace = true
 parking_lot.workspace = true
 toml.workspace = true

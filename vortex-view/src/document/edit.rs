@@ -583,11 +583,6 @@ impl Document {
         self.refresh_disk_state();
     }
 
-    /// Get the document's latest saved revision.
-    pub fn get_last_saved_revision(&mut self) -> usize {
-        self.last_saved_revision
-    }
-
     /// Get the current revision number
     pub fn get_current_revision(&mut self) -> usize {
         let history = self.history.take();

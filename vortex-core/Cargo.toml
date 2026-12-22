@@ -12,7 +12,6 @@ repository.workspace = true
 
 [features]
 unicode-lines = ["ropey/unicode_lines"]
-integration = []
 
 [dependencies]
 vortex-stdx = { path = "../vortex-stdx" }
@@ -34,7 +33,6 @@ slotmap.workspace = true
 tree-house.workspace = true
 arc-swap = "1"
 regex = "1"
-bitflags.workspace = true
 foldhash.workspace = true
 
 log = "0.4"
@@ -58,4 +56,3 @@ regex-cursor = "0.1.5"
 
 [dev-dependencies]
 quickcheck.workspace = true
-indoc = "2.0.6"

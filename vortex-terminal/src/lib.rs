@@ -103,8 +103,6 @@ impl Exit {
 pub struct InputModes {
     /// DECCKM: arrows send `ESC O A` instead of `ESC [ A`.
     pub app_cursor: bool,
-    /// DECKPAM: the keypad is in application mode.
-    pub app_keypad: bool,
     /// Pastes are wrapped in `ESC [ 200 ~` ... `ESC [ 201 ~`.
     pub bracketed_paste: bool,
     /// Which mouse events the program wants reported.

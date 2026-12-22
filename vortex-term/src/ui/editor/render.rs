@@ -489,7 +489,6 @@ impl EditorView {
         // secondary_lines if primary_line == line.
         // It's used inside a loop so the collect isn't needless:
         // https://github.com/rust-lang/rust-clippy/issues/6164
-        #[allow(clippy::needless_collect)]
         let secondary_lines: Vec<_> = doc
             .selection(view.id)
             .iter()

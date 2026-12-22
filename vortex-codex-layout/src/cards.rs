@@ -551,13 +551,6 @@ impl Placement {
     pub fn card(&self, id: NodeId) -> Option<&Card> {
         self.by_node.get(&id).map(|&index| &self.cards[index])
     }
-
-    /// The node drawn nearest `id` up its ancestors (itself if drawn).
-    pub fn drawn_ancestor(&self, graph: &Graph, id: NodeId) -> Option<NodeId> {
-        graph
-            .ancestors(id)
-            .find(|node| self.by_node.contains_key(node))
-    }
 }
 
 /// What a placement looks at.

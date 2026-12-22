@@ -97,18 +97,6 @@ impl SectionKind {
         )
     }
 
-    /// Whether its entries come from a language server's answer about the node itself, asked
-    /// on demand: hidden where no server can answer it (the Index's `absent`).
-    pub fn is_asked(self) -> bool {
-        matches!(
-            self,
-            SectionKind::Implementations
-                | SectionKind::Definition
-                | SectionKind::TypeDefinition
-                | SectionKind::References
-        )
-    }
-
     /// The word for its entries, for `+12 callers`.
     pub fn noun(self) -> &'static str {
         match self {

@@ -421,7 +421,6 @@ pub mod util {
         edits.sort_by_key(|edit| edit.range.start);
 
         // Generate a diff if the edit is a full document replacement.
-        #[allow(clippy::collapsible_if)]
         if edits.len() == 1 {
             let is_document_replacement = edits.first().and_then(|edit| {
                 let start = lsp_pos_to_pos(doc, edit.range.start, offset_encoding)?;
@@ -932,14 +931,6 @@ impl LspProgressMap {
         Self::default()
     }
 
-    /// Returns a map of all tokens corresponding to the language server with `id`.
-    pub fn progress_map(
-        &self,
-        id: LanguageServerId,
-    ) -> Option<&HashMap<lsp::ProgressToken, ProgressStatus>> {
-        self.0.get(&id)
-    }
-
     pub fn is_progressing(&self, id: LanguageServerId) -> bool {
         self.0.get(&id).map(|it| !it.is_empty()).unwrap_or_default()
     }
@@ -958,14 +949,6 @@ impl LspProgressMap {
             ProgressStatus::Created => None,
             ProgressStatus::Started { title, .. } => Some(title),
         })
-    }
-
-    /// Checks if progress `token` for server with `id` is created.
-    pub fn is_created(&mut self, id: LanguageServerId, token: &lsp::ProgressToken) -> bool {
-        self.0
-            .get(&id)
-            .map(|values| values.get(token).is_some())
-            .unwrap_or_default()
     }
 
     pub fn create(&mut self, id: LanguageServerId, token: lsp::ProgressToken) {

@@ -351,11 +351,6 @@ impl HexBuffer {
         !self.edits.is_empty()
     }
 
-    /// The number of bytes overwritten and not written yet.
-    pub fn modified_bytes(&self) -> usize {
-        self.edits.len()
-    }
-
     /// Whether the byte at `offset` is overwritten and not written yet.
     pub fn is_edited(&self, offset: u64) -> bool {
         self.edits.contains_key(&offset)

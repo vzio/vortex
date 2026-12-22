@@ -126,11 +126,6 @@ impl<'a> Row<'a> {
     fn total_height(&self) -> u16 {
         self.height.saturating_add(self.bottom_margin)
     }
-
-    /// Returns the contents of cells as plain text, without styles and colors.
-    pub fn cell_text(&self) -> impl Iterator<Item = String> + '_ {
-        self.cells.iter().map(|cell| String::from(&cell.content))
-    }
 }
 
 impl<'a, T: Into<Cell<'a>>> From<T> for Row<'a> {
