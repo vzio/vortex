@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use aho_corasick::AhoCorasick;
 use anyhow::{Context, Result};
 use arc_swap::{ArcSwap, Guard};
 use config::{Configuration, FileType, LanguageConfiguration, LanguageServerConfiguration};
@@ -281,10 +282,8 @@ pub struct Loader {
     scopes: ArcSwap<Vec<String>>,
 }
 
-pub type LoaderError = globset::Error;
-
 impl Loader {
-    pub fn new(config: Configuration) -> Result<Self, LoaderError> {
+    pub fn new(config: Configuration) -> Self {
         let mut languages = Vec::with_capacity(config.language.len());
         let mut languages_by_extension = HashMap::new();
         let mut languages_by_shebang = HashMap::new();
@@ -311,14 +310,14 @@ impl Loader {
             languages.push(LanguageData::new(config));
         }
 
-        Ok(Self {
+        Self {
             languages,
             languages_by_extension,
             languages_by_shebang,
-            languages_glob_matcher: FileTypeGlobMatcher::new(file_type_globs)?,
+            languages_glob_matcher: FileTypeGlobMatcher::new(file_type_globs),
             language_server_configs: config.language_server,
             scopes: ArcSwap::from_pointee(Vec::new()),
-        })
+        }
     }
 
     pub fn languages(&self) -> impl ExactSizeIterator<Item = (Language, &LanguageData)> {
@@ -463,48 +462,82 @@ impl LanguageLoader for Loader {
 #[derive(Debug)]
 struct FileTypeGlob {
     glob: globset::Glob,
+    /// The compiled glob, once a path could match it; `None` for one that doesn't compile.
+    matcher: OnceLock<Option<globset::GlobSet>>,
     language: Language,
 }
 
 impl FileTypeGlob {
     pub fn new(glob: globset::Glob, language: Language) -> Self {
-        Self { glob, language }
+        Self {
+            glob,
+            matcher: OnceLock::new(),
+            language,
+        }
+    }
+
+    fn matches(&self, path: &Path) -> bool {
+        let compile = || {
+            globset::GlobSet::new([&self.glob])
+                .inspect_err(|err| log::error!("Failed to compile a file type: {err}"))
+                .ok()
+        };
+        let matcher = self.matcher.get_or_init(compile);
+        matcher
+            .as_ref()
+            .is_some_and(|matcher| matcher.is_match(path))
     }
 }
 
+/// The longest run of characters of `glob` that every path matching it has in it: it stands for
+/// itself, before any `[...]`, `{...}` or escape, or after the last of them.
+fn plain_text(glob: &str) -> &str {
+    const SPECIAL: [char; 8] = ['*', '?', '[', ']', '{', '}', '/', '\\'];
+    let before = glob.split(['[', '{', '\\']).next().unwrap_or_default();
+    before
+        .split(SPECIAL)
+        .chain(glob.rsplit(SPECIAL).next())
+        .max_by_key(|run| run.len())
+        .unwrap_or_default()
+}
+
+/// The languages that go by a file's name. There are hundreds of globs and a path can match only
+/// a few, so each is compiled when the first path comes that has its [text](plain_text) in it.
 #[derive(Debug)]
 struct FileTypeGlobMatcher {
-    matcher: globset::GlobSet,
     file_types: Vec<FileTypeGlob>,
+    /// The texts of the globs, in their order.
+    texts: AhoCorasick,
 }
 
 impl Default for FileTypeGlobMatcher {
     fn default() -> Self {
-        Self {
-            matcher: globset::GlobSet::empty(),
-            file_types: Default::default(),
-        }
+        Self::new(Vec::new())
     }
 }
 
 impl FileTypeGlobMatcher {
-    fn new(file_types: Vec<FileTypeGlob>) -> Result<Self, globset::Error> {
-        let mut builder = globset::GlobSetBuilder::new();
-        for file_type in &file_types {
-            builder.add(file_type.glob.clone());
-        }
-
-        Ok(Self {
-            matcher: builder.build()?,
+    fn new(file_types: Vec<FileTypeGlob>) -> Self {
+        let texts = file_types.iter().map(|file_type| file_type.glob.glob());
+        Self {
+            texts: AhoCorasick::new(texts.map(plain_text)).expect("the texts are few and short"),
             file_types,
-        })
+        }
     }
 
     fn language_for_path(&self, path: &Path) -> Option<Language> {
-        self.matcher
-            .matches(path)
-            .iter()
-            .filter_map(|idx| self.file_types.get(*idx))
+        let bytes = path.as_os_str().as_encoded_bytes();
+        let mut possible: Vec<usize> = self
+            .texts
+            .find_overlapping_iter(bytes)
+            .map(|text| text.pattern().as_usize())
+            .collect();
+        possible.sort_unstable();
+        possible.dedup();
+        possible
+            .into_iter()
+            .map(|index| &self.file_types[index])
+            .filter(|file_type| file_type.matches(path))
             .max_by_key(|file_type| file_type.glob.glob().len())
             .map(|file_type| file_type.language)
     }
@@ -1205,6 +1238,71 @@ mod test {
     use crate::{Rope, Transaction};
 
     static LOADER: LazyLock<Loader> = LazyLock::new(crate::config::default_lang_loader);
+
+    /// The globs compiled one by one, when a path could match them, say what they say together.
+    #[test]
+    fn a_file_name_matches_the_globs_it_did() {
+        let config = crate::config::default_lang_config();
+        let mut globs = Vec::new();
+        for (i, language) in config.language.iter().enumerate() {
+            for file_type in &language.file_types {
+                if let FileType::Glob(glob) = file_type {
+                    globs.push((glob.clone(), Language(i as u32)));
+                }
+            }
+        }
+        let odd = [
+            r"*.{aa,b\}b}",
+            "x[]y]z",
+            "{a,b}/tail",
+            r"src/\[id].ts",
+            "**/é.t",
+        ];
+        for glob in odd {
+            globs.push((globset::Glob::new(glob).unwrap(), Language(9999)));
+        }
+        let together = globset::GlobSet::new(globs.iter().map(|(glob, _)| glob)).unwrap();
+        let expected = |path: &str| {
+            let matches = together.matches(path).into_iter().map(|i| &globs[i]);
+            matches
+                .max_by_key(|(glob, _)| glob.glob().len())
+                .map(|(_, language)| *language)
+        };
+        let matcher = FileTypeGlobMatcher::new(
+            globs
+                .iter()
+                .map(|(glob, language)| FileTypeGlob::new(glob.clone(), *language))
+                .collect(),
+        );
+        let compiled = || {
+            let compiled = matcher.file_types.iter();
+            compiled.filter(|glob| glob.matcher.get().is_some()).count()
+        };
+
+        // a file that goes by its extension compiles next to nothing
+        assert_eq!(matcher.language_for_path(Path::new("/src/main.rs")), None);
+        assert!(compiled() <= 3, "{} globs compiled", compiled());
+
+        let mut paths: Vec<String> = ["*.aa", "x.b}b", "xyz", "x]z", "xaz", "b/tail", "c/tail"]
+            .into_iter()
+            .chain(["src/[id].ts", "src/i.ts", "é.t", "x/é.t", "abc", "ac", ""])
+            .map(String::from)
+            .collect();
+        for (glob, _) in &globs {
+            let name = glob.glob().replace("**/", "").replace('*', "some");
+            paths.extend([
+                format!("/a/{name}"),
+                format!("{name}/x"),
+                format!("{name}.old"),
+            ]);
+            paths.push(name);
+        }
+        for path in &paths {
+            let language = matcher.language_for_path(Path::new(path));
+            assert_eq!(language, expected(path), "{path}");
+        }
+        assert!(paths.iter().filter(|path| expected(path).is_some()).count() > 300);
+    }
 
     #[test]
     fn test_textobject_queries() {

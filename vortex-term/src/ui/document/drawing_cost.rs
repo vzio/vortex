@@ -53,7 +53,7 @@ fn loader(overrides: Option<&str>) -> Loader {
     if let Some(overrides) = overrides {
         lang = vortex_loader::merge_toml_values(lang, toml::from_str(overrides).unwrap(), 3);
     }
-    Loader::new(lang.try_into().unwrap()).unwrap()
+    Loader::new(lang.try_into().unwrap())
 }
 
 /// The median time to draw a 120x50 view of `doc` at `offset`, with syntax highlighting.

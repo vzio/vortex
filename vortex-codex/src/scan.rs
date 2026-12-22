@@ -255,7 +255,7 @@ mod tests {
         std::fs::write(dir.join("src/a.txt"), "one\n").unwrap();
         std::fs::write(dir.join("src/b.txt"), "two\n").unwrap();
         let config = vortex_loader::config::default_lang_config();
-        let loader = Loader::new(config.try_into().unwrap()).unwrap();
+        let loader = Loader::new(config.try_into().unwrap());
         let model = scan(&dir, &loader);
         assert!(changes(&model, &loader).is_empty());
         std::fs::write(dir.join("src/a.txt"), "one, longer\n").unwrap();
@@ -299,7 +299,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("sub/deep/.git")).unwrap();
         std::fs::write(dir.join("sub/deep/d.txt"), "d\n").unwrap();
         let config = vortex_loader::config::default_lang_config();
-        let loader = Loader::new(config.try_into().unwrap()).unwrap();
+        let loader = Loader::new(config.try_into().unwrap());
 
         let mut model = scan(&dir, &loader);
         let sub = model.find(Path::new("sub")).unwrap();
@@ -343,7 +343,7 @@ mod tests {
         std::fs::write(dir.join("notes.md"), "# Notes\n\n".repeat(200)).unwrap();
         std::fs::write(dir.join("data.json"), "{\"a\": 1}\n").unwrap();
         let config = vortex_loader::config::default_lang_config();
-        let loader = Loader::new(config.try_into().unwrap()).unwrap();
+        let loader = Loader::new(config.try_into().unwrap());
         let model = scan(&dir, &loader);
         std::fs::remove_dir_all(&dir).unwrap();
         let (graph, _) = model.graph();

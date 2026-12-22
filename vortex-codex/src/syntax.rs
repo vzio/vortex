@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn public_names_in_eight_languages() {
         let config = vortex_loader::config::default_lang_config();
-        let loader = Loader::new(config.try_into().unwrap()).unwrap();
+        let loader = Loader::new(config.try_into().unwrap());
         // (file, source, a public name, a private name); every grammar is built in the
         // runtime directory of this repository.
         let cases = [
@@ -322,7 +322,7 @@ mod tests {
     #[test]
     fn a_definition_keeps_what_the_query_calls_it() {
         let config = vortex_loader::config::default_lang_config();
-        let loader = Loader::new(config.try_into().unwrap()).unwrap();
+        let loader = Loader::new(config.try_into().unwrap());
         let text = "mod cycles {\n    pub fn run() {}\n}\nconst MAX: usize = 3;\nstruct Point { x: i32 }\nenum Mode { A }\ntrait Shape {}\n";
         let found = sites(
             &loader,

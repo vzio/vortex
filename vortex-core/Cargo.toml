@@ -53,6 +53,7 @@ textwrap = "0.16.2"
 nucleo.workspace = true
 parking_lot.workspace = true
 globset.workspace = true
+aho-corasick.workspace = true
 regex-cursor = "0.1.5"
 
 [dev-dependencies]

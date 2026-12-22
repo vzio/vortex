@@ -1917,7 +1917,7 @@ args = {{ program = "{{0}}" }}
 
 fn loader(languages: &str) -> vortex_core::syntax::Loader {
     let value: toml::Value = toml::from_str(languages).unwrap();
-    vortex_core::syntax::Loader::new(value.try_into().unwrap()).unwrap()
+    vortex_core::syntax::Loader::new(value.try_into().unwrap())
 }
 
 /// A harness whose editor knows only the languages `toml` defines, and the files `prog` (no

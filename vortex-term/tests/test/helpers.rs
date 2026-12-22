@@ -249,7 +249,7 @@ pub fn test_syntax_loader(overrides: Option<String>) -> vortex_core::syntax::Loa
         lang = vortex_loader::merge_toml_values(lang, override_toml, 3);
     }
 
-    vortex_core::syntax::Loader::new(lang.try_into().unwrap()).unwrap()
+    vortex_core::syntax::Loader::new(lang.try_into().unwrap())
 }
 
 /// Use this for very simple test cases where there is one input
