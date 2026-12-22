@@ -720,8 +720,9 @@ fn stream_broken_links(
     let file = doc!(editor).path().map(std::path::Path::to_path_buf);
     let (_, root) = resolve::base(file.as_deref());
     let open = scan::open_texts(editor);
+    let cache = resolve::Cache::of(editor);
     tokio::task::spawn_blocking(move || {
-        scan::broken_links(&root, &open, |row| {
+        scan::broken_links(&cache, &root, &open, |row| {
             if open.contains_key(&row.file) {
                 return true;
             }

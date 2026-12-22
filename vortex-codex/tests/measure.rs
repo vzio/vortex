@@ -296,7 +296,7 @@ async fn resolve_imports(
     root: &Path,
     files: &[PathBuf],
     language_id: &str,
-    roots: &vortex_core::syntax::config::RootMarkers,
+    roots: asks::Roots<'_>,
     Pace {
         concurrency,
         budget,
@@ -422,7 +422,11 @@ async fn measure() {
         .language_server_language_id
         .clone()
         .unwrap_or_else(|| config.language_id.clone());
-    let roots = &config.roots;
+    let folders = asks::Folders::default();
+    let roots = asks::Roots {
+        markers: &config.roots,
+        folders: &folders,
+    };
     let mut registry = vortex_lsp::Registry::new(loader.clone());
     let started = Instant::now();
     let (name, client) = registry

@@ -2971,12 +2971,14 @@ fn extend_line_above(cx: &mut Context) {
 /// selected it (see `handlers::line_select`), so that `x` on an empty line selects only that line.
 fn extend_line_impl(cx: &mut Context, extend: Extend, empty_line_cursor: bool) {
     let count = cx.count();
+    let (view, doc) = current_ref!(cx.editor);
+    let (view_id, doc_id) = (view.id, doc.id());
+    let selected_by_x =
+        empty_line_cursor && crate::handlers::line_select::is_marked(cx.editor, doc_id, view_id);
     let (view, doc) = current!(cx.editor);
 
     let text = doc.text();
     let old_selection = doc.selection(view.id);
-    let selected_by_x = empty_line_cursor
-        && crate::handlers::line_select::is_marked(doc.id(), view.id, old_selection);
     let selection = old_selection.clone().transform(|range| {
         let (start_line, end_line) = range.line_range(text.slice(..));
 
@@ -3017,7 +3019,7 @@ fn extend_line_impl(cx: &mut Context, extend: Extend, empty_line_cursor: bool) {
     doc.set_selection(view.id, selection);
     if empty_line_cursor {
         // after `set_selection`, which clears the marker
-        crate::handlers::line_select::mark(doc.id(), view.id, doc.selection(view.id));
+        crate::handlers::line_select::mark(cx.editor, doc_id, view_id);
     }
 }
 fn select_line_below(cx: &mut Context) {

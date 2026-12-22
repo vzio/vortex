@@ -31,7 +31,7 @@ use vortex_view::{
 
 use super::{
     parse::{self, Kind},
-    resolve::{self, NameSource, Open},
+    resolve::{self, Cache, NameSource, Open},
 };
 use crate::{job, markdown_view::is_markdown};
 
@@ -121,20 +121,27 @@ pub fn check(editor: &mut Editor, doc_id: DocumentId) {
         .documents()
         .filter_map(|doc| Some((doc.path()?.to_path_buf(), doc.text().clone())))
         .collect();
+    let cache = Cache::of(editor);
     tokio::task::spawn_blocking(move || {
-        let found = problems(&text, path.as_deref(), &open);
+        let found = problems(&cache, &text, path.as_deref(), &open);
         job::dispatch_blocking(move |editor, _compositor| apply(editor, doc_id, version, found));
     });
 }
 
 /// The broken links of `text` (the buffer of `path`): their ranges in characters, and what is
 /// wrong.
-pub fn problems(text: &Rope, path: Option<&Path>, open: &Open) -> Vec<(Range, String)> {
+pub fn problems(
+    cache: &Cache,
+    text: &Rope,
+    path: Option<&Path>,
+    open: &Open,
+) -> Vec<(Range, String)> {
     let string = text.to_string();
     let (_, root) = resolve::base(path);
     let names = NameSource {
         root: &root,
         stale_after: STALE_NAMES,
+        cache,
     };
     // a link written several times is resolved once
     let mut seen: HashMap<(Kind, String, Option<String>), Option<String>> = HashMap::new();
@@ -215,7 +222,7 @@ mod tests {
     #[test]
     fn a_buffer_without_a_file_checks_its_own_headings() {
         let text = Rope::from("# Install\n\n[ok](#install) [bad](#nope) [[#install]]\n");
-        let found: Vec<String> = problems(&text, None, &Open::new())
+        let found: Vec<String> = problems(&Cache::default(), &text, None, &Open::new())
             .into_iter()
             .map(|(range, message)| format!("{}: {message}", text.slice(range.start..range.end)))
             .collect();
@@ -225,7 +232,7 @@ mod tests {
     #[test]
     fn the_ranges_are_the_links_in_characters() {
         let text = Rope::from("é ü [x](missing.md)\n");
-        let found = problems(&text, None, &Open::new());
+        let found = problems(&Cache::default(), &text, None, &Open::new());
         assert_eq!(found.len(), 1);
         let (range, _) = &found[0];
         assert_eq!(

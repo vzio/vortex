@@ -11,6 +11,8 @@ use pulldown_cmark::{
 use vortex_core::syntax;
 use vortex_view::{graphics::Style, theme::Modifier, Theme};
 
+use crate::diagram::Drawings;
+
 /// The styles of a page, from the theme.
 #[derive(Debug, Clone)]
 pub struct Styles {
@@ -278,6 +280,8 @@ struct Builder<'a> {
 pub struct Diagrams<'a> {
     pub width: usize,
     pub commands: &'a std::collections::BTreeMap<String, String>,
+    /// The drawings made so far.
+    pub drawings: &'a Drawings,
     /// What a Folio document adds (this fork), when the page is one.
     pub folio: Option<&'a dyn Additions>,
 }
@@ -1045,10 +1049,10 @@ impl Builder<'_> {
             lines: base.patch(self.styles.border),
             arrows: base.patch(self.styles.bullet),
         };
-        let width = self.diagrams.width;
+        let (width, drawings) = (self.diagrams.width, self.diagrams.drawings);
         let drawn = match command {
-            Some(command) => crate::diagram::command(command, text, width, &styles),
-            None => crate::diagram::mermaid(text, width, &styles),
+            Some(command) => drawings.command(command, text, width, &styles),
+            None => drawings.mermaid(text, width, &styles),
         };
         Some(drawn.unwrap_or_else(|_| {
             // never an error: the source, dimmed

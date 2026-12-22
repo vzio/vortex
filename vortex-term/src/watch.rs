@@ -60,16 +60,12 @@ const FLASH: Duration = Duration::from_millis(900);
 /// How often the flash is redrawn while it fades.
 const FLASH_FRAME: Duration = Duration::from_millis(45);
 
-static SESSIONS: AtomicU64 = AtomicU64::new(0);
-
 /// The statusline's mark of a left session blinks when a change arrives: lit this long...
 const BLINK_LIT: Duration = Duration::from_secs(1);
 /// ...every this long...
 const BLINK_PERIOD: Duration = Duration::from_secs(4);
 /// ...this many times, then it stays steady.
 const BLINKS: u32 = 10;
-/// The latest blinking: an earlier one's redraws stop.
-static BLINKING: AtomicU64 = AtomicU64::new(0);
 
 fn trust_full(editor: &Editor, cwd: &Path) -> bool {
     editor
@@ -244,7 +240,7 @@ pub fn start(editor: &mut Editor) -> anyhow::Result<()> {
         editor.diff_providers.clone(),
         dirty,
     ));
-    let id = SESSIONS.fetch_add(1, Ordering::Relaxed) + 1;
+    let id = editor.watch.next_id();
     let config = editor.config().changes.clone();
     let reader = baseline.clone();
     let tap: crate::live::Tap = Box::new(move |paths: &[PathBuf]| {
@@ -395,6 +391,7 @@ fn read_updates(baseline: &Baseline, config: &ChangesConfig, paths: &[PathBuf]) 
 /// Takes in a batch of the session `id`, on the main thread, after the open buffers of the
 /// changed files were reloaded: marks their buffers, and follows the newest change.
 fn apply(editor: &mut Editor, id: u64, updates: Vec<FileUpdate>) {
+    let blinking = editor.watch.blinking.clone();
     let Some(session) = editor.watch.live().filter(|session| session.id == id) else {
         return;
     };
@@ -405,7 +402,7 @@ fn apply(editor: &mut Editor, id: u64, updates: Vec<FileUpdate>) {
     if !session.active && !applied.changed.is_empty() {
         let now = Instant::now();
         session.recorded = Some(now);
-        blink(now);
+        blink(blinking, now);
     }
     // out of watch mode the changes are recorded, not followed; during a catch-up, they wait
     // their turn behind the changes it is showing
@@ -773,14 +770,14 @@ pub(crate) fn blink_lit(elapsed: Duration) -> Option<bool> {
 
 /// Redraws at each turn of the blinking that starts at `start`, until it is steady: an earlier
 /// blinking stops. Nothing runs once it is steady, so the editor idles.
-fn blink(start: Instant) {
-    let blinking = BLINKING.fetch_add(1, Ordering::Relaxed) + 1;
+fn blink(latest: Arc<AtomicU64>, start: Instant) {
+    let blinking = latest.fetch_add(1, Ordering::Relaxed) + 1;
     tokio::spawn(async move {
         for turn in 0..BLINKS {
             let period = BLINK_PERIOD * turn;
             for at in [period + BLINK_LIT, period + BLINK_PERIOD] {
                 tokio::time::sleep_until((start + at).into()).await;
-                if BLINKING.load(Ordering::Relaxed) != blinking {
+                if latest.load(Ordering::Relaxed) != blinking {
                     return;
                 }
                 vortex_event::request_redraw();

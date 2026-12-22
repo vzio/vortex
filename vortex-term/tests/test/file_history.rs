@@ -826,12 +826,12 @@ async fn each_history_keeps_its_rows_and_its_walk_across_switches() {
     wait_for_walk(&mut session).await;
     let file = listed(&session);
     assert_eq!(file.len(), 5);
-    assert!(walks_running(&path) <= 2);
+    assert!(walks_running(&session.app.editor, &path) <= 2);
 
     // back: the rows are there when the key has been handled, and no walk starts
     session.keys("%").await;
     assert_eq!(listed(&session), lines);
-    assert!(walks_running(&path) <= 2);
+    assert!(walks_running(&session.app.editor, &path) <= 2);
     session.keys("%").await;
     assert_eq!(listed(&session), file);
     session.keys("%").await;
@@ -840,7 +840,7 @@ async fn each_history_keeps_its_rows_and_its_walk_across_switches() {
         &mut session,
         "the walks to end",
         Duration::from_secs(5),
-        |_| walks_running(&path) == 0,
+        |s| walks_running(&s.app.editor, &path) == 0,
     )
     .await;
     session.keys("q").await;
@@ -861,7 +861,7 @@ async fn both_walks_run_and_closing_the_picker_stops_them_all() {
         &mut session,
         "the file history's walk",
         Duration::from_secs(20),
-        |_| walks_running(&repo.tracked) >= 1,
+        |s| walks_running(&s.app.editor, &repo.tracked) >= 1,
     )
     .await;
     let searching = info(&session);
@@ -873,8 +873,8 @@ async fn both_walks_run_and_closing_the_picker_stops_them_all() {
 
     // the line history of all the lines: a walk of its own, the first one waits
     session.send("%");
-    wait_until(&mut session, "both walks", Duration::from_secs(20), |_| {
-        walks_running(&repo.tracked) == 2
+    wait_until(&mut session, "both walks", Duration::from_secs(20), |s| {
+        walks_running(&s.app.editor, &repo.tracked) == 2
     })
     .await;
     assert!(info(&session).contains("· lines ·"), "{:?}", info(&session));
@@ -885,7 +885,7 @@ async fn both_walks_run_and_closing_the_picker_stops_them_all() {
         &mut session,
         "the walks to stop",
         Duration::from_secs(1),
-        |_| walks_running(&repo.tracked) == 0,
+        |s| walks_running(&s.app.editor, &repo.tracked) == 0,
     )
     .await;
     eprintln!("walks stopped {:?} after q", closed.elapsed());

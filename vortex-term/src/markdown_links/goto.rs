@@ -9,7 +9,7 @@ use vortex_view::{editor::Action, history::Jump, Align, Editor};
 
 use super::{
     parse::{self, Kind, Link},
-    resolve::{self, NameSource, Resolved},
+    resolve::{self, Cache, NameSource, Resolved},
 };
 use crate::{
     commands::Context,
@@ -64,12 +64,14 @@ pub fn follow(cx: &mut Context, link: Link, from: Option<PathBuf>, opener: Opene
         crate::yank_place::yank(cx.editor, vec![link.target]);
         return;
     }
+    let cache = Cache::of(cx.editor);
     cx.jobs.callback(async move {
         let resolved = tokio::task::spawn_blocking(move || {
             let (_, root) = resolve::base(from.as_deref());
             let names = NameSource {
                 root: &root,
                 stale_after: STALE_NAMES,
+                cache: &cache,
             };
             let resolved = resolve::resolve(&link, from.as_deref(), &names);
             (link, resolved)

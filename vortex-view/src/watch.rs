@@ -18,6 +18,7 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
@@ -735,9 +736,19 @@ pub enum Gone {
 #[derive(Default)]
 pub struct WatchState {
     pub session: Option<Session>,
+    /// The sessions started so far: the number of the last one.
+    sessions: u64,
+    /// The latest blinking of the statusline's mark: an earlier one's redraws stop.
+    pub blinking: Arc<AtomicU64>,
 }
 
 impl WatchState {
+    /// The number of a new session: what was read for another one is dropped.
+    pub fn next_id(&mut self) -> u64 {
+        self.sessions += 1;
+        self.sessions
+    }
+
     /// The active session.
     pub fn active(&mut self) -> Option<&mut Session> {
         self.session.as_mut().filter(|session| session.active)

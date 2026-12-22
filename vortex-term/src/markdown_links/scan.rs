@@ -18,7 +18,7 @@ use vortex_view::{Align, Editor};
 
 use super::{
     parse::{self, Kind},
-    resolve::{self, NameSource, Names, Open},
+    resolve::{self, Cache, NameSource, Names, Open},
 };
 use crate::{
     commands::Context,
@@ -55,8 +55,8 @@ fn open_buffers(editor: &Editor) -> Open {
 }
 
 /// Walks the work tree `root` once: its names, kept for wiki links (in memory).
-fn walk(root: &Path) -> Arc<Names> {
-    resolve::names(root, std::time::Duration::ZERO)
+fn walk(cache: &Cache, root: &Path) -> Arc<Names> {
+    resolve::names(cache, root, std::time::Duration::ZERO)
 }
 
 /// The text of `file`: its buffer's if it is open, else read from disk.
@@ -101,15 +101,17 @@ fn rows_of(
 /// The links of the Markdown files of `root` that go to `target`, pushed to `push` as they are
 /// found, until it returns `false` (the picker closed). Returns how many files were read.
 pub fn backlinks(
+    cache: &Cache,
     root: &Path,
     target: &Path,
     open: &Open,
     mut push: impl FnMut(Row) -> bool,
 ) -> usize {
-    let names = walk(root);
+    let names = walk(cache, root);
     let source = NameSource {
         root,
         stale_after: std::time::Duration::MAX,
+        cache,
     };
     let stem = target
         .file_stem()
@@ -154,11 +156,17 @@ pub fn backlinks(
 
 /// The broken links of the Markdown files of `root`, pushed to `push` as they are found, until
 /// it returns `false`. Returns how many files were read.
-pub fn broken_links(root: &Path, open: &Open, mut push: impl FnMut(Row) -> bool) -> usize {
-    let names = walk(root);
+pub fn broken_links(
+    cache: &Cache,
+    root: &Path,
+    open: &Open,
+    mut push: impl FnMut(Row) -> bool,
+) -> usize {
+    let names = walk(cache, root);
     let source = NameSource {
         root,
         stale_after: std::time::Duration::MAX,
+        cache,
     };
     let mut read = 0;
     for file in names.markdown() {
@@ -238,8 +246,11 @@ pub fn backlinks_picker(cx: &mut Context) {
     });
     let injector = picker.injector();
     let open = open_buffers(cx.editor);
+    let cache = Cache::of(cx.editor);
     tokio::task::spawn_blocking(move || {
-        backlinks(&root, &target, &open, |row| injector.push(row).is_ok());
+        backlinks(&cache, &root, &target, &open, |row| {
+            injector.push(row).is_ok()
+        });
     });
     cx.push_layer(Box::new(overlaid(picker)));
 }
@@ -276,7 +287,7 @@ mod tests {
         ]);
         let target = root.join("docs/setup.md");
         let mut rows = Vec::new();
-        backlinks(&root, &target, &Open::new(), |row| {
+        backlinks(&Cache::default(), &root, &target, &Open::new(), |row| {
             rows.push(row);
             true
         });
@@ -325,10 +336,16 @@ mod tests {
             .collect();
         let (_dir, root) = tree(&refs);
         let mut pushed = 0;
-        let read = backlinks(&root, &root.join("target.md"), &Open::new(), |_| {
-            pushed += 1;
-            pushed < 3
-        });
+        let read = backlinks(
+            &Cache::default(),
+            &root,
+            &root.join("target.md"),
+            &Open::new(),
+            |_| {
+                pushed += 1;
+                pushed < 3
+            },
+        );
         assert_eq!(pushed, 3);
         assert!(read < 50, "{read}");
     }
@@ -343,7 +360,7 @@ mod tests {
             ("b.md", "# B\n"),
         ]);
         let mut rows = Vec::new();
-        broken_links(&root, &Open::new(), |row| {
+        broken_links(&Cache::default(), &root, &Open::new(), |row| {
             rows.push(row);
             true
         });
@@ -391,13 +408,13 @@ mod tests {
         let target = root.join("target.md");
         let open = Open::new();
         // once to warm the page cache, then measured
-        backlinks(&root, &target, &open, |_| true);
+        backlinks(&Cache::default(), &root, &target, &open, |_| true);
         let mut times = Vec::new();
         let mut found = 0;
         for _ in 0..5 {
             let started = std::time::Instant::now();
             found = 0;
-            let read = backlinks(&root, &target, &open, |_| {
+            let read = backlinks(&Cache::default(), &root, &target, &open, |_| {
                 found += 1;
                 true
             });
@@ -407,7 +424,7 @@ mod tests {
         times.sort();
         let started = std::time::Instant::now();
         let mut broken = 0;
-        broken_links(&root, &open, |_| {
+        broken_links(&Cache::default(), &root, &open, |_| {
             broken += 1;
             true
         });
@@ -426,7 +443,7 @@ mod tests {
         let mut open = Open::new();
         open.insert(root.join("a.md"), vortex_core::Rope::from("[[b]]\n"));
         let mut rows = Vec::new();
-        backlinks(&root, &root.join("b.md"), &open, |row| {
+        backlinks(&Cache::default(), &root, &root.join("b.md"), &open, |row| {
             rows.push(row);
             true
         });

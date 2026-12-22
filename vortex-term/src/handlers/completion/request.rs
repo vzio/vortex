@@ -189,6 +189,7 @@ fn request_completions(
     // rely on the trigger offset and primary cursor matching for multi-cursor completions so this
     // is definitely necessary from our side too.
     trigger.pos = cursor;
+    let links = crate::markdown_links::resolve::Cache::of(editor);
     let doc = doc_mut!(editor, &doc.id());
     let savepoint = doc.savepoint(view);
     let text = doc.text();
@@ -242,6 +243,7 @@ fn request_completions(
     }
     // in a Markdown link (this fork), the link's own completion: notes, paths, headings
     if let Some(link_completion_request) = crate::markdown_links::complete::completion(
+        links,
         doc.selection(view.id).clone(),
         doc,
         handle.clone(),

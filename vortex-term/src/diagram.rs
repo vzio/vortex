@@ -26,12 +26,12 @@ use std::{
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicUsize, Ordering},
-        Mutex, OnceLock,
+        Arc, Mutex,
     },
     time::{Duration, Instant},
 };
 
-use vortex_view::graphics::Style;
+use vortex_view::{graphics::Style, Editor};
 
 /// A line of a drawing: runs of text, each in one style.
 pub type Line = Vec<(String, Style)>;
@@ -167,64 +167,121 @@ pub fn styled(text: &str, styles: &Styles) -> Vec<Line> {
     lines
 }
 
-/// Mermaid `source` drawn as text for `width` columns (a wish: a diagram that can't be narrower
-/// is wider, and scrolls). `Err` says why it can't be drawn.
-pub fn mermaid(source: &str, width: usize, styles: &Styles) -> Result<Vec<Line>, String> {
-    let text = cached(("mermaid", source, width), || {
-        // the crate may panic on input it doesn't expect: that is a block it can't draw
-        let source = source.to_string();
-        std::panic::catch_unwind(move || {
-            mermaid_text::render_with_width(&source, Some(width.max(20)))
-                .map_err(|err| err.to_string())
-        })
-        .unwrap_or_else(|_| Err("the diagram couldn't be drawn".to_string()))
-    })?;
-    if text.trim().is_empty() {
-        return Err("an empty diagram".to_string());
-    }
-    Ok(styled(&text, styles))
-}
-
-/// What [`command`] says while its drawing is on its way.
+/// What [`Drawings::command`] says while its drawing is on its way.
 pub const DRAWING: &str = "drawing";
 
-/// How many drawings of commands have arrived: a page laid out with an older count has a diagram
-/// to draw again.
-pub fn generation() -> usize {
-    GENERATION.load(Ordering::Relaxed)
+/// The drawings an editor keeps: a page asks for its diagrams each time it is laid out.
+#[derive(Clone, Default)]
+pub struct Drawings(Arc<Kept>);
+
+#[derive(Default)]
+struct Kept {
+    drawn: Mutex<Drawn>,
+    /// The drawings of commands on their way.
+    pending: Mutex<HashSet<Key>>,
+    /// How many of them have arrived.
+    arrived: AtomicUsize,
 }
 
-static GENERATION: AtomicUsize = AtomicUsize::new(0);
+/// A drawing's renderer (`mermaid` or a command), its source and its width.
+type Key = (String, String, usize);
 
-fn pending() -> &'static Mutex<HashSet<Key>> {
-    static PENDING: OnceLock<Mutex<HashSet<Key>>> = OnceLock::new();
-    PENDING.get_or_init(Default::default)
+/// The drawings kept, and the order they came in (the oldest go first).
+#[derive(Default)]
+struct Drawn {
+    drawings: HashMap<Key, Result<String, String>>,
+    order: VecDeque<Key>,
 }
 
-/// `source` drawn by `command` (a command line, split like a shell's words, run without a shell):
-/// the block on its standard input, the width in `COLUMNS`, its output as the drawing. The first
-/// time, it starts the command on a thread of its own and says [`DRAWING`].
-pub fn command(
-    command: &str,
-    source: &str,
-    width: usize,
-    styles: &Styles,
-) -> Result<Vec<Line>, String> {
-    let key = (command.to_string(), source.to_string(), width);
-    if let Some(drawn) = cache().lock().unwrap().0.get(&key) {
-        return drawn.clone().map(|text| styled(&text, styles));
+/// How many drawings are kept: the most recent few.
+const KEPT: usize = 64;
+
+impl Drawings {
+    /// The drawings of `editor`.
+    pub fn of(editor: &Editor) -> Self {
+        Self::clone(&editor.extensions.shared())
     }
-    if pending().lock().unwrap().insert(key.clone()) {
-        std::thread::spawn(move || {
-            let (command, source, width) = &key;
-            let drawn = run(command, source, *width);
-            let _ = cached((command, source, *width), || drawn);
-            pending().lock().unwrap().remove(&key);
-            GENERATION.fetch_add(1, Ordering::Relaxed);
-            vortex_event::request_redraw();
-        });
+
+    /// Mermaid `source` drawn as text for `width` columns (a wish: a diagram that can't be
+    /// narrower is wider, and scrolls). `Err` says why it can't be drawn.
+    pub fn mermaid(
+        &self,
+        source: &str,
+        width: usize,
+        styles: &Styles,
+    ) -> Result<Vec<Line>, String> {
+        let text = self.kept(("mermaid", source, width), || {
+            // the crate may panic on input it doesn't expect: that is a block it can't draw
+            let source = source.to_string();
+            std::panic::catch_unwind(move || {
+                mermaid_text::render_with_width(&source, Some(width.max(20)))
+                    .map_err(|err| err.to_string())
+            })
+            .unwrap_or_else(|_| Err("the diagram couldn't be drawn".to_string()))
+        })?;
+        if text.trim().is_empty() {
+            return Err("an empty diagram".to_string());
+        }
+        Ok(styled(&text, styles))
     }
-    Err(DRAWING.to_string())
+
+    /// How many drawings of commands have arrived: a page laid out with an older count has a
+    /// diagram to draw again.
+    pub fn generation(&self) -> usize {
+        self.0.arrived.load(Ordering::Relaxed)
+    }
+
+    /// `source` drawn by `command` (a command line, split like a shell's words, run without a
+    /// shell): the block on its standard input, the width in `COLUMNS`, its output as the
+    /// drawing. The first time, it starts the command on a thread of its own and says
+    /// [`DRAWING`].
+    pub fn command(
+        &self,
+        command: &str,
+        source: &str,
+        width: usize,
+        styles: &Styles,
+    ) -> Result<Vec<Line>, String> {
+        let key = (command.to_string(), source.to_string(), width);
+        if let Some(drawn) = self.0.drawn.lock().unwrap().drawings.get(&key) {
+            return drawn.clone().map(|text| styled(&text, styles));
+        }
+        if self.0.pending.lock().unwrap().insert(key.clone()) {
+            let drawings = self.clone();
+            std::thread::spawn(move || {
+                let (command, source, width) = &key;
+                let drawn = run(command, source, *width);
+                let _ = drawings.kept((command, source, *width), || drawn);
+                drawings.0.pending.lock().unwrap().remove(&key);
+                drawings.0.arrived.fetch_add(1, Ordering::Relaxed);
+                vortex_event::request_redraw();
+            });
+        }
+        Err(DRAWING.to_string())
+    }
+
+    /// The drawing kept for a renderer, a source and a width, or `draw`'s, kept now.
+    fn kept(
+        &self,
+        (renderer, source, width): (&str, &str, usize),
+        draw: impl FnOnce() -> Result<String, String>,
+    ) -> Result<String, String> {
+        let key = (renderer.to_string(), source.to_string(), width);
+        if let Some(drawn) = self.0.drawn.lock().unwrap().drawings.get(&key) {
+            return drawn.clone();
+        }
+        let drawn = draw();
+        let mut kept = self.0.drawn.lock().unwrap();
+        if kept.drawings.insert(key.clone(), drawn.clone()).is_none() {
+            kept.order.push_back(key);
+            while kept.order.len() > KEPT {
+                if let Some(old) = kept.order.pop_front() {
+                    kept.drawings.remove(&old);
+                }
+            }
+        }
+        drawn
+    }
 }
 
 fn run(command: &str, source: &str, width: usize) -> Result<String, String> {
@@ -335,44 +392,13 @@ fn strip_escapes(text: &str) -> String {
     out
 }
 
-type Key = (String, String, usize);
-
-/// The drawings kept, and the order they came in (the oldest go first).
-type Kept = (HashMap<Key, Result<String, String>>, VecDeque<Key>);
-
-/// The drawings kept, by renderer, source and width: the most recent few.
-fn cache() -> &'static Mutex<Kept> {
-    static CACHE: OnceLock<Mutex<Kept>> = OnceLock::new();
-    CACHE.get_or_init(Default::default)
-}
-
-const KEPT: usize = 64;
-
-fn cached(
-    (renderer, source, width): (&str, &str, usize),
-    draw: impl FnOnce() -> Result<String, String>,
-) -> Result<String, String> {
-    let key = (renderer.to_string(), source.to_string(), width);
-    if let Some(drawn) = cache().lock().unwrap().0.get(&key) {
-        return drawn.clone();
-    }
-    let drawn = draw();
-    let mut kept = cache().lock().unwrap();
-    let (map, order) = &mut *kept;
-    if map.insert(key.clone(), drawn.clone()).is_none() {
-        order.push_back(key);
-        while order.len() > KEPT {
-            if let Some(old) = order.pop_front() {
-                map.remove(&old);
-            }
-        }
-    }
-    drawn
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn mermaid(source: &str, width: usize, styles: &Styles) -> Result<Vec<Line>, String> {
+        Drawings::default().mermaid(source, width, styles)
+    }
 
     /// The characters the fork draws: ASCII, and the box-drawing and block characters it already
     /// uses (tables, rules, the dashboard, the quote bar).
@@ -468,10 +494,15 @@ mod tests {
     }
 
     /// `command`, once its drawing has arrived.
-    pub fn drawn(line: &str, source: &str, width: usize) -> Result<Vec<Line>, String> {
+    fn drawn(
+        drawings: &Drawings,
+        line: &str,
+        source: &str,
+        width: usize,
+    ) -> Result<Vec<Line>, String> {
         let started = Instant::now();
         loop {
-            match command(line, source, width, &Styles::default()) {
+            match drawings.command(line, source, width, &Styles::default()) {
                 Err(err) if err == DRAWING && started.elapsed() < Duration::from_secs(10) => {
                     std::thread::sleep(Duration::from_millis(5))
                 }
@@ -482,19 +513,20 @@ mod tests {
 
     #[test]
     fn a_command_draws_and_its_output_is_mapped() {
-        let before = generation();
+        let drawings = Drawings::default();
+        let before = drawings.generation();
         assert_eq!(
-            command("tr a-z A-Z", "a ▸ b\n", 81, &Styles::default()),
+            drawings.command("tr a-z A-Z", "a ▸ b\n", 81, &Styles::default()),
             Err(DRAWING.to_string()),
             "on its own thread"
         );
-        let lines = drawn("tr a-z A-Z", "a ▸ b\n", 81).unwrap();
+        let lines = drawn(&drawings, "tr a-z A-Z", "a ▸ b\n", 81).unwrap();
         assert_eq!(text(&lines), "A > B");
-        assert!(generation() > before);
-        let lines = drawn("sh -c 'echo $COLUMNS'", "", 42).unwrap();
+        assert!(drawings.generation() > before);
+        let lines = drawn(&drawings, "sh -c 'echo $COLUMNS'", "", 42).unwrap();
         assert_eq!(text(&lines), "42");
-        assert!(drawn("false", "x", 80).is_err());
-        assert!(drawn("vx-no-such-command", "x", 80).is_err());
+        assert!(drawn(&drawings, "false", "x", 80).is_err());
+        assert!(drawn(&drawings, "vx-no-such-command", "x", 80).is_err());
     }
 
     #[test]

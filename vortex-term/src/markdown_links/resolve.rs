@@ -20,11 +20,12 @@
 use std::{
     collections::HashMap,
     path::{Component, Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, Mutex},
     time::{Instant, SystemTime},
 };
 
 use vortex_core::Rope;
+use vortex_view::Editor;
 
 use super::parse::{self, Heading, Kind, Link};
 
@@ -164,30 +165,40 @@ impl Names {
     }
 }
 
-fn store() -> &'static Mutex<HashMap<PathBuf, Arc<Names>>> {
-    static NAMES: OnceLock<Mutex<HashMap<PathBuf, Arc<Names>>>> = OnceLock::new();
-    NAMES.get_or_init(Default::default)
+/// What resolving links read, kept by the editor for its background threads: the names of work
+/// trees, and the headings of the files linked to.
+#[derive(Clone, Default)]
+pub struct Cache(Arc<Kept>);
+
+#[derive(Default)]
+struct Kept {
+    names: Mutex<HashMap<PathBuf, Arc<Names>>>,
+    headings: Mutex<HeadingCache>,
+}
+
+impl Cache {
+    pub fn of(editor: &Editor) -> Self {
+        Self::clone(&editor.extensions.shared())
+    }
 }
 
 /// The names of `root`, listed again when older than `max_age` (or never listed): a walk of the
 /// work tree's folders, so it runs on a background thread. They are kept in memory only.
-pub fn names(root: &Path, max_age: std::time::Duration) -> Arc<Names> {
-    if let Some(names) = cached_names(root) {
+pub fn names(cache: &Cache, root: &Path, max_age: std::time::Duration) -> Arc<Names> {
+    if let Some(names) = cached_names(cache, root) {
         if names.built.elapsed() <= max_age {
             return names;
         }
     }
     let names = Arc::new(Names::build(root));
-    store()
-        .lock()
-        .unwrap()
-        .insert(root.to_path_buf(), names.clone());
+    let mut kept = cache.0.names.lock().unwrap();
+    kept.insert(root.to_path_buf(), names.clone());
     names
 }
 
 /// The names of `root` as last listed, if they were.
-pub fn cached_names(root: &Path) -> Option<Arc<Names>> {
-    store().lock().unwrap().get(root).cloned()
+fn cached_names(cache: &Cache, root: &Path) -> Option<Arc<Names>> {
+    cache.0.names.lock().unwrap().get(root).cloned()
 }
 
 // Resolving
@@ -216,6 +227,7 @@ pub enum Resolved {
 pub struct NameSource<'a> {
     pub root: &'a Path,
     pub stale_after: std::time::Duration,
+    pub cache: &'a Cache,
 }
 
 /// Resolves `link`, of the file `from` (`None` for a buffer without a file).
@@ -252,10 +264,10 @@ pub fn resolve(link: &Link, from: Option<&Path>, names: &NameSource) -> Resolved
             }
         }
         Kind::Wiki => {
-            let mut listed = names_of(names.root, None);
+            let mut listed = names_of(names, None);
             let mut paths = existing(&listed, &link.target);
             if paths.is_empty() && listed.built.elapsed() > names.stale_after {
-                listed = names_of(names.root, Some(std::time::Duration::ZERO));
+                listed = names_of(names, Some(std::time::Duration::ZERO));
                 paths = existing(&listed, &link.target);
             }
             closest_first(&mut paths, &dir);
@@ -271,11 +283,15 @@ pub fn resolve(link: &Link, from: Option<&Path>, names: &NameSource) -> Resolved
     }
 }
 
-/// The names of `root`: as listed, unless never listed or older than `max_age`.
-fn names_of(root: &Path, max_age: Option<std::time::Duration>) -> Arc<Names> {
-    match (cached_names(root), max_age) {
+/// The names of `source`: as listed, unless never listed or older than `max_age`.
+fn names_of(source: &NameSource, max_age: Option<std::time::Duration>) -> Arc<Names> {
+    match (cached_names(source.cache, source.root), max_age) {
         (Some(names), None) => names,
-        (_, max_age) => names(root, max_age.unwrap_or(std::time::Duration::MAX)),
+        (_, max_age) => names(
+            source.cache,
+            source.root,
+            max_age.unwrap_or(std::time::Duration::MAX),
+        ),
     }
 }
 
@@ -313,14 +329,9 @@ pub type Open = HashMap<PathBuf, Rope>;
 
 type HeadingCache = HashMap<PathBuf, (Option<SystemTime>, u64, Arc<Vec<Heading>>)>;
 
-fn heading_cache() -> &'static Mutex<HeadingCache> {
-    static HEADINGS: OnceLock<Mutex<HeadingCache>> = OnceLock::new();
-    HEADINGS.get_or_init(Default::default)
-}
-
 /// The headings of the Markdown file `path`: from its buffer if it is open, else from the file,
 /// read again only when it changed (its modification time or size).
-pub fn headings_of(path: &Path, open: &Open) -> Arc<Vec<Heading>> {
+pub fn headings_of(cache: &Cache, path: &Path, open: &Open) -> Arc<Vec<Heading>> {
     if let Some(text) = open.get(path) {
         return Arc::new(parse::headings(&text.to_string()));
     }
@@ -328,17 +339,15 @@ pub fn headings_of(path: &Path, open: &Open) -> Arc<Vec<Heading>> {
         return Arc::default();
     };
     let stamp = (metadata.modified().ok(), metadata.len());
-    if let Some((modified, len, headings)) = heading_cache().lock().unwrap().get(path) {
+    if let Some((modified, len, headings)) = cache.0.headings.lock().unwrap().get(path) {
         if (*modified, *len) == stamp {
             return headings.clone();
         }
     }
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let headings = Arc::new(parse::headings(&text));
-    heading_cache()
-        .lock()
-        .unwrap()
-        .insert(path.to_path_buf(), (stamp.0, stamp.1, headings.clone()));
+    let mut kept = cache.0.headings.lock().unwrap();
+    kept.insert(path.to_path_buf(), (stamp.0, stamp.1, headings.clone()));
     headings
 }
 
@@ -363,7 +372,7 @@ pub fn problem(
             if path.is_dir() || !is_markdown_path(&path) && !link.target.is_empty() {
                 return None;
             }
-            let headings = headings_of(&path, open);
+            let headings = headings_of(names.cache, &path, open);
             if parse::find_heading(&headings, &anchor).is_some() {
                 return None;
             }
@@ -399,10 +408,11 @@ mod tests {
         parse::links(text).remove(0)
     }
 
-    fn source(root: &Path) -> NameSource<'_> {
+    fn source<'a>(root: &'a Path, cache: &'a Cache) -> NameSource<'a> {
         NameSource {
             root,
             stale_after: std::time::Duration::ZERO,
+            cache,
         }
     }
 
@@ -411,7 +421,8 @@ mod tests {
         let dir = tree(&["docs/guide.md", "docs/setup.md", "README.md"]);
         let root = vortex_stdx::path::canonicalize(dir.path());
         let from = root.join("docs/guide.md");
-        let names = source(&root);
+        let cache = Cache::default();
+        let names = source(&root, &cache);
         assert_eq!(
             resolve(&link("[a](setup.md#install-steps)"), Some(&from), &names),
             Resolved::File {
@@ -462,7 +473,8 @@ mod tests {
         ]);
         let root = vortex_stdx::path::canonicalize(dir.path());
         let from = root.join("notes/today.md");
-        let names = source(&root);
+        let cache = Cache::default();
+        let names = source(&root, &cache);
         assert_eq!(
             resolve(&link("[[unique]]"), Some(&from), &names),
             Resolved::File {
@@ -515,7 +527,8 @@ mod tests {
         std::fs::write(dir.path().join(".gitignore"), "build/\n").unwrap();
         let root = vortex_stdx::path::canonicalize(dir.path());
         let from = root.join("notes/a.md");
-        let names = source(&root);
+        let cache = Cache::default();
+        let names = source(&root, &cache);
         for name in ["[[out]]", "[[secret]]"] {
             assert_eq!(resolve(&link(name), Some(&from), &names), Resolved::Missing);
         }
@@ -526,7 +539,8 @@ mod tests {
         let dir = tree(&["a.md"]);
         let root = vortex_stdx::path::canonicalize(dir.path());
         let from = root.join("a.md");
-        let names = source(&root);
+        let cache = Cache::default();
+        let names = source(&root, &cache);
         assert_eq!(
             resolve(&link("[[b]]"), Some(&from), &names),
             Resolved::Missing
@@ -543,7 +557,8 @@ mod tests {
         let dir = tree(&["docs/guide.md", "docs/setup.md", "src/main.rs"]);
         let root = vortex_stdx::path::canonicalize(dir.path());
         let from = root.join("docs/guide.md");
-        let names = source(&root);
+        let cache = Cache::default();
+        let names = source(&root, &cache);
         let open = Open::new();
         let problem = |text: &str| super::problem(&link(text), Some(&from), &names, &open);
         assert_eq!(problem("[a](setup.md)"), None);

@@ -548,7 +548,7 @@ async fn dropping_a_history_stops_its_walk() {
             &mut session,
             "the walk to run",
             Duration::from_secs(20),
-            |_| walks_running(&tracked) == 1,
+            |s| walks_running(&s.app.editor, &tracked) == 1,
         )
         .await;
         // the newest commit is listed while it goes on: a past version of it
@@ -562,7 +562,7 @@ async fn dropping_a_history_stops_its_walk() {
         for _ in 0..400 {
             session.pump(Duration::from_millis(50)).await;
             if on_past(&session) {
-                walking = walks_running(&tracked) == 1;
+                walking = walks_running(&session.app.editor, &tracked) == 1;
                 break;
             }
         }
@@ -573,7 +573,11 @@ async fn dropping_a_history_stops_its_walk() {
         );
         assert!(!picker_shown(&session), "{select}: {:#?}", session.rows());
         // the history is only set aside: its walk goes on
-        assert_eq!(walks_running(&tracked), 1, "{select}: ended too early");
+        assert_eq!(
+            walks_running(&session.app.editor, &tracked),
+            1,
+            "{select}: ended too early"
+        );
 
         // another buffer takes the window: the history is dropped, its walk stops
         session.send(leave);
@@ -581,7 +585,7 @@ async fn dropping_a_history_stops_its_walk() {
             &mut session,
             "the walk to stop",
             Duration::from_secs(2),
-            |s| !on_past(s) && walks_running(&tracked) == 0,
+            |s| !on_past(s) && walks_running(&s.app.editor, &tracked) == 0,
         )
         .await;
         assert!(!picker_shown(&session), "{select}: {:#?}", session.rows());
