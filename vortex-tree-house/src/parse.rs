@@ -155,8 +155,11 @@ impl LayerData {
             }
         } else {
             // not in its text, but maybe between two pieces of it, where a node may span both
-            let mut regions = Regions::of_edits(edits);
-            regions.keep_within(&(self.ranges[0].end_byte..self.ranges.last().unwrap().start_byte));
+            let mut regions = Regions::default();
+            if let [first, .., last] = &self.ranges[..] {
+                regions = Regions::of_edits(edits);
+                regions.keep_within(&(first.end_byte..last.start_byte));
+            }
             regions
         };
         Ok(Change {

@@ -320,6 +320,10 @@ impl InjectionsQuery {
             return None;
         }
         let range = node.node.byte_range();
+        if range.is_empty() {
+            // a name the parser misses
+            return None;
+        }
         let name = match source
             .byte_slice(range.start as usize..range.end as usize)
             .into()
@@ -362,6 +366,7 @@ impl Syntax {
             .definition_captures
             .is_some_and(|old| Arc::ptr_eq(&old, &definition_captures));
         let mut regions = match same_definitions {
+            true if query.locals_use_supertypes => change.regions.for_supertypes(),
             true => change.regions.clone(),
             false => Regions::all(),
         };
@@ -369,6 +374,7 @@ impl Syntax {
         if let Some((old_tree, old_source)) = &change.before {
             regions.settle(
                 edits,
+                tree,
                 false,
                 |range| {
                     let mut found =
@@ -395,13 +401,17 @@ impl Syntax {
             }
             while kept.next_if(|old| old.range.start < region.end).is_some() {}
             let found = query.locals(tree, region.clone(), source, &definition_captures);
+            // a match that isn't over at the end of the region has captures behind it: those are
+            // in `kept`
             captures.extend(
                 found
                     .into_iter()
-                    .filter(|new| region.start <= new.range.start),
+                    .filter(|new| region.contains(&new.range.start)),
             );
         }
         captures.extend(kept);
+        // two patterns may say the same of a node
+        captures.dedup();
         layer_data.locals = Locals::new(captures, definition_captures);
     }
 }
