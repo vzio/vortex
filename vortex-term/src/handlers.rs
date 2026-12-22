@@ -33,7 +33,7 @@ mod snippet;
 mod workspace_trust;
 
 pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
-    // Process-wide, like the registry of the hooks: these are told the editor, so whatever the
+    // Process-wide: like the registry of the hooks. These are told the editor, so whatever the
     // number of editors they are registered once.
     runtime_local! {
         static EVENTS: std::sync::Once = std::sync::Once::new();
