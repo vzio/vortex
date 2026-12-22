@@ -46,28 +46,28 @@ impl Editor {
     /// is off or overridden, or a screen (`screen`: the dashboard, the diff) is up, or a theme is
     /// being previewed. Swaps it in (or the main theme back) when it changed; cheap otherwise.
     pub fn sync_language_theme(&mut self, screen: bool) {
-        if self.last_theme.is_some() {
+        if self.themes.previewed_over.is_some() {
             // `:theme` is previewing one
             return;
         }
-        let wanted = if self.language_themes.off || self.language_themes.overridden || screen {
+        let wanted = if self.themes.languages.off || self.themes.languages.overridden || screen {
             None
         } else {
             let doc = crate::doc!(self);
             doc.language_config()
                 .and_then(|config| config.theme.clone())
         };
-        if wanted.as_deref() == self.language_themes.shown() {
+        if wanted.as_deref() == self.themes.languages.shown() {
             return;
         }
         let theme = wanted.as_ref().and_then(|name| self.language_theme(name));
         match theme {
             Some(theme) => {
                 let main = std::mem::replace(&mut self.theme, theme);
-                if self.language_themes.main.is_none() {
-                    self.language_themes.main = Some(main);
+                if self.themes.languages.main.is_none() {
+                    self.themes.languages.main = Some(main);
                 }
-                self.language_themes.shown = wanted;
+                self.themes.languages.shown = wanted;
                 self.theme_swapped();
             }
             // (a theme that failed to load: the main theme, which refreshes only if it was
@@ -78,17 +78,17 @@ impl Editor {
 
     /// Shows the main theme again, if a language's is shown (a `:theme` preview starts from it).
     pub fn restore_main_theme(&mut self) {
-        if let Some(main) = self.language_themes.main.take() {
+        if let Some(main) = self.themes.languages.main.take() {
             self.theme = main;
             self.theme_swapped();
         }
-        self.language_themes.shown = None;
+        self.themes.languages.shown = None;
     }
 
     /// `:language-themes`: turns the languages' themes back on when an explicit `:theme`
     /// overrides them or they are off, else off. Returns whether they are on now.
     pub fn toggle_language_themes(&mut self) -> bool {
-        let themes = &mut self.language_themes;
+        let themes = &mut self.themes.languages;
         if themes.overridden || themes.off {
             themes.overridden = false;
             themes.off = false;
@@ -101,10 +101,10 @@ impl Editor {
 
     /// The theme `name`, loaded once per run.
     fn language_theme(&mut self, name: &str) -> Option<Theme> {
-        if let Some(theme) = self.language_themes.loaded.get(name) {
+        if let Some(theme) = self.themes.languages.loaded.get(name) {
             return theme.clone();
         }
-        let theme = match self.theme_loader.load(name) {
+        let theme = match self.themes.loader.load(name) {
             Ok(theme) if theme.find_highlight_exact("ui.selection").is_some() => Some(theme),
             Ok(_) => {
                 log::warn!("language theme `{name}` has no `ui.selection`: not used");
@@ -115,7 +115,8 @@ impl Editor {
                 None
             }
         };
-        self.language_themes
+        self.themes
+            .languages
             .loaded
             .insert(name.to_string(), theme.clone());
         theme
