@@ -162,9 +162,9 @@ pub(crate) fn run(
             edit(editor, doc, &reverted);
             // shown once it is written, instead of `'file' written`
             let message = format!("Reverted {} and wrote {}", what(&scope), relative(&path));
-            editor.save_messages.insert(doc, message.clone());
+            editor.saving.say(doc, message.clone());
             if let Err(err) = editor.save::<PathBuf>(doc, None, false) {
-                editor.save_messages.remove(&doc);
+                editor.saving.forget_message(doc);
                 return Err(err);
             }
             Ok(Outcome::Done(message))

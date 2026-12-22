@@ -1,7 +1,7 @@
 //! The status line (the message area at the bottom) is for errors and the short results of the
 //! commands you run. Keys and help go in the UI they belong to: the mode bar, a picker's or
 //! view's `?` help, its prompt row. This test keeps key hints out of the status line: it reads
-//! every message written with `set_status`, `set_error`, `set_warning` or `save_messages` in the
+//! every message written with `set_status`, `set_error`, `set_warning` or `saving.say` in the
 //! sources and fails on text that tells which key to press (`n/N go through...`, `press p...`,
 //! `:reload to load it`, `s filter, enter cd`): the string literals of the call, and the `const`
 //! strings of the file it names. A message built elsewhere and passed in isn't seen: the rule in
@@ -40,7 +40,7 @@ const WRITERS: &[&str] = &[
     "set_status(",
     "set_error(",
     "set_warning(",
-    "save_messages.insert(",
+    "saving.say(",
     "set_status_line(",
 ];
 

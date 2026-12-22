@@ -4223,7 +4223,7 @@ async fn make_format_callback(
                 let why = crate::markdown_writing::format::Why::Failed;
                 match crate::markdown_writing::format::fall_back(editor, id, view_id, why) {
                     Some(note) if write.is_some() => {
-                        editor.save_notes.insert(id, note);
+                        editor.saving.note(id, note);
                     }
                     Some(note) => {
                         editor.set_error(format!("{note} ({err})"));
@@ -4241,7 +4241,7 @@ async fn make_format_callback(
         if let Some((path, force)) = write {
             let id = doc_id;
             if let Err(err) = editor.save(id, path, force) {
-                editor.save_notes.remove(&id);
+                editor.saving.forget_note(id);
                 editor.set_error(format!("Error saving: {}", err));
             }
         }

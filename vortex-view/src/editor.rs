@@ -1,9 +1,7 @@
 use crate::{
     annotations::diagnostics::{DiagnosticFilter, InlineDiagnosticsConfig},
     clipboard::ClipboardProvider,
-    document::{
-        DocumentOpenError, DocumentSavedEventFuture, DocumentSavedEventResult, Mode, SavePoint,
-    },
+    document::{DocumentOpenError, DocumentSavedEventResult, Mode, SavePoint},
     events::{DocumentDidClose, DocumentDidOpen, DocumentFocusLost},
     graphics::{CursorKind, Rect},
     handlers::Handlers,
@@ -17,9 +15,7 @@ use vortex_event::dispatch;
 use vortex_loader::workspace_trust::{ImplicitTrustLevel, TrustQuery, WorkspaceTrust};
 use vortex_vcs::DiffProviderRegistry;
 
-use futures_util::stream::select_all::SelectAll;
 use futures_util::StreamExt;
-use tokio_stream::wrappers::UnboundedReceiverStream;
 use vortex_lsp::{Call, LanguageServerId};
 
 use std::{
@@ -39,7 +35,7 @@ use tokio::{
     time::{sleep, Duration, Instant, Sleep},
 };
 
-use anyhow::{anyhow, bail, Error};
+use anyhow::{bail, Error};
 
 pub use vortex_core::diagnostic::Severity;
 use vortex_core::{
@@ -1955,7 +1951,8 @@ impl Breakpoint {
     }
 }
 
-use futures_util::stream::{Flatten, Once};
+mod saving;
+pub use saving::Saving;
 
 type Diagnostics = BTreeMap<Uri, Vec<(lsp::Diagnostic, DiagnosticProvider)>>;
 
@@ -1988,12 +1985,6 @@ pub struct Editor {
     pub history_paused: bool,
     /// The bookmarks of closed files and the one the ring is at (this fork).
     pub bookmark_state: crate::bookmarks::Bookmarks,
-    /// Messages shown instead of `'file' written` when the save of these documents completes
-    /// (fork feature: a hunk revert says how to undo it).
-    pub save_messages: HashMap<DocumentId, String>,
-    /// A note said after the message of a document's next save, in parentheses (this fork: the
-    /// Markdown formatter's fallback, `prettier not found: tables aligned`).
-    pub save_notes: HashMap<DocumentId, String>,
     /// The commands run from the command palette or the command line this session, the most
     /// recent first (this fork): the palette lists them first. In memory only.
     pub recent_commands: Vec<String>,
@@ -2001,11 +1992,7 @@ pub struct Editor {
     pub next_document_id: DocumentId,
     pub documents: BTreeMap<DocumentId, Document>,
 
-    // We Flatten<> to resolve the inner DocumentSavedEventFuture. For that we need a stream of streams, hence the Once<>.
-    // https://stackoverflow.com/a/66875668
-    pub saves: HashMap<DocumentId, UnboundedSender<Once<DocumentSavedEventFuture>>>,
-    pub save_queue: SelectAll<Flatten<UnboundedReceiverStream<Once<DocumentSavedEventFuture>>>>,
-    pub write_count: usize,
+    pub saving: Saving,
 
     pub count: Option<std::num::NonZeroUsize>,
     pub selected_register: Option<char>,
@@ -2202,15 +2189,11 @@ impl Editor {
                 debug.apply_config(&conf.debugger);
                 debug
             },
-            save_messages: HashMap::new(),
-            save_notes: HashMap::new(),
             recent_commands: Vec::new(),
             tree: Tree::new(area),
             next_document_id: DocumentId::default(),
             documents: BTreeMap::new(),
-            saves: HashMap::new(),
-            save_queue: SelectAll::new(),
-            write_count: 0,
+            saving: Saving::new(),
             count: None,
             selected_register: None,
             macros: Default::default(),
@@ -2960,11 +2943,7 @@ impl Editor {
             self.adopt_closed_bookmarks(id, &path);
         }
 
-        let (save_sender, save_receiver) = tokio::sync::mpsc::unbounded_channel();
-        self.saves.insert(id, save_sender);
-
-        let stream = UnboundedReceiverStream::new(save_receiver).flatten();
-        self.save_queue.push(stream);
+        self.saving.open(id);
 
         id
     }
@@ -3190,7 +3169,7 @@ impl Editor {
         }
 
         // This will also disallow any follow-up writes
-        self.saves.remove(&doc_id);
+        self.saving.close(doc_id);
         self.keep_closed_bookmarks(doc_id);
 
         enum Action {
@@ -3315,17 +3294,7 @@ impl Editor {
             res
         };
 
-        use futures_util::stream;
-
-        self.saves
-            .get(&doc_id)
-            .ok_or_else(|| anyhow::format_err!("saves are closed for this document!"))?
-            .send(stream::once(Box::pin(future)))
-            .map_err(|err| anyhow!("failed to send save event: {}", err))?;
-
-        self.write_count += 1;
-
-        Ok(())
+        self.saving.send(doc_id, Box::pin(future))
     }
 
     pub fn resize(&mut self, area: Rect) {
@@ -3556,8 +3525,7 @@ impl Editor {
             tokio::select! {
                 biased;
 
-                Some(event) = self.save_queue.next() => {
-                    self.write_count -= 1;
+                Some(event) = self.saving.next() => {
                     return EditorEvent::DocumentSaved(event)
                 }
                 Some(config_event) = self.config_events.1.recv() => {
@@ -3592,10 +3560,8 @@ impl Editor {
     }
 
     pub async fn flush_writes(&mut self) -> anyhow::Result<()> {
-        while self.write_count > 0 {
-            if let Some(save_event) = self.save_queue.next().await {
-                self.write_count -= 1;
-
+        while self.saving.pending() {
+            if let Some(save_event) = self.saving.next().await {
                 let save_event = match save_event {
                     Ok(event) => event,
                     Err(err) => {
