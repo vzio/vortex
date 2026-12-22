@@ -150,9 +150,22 @@ pub fn sort_by_modified(worktrees: &mut [Dated]) {
     });
 }
 
+/// The statuses being read: none.
+#[derive(Default)]
+pub struct Statuses;
+
+impl Statuses {
+    pub const AT_ONCE: usize = 1;
+
+    /// Fails: there is no git support compiled in.
+    pub fn read(&self, _repo: &Repo) -> Result<Status> {
+        bail!("no git support")
+    }
+}
+
 impl Worktree {
     /// Fails: there is no git support compiled in.
-    pub fn details(&self, _trust_full: bool) -> Result<Details> {
+    pub fn details(&self, _trust_full: bool, _statuses: &Statuses) -> Result<Details> {
         bail!("no git support")
     }
 
@@ -162,7 +175,7 @@ impl Worktree {
     }
 
     /// Always `None`: there is no git support compiled in.
-    pub fn modified(&self, _trust_full: bool) -> Option<SystemTime> {
+    pub fn modified(&self, _trust_full: bool, _statuses: &Statuses) -> Option<SystemTime> {
         None
     }
 }
@@ -214,7 +227,11 @@ impl Repo {
     }
 
     /// Fails: there is no git support compiled in.
-    pub fn dated_worktrees(&self) -> Result<Vec<Dated>> {
+    pub fn dated_worktrees(
+        &self,
+        _statuses: &Statuses,
+        _stop: impl Fn() -> bool + Sync,
+    ) -> Result<Vec<Dated>> {
         bail!("no git support")
     }
 

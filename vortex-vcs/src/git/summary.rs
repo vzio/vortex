@@ -3,8 +3,9 @@
 //! nothing contacts a remote and nothing is written.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
+    sync::{Arc, OnceLock},
     time::SystemTime,
 };
 
@@ -15,6 +16,7 @@ use gix::{
     status::{index_worktree::Item, plumbing::index_as_worktree::EntryStatus, Item as StatusItem},
     ThreadSafeRepository,
 };
+use parking_lot::{Condvar, Mutex};
 
 use super::open_repo;
 
@@ -153,6 +155,62 @@ pub struct Status {
     pub changes: Changes,
     /// `None` when nothing could be dated.
     pub modified: Option<SystemTime>,
+}
+
+/// The statuses being read, for all who show them (the dashboard, `:worktrees`): a few at a time,
+/// and one that is asked for again while it waits for its turn is read once.
+#[derive(Default)]
+pub struct Statuses {
+    /// The ones that wait for their turn.
+    waiting: Mutex<HashMap<PathBuf, Arc<Reading>>>,
+    /// How many are read now.
+    running: Mutex<usize>,
+    freed: Condvar,
+}
+
+/// The status of a worktree, or why it can't be read, once it is.
+type Reading = OnceLock<Result<Status, String>>;
+
+impl Statuses {
+    /// How many are read at the same time: each one uses every core by itself.
+    pub const AT_ONCE: usize = 2;
+
+    /// The [status](Repo::status) of `repo`: waits for its turn, with whoever waits to read it.
+    pub fn read(&self, repo: &Repo) -> Result<Status> {
+        self.read_with(&repo.work_dir, || repo.status())
+    }
+
+    pub(super) fn read_with(
+        &self,
+        work_dir: &Path,
+        status: impl FnOnce() -> Result<Status>,
+    ) -> Result<Status> {
+        let key = work_dir.to_path_buf();
+        let reading = self.waiting.lock().entry(key).or_default().clone();
+        let status = reading.get_or_init(|| {
+            let _turn = self.turn();
+            // who asks from now on may have changed a file since: they get one of their own
+            self.waiting.lock().remove(work_dir);
+            status().map_err(|err| format!("{err:#}"))
+        });
+        status.clone().map_err(anyhow::Error::msg)
+    }
+
+    /// Waits until fewer than [`Self::AT_ONCE`] are read; it's one of them until dropped.
+    fn turn(&self) -> impl Drop + '_ {
+        struct Turn<'a>(&'a Statuses);
+        impl Drop for Turn<'_> {
+            fn drop(&mut self) {
+                *self.0.running.lock() -= 1;
+                self.0.freed.notify_one();
+            }
+        }
+        let mut running = self.running.lock();
+        self.freed
+            .wait_while(&mut running, |running| *running >= Self::AT_ONCE);
+        *running += 1;
+        Turn(self)
+    }
 }
 
 /// Orders worktrees by when they were last modified, newest first; the undated (missing ones
@@ -385,7 +443,7 @@ impl Repo {
     /// Counts of uncommitted changes, by file, like `git status --porcelain`. Unmerged files
     /// are in none of the counts.
     pub fn changes(&self) -> Result<Changes> {
-        Ok(self.read_status(false)?.changes)
+        Ok(self.status()?.changes)
     }
 
     /// The counts of [`Repo::changes`], and when the worktree was last modified: the newest of
@@ -393,10 +451,6 @@ impl Repo {
     /// still on disk), of its index, and of its `HEAD` and `logs/HEAD`. Only the files the status
     /// already lists are looked at, never every tracked file.
     pub fn status(&self) -> Result<Status> {
-        self.read_status(true)
-    }
-
-    fn read_status(&self, date: bool) -> Result<Status> {
         let repo = self.local();
         let platform = repo
             .status(gix::progress::Discard)?
@@ -407,10 +461,8 @@ impl Repo {
         let mut files = Vec::new();
         for item in platform.into_iter(Vec::new())? {
             let item = item?;
-            if date {
-                if let Ok(path) = gix::path::try_from_bstr(item.location()) {
-                    files.push(self.work_dir.join(path));
-                }
+            if let Ok(path) = gix::path::try_from_bstr(item.location()) {
+                files.push(self.work_dir.join(path));
             }
             match item {
                 StatusItem::TreeIndex(_) => changes.staged += 1,
@@ -428,15 +480,11 @@ impl Repo {
                 StatusItem::IndexWorktree(_) => {}
             }
         }
-        let modified = date
-            .then(|| {
-                newest(
-                    files
-                        .into_iter()
-                        .chain(git_files(repo.git_dir(), repo.index_path())),
-                )
-            })
-            .flatten();
+        let modified = newest(
+            files
+                .into_iter()
+                .chain(git_files(repo.git_dir(), repo.index_path())),
+        );
         Ok(Status { changes, modified })
     }
 
@@ -525,23 +573,34 @@ impl Repo {
         Ok(all)
     }
 
-    /// [`Repo::worktrees`], each with when it was last modified (a status of each, read at
-    /// once on threads of their own), newest first, see [`sort_by_modified`].
-    pub fn dated_worktrees(&self) -> Result<Vec<Dated>> {
-        let trust_full = self.trust_full;
-        let mut dated: Vec<Dated> = std::thread::scope(|scope| {
-            let jobs: Vec<_> = self
-                .worktrees()?
-                .into_iter()
-                .map(|worktree| {
-                    scope.spawn(move || Dated {
-                        modified: worktree.modified(trust_full),
-                        worktree,
-                    })
-                })
-                .collect();
-            anyhow::Ok(jobs.into_iter().filter_map(|job| job.join().ok()).collect())
-        })?;
+    /// [`Repo::worktrees`], each with when it was last modified (a status of each, by
+    /// `statuses`), newest first, see [`sort_by_modified`]. Once `stop` says so no other status
+    /// is read, and the worktrees left stay undated.
+    pub fn dated_worktrees(
+        &self,
+        statuses: &Statuses,
+        stop: impl Fn() -> bool + Sync,
+    ) -> Result<Vec<Dated>> {
+        let mut dated: Vec<Dated> = self
+            .worktrees()?
+            .into_iter()
+            .map(|worktree| Dated {
+                worktree,
+                modified: None,
+            })
+            .collect();
+        let left = Mutex::new(dated.iter_mut());
+        let next = || left.lock().next().filter(|_| !stop());
+        let read = || {
+            while let Some(dated) = next() {
+                dated.modified = dated.worktree.modified(self.trust_full, statuses);
+            }
+        };
+        std::thread::scope(|scope| {
+            for reader in [(); Statuses::AT_ONCE].map(|()| scope.spawn(read)) {
+                let _ = reader.join();
+            }
+        });
         sort_by_modified(&mut dated);
         Ok(dated)
     }
@@ -621,10 +680,10 @@ pub struct Details {
 
 impl Worktree {
     /// Reads its [`Details`], opening it as a repository of its own. Fails when it is missing.
-    pub fn details(&self, trust_full: bool) -> Result<Details> {
+    pub fn details(&self, trust_full: bool, statuses: &Statuses) -> Result<Details> {
         anyhow::ensure!(!self.missing, "missing");
         let repo = self.open(trust_full)?;
-        let status = repo.status()?;
+        let status = statuses.read(&repo)?;
         Ok(Details {
             changes: status.changes,
             upstream: repo.upstream()?,
@@ -645,11 +704,11 @@ impl Worktree {
 
     /// When it was last modified, with a status of its files (see [`Repo::status`]); `None`
     /// when it is missing or can't be read.
-    pub fn modified(&self, trust_full: bool) -> Option<SystemTime> {
+    pub fn modified(&self, trust_full: bool, statuses: &Statuses) -> Option<SystemTime> {
         if self.missing {
             return None;
         }
-        self.open(trust_full).ok()?.status().ok()?.modified
+        statuses.read(&self.open(trust_full).ok()?).ok()?.modified
     }
 
     /// Opens it as a repository of its own. Fails when its folder isn't the root of a worktree

@@ -9,7 +9,7 @@ use tempfile::TempDir;
 use super::{
     summary::{
         sort_by_modified, Changes, Commit, Dated, Head, InProgress, Operation, Remote, Repo,
-        Upstream, Worktree,
+        Status, Statuses, Upstream, Worktree,
     },
     test::{create_commit_with_message, empty_git_repo, exec_git_args},
 };
@@ -802,7 +802,9 @@ fn changes_and_status_agree() {
 #[test]
 fn dated_worktrees_newest_first_with_the_missing_last() {
     let fleet = Fleet::new();
-    let dated = open(&fleet.main).dated_worktrees().unwrap();
+    let dated = open(&fleet.main)
+        .dated_worktrees(&Statuses::default(), || false)
+        .unwrap();
     let got: Vec<_> = dated
         .iter()
         .map(|d| {
@@ -839,7 +841,9 @@ fn canonical_or_raw(path: &Path) -> PathBuf {
 #[test]
 fn dated_worktrees_from_a_linked_worktree_include_the_main_one() {
     let fleet = Fleet::new();
-    let dated = open(&fleet.ahead).dated_worktrees().unwrap();
+    let dated = open(&fleet.ahead)
+        .dated_worktrees(&Statuses::default(), || false)
+        .unwrap();
     // from `ahead`: main, dirty, detached and gone; main is dated by its git files
     let main = dated
         .iter()
@@ -916,7 +920,7 @@ fn details_of_each_worktree() {
             .iter()
             .find(|w| canonical_or_raw(&w.path) == canonical_or_raw(dir))
             .unwrap()
-            .details(true)
+            .details(true, &Statuses::default())
     };
 
     let dirty = details_of(&fleet.dirty).unwrap();
@@ -955,7 +959,7 @@ fn details_of_each_worktree() {
         .iter()
         .find(|w| canonical(&w.path) == canonical(&fleet.main))
         .unwrap()
-        .details(true)
+        .details(true, &Statuses::default())
         .unwrap();
     assert!(main.changes.is_clean());
     assert_eq!(main.upstream.unwrap().ahead, 0);
@@ -967,9 +971,9 @@ fn details_of_a_missing_worktree_fail() {
     let fleet = Fleet::new();
     let worktrees = open(&fleet.main).worktrees().unwrap();
     let gone = worktrees.iter().find(|w| w.missing).unwrap();
-    assert!(gone.details(true).is_err());
+    assert!(gone.details(true, &Statuses::default()).is_err());
     assert_eq!(gone.quick_modified(), None);
-    assert_eq!(gone.modified(true), None);
+    assert_eq!(gone.modified(true, &Statuses::default()), None);
 }
 
 #[test]
@@ -992,7 +996,10 @@ fn quick_modified_reads_the_git_dir_only() {
         .iter()
         .find(|w| canonical_or_raw(&w.path) == canonical_or_raw(&fleet.dirty))
         .unwrap();
-    assert_eq!(dirty.modified(true), Some(fleet.ago(10)));
+    assert_eq!(
+        dirty.modified(true, &Statuses::default()),
+        Some(fleet.ago(10))
+    );
 }
 
 #[test]
@@ -1039,11 +1046,67 @@ fn a_worktree_with_a_broken_git_file_is_not_its_parent_repository() {
         .iter()
         .find(|w| canonical_or_raw(&w.path) == canonical_or_raw(&nested))
         .expect("the nested worktree");
-    assert!(entry.details(true).is_ok());
-    assert!(entry.modified(true).is_some());
+    assert!(entry.details(true, &Statuses::default()).is_ok());
+    assert!(entry.modified(true, &Statuses::default()).is_some());
 
     fs::write(nested.join(".git"), "garbage\n").unwrap();
     // the folder is still there, but it would open as the main worktree around it
-    assert!(entry.details(true).is_err());
-    assert_eq!(entry.modified(true), None);
+    assert!(entry.details(true, &Statuses::default()).is_err());
+    assert_eq!(entry.modified(true, &Statuses::default()), None);
+}
+
+#[test]
+fn a_few_statuses_are_read_at_a_time_and_one_that_waits_is_read_once_for_all() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    let statuses = Statuses::default();
+    let [now, most, read] = [0; 3].map(AtomicUsize::new);
+    let status = |delay| {
+        read.fetch_add(1, SeqCst);
+        most.fetch_max(now.fetch_add(1, SeqCst) + 1, SeqCst);
+        std::thread::sleep(std::time::Duration::from_millis(delay));
+        now.fetch_sub(1, SeqCst);
+        Ok(Status::default())
+    };
+    std::thread::scope(|scope| {
+        for name in 0..8 {
+            let (statuses, status) = (&statuses, &status);
+            let path = PathBuf::from(name.to_string());
+            scope.spawn(move || statuses.read_with(&path, || status(5)).unwrap());
+        }
+    });
+    assert_eq!(read.swap(0, SeqCst), 8);
+    assert_eq!(most.load(SeqCst), Statuses::AT_ONCE);
+
+    // the ones who ask while it waits for its turn share it; who asks while it is read may have
+    // changed a file since, and has it read again
+    let path = Path::new("shared");
+    let (started, start) = std::sync::mpsc::channel();
+    let (go, gate) = std::sync::mpsc::channel::<()>();
+    let gate = parking_lot::Mutex::new(gate);
+    std::thread::scope(|scope| {
+        for name in 0..Statuses::AT_ONCE {
+            let (statuses, status, gate, started) = (&statuses, &status, &gate, started.clone());
+            let busy = PathBuf::from(format!("busy {name}"));
+            scope.spawn(move || {
+                let read = || {
+                    started.send(()).unwrap();
+                    gate.lock().recv().unwrap();
+                    status(0)
+                };
+                statuses.read_with(&busy, read).unwrap()
+            });
+        }
+        (0..Statuses::AT_ONCE).for_each(|_| start.recv().unwrap());
+        for _ in 0..3 {
+            scope.spawn(|| statuses.read_with(path, || status(100)).unwrap());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert_eq!(read.load(SeqCst), 0);
+        (0..Statuses::AT_ONCE).for_each(|_| go.send(()).unwrap());
+        while read.load(SeqCst) <= Statuses::AT_ONCE {
+            std::thread::yield_now();
+        }
+        statuses.read_with(path, || status(0)).unwrap();
+    });
+    assert_eq!(read.load(SeqCst), Statuses::AT_ONCE + 2);
 }

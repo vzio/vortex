@@ -359,6 +359,7 @@ async fn outside_of_a_repository_l_is_the_keymaps_and_there_is_no_git_stat() {
             Instant::now(),
             vortex_view::editor::DashboardBackground::Off,
         ),
+        Default::default(),
     );
     assert!(!stats.git);
     assert!(!stats.shows_git());
@@ -406,6 +407,7 @@ async fn the_stats_of_a_repository_load_and_settle() {
         Arc::new(test_syntax_loader(None)),
         Default::default(),
         timeline,
+        Default::default(),
     );
     assert!(stats.git && stats.shows_git());
     let deadline = Instant::now() + Duration::from_secs(20);

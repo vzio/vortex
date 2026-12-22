@@ -363,6 +363,7 @@ fn load(editor: &Editor, dir: PathBuf) -> (Arc<Stats>, Timeline) {
         editor.syn_loader.load_full(),
         editor.config().changes.clone(),
         timeline,
+        crate::commands::worktrees::statuses(editor),
     );
     (stats, timeline)
 }
