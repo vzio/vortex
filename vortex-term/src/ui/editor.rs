@@ -58,6 +58,8 @@ pub struct EditorView {
     focused: Option<(ViewId, DocumentId)>,
     /// Where the statuslines drew the elements a click acts on, in the last frame.
     status_spots: std::cell::RefCell<Vec<statusline::Spot>>,
+    /// The range a mouse press made in select mode, to tell a click from a drag on release.
+    mouse_down_range: Option<Range>,
 }
 
 #[derive(Debug, Clone)]
@@ -92,6 +94,7 @@ impl EditorView {
             focused: None,
             status_spots: Default::default(),
             modebar: None,
+            mouse_down_range: None,
         }
     }
 
@@ -1482,7 +1485,7 @@ impl EditorView {
                             pos,
                             true,
                         );
-                        editor.mouse_down_range = Some(primary);
+                        self.mouse_down_range = Some(primary);
                         doc.set_selection(view_id, Selection::single(primary.anchor, primary.head));
                     } else {
                         doc.set_selection(view_id, Selection::point(pos));
@@ -1573,7 +1576,7 @@ impl EditorView {
 
                 let (view, doc) = current!(cxt.editor);
 
-                let should_yank = match cxt.editor.mouse_down_range.take() {
+                let should_yank = match self.mouse_down_range.take() {
                     Some(down_range) => doc.selection(view.id).primary() != down_range,
                     None => {
                         // This should not happen under normal cases. We fall back to the original

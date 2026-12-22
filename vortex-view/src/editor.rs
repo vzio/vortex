@@ -2026,7 +2026,6 @@ pub struct Editor {
     /// times during rendering and should not be set by other functions.
     pub handlers: Handlers,
 
-    pub mouse_down_range: Option<Range>,
     pub cursor_cache: CursorCache,
     pub workspace_trust: WorkspaceTrust,
 }
@@ -2190,7 +2189,6 @@ impl Editor {
             config_events: unbounded_channel(),
             needs_redraw: false,
             handlers,
-            mouse_down_range: None,
             cursor_cache: CursorCache::default(),
             cwd: WorkingDir::new(),
             workspace_trust,
