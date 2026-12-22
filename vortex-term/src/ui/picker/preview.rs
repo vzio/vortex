@@ -12,7 +12,7 @@ use tui::{buffer::Buffer as Surface, widgets::Block};
 
 use tui::widgets::Widget;
 
-use std::{io::Read, path::Path, sync::Arc};
+use std::{cell::Cell, collections::HashMap, io::Read, path::Path, sync::Arc};
 
 use vortex_core::{char_idx_at_visual_offset, text_annotations::TextAnnotations};
 use vortex_view::{
@@ -46,6 +46,41 @@ pub type FileLocation<'a> = (PathOrId<'a>, Option<(usize, usize)>);
 
 /// How much of a binary file its preview shows: more rows than a preview has.
 const BINARY_PREVIEW_BYTES: u64 = 16 * 1024;
+
+/// How many files a picker keeps read, each with its syntax tree. Past that the one shown longest
+/// ago goes: going through a long list, or the last picker kept for `'`, holds no more.
+const MAX_PREVIEWS: usize = 64;
+
+/// The previews a picker read, and when each was last shown.
+#[derive(Default)]
+pub(super) struct PreviewCache {
+    previews: HashMap<Arc<Path>, (CachedPreview, Cell<u64>)>,
+    shown: Cell<u64>,
+}
+
+impl PreviewCache {
+    /// The preview of `path` if it was read, to be shown now.
+    fn show(&self, path: &Path) -> Option<(&Arc<Path>, &CachedPreview)> {
+        let (path, (preview, shown)) = self.previews.get_key_value(path)?;
+        self.shown.set(self.shown.get() + 1);
+        shown.set(self.shown.get());
+        Some((path, preview))
+    }
+
+    pub(super) fn get_mut(&mut self, path: &Path) -> Option<&mut CachedPreview> {
+        self.previews.get_mut(path).map(|(preview, _)| preview)
+    }
+
+    fn insert(&mut self, path: Arc<Path>, preview: CachedPreview) {
+        if self.previews.len() >= MAX_PREVIEWS {
+            let oldest = self.previews.iter().min_by_key(|(_, (_, shown))| shown);
+            if let Some(path) = oldest.map(|(path, _)| path.clone()) {
+                self.previews.remove(&path);
+            }
+        }
+        self.previews.insert(path, (preview, Cell::default()));
+    }
+}
 
 pub enum CachedPreview {
     Document(Box<Document>),
@@ -117,11 +152,10 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
                     return Some((Preview::EditorDocument(doc), range));
                 }
 
-                if self.preview_cache.contains_key(path) {
-                    // NOTE: we use `HashMap::get_key_value` here instead of indexing so we can
-                    // retrieve the `Arc<Path>` key. The `path` in scope here is a `&Path` and
-                    // we can cheaply clone the key for the preview highlight handler.
-                    let (path, preview) = self.preview_cache.get_key_value(path).unwrap();
+                if self.preview_cache.previews.contains_key(path) {
+                    // NOTE: the `Arc<Path>` key, not the `&Path` in scope, as we can cheaply clone
+                    // it for the preview highlight handler.
+                    let (path, preview) = self.preview_cache.show(path).unwrap();
                     // (Only for a language: highlighting a plain text file does nothing, but
                     // asking for it redraws the picker, which asks again.)
                     if matches!(preview, CachedPreview::Document(doc) if doc.syntax().is_none() && doc.language_config().is_some())
@@ -204,7 +238,8 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
                     })
                     .unwrap_or(CachedPreview::NotFound);
                 self.preview_cache.insert(path.clone(), preview);
-                Some((Preview::Cached(&self.preview_cache[&path]), range))
+                let (_, preview) = self.preview_cache.show(&path).unwrap();
+                Some((Preview::Cached(preview), range))
             }
             PathOrId::Id(id) => {
                 let doc = editor.documents.get(&id).unwrap();
@@ -376,6 +411,29 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
                 &cx.editor.theme,
                 decorations,
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_preview_shown_longest_ago_makes_room() {
+        let path = |n: usize| Arc::<Path>::from(Path::new(&n.to_string()));
+        let mut cache = PreviewCache::default();
+        for n in 0..MAX_PREVIEWS {
+            cache.insert(path(n), CachedPreview::NotFound);
+            cache.show(&path(n)).unwrap();
+        }
+        // back on the first one
+        cache.show(&path(0)).unwrap();
+        cache.insert(path(MAX_PREVIEWS), CachedPreview::NotFound);
+        assert_eq!(cache.previews.len(), MAX_PREVIEWS);
+        assert!(cache.show(&path(1)).is_none());
+        for kept in [0, 2, MAX_PREVIEWS - 1, MAX_PREVIEWS] {
+            assert!(cache.show(&path(kept)).is_some(), "{kept}");
         }
     }
 }
