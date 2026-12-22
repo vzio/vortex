@@ -33,6 +33,7 @@ mod test {
     mod command_line;
     mod commands;
     mod conflicts;
+    mod counter_screen;
     mod dashboard;
     mod debug;
     mod diff_layout;
