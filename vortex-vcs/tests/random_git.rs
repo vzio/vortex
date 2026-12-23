@@ -1,7 +1,10 @@
 //! Small repositories made and changed at random: the list of changes is what `git status` says,
 //! staging a file leaves the index that git leaves in a copy, and staging a hunk changes that hunk
-//! alone (see docs/development/testing.md).
+//! alone, and lines of a hunk those that a patch would (see docs/development/testing.md).
 #![cfg(feature = "git")]
+
+#[path = "random_git/lines.rs"]
+mod lines;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
