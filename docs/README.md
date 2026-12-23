@@ -18,10 +18,20 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | --- | --- |
 | [Git](guide/git/README.md) | Which feature answers which question |
 | [Diff view](guide/git/diff-view.md) | Two versions of a file side by side |
+| [Uncommitted changes](guide/git/uncommitted-changes.md) | A live list of what differs from the last commit |
+| [Staging hunks](guide/git/staging.md) | Staging, unstaging and reverting |
 | [Commit log](guide/git/commit-log.md) | Commits, and what they changed |
 | [Line and file history](guide/git/line-and-file-history.md) | The commits that changed a line or a file |
 | [Past versions](guide/git/past-versions.md) | A file as it was at a commit |
 | [Inline blame](guide/git/blame.md) | Who last changed a line |
+| [Conflicts](guide/git/conflicts.md) | Merge conflicts as diagnostics |
+| [Worktrees](guide/git/worktrees.md) | Working in several checkouts |
+
+### Watching, debugging, practising
+
+| Page | What it covers |
+| --- | --- |
+| [Watch mode](guide/watch-mode.md) | Following and reviewing changes that other programs make |
 
 ### Markdown
 

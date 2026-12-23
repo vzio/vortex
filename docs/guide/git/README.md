@@ -19,7 +19,7 @@ leaving the editor.
 | Who last changed this line? | [Inline blame](blame.md) | `space B` |
 | Where are the merge conflicts? | [Conflicts](conflicts.md) | `]d` |
 | Work in another checkout of the repository | [Worktrees](worktrees.md) | `:worktrees` |
-| Follow what another program is changing | [Watch mode](../watch-mode.md) | `:watch-changes` |
+| Follow what another program is changing | [Watch mode](../watch-mode.md) | `:watch` |
 
 ## The gutter and moving between changes
 
