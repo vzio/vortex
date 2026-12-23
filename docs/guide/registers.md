@@ -101,7 +101,11 @@ paste = { command = "tee", args = ["/tmp/clipboard"] }
 ```
 
 `yank` is the command that prints the clipboard, and `paste` the one that receives the new text on
-its input. The optional `paste-primary` receives what you yank to `*`.
+its input. The optional `paste-primary` receives what you yank to `*`, and the optional
+`yank-primary` prints it back.
+
+`tmux`, `pasteboard` and custom commands without `yank-primary` have no primary selection to read.
+There `"*p` and a middle click paste what you last yanked to `*` in Vortex.
 
 ## Commands
 
@@ -117,11 +121,3 @@ its input. The optional `paste-primary` receives what you yank to `*`.
 In [`[editor]`](../reference/configuration.md#editor): `default-yank-register`,
 `mouse-yank-register` and
 [`clipboard-provider`](../reference/configuration.md#editorclipboard-provider).
-
-## Limitations
-
-- With `tmux`, `pasteboard` and custom commands without `paste-primary`, there is no separate
-  primary clipboard. Text yanked to `*` is not readable from there: `"*p` pastes nothing with `tmux`
-  and `pasteboard`, and neither does a middle click.
-- With custom commands, `"*p` reads with `yank`, so it pastes the system clipboard even when
-  `yank-primary` is set.

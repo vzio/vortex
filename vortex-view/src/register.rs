@@ -112,11 +112,18 @@ impl Registers {
                     '*' => ClipboardType::Selection,
                     _ => unreachable!(),
                 };
-                let contents = self
-                    .clipboard_provider
-                    .load()
-                    .get_contents(&clipboard_type)?;
+                let read = self.clipboard_provider.load().get_contents(&clipboard_type);
                 let saved_values = self.inner.entry(name).or_default();
+                let contents = match read {
+                    // a clipboard that can't be read holds what was written to it
+                    Err(ClipboardError::ReadingNotSupported) => saved_values
+                        .iter()
+                        .rev()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join(NATIVE_LINE_ENDING.as_str()),
+                    read => read?,
+                };
 
                 if !contents_are_saved(saved_values, &contents) {
                     anyhow::bail!("Failed to push to register {name}: clipboard does not match register contents");
