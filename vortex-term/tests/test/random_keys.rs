@@ -767,6 +767,11 @@ fn enter_on_the_page_of_an_empty_file_has_no_link_to_follow() {
 }
 
 #[test]
+fn a_new_line_after_nothing_but_an_empty_node_is_indented() {
+    replay("a.nix", "`", false, "<gt>O<C-s>\u{200d}<esc>uo/<esc>O<esc>");
+}
+
+#[test]
 fn a_few_random_keys() {
     hunt(0..12, 25);
 }
