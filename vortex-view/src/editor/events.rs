@@ -45,10 +45,10 @@ impl Editor {
                 }
 
                 _ = vortex_event::redraw_requested() => {
-                    if  !self.needs_redraw{
+                    if !self.needs_redraw {
                         self.needs_redraw = true;
                         let timeout = Instant::now() + Duration::from_millis(33);
-                        if timeout < self.idle_timer.deadline() && timeout < self.redraw_timer.deadline(){
+                        if timeout < self.redraw_timer.deadline() {
                             self.redraw_timer.as_mut().reset(timeout)
                         }
                     }
@@ -60,7 +60,10 @@ impl Editor {
 
                 _ = &mut self.redraw_timer  => {
                     self.redraw_timer.as_mut().reset(Instant::now() + Duration::from_secs(86400 * 365 * 30));
-                    return EditorEvent::Redraw
+                    // unless something else drew it meanwhile
+                    if self.needs_redraw {
+                        return EditorEvent::Redraw
+                    }
                 }
                 _ = &mut self.idle_timer  => {
                     return EditorEvent::IdleTimer
