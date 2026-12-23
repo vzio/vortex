@@ -73,12 +73,14 @@ pub fn settle(editor: &mut Editor, session: DebugAdapterId, outcome: &Outcome, m
 }
 
 /// Continues a thread whose hit the engine took.
-fn continue_hit(editor: &Editor, key: ThreadKey) {
+fn continue_hit(editor: &mut Editor, key: ThreadKey) {
     let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return;
     };
+    let requester = client.requester();
     let alone = hits_alone(editor, key.session);
-    let request = client.requester().continue_with(key.thread, alone);
+    editor.debug.stops.sending(key);
+    let request = requester.continue_with(key.thread, alone);
     tokio::spawn(async move {
         if let Err(err) = request.await {
             log::debug!("continue of a hit: {err}");
@@ -111,6 +113,7 @@ pub fn on_stopped(
     match taken {
         Some(Taken::Continued) => {
             // the client continued it: only the record
+            editor.debug.stops.sending(key);
             if let HitKind::Line { path, line } =
                 editor.debug.engine.classify(session, &ids, |_| false)
             {

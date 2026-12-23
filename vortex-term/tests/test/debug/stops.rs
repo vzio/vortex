@@ -84,6 +84,40 @@ async fn no_breakpoint_of_another_thread_is_lost_while_playback_steps() -> anyho
     e.h.finish().await
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_late_event_that_all_threads_run_drops_no_breakpoint() -> anyhow::Result<()> {
+    // thread 2 comes to your breakpoint between the request that runs thread 1 and the event
+    // that every thread runs
+    let mut e = env(|p| {
+        Script::new(p)
+            .lines()
+            .threads()
+            .non_stop()
+            .late_continued(2000)
+            .thread_program(
+                1,
+                vec![Stop::new(2, "step"), Stop::new(3, "step").delay(4000)],
+            )
+            .thread_program(2, vec![Stop::new(20, "step").thread(2).delay(1500)])
+    })
+    .await?;
+    e.breakpoint(20);
+    e.launch()?;
+    e.settled(1).await;
+    e.h.until("the engine ready", is_ready).await;
+    e.debug_mode().await?;
+    let two = key(&e, 2);
+    e.h.keys("l").await?;
+    assert_eq!(spectated(&e.h.app), "1");
+    e.h.until("the breakpoint of thread 2", |app| spectated(app) == "2")
+        .await;
+    // the event comes
+    e.h.pump_for(std::time::Duration::from_millis(1500)).await;
+    assert!(debug::playback::is_stopped(&e.h.app.editor, two));
+    assert_eq!(shown_line(&e), Some(20));
+    e.h.finish().await
+}
+
 fn lines(lines: &[u64]) -> Vec<Stop> {
     lines.iter().map(|line| Stop::new(*line, "step")).collect()
 }

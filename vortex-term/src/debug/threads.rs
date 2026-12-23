@@ -22,7 +22,7 @@ use crate::job;
 pub fn sending(editor: &mut Editor, key: ThreadKey) -> Moment {
     let stops = &mut editor.debug.stops;
     stops.interrupted.take_if(|thread| *thread == key);
-    stops.now()
+    stops.sending(key)
 }
 
 /// The answer to a request for `key` sent at the moment `sent`: it runs again, and with `every`

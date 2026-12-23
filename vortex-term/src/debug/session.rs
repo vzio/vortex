@@ -333,6 +333,16 @@ fn handle_other_event(editor: &mut Editor, id: DebugAdapterId, event: Event) -> 
                 resumed.extend(client.thread_states.keys().copied());
                 resumed.extend(client.thread_id);
             }
+            // another thread that stopped after the request went out is still stopped
+            let key = |thread| ThreadKey {
+                session: id,
+                thread,
+            };
+            let stops = &mut editor.debug.stops;
+            resumed.retain(|thread| {
+                *thread == thread_id || stops.runs_with(key(thread_id), key(*thread))
+            });
+            stops.sent_is_known(key(thread_id));
             threads::resumed(editor, id, &resumed);
             return stopped_before || editor.debug.status != status;
         }

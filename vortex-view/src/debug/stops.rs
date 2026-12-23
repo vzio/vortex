@@ -30,6 +30,9 @@ pub struct Stops {
     threads: HashMap<ThreadKey, Moment>,
     /// The last stop of every thread of a session at once.
     sessions: HashMap<DebugAdapterId, Moment>,
+    /// When the last request that runs each thread went out, until the thread stops or the
+    /// adapter says it runs.
+    sent: HashMap<ThreadKey, Moment>,
     loading: Option<Loading>,
     /// The thread whose step was on its way when another thread's stop ended playback: where it
     /// arrives doesn't take the view from that stop.
@@ -47,6 +50,7 @@ impl Stops {
         self.count += 1;
         if let Some(key) = key {
             self.threads.insert(key, self.count);
+            self.sent.remove(&key);
         }
         if all || key.is_none() {
             self.sessions.insert(session, self.count);
@@ -58,6 +62,25 @@ impl Stops {
         let thread = self.threads.get(&key).copied().unwrap_or(0);
         let session = self.sessions.get(&key.session).copied().unwrap_or(0);
         thread.max(session) > moment
+    }
+
+    /// A request that runs `key` goes out now.
+    pub fn sending(&mut self, key: ThreadKey) -> Moment {
+        self.sent.insert(key, self.count);
+        self.count
+    }
+
+    /// The adapter says `key` runs, and every other thread with it: whether `other` does. One
+    /// that stopped after the request went out doesn't: the event is about that request.
+    pub fn runs_with(&self, key: ThreadKey, other: ThreadKey) -> bool {
+        self.sent
+            .get(&key)
+            .is_none_or(|sent| !self.stopped_since(other, *sent))
+    }
+
+    /// The adapter said `key` runs.
+    pub fn sent_is_known(&mut self, key: ThreadKey) {
+        self.sent.remove(&key);
     }
 
     /// The frames of the last stop start loading.
@@ -96,12 +119,14 @@ impl Stops {
     /// `key` ended.
     pub fn exited(&mut self, key: ThreadKey) {
         self.threads.remove(&key);
+        self.sent.remove(&key);
         self.interrupted.take_if(|thread| *thread == key);
     }
 
     /// `session` ended.
     pub fn session_ended(&mut self, session: DebugAdapterId) {
         self.threads.retain(|key, _| key.session != session);
+        self.sent.retain(|key, _| key.session != session);
         self.sessions.remove(&session);
         self.loading.take_if(|loading| loading.session == session);
         self.interrupted.take_if(|key| key.session == session);
@@ -134,6 +159,21 @@ mod tests {
         stops.stopped(session, Some(key(2)), true);
         assert!(stops.stopped_since(key(1), sent));
         assert!(stops.stopped_since(key(3), sent));
+    }
+
+    #[test]
+    fn an_event_says_nothing_about_a_thread_that_stopped_since_its_request() {
+        let session = DebugAdapterId::default();
+        let mut stops = Stops::default();
+        stops.stopped(session, Some(key(2)), false);
+        stops.sending(key(1));
+        assert!(stops.runs_with(key(1), key(2)), "it stopped before");
+        stops.stopped(session, Some(key(2)), false);
+        assert!(!stops.runs_with(key(1), key(2)));
+        assert!(stops.runs_with(key(1), key(3)));
+        // the adapter runs it by itself: there is no request to compare with
+        stops.sent_is_known(key(1));
+        assert!(stops.runs_with(key(1), key(2)));
     }
 
     #[test]

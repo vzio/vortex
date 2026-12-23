@@ -152,6 +152,8 @@
 //!   `FakeAdapter::suspended`) and answers `True`; with `Script::no_freeze()` it answers that
 //!   there is no script interpreter and suspends nothing. `Script::late_hints(ms)` sends the
 //!   events with `preserveFocusHint: true` `ms` after the focus thread's.
+//!   (Of any adapter: `Script::late_continued(ms)` sends the `continued` event `ms` after the
+//!   answer, so that another thread's `stopped` can come between.)
 //!   With `Stop::delay`, the burst comes when the first of the threads that moved arrives (at
 //!   once when one of them isn't delayed); a thread still on its way has no event until it
 //!   arrives, and then sends its own `stopped`, alone.
@@ -408,6 +410,7 @@ pub struct Script {
     no_freeze: bool,
     /// `like_lldb`: the hinted events of a burst come this many ms after the focus one.
     late_hints_ms: u64,
+    late_continued_ms: u64,
     /// js-debug style: `setBreakpoints` answers unverified, `breakpoint` events say the rest.
     pending_breakpoints: bool,
     /// `scopes`/`variables` answers wait for this many requests, then go out reversed.
@@ -451,6 +454,7 @@ impl Script {
             lldb: false,
             no_freeze: false,
             late_hints_ms: 0,
+            late_continued_ms: 0,
             pending_breakpoints: false,
             hold: 0,
             slow_breakpoints: None,
@@ -517,6 +521,12 @@ impl Script {
     }
     /// `like_lldb`: the events with `preserveFocusHint: true` of a burst come `ms` after the
     /// focus thread's (default 0: all back to back, in thread order).
+    pub fn late_continued(mut self, ms: u64) -> Script {
+        self.late_continued_ms = ms;
+        self
+    }
+
+    /// See the module docs.
     pub fn late_hints(mut self, ms: u64) -> Script {
         self.late_hints_ms = ms;
         self
@@ -1737,10 +1747,17 @@ impl Session {
                 } else {
                     self.respond(&req, None);
                 }
-                self.out.event(
-                    "continued",
-                    json!({"threadId": thread, "allThreadsContinued": !single}),
-                );
+                let out = self.out.clone();
+                let late = script.late_continued_ms;
+                let body = json!({"threadId": thread, "allThreadsContinued": !single});
+                if late == 0 {
+                    out.event("continued", body);
+                } else {
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(late)).await;
+                        out.event("continued", body);
+                    });
+                }
                 let mode = if req.command == "continue" {
                     Mode::Continue
                 } else {
