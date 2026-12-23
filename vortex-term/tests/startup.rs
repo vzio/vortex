@@ -41,6 +41,8 @@ impl Opened {
             .filter(|event| matches!(event.kind, EventKind::Access(AccessKind::Open(_))))
             .flat_map(|event| event.paths)
             .filter(|path| path.is_file())
+            // its own log, in a directory it makes, which the watcher sees only when it is quick
+            .filter(|path| !path.ends_with("vortex.log"))
             .collect()
     }
 }
