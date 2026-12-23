@@ -218,13 +218,13 @@ impl DiffView {
     }
 
     /// Closes the view (`q`, `Esc`): its window shows what it covered, and the lists it was
-    /// opened from come back (see [`FileNav::closed`]).
+    /// opened from come back (see [`super::FileNav::closed`]).
     pub(super) fn close(&mut self, editor: &Editor) -> EventResult {
         self.leave(editor, true)
     }
 
     /// Closes the view, the lists it was opened from back on the compositor; `tell` calls
-    /// [`FileNav::closed`].
+    /// [`super::FileNav::closed`].
     pub(super) fn leave(&mut self, editor: &Editor, tell: bool) -> EventResult {
         let view = editor.tree.focus;
         let lists = std::mem::take(&mut self.lists);

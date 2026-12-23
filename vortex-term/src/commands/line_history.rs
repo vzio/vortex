@@ -360,7 +360,7 @@ pub(crate) fn open(editor: &mut Editor) -> Option<CommitLog> {
     open_in(editor, None)
 }
 
-/// Opens the history of the current buffer in `mode`, or as [`open`] chooses.
+/// Opens the history of the current buffer in `mode`, or as [`open()`] chooses.
 pub(crate) fn open_in(editor: &mut Editor, mode: Option<Mode>) -> Option<CommitLog> {
     let spec = read_spec(editor)?;
     let mode = mode.unwrap_or(if covers_every_line(editor, &spec.lines) {

@@ -142,7 +142,8 @@ struct Laid {
     version: i32,
     widths: page::Widths,
     theme: String,
-    /// The drawings of diagram commands that had arrived (see [`crate::diagram::generation`]).
+    /// The drawings of diagram commands that had arrived (see
+    /// [`crate::diagram::Drawings::generation`]).
     diagrams: usize,
     /// A Folio document's: Codex's facts and the Folio window it was drawn with, and the
     /// snippets shown as they are today (see [`crate::folios::show`]).

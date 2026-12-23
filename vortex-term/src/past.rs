@@ -8,7 +8,7 @@
 //! version it is, with the commit's hunks marked against the other side as watch mode marks its
 //! changes. The lists (or the diff) it was opened from wait, set aside: they come back when it
 //! is closed while you look at it (`q`, `:q`, `:q!`, `:bc`), and are dropped when it leaves
-//! every window or closes any other way ([`before_frame`]). It can't be edited, and insert mode is
+//! every window or closes any other way (`before_frame`). It can't be edited, and insert mode is
 //! refused on it ([`refuses_insert`]). Nothing is read before the key is pressed, nothing is
 //! written.
 
@@ -428,7 +428,7 @@ pub fn focused(editor: &Editor) -> Option<DocumentId> {
 }
 
 /// `q`, `:q`, `:q!` and `:bc` on the focused past version: it closes, and what it set aside
-/// comes back ([`before_frame`]).
+/// comes back (`before_frame`).
 pub fn close(editor: &mut Editor, doc: DocumentId) {
     let open = editor.extensions.get_or_default::<Open>();
     open.closed.push(doc);

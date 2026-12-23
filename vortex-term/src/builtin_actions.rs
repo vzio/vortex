@@ -4,7 +4,7 @@
 //! A feature offers actions with a [`Provider`]: a function of the editor that returns the
 //! actions that apply where the cursors are, each built with [`Action::new`] and labelled with
 //! [`Action::with_source`] (the menu shows the source next to the title, where a server's action
-//! shows the server's name). Adding a feature's actions is one more line in [`PROVIDERS`].
+//! shows the server's name). Adding a feature's actions is one more line in `PROVIDERS`.
 //!
 //! Providers run only when `space a` opens, on the main thread before the menu appears, so they
 //! must be quick: decide from what is in memory, or read a few small files (the saved macros
