@@ -651,6 +651,8 @@ impl Syntax {
                 injections[insert_position..].rotate_right(inserted);
             }
         }
+        // the pieces of a node go in together, before what is injected in the children between them
+        injections.sort_by_key(|injection| injection.range.start);
         injections
     }
 
