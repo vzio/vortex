@@ -9,7 +9,7 @@ use vortex_codex_layout::folio::{Folio, Missing};
 use vortex_view::Editor;
 
 use super::is_code;
-use crate::codex::session::{self, Map, Owner, Session};
+use crate::codex::session::{self, early::Early, Map, Owner, Session};
 
 /// What Codex has read so far.
 #[derive(Clone, Copy)]
@@ -20,6 +20,8 @@ pub struct Seen<'a> {
     pub behind: u64,
     /// See [`Session::untold`].
     pub untold: &'a HashSet<NodeId>,
+    /// See [`Session::early`].
+    pub early: &'a Early,
     /// See [`Session::servers_started`].
     pub started: bool,
     /// The imports of the whole repository are in: a package nothing imports is gone.
@@ -59,6 +61,7 @@ impl<'a> Seen<'a> {
             model: session.model.as_ref()?,
             behind: session.maps_behind(),
             untold: &session.untold,
+            early: &session.early,
             started: session.servers_started,
             imports_in: session.wants(Owner::Index) && session.weights_in(),
         })
@@ -95,6 +98,10 @@ impl<'a> Seen<'a> {
                 None | Some(Load::NotAsked | Load::Loading) => return Look::File(id),
                 Some(Load::Failed(_)) => return Look::Unknown,
                 Some(Load::Ready { .. }) => {}
+            }
+            // its server may know of it once it has loaded the workspace
+            if self.early.has(id) {
+                return Look::Unknown;
             }
             if self.untold.contains(&id) {
                 let path = model.root.join(file);

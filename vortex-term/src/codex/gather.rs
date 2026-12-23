@@ -30,7 +30,11 @@ use vortex_codex::model::{
 };
 use vortex_core::syntax::{config::RootMarkers, Loader};
 use vortex_core::Rope;
-use vortex_lsp::{lsp, Client, HiddenDocuments, LanguageServerId, OffsetEncoding};
+use vortex_lsp::{
+    lsp, settling::Settling, Client, HiddenDocuments, LanguageServerId, OffsetEncoding,
+};
+
+use super::session::early::LOADING;
 
 /// One thing to ask.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -169,6 +173,9 @@ pub enum Message {
         found: vortex_codex::scan::Found,
     },
     Update(Update),
+    /// The server that answers next about this file hasn't loaded the workspace (see
+    /// [`super::session::early`]).
+    Early(PathBuf, Arc<Settling>),
     /// Import sites counted by tree-sitter, by file (a batch of the background count).
     Sites(Vec<(PathBuf, u32)>),
     /// The background count of import sites is done.
@@ -267,7 +274,13 @@ impl Gather {
         let Some((uri, _document)) = self.document(client, path, &text, texts) else {
             anyhow::bail!("not a file");
         };
+        let early = !client.settling().has_loaded();
         let mut symbols = asks::document_symbols(client, &uri).await?;
+        if early && symbols.is_empty() {
+            symbols = sites.map(|sites| sites.definitions).unwrap_or_default();
+            anyhow::ensure!(!symbols.is_empty(), LOADING);
+            return Ok(symbols);
+        }
         if let Some(public) = sites.as_ref().and_then(|sites| sites.public.as_ref()) {
             vortex_codex::syntax::mark_public(&mut symbols, public);
         }
@@ -301,8 +314,27 @@ impl Gather {
         plan: &Plan,
         symbols_of: &mut HashMap<(PathBuf, u64), Vec<Symbol>>,
     ) {
-        if self.ask(job, plan, symbols_of).await.is_none() {
+        let client = job.server().and_then(|server| plan.servers.get(server));
+        let early = client.filter(|client| !client.settling().has_loaded());
+        if let Some(client) = early {
+            let settling = client.settling().clone();
+            self.send(Message::Early(job.file().to_path_buf(), settling));
+        }
+        if self
+            .ask(job, plan, early.is_some(), symbols_of)
+            .await
+            .is_none()
+        {
             self.unanswered(job, "unreadable".to_string());
+        }
+    }
+
+    /// Sends what came of `job`: nothing found is no answer when its server hadn't loaded the
+    /// workspace yet (`early`).
+    fn answer(&self, job: &Job, early: bool, update: Update) {
+        match early && is_empty(&update) {
+            true => self.unanswered(job, LOADING.to_string()),
+            false => self.send(Message::Update(update)),
         }
     }
 
@@ -340,6 +372,7 @@ impl Gather {
         &self,
         job: &Job,
         plan: &Plan,
+        early: bool,
         symbols_of: &mut HashMap<(PathBuf, u64), Vec<Symbol>>,
     ) -> Option<()> {
         let start = Instant::now();
@@ -367,7 +400,7 @@ impl Gather {
                         error: error.to_string(),
                     },
                 };
-                self.send(Message::Update(update));
+                self.answer(job, early, update);
             }
             Job::Calls {
                 file,
@@ -418,7 +451,7 @@ impl Gather {
                         return Some(());
                     }
                 };
-                self.send(Message::Update(update));
+                self.answer(job, early, update);
             }
             Job::Callers {
                 file,
@@ -452,14 +485,18 @@ impl Gather {
                     }
                     Err(error) => (Vec::new(), Some(error.to_string())),
                 };
-                self.send(Message::Update(Update::Callers {
-                    file: file.clone(),
-                    generation: *generation,
-                    function: symbol.name_at,
-                    callers,
-                    error,
-                    took: start.elapsed(),
-                }));
+                self.answer(
+                    job,
+                    early,
+                    Update::Callers {
+                        file: file.clone(),
+                        generation: *generation,
+                        function: symbol.name_at,
+                        callers,
+                        error,
+                        took: start.elapsed(),
+                    },
+                );
             }
             Job::Imports {
                 file,
@@ -510,7 +547,7 @@ impl Gather {
                         error: error.to_string(),
                     },
                 };
-                self.send(Message::Update(update));
+                self.answer(job, early, update);
             }
             Job::Related {
                 file,
@@ -532,8 +569,7 @@ impl Gather {
                     Relation::Definition => asks::definition(client, &uri, at).await,
                     Relation::TypeDefinition => asks::type_definition(client, &uri, at).await,
                     Relation::References => {
-                        self.references(client, &uri, file, *generation, at, *relation)
-                            .await;
+                        self.references(client, &uri, job, at, early).await;
                         return Some(());
                     }
                 };
@@ -544,17 +580,21 @@ impl Gather {
                     }
                     Err(error) => (Vec::new(), Vec::new(), Some(error.to_string())),
                 };
-                self.send(Message::Update(Update::Related {
-                    file: file.clone(),
-                    generation: *generation,
-                    symbol: at,
-                    relation: *relation,
-                    places,
-                    outside,
-                    first: true,
-                    done: true,
-                    error,
-                }));
+                self.answer(
+                    job,
+                    early,
+                    Update::Related {
+                        file: file.clone(),
+                        generation: *generation,
+                        symbol: at,
+                        relation: *relation,
+                        places,
+                        outside,
+                        first: true,
+                        done: true,
+                        error,
+                    },
+                );
             }
         }
         Some(())
@@ -595,17 +635,19 @@ impl Gather {
         &self,
         client: &Arc<Client>,
         uri: &lsp::Url,
-        file: &Path,
-        generation: u64,
+        job: &Job,
         at: (u32, u32),
-        relation: Relation,
+        early: bool,
     ) {
-        let mut first = true;
+        let (file, generation) = (job.file(), job.generation());
+        let relation = Relation::References;
+        let (mut first, mut any) = (true, false);
         let result = asks::references_streamed(client, uri, at, |locations| {
             let (places, _) = self.split(file, relation, locations);
             if places.is_empty() && !first {
                 return;
             }
+            any |= !places.is_empty();
             self.send(Message::Update(Update::Related {
                 file: file.to_path_buf(),
                 generation,
@@ -619,6 +661,10 @@ impl Gather {
             }));
         })
         .await;
+        if early && !any {
+            self.unanswered(job, LOADING.to_string());
+            return;
+        }
         self.send(Message::Update(Update::Related {
             file: file.to_path_buf(),
             generation,
@@ -728,6 +774,22 @@ async fn yield_to_others(client: &Client) {
             return;
         }
         seen = now;
+    }
+}
+
+/// Whether `update` says that there is nothing, though there was something to ask for.
+fn is_empty(update: &Update) -> bool {
+    match update {
+        Update::Edges { found, .. } => {
+            !found.is_empty() && found.iter().all(|found| found.count == 0)
+        }
+        Update::Calls { found, .. } => found.iter().all(|found| found.count == 0),
+        Update::Callers { callers, .. } => callers.is_empty(),
+        Update::Related {
+            places, outside, ..
+        } => places.is_empty() && outside.is_empty(),
+        // see `Gather::symbols`
+        Update::Symbols { .. } | Update::Failed { .. } | Update::Unanswered { .. } => false,
     }
 }
 

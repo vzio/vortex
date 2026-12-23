@@ -37,6 +37,7 @@
 //!   "delays_ms": { "workspace/symbol": 500 },
 //!   "pull_configuration": false,
 //!   "loading_ms": 0,
+//!   "loading_status": false,
 //!   "log": "/path/to/log.jsonl"
 //! }
 //! ```
@@ -110,7 +111,8 @@
 //!   `workspace/configuration` request with `items: [{"section": "fake"}]`; the client's answer
 //!   is logged like every received message.
 //! * `loading_ms`: after `initialized` the server loads for this long: it reports work done
-//!   progress, and answers every request with `[]` until it is over.
+//!   progress, and answers every request with `[]` until it is over. With `loading_status` it
+//!   says so with `experimental/serverStatus` instead.
 //! * `log`: a file path (truncated at start). Every received message (requests, notifications,
 //!   responses to the server's own requests) is appended as one line
 //!   `{"t_ms": <ms since start>, "message": <the raw JSON-RPC message>}`, flushed at once. When
@@ -344,12 +346,18 @@ fn handle_notification(
     match method {
         "exit" => return true,
         "initialized" if server.loading.load(Ordering::SeqCst) => {
-            let progress = |kind: &str| {
-                json!({
+            let outright = server.flag("loading_status");
+            let progress = |kind: &str| match outright {
+                true => json!({
+                    "jsonrpc": "2.0",
+                    "method": "experimental/serverStatus",
+                    "params": {"health": "ok", "quiescent": kind == "end"},
+                }),
+                false => json!({
                     "jsonrpc": "2.0",
                     "method": "$/progress",
                     "params": {"token": "loading", "value": {"kind": kind, "title": "Loading"}},
-                })
+                }),
             };
             server.send(&progress("begin"));
             let (server, end) = (server.clone(), progress("end"));

@@ -9,6 +9,7 @@ use vortex_core::Position;
 use vortex_term::application::Application;
 use vortex_view::editor::MarkdownViewStartup;
 
+use super::codex_cold::give_up_waiting;
 use super::codex_facts::Fixture;
 use super::codex_folio::{calls_script, APP, LONELY, ONE, START, TWO};
 use super::codex_minimap::until;
@@ -142,6 +143,21 @@ async fn a_server_that_loads_is_waited_for() {
     })
     .await;
     assert_eq!(relations(&text(&fixture.harness.app)), [CALL, MINE]);
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_loads_on_for_a_minute_is_no_answer() {
+    let script = |root: &Path| calls_script(root).loading_outright(60_000);
+    let mut fixture = document(script, None, 1).await;
+    let before = text(&fixture.harness.app);
+    fixture.keys(":folio-repin<ret>").await;
+    give_up_waiting(&mut fixture).await;
+    until(&mut fixture, "the refusal", |app| {
+        status(app).contains("Not repinned: no answer for src/app.rs")
+    })
+    .await;
+    assert_eq!(text(&fixture.harness.app), before);
     fixture.finish().await;
 }
 

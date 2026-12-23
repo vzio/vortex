@@ -367,6 +367,28 @@ fn a_failed_answer_of_callers_is_remembered_until_a_change() {
 }
 
 #[test]
+fn what_was_answered_too_early_is_forgotten_for_those_files_only() {
+    let mut model = model();
+    symbols(&mut model, "src/a.rs", vec![member("start", 0, 5)]);
+    symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+    calls(&mut model, "src/a.rs", 0, "src/b.rs", 0, 1);
+    let file = |path: &str| model.file(Path::new(path)).unwrap();
+    let (a, b) = (file("src/a.rs"), file("src/b.rs"));
+    let start = model.symbols(a)[0];
+    let generation = model.state(a).unwrap().generation;
+    model.forget_answers(&[a].into());
+    assert_eq!(model.edges().count(), 0);
+    // its symbols stay to be looked at, and are asked again; what is on its way is not taken
+    assert_eq!(model.symbols(a), [start]);
+    assert_eq!(model.state(a).unwrap().symbols, Load::NotAsked);
+    assert_ne!(model.state(a).unwrap().generation, generation);
+    assert!(matches!(
+        model.state(b).unwrap().symbols,
+        Load::Ready { .. }
+    ));
+}
+
+#[test]
 fn the_graph_counts_fields_and_puts_impl_blocks_under_their_type() {
     let mut model = model();
     let field = |name: &str, line: u32| Symbol {

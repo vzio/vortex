@@ -35,12 +35,13 @@ use vortex_codex::model::{
     Changed, History, Load, Model, Nested, NodeId, NodeKind, RelatedState, Relation, Request, Why,
 };
 use vortex_codex_layout::{Facts, Graph, Layout, NodeId as GraphId};
-use vortex_lsp::Client;
+use vortex_lsp::{settling::Settling, Client};
 use vortex_view::Editor;
 
 use super::gather::{Gather, Job, Message, Plan};
 
 pub mod available;
+pub mod early;
 
 /// The least time between two rebuilds of the graph while answers stream in.
 pub const REBUILD: Duration = Duration::from_millis(150);
@@ -171,6 +172,8 @@ pub struct Session {
     ready_servers: usize,
     /// The files whose symbols came from the tags query: no server answered then.
     pub untold: HashSet<NodeId>,
+    /// What servers answered that hadn't loaded the workspace.
+    pub early: early::Early,
     /// The servers waited for until they have.
     settling: HashSet<vortex_lsp::LanguageServerId>,
     /// What packages offer, being asked: stopped with the gathering.
@@ -403,6 +406,7 @@ impl Session {
             offering: Vec::new(),
             servers_started: false,
             ready_servers: 0,
+            early: Default::default(),
             settling: HashSet::new(),
             untold: HashSet::new(),
         }
@@ -545,6 +549,17 @@ impl Session {
         }
     }
 
+    /// What a server answered before it had loaded the workspace is asked again once it has, or
+    /// once it is `gone`.
+    fn forget_early(&mut self, gone: impl Fn(&Arc<Settling>) -> bool) {
+        if let Some(model) = &mut self.model {
+            if self.early.forget(model, gone) {
+                self.dirty_edges = true;
+                self.restarts += 1;
+            }
+        }
+    }
+
     /// Whether the gathering runs (a Codex screen is open).
     pub fn is_running(&self) -> bool {
         self.task.is_some()
@@ -557,24 +572,32 @@ impl Session {
             .language_servers
             .iter_clients()
             .filter(|client| {
-                if client.settling().is_settled() {
-                    return true;
-                }
-                // drawn again once it has: the screens ask then
-                if self.is_running() && self.settling.insert(client.id()) {
+                let settled = client.settling().is_settled();
+                // drawn again once it has, and once it has loaded: the screens ask then
+                if !client.settling().has_loaded()
+                    && self.is_running()
+                    && self.settling.insert(client.id())
+                {
                     let settling = client.settling().clone();
                     tokio::spawn(async move {
                         settling.settled().await;
                         vortex_event::request_redraw();
+                        settling.loaded().await;
+                        vortex_event::request_redraw();
                     });
                 }
-                false
+                settled
             })
             .count();
         if ready != self.ready_servers {
             self.ready_servers = ready;
             self.restarts += 1;
             self.ask_untold(editor);
+        }
+        if !self.early.is_empty() {
+            let mut clients = editor.language_servers.iter_clients();
+            let running: Vec<_> = clients.by_ref().map(|client| client.settling()).collect();
+            self.forget_early(|server| !running.iter().any(|one| Arc::ptr_eq(one, server)));
         }
         let Some(model) = &mut self.model else {
             return;
@@ -746,9 +769,14 @@ impl Session {
                         model.set_history(History::NotAsked);
                     }
                 }
+                Message::Early(file, settling) => {
+                    if let Some(file) = self.model.as_ref().and_then(|model| model.file(&file)) {
+                        self.early.add(file, settling);
+                    }
+                }
                 Message::Offered(offers) => {
                     if let Some(model) = &mut self.model {
-                        model.set_offers(offers);
+                        model.set_offers(self.early.read(offers));
                         // no node of the map: its layout stays
                         self.dirty_edges = true;
                     }
@@ -761,6 +789,7 @@ impl Session {
                 }
             }
         }
+        self.forget_early(|_| false);
         self.count_sites();
         let Some(model) = &self.model else {
             return;

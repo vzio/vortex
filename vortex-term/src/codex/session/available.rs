@@ -36,6 +36,7 @@ impl Session {
         let Some(holder) = model.ask_offers(id) else {
             return;
         };
+        self.early.add_level(id, &client);
         let texts = editor.documents().filter_map(|doc| {
             let path = doc.path()?;
             Some((path.to_path_buf(), doc.text().clone()))

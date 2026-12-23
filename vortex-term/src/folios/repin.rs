@@ -294,7 +294,7 @@ fn facts(session: &Session, editor: &Editor, folios: &[Folio]) -> Facts {
         let wanted = window::diagram_wants(&seen, editor, folio);
         let left = window::waiting(&seen, editor, &wanted);
         facts.waiting += left.iter().map(|(count, _)| count).sum::<usize>();
-        let failed = window::failed(model, &wanted);
+        let failed = window::failed(&seen, &wanted);
         facts.refused.extend(failed.into_iter().map(name));
         for (id, ask) in wanted.asks() {
             let file = model.file_of(id).unwrap_or(id);

@@ -166,6 +166,12 @@ impl Codex {
             all
         };
         let loading = "loading...".to_string();
+        // asked again once its server has loaded the workspace
+        let early = file.is_some_and(|file| session.early.has(file));
+        let no_answer = || match early {
+            true => "loading...".to_string(),
+            false => "no answer".to_string(),
+        };
         Some(match kind {
             SectionKind::Children => match live_children(model, id) {
                 0 => "empty folder".to_string(),
@@ -173,7 +179,10 @@ impl Codex {
             },
             SectionKind::Symbols => match model.state(id).map(|state| &state.symbols) {
                 Some(Load::Ready { .. }) => return None,
-                Some(Load::Failed(error)) => format!("no symbols: {error}"),
+                Some(Load::Failed(error)) => match early {
+                    true => loading,
+                    false => format!("no symbols: {error}"),
+                },
                 _ => loading,
             },
             SectionKind::Available => return available::note(session, editor, model, id),
@@ -187,7 +196,7 @@ impl Codex {
                 } else {
                     match model.state(id).map(|state| &state.imports) {
                         Some(Load::Ready { .. }) => return None,
-                        Some(Load::Failed(_)) => "no answer".to_string(),
+                        Some(Load::Failed(_)) => no_answer(),
                         _ => loading,
                     }
                 }
@@ -204,7 +213,7 @@ impl Codex {
                 } else {
                     match model.state(id).map(|state| &state.imports) {
                         Some(Load::Ready { .. }) => return None,
-                        Some(Load::Failed(_)) => "no answer".to_string(),
+                        Some(Load::Failed(_)) => no_answer(),
                         _ => loading,
                     }
                 }
@@ -229,7 +238,7 @@ impl Codex {
                 }
                 match model.related_state(id, relation) {
                     RelatedState::Ready => return None,
-                    RelatedState::Failed(_) => "no answer".to_string(),
+                    RelatedState::Failed(_) => no_answer(),
                     RelatedState::NotAsked | RelatedState::Loading { .. } => loading,
                 }
             }
@@ -247,7 +256,7 @@ impl Codex {
                     _ => functions.iter().any(|&f| model.calls_failed(f)),
                 };
                 if failed {
-                    "no answer".to_string()
+                    no_answer()
                 } else if functions.iter().all(|&f| known(f)) {
                     return None;
                 } else {

@@ -31,7 +31,9 @@ are not installed are skipped, and the sections that need them [say
 so](bibliography.md#empty-sections).
 
 A server that is still loading the workspace answers as if there were nothing. Codex waits until the
-server has loaded it, for a minute at most, and shows `loading...` meanwhile.
+server has loaded it, for a minute at most, and shows `loading...` meanwhile. After a minute it asks
+anyway and shows what the server finds. Where the server finds nothing, `loading...` stays. Once the
+server says that it is ready, Codex asks for all of this again.
 
 To use only the servers that already run:
 

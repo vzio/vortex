@@ -1,7 +1,7 @@
 //! Applying updates: requests and their generations, resolving imports and calls, edges,
 //! symbols and the invalidation of a file.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use super::{
@@ -41,6 +41,36 @@ impl Model {
     /// The symbols of `file` are to be asked again; those it has stay until the answer.
     pub fn forget_symbols(&mut self, file: NodeId) {
         self.set_load(file, Request::Symbols, Load::NotAsked);
+    }
+
+    /// What was answered about `files` is to be asked again: their server hadn't loaded the
+    /// workspace yet. Answers on their way count for nothing; the symbols they have stay until the
+    /// next answer.
+    pub fn forget_answers(&mut self, files: &HashSet<NodeId>) {
+        let mut nodes = files.clone();
+        for &file in files {
+            let mut symbols = Vec::new();
+            self.descendants(file, &mut symbols);
+            nodes.extend(symbols);
+            let state = self.files.entry(file).or_default();
+            *state = FileState {
+                generation: state.generation + 1,
+                ..FileState::default()
+            };
+        }
+        self.edge_index = None;
+        self.edges.retain(|edge| !nodes.contains(&edge.from));
+        for id in &nodes {
+            self.nodes[id.index()].incomplete = None;
+            self.callers_pending.remove(id);
+        }
+        let known = [&mut self.calls_known, &mut self.callers_known];
+        let failed = [&mut self.calls_failed, &mut self.callers_failed];
+        for answered in known.into_iter().chain(failed) {
+            answered.retain(|id| !nodes.contains(id));
+        }
+        self.related.retain(|(id, _), _| !nodes.contains(id));
+        self.round += 1;
     }
 
     fn set_load(&mut self, file: NodeId, request: Request, load: Load) {

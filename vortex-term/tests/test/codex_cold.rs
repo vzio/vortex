@@ -3,11 +3,13 @@
 //! on (more functions than one plan holds, again after an edit).
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use vortex_codex_layout::folio::{Missing, RelationKind};
 use vortex_core::{Position, Transaction};
 use vortex_term::application::Application;
+use vortex_term::codex::session;
 
 use super::codex_bibliography::{open_codex, symbol, FUNCTION};
 use super::codex_facts::Fixture;
@@ -28,10 +30,13 @@ const FILES: [(&str, &str); 6] = [
 
 /// The editor on a text file: Codex never opened, no server runs.
 async fn cold(loading_ms: u64) -> Fixture {
-    let script = move |root: &Path| calls_script(root).loading(loading_ms);
+    cold_with(&move |root: &Path| calls_script(root).loading(loading_ms)).await
+}
+
+async fn cold_with(script: &dyn Fn(&Path) -> Script) -> Fixture {
     Fixture::build(
         &FILES,
-        Some(&script),
+        Some(script),
         None,
         "notes.txt",
         Position::new(0, 0),
@@ -105,6 +110,84 @@ async fn a_server_that_loads_is_not_believed_yet() {
         )
     })
     .await;
+    fixture.finish().await;
+}
+
+/// Waits for the server to be initialized, and makes it a minute ago: it was waited for long enough.
+pub(super) async fn give_up_waiting(fixture: &mut Fixture) {
+    let client = |app: &Application| {
+        let mut clients = app.editor.language_servers.iter_clients();
+        clients.find(|client| client.is_initialized()).cloned()
+    };
+    until(fixture, "the server initialized", |app| {
+        client(app).is_some()
+    })
+    .await;
+    // it has said by then that it loads
+    fixture.harness.pump_for(Duration::from_millis(400)).await;
+    let client = client(&fixture.harness.app).unwrap();
+    assert!(!client.settling().is_settled());
+    let long_ago = Instant::now().checked_sub(Duration::from_secs(61)).unwrap();
+    client.settling().initialized_at(long_ago);
+    assert!(client.settling().is_settled() && !client.settling().has_loaded());
+}
+
+/// How many requests of `method` the server got.
+fn asked(fixture: &Fixture, method: &str) -> usize {
+    let requests = fixture.requests();
+    requests.iter().filter(|one| one.contains(method)).count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_server_did_not_find_while_it_loads_is_asked_again() {
+    let script = |root: &Path| calls_script(root).loading_outright(5000);
+    let mut fixture = cold_with(&script).await;
+    for symbol in ["src/app.rs <gt> run", "src/one.rs <gt> first"] {
+        fixture.keys(&format!(":folio-add {symbol}<ret>")).await;
+    }
+    give_up_waiting(&mut fixture).await;
+    until(
+        &mut fixture,
+        "both on the Folio, asked of nobody else",
+        |app| {
+            ["src/app.rs > run", "src/one.rs > first"]
+                .iter()
+                .all(|path| has_item(app, path))
+        },
+    )
+    .await;
+    // asked meanwhile, and told that there is nothing: no fact
+    fixture.harness.pump_for(Duration::from_millis(1500)).await;
+    let early = asked(&fixture, "prepareCallHierarchy");
+    assert!(early > 0, "{:?}", fixture.requests());
+    let app = &fixture.harness.app;
+    let known = session::with(&app.editor, |session| {
+        let model = session.model.as_ref().unwrap();
+        let file = model.file(Path::new("src/app.rs")).unwrap();
+        let run = model.symbols(file)[0];
+        assert!(session.early.has(file));
+        (model.calls_known(run), model.callers_known(run))
+    });
+    assert_eq!(known, Some((false, false)));
+    // it says that it is ready
+    until(&mut fixture, "the call", |app| {
+        for path in ["src/app.rs > run", "src/one.rs > first"] {
+            assert_ne!(missing(app, path), Some(Missing::Gone), "{path}");
+        }
+        has_link(
+            app,
+            "src/app.rs > run",
+            RelationKind::Calls,
+            "src/one.rs > first",
+        )
+    })
+    .await;
+    assert!(asked(&fixture, "prepareCallHierarchy") > early);
+    // once: nothing is asked on
+    fixture.harness.pump_for(Duration::from_millis(500)).await;
+    let all = fixture.requests().len();
+    fixture.harness.pump_for(Duration::from_millis(700)).await;
+    assert_eq!(fixture.requests().len(), all);
     fixture.finish().await;
 }
 

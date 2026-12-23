@@ -186,7 +186,7 @@ pub fn facts_in(seen: &Seen, editor: &Editor, folio: &Folio) -> bool {
     waiting(seen, editor, &wanted)
         .iter()
         .all(|&(count, _)| count == 0)
-        && failed(seen.model, &wanted).is_empty()
+        && failed(seen, &wanted).is_empty()
 }
 
 /// Whether the diagram `folio` stored a relation that the git history tells.
@@ -195,8 +195,10 @@ pub fn wants_history(folio: &Folio) -> bool {
     links.any(|link| link.origin != Origin::Mine && link.kind == RelationKind::ChangesWith)
 }
 
-/// The files of which something that `wanted` asks was asked, and not answered.
-pub fn failed(model: &Model, wanted: &Wants) -> Vec<NodeId> {
+/// The files of which something that `wanted` asks was asked, and not answered, or by a server that
+/// hadn't loaded the workspace.
+pub fn failed(seen: &Seen, wanted: &Wants) -> Vec<NodeId> {
+    let model = seen.model;
     let state = |file: &&NodeId| model.state(**file);
     let symbols = wanted
         .symbols
@@ -225,6 +227,12 @@ pub fn failed(model: &Model, wanted: &Wants) -> Vec<NodeId> {
         .chain(related)
         .filter_map(|&id| model.file_of(id))
         .collect();
+    let asked = wanted
+        .asks()
+        .map(|(id, _)| id)
+        .chain(wanted.symbols.iter().copied());
+    let mut asked = asked.filter_map(|id| model.file_of(id));
+    files.extend(asked.by_ref().filter(|&file| seen.early.has(file)));
     files.sort_unstable();
     files.dedup();
     files

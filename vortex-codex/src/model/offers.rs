@@ -164,6 +164,13 @@ impl Model {
         })
     }
 
+    /// What `holder` offers is to be asked again; what it lists stays until the answer.
+    pub fn forget_offers(&mut self, holder: NodeId) {
+        if let Some(held) = self.offers.get_mut(&holder) {
+            (held.state, held.sites) = (Offering::NotAsked, usize::MAX);
+        }
+    }
+
     /// Forgets the levels without an answer: nobody answers any more, and what failed is asked
     /// again the next time.
     pub(super) fn reset_offers(&mut self) {
