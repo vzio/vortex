@@ -53,6 +53,7 @@ does when you name a file, or give `--plain`, `--tutor`, `--debug` or `--codex`.
 | `--health [CATEGORY]` | Reports on the setup and quits |
 | `-g fetch`, `--grammar fetch` | Downloads the sources of the tree-sitter grammars and quits |
 | `-g build`, `--grammar build` | Compiles the grammars and quits |
+| `--wait` | In a Vortex terminal, returns when the files are closed |
 | `--strict` | With `--grammar`: ends with an error if a grammar fails |
 | `--` | Ends the flags; every later argument is a file |
 

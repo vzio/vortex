@@ -130,9 +130,13 @@ pub fn clipboard() -> std::io::Result<()> {
                 "    {}",
                 "For troubleshooting system clipboard issues, refer".red()
             )?;
-            writeln!(stdout, "    {}",
-                "https://github.com/helix-editor/helix/wiki/Troubleshooting#copypaste-fromto-system-clipboard-not-working"
-            .red().underlined())?;
+            writeln!(
+                stdout,
+                "    {}",
+                "https://github.com/vzio/vortex/blob/main/docs/guide/registers.md#the-clipboard"
+                    .red()
+                    .underlined()
+            )?;
         }
         name => writeln!(stdout, "System clipboard provider: {}", name)?,
     }
