@@ -40,9 +40,9 @@ fn number(name: &str) -> Option<u64> {
 }
 
 fn seeds(most: u64) -> std::ops::Range<u64> {
-    match number("RANDOM_SEED") {
-        Some(seed) => seed..seed + 1,
-        None => 0..number("RANDOM_SEEDS").unwrap_or(most),
+    match (number("RANDOM_SEED"), number("RANDOM_SEEDS")) {
+        (Some(seed), seeds) => seed..seed + seeds.unwrap_or(1),
+        (None, seeds) => 0..seeds.unwrap_or(most),
     }
 }
 

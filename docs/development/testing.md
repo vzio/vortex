@@ -158,9 +158,10 @@ RANDOM_SEEDS=100 cargo test --release -p vortex-core --test random_edits -- --ig
 RANDOM_SEEDS=1000 cargo test -p vortex-vcs --features git --test random_git -- --ignored --nocapture
 ```
 
-`RANDOM_SEED=7` runs that seed alone, and `RANDOM_STEPS` sets how much each run does. The first two
-shrink a failure to the shortest keys or edits, and the shortest text, that still fail. Make an
-ordinary test of it with the fix: in `random_keys.rs`, `replay` takes a failure as it is printed.
+`RANDOM_SEED=7` runs that seed alone, or the seeds from there on with `RANDOM_SEEDS`.
+`RANDOM_STEPS` sets how much each run does. The first two tests shrink a failure to the shortest
+keys or edits, and the shortest text, that still fail. Make an ordinary test of it with the fix: in
+`random_keys.rs`, `replay` takes a failure as it is printed.
 
 ## Guard tests
 
