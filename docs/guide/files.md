@@ -241,13 +241,12 @@ or `vx -w DIR`. Relative paths in commands start from it.
 | --- | --- |
 | `:show-directory`, `:pwd` | Shows the working directory |
 | `:change-current-directory DIR`, `:cd DIR` | Changes it. `~` is your home directory |
-| `:cd -- -` | Goes back to the previous working directory |
+| `:cd -` | Goes back to the previous working directory |
 | `:push-directory DIR`, `:pushd DIR` | Remembers the current directory, then changes to `DIR` |
 | `:pop-directory`, `:popd` | Returns to the directory last pushed |
 | `:show-directory-stack` | Lists the pushed directories |
 
-`:cd` needs a directory, and `:cd -` alone is refused; type `:cd -- -`. The stack keeps the last ten
-directories.
+`:cd` needs a directory. The stack keeps the last ten directories.
 
 The workspace root is the nearest directory, from the working directory upwards, that contains
 `.git`, `.svn`, `.jj` or `.vortex`. If there is none, it is the working directory itself. The file

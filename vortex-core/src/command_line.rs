@@ -832,7 +832,7 @@ impl<'a> Args<'a> {
             // argument.
             self.flags.insert(flag.name, arg);
             self.state = CompletionState::FlagArgument(flag);
-        } else if !self.only_positionals && arg.starts_with('-') {
+        } else if !self.only_positionals && arg.starts_with('-') && !(self.validate && arg == "-") {
             // If the token starts with '-' and we are not only accepting positional arguments,
             // treat this token as a flag.
             let flag = if let Some(longhand) = arg.strip_prefix("--") {
@@ -1276,5 +1276,17 @@ mod test {
         assert_eq!(args.len(), 2);
         assert_eq!(&args[0], "gutters");
         assert_eq!(&args[1], r#"["diff"] ["diff", "diagnostics"]"#);
+    }
+
+    #[test]
+    fn a_lone_dash_is_an_argument() {
+        const SIGNATURE: Signature = Signature {
+            positionals: (1, Some(1)),
+            ..Signature::DEFAULT
+        };
+        let args = Args::parse("-", SIGNATURE, true, |token| Ok(token.content)).unwrap();
+        assert_eq!(args.first().map(AsRef::as_ref), Some("-"));
+        // an unknown flag is still one
+        assert!(Args::parse("-x", SIGNATURE, true, |token| Ok(token.content)).is_err());
     }
 }
