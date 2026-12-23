@@ -306,7 +306,7 @@ fn parsed_otherwise(updated: &Syntax, parsed: &Syntax) -> bool {
 }
 
 /// What a run of `steps` over `source` breaks, and at which step. `other_trees` counts where
-/// tree-sitter's own trees differ.
+/// tree-sitter's own trees differ, or its queries give matches up.
 fn play(
     loader: &Loader,
     language: Language,
@@ -330,7 +330,7 @@ fn play(
         let is = highlights(&syntax, &text, loader);
         let should = highlights(&parsed, &text, loader);
         if is != should {
-            if parsed_otherwise(&syntax, &parsed) {
+            if parsed.gave_up() || syntax.gave_up() || parsed_otherwise(&syntax, &parsed) {
                 *other_trees += 1;
                 // go on from the trees of the new parse
                 syntax = parsed;
@@ -513,7 +513,7 @@ fn check(seeds: std::ops::Range<u64>, steps: usize, which: impl Fn(&str) -> bool
         }
     }
     println!(
-        "{edits} edits in {:?}, {other_trees} where tree-sitter's own trees differ, {} failures",
+        "{edits} edits in {:?}, {other_trees} where tree-sitter itself differs, {} failures",
         started.elapsed(),
         failures.len()
     );
