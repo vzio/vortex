@@ -269,8 +269,7 @@ impl Document {
 
     /// The file a save to `path` (the document's own file without one) writes, when nothing
     /// refuses it. Without `force`, a save replaces no other file and no change that something else
-    /// made to the document's own, it loses no character that the encoding lacks, and it creates no
-    /// directory.
+    /// made to the document's own, and it loses no character that the encoding lacks.
     pub fn check_save(&mut self, path: Option<&Path>, force: bool) -> Result<PathBuf, Error> {
         let path = match (path, &self.path) {
             (Some(path), _) => vortex_stdx::path::canonicalize(path),
@@ -311,9 +310,6 @@ impl Document {
                 u32::from(char)
             );
         }
-        if path.parent().is_some_and(|parent| !parent.exists()) {
-            bail!("can't save file, parent directory does not exist (use :w! to create it)");
-        }
         Ok(path)
     }
 
@@ -337,6 +333,11 @@ impl Document {
         let text = self.text().clone();
 
         let path = self.check_save(path.as_deref(), force)?;
+        // not in `check_save`, which comes before the features' part of a save: a Folio document
+        // makes its folder there
+        if !force && path.parent().is_some_and(|parent| !parent.exists()) {
+            bail!("can't save file, parent directory does not exist (use :w! to create it)");
+        }
 
         let identifier = self.path().map(|_| self.identifier());
         let language_servers: Vec<_> = self.language_servers.values().cloned().collect();
