@@ -37,7 +37,9 @@ Changes with (1)
 | Type | Members, Callers, Callees, Implementations (of an interface), Definition, Type definition, References |
 | Function or method | Callers, Callees, Implementations (of a method of an interface), Definition, Type definition, References |
 | Field or constant | Definition, Type definition, References |
-| Package outside the repository | Imported by, Used |
+| Package outside the repository | Imported by, Used, Available |
+| Module of a package | Available |
+| Type of a package | Members |
 
 A trait counts as an interface. Folders have no sections: they show their children. When a [Folio
 document](folio-documents.md) mentions the item, a section `Folios` lists it.
@@ -52,10 +54,12 @@ document](folio-documents.md) mentions the item, a section `Folios` lists it.
 | Implementations | What implements the interface or the method |
 | Definition, Type definition | Where it is defined, only when that is elsewhere, as with a type alias |
 | References | The functions, types or files that refer to it |
+| Used, Available | [The parts of a package](#dependencies) that the repository uses, and all that it offers |
 
 Entries are ordered by weight, as in the rest of the Index, except for Dependencies, Used and the
-files that import a package (most places first), Changes with (most shared commits first) and
-References (the files with the most references first, and by line within a file).
+files that import a package (most places first), Available (modules, then types, then the rest, each
+by name), Changes with (most shared commits first) and References (the files with the most references
+first, and by line within a file).
 
 Imports and Imported by mark an entry `(cycle dependency)` when that file and this one import each
 other, directly or through others.
@@ -72,6 +76,7 @@ while more arrive.
 | A reference | Opens the editor at the first reference in that entry |
 | A dependency | Goes into the package, as `l` does |
 | A used part of a package | Shows its documentation in a popup |
+| An entry of Available, or a member of a type of a package | Opens its source in the editor |
 | A document in `Folios` | Opens it at its first mention of the item |
 | A symbol of this file, or a member of this type | Opens the editor at its line |
 
@@ -83,11 +88,43 @@ A package is code outside the repository that a file imports, named after the fo
 `Cargo.toml`, `package.json` or other root file. Go into one to see:
 
 - **Imported by**: the files of the repository that import it;
-- **Used**: the parts of it that the repository uses, with the number of places.
+- **Used**: the parts of it that the repository uses, with the number of places;
+- **Available**: what it offers from outside: modules, types, functions, macros and constants.
+
+```text
+Imported by (1)
+1 ■ main.rs - src/, 3 sites
+Used (10)
+01 ■ sleep - 2 places
+02 ■ spawn - 2 places
+03 ■ mpsc - 1 place
+v 7 more
+Available (16)
+01 ■ fs - Asynchronous file utilities.
+02 ■ io - Traits, helpers, and type definitions~
+06 ■ sync - used, Synchronization primitives for~
+09 ■ join() - macro_rules! join
+13 ■ spawn - used, fn(F) -> JoinHandle<~
+```
 
 `ret` on a used part asks the language server for its documentation. No network is used.
-`:codex-browse PACKAGE` opens a package directly. If Codex does not know it yet, you see the
-dependencies of the current file until an answer names the package.
+`:codex-browse PACKAGE` opens a package directly, with the cursor in Available. If Codex does not
+know it yet, you see the dependencies of the current file until an answer names the package.
+
+### What a package offers
+
+`l` on an entry of Available goes into the package: a module lists its own contents under Available,
+and a type its public methods and fields under Members. A card shows the signature and the first line
+of the documentation. `ret` opens the source at the definition. An entry whose place Codex does not
+find stays listed, and `ret` says so.
+
+An entry marked `used` is used by the repository, or holds something that is. The standard library of
+a language is a package like any other.
+
+The list is asked for when the section is on the screen, one level at a time, and kept until you
+quit. The names arrive first, then what they say. It has no part in the weights and the numbers of
+the other sections, the Atlas and the search leave out what is only offered, and a
+[Folio](folios.md) does not take it.
 
 ## Files that change together
 
@@ -119,6 +156,9 @@ An empty section says why:
 | `the workspace isn't trusted` | Language servers do not start in an [untrusted workspace](../workspace-trust.md) |
 | `language servers are off` | `editor.lsp.enable` is `false` |
 | `no answer` | The request failed |
+| `NAME doesn't answer completions` | The server cannot list what a package offers |
+| `no place in the repository`, `to ask at` | No import of the package leads the server to it, so it cannot be asked what the package offers |
+| `its place in the package`, `isn't known` | The source of the type was not found, so its members are not listed |
 | `no git history`, `off (history-commits = 0)` | Changes with has no history to read |
 
 Implementations and References are left out altogether when no running server answers them.
@@ -127,6 +167,11 @@ Implementations and References are left out altogether when no running server an
 
 - The sections are as complete as the answers of the language server. See [Where the facts come
   from](facts.md#what-the-language-server-does-not-know).
+- Available lists what the server completes after the package's name in a file that imports it. A
+  package whose modules are imported by strings of their own, such as the standard library of Go,
+  lists only the modules that the repository imports.
+- The members of a type of a package are those that the file of its definition gives it. Methods that
+  come from an interface, or are written in another file, are not listed.
 - References can take long in a large repository. They are asked for one symbol at a time, and only
   while you look at it.
 - Moves and renames of files are not followed in the history.

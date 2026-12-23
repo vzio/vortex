@@ -2,11 +2,12 @@
 
 use crate::codex::session::{self, Owner};
 use tui::buffer::Buffer as Surface;
+use vortex_codex_layout::cards;
 use vortex_codex_layout::folio::{self as layout, FolioView, Ink};
 use vortex_view::graphics::{Modifier, Rect, Style};
 use vortex_view::Editor;
 
-use super::{advance, bound_title, flush, loading, wants, FolioScreen, FolioState};
+use super::{advance, bound_title, flush, loading, wants, FolioScreen, FolioState, Seen};
 
 impl FolioScreen {
     pub fn render(&mut self, editor: &mut Editor, area: Rect, surface: &mut Surface) {
@@ -25,12 +26,12 @@ impl FolioScreen {
             session.folio.get_or_insert_with(FolioState::default);
             advance(session, editor);
             let epoch = session.epoch();
-            let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
+            let seen = Seen::of(session)?;
             let state = session.folio.as_ref()?;
             let key = (epoch, state.version);
             if self.asked != Some(key) {
                 self.asked = Some(key);
-                let wanted = wants(map, model, state);
+                let wanted = wants(&seen, editor, state);
                 session.want(Owner::Folio, editor, wanted);
             }
             let loading = loading(session, editor);
@@ -60,9 +61,9 @@ impl FolioScreen {
                 None => "Folio".to_string(),
             };
             let header = format!(
-                "{title}  {} cards, {} relations  {loading}",
-                state.folio.len(),
-                state.folio.links.len()
+                "{title}  {}, {}  {loading}",
+                cards::plural(state.folio.len() as u64, "card", "cards"),
+                cards::plural(state.folio.links.len() as u64, "relation", "relations")
             );
             let legend = layout::legend(page);
             let cursor_rect = cursor.and_then(|at| drawing.cards.get(at).copied().flatten());
@@ -70,6 +71,10 @@ impl FolioScreen {
             Some((header, legend, info, cursor_rect, state.folio.is_empty()))
         })
         .flatten();
+        let refused = session::with(editor, |session| session.folio.as_mut()?.refused.take());
+        if let Some(refused) = refused.flatten() {
+            editor.set_error(refused);
+        }
         // what the window did, written into its document's block
         flush(editor);
         let Some((header, legend, info, cursor_rect, empty)) = drawn else {

@@ -23,8 +23,8 @@
 
 The symbol pickers know these kinds. A definition of any other kind is not listed by them:
 
-`class`, `constant`, `enum`, `field`, `function`, `interface`, `macro`, `module`, `section`,
-`struct`, `type`
+`class`, `constant`, `enum`, `field`, `function`, `interface`, `macro`, `method`, `module`,
+`section`, `struct`, `type`, `variable`
 
 ## Captures for Codex
 
@@ -33,6 +33,7 @@ The symbol pickers know these kinds. A definition of any other kind is not liste
 | `@import` | A name that the file imports. A language server is asked where it comes from |
 | `@reference.call` | A call, counted when a server does not resolve calls |
 | `@public` | A name that can be seen outside its file or module. A query that has this capture says that every other name is private |
+| `@public.package` | A `@public` name that is seen only inside its package, such as `pub(crate)` in Rust. The **Available** section leaves it out |
 
 Codex counts the lines of a language as code when its query has `@definition.function` or
 `@definition.method`.
@@ -41,8 +42,3 @@ Codex counts the lines of a language as code when its query has `@definition.fun
 
 The standard [predicates](highlights.md#predicates) work. `#strip!` and `#select-adjacent!` are
 accepted and have no effect.
-
-## Limitations
-
-- The symbol pickers leave out `@definition.method`, so methods of languages that capture them that
-  way, such as Go, Ruby and TypeScript, are missing without a language server.

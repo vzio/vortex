@@ -28,7 +28,7 @@ src/session.rs
                                                         ├ 3 new ───────────────────────────┤
                                                         │ session.~, 2 times, from line 11 │
                                                         └──────────────────────────────────┘
-Session  src/session.rs > Session  6 loc  0 callers, 1 callees  3 fields
+Session  src/session.rs > Session  6 loc  0 callers, 1 callee  3 fields
  NOR  codex greeter                                                               index, file
 ```
 

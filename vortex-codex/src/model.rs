@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
+pub use offers::{Holder, Offer, Offering, Offers, Spot};
 pub use vortex_codex_layout::EdgeKind;
 use vortex_codex_layout::{Kind as GraphKind, SymbolKind};
 
@@ -26,6 +27,7 @@ mod access;
 mod apply;
 mod build;
 mod graph;
+mod offers;
 #[cfg(test)]
 mod tests;
 
@@ -423,6 +425,23 @@ pub enum Update {
         found: Vec<Found>,
         took: Duration,
     },
+    /// Nothing answered `asked` of the symbol at `path` (`Type > method`): not asked again until
+    /// a file changes.
+    Unanswered {
+        file: PathBuf,
+        generation: u64,
+        path: String,
+        asked: Asked,
+        error: String,
+    },
+}
+
+/// What was asked of one symbol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    Calls,
+    Callers,
+    Related(Relation),
 }
 
 /// What an [`Update`] changed: the layout only cares about nodes.
@@ -472,11 +491,18 @@ pub struct Model {
     /// answer, and the callers of each waiting for their files' symbols.
     callers_known: std::collections::HashSet<NodeId>,
     callers_failed: std::collections::HashSet<NodeId>,
+    /// The functions whose calls no server could tell.
+    calls_failed: std::collections::HashSet<NodeId>,
+    /// Counts the times answers were dropped to be asked again.
+    round: u64,
     callers_pending: HashMap<NodeId, Vec<Caller>>,
     /// The used parts of packages, by package, file and name; and where the repository uses
     /// each (a file and an import site, for its docs) or where it is defined.
     parts: HashMap<(NodeId, String, String), NodeId>,
     part_places: HashMap<NodeId, PartPlace>,
+    /// What packages offer from outside, as asked ([`offers`]).
+    offers: HashMap<NodeId, offers::Held>,
+    offered: HashMap<NodeId, Offer>,
     /// What symbols relate to, as asked ([`Update::Related`]).
     related: HashMap<(NodeId, Relation), Related>,
     /// The walk of the history, and what it found: each file's coupled files with the commits

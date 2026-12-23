@@ -203,7 +203,8 @@ impl Client {
                     ]),
                     ..Default::default()
                 }),
-                ..Default::default()
+                // it says when it has loaded the workspace (`settling`)
+                experimental: Some(serde_json::json!({ "serverStatusNotification": true })),
             },
             trace: None,
             client_info: Some(lsp::ClientInfo {

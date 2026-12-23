@@ -1499,7 +1499,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "codex-browse",
         aliases: &[],
-        doc: "Open Codex at a package outside the repository: who imports it, and which parts of it are used. Without a name, at the dependencies of the current file.",
+        doc: "Open Codex at a package outside the repository: who imports it, which parts of it are used, and all that it offers. Without a name, at the dependencies of the current file.",
         fun: codex_browse,
         completer: CommandCompleter::positional(&[completers::codex_package]),
         signature: Signature {
@@ -1715,7 +1715,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "folio-repin",
         aliases: &[],
-        doc: "Pin the Folio document to HEAD and refresh its snippets, references and diagrams as if written today (undoable, written with :w).",
+        doc: "Pin the Folio document to HEAD and refresh its snippets, references and diagrams as if written today, once the facts of its diagrams are loaded; again to stop waiting (undoable, written with :w).",
         fun: folio_repin,
         completer: CommandCompleter::none(),
         signature: Signature {

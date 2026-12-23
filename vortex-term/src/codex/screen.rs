@@ -49,7 +49,9 @@ use crate::ui::keyhelp::KeyHelp;
 use vortex_codex_layout::index::{Index, IndexView};
 use vortex_codex_layout::sections::SectionKind;
 
+mod available;
 mod index;
+mod index_paint;
 
 /// Where Codex opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -357,7 +359,11 @@ impl Codex {
                 .package(&name)
                 .filter(|id| map.to_graph.contains_key(id))
             {
-                Some(id) => place(id, id),
+                Some(id) => {
+                    // what it offers, once it is there
+                    self.want_section = Some(SectionKind::Available);
+                    place(id, id)
+                }
                 None => {
                     let at = match file.as_deref().and_then(|file| model.file(file)) {
                         Some(id) => {
@@ -394,6 +400,9 @@ impl Codex {
 
     /// The node's card in the map; a node not in the map yet (it arrived after the map was
     /// made) stands for its nearest ancestor that is, until the next map places it.
+    ///
+    /// [`Self::index_id`] says the same for the Index, which also lists what has no place on the
+    /// map: what packages offer.
     fn graph_id(map: &Map, model: &Model, id: NodeId) -> GraphId {
         let mut at = Some(Self::alive(model, id));
         while let Some(id) = at {
@@ -401,6 +410,18 @@ impl Codex {
                 if map.layout.contains(graph) {
                     return graph;
                 }
+            }
+            at = model.node(id).parent;
+        }
+        Graph::ROOT
+    }
+
+    /// The node in the graph; for one that isn't in it yet, its nearest ancestor that is.
+    fn index_id(map: &Map, model: &Model, id: NodeId) -> GraphId {
+        let mut at = Some(Self::alive(model, id));
+        while let Some(id) = at {
+            if let Some(&graph) = map.to_graph.get(&id) {
+                return graph;
             }
             at = model.node(id).parent;
         }
@@ -428,6 +449,11 @@ impl Codex {
             self.resolve_target(model, map);
             self.place.focus = Self::alive(model, self.place.focus);
             self.place.cursor = Self::alive(model, self.place.cursor);
+            // (a package still waited for isn't given up because a node was told again)
+            if let Some((_, at)) = &mut self.package {
+                at.focus = Self::alive(model, at.focus);
+                at.cursor = Self::alive(model, at.cursor);
+            }
             // a repository inside this one (a submodule) is scanned when focused
             let focus = self.place.focus;
             if model.node(focus).nested == Nested::Unscanned {
@@ -453,7 +479,7 @@ impl Codex {
             if !self.expanded {
                 let info = self.update_index(session, editor, width, height)?;
                 let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
-                let mut header = map.graph.path(Self::graph_id(map, model, self.place.focus));
+                let mut header = map.graph.path(Self::index_id(map, model, self.place.focus));
                 if header.is_empty() {
                     header = map.graph.node(Graph::ROOT).name.clone();
                 }
@@ -1154,6 +1180,8 @@ fn progress(session: &session::Session) -> String {
 fn ranked(graph: &Graph, query: &str) -> Vec<GraphId> {
     let mut found: Vec<(u8, std::cmp::Reverse<u64>, usize, GraphId)> = graph
         .nodes()
+        // what packages offer is known only where it was looked at
+        .filter(|(id, _)| !graph.is_apart(*id))
         .filter_map(|(id, node)| {
             let name = node.name.to_lowercase();
             // `render` is exactly `render.rs` too

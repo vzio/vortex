@@ -33,6 +33,12 @@
   (visibility_modifier)
   name: (_) @public)
 
+; Of those, the ones that other packages don't see (`pub(crate)`, `pub(super)`).
+((_
+  (visibility_modifier) @_visibility
+  name: (_) @public.package)
+  (#not-eq? @_visibility "pub"))
+
 ; Codex (this fork): `@import` is where to ask a language server for the definition of what a
 ; file imports (each name of a `use` list, a `mod x;`); `@reference.call` is a call site, to
 ; count the calls a server's call hierarchy didn't resolve. Without a definition, other users of

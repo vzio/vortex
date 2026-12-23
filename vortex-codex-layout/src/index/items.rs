@@ -182,6 +182,18 @@ pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     lines
 }
 
+/// What a package says of something it offers: its signature (or what it is), then the first line
+/// of its documentation.
+pub fn offered_lines(graph: &Graph, id: NodeId) -> Vec<String> {
+    let Some(offered) = &graph.node(id).offered else {
+        return Vec::new();
+    };
+    let what = Some(offered.what.label()).filter(|what| !what.is_empty());
+    let first = offered.signature.as_deref().or(what);
+    let lines = [first, offered.doc.as_deref()];
+    lines.into_iter().flatten().map(str::to_string).collect()
+}
+
 /// The symbols of a file (or a type), depth first.
 fn symbols(graph: &Graph, id: NodeId, out: &mut Vec<NodeId>) {
     for &child in &graph.node(id).children {

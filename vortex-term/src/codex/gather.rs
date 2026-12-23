@@ -26,11 +26,15 @@ use tokio::sync::{mpsc::UnboundedSender, watch};
 use vortex_codex::documents::{language_id, TempDocument};
 use vortex_codex::lsp as asks;
 use vortex_codex::model::{
-    Caller, EdgeKind, NodeId, Place, Relation, Request, Source, Symbol, Target, Update,
+    Asked, Caller, EdgeKind, NodeId, Place, Relation, Request, Source, Symbol, Target, Update,
 };
 use vortex_core::syntax::{config::RootMarkers, Loader};
 use vortex_core::Rope;
-use vortex_lsp::{lsp, Client, HiddenDocuments, LanguageServerId, OffsetEncoding};
+use vortex_lsp::{
+    lsp, settling::Settling, Client, HiddenDocuments, LanguageServerId, OffsetEncoding,
+};
+
+use super::session::early::LOADING;
 
 /// One thing to ask.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -83,6 +87,17 @@ impl Job {
         }
     }
 
+    /// The file's generation its answer is for.
+    fn generation(&self) -> u64 {
+        match self {
+            Job::Symbols { generation, .. }
+            | Job::Calls { generation, .. }
+            | Job::Imports { generation, .. }
+            | Job::Callers { generation, .. }
+            | Job::Related { generation, .. } => *generation,
+        }
+    }
+
     /// The server it asks, if any.
     fn server(&self) -> Option<usize> {
         match self {
@@ -126,11 +141,17 @@ pub struct Plan {
     /// The files whose imports are answered, of the files whose imports a server can answer:
     /// the plan holds only the next few (see [`super::session::IMPORTS_AHEAD`]).
     pub imports: (usize, usize),
+    /// Functions wait for the next plan: this one holds only the first few of those whose calls
+    /// or callers are asked (see [`super::session::FUNCTIONS_AHEAD`]).
+    pub more_functions: bool,
+    /// See [`vortex_codex::model::Model::round`]: in a new one, what was asked may be again.
+    pub round: u64,
 }
 
 impl PartialEq for Plan {
     fn eq(&self, other: &Self) -> bool {
         self.jobs == other.jobs
+            && self.round == other.round
             && self.servers.len() == other.servers.len()
             && self
                 .servers
@@ -152,12 +173,18 @@ pub enum Message {
         found: vortex_codex::scan::Found,
     },
     Update(Update),
+    /// The server that answers next about this file hasn't loaded the workspace (see
+    /// [`super::session::early`]).
+    Early(PathBuf, Arc<Settling>),
     /// Import sites counted by tree-sitter, by file (a batch of the background count).
     Sites(Vec<(PathBuf, u32)>),
     /// The background count of import sites is done.
     Counted,
-    /// A job is done (answered, failed or dropped): for the header's counts.
-    Done(Job),
+    /// A job of a plan of this round is done (answered, failed or dropped): for the header's
+    /// counts.
+    Done(Job, u64),
+    /// What a level of a package offers, so far (see [`vortex_codex::available`]).
+    Offered(vortex_codex::model::Offers),
     /// The map, made again from the model in the background.
     Built(Box<super::session::Map>),
     /// The history walk is this many commits in.
@@ -247,7 +274,13 @@ impl Gather {
         let Some((uri, _document)) = self.document(client, path, &text, texts) else {
             anyhow::bail!("not a file");
         };
+        let early = !client.settling().has_loaded();
         let mut symbols = asks::document_symbols(client, &uri).await?;
+        if early && symbols.is_empty() {
+            symbols = sites.map(|sites| sites.definitions).unwrap_or_default();
+            anyhow::ensure!(!symbols.is_empty(), LOADING);
+            return Ok(symbols);
+        }
         if let Some(public) = sites.as_ref().and_then(|sites| sites.public.as_ref()) {
             vortex_codex::syntax::mark_public(&mut symbols, public);
         }
@@ -274,12 +307,74 @@ impl Gather {
         find(&symbols_of[&key], function).cloned()
     }
 
+    /// Runs `job` and sends what came of it: that nothing answers, too.
     async fn run_job(
         &self,
         job: &Job,
         plan: &Plan,
         symbols_of: &mut HashMap<(PathBuf, u64), Vec<Symbol>>,
     ) {
+        let client = job.server().and_then(|server| plan.servers.get(server));
+        let early = client.filter(|client| !client.settling().has_loaded());
+        if let Some(client) = early {
+            let settling = client.settling().clone();
+            self.send(Message::Early(job.file().to_path_buf(), settling));
+        }
+        if self
+            .ask(job, plan, early.is_some(), symbols_of)
+            .await
+            .is_none()
+        {
+            self.unanswered(job, "unreadable".to_string());
+        }
+    }
+
+    /// Sends what came of `job`: nothing found is no answer when its server hadn't loaded the
+    /// workspace yet (`early`).
+    fn answer(&self, job: &Job, early: bool, update: Update) {
+        match early && is_empty(&update) {
+            true => self.unanswered(job, LOADING.to_string()),
+            false => self.send(Message::Update(update)),
+        }
+    }
+
+    /// Says that nothing answers `job`.
+    fn unanswered(&self, job: &Job, error: String) {
+        let (path, asked) = match job {
+            Job::Symbols { .. } | Job::Imports { .. } => {
+                let request = match job {
+                    Job::Symbols { .. } => Request::Symbols,
+                    _ => Request::Imports,
+                };
+                self.send(Message::Update(Update::Failed {
+                    file: job.file().to_path_buf(),
+                    generation: job.generation(),
+                    request,
+                    error,
+                }));
+                return;
+            }
+            Job::Calls { function, .. } => (function, Asked::Calls),
+            Job::Callers { function, .. } => (function, Asked::Callers),
+            Job::Related { path, relation, .. } => (path, Asked::Related(*relation)),
+        };
+        self.send(Message::Update(Update::Unanswered {
+            file: job.file().to_path_buf(),
+            generation: job.generation(),
+            path: path.clone(),
+            asked,
+            error,
+        }));
+    }
+
+    /// Runs `job`; `None` when what it is about can't be read.
+    async fn ask(
+        &self,
+        job: &Job,
+        plan: &Plan,
+        early: bool,
+        symbols_of: &mut HashMap<(PathBuf, u64), Vec<Symbol>>,
+    ) -> Option<()> {
         let start = Instant::now();
         match job {
             Job::Symbols {
@@ -305,7 +400,7 @@ impl Gather {
                         error: error.to_string(),
                     },
                 };
-                self.send(Message::Update(update));
+                self.answer(job, early, update);
             }
             Job::Calls {
                 file,
@@ -313,23 +408,16 @@ impl Gather {
                 function,
                 server,
             } => {
-                let Some(client) = plan.servers.get(*server) else {
-                    return;
-                };
-                let Some(symbol) = self
+                let client = plan.servers.get(*server)?;
+                let symbol = self
                     .function(client, file, *generation, function, plan, symbols_of)
-                    .await
-                else {
-                    return;
-                };
+                    .await?;
                 let (Some(text), Some(config)) =
                     (self.text(file, &plan.texts).await, self.config(file))
                 else {
-                    return;
+                    return None;
                 };
-                let Some((uri, _document)) = self.document(client, file, &text, &plan.texts) else {
-                    return;
-                };
+                let (uri, _document) = self.document(client, file, &text, &plan.texts)?;
                 let sites = vortex_codex::syntax::sites(
                     &self.loader,
                     file,
@@ -358,14 +446,12 @@ impl Gather {
                         found,
                         took: start.elapsed(),
                     },
-                    Err(error) => Update::Failed {
-                        file: file.clone(),
-                        generation: *generation,
-                        request: Request::Calls,
-                        error: error.to_string(),
-                    },
+                    Err(error) => {
+                        self.unanswered(job, error.to_string());
+                        return Some(());
+                    }
                 };
-                self.send(Message::Update(update));
+                self.answer(job, early, update);
             }
             Job::Callers {
                 file,
@@ -373,21 +459,12 @@ impl Gather {
                 function,
                 server,
             } => {
-                let Some(client) = plan.servers.get(*server) else {
-                    return;
-                };
-                let Some(symbol) = self
+                let client = plan.servers.get(*server)?;
+                let symbol = self
                     .function(client, file, *generation, function, plan, symbols_of)
-                    .await
-                else {
-                    return;
-                };
-                let Some(text) = self.text(file, &plan.texts).await else {
-                    return;
-                };
-                let Some((uri, _document)) = self.document(client, file, &text, &plan.texts) else {
-                    return;
-                };
+                    .await?;
+                let text = self.text(file, &plan.texts).await?;
+                let (uri, _document) = self.document(client, file, &text, &plan.texts)?;
                 let (callers, error) = match asks::incoming_calls(client, &uri, symbol.name_at)
                     .await
                 {
@@ -408,43 +485,42 @@ impl Gather {
                     }
                     Err(error) => (Vec::new(), Some(error.to_string())),
                 };
-                self.send(Message::Update(Update::Callers {
-                    file: file.clone(),
-                    generation: *generation,
-                    function: symbol.name_at,
-                    callers,
-                    error,
-                    took: start.elapsed(),
-                }));
+                self.answer(
+                    job,
+                    early,
+                    Update::Callers {
+                        file: file.clone(),
+                        generation: *generation,
+                        function: symbol.name_at,
+                        callers,
+                        error,
+                        took: start.elapsed(),
+                    },
+                );
             }
             Job::Imports {
                 file,
                 generation,
                 server,
             } => {
-                let Some(client) = plan.servers.get(*server) else {
-                    return;
-                };
+                let client = plan.servers.get(*server)?;
                 let (Some(text), Some(config)) =
                     (self.text(file, &plan.texts).await, self.config(file))
                 else {
-                    return;
+                    return None;
                 };
-                let Some(sites) = vortex_codex::syntax::sites(
+                // a language without a query has none to find
+                let sites = vortex_codex::syntax::sites(
                     &self.loader,
                     file,
                     &text,
                     client.offset_encoding(),
-                ) else {
-                    return;
-                };
+                )
+                .unwrap_or_default();
                 let found = if sites.imports.is_empty() {
                     Ok(Vec::new())
                 } else {
-                    let Some((uri, _document)) = self.document(client, file, &text, &plan.texts)
-                    else {
-                        return;
-                    };
+                    let (uri, _document) = self.document(client, file, &text, &plan.texts)?;
                     asks::imports(
                         client,
                         &self.root,
@@ -471,7 +547,7 @@ impl Gather {
                         error: error.to_string(),
                     },
                 };
-                self.send(Message::Update(update));
+                self.answer(job, early, update);
             }
             Job::Related {
                 file,
@@ -481,30 +557,20 @@ impl Gather {
                 server,
                 ..
             } => {
-                let Some(client) = plan.servers.get(*server) else {
-                    return;
-                };
-                let Some(symbol) = self
+                let client = plan.servers.get(*server)?;
+                let symbol = self
                     .function(client, file, *generation, path, plan, symbols_of)
-                    .await
-                else {
-                    return;
-                };
-                let Some(text) = self.text(file, &plan.texts).await else {
-                    return;
-                };
-                let Some((uri, _document)) = self.document(client, file, &text, &plan.texts) else {
-                    return;
-                };
+                    .await?;
+                let text = self.text(file, &plan.texts).await?;
+                let (uri, _document) = self.document(client, file, &text, &plan.texts)?;
                 let at = symbol.name_at;
                 let answer = match relation {
                     Relation::Implementations => asks::implementations(client, &uri, at).await,
                     Relation::Definition => asks::definition(client, &uri, at).await,
                     Relation::TypeDefinition => asks::type_definition(client, &uri, at).await,
                     Relation::References => {
-                        return self
-                            .references(client, &uri, file, *generation, at, *relation)
-                            .await
+                        self.references(client, &uri, job, at, early).await;
+                        return Some(());
                     }
                 };
                 let (places, outside, error) = match answer {
@@ -514,19 +580,24 @@ impl Gather {
                     }
                     Err(error) => (Vec::new(), Vec::new(), Some(error.to_string())),
                 };
-                self.send(Message::Update(Update::Related {
-                    file: file.clone(),
-                    generation: *generation,
-                    symbol: at,
-                    relation: *relation,
-                    places,
-                    outside,
-                    first: true,
-                    done: true,
-                    error,
-                }));
+                self.answer(
+                    job,
+                    early,
+                    Update::Related {
+                        file: file.clone(),
+                        generation: *generation,
+                        symbol: at,
+                        relation: *relation,
+                        places,
+                        outside,
+                        first: true,
+                        done: true,
+                        error,
+                    },
+                );
             }
         }
+        Some(())
     }
 
     /// The places of an answer in the repository, and (for a definition) the parts of packages
@@ -564,17 +635,19 @@ impl Gather {
         &self,
         client: &Arc<Client>,
         uri: &lsp::Url,
-        file: &Path,
-        generation: u64,
+        job: &Job,
         at: (u32, u32),
-        relation: Relation,
+        early: bool,
     ) {
-        let mut first = true;
+        let (file, generation) = (job.file(), job.generation());
+        let relation = Relation::References;
+        let (mut first, mut any) = (true, false);
         let result = asks::references_streamed(client, uri, at, |locations| {
             let (places, _) = self.split(file, relation, locations);
             if places.is_empty() && !first {
                 return;
             }
+            any |= !places.is_empty();
             self.send(Message::Update(Update::Related {
                 file: file.to_path_buf(),
                 generation,
@@ -588,6 +661,10 @@ impl Gather {
             }));
         })
         .await;
+        if early && !any {
+            self.unanswered(job, LOADING.to_string());
+            return;
+        }
         self.send(Message::Update(Update::Related {
             file: file.to_path_buf(),
             generation,
@@ -617,7 +694,12 @@ impl Gather {
         let mut ours: HashMap<LanguageServerId, u64> = HashMap::new();
         loop {
             if plans.has_changed().unwrap_or(false) {
-                plan = plans.borrow_and_update().clone();
+                let next = plans.borrow_and_update().clone();
+                if next.round != plan.round {
+                    done.clear();
+                    running = None;
+                }
+                plan = next;
                 from = 0;
             }
             // the references in flight: done when finished, cancelled when no longer planned
@@ -638,9 +720,8 @@ impl Gather {
                 if plans.changed().await.is_err() {
                     return;
                 }
-                // `changed` marks the new plan seen: take it here
-                plan = plans.borrow_and_update().clone();
-                from = 0;
+                // `changed` marks the new plan seen: the loop takes it
+                plans.mark_changed();
                 continue;
             };
             from = index;
@@ -664,7 +745,7 @@ impl Gather {
                 let (gather, plan, streamed) = (gather.clone(), plan.clone(), job.clone());
                 let handle = tokio::spawn(async move {
                     gather.run_job(&streamed, &plan, &mut HashMap::new()).await;
-                    gather.send(Message::Done(streamed));
+                    gather.send(Message::Done(streamed, plan.round));
                 });
                 running = Some(Running(job, handle));
                 continue;
@@ -674,7 +755,7 @@ impl Gather {
                 ours.insert(client.id(), client.requests_sent());
             }
             done.insert(job.clone());
-            gather.send(Message::Done(job));
+            gather.send(Message::Done(job, plan.round));
         }
     }
 }
@@ -693,6 +774,22 @@ async fn yield_to_others(client: &Client) {
             return;
         }
         seen = now;
+    }
+}
+
+/// Whether `update` says that there is nothing, though there was something to ask for.
+fn is_empty(update: &Update) -> bool {
+    match update {
+        Update::Edges { found, .. } => {
+            !found.is_empty() && found.iter().all(|found| found.count == 0)
+        }
+        Update::Calls { found, .. } => found.iter().all(|found| found.count == 0),
+        Update::Callers { callers, .. } => callers.is_empty(),
+        Update::Related {
+            places, outside, ..
+        } => places.is_empty() && outside.is_empty(),
+        // see `Gather::symbols`
+        Update::Symbols { .. } | Update::Failed { .. } | Update::Unanswered { .. } => false,
     }
 }
 

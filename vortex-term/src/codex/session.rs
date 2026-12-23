@@ -35,10 +35,13 @@ use vortex_codex::model::{
     Changed, History, Load, Model, Nested, NodeId, NodeKind, RelatedState, Relation, Request, Why,
 };
 use vortex_codex_layout::{Facts, Graph, Layout, NodeId as GraphId};
-use vortex_lsp::Client;
+use vortex_lsp::{settling::Settling, Client};
 use vortex_view::Editor;
 
 use super::gather::{Gather, Job, Message, Plan};
+
+pub mod available;
+pub mod early;
 
 /// The least time between two rebuilds of the graph while answers stream in.
 pub const REBUILD: Duration = Duration::from_millis(150);
@@ -47,6 +50,10 @@ pub const REBUILD: Duration = Duration::from_millis(150);
 /// each rebuild, so the next ones follow, and making it costs the same on a repository of a
 /// hundred thousand files as on a small one.
 pub const IMPORTS_AHEAD: usize = 256;
+
+/// The functions a plan asks the calls and callers of at most, in the order wanted: the plan is made
+/// again when they are done, for the next ones, so that where the cursor goes meanwhile comes first.
+pub const FUNCTIONS_AHEAD: usize = 64;
 
 /// The history walk reports how far it is every this many commits.
 const HISTORY_STEP: usize = 250;
@@ -75,17 +82,19 @@ pub struct Map {
 
 impl Map {
     fn new(model: &Model, layout: Option<Layout>) -> Self {
-        let (graph, to_graph) = model.graph();
-        let mut pairs: Vec<(NodeId, GraphId)> = to_graph.iter().map(|(&m, &g)| (m, g)).collect();
-        pairs.sort();
-        let mut to_model = HashMap::new();
-        for (model_id, graph_id) in pairs {
-            to_model.entry(graph_id).or_insert(model_id);
-        }
+        let (mut graph, mut to_graph) = model.graph();
         // a layout is kept only while the graph has the same nodes (only edges arrived)
         let layout = layout
             .filter(|layout| layout.len() == graph.len())
             .unwrap_or_else(|| vortex_codex_layout::layout(&graph));
+        // what packages offer is listed, and has no place on the map: the layout is without it
+        model.offers_to_graph(&mut graph, &mut to_graph);
+        let mut to_model = HashMap::new();
+        let mut pairs: Vec<(NodeId, GraphId)> = to_graph.iter().map(|(&m, &g)| (m, g)).collect();
+        pairs.sort();
+        for (model_id, graph_id) in pairs {
+            to_model.entry(graph_id).or_insert(model_id);
+        }
         let facts = Facts::new(&graph);
         Self {
             graph,
@@ -128,6 +137,8 @@ pub struct Session {
     gap: Duration,
     /// The nested repositories being scanned in the background.
     expanding: HashSet<PathBuf>,
+    /// The disk being walked for what changed, in the background.
+    walking: bool,
     /// Import sites being counted in the background.
     counting: bool,
     /// Some file may lack its import sites: the model changed since the last count.
@@ -147,7 +158,7 @@ pub struct Session {
     /// What the history walk needs: the editor's VCS providers and whether git is trusted.
     vcs: Option<(Arc<vortex_vcs::DiffProviderRegistry>, bool, usize)>,
     /// What each kind of screen wants asked ([`Owner`]), merged into one plan.
-    wants: [Option<Wants>; 2],
+    wants: [Option<Wants>; OWNERS],
     /// Counts the times the screens must say again what they want: the task started again,
     /// or a screen's wants were dropped.
     pub restarts: u64,
@@ -156,20 +167,33 @@ pub struct Session {
     pub folio: Option<super::folio::FolioState>,
     /// Codex started the language servers of the languages the scan found ([`start_servers`]).
     pub servers_started: bool,
-    /// The running servers that are initialized, last seen: one more and the screens ask again.
+    /// The running servers that have loaded the workspace, last seen: one more and the screens
+    /// ask again.
     ready_servers: usize,
+    /// The files whose symbols came from the tags query: no server answered then.
+    pub untold: HashSet<NodeId>,
+    /// What servers answered that hadn't loaded the workspace.
+    pub early: early::Early,
+    /// The servers waited for until they have.
+    settling: HashSet<vortex_lsp::LanguageServerId>,
+    /// What packages offer, being asked: stopped with the gathering.
+    offering: Vec<available::Asked>,
     /// The repository's Folio documents, read as text for the Index (see
     /// docs/guide/codex/folio-documents.md): when the Index first draws, again after
     /// [`folio_docs_changed`].
     pub folio_docs: Option<std::sync::Arc<crate::folios::scan::Documents>>,
 }
 
-/// Who wants something asked: the Index (or the Atlas) of a Codex screen, or the Folio.
+/// Who wants something asked: the Index (or the Atlas) of a Codex screen, the Folio, or
+/// `:folio-repin` for a document's diagrams.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
     Index = 0,
     Folio = 1,
+    Repin = 2,
 }
+
+const OWNERS: usize = 3;
 
 /// Held by each open Codex screen and the Folio: the last one dropped stops the gathering. The
 /// wants of its owner go with it.
@@ -330,6 +354,17 @@ pub fn folio_docs_changed(editor: &Editor) {
     with(editor, |session| session.folio_docs = None);
 }
 
+/// The files on disk may have changed (the editor regained focus, a terminal was left): while a
+/// screen holds the session, it walks the disk for what did, in the background.
+pub fn disk_changed(editor: &Editor) {
+    folio_docs_changed(editor);
+    with(editor, |session| {
+        if session.is_running() && !session.walking {
+            session.walk();
+        }
+    });
+}
+
 /// Whether a screen holds the session (Codex or the Folio is open).
 pub fn in_use(editor: &Editor) -> bool {
     with(editor, |session| session.leases > 0).unwrap_or(false)
@@ -355,6 +390,7 @@ impl Session {
             built: Instant::now(),
             redraw_pending: false,
             versions: HashMap::new(),
+            walking: false,
             counting: false,
             recount: true,
             loader: None,
@@ -363,12 +399,16 @@ impl Session {
             planned: 0,
             opened: Instant::now(),
             vcs: None,
-            wants: [None, None],
+            wants: [None, None, None],
             restarts: 0,
             folio: None,
             folio_docs: None,
+            offering: Vec::new(),
             servers_started: false,
             ready_servers: 0,
+            early: Default::default(),
+            settling: HashSet::new(),
+            untold: HashSet::new(),
         }
     }
 
@@ -411,17 +451,7 @@ impl Session {
                     vortex_event::request_redraw();
                 });
             }
-            Some(model) => {
-                let model = model.clone();
-                let loader = loader.clone();
-                tokio::task::spawn_blocking(move || {
-                    let changes = vortex_codex::scan::changes(&model, &loader);
-                    if !changes.is_empty() {
-                        let _ = sender.send(Message::Changes(changes));
-                        vortex_event::request_redraw();
-                    }
-                });
-            }
+            Some(_) => self.walk(),
         }
         let (plans, receiver) = watch::channel(Arc::new(Plan::default()));
         let gather = Gather {
@@ -436,6 +466,20 @@ impl Session {
         self.plan = Arc::default();
         self.task = Some(Task { handle, plans });
         self.restarts += 1;
+    }
+
+    /// Walks the disk for what changed since the model was made ([`Message::Changes`]).
+    fn walk(&mut self) {
+        let (Some(model), Some(loader)) = (self.model.clone(), self.loader.clone()) else {
+            return;
+        };
+        self.walking = true;
+        let sender = self.sender.clone();
+        tokio::task::spawn_blocking(move || {
+            let changes = vortex_codex::scan::changes(&model, &loader);
+            let _ = sender.send(Message::Changes(changes));
+            vortex_event::request_redraw();
+        });
     }
 
     /// What the screens' wants were made for: the screens make them again when it changed
@@ -455,6 +499,40 @@ impl Session {
         self.send_plan(plan);
     }
 
+    /// Whether `owner` wants anything.
+    pub fn wants(&self, owner: Owner) -> bool {
+        self.wants[owner as usize].is_some()
+    }
+
+    /// Whether the disk is being walked for what changed.
+    pub fn is_walking(&self) -> bool {
+        self.walking
+    }
+
+    /// What no server answered is to be asked again.
+    pub fn forget_failures(&mut self) {
+        if let Some(model) = &mut self.model {
+            model.forget_failures();
+            self.restarts += 1;
+        }
+    }
+
+    /// The files whose symbols came from the tags query are to be asked again, if their server
+    /// answers now: it knows more of them, and names them as its other answers do.
+    fn ask_untold(&mut self, editor: &Editor) {
+        let Some(model) = &mut self.model else {
+            return;
+        };
+        self.untold.retain(|&file| {
+            let path = model.root.join(model.path(file));
+            let answers = answers(editor, &path, Ask::DocumentSymbols);
+            if answers {
+                model.forget_symbols(file);
+            }
+            !answers
+        });
+    }
+
     /// `owner` wants nothing any more (its screen closed): the others say again what they want.
     pub fn drop_wants(&mut self, owner: Owner) {
         if self.wants[owner as usize].take().is_some() {
@@ -465,8 +543,20 @@ impl Session {
     /// Stops the gathering task: what it was asked and didn't answer is asked again next time.
     fn stop(&mut self) {
         self.task = None;
+        self.offering.clear();
         if let Some(model) = &mut self.model {
             model.reset_loading();
+        }
+    }
+
+    /// What a server answered before it had loaded the workspace is asked again once it has, or
+    /// once it is `gone`.
+    fn forget_early(&mut self, gone: impl Fn(&Arc<Settling>) -> bool) {
+        if let Some(model) = &mut self.model {
+            if self.early.forget(model, gone) {
+                self.dirty_edges = true;
+                self.restarts += 1;
+            }
         }
     }
 
@@ -481,11 +571,33 @@ impl Session {
         let ready = editor
             .language_servers
             .iter_clients()
-            .filter(|client| client.is_initialized())
+            .filter(|client| {
+                let settled = client.settling().is_settled();
+                // drawn again once it has, and once it has loaded: the screens ask then
+                if !client.settling().has_loaded()
+                    && self.is_running()
+                    && self.settling.insert(client.id())
+                {
+                    let settling = client.settling().clone();
+                    tokio::spawn(async move {
+                        settling.settled().await;
+                        vortex_event::request_redraw();
+                        settling.loaded().await;
+                        vortex_event::request_redraw();
+                    });
+                }
+                settled
+            })
             .count();
         if ready != self.ready_servers {
             self.ready_servers = ready;
             self.restarts += 1;
+            self.ask_untold(editor);
+        }
+        if !self.early.is_empty() {
+            let mut clients = editor.language_servers.iter_clients();
+            let running: Vec<_> = clients.by_ref().map(|client| client.settling()).collect();
+            self.forget_early(|server| !running.iter().any(|one| Arc::ptr_eq(one, server)));
         }
         let Some(model) = &mut self.model else {
             return;
@@ -529,6 +641,10 @@ impl Session {
                     self.recount = true;
                 }
                 Message::Changes(changes) => {
+                    self.walking = false;
+                    if changes.is_empty() {
+                        continue;
+                    }
                     let Some(model) = &mut self.model else {
                         continue;
                     };
@@ -578,13 +694,32 @@ impl Session {
                         Changed::Nothing => {}
                     }
                 }
-                Message::Done(job) => {
+                // one of an earlier round is to be done again
+                Message::Done(_, round) if round != self.plan.round => {}
+                Message::Done(job, _) => {
+                    if let Job::Symbols { file, server, .. } = &job {
+                        if let Some(file) = self.model.as_ref().and_then(|model| model.file(file)) {
+                            match server {
+                                Some(_) => self.untold.remove(&file),
+                                None => self.untold.insert(file),
+                            };
+                        }
+                    }
                     self.done.insert(job);
-                    // the plan holds only the next imports: when it is all done, the screen
-                    // makes the next one (even if no answer changed the map)
+                    // the plan holds only the next imports, and the next functions: when they are
+                    // all done, the screen makes the next one (even if no answer changed the
+                    // map)
                     let (answered, answerable) = self.plan.imports;
-                    if answered < answerable
-                        && self.plan.jobs.iter().all(|job| self.done.contains(job))
+                    let all_done = |functions: bool| {
+                        let mut jobs = self.plan.jobs.iter();
+                        jobs.all(|job| {
+                            self.done.contains(job)
+                                || (functions
+                                    && !matches!(job, Job::Calls { .. } | Job::Callers { .. }))
+                        })
+                    };
+                    if (answered < answerable && all_done(false))
+                        || (self.plan.more_functions && all_done(true))
                     {
                         self.planned += 1;
                     }
@@ -634,6 +769,18 @@ impl Session {
                         model.set_history(History::NotAsked);
                     }
                 }
+                Message::Early(file, settling) => {
+                    if let Some(file) = self.model.as_ref().and_then(|model| model.file(&file)) {
+                        self.early.add(file, settling);
+                    }
+                }
+                Message::Offered(offers) => {
+                    if let Some(model) = &mut self.model {
+                        model.set_offers(self.early.read(offers));
+                        // no node of the map: its layout stays
+                        self.dirty_edges = true;
+                    }
+                }
                 Message::Built(map) => {
                     self.map = Some(*map);
                     self.version += 1;
@@ -642,6 +789,7 @@ impl Session {
                 }
             }
         }
+        self.forget_early(|_| false);
         self.count_sites();
         let Some(model) = &self.model else {
             return;
@@ -785,6 +933,9 @@ impl Session {
         if plan == *self.plan {
             return;
         }
+        if plan.round != self.plan.round {
+            self.done.clear();
+        }
         if let Some(model) = &mut self.model {
             for job in &self.plan.jobs {
                 if let Job::Related {
@@ -873,35 +1024,54 @@ pub struct Wants {
     pub related: Vec<(NodeId, Relation)>,
 }
 
-/// The wants of the screens as one: the Index's symbols, calls, callers and relations first (it
-/// follows the cursor), then the Folio's; the Folio's imports first (a few files), then the
+impl Wants {
+    /// Adds what `other` wants and this doesn't, after its own.
+    pub fn extend(&mut self, other: Wants) {
+        fn join<T: Clone + Eq + std::hash::Hash>(list: &mut Vec<T>, more: Vec<T>) {
+            if list.is_empty() {
+                *list = more;
+                return;
+            }
+            let mut seen: HashSet<T> = list.iter().cloned().collect();
+            list.extend(more.into_iter().filter(|item| seen.insert(item.clone())));
+        }
+        join(&mut self.symbols, other.symbols);
+        join(&mut self.calls, other.calls);
+        join(&mut self.callers, other.callers);
+        join(&mut self.imports, other.imports);
+        join(&mut self.related, other.related);
+    }
+
+    /// What it asks of a language server: of what, and the request.
+    pub fn asks(&self) -> impl Iterator<Item = (NodeId, Ask)> + '_ {
+        let functions = self.calls.iter().chain(&self.callers);
+        let imports = self.imports.iter().map(|&file| (file, Ask::Definition));
+        let related = self.related.iter();
+        functions
+            .map(|&function| (function, Ask::CallHierarchy))
+            .chain(imports)
+            .chain(related.map(|&(symbol, relation)| (symbol, ask_of(relation))))
+    }
+}
+
+/// The wants of all owners as one: the Index's symbols, calls, callers and relations first (it
+/// follows the cursor), then the others'; the others' imports first (a few files), then the
 /// Index's (every file of the repository, in the background).
-fn merge(wants: &[Option<Wants>; 2]) -> Wants {
-    let [index, folio] = wants;
-    let (index, folio) = (index.as_ref(), folio.as_ref());
-    if folio.is_none() {
-        return index.cloned().unwrap_or_default();
+fn merge(wants: &[Option<Wants>; OWNERS]) -> Wants {
+    let mut all = Wants::default();
+    for wants in wants.iter().flatten() {
+        all.extend(Wants {
+            imports: Vec::new(),
+            ..wants.clone()
+        });
     }
-    if index.is_none() {
-        return folio.cloned().unwrap_or_default();
+    for wants in wants.iter().rev().flatten() {
+        all.extend(Wants {
+            imports: wants.imports.clone(),
+            ..Wants::default()
+        });
     }
-    fn join<T: Clone + Eq + std::hash::Hash>(first: &[T], then: &[T]) -> Vec<T> {
-        let mut seen: HashSet<T> = HashSet::with_capacity(first.len() + then.len());
-        first
-            .iter()
-            .chain(then)
-            .filter(|item| seen.insert((*item).clone()))
-            .cloned()
-            .collect()
-    }
-    let (index, folio) = (index.expect("both"), folio.expect("both"));
-    Wants {
-        symbols: join(&index.symbols, &folio.symbols),
-        calls: join(&index.calls, &folio.calls),
-        callers: join(&index.callers, &folio.callers),
-        imports: join(&folio.imports, &index.imports),
-        related: join(&index.related, &folio.related),
-    }
+    all
 }
 
 /// The server request that answers `relation`.
@@ -949,7 +1119,7 @@ pub fn no_server(editor: &Editor, started: bool, path: &Path, what: &str) -> Str
                 .collect::<Vec<_>>()
         })
         .collect();
-    if let Some(client) = running.iter().find(|client| client.is_initialized()) {
+    if let Some(client) = running.iter().find(|client| is_ready(client)) {
         return format!("{} doesn't answer {what}", client.name());
     }
     if let Some(client) = running.first() {
@@ -978,6 +1148,47 @@ pub fn no_server(editor: &Editor, started: bool, path: &Path, what: &str) -> Str
     format!("no {lang} server running\nopen {open}, or\n{health}")
 }
 
+/// Whether a server for the file at `path` may still answer: one is starting, or is to be started
+/// (`started` says Codex did that already).
+pub fn is_starting(editor: &Editor, started: bool, path: &Path) -> bool {
+    let config = editor.config();
+    if !config.lsp.enable {
+        return false;
+    }
+    let loader = editor.syn_loader.load();
+    let Some(language) = loader.language_for_filename(path) else {
+        return false;
+    };
+    let servers = &loader.language(language).config().language_servers;
+    if !started && config.codex.start_servers && !servers.is_empty() {
+        return true;
+    }
+    servers.iter().any(|features| {
+        let mut clients = editor.language_servers.iter_clients();
+        clients.any(|client| client.name() == features.name && !is_ready(client))
+    })
+}
+
+/// Whether the language of the file at `path` has servers, and none of them is ready.
+pub fn is_down(editor: &Editor, path: &Path) -> bool {
+    let loader = editor.syn_loader.load();
+    let Some(language) = loader.language_for_filename(path) else {
+        return false;
+    };
+    let servers = &loader.language(language).config().language_servers;
+    let ready = |name: &str| {
+        let mut clients = editor.language_servers.iter_clients();
+        clients.any(|client| client.name() == name && is_ready(client))
+    };
+    !servers.is_empty() && !servers.iter().any(|features| ready(&features.name))
+}
+
+/// Whether `client` can be asked: before it has loaded the workspace it answers with nothing,
+/// which would be taken for a fact.
+fn is_ready(client: &Client) -> bool {
+    client.is_initialized() && client.settling().is_settled()
+}
+
 /// The first running server that answers `ask` for files of `path`'s language.
 pub fn client_for(editor: &Editor, path: &Path, ask: Ask) -> Option<Arc<Client>> {
     let mut servers = Vec::new();
@@ -1000,9 +1211,7 @@ fn server_for(
             .language_servers
             .iter_clients()
             .find(|client| {
-                client.name() == features.name
-                    && client.is_initialized()
-                    && asks::supports(client, ask)
+                client.name() == features.name && is_ready(client) && asks::supports(client, ask)
             })
             .cloned()
     })?;
@@ -1018,7 +1227,10 @@ fn server_for(
 /// The plan for `wants`: each file's requests not answered yet, marked asked (the generation
 /// they must answer for), with the server to ask (none for symbols: the tags query).
 pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
-    let mut plan = Plan::default();
+    let mut plan = Plan {
+        round: model.round(),
+        ..Plan::default()
+    };
     let root = model.root.clone();
     let mut by_language: HashMap<(Option<String>, u8), Option<usize>> = HashMap::new();
     let mut server = |model: &Model, file: NodeId, ask: Ask, servers: &mut Vec<Arc<Client>>| {
@@ -1093,8 +1305,12 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
     };
     let mut calls = Vec::new();
     for &function in &wants.calls {
-        if model.calls_known(function) {
+        if model.calls_answered(function) {
             continue;
+        }
+        if calls.len() >= FUNCTIONS_AHEAD {
+            plan.more_functions = true;
+            break;
         }
         if let Some((file, generation, function, server)) =
             function_job(model, function, &mut plan.servers)
@@ -1111,6 +1327,10 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
     for &function in &wants.callers {
         if model.callers_answered(function) {
             continue;
+        }
+        if callers.len() >= FUNCTIONS_AHEAD {
+            plan.more_functions = true;
+            break;
         }
         if let Some((file, generation, function, server)) =
             function_job(model, function, &mut plan.servers)

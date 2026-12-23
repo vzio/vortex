@@ -410,3 +410,30 @@ fn a_reference_keeps_whole_segments_and_its_label_in_a_narrow_card() {
         assert!(text.ends_with(label), "{room}: {text}");
     }
 }
+
+#[test]
+fn an_entry_a_package_offers_has_its_signature_and_its_documentation_on_the_card() {
+    use crate::graph::{Offered, SymbolKind};
+    let mut graph = files(1);
+    let tokio = graph.dependency("tokio");
+    let offered = Offered {
+        what: SymbolKind::Function,
+        signature: Some("fn spawn(F)".to_string()),
+        doc: Some("Spawns a task.".to_string()),
+        used: true,
+    };
+    let spawn = graph.offer(tokio, None, Kind::Member, "spawn", offered);
+    graph.set_callable(spawn, true);
+    let facts = Facts::new(&graph);
+    let text = |height| {
+        let view = IndexView::new(tokio, 100, height);
+        index(&graph, &facts, &view).sheet.to_text()
+    };
+    let full = text(30);
+    assert!(full.contains("Available (1)"), "{full}");
+    for line in ["1 spawn()", "used", "fn spawn(F)", "Spawns a task."] {
+        assert!(full.contains(line), "{line}:\n{full}");
+    }
+    let block = text(6);
+    assert!(block.contains("spawn() - used, fn spawn(F)"), "{block}");
+}

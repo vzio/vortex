@@ -161,6 +161,25 @@ fn an_edit_drops_what_leaves_the_file_and_rebinds_what_enters_it() {
 }
 
 #[test]
+fn symbols_told_again_have_their_calls_asked_again() {
+    let mut model = model();
+    symbols(&mut model, "src/a.rs", vec![member("run", 1, 10)]);
+    calls(&mut model, "src/a.rs", 3, "src/b.rs", 2, 1);
+    let round = model.round();
+    let a = model.file(Path::new("src/a.rs")).unwrap();
+    // its server is ready, and names the same function
+    model.forget_symbols(a);
+    symbols(&mut model, "src/a.rs", vec![member("run", 1, 10)]);
+    assert_eq!(model.edges().count(), 0);
+    assert!(model.round() > round, "what was asked may be asked again");
+    assert_eq!(model.state(a).unwrap().imports, Load::NotAsked);
+    // the first time, nothing is dropped
+    let round = model.round();
+    symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+    assert_eq!(model.round(), round);
+}
+
+#[test]
 fn a_deleted_file_takes_its_edges() {
     let mut model = model();
     symbols(&mut model, "src/a.rs", vec![member("run", 1, 10)]);
@@ -345,6 +364,28 @@ fn a_failed_answer_of_callers_is_remembered_until_a_change() {
     assert!(!model.callers_known(go));
     model.invalidate(Path::new("src/a.rs"), Why::Edited { lines: 3 });
     assert!(!model.callers_failed(go));
+}
+
+#[test]
+fn what_was_answered_too_early_is_forgotten_for_those_files_only() {
+    let mut model = model();
+    symbols(&mut model, "src/a.rs", vec![member("start", 0, 5)]);
+    symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+    calls(&mut model, "src/a.rs", 0, "src/b.rs", 0, 1);
+    let file = |path: &str| model.file(Path::new(path)).unwrap();
+    let (a, b) = (file("src/a.rs"), file("src/b.rs"));
+    let start = model.symbols(a)[0];
+    let generation = model.state(a).unwrap().generation;
+    model.forget_answers(&[a].into());
+    assert_eq!(model.edges().count(), 0);
+    // its symbols stay to be looked at, and are asked again; what is on its way is not taken
+    assert_eq!(model.symbols(a), [start]);
+    assert_eq!(model.state(a).unwrap().symbols, Load::NotAsked);
+    assert_ne!(model.state(a).unwrap().generation, generation);
+    assert!(matches!(
+        model.state(b).unwrap().symbols,
+        Load::Ready { .. }
+    ));
 }
 
 #[test]
@@ -654,4 +695,66 @@ fn a_definition_outside_the_repository_is_a_used_part_of_its_package() {
     let place = model.part_place(part).unwrap();
     assert!(place.site.is_none());
     assert_eq!(place.definition.at, (10, 4));
+}
+
+#[test]
+fn a_package_asked_again_keeps_what_it_has_until_the_answer_is_better() {
+    let mut model = model();
+    symbols(&mut model, "src/a.rs", vec![member("config", 0, 1)]);
+    let a = model.file(Path::new("src/a.rs")).unwrap();
+    model.apply(Update::Related {
+        file: PathBuf::from("src/a.rs"),
+        generation: model.state(a).unwrap().generation,
+        symbol: (0, 3),
+        relation: Relation::TypeDefinition,
+        places: Vec::new(),
+        outside: vec![Target::Dependency {
+            name: "serde".into(),
+            part: Some(Part {
+                name: "Value".into(),
+                file: "src/value.rs".into(),
+                path: PathBuf::from("/cargo/serde/src/value.rs"),
+                at: (10, 4),
+                site: None,
+            }),
+        }],
+        first: true,
+        done: true,
+        error: None,
+    });
+    let serde = model.package("serde").unwrap();
+    let asked = model.ask_offers(serde).unwrap();
+    assert_eq!(asked.folder, Path::new("/cargo/serde"));
+    // once only
+    assert_eq!(model.ask_offers(serde), None);
+    let answer = |doc: Option<&str>, state| Offers {
+        holder: serde,
+        offers: vec![Offer {
+            name: "Map".into(),
+            what: SymbolKind::Struct,
+            doc: doc.map(String::from),
+            ..Offer::default()
+        }],
+        state,
+    };
+    let nodes = model.graph().0.nodes().count();
+    let docs = |model: &Model| {
+        let (mut graph, mut ids) = model.graph();
+        assert_eq!(graph.nodes().count(), nodes, "no part of the graph's own");
+        model.offers_to_graph(&mut graph, &mut ids);
+        let offers = &graph.node(ids[&serde]).offers;
+        let docs = offers.iter().map(|&id| graph.node(id).offered.as_ref());
+        docs.map(|offered| offered.and_then(|offered| offered.doc.clone()))
+            .collect::<Vec<_>>()
+    };
+    model.set_offers(answer(Some("A map."), Offering::Ready));
+    assert_eq!(docs(&model), [Some("A map.".to_string())]);
+    model.set_offers(answer(None, Offering::Loading));
+    assert_eq!(docs(&model), [Some("A map.".to_string())]);
+    model.set_offers(Offers {
+        offers: Vec::new(),
+        ..answer(None, Offering::Failed("no answer".into()))
+    });
+    assert_eq!(docs(&model), [Some("A map.".to_string())]);
+    assert_eq!(model.offering(serde), &Offering::Ready);
 }

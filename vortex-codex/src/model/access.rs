@@ -14,6 +14,22 @@ impl Model {
         self.calls_known.contains(&id)
     }
 
+    /// Whether asking the calls of `id` failed (until a file changes).
+    pub fn calls_failed(&self, id: NodeId) -> bool {
+        self.calls_failed.contains(&id)
+    }
+
+    /// Whether the calls of `id` were asked, and answered or not.
+    pub fn calls_answered(&self, id: NodeId) -> bool {
+        self.calls_known(id) || self.calls_failed(id)
+    }
+
+    /// Counts the times answers were dropped to be asked again: what was asked in an earlier round
+    /// may be asked once more.
+    pub fn round(&self) -> u64 {
+        self.round
+    }
+
     /// Whether the callers of the function `id` are known: answered, and each caller bound to
     /// its function (its file's symbols known).
     pub fn callers_known(&self, id: NodeId) -> bool {
@@ -157,6 +173,7 @@ impl Model {
     /// asked again next time. What was answered stays.
     pub fn reset_loading(&mut self) {
         self.related.retain(|_, related| related.done);
+        self.reset_offers();
         for state in self.files.values_mut() {
             for load in [&mut state.symbols, &mut state.imports, &mut state.calls] {
                 if *load == Load::Loading {

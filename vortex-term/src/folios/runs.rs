@@ -41,6 +41,7 @@ use crate::events::{DocumentDidSave, PreviewDidOpen};
 use crate::job;
 use blocks::{Key, Runnable, Tag};
 use store::{Going, State, Store};
+use vortex_view::events::DocumentPathDidChange;
 
 /// The folder a document's commands run in: the root of the git repository it is in, else its
 /// own folder.
@@ -246,14 +247,23 @@ pub fn run(editor: &mut Editor, doc: DocumentId, asked: &Asked, from: ViewId) ->
     }
 }
 
-/// `space x`, `:folio-run`: runs the block under the focused window's selection.
+/// `space x`, `:folio-run`: runs the block under the focused window's selection; on a page, the
+/// one at the reading line, whole.
 pub fn run_focused(editor: &mut Editor) -> Option<Prepared> {
     let from = editor.tree.focus;
-    let Some(doc) = editor.tree.try_get(from).map(|view| view.doc) else {
+    let place = match editor.tree.try_get(from) {
+        Some(view) => Some((
+            view.doc,
+            Asked::selection(&editor.documents[&view.doc], from),
+        )),
+        None => {
+            crate::markdown_view::reading_place(editor).map(|(doc, line)| (doc, Asked::line(line)))
+        }
+    };
+    let Some((doc, asked)) = place else {
         editor.set_error("not a Folio document: blocks run in .vortex/folios/ only");
         return None;
     };
-    let asked = Asked::selection(&editor.documents[&doc], from);
     run(editor, doc, &asked, from)
 }
 
@@ -566,24 +576,28 @@ fn signal(editor: &Editor, screen: ScreenId, signal: i32) {
 /// The run of the focused terminal, if it is a run's.
 fn focused_run(editor: &Editor) -> Option<u64> {
     let (screen, _) = crate::terminal::modes::focused(editor)?;
-    // (a document saved under another name since is not the one that ran it)
-    let run = editor.terminals.get(screen)?.run?;
-    let path = editor.document(run.doc)?.path()?;
     store::with(editor, |runs| {
         runs.going
             .iter()
-            .find(|(_, going)| going.terminal == screen && going.path == path)
+            .find(|(_, going)| going.terminal == screen)
             .map(|(id, _)| *id)
     })
 }
 
-/// The run of the block under the cursor of the focused document.
-fn cursor_run(editor: &Editor) -> Option<u64> {
-    let (view, doc) = vortex_view::current_ref!(editor);
+/// The run of the block under the cursor of the focused document, or at its page's reading line.
+fn cursor_run(editor: &mut Editor) -> Option<u64> {
+    let (doc, line) = match crate::markdown_view::reading_place(editor) {
+        Some(place) => place,
+        None => {
+            let (view, doc) = vortex_view::current_ref!(editor);
+            let text = doc.text().slice(..);
+            let cursor = doc.selection(view.id).primary().cursor(text);
+            (doc.id(), text.char_to_line(cursor))
+        }
+    };
+    let doc = editor.document(doc)?;
     let path = doc.path()?;
-    let text = doc.text();
-    let line = text.char_to_line(doc.selection(view.id).primary().cursor(text.slice(..)));
-    let runnable = blocks::read(&text.to_string());
+    let runnable = blocks::read(&doc.text().to_string());
     let block = &runnable.blocks[runnable.block_at(line)?];
     store::with(editor, |runs| runs.going_of(path, &block.key))
 }
@@ -684,6 +698,22 @@ pub fn char_marks(doc: &Document) -> vortex_view::document::CharMarks {
     // annotations go in the order of the text
     marks.before.sort_by_key(|mark| mark.char_idx);
     marks
+}
+
+/// A document has another file now (saved under another name, or moved): its results and its runs
+/// going on go with it, and it is read as what it is there.
+pub(super) fn path_changed(event: &mut DocumentPathDidChange) {
+    let store = store::of(event.editor).clone();
+    let Some(doc) = event.editor.document_mut(event.doc) else {
+        return;
+    };
+    if let (Some(old), Some(new)) = (event.old_path.as_deref(), doc.path()) {
+        store.with(|runs| runs.moved(old, new));
+    }
+    read(doc);
+    if super::is_folio_doc(doc) || !doc.decorations.char_marks.before.is_empty() {
+        doc.decorations.char_marks = char_marks(doc);
+    }
 }
 
 /// Registers the hooks that keep the results: edits and reloads make them stale, a document's

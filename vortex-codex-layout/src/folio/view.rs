@@ -169,7 +169,14 @@ pub fn describe(folio: &Folio, at: usize) -> String {
         parts.push(format!("{} loc", cards::count(item.lines as u64)));
     }
     if !item.present {
-        parts.push("not in the code now".to_string());
+        parts.push(
+            match item.missing {
+                Missing::Gone => "not in the code now",
+                Missing::Loading => "loading...",
+                Missing::Unknown => "not found so far",
+            }
+            .to_string(),
+        );
     }
     let mut relations: BTreeMap<String, usize> = BTreeMap::new();
     for link in &folio.links {

@@ -10,8 +10,9 @@
 //! - [`show`]: what render mode draws for them.
 //! - [`export`]: plain Markdown, the diagrams as Mermaid.
 //! - [`scan`]: the documents of a repository, read for Codex's Index.
-//! - [`commands`]: `:folio-save`, `:folio-open`, `:folio-new`, `:folio-export`, `:folio-repin`,
-//!   `:folio-load`, and the pin set on `:w`.
+//! - [`commands`]: `:folio-save`, `:folio-open`, `:folio-new`, `:folio-export`, `:folio-load`, and
+//!   the pin set on `:w`.
+//! - [`repin`]: `:folio-repin`, and the facts it waits for.
 //!
 //! Nothing here runs until a Folio document is opened, rendered or listed, and nothing is written
 //! but a document on its save and an export on `:folio-export`.
@@ -21,16 +22,36 @@ pub mod diagram;
 pub mod doc;
 pub mod export;
 pub mod pin;
+pub mod repin;
 pub mod runs;
 pub mod scan;
 pub mod show;
 
 use std::path::{Path, PathBuf};
 
+use vortex_view::events::DocumentPathDidChange;
 use vortex_view::Document;
 
 /// Where a repository keeps its Folio documents, from its root.
 pub const DIR: &str = ".vortex/folios";
+
+/// A document has another file now: what Folio documents have (the marks and the wrapping of their
+/// blocks, their runs, their place in Codex) follows it.
+pub(crate) fn path_changed(event: &mut DocumentPathDidChange) {
+    let Some(doc) = event.editor.document(event.doc) else {
+        return;
+    };
+    let was = event.old_path.as_deref().is_some_and(is_folio);
+    if !was && !is_folio_doc(doc) {
+        return;
+    }
+    let path = doc.path().map(Path::to_path_buf);
+    crate::codex::session::folio_docs_changed(event.editor);
+    if let Some(path) = path {
+        crate::codex::folio::document_moved(event.editor, event.doc, &path);
+    }
+    runs::path_changed(event);
+}
 
 /// Whether `path` is a Folio document: a Markdown file under a `.vortex/folios/` folder. Codex's
 /// additions (diagram blocks, snippets, references) are recognised there only; elsewhere a

@@ -8,7 +8,8 @@ use vortex_event::{events, register_event};
 use vortex_view::document::{Document, Mode};
 use vortex_view::events::{
     ConfigDidChange, DiagnosticsDidChange, DocumentDidChange, DocumentDidClose, DocumentDidOpen,
-    DocumentFocusLost, LanguageServerExited, LanguageServerInitialized, SelectionDidChange,
+    DocumentFocusLost, DocumentPathDidChange, LanguageServerExited, LanguageServerInitialized,
+    SelectionDidChange,
 };
 use vortex_view::graphics::Rect;
 use vortex_view::input::Event as InputEvent;
@@ -117,6 +118,7 @@ pub fn register() {
     register_event::<DocumentDidChange>();
     register_event::<DocumentDidClose>();
     register_event::<DocumentFocusLost>();
+    register_event::<DocumentPathDidChange>();
     register_event::<vortex_view::events::ScreenFocusLost>();
     register_event::<SelectionDidChange>();
     register_event::<DiagnosticsDidChange>();

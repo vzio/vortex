@@ -227,6 +227,25 @@ pub fn bind(editor: &mut Editor, doc: DocumentId, index: usize) -> anyhow::Resul
     Ok(())
 }
 
+/// The document `doc` is at `path` now: a block of it bound stays bound, unless it is no longer a
+/// Folio document of the repository.
+pub fn document_moved(editor: &mut Editor, doc: DocumentId, path: &Path) {
+    let stays = crate::folios::is_folio(path);
+    let root = crate::folios::pin::root_of(path);
+    let gone = session::with(editor, |session| {
+        let binding = session.folio.as_mut()?.binding.as_mut()?;
+        if binding.doc != doc {
+            return None;
+        }
+        binding.path = path.to_path_buf();
+        Some(!stays || root.as_ref() != Some(&binding.root))
+    })
+    .flatten();
+    if gone == Some(true) {
+        let _ = unbind(editor);
+    }
+}
+
 /// `:folio-unbind`, `x` on the window: lets the block go; the session's Folio comes back.
 pub fn unbind(editor: &mut Editor) -> anyhow::Result<()> {
     flush(editor);

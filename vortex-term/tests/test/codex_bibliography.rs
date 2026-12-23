@@ -40,7 +40,7 @@ fn section(app: &Application, role: Role, kind: SectionKind) -> Option<&Section>
 }
 
 /// The labels of the entries of a section, in their order (an empty string for none).
-fn labels(app: &Application, role: Role, kind: SectionKind) -> Vec<String> {
+pub(super) fn labels(app: &Application, role: Role, kind: SectionKind) -> Vec<String> {
     section(app, role, kind)
         .map(|section| {
             section
@@ -77,20 +77,20 @@ fn column_text(app: &Application, role: Role) -> String {
         .join("\n")
 }
 
-fn middle_text(app: &Application) -> String {
+pub(super) fn middle_text(app: &Application) -> String {
     column_text(app, Role::Middle)
 }
 
-fn right_text(app: &Application) -> String {
+pub(super) fn right_text(app: &Application) -> String {
     column_text(app, Role::Right)
 }
 
 /// Whether a column's text (its rows joined) contains `text`.
-fn right_says(app: &Application, text: &str) -> bool {
+pub(super) fn right_says(app: &Application, text: &str) -> bool {
     right_text(app).contains(text)
 }
 
-fn middle_says(app: &Application, text: &str) -> bool {
+pub(super) fn middle_says(app: &Application, text: &str) -> bool {
     middle_text(app).contains(text)
 }
 
@@ -98,7 +98,7 @@ pub(super) fn cursor_is(app: &Application, want: &str) -> bool {
     place_of(app).is_some_and(|(_, cursor)| cursor == want)
 }
 
-fn place_is(app: &Application, focus: &str, cursor: &str) -> bool {
+pub(super) fn place_is(app: &Application, focus: &str, cursor: &str) -> bool {
     place_of(app) == Some((focus.to_string(), cursor.to_string()))
 }
 
@@ -162,7 +162,7 @@ const CONSTANT: u32 = 14;
 pub(super) const STRUCT: u32 = 23;
 
 /// The requests of a method the server got.
-fn asked(fixture: &Fixture, method: &str) -> usize {
+pub(super) fn asked(fixture: &Fixture, method: &str) -> usize {
     fixture.log().count(method)
 }
 

@@ -821,6 +821,76 @@ async fn folio_run_stop_from_the_block_stops_its_run() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_run_stops_from_its_terminal_after_its_document_got_another_name() {
+    let (repo, doc, mut session) = repo_session("s", &document(&[("sh", SLEEPER)])).await;
+    goto_line(&mut session, 5).await;
+    press(&mut session, "<space>x").await;
+    let pid = pid_of(&mut session, &repo).await;
+    // saved under another name while it runs
+    press(&mut session, "<C-space><C-w>k").await;
+    let other = repo.doc("other");
+    press(&mut session, &format!(":w {}<ret>", other.display())).await;
+    wait_until(&mut session, "the other name", |session| {
+        session.app.editor.document_by_path(&other).is_some()
+    })
+    .await;
+    // the run went with the document
+    assert!(running(&session, &other), "{}", shown(&session));
+    assert!(result(&session, &doc, 4).is_none());
+    press(&mut session, "<C-w>j").await;
+    assert!(vortex_term::terminal::focused(&session.app.editor).is_some());
+    press(&mut session, "<C-space>:folio-run-stop<ret>").await;
+    // two lines lower, under the pin its first save there wrote
+    assert_stopped_at(&mut session, &other, 6, pid).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_stops_from_its_terminal_after_its_document_left_the_folder() {
+    let (repo, _doc, mut session) = repo_session("s", &document(&[("sh", SLEEPER)])).await;
+    goto_line(&mut session, 5).await;
+    press(&mut session, "<space>x").await;
+    let pid = pid_of(&mut session, &repo).await;
+    press(&mut session, "<C-space><C-w>k").await;
+    let plain = repo.root.join("plain.md");
+    press(&mut session, &format!(":w {}<ret>", plain.display())).await;
+    wait_until(&mut session, "the other name", |session| {
+        session.app.editor.document_by_path(&plain).is_some()
+    })
+    .await;
+    press(&mut session, "<C-w>j").await;
+    press(&mut session, "<C-space>:folio-run-stop<ret>").await;
+    wait_until(&mut session, "the process gone", |_| !alive(pid)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_page_runs_and_stops_the_block_at_its_reading_line() {
+    let text = document(&[("sh", "echo one >> log.txt"), ("sh", SLEEPER)]);
+    let repo = Repo::new(&[(".vortex/folios/p.md", &text)]);
+    let doc = repo.doc("p");
+    let mut session = open(&doc, true).await;
+    // the first block, on the key, then the second, with the command
+    press(&mut session, "/echo one<ret><space>x").await;
+    wait_until(&mut session, "the first block ran", |_| {
+        read(&repo, "log.txt") == "one\n"
+    })
+    .await;
+    wait_until(&mut session, "its result", |session| {
+        result(session, &doc, 4).is_some_and(|result| result.state.passed())
+    })
+    .await;
+    assert_eq!(read(&repo, "pid.txt"), "", "only the block at the line");
+    press(&mut session, "<esc>").await;
+    assert!(vortex_term::terminal::focused(&session.app.editor).is_none());
+    press(&mut session, "/sleep 30<ret>:folio-run<ret>").await;
+    let pid = pid_of(&mut session, &repo).await;
+    press(&mut session, "<C-space><C-w>k").await;
+    assert!(vortex_term::terminal::focused(&session.app.editor).is_none());
+    press(&mut session, ":folio-run-stop<ret>").await;
+    wait_until(&mut session, "the process gone", |_| !alive(pid)).await;
+    assert_eq!(read(&repo, "log.txt"), "one\n");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_block_that_runs_cannot_run_a_second_time() {
     let (repo, doc, mut session) = repo_session("s", &document(&[("sh", SLEEPER)])).await;
     goto_line(&mut session, 5).await;
@@ -1322,6 +1392,52 @@ async fn hidden_characters_are_drawn_as_marks_in_both_views() {
         assert!(!screen.contains('\u{202e}') && !screen.contains('\u{1b}'));
         session.keys(":markdown-view<ret>").await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_buffer_saved_as_a_folio_document_is_marked_and_wrapped_at_once() {
+    let text = format!(
+        "# Doc\n\n```sh\necho \u{200b}x\n{}\n```\n",
+        long("echo ", '¶', 150)
+    );
+    let repo = Repo::new(&[("notes.md", &text), (".vortex/folios/a.md", "# A\n")]);
+    let mut config = config(false);
+    config.editor.soft_wrap.enable = Some(false);
+    let loader = super::helpers::test_syntax_loader(Some(
+        "[[language]]\nname = \"markdown\"\nsoft-wrap = { enable = false }\n".to_string(),
+    ));
+    let app = AppBuilder::new()
+        .with_config(config)
+        .with_lang_loader(loader)
+        .with_file(repo.root.join("notes.md"), None)
+        .build()
+        .unwrap();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut session = Session {
+        app,
+        tx,
+        input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
+    };
+    session.first_frame().await;
+    assert!(!rows(&session).contains("<U+200B>"), "{}", shown(&session));
+    assert!(count_of(&session, '¶') < 150, "{}", shown(&session));
+    let folio = repo.doc("notes");
+    press(&mut session, &format!(":w {}<ret>", folio.display())).await;
+    wait_until(&mut session, "saved there", |session| {
+        session.app.editor.document_by_path(&folio).is_some()
+    })
+    .await;
+    assert!(rows(&session).contains("<U+200B>"), "{}", shown(&session));
+    assert_eq!(count_of(&session, '¶'), 150, "{}", shown(&session));
+    // and moved out again, it is a plain file
+    let plain = repo.root.join("plain.md");
+    press(&mut session, &format!(":move {}<ret>", plain.display())).await;
+    wait_until(&mut session, "moved out", |session| {
+        session.app.editor.document_by_path(&plain).is_some()
+    })
+    .await;
+    assert!(!rows(&session).contains("<U+200B>"), "{}", shown(&session));
+    assert!(count_of(&session, '¶') < 150, "{}", shown(&session));
 }
 
 // ---------------------------------------------------------------------------------------------

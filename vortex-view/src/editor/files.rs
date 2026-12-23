@@ -3,7 +3,7 @@
 
 use crate::{
     document::DocumentOpenError,
-    events::{DocumentDidClose, DocumentDidOpen},
+    events::{DocumentDidClose, DocumentDidOpen, DocumentPathDidChange},
     Document, DocumentId, View, ViewId,
 };
 use vortex_loader::workspace_trust::TrustQuery;
@@ -175,9 +175,9 @@ impl Editor {
 
     pub fn set_doc_path(&mut self, doc_id: DocumentId, path: &Path) {
         let doc = doc_mut!(self, &doc_id);
-        let old_path = doc.path();
+        let old_path = doc.path().map(Path::to_path_buf);
 
-        if let Some(old_path) = old_path {
+        if let Some(old_path) = &old_path {
             // sanity check, should not occur but some callers (like an LSP) may
             // create bogus calls
             if old_path == path {
@@ -195,7 +195,12 @@ impl Editor {
         doc.language_servers.clear();
         doc.set_path(Some(path));
         doc.detect_editor_config();
-        self.refresh_doc_language(doc_id)
+        self.refresh_doc_language(doc_id);
+        vortex_event::dispatch(DocumentPathDidChange {
+            editor: self,
+            doc: doc_id,
+            old_path,
+        });
     }
 
     pub fn refresh_doc_language(&mut self, doc_id: DocumentId) {

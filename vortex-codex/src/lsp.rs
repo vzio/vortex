@@ -29,6 +29,10 @@ pub enum Ask {
     TypeDefinition,
     /// `textDocument/hover`: a used part's documentation.
     Hover,
+    /// `textDocument/completion`: what a package offers ([`crate::available`]).
+    Completion,
+    /// `workspace/symbol`: where it is.
+    WorkspaceSymbols,
 }
 
 /// Whether the server advertises `ask`.
@@ -72,6 +76,8 @@ pub fn supports(client: &Client, ask: Ask) -> bool {
                     | lsp::HoverProviderCapability::Options(_)
             )
         ),
+        Ask::Completion => capabilities.completion_provider.is_some(),
+        Ask::WorkspaceSymbols => advertised(capabilities.workspace_symbol_provider.as_ref()),
         Ask::TypeHierarchy => !matches!(
             capabilities.type_hierarchy_provider,
             None | Some(lsp::TypeHierarchyServerCapability::Simple(false))
@@ -339,6 +345,68 @@ pub async fn hover(client: &Client, uri: &lsp::Url, at: (u32, u32)) -> Result<Op
             work_done_progress_params: Default::default(),
         })
         .await?)
+}
+
+/// What the server completes at `at`.
+pub async fn completion(
+    client: &Client,
+    uri: &lsp::Url,
+    at: (u32, u32),
+) -> Result<Vec<lsp::CompletionItem>> {
+    let answer = client
+        .cancellable_call::<lsp::request::Completion>(&lsp::CompletionParams {
+            text_document_position: lsp::TextDocumentPositionParams {
+                text_document: document(uri),
+                position: position(at),
+            },
+            context: Some(lsp::CompletionContext {
+                trigger_kind: lsp::CompletionTriggerKind::INVOKED,
+                trigger_character: None,
+            }),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await?;
+    Ok(match answer {
+        None => Vec::new(),
+        Some(lsp::CompletionResponse::Array(items)) => items,
+        Some(lsp::CompletionResponse::List(list)) => list.items,
+    })
+}
+
+/// The symbols of the workspace and its packages that match `query`: their names, what they are,
+/// what they are in and where.
+pub async fn workspace_symbols(
+    client: &Client,
+    query: &str,
+) -> Result<Vec<(String, SymbolKind, Option<String>, lsp::Location)>> {
+    let answer = client
+        .cancellable_call::<lsp::request::WorkspaceSymbolRequest>(&lsp::WorkspaceSymbolParams {
+            query: query.to_string(),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await?;
+    Ok(match answer {
+        None => Vec::new(),
+        Some(lsp::WorkspaceSymbolResponse::Flat(symbols)) => symbols
+            .into_iter()
+            .map(|symbol| {
+                let what = what(symbol.kind);
+                (symbol.name, what, symbol.container_name, symbol.location)
+            })
+            .collect(),
+        Some(lsp::WorkspaceSymbolResponse::Nested(symbols)) => symbols
+            .into_iter()
+            .filter_map(|symbol| match symbol.location {
+                lsp::OneOf::Left(location) => {
+                    let what = what(symbol.kind);
+                    Some((symbol.name, what, symbol.container_name, location))
+                }
+                lsp::OneOf::Right(_) => None,
+            })
+            .collect(),
+    })
 }
 
 /// Where the definition of what is at `at` is.
@@ -695,7 +763,7 @@ pub async fn calls(
             .iter()
             .filter(|site| function.span.contains(site.at.0, site.at.1))
             .count() as u32;
-        let incomplete = (sites > resolved).then_some(Incomplete::Unresolved {
+        let incomplete = (sites > resolved).then(|| Incomplete::Unresolved {
             sites: sites - resolved,
         });
         let before = found.len();

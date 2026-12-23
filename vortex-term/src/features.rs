@@ -13,6 +13,7 @@
 //! talk to.
 
 use vortex_event::register_hook;
+use vortex_view::events::DocumentPathDidChange;
 
 use crate::{
     codex, dashboard, debug,
@@ -98,6 +99,11 @@ pub(crate) fn register_hooks() {
         blame::is_on => blame::saved;
     );
 
+    hooks!(DocumentPathDidChange<'_>:
+        // it may be a Folio document now, or no longer one
+        always => folios::path_changed;
+    );
+
     hooks!(PreviewDidOpen<'_>:
         always => folios::runs::preview;
     );
@@ -109,6 +115,7 @@ pub(crate) fn register_hooks() {
     hooks!(BeforeWindows<'_>:
         debug::memory::any => debug::memory::before_windows;
         debug::cursors::is_on => debug::cursors::before_windows;
+        folios::repin::any => folios::repin::before_windows;
     );
     // the last one is on top
     hooks!(LineBackgrounds<'_, '_>:
@@ -119,6 +126,7 @@ pub(crate) fn register_hooks() {
     hooks!(LineEnds<'_, '_>:
         debug::lines::has_times => debug::lines::times;
         folios::runs::any => folios::runs::draw::results;
+        folios::repin::any => folios::repin::line_end;
         blame::is_on => blame::line_ends;
         // over the text
         debug::cursors::is_on => debug::cursors::draw;

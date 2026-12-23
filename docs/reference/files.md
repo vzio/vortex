@@ -32,7 +32,7 @@ The log is added to and never emptied, so you can delete it at any time. `--log`
 
 | Path | Read or written | When | What it holds |
 | --- | --- | --- | --- |
-| `workspace_trust/` | Read and written | When a workspace is opened, and on `:workspace-trust`, `:workspace-untrust` and `:workspace-exclude` | One file for each workspace that you have trusted or excluded: its path and, for a trusted one, a checksum of its `.vortex/` folder |
+| `workspace_trust/` | Read and written | When a workspace is opened, and on `:workspace-trust`, `:workspace-untrust` and `:workspace-exclude` | One file for each workspace that you have trusted or excluded: its path and, for a trusted one, a checksum of its `.vortex/` folder without the Folio documents |
 | `practice.toml` | Read and written | When you open the list of exercises and solve one | Your best number of keys for each [exercise](../guide/practice.md) |
 | `helix-config-hint-given` | Written | Once | A marker that the message on how to copy a Helix configuration has been shown |
 
@@ -68,9 +68,9 @@ The workspace's own files are in `.vortex/` at its root.
 | `.vortex/macros/` | Read and written | As your macros, with `editor.macros = "repo"`, if trusted | The workspace's saved macros |
 | `.vortex/folios/` | Read and written | When you save, open or export a [Folio document](../guide/codex/folio-documents.md) | Folio documents and their exports |
 
-Trusting a workspace records what `.vortex/` holds. When any file in it changes, the workspace's
-configuration is no longer loaded until you run `:workspace-trust` again. A macro that Vortex saves
-keeps the trust; a Folio document that you save does not. See [Workspace
+Trusting a workspace records what `.vortex/` holds, except for `.vortex/folios/`. When any other file
+in it changes, the workspace's configuration is no longer loaded until you run `:workspace-trust`
+again. A macro that Vortex saves keeps the trust. See [Workspace
 trust](../guide/workspace-trust.md).
 
 The first macro saved to a repository creates `.vortex/` and adds `.vortex/` to `.git/info/exclude`,

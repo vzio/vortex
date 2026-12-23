@@ -482,6 +482,61 @@ async fn your_relations_are_drawn_with_rounded_corners_and_named_in_the_legend()
 }
 
 // ---------------------------------------------------------------------------------------------
+// on the page
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_commands_of_a_document_work_on_its_page() {
+    let mut repo = Repo::new(&[("src/auth.rs", AUTH_V1)]);
+    let first = repo.head();
+    let page = format!(
+        "# Flow\n<!-- codex: commit {first} -->\n\nsrc/auth.rs:2-3\n\nThe first.\n\n```codex\ncodex 1\nfn 0,0 src/auth.rs > open\n```\n\nThe second.\n\n```codex\ncodex 1\nfn 0,0 src/auth.rs > close\n```\n"
+    );
+    repo.write(".vortex/folios/flow.md", &page);
+    repo.commit(
+        &[("src/auth.rs", &format!("// one\n// two\n{AUTH_V1}"))],
+        "second",
+    );
+    let head = repo.head();
+    let flow = repo.doc("flow");
+    let text = |session: &Session| {
+        let doc = session.app.editor.document_by_path(&flow).unwrap();
+        doc.text().to_string()
+    };
+    let rendered = |session: &Session| {
+        session
+            .app
+            .editor
+            .focused_screen()
+            .is_some_and(|screen| screen.kind == vortex_term::markdown_view::KIND)
+    };
+    for (key, close) in [("<space>o", "close"), (":folio-load<ret>", "close")] {
+        let mut session = open(&flow, true).await;
+        assert!(rendered(&session));
+        // the diagram at the reading line, not at the source's cursor
+        session.keys(&format!("/{close}<ret>{key}")).await;
+        wait_until(&mut session, "the window bound", |session| {
+            says(session, "flow.md · diagram 2")
+        })
+        .await;
+    }
+    let mut session = open(&flow, true).await;
+    session.keys(":folio-export<ret>").await;
+    let export = repo.root.join(".vortex/folios/flow.export.md");
+    wait_until(&mut session, "the export", |_| export.exists()).await;
+    session.keys(":folio-repin<ret>").await;
+    wait_until(&mut session, "repinned", |session| {
+        text(session).contains(&head)
+    })
+    .await;
+    assert!(text(&session).contains("src/auth.rs:4-5"));
+    assert!(rendered(&session), "the page stays");
+    wait_until(&mut session, "the page's pin", |session| {
+        says(session, &format!("pinned at {}", &head[..7]))
+    })
+    .await;
+}
+
+// ---------------------------------------------------------------------------------------------
 // export
 
 #[tokio::test(flavor = "multi_thread")]

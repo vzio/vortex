@@ -155,6 +155,20 @@ pub struct Item {
     /// Whether the graph has it now (a file being read again drops its symbols for a while):
     /// its card keeps the last facts meanwhile.
     pub present: bool,
+    /// Why the graph doesn't have it, when it doesn't.
+    pub missing: Missing,
+}
+
+/// Why the graph doesn't have an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Missing {
+    /// The code doesn't have it.
+    #[default]
+    Gone,
+    /// Its file is still being read: nothing says yet whether the code has it.
+    Loading,
+    /// Nothing can say: its file can't be read, or no file read so far uses the package.
+    Unknown,
 }
 
 impl Item {
@@ -170,6 +184,7 @@ impl Item {
             bytes: 0,
             slot: None,
             present: true,
+            missing: Missing::Gone,
         };
         item.update(graph, id);
         Some(item)
@@ -207,10 +222,18 @@ impl Item {
             self.lines,
             self.bytes,
             self.present,
+            self.missing,
         );
         let changed = before
             != (
-                &kind, &node.name, &detail, &place, node.lines, node.bytes, true,
+                &kind,
+                &node.name,
+                &detail,
+                &place,
+                node.lines,
+                node.bytes,
+                true,
+                Missing::Gone,
             );
         if changed {
             self.kind = kind;
@@ -220,6 +243,7 @@ impl Item {
             self.lines = node.lines;
             self.bytes = node.bytes;
             self.present = true;
+            self.missing = Missing::Gone;
         }
         changed
     }
@@ -481,6 +505,7 @@ impl Folio {
             bytes: 0,
             slot: None,
             present: graph.is_none(),
+            missing: Missing::Gone,
         }
     }
 
@@ -499,6 +524,14 @@ impl Folio {
                 None => {}
             }
         }
+        changed
+    }
+
+    /// Says why the graph doesn't have the item at `at`; returns whether that is new.
+    pub fn set_missing(&mut self, at: usize, missing: Missing) -> bool {
+        let item = &mut self.items[at];
+        let changed = item.present || item.missing != missing;
+        (item.present, item.missing) = (false, missing);
         changed
     }
 

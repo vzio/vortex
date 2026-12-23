@@ -26,7 +26,7 @@
 
 pub mod screen;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use vortex_codex::lsp::Ask;
 use vortex_codex::model::{Model, NodeId};
@@ -42,6 +42,7 @@ pub use screen::KIND;
 mod document;
 mod draw;
 mod keys;
+mod lookup;
 mod send;
 mod stories;
 mod wants;
@@ -49,6 +50,7 @@ mod wants;
 pub use document::*;
 pub use draw::*;
 pub use keys::*;
+pub use lookup::*;
 pub use send::*;
 pub use stories::*;
 pub use wants::*;
@@ -96,14 +98,27 @@ impl Story {
     }
 }
 
-/// Something sent before the model knew the repository (the very first send, from a buffer):
-/// added once the map has it.
+/// Something sent before Codex had read it: added once the map has it.
 #[derive(Debug, Clone)]
 struct Pending {
     file: PathBuf,
     /// A place in the file: the symbol there; none for the file.
     at: Option<(u32, u32)>,
+    /// A symbol of the file, by its path in it (`Type > method`).
+    symbol: Option<String>,
     story: Option<Story>,
+}
+
+impl Pending {
+    /// Its path as the graph of the repository at `root` names it.
+    fn path(&self, root: &Path) -> String {
+        let file = self.file.strip_prefix(root).unwrap_or(&self.file);
+        let file = file.to_string_lossy();
+        match &self.symbol {
+            Some(symbol) => format!("{file} > {symbol}"),
+            None => file.into_owned(),
+        }
+    }
 }
 
 /// A cleared Folio, which `u` brings back.
@@ -124,6 +139,8 @@ pub struct FolioState {
     /// The stories still coming in: the symbol and what it brings.
     stories: Vec<(NodeId, Story)>,
     pending: Vec<Pending>,
+    /// Why something sent couldn't be added, to say.
+    refused: Option<String>,
     /// The card under the cursor, by its path, and the page's scroll: kept when the window
     /// closes, so that it opens again as it was.
     pub cursor: Option<String>,

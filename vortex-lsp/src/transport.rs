@@ -1,6 +1,7 @@
 use crate::{
     jsonrpc,
     lsp::{self, notification::Notification as _},
+    settling::Settling,
     Error, LanguageServerId, Result,
 };
 use anyhow::Context;
@@ -58,6 +59,7 @@ pub struct Transport {
     id: LanguageServerId,
     name: String,
     partial: PartialResults,
+    settling: Arc<Settling>,
     pending_requests: Mutex<HashMap<jsonrpc::Id, Sender<Result<Value>>>>,
     shutdown_requested: AtomicBool,
     inject_tx: UnboundedSender<Payload>,
@@ -73,6 +75,7 @@ impl Transport {
         server_stderr: BufReader<ChildStderr>,
         id: LanguageServerId,
         name: String,
+        settling: Arc<Settling>,
     ) -> (
         UnboundedReceiver<(LanguageServerId, jsonrpc::Call)>,
         UnboundedSender<Payload>,
@@ -91,6 +94,7 @@ impl Transport {
             id,
             name,
             partial: partial.clone(),
+            settling,
             pending_requests: Mutex::new(HashMap::default()),
             shutdown_requested: AtomicBool::new(false),
             inject_tx,
@@ -263,6 +267,8 @@ impl Transport {
             ServerMessage::Call(jsonrpc::Call::Notification(ref notification))
                 if notification.method == lsp::notification::Progress::METHOD
                     && self.partial_result(notification) => {}
+            ServerMessage::Call(jsonrpc::Call::Notification(ref notification))
+                if self.settling.read(notification) => {}
             ServerMessage::Call(call) => {
                 client_tx
                     .send((self.id, call))

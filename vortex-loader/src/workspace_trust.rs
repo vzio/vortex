@@ -5,8 +5,9 @@
 //! per-workspace.
 //!
 //! Trust is granted with `:workspace-trust` (or the popup) and revoked with `:workspace-untrust`.
-//! A grant snapshots a hash of every file under `.vortex/`. If those files change later the
-//! workspace becomes [`TrustStatus::Stale`] and local config is no longer loaded until the user
+//! A grant snapshots a hash of every file under `.vortex/`, except the Folio documents in
+//! `.vortex/folios/`: they configure nothing, and their commands run only when the user presses the
+//! key on them. If those files change later the workspace becomes [`TrustStatus::Stale`] and local config is no longer loaded until the user
 //! re-runs `:workspace-trust`. Language servers continue to launch under stale trust because the
 //! binaries are configured globally and were not part of the changed surface.
 //!
@@ -386,6 +387,17 @@ fn load_status(workspace: &Path) -> TrustStatus {
             let current = compute_workspace_hash(workspace);
             if entry.hash == current {
                 TrustStatus::Trusted
+            } else if entry.hash.is_some() && entry.hash == hash_files(workspace, true) {
+                // Granted when the hash still covered Folio documents, and nothing has changed
+                // since: the grant holds, and is kept as one without them.
+                write_entry(
+                    workspace,
+                    &DiskEntry {
+                        hash: current,
+                        excluded: false,
+                    },
+                );
+                TrustStatus::Trusted
             } else {
                 TrustStatus::Stale
             }
@@ -509,17 +521,31 @@ fn remove_entry(workspace: &Path) {
 
 // ---------- hashing ----------
 
-/// SHA-256 of all files under `.vortex/`, used to detect changes to local config after trust was
-/// granted. Returns `None` if `.vortex/` is absent or has no files, so a workspace with no local
-/// config can still be trusted.
+/// The folder of Folio documents in `.vortex/`, which the hash leaves out.
+const FOLIOS: &str = "folios";
+
+/// SHA-256 of all files under `.vortex/` but the Folio documents in `.vortex/folios/`, used to
+/// detect changes to local config after trust was granted. Returns `None` if `.vortex/` is absent
+/// or has no such files, so a workspace with no local config can still be trusted.
 pub fn compute_workspace_hash(workspace: &Path) -> Option<String> {
+    hash_files(workspace, false)
+}
+
+fn hash_files(workspace: &Path, with_folios: bool) -> Option<String> {
     let vortex_dir = workspace.join(".vortex");
     if !vortex_dir.is_dir() {
         return None;
     }
 
     let mut files: Vec<PathBuf> = Vec::new();
-    walk(&vortex_dir, &mut files);
+    let folios = vortex_dir.join(FOLIOS);
+    walk(&vortex_dir, (!with_folios).then_some(&*folios), &mut files);
+    // A symlinked folder isn't followed, but saved macros are read through one: it may lead
+    // anywhere, `folios/` included.
+    let macros = vortex_dir.join("macros");
+    if macros.is_symlink() && macros.is_dir() {
+        walk(&macros, None, &mut files);
+    }
     if files.is_empty() {
         return None;
     }
@@ -547,7 +573,8 @@ fn hash_field(hasher: &mut Sha256, bytes: &[u8]) {
     hasher.update(bytes);
 }
 
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+/// Adds the files under `dir` to `out`, but those of the folder `skipped`.
+fn walk(dir: &Path, skipped: Option<&Path>, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -559,7 +586,9 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         if direct.is_dir() {
             // Real directories only — don't follow symlinked directories to avoid filesystem
             // cycles via path-loop symlinks.
-            walk(&path, out);
+            if skipped != Some(&*path) {
+                walk(&path, skipped, out);
+            }
         } else if direct.is_file() {
             out.push(path);
         } else if direct.is_symlink() {
@@ -613,6 +642,99 @@ mod test {
         write_file(&workspace.join(".vortex").join("languages.toml"), "");
         let h3 = compute_workspace_hash(workspace).expect("has files");
         assert_ne!(h2, h3);
+    }
+
+    #[test]
+    fn folio_documents_are_not_hashed() {
+        let dir = tempfile::tempdir().unwrap();
+        let workspace = dir.path();
+        let vortex = workspace.join(".vortex");
+
+        write_file(&vortex.join("folios/auth.md"), "# Auth");
+        assert_eq!(compute_workspace_hash(workspace), None);
+
+        write_file(&vortex.join("config.toml"), "a = 1");
+        let hash = compute_workspace_hash(workspace);
+        write_file(&vortex.join("folios/auth.md"), "# Auth, edited");
+        write_file(&vortex.join("folios/deep/new.md"), "# New");
+        assert_eq!(compute_workspace_hash(workspace), hash);
+
+        // everything else is, whatever its name
+        for other in [
+            "languages.toml",
+            "ignore",
+            "macros/fix.toml",
+            "macros/folios/x.toml",
+            "folios.toml",
+            "other/file",
+        ] {
+            let before = compute_workspace_hash(workspace);
+            write_file(&vortex.join(other), "b = 1");
+            assert_ne!(compute_workspace_hash(workspace), before, "{other}");
+        }
+    }
+
+    #[test]
+    fn macros_behind_a_symlinked_folder_are_hashed() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let workspace = dir.path();
+        let vortex = workspace.join(".vortex");
+        write_file(&vortex.join("folios/fix.toml"), "a = 1");
+        symlink("folios", vortex.join("macros")).unwrap();
+        let before = compute_workspace_hash(workspace).expect("the macros are hashed");
+        write_file(&vortex.join("folios/fix.toml"), "a = 2");
+        assert_ne!(compute_workspace_hash(workspace), Some(before));
+    }
+
+    #[test]
+    fn a_grant_that_covered_folio_documents_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        let workspace = dir.path();
+        let vortex = workspace.join(".vortex");
+        write_file(&vortex.join("config.toml"), "a = 1");
+        write_file(&vortex.join("folios/auth.md"), "# Auth");
+        let old = || {
+            write_entry(
+                workspace,
+                &DiskEntry {
+                    hash: hash_files(workspace, true),
+                    excluded: false,
+                },
+            )
+        };
+
+        // unchanged since: it holds, and from then on without the documents
+        old();
+        let status = || WorkspaceTrust::new(Config::default()).status(workspace);
+        assert_eq!(status(), TrustStatus::Trusted);
+        write_file(&vortex.join("folios/auth.md"), "# Auth, edited");
+        assert_eq!(status(), TrustStatus::Trusted);
+
+        // a document changed before it was looked at: it asks once more
+        old();
+        write_file(&vortex.join("folios/auth.md"), "# Auth, edited again");
+        assert_eq!(status(), TrustStatus::Stale);
+
+        // the configuration changed: stale, whatever the documents
+        old();
+        write_file(&vortex.join("config.toml"), "a = 2");
+        assert_eq!(status(), TrustStatus::Stale);
+        remove_entry(workspace);
+    }
+
+    #[test]
+    fn a_saved_folio_document_keeps_the_trust() {
+        let dir = tempfile::tempdir().unwrap();
+        let workspace = dir.path();
+        write_file(&workspace.join(".vortex/config.toml"), "a = 1");
+        let mut trust = WorkspaceTrust::new(Config::default());
+        trust.trust(workspace);
+        write_file(&workspace.join(".vortex/folios/auth.md"), "# Auth");
+        trust.set_config(Config::default());
+        assert_eq!(trust.status(workspace), TrustStatus::Trusted);
+        trust.untrust(workspace);
     }
 
     #[test]

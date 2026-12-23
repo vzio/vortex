@@ -138,6 +138,19 @@ pub enum SymbolKind {
 }
 
 impl SymbolKind {
+    /// Whether it is a type: something with members to go into.
+    pub fn has_members(self) -> bool {
+        matches!(
+            self,
+            SymbolKind::Class
+                | SymbolKind::Struct
+                | SymbolKind::Enum
+                | SymbolKind::Interface
+                | SymbolKind::TypeAlias
+                | SymbolKind::Object
+        )
+    }
+
     /// The word for it on a card; empty when unknown.
     pub fn label(self) -> &'static str {
         match self {
@@ -200,6 +213,23 @@ pub struct Node {
     /// It isn't there now, though it has its place: a file at a commit before it was made, in the
     /// Archive ([`Graph::show`]). Not drawn, and not among its parent's children.
     pub absent: bool,
+    /// A package, or something in one: what it offers from outside, in its order
+    /// ([`Graph::offer`]). Not its children: they are no place on the map.
+    pub offers: Vec<NodeId>,
+    /// What a package says of it, when it is offered.
+    pub offered: Option<Offered>,
+}
+
+/// What a package says of something it offers.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Offered {
+    pub what: SymbolKind,
+    /// `fn spawn<F>(future: F) -> JoinHandle<F::Output>`.
+    pub signature: Option<String>,
+    /// The first line of its documentation.
+    pub doc: Option<String>,
+    /// The repository uses it.
+    pub used: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -250,6 +280,8 @@ impl Graph {
                 interface: false,
                 commits: 0,
                 absent: false,
+                offers: Vec::new(),
+                offered: None,
             }],
             edges: Vec::new(),
             by_path: HashMap::new(),
@@ -260,6 +292,13 @@ impl Graph {
     pub const ROOT: NodeId = NodeId(0);
 
     fn push(&mut self, parent: NodeId, kind: Kind, name: &str, lines: u32) -> NodeId {
+        let id = self.push_apart(parent, kind, name, lines);
+        self.nodes[parent.index()].children.push(id);
+        id
+    }
+
+    /// Adds a node its parent doesn't list among its children.
+    fn push_apart(&mut self, parent: NodeId, kind: Kind, name: &str, lines: u32) -> NodeId {
         let id = NodeId(self.nodes.len() as u32);
         self.nodes.push(Node {
             kind,
@@ -279,8 +318,33 @@ impl Graph {
             interface: false,
             commits: 0,
             absent: false,
+            offers: Vec::new(),
+            offered: None,
         });
-        self.nodes[parent.index()].children.push(id);
+        id
+    }
+
+    /// Whether `id` is only offered by a package: the repository has no such node.
+    pub fn is_apart(&self, id: NodeId) -> bool {
+        let node = self.node(id);
+        let mut parents = node.parent.into_iter();
+        node.offered.is_some() && !parents.any(|parent| self.node(parent).children.contains(&id))
+    }
+
+    /// What `holder` (a package, or something in one) offers from outside: a new node, or `known`
+    /// when the graph has it already (a part the repository uses). It has no place on the map,
+    /// and no weight: a layout is made before the offers are added.
+    pub fn offer(
+        &mut self,
+        holder: NodeId,
+        known: Option<NodeId>,
+        kind: Kind,
+        name: &str,
+        offered: Offered,
+    ) -> NodeId {
+        let id = known.unwrap_or_else(|| self.push_apart(holder, kind, name, 0));
+        self.nodes[id.index()].offered = Some(offered);
+        self.nodes[holder.index()].offers.push(id);
         id
     }
 

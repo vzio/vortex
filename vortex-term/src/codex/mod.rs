@@ -83,13 +83,20 @@ pub fn open(editor: &mut Editor, target: Target) -> anyhow::Result<()> {
         }
         None => None,
     };
-    // the whole repository: the buffer's, else the current directory's
+    // the whole repository: the buffer's, in Codex its own, else the current directory's
     let buffer = editor
         .tree
         .try_get(editor.tree.focus)
         .and_then(|view| editor.document(view.doc))
         .and_then(|doc| doc.path().map(Path::to_path_buf));
-    let root = root_of(path.as_deref().or(buffer.as_deref()));
+    let shown = editor
+        .focused_screen()
+        .filter(|screen| screen.kind == KIND)
+        .and_then(|_| session::root(editor));
+    let root = match (path.as_deref().or(buffer.as_deref()), shown) {
+        (None, Some(root)) => root,
+        (path, _) => root_of(path),
+    };
     let target = match (target, path) {
         (Target::Path(_), Some(path)) => Target::Path(path),
         (Target::Folder(_), Some(path)) => Target::Folder(path),

@@ -14,7 +14,9 @@
 //! - A **type**: its members, then the callers and callees of its methods from outside it, and
 //!   the same as a function from Implementations on.
 //! - A field or a constant: Definition, Type definition and References.
-//! - A **package**: **Imported by** and **Used**, the parts of it the repository uses.
+//! - A **package**: **Imported by**, **Used**, the parts of it the repository uses, and
+//!   **Available**, what it offers from outside, in its own order (modules, types, the rest). A
+//!   module of a package has what it holds as **Available** too, a type of one its **Members**.
 //!
 //! Each section is in the Index's order (heaviest first, unless it says otherwise) and numbered
 //! on its own. Names of relations carry their place ([`trimmed`]): a path trimmed to the common
@@ -24,7 +26,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::cards::Facts;
-use crate::graph::{EdgeKind, Graph, Kind, NodeId};
+use crate::graph::{EdgeKind, Graph, Kind, NodeId, SymbolKind};
 use crate::index::{items_of, sort};
 
 /// What a section lists.
@@ -52,6 +54,8 @@ pub enum SectionKind {
     References,
     /// The parts of a package the repository uses.
     Used,
+    /// What a package, or a module of one, offers from outside ([`Graph::offer`]).
+    Available,
     /// The Folio documents of the repository (at its level), or those that mention the node (its
     /// Bibliography): entries outside the graph, given by the screen as [`Text`]s (see
     /// docs/guide/codex/folio-documents.md).
@@ -78,6 +82,7 @@ impl SectionKind {
             SectionKind::TypeDefinition => "Type definition",
             SectionKind::References => "References",
             SectionKind::Used => "Used",
+            SectionKind::Available => "Available",
             SectionKind::Folios => "Folios",
             SectionKind::Outline => "Outline",
         })
@@ -92,6 +97,7 @@ impl SectionKind {
                 | SectionKind::Symbols
                 | SectionKind::Members
                 | SectionKind::Used
+                | SectionKind::Available
                 | SectionKind::Folios
                 | SectionKind::Outline
         )
@@ -114,9 +120,18 @@ impl SectionKind {
             SectionKind::TypeDefinition => "definitions",
             SectionKind::References => "symbols",
             SectionKind::Used => "parts",
+            SectionKind::Available => "items",
             SectionKind::Folios => "documents",
             SectionKind::Outline => "parts",
         }
+    }
+}
+
+impl SectionKind {
+    /// So many of its entries: `1 caller`, `12 callers`.
+    pub fn some(self, n: usize) -> String {
+        let nouns = self.noun();
+        crate::cards::plural(n as u64, nouns.trim_end_matches('s'), nouns)
     }
 }
 
@@ -133,6 +148,9 @@ pub struct Section {
     pub total: Option<usize>,
     /// Its entries that aren't nodes (Folio documents), after its items.
     pub texts: Vec<Text>,
+    /// Its entries are what a package offers: in the package's order, each with its signature and
+    /// the first line of its documentation.
+    pub offered: bool,
 }
 
 /// An entry that isn't a node of the graph: a Folio document (`Auth flow`, `2 diagrams · 3
@@ -161,6 +179,7 @@ impl Section {
             labels: HashMap::new(),
             total: None,
             texts: Vec::new(),
+            offered: false,
         }
     }
 
@@ -218,6 +237,21 @@ pub fn is_part(graph: &Graph, id: NodeId) -> bool {
         .is_some_and(|parent| graph.node(parent).kind == Kind::Dependency)
 }
 
+/// Whether `id` is in a package outside the repository (not the package itself).
+pub fn in_package(graph: &Graph, id: NodeId) -> bool {
+    graph.node(id).kind != Kind::Dependency && package_of(graph, id).is_some()
+}
+
+/// The section for what `id`, something in a package, holds: a module's contents, a type's
+/// members; `None` for a function, and for a part of which nothing more is known.
+fn held(graph: &Graph, id: NodeId) -> Option<SectionKind> {
+    match graph.node(id).offered.as_ref()?.what {
+        SymbolKind::Module => Some(SectionKind::Available),
+        what if what.has_members() => Some(SectionKind::Members),
+        _ => None,
+    }
+}
+
 /// The kinds of sections below `id`, before their entries: what the Index shows even while
 /// they load. Definition and Type definition only once they point elsewhere.
 pub fn kinds(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<SectionKind> {
@@ -234,8 +268,16 @@ pub fn kinds(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<SectionKind> {
             ]
         }
         Kind::File => return vec![SectionKind::ChangesWith],
-        Kind::Dependency => return vec![SectionKind::ImportedBy, SectionKind::Used],
-        Kind::Member if is_part(graph, id) => return Vec::new(),
+        Kind::Dependency => {
+            return vec![
+                SectionKind::ImportedBy,
+                SectionKind::Used,
+                SectionKind::Available,
+            ]
+        }
+        Kind::Type | Kind::Member if in_package(graph, id) => {
+            return held(graph, id).into_iter().collect()
+        }
         Kind::Type => vec![
             SectionKind::Members,
             SectionKind::Callers,
@@ -270,9 +312,14 @@ pub fn nothing_below(graph: &Graph, id: NodeId) -> String {
     match node.kind {
         Kind::File => format!("not code, {}", crate::cards::size(node.bytes)),
         Kind::Dependency => "a package outside the repository".to_string(),
-        _ => match &node.detail {
-            Some(detail) => detail.clone(),
-            None => "nothing below".to_string(),
+        _ => match (&node.offered, &node.detail) {
+            (Some(offered), _) if offered.signature.is_some() || offered.doc.is_some() => {
+                let said = [&offered.signature, &offered.doc];
+                let said: Vec<&str> = said.into_iter().flatten().map(String::as_str).collect();
+                said.join(" - ")
+            }
+            (_, Some(detail)) => detail.clone(),
+            _ => "nothing below".to_string(),
         },
     }
 }
@@ -292,6 +339,8 @@ pub fn section(graph: &Graph, facts: &Facts, id: NodeId, kind: SectionKind) -> S
         Section::new(kind, items)
     };
     match kind {
+        SectionKind::Available => offers(graph, id, kind),
+        SectionKind::Members if in_package(graph, id) => offers(graph, id, kind),
         SectionKind::Children | SectionKind::Symbols | SectionKind::Members => {
             sorted(items_of(graph, id))
         }
@@ -338,6 +387,25 @@ pub fn section(graph: &Graph, facts: &Facts, id: NodeId, kind: SectionKind) -> S
         SectionKind::Used => counted(graph, facts, kind, used(graph, facts, id), "place"),
         // given by the screen
         SectionKind::Folios | SectionKind::Outline => Section::new(kind, Vec::new()),
+    }
+}
+
+/// What `id` offers, in its order; what the repository uses says so.
+fn offers(graph: &Graph, id: NodeId, kind: SectionKind) -> Section {
+    let items = graph.node(id).offers.clone();
+    let used = |id: &NodeId| {
+        let offered = graph.node(*id).offered.as_ref();
+        offered.is_some_and(|offered| offered.used)
+    };
+    let labels = items
+        .iter()
+        .filter(|id| used(id))
+        .map(|&id| (id, "used".to_string()))
+        .collect();
+    Section {
+        labels,
+        offered: true,
+        ..Section::new(kind, items)
     }
 }
 
@@ -605,7 +673,7 @@ pub fn relations(graph: &Graph, facts: &Facts, id: NodeId) -> Option<(Section, S
     let node = graph.node(id);
     let (into, out) = match node.kind {
         Kind::Repo | Kind::Folder => return None,
-        Kind::Member if is_part(graph, id) => return None,
+        Kind::Type | Kind::Member if in_package(graph, id) => return None,
         Kind::File => (SectionKind::ImportedBy, SectionKind::Imports),
         Kind::Dependency => (SectionKind::ImportedBy, SectionKind::Used),
         _ if kinds(graph, facts, id).contains(&SectionKind::Implementations) => {
@@ -674,6 +742,14 @@ mod tests {
 
     fn names(graph: &Graph, ids: &[NodeId]) -> Vec<String> {
         ids.iter().map(|&id| graph.node(id).name.clone()).collect()
+    }
+
+    #[test]
+    fn one_entry_is_singular() {
+        assert_eq!(SectionKind::Callers.some(1), "1 caller");
+        assert_eq!(SectionKind::Callers.some(3), "3 callers");
+        assert_eq!(SectionKind::Dependencies.some(1), "1 package");
+        assert_eq!(SectionKind::ChangesWith.some(1), "1 file");
     }
 
     #[test]
@@ -778,7 +854,11 @@ mod tests {
         // a package: who imports it, and the parts used, most places first
         assert_eq!(
             kinds(&graph, &facts, serde),
-            [SectionKind::ImportedBy, SectionKind::Used]
+            [
+                SectionKind::ImportedBy,
+                SectionKind::Used,
+                SectionKind::Available
+            ]
         );
         let importers = of(serde, SectionKind::ImportedBy);
         assert_eq!(names(&graph, &importers.items), ["a.rs", "b.rs"]);
@@ -909,5 +989,50 @@ mod tests {
         );
         // alone, a file keeps its folder
         assert_eq!(trimmed(&graph, &[user]), [".../account/user.rs"]);
+    }
+
+    #[test]
+    fn a_package_lists_what_it_offers_in_its_order_and_weighs_no_more() {
+        use crate::graph::Offered;
+        let mut graph = Graph::new("demo");
+        let main = graph.file("src/main.rs", 10);
+        let tokio = graph.dependency("tokio");
+        let spawn = graph.symbol(tokio, Kind::Member, "spawn", 0);
+        graph.edge(main, spawn, EdgeKind::Imports, 2, false);
+        let before = (graph.total_lines(tokio), graph.node(tokio).children.len());
+        let offered = |what, used| Offered {
+            what,
+            used,
+            signature: Some("fn spawn(future: F)".to_string()),
+            doc: Some("Spawns a task.".to_string()),
+        };
+        let module = offered(SymbolKind::Module, false);
+        let sync = graph.offer(tokio, None, Kind::Type, "sync", module);
+        let task = offered(SymbolKind::Function, true);
+        graph.offer(tokio, Some(spawn), Kind::Member, "spawn", task);
+        let mutex = offered(SymbolKind::Struct, false);
+        let mutex = graph.offer(sync, None, Kind::Type, "Mutex", mutex);
+        let facts = Facts::new(&graph);
+        assert_eq!(
+            (graph.total_lines(tokio), graph.node(tokio).children.len()),
+            before
+        );
+        let sections = sections(&graph, &facts, tokio);
+        let available = &sections[2];
+        assert_eq!(available.kind, SectionKind::Available);
+        // the used part is the same node, marked
+        assert_eq!(available.items, [sync, spawn]);
+        assert_eq!(available.label(spawn), Some("used"));
+        assert_eq!(available.label(sync), None);
+        assert_eq!(sections[1].items, [spawn]);
+        assert_eq!(sections[1].label(spawn), Some("2 places"));
+        // a module holds more of the same, a type its members, a function nothing
+        assert_eq!(kinds(&graph, &facts, sync), [SectionKind::Available]);
+        assert_eq!(kinds(&graph, &facts, mutex), [SectionKind::Members]);
+        assert_eq!(kinds(&graph, &facts, spawn), []);
+        assert_eq!(
+            nothing_below(&graph, spawn),
+            "fn spawn(future: F) - Spawns a task."
+        );
     }
 }

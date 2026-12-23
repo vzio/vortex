@@ -36,6 +36,8 @@
 //!   "diagnostics_on_open": false,
 //!   "delays_ms": { "workspace/symbol": 500 },
 //!   "pull_configuration": false,
+//!   "loading_ms": 0,
+//!   "loading_status": false,
 //!   "log": "/path/to/log.jsonl"
 //! }
 //! ```
@@ -108,6 +110,9 @@
 //! * `pull_configuration`: after each `workspace/didChangeConfiguration` the server sends a
 //!   `workspace/configuration` request with `items: [{"section": "fake"}]`; the client's answer
 //!   is logged like every received message.
+//! * `loading_ms`: after `initialized` the server loads for this long: it reports work done
+//!   progress, and answers every request with `[]` until it is over. With `loading_status` it
+//!   says so with `experimental/serverStatus` instead.
 //! * `log`: a file path (truncated at start). Every received message (requests, notifications,
 //!   responses to the server's own requests) is appended as one line
 //!   `{"t_ms": <ms since start>, "message": <the raw JSON-RPC message>}`, flushed at once. When
@@ -118,7 +123,10 @@ use std::{
     collections::HashMap,
     fs::File,
     io::{BufRead, BufReader, Write},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 
@@ -132,6 +140,8 @@ struct Server {
     /// Requests that wait for their delay: id -> () (removed when answered or cancelled).
     waiting: Mutex<HashMap<String, ()>>,
     next_id: Mutex<u64>,
+    /// It loads the workspace (`loading_ms`).
+    loading: AtomicBool,
 }
 
 impl Server {
@@ -291,7 +301,9 @@ fn main() {
         .get("log")
         .and_then(Value::as_str)
         .map(|p| File::create(p).expect("cannot create the log"));
+    let loading = script.get("loading_ms").and_then(Value::as_u64);
     let server = Arc::new(Server {
+        loading: AtomicBool::new(loading.unwrap_or(0) > 0),
         script,
         start: Instant::now(),
         out: Mutex::new(std::io::stdout()),
@@ -333,6 +345,29 @@ fn handle_notification(
         .to_string();
     match method {
         "exit" => return true,
+        "initialized" if server.loading.load(Ordering::SeqCst) => {
+            let outright = server.flag("loading_status");
+            let progress = |kind: &str| match outright {
+                true => json!({
+                    "jsonrpc": "2.0",
+                    "method": "experimental/serverStatus",
+                    "params": {"health": "ok", "quiescent": kind == "end"},
+                }),
+                false => json!({
+                    "jsonrpc": "2.0",
+                    "method": "$/progress",
+                    "params": {"token": "loading", "value": {"kind": kind, "title": "Loading"}},
+                }),
+            };
+            server.send(&progress("begin"));
+            let (server, end) = (server.clone(), progress("end"));
+            let ms = server.script["loading_ms"].as_u64().unwrap_or(0);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(ms));
+                server.loading.store(false, Ordering::SeqCst);
+                server.send(&end);
+            });
+        }
         "textDocument/didOpen" => {
             let text = params["textDocument"]["text"].as_str().unwrap_or("");
             documents.insert(uri.clone(), text.to_string());
@@ -421,6 +456,7 @@ fn handle_request(
             "serverInfo": {"name": "vortex-fake-lsp"},
         })),
         "shutdown" => Ok(Value::Null),
+        _ if server.loading.load(Ordering::SeqCst) => Ok(json!([])),
         "workspace/symbol" => {
             let query = params["query"].as_str().unwrap_or("");
             Ok(server

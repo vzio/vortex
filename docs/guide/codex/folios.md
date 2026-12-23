@@ -45,6 +45,9 @@ An item that is on the Folio already stays as it is.
 `U`, `C`, `O` and `I` also work on the Folio, on the card under the cursor. The cards arrive as the
 language server answers.
 
+Codex does not have to be open, or to have been opened, for these commands. What a card needs is
+asked for its files only.
+
 In a buffer, `:folio-add` and `:folio-story` take the symbol under the cursor, or for `:folio-add`
 the file when the cursor is in no symbol. Folders cannot be sent.
 
@@ -91,7 +94,8 @@ edges.
 Items that are on the Folio are bold in the Index and the Atlas.
 
 A card says `not in the code now` when Codex does not find its symbol, for example after you deleted
-it. It stays, dimmed, until the symbol is back or you remove it.
+it. It stays, dimmed, until the symbol is back or you remove it. A card says `loading...` while Codex
+reads its file, and `not found so far` when no language server or query could say what the file holds.
 
 ## Limitations
 
@@ -99,5 +103,5 @@ it. It stays, dimmed, until the symbol is back or you remove it.
 - Cards cannot be moved, and relations cannot be edited, in the window. In a
   [document](folio-documents.md#changing-a-diagram-by-hand) both can, as text.
 - For a type, at most 32 of its methods and 32 of its fields are asked about.
-- `:folio-add` with the path of a symbol needs Codex to have been opened in the session. Before
-  that, it says `No such file`.
+- What a package only [offers](bibliography.md#what-a-package-offers) cannot be sent, until the
+  repository uses it.

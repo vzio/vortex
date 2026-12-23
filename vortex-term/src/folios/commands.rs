@@ -24,9 +24,13 @@ pub fn root(editor: &Editor) -> PathBuf {
     session::root(editor).unwrap_or_else(|| crate::codex::root_of(buffer.as_deref()))
 }
 
+/// The file of the focused buffer, or of the one whose page is focused.
 fn focused_path(editor: &Editor) -> Option<PathBuf> {
-    let view = editor.tree.try_get(editor.tree.focus)?;
-    editor.document(view.doc)?.path().map(Path::to_path_buf)
+    let doc = match editor.tree.try_get(editor.tree.focus) {
+        Some(view) => view.doc,
+        None => crate::markdown_view::focused_page(editor)?,
+    };
+    editor.document(doc)?.path().map(Path::to_path_buf)
 }
 
 /// A document's file from its name (`auth-flow`, `deep/notes`, with or without `.md`).
@@ -240,22 +244,24 @@ pub fn documents(editor: &Editor) -> (PathBuf, Vec<super::scan::Entry>) {
     (root, entries)
 }
 
-/// The focused Folio document, and the line its cursor is on (render mode's reading line: the
-/// commands run on the source there).
-fn focused_doc(editor: &Editor) -> anyhow::Result<(DocumentId, usize)> {
-    let view = editor.tree.try_get(editor.tree.focus);
-    let Some(view) = view else {
+/// The focused Folio document, and the line its cursor is on; on its page, the source's line at
+/// the reading line.
+pub(super) fn focused_doc(editor: &mut Editor) -> anyhow::Result<(DocumentId, usize)> {
+    let place = match editor.tree.try_get(editor.tree.focus) {
+        Some(view) => editor.document(view.doc).map(|document| {
+            let text = document.text().slice(..);
+            let cursor = document.selection(view.id).primary().cursor(text);
+            (document.id(), text.char_to_line(cursor))
+        }),
+        None => crate::markdown_view::reading_place(editor),
+    };
+    let Some((doc, line)) = place else {
         bail!("Not in a Folio document");
     };
-    let Some(document) = editor.document(view.doc) else {
-        bail!("Not in a Folio document");
-    };
-    if !super::is_folio_doc(document) {
+    if !editor.document(doc).is_some_and(super::is_folio_doc) {
         bail!("Not a Folio document: they are in .vortex/folios/");
     }
-    let text = document.text().slice(..);
-    let cursor = document.selection(view.id).primary().cursor(text);
-    Ok((document.id(), text.char_to_line(cursor)))
+    Ok((doc, line))
 }
 
 /// `:folio-load`, `space o`: the diagram block under the cursor in the Folio window, bound.
@@ -368,14 +374,16 @@ fn replace(editor: &mut Editor, doc: DocumentId, old: &str, new: &str, commit: b
     }
 }
 
-/// `:folio-repin`: the focused document described as of today, as one undoable edit (written
-/// with `:w`). The pin moves to HEAD; each snippet's and reference's lines become where they are
-/// today (those gone stay as they were); the captured text is taken again; each diagram block
-/// whose items' facts Codex has is written as found today (the server's relations gone dropped,
-/// new ones added, yours kept). Returns what it did, for the status line.
-pub fn repin(editor: &mut Editor) -> anyhow::Result<String> {
-    let (doc_id, _) = focused_doc(editor)?;
-    let document = editor.document(doc_id).expect("focused");
+/// The document `doc_id` described as of today, as one undoable edit (written with `:w`), for
+/// `:folio-repin` once Codex has the facts of its diagrams (see [`super::repin`]). The pin moves to
+/// HEAD; each snippet's and reference's lines become where they are today (those gone stay as they
+/// were); the captured text is taken again; each diagram block is written as found today (the
+/// server's relations gone dropped, new ones added, yours kept). Returns what it did, for the
+/// status line.
+pub(super) fn repinned(editor: &mut Editor, doc_id: DocumentId) -> anyhow::Result<String> {
+    let Some(document) = editor.document(doc_id) else {
+        bail!("The document isn't open");
+    };
     let path = document
         .path()
         .expect("a Folio document has a file")
@@ -419,38 +427,22 @@ pub fn repin(editor: &mut Editor) -> anyhow::Result<String> {
     if text.ends_with('\n') {
         new.push('\n');
     }
-    // the diagrams, as found today where Codex has the facts
-    let mut kept = 0;
+    // the diagrams, as found today; one of a single item has no relation to find
     let reparsed = doc::parse(&new);
     for (index, found) in reparsed.diagrams.iter().enumerate() {
         let (diagram, _) = block::parse(&found.text);
+        if diagram.items.len() < 2 {
+            continue;
+        }
         let today = session::with(editor, |session| {
-            if session.root != root {
-                return None;
-            }
-            let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
-            if session.maps_behind() > 0 {
-                return None;
-            }
-            let folio = super::diagram::folio_of(
-                &diagram,
-                Some(super::diagram::Today {
-                    graph: &map.graph,
-                    complete: false,
-                }),
-            );
-            crate::codex::folio::facts_in(map, model, editor, &folio)
-                .then(|| super::diagram::as_today(&diagram, &map.graph))
-        })
-        .flatten();
-        match today {
-            Some(today) => {
-                if let Some(text) = doc::set_diagram(&new, index, &block::write(&today)) {
-                    new = text;
-                }
-            }
-            None if !diagram.relations.is_empty() => kept += 1,
-            None => {}
+            let map = session.map.as_ref()?;
+            (session.root == root).then(|| super::diagram::as_today(&diagram, &map.graph))
+        });
+        let Some(today) = today.flatten() else {
+            bail!("Not repinned: Codex has no facts");
+        };
+        if let Some(text) = doc::set_diagram(&new, index, &block::write(&today)) {
+            new = text;
         }
     }
     // the captured text again, and the pin
@@ -461,15 +453,7 @@ pub fn repin(editor: &mut Editor) -> anyhow::Result<String> {
     let uncommitted = files.iter().any(|file| git.uncommitted(editor, file));
     new = doc::set_pin(&new, &head, uncommitted);
     replace(editor, doc_id, &text, &new, true);
-    let mut done = format!("pinned at {}", doc::short(&head));
-    match kept {
-        0 => {}
-        1 => done.push_str("; 1 diagram not compared, its relations kept"),
-        n => done.push_str(&format!(
-            "; {n} diagrams not compared, their relations kept"
-        )),
-    }
-    Ok(done)
+    Ok(format!("pinned at {}", doc::short(&head)))
 }
 
 /// `:folio-export [path]`: the focused document as plain Markdown, written to `path` (relative

@@ -590,6 +590,30 @@ pub fn markdown_of(editor: &mut Editor) -> Option<&mut MarkdownView> {
     editor.screens.state_mut::<MarkdownView>(screen)
 }
 
+/// The buffer whose page is focused.
+pub fn focused_page(editor: &Editor) -> Option<DocumentId> {
+    let screen = editor.tree.focused_screen()?;
+    if editor.screens.kind(screen) != Some(KIND) {
+        return None;
+    }
+    editor.screens.get(screen)?.source
+}
+
+/// The buffer whose page is focused, and the line of its source at the reading line.
+pub fn reading_place(editor: &mut Editor) -> Option<(DocumentId, usize)> {
+    let screen = editor.tree.focused_screen()?;
+    if editor.screens.kind(screen) != Some(KIND) {
+        return None;
+    }
+    crate::screens::with_state::<MarkdownView, _>(editor, screen, |page, editor| {
+        page.lay_out(editor);
+        let laid = page.laid.as_ref()?;
+        let line = laid.page.lines.get(page.reading)?;
+        Some((page.doc, line.source))
+    })
+    .flatten()
+}
+
 /// The render mode of the focused text window's buffer: its page, a screen over the window (`Esc`
 /// and `V` show the source again), at `start`. Says why not when it can't.
 pub fn open(editor: &mut Editor, start: Start) -> bool {
