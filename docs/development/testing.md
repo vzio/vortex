@@ -138,6 +138,30 @@ that walk documents and windows with every kind of screen open; add your screen 
 `line_break_guard.rs` runs every command that inserts text at a line break, and nothing may land at
 the start of the next line, except from `c` and `R`, which replace the break and join the lines.
 
+## Random tests
+
+Three tests type, edit and stage at random. Each run follows from a seed, so a failure can be
+repeated, and says which rule broke:
+
+| Test | What it does | What must hold |
+| --- | --- | --- |
+| `vortex-term/tests/test/random_keys.rs` | Types random keys and commands in the whole editor, on small files of many kinds: empty, without a last line break, with CRLF, tabs, wide and combining characters, very long lines | Nothing panics; the selections are in the text and on whole characters; undoing everything gives the original text and redoing it the last one; a save writes the text; the syntax trees highlight what a new parse does |
+| `vortex-core/tests/random_edits.rs` | Edits the files of `tests/indent/` and `tests/query/highlights/`, and files with languages inside others | The updated syntax trees have the injections and the highlights of a new parse |
+| `vortex-vcs/tests/random_git.rs` | Makes small repositories with renames, deletions, conflicts and staged files, then stages and unstages files and hunks | The list of changes is that of `git status`, and the index that git leaves in a copy of the repository |
+
+A short run with fixed seeds is part of the suites. After a change to editing, selections, undo, the
+syntax trees or staging, do a long one:
+
+```sh
+RANDOM_SEEDS=2000 cargo integration-test -- random_keys::long --ignored --nocapture
+RANDOM_SEEDS=100 cargo test --release -p vortex-core --test random_edits -- --ignored --nocapture
+RANDOM_SEEDS=1000 cargo test -p vortex-vcs --features git --test random_git -- --ignored --nocapture
+```
+
+`RANDOM_SEED=7` runs that seed alone, and `RANDOM_STEPS` sets how much each run does. The first two
+shrink a failure to the shortest keys or edits, and the shortest text, that still fail. Make an
+ordinary test of it with the fix: in `random_keys.rs`, `replay` takes a failure as it is printed.
+
 ## Guard tests
 
 A guard reads the sources or the tracked files and fails when a rule of the project is broken. When
