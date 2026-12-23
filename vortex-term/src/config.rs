@@ -158,25 +158,45 @@ impl Config {
     }
 
     pub fn load_default() -> Result<Config, ConfigLoadError> {
-        let global_config =
-            fs::read_to_string(vortex_loader::config_file()).map_err(ConfigLoadError::Error)?;
+        let global_config = fs::read_to_string(vortex_loader::config_file());
         let local_config = fs::read_to_string(vortex_loader::workspace_config_file())
             .map_err(ConfigLoadError::Error);
-
-        let phony_config = ConfigLoadError::Error(IOError::other("hacky placeholder"));
-        let global_parsed = Config::load(Ok(&global_config), Err(phony_config))?;
-
         // We need to build a transient `WorkspaceTrust` just to ask whether the workspace is
         // trusted enough to load its `.vortex/config.toml`. The persisted-trust file on disk is the
         // source of truth either way; this transient instance has an empty cache and is dropped
         // after the check.
-        let trust = vortex_loader::workspace_trust::WorkspaceTrust::new(
-            (&global_parsed.editor.workspace_trust).into(),
-        );
-        if trust
-            .query_current(vortex_loader::workspace_trust::TrustQuery::LocalConfig)
-            .is_trusted()
-        {
+        Self::load_files(global_config, local_config, |trust| {
+            vortex_loader::workspace_trust::WorkspaceTrust::new(trust.into())
+                .query_current(vortex_loader::workspace_trust::TrustQuery::LocalConfig)
+                .is_trusted()
+        })
+    }
+
+    /// The configuration of the user's file (`global`) and the workspace's (`local`), which is
+    /// read when `trusted` says so, given the user's `[editor.workspace-trust]`.
+    fn load_files(
+        global: std::io::Result<String>,
+        local_config: Result<String, ConfigLoadError>,
+        trusted: impl FnOnce(&vortex_view::editor::WorkspaceTrustConfig) -> bool,
+    ) -> Result<Config, ConfigLoadError> {
+        // without a file of the user's, the workspace's still applies
+        let (global_config, no_global) = match global {
+            Ok(config) => (config, None),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => (String::new(), Some(err)),
+            Err(err) => return Err(ConfigLoadError::Error(err)),
+        };
+
+        let phony_config = ConfigLoadError::Error(IOError::other("hacky placeholder"));
+        let global_parsed = Config::load(Ok(&global_config), Err(phony_config))?;
+
+        let trusted = trusted(&global_parsed.editor.workspace_trust);
+        // with neither file there is nothing to load
+        if let Some(err) = no_global {
+            if !trusted || local_config.is_err() {
+                return Err(ConfigLoadError::Error(err));
+            }
+        }
+        if trusted {
             let mut merged = Config::load(Ok(&global_config), local_config)?;
             // editor.workspace-trust is global/user-scope only. Without this override, a
             // workspace's `.vortex/config.toml` could set `level = "insecure"`; once the user trusted
@@ -300,6 +320,26 @@ mod tests {
             Err(ConfigLoadError::default()),
         )
         .is_err());
+    }
+
+    #[test]
+    fn a_workspace_config_is_read_without_a_user_config() {
+        let config = Config::load_files(
+            Err(std::io::ErrorKind::NotFound.into()),
+            Ok("[editor]\nscrolloff = 11\n".to_owned()),
+            |_| true,
+        )
+        .unwrap();
+        assert_eq!(config.editor.scrolloff, 11);
+        // and without either there is nothing to load
+        assert!(matches!(
+            Config::load_files(
+                Err(std::io::ErrorKind::NotFound.into()),
+                Err(ConfigLoadError::default()),
+                |_| true,
+            ),
+            Err(ConfigLoadError::Error(err)) if err.kind() == std::io::ErrorKind::NotFound
+        ));
     }
 
     #[test]
