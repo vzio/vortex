@@ -835,3 +835,29 @@ async fn a_pickers_preview_draws_the_glyphs_of_the_config() {
     page.keys("<esc>").await;
     page.close().await;
 }
+
+// Indent guides and tabs
+
+/// A guide doesn't cover a tab's glyph: the glyph marks the level there. A guide still shows
+/// where no tab is drawn.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_indent_guide_leaves_a_shown_tab_whole() {
+    let guides = |config: &mut Config| {
+        config.editor.indent_guides.render = true;
+        config.editor.indent_guides.character = '|';
+    };
+    let shown = Page::open("\t\tx\n    y\n", |config| {
+        render_all(config);
+        guides(config);
+    })
+    .await;
+    assert_eq!(shown.body(0), "\\t  \\t  x\\n");
+    // spaces are covered as before
+    assert!(shown.body(1).starts_with("|···"), "{:?}", shown.body(1));
+    shown.close().await;
+
+    // tabs not shown: the guides are on them
+    let hidden = Page::open("\t\tx\n", guides).await;
+    assert_eq!(hidden.body(0), "|   |   x");
+    hidden.close().await;
+}

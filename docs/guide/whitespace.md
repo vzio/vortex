@@ -123,6 +123,8 @@ skip-levels = 1
 ```
 
 `skip-levels` leaves out the outermost levels. The colour is the scope `ui.virtual.indent-guide`.
+Where [tabs are shown](#showing-whitespace), a tab's glyph marks its level and no guide is drawn on
+it.
 
 ## Indentation
 
@@ -210,4 +212,3 @@ The table [`[editor]`](../reference/configuration.md#editor) has `insert-final-n
 
 ## Limitations
 
-- With indent guides and shown tabs together, a guide covers the first character of a tab's glyph.
