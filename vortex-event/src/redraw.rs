@@ -13,6 +13,9 @@ runtime_local! {
     /// the editor to render a new frame.
     static REDRAW_NOTIFY: Notify = Notify::const_new();
 
+    /// Requests a frame that is due now, see [`request_frame`].
+    static FRAME_NOTIFY: Notify = Notify::const_new();
+
     /// A `RwLock` that prevents the next frame from being
     /// drawn until an exclusive (write) lock can be acquired.
     /// This allows asynchronous tasks to acquire `non-exclusive`
@@ -36,15 +39,28 @@ pub fn redraw_requested() -> impl Future<Output = ()> {
     REDRAW_NOTIFY.notified()
 }
 
+/// Requests a frame at once, not debounced as with [`request_redraw`]: for an animation, which
+/// times its frames itself and asks for one at a time.
+pub fn request_frame() {
+    FRAME_NOTIFY.notify_one();
+}
+
+/// Returns a future that will yield once a frame has been requested using [`request_frame`].
+pub fn frame_requested() -> impl Future<Output = ()> {
+    FRAME_NOTIFY.notified()
+}
+
 /// Wait until all locks acquired with [`lock_frame`] have been released.
 /// This function is called before rendering and is intended to allow the frame
 /// to wait for async computations that should be included in the current frame.
 pub fn start_frame() {
     drop(RENDER_LOCK.write());
     // exhaust any leftover redraw notifications
-    let notify = REDRAW_NOTIFY.notified();
-    tokio::pin!(notify);
-    notify.enable();
+    for notify in [&REDRAW_NOTIFY, &FRAME_NOTIFY] {
+        let notify = notify.notified();
+        tokio::pin!(notify);
+        notify.enable();
+    }
 }
 
 /// Acquires the render lock which will prevent the next frame from being drawn
