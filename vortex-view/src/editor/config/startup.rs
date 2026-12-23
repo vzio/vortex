@@ -56,6 +56,8 @@ pub struct CodexAnimations {
     pub minimap: crate::animations::Animation,
     /// The Atlas's camera glide: pans, `+`/`-`, focus changes.
     pub atlas: crate::animations::Animation,
+    /// The Archive's playing of the history when it opens, and its lights.
+    pub archive: crate::animations::Animation,
 }
 
 #[cfg(test)]

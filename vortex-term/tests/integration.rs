@@ -36,6 +36,7 @@ mod test {
         Ok(())
     }
 
+    mod archive;
     mod auto_pairs;
     mod change_lists;
     mod change_lists_live;

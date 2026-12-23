@@ -13,7 +13,7 @@
 //!   and a folder of the same name are two.
 //! - **Sizes are rounded** to eleven bits, which a card's `14 KB` can't tell from the exact one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use vortex_codex_layout::commits::{self, Parents, Row};
 use vortex_codex_layout::{Graph, Kind, Layout, NodeId};
@@ -346,7 +346,7 @@ pub enum PathKind {
     Submodule,
 }
 
-/// Adds the nodes `paths` to `graph`, absent, as the map needs them.
+/// Adds the nodes `paths` to `graph`, all present.
 pub fn add_paths(graph: &mut Graph, paths: &[PathNode]) {
     for path in paths {
         let kind = match path.kind {
@@ -458,6 +458,8 @@ pub struct History {
     /// The size each file had last, by node: what it weighs on the map at any commit, so that a
     /// card doesn't change its form with every one.
     last: Vec<u64>,
+    /// The files whose last size is known before the last commits are read: HEAD's.
+    at_head: HashSet<NodeId>,
 }
 
 /// A part of a history: what a reader has read since the last one.
@@ -469,6 +471,8 @@ pub struct Part {
     pub counts: Vec<u32>,
     /// By the number of the commit in this part.
     pub moves: Vec<(u32, NodeId, NodeId)>,
+    /// The files of HEAD, when they were read ahead of the history.
+    pub at_head: Vec<(NodeId, Size)>,
 }
 
 impl History {
@@ -480,9 +484,15 @@ impl History {
             .extend(moves.map(|(at, from, to)| (first + at, from, to)));
         self.nodes.extend(part.nodes);
         self.last.resize(self.nodes.len() + 1, 0);
+        for (file, size) in part.at_head {
+            self.at_head.insert(file);
+            self.last[file.index()] = size.bytes().unwrap_or(0);
+        }
         for change in &part.changes {
             if let Some(bytes) = change.after.bytes() {
-                self.last[change.file.index()] = bytes;
+                if !self.at_head.contains(&change.file) {
+                    self.last[change.file.index()] = bytes;
+                }
             }
         }
         let mut end = self.changes.len() as u32;
@@ -510,7 +520,7 @@ impl History {
         &self.changes[start as usize..self.ends[at] as usize]
     }
 
-    /// The files `age` moved whole: from, and to.
+    /// The files `age` moved whole: `age`, from, and to.
     pub fn moves(&self, age: Age) -> &[(Age, NodeId, NodeId)] {
         let start = self.moves.partition_point(|moved| moved.0 < age);
         let end = self.moves.partition_point(|moved| moved.0 <= age);
@@ -702,7 +712,7 @@ mod tests {
             nodes: paths.since(0).to_vec(),
             changes,
             counts: vec![2, 1, 2, 2],
-            moves: vec![],
+            ..Part::default()
         };
         history.add(&commits, part);
         assert_eq!(history.path(three), "dir/three");
