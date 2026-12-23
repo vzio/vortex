@@ -457,7 +457,7 @@ fn layout_for(diff: &DiffView, editor: &Editor, width: u16) -> Layout {
 impl Component for DiffView {
     fn handle_event(&mut self, event: &Event, cx: &mut Context) -> EventResult {
         match event {
-            Event::Key(key) => self.handle_key(key, cx.editor),
+            Event::Key(key) => self.handle_key(key, cx),
             Event::Mouse(mouse) => {
                 match mouse.kind {
                     MouseEventKind::ScrollDown => self.scroll_by(3),

@@ -554,6 +554,44 @@ async fn enter_opens_the_diff_at_the_hunk_that_touches_the_line() {
     );
 }
 
+/// Two commits of `old.txt`, then renamed to `new.txt` with two lines above.
+fn make_renamed(parent: &Path) -> PathBuf {
+    let mut repo = Builder::new(parent);
+    repo.commit("Add the notes", &[("old.txt", &notes([1; 6]))]);
+    repo.commit("Fix beta", &[("old.txt", &notes([1, 1, 1, 2, 1, 1]))]);
+    git(&repo.work, "", &["mv", "old.txt", "new.txt"]);
+    repo.commit("Rename the notes", &[]);
+    let above = format!("above\nabove\n{}", notes([1, 1, 1, 2, 1, 1]));
+    repo.commit("Add lines above", &[("new.txt", &above)]);
+    repo.work
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn enter_in_an_old_diff_opens_the_file_where_it_is_today() {
+    let Some(work) = Repo::enter_with(
+        module_path!(),
+        "enter_in_an_old_diff_opens_the_file_where_it_is_today",
+        make_renamed,
+    ) else {
+        return;
+    };
+    let mut session = open_file(&work.join("new.txt"), 6);
+    session.open_line_history("<space>L").await;
+    assert_eq!(listed(&session), ["Fix beta", "Add the notes (added)"]);
+    session.keys("<ret>").await;
+    session.wait_for_hunk_footer("hunk 1/1").await;
+    assert!(on_screen(&session.rows(), "old.txt"));
+    session.keys("<ret>").await;
+    let opened = |session: &Session| session.app.editor.tree.focused_screen().is_none();
+    wait_until(&mut session, "the file", Duration::from_secs(10), opened).await;
+    let (view, doc) = vortex_view::current_ref!(session.app.editor);
+    assert_eq!(doc.path(), Some(work.join("new.txt").as_path()));
+    let text = doc.text().slice(..);
+    let line = doc.selection(view.id).primary().cursor_line(text);
+    // beta, two lines further down than in the commit
+    assert_eq!(text.line(line).to_string(), "4 beta v2\n");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn o_opens_everything_the_commit_changed() {
     let Some(work) = Repo::enter_with(
