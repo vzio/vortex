@@ -217,6 +217,12 @@ pub fn index_file(file: &Path, trust_full: bool) -> Result<Option<Vec<u8>>> {
     to_worktree(&target.repo, &target.abs, id).map(Some)
 }
 
+/// Refuses a file with an unresolved merge conflict, as [`set_index_file`] and
+/// [`reset_index_file`] do.
+pub fn no_conflict(file: &Path, trust_full: bool) -> Result<()> {
+    Target::new(file, trust_full)?.ensure_no_conflict()
+}
+
 /// Sets the index version of `file` to `contents` (working-tree form), or removes `file` from the
 /// index with `None`. Not for a file with an unresolved merge conflict.
 pub fn set_index_file(file: &Path, contents: Option<&[u8]>, trust_full: bool) -> Result<()> {

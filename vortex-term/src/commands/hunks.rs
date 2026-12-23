@@ -91,6 +91,9 @@ pub(crate) fn run(
         );
     }
     ensure!(index == staging.index, "the index changed: try again");
+    if matches!((op, &scope), (Op::Stage, Scope::Hunk(_)) | (Op::Unstage, _)) {
+        editor.diff_providers.no_conflict(&path, trust_full)?;
+    }
     let index_text = index.as_deref().unwrap_or("");
 
     match (op, scope) {

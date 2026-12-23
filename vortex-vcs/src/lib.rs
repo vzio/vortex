@@ -445,6 +445,19 @@ impl DiffProviderRegistry {
         self.first_ok(|provider| provider.conflicted_files(cwd, trust_full))
     }
 
+    /// An error that says why when `file` has an unresolved merge conflict: its hunks can't be
+    /// staged or unstaged, nor can it be unstaged.
+    pub fn no_conflict(&self, file: &Path, trust_full: bool) -> Result<()> {
+        self.first_ok(|provider| match provider {
+            #[cfg(feature = "git")]
+            DiffProvider::Git => git::stage::no_conflict(file, trust_full),
+            DiffProvider::None => {
+                let _ = (file, trust_full);
+                bail!("No diff support compiled in")
+            }
+        })
+    }
+
     /// The version of `file` in the index (as it would be checked out), `None` when the file
     /// isn't in the index.
     pub fn index_file(&self, file: &Path, trust_full: bool) -> Result<Option<Vec<u8>>> {

@@ -1055,10 +1055,13 @@ async fn type_keys(
     Ok(())
 }
 
-/// The error in the message area, or what else is there.
+/// The error in the message area, without the command it is of, or what else is there.
 fn error(app: &vortex_term::application::Application) -> String {
     match app.editor.get_status() {
-        Some((message, Severity::Error)) => message.to_string(),
+        Some((message, Severity::Error)) => match message.split_once("': ") {
+            Some((_, error)) => error.to_string(),
+            None => message.to_string(),
+        },
         other => panic!("no error: {other:?}"),
     }
 }
