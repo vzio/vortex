@@ -26,7 +26,7 @@ itself.
 | `vortex-codex` | Codex's model of a repository, from the language servers and tree-sitter | codex-layout, core, lsp |
 | `vortex-view` | The editor without a user interface: documents, views, the tree of windows, screens, themes, the configuration | stdx, core, event, loader, lsp, dap, vcs, terminal |
 | `vortex-tui` | Cells, buffers, widgets, the terminal's backend | view, core |
-| `vortex-term` | The event loop, the keymap, the commands, the UI, the features, and `vx` itself | all of them |
+| `vortex-term` | The event loop, the keymap, the commands, the UI, the features, and `vx` itself | stdx, core, event, loader, lsp, dap, vcs, codex, codex-layout, view, tui |
 
 A crate uses only the ones above it. The view knows nothing of the UI, and the layouts and the
 model of Codex nothing of the editor, so each can be tested alone.
@@ -75,9 +75,9 @@ What a kind of screen does is said by the kind, in two traits whose methods have
   [effect](#commands-say-what-they-do)), what it does before a command and after a key, the file
   `:w` and `:goto` act on (`ScreenFile`), what history keeps of it.
 
-`ScreenKind` is a value: `pub const KIND: ScreenKind = ScreenKind::of(&MyScreen);` in the module
-of the screen. Nothing else compares kinds, and the list `SCREENS` in `screens.rs` is the only
-place that knows them all.
+`ScreenKind` is a value: `pub const KIND: ScreenKind = ScreenKind::of(&MyScreen);` in the module of
+the screen. Nothing else compares kinds (but for Codex's two screens, which look for each other),
+and the list `SCREENS` in `screens.rs` is the only place that knows them all.
 
 ## Commands say what they do
 
@@ -100,14 +100,15 @@ The list `MODES` has them in the order they are asked; one is on at a time.
 were registered) and `AsyncHook` for debounced background work. The events are the moments the core
 offers:
 
-- of the session, input, saving and drawing: `vortex-term/src/events.rs`;
+- of the session, input, commands, saving and drawing: `vortex-term/src/events.rs`;
 - of documents, selections, diagnostics, language servers, the configuration and a screen losing
   the focus: `vortex-view/src/events.rs`.
 
-**`vortex-term/src/features.rs` is the one list of what the features do at each moment, in the
-order they do it.** A line is `when => what`. `when` is asked of the editor every time, so it is a
-flag, a setting or whether a list is empty; `what` runs only then. A feature that isn't in use
-costs its `when` and nothing else, which `tests/test/features.rs` counts.
+**`vortex-term/src/features.rs` is the one list of what the features do at each moment, in the order
+they do it.** A line is `when => what`, or `always => what` where there is nothing to ask. `when` is
+asked of the editor every time, so it is a flag, a setting or whether a list is empty; `what` runs
+only then. A feature that isn't in use costs its `when` and nothing else, which
+`tests/test/features.rs` counts.
 
 | Moment | Who, in order |
 | --- | --- |
@@ -127,15 +128,15 @@ costs its `when` and nothing else, which `tests/test/features.rs` counts.
 | `FocusMoved` | rendered Markdown |
 | `AfterWindows` | the debugger's memory, practice's panel |
 
-The hooks on documents, selections and diagnostics are registered by `handlers::setup`
-(`vortex-term/src/handlers.rs`), in the order written there: most own a background task, which is
-made there with them.
+The hooks on the view's events (documents, selections, diagnostics, the configuration) and on the
+mode are registered by `handlers::setup` (`vortex-term/src/handlers.rs`), in the order written
+there: most own a background task, which is made there with them.
 
 ## A key's path
 
 1. The terminal's event arrives in `Application::event_loop_until_idle`, which hands it to
    `handle_terminal_events`.
-2. A playing macro has it first: `Esc` stops the macro, anything else is dropped.
+2. A playing macro has it first: `Esc` stops the macro, any other key, click or paste is dropped.
 3. `BeforeInput`. A hook that takes the event ends it here.
 4. `Compositor::handle_event`: a macro being recorded keeps the key, then the layers have it from
    the top (pickers, prompts, popups) down to `EditorView`.
@@ -169,8 +170,8 @@ line, `LineBackgrounds`, the cursor's cache, inline diagnostics, `LineEnds`.
 
 A frame is drawn after an event that asks for one and when something calls
 `vortex_event::request_redraw` (at most every 33 ms). After an edit it waits for the new diff of
-the gutter, but not for more than 12 ms (`vortex_event::lock_frame`). Nothing polls: an editor on a file nobody
-touches doesn't wake (`tests/still.rs`).
+the gutter, but not for more than 12 ms (`vortex_event::lock_frame`). Nothing polls: an editor on a
+file nobody touches doesn't wake (`tests/still.rs`).
 
 ## Who owns which state
 
@@ -192,12 +193,12 @@ A hook on an event without the editor (`DocumentDidChange`) gets its state when 
 the feature makes a handle in `handlers::setup`, keeps one clone in the hook and gives the other to
 the editor through `Handlers::extensions`.
 
-**No state of a session is in a static or a thread-local**: two editors in one process share
-nothing (`tests/test/two_editors.rs`). What does belong to the process (the way from any task to
-the event loop, the working directory, caches of what their key alone says, seams for tests) is a
-static with a comment that starts with `Process-wide:` and says why. `tests/core_guard.rs` checks
-it. (Hooks are registered per tokio runtime: two editors in the same *runtime*, which only a test
-could make, would hear each other's document events.)
+**No state of a session is in a static or a thread-local**: two editors in one process share nothing
+(`tests/test/two_editors.rs`). What does belong to the process (the way from any task to the event
+loop, the working directory, caches of what their key alone says, seams for tests) is a static with
+a comment that starts with `Process-wide:` and says why. `tests/core_guard.rs` checks it. (The hooks
+themselves are the process's, and the runtime's in the integration tests: two editors that shared
+them would hear each other's document events. `vx` makes one editor.)
 
 ## Work in the background
 
@@ -207,7 +208,7 @@ could make, would hear each other's document events.)
   thread and redraws; the view takes the result when it next draws. A newer job drops an older
   one's result.
 - Debounced work after events: an `AsyncHook`.
-- Changes of a work tree: `live::Watch`. All who follow a repository (watch mode, the log, the
+- Changes of a work tree: `live::RepoWatch`. All who follow a repository (watch mode, the log, the
   lists of changes) share one watch on it, which ends with the last of them. A view that opens has
   the tree walked again, for what is no longer ignored since.
 - Git statuses of worktrees: `vortex_vcs::Statuses`, two at a time. One asked for again while it
@@ -257,8 +258,9 @@ then.
 
 ### Adding a screen
 
-A type for the kind, a type for its UI, a line in `SCREENS`. `vortex-term/tests/test/counter_screen.rs`
-is a whole one, in a hundred lines, that exists only in the tests:
+A type for the kind, a type for its UI, a line in `SCREENS`.
+`vortex-term/tests/test/counter_screen.rs` is a whole one, in about a hundred lines and their test,
+that exists only in the tests:
 
 ```rust
 struct CounterScreen;
