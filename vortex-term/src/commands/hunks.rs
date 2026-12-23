@@ -95,7 +95,7 @@ pub(crate) fn run(
 
     match (op, scope) {
         (Op::Stage, Scope::Hunk(hunk)) => {
-            let staged = staging::stage_hunk(index_text, work, &hunk);
+            let staged = staging::stage_hunk(head, index_text, work, &hunk);
             if index.is_some() && staged == index_text {
                 return Ok(Outcome::Done("The hunk is already staged".into()));
             }
@@ -114,7 +114,7 @@ pub(crate) fn run(
             if index.is_none() {
                 return Ok(Outcome::Done("Nothing is staged".into()));
             }
-            let unstaged = staging::unstage_hunk(head, index_text, &hunk);
+            let unstaged = staging::unstage_hunk(head, index_text, work, &hunk);
             if unstaged == index_text {
                 return Ok(Outcome::Done("Nothing of the hunk is staged".into()));
             }
@@ -139,7 +139,7 @@ pub(crate) fn run(
                 return Ok(Outcome::ConfirmDelete(path));
             };
             let reverted = match &scope {
-                Scope::Hunk(hunk) => staging::revert_hunk(index, work, hunk),
+                Scope::Hunk(hunk) => staging::revert_hunk(head, index, work, hunk),
                 Scope::File => index.clone(),
             };
             if reverted == work {
@@ -198,7 +198,7 @@ fn revert_buffer(
         .to_string();
     ensure!(text == work, "the buffer changed: try again");
     let (reverted, what) = match scope {
-        Scope::Hunk(hunk) => (staging::revert_hunk(base, work, hunk), "the hunk"),
+        Scope::Hunk(hunk) => (staging::undo_hunk(base, work, hunk), "the hunk"),
         Scope::File => (base.to_string(), "the buffer"),
     };
     edit(editor, doc, &reverted);
