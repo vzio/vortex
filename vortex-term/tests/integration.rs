@@ -97,6 +97,7 @@ mod test {
     mod practice;
     mod practice_daily;
     mod practice_panel;
+    mod random_keys;
     mod repo_gen;
     mod screen_windows;
     mod screens_guard;
