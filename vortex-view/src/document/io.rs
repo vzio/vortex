@@ -31,7 +31,7 @@ use crate::{editor::Config, expansion, DocumentId, Editor, View};
 
 use vortex_lsp::lsp;
 
-use super::{from_reader, to_writer, DiskChange, DiskState, Document};
+use super::{encoding::first_unencodable, from_reader, to_writer, DiskChange, DiskState, Document};
 
 /// A snapshot of the text of a document that we want to write out to disk
 #[derive(Debug, Clone)]
@@ -269,14 +269,19 @@ impl Document {
 
     /// The file a save to `path` (the document's own file without one) writes, when nothing
     /// refuses it. Without `force`, a save replaces no other file and no change that something else
-    /// made to the document's own, and it creates no directory.
+    /// made to the document's own, it loses no character that the encoding lacks, and it creates no
+    /// directory.
     pub fn check_save(&mut self, path: Option<&Path>, force: bool) -> Result<PathBuf, Error> {
         let path = match (path, &self.path) {
             (Some(path), _) => vortex_stdx::path::canonicalize(path),
             (None, Some(path)) => path.clone(),
             (None, None) => bail!("Can't save with no path set!"),
         };
-        let shown = || vortex_stdx::path::get_relative_path(&path).display().to_string();
+        let shown = || {
+            vortex_stdx::path::get_relative_path(&path)
+                .display()
+                .to_string()
+        };
         if path.is_dir() {
             bail!("can't write to {}: it is a directory", shown());
         }
@@ -295,6 +300,15 @@ impl Document {
             bail!(
                 "{} changed on disk: :reload to load it, or :write! to overwrite it",
                 self.display_name()
+            );
+        }
+        if let Some((char, line)) = first_unencodable(self.encoding, self.text()) {
+            bail!(
+                "can't save {}: {} has no '{char}' (line {}), ! saves it as &#{};",
+                shown(),
+                self.encoding.name(),
+                line + 1,
+                u32::from(char)
             );
         }
         if path.parent().is_some_and(|parent| !parent.exists()) {
