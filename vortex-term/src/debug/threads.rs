@@ -4,8 +4,11 @@
 //!
 //! Only what the adapter allows is offered: running one thread alone needs DAP `singleThread`
 //! (`supportsSingleThreadExecutionRequests`), except between sessions (js-debug runs each worker
-//! in its own session), which never run each other's threads.
+//! in its own session), which never run each other's threads. An adapter without it can still
+//! freeze a thread when the debugger's console can suspend one (lldb): the commands are in the
+//! adapter's configuration (`thread-commands`).
 
+use vortex_core::syntax::config::ThreadCommands;
 use vortex_dap::{registry::DebugAdapterId, StepKind, ThreadId};
 use vortex_view::{
     debug::{spectator::ThreadKey, stops::Moment, Section},
@@ -168,7 +171,8 @@ pub fn selected_or_spectated(editor: &Editor) -> Option<ThreadKey> {
 /// them alone, and it can't be stepped or continued itself. A running thread is paused as it
 /// freezes.
 pub fn toggle_freeze(editor: &mut Editor, key: ThreadKey) {
-    if let Some(reason) = scheduling_unavailable(editor, key.session) {
+    let commands = thread_commands(editor, key.session).is_some();
+    if let Some(reason) = scheduling_unavailable(editor, key.session).filter(|_| !commands) {
         editor.set_error(format!("{reason}: threads can't be frozen"));
         return;
     }
@@ -176,19 +180,95 @@ pub fn toggle_freeze(editor: &mut Editor, key: ThreadKey) {
     // the client's fast path continues other threads' hits alone while a thread is frozen
     super::engine::sync_watch(editor);
     let name = editor.debug.thread_name(key);
-    if frozen {
-        if !playback::is_stopped(editor, key) {
-            pause(editor, key);
+    let stopped = playback::is_stopped(editor, key);
+    if commands {
+        // the debugger's console suspends it, while the program is stopped
+        if stopped {
+            send_freeze(editor, key);
+        } else {
+            let waiting = &mut editor.debug.spectator.to_freeze;
+            if !waiting.contains(&key) {
+                waiting.push(key);
+            }
+            if !editor.debug.spectator.is_playing() {
+                pause(editor, key);
+            }
         }
-        crate::debug::mode::say(
-            editor,
-            format!(
-                "Thread {} {name} is frozen: it won't run until thawed",
-                key.thread
-            ),
-        );
+    } else if frozen && !stopped {
+        pause(editor, key);
+    }
+    let state = if frozen {
+        "is frozen: it won't run until thawed"
     } else {
-        crate::debug::mode::say(editor, format!("Thread {} {name} is thawed", key.thread));
+        "is thawed"
+    };
+    crate::debug::mode::say(editor, format!("Thread {} {name} {state}", key.thread));
+}
+
+/// The console's commands that freeze a thread of `session`, when its adapter can't run one
+/// thread alone and they are configured.
+fn thread_commands(editor: &Editor, session: DebugAdapterId) -> Option<ThreadCommands> {
+    if playback::supports_single_thread(editor, session) {
+        return None;
+    }
+    let client = editor.debug.adapters.get_client(session)?;
+    client.config.as_ref()?.thread_commands.clone()
+}
+
+/// Suspends `key` in the debugger, or lets it run again, as it is marked. The request goes out
+/// before the next `continue`. A debugger that couldn't says so, and the mark goes.
+fn send_freeze(editor: &mut Editor, key: ThreadKey) {
+    let Some(commands) = thread_commands(editor, key.session) else {
+        return;
+    };
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
+        return;
+    };
+    let frozen = editor.debug.spectator.is_frozen(key);
+    let command = if frozen {
+        &commands.freeze
+    } else {
+        &commands.thaw
+    };
+    let command = command.replace("{thread}", &key.thread.to_string());
+    let request = client.requester().console(command);
+    tokio::spawn(async move {
+        let answer = request.await;
+        job::dispatch(move |editor, _| {
+            let problem = match answer {
+                Ok(answer) => match &commands.done {
+                    Some(done) if !answer.result.contains(done.as_str()) => answer.result,
+                    _ => return,
+                },
+                Err(err) => err.to_string(),
+            };
+            if editor.debug.adapters.get_client(key.session).is_none() {
+                return;
+            }
+            if editor.debug.spectator.is_frozen(key) == frozen {
+                editor.debug.spectator.toggle_frozen(key);
+                super::engine::sync_watch(editor);
+            }
+            let what = if frozen { "freeze" } else { "thaw" };
+            let problem = problem.lines().next().unwrap_or_default().trim().to_owned();
+            editor.set_error(format!(
+                "The debugger couldn't {what} thread {}: {problem}",
+                key.thread
+            ));
+        })
+        .await;
+    });
+}
+
+/// The program stopped: the threads marked while it ran are frozen or thawed.
+pub fn freeze_waiting(editor: &mut Editor, session: DebugAdapterId) {
+    let waiting = &mut editor.debug.spectator.to_freeze;
+    let (now, later) = std::mem::take(waiting)
+        .into_iter()
+        .partition::<Vec<_>, _>(|key| key.session == session);
+    *waiting = later;
+    for key in now {
+        send_freeze(editor, key);
     }
 }
 

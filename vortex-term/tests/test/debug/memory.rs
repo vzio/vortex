@@ -74,6 +74,7 @@ fn adapter_config(dir: &Path) -> DebugAdapterConfig {
         std_paths: None,
         lib_paths: None,
         capabilities: None,
+        thread_commands: None,
     }
 }
 

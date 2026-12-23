@@ -61,9 +61,13 @@ pub fn settle(
     let telling = filter.enabled || stepping;
     let real = |index: usize| {
         let body = &burst[index];
+        let frozen = body
+            .thread_id
+            .is_some_and(|thread| filter.frozen.contains(&thread));
         news[index]
-            || !telling
+            || (!telling && !frozen)
             || (!any
+                && !frozen
                 && (body.preserve_focus_hint != Some(true)
                     // a line that runs again and again: better to stop once more at one of your
                     // breakpoints than to miss it

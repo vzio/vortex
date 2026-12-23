@@ -36,6 +36,8 @@ pub struct HitFilter {
     /// Nothing is spectated yet: every hit goes to the editor, which picks the thread to follow
     /// at the first one.
     pub pick: bool,
+    /// The threads that don't run: at a stop, one of them is reported where it was.
+    pub frozen: HashSet<ThreadId>,
     /// Continue with `singleThread`.
     pub alone: bool,
 }
@@ -107,6 +109,7 @@ mod tests {
             strays: HashSet::from([3]),
             watched: Some(serde_json::from_value(serde_json::json!(1)).unwrap()),
             pick: false,
+            frozen: HashSet::new(),
             alone: false,
         };
         assert_eq!(filter.take(&stop(2, &[1])), Some(Taken::Continued));

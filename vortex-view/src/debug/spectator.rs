@@ -279,6 +279,8 @@ pub struct Spectator {
     pub shown_frame: Option<StackFrame>,
     /// Threads that never run while frozen.
     pub frozen: HashSet<ThreadKey>,
+    /// Threads to freeze (or thaw) through the debugger's console once the program stops.
+    pub to_freeze: Vec<ThreadKey>,
     /// Steps and continues run only the thread they are for.
     pub solo: bool,
     /// Sessions whose stops leave the other threads running (`allThreadsStopped: false`):
@@ -318,6 +320,7 @@ impl Default for Spectator {
             spectated: None,
             shown_frame: None,
             frozen: HashSet::new(),
+            to_freeze: Vec::new(),
             solo: false,
             non_stop: HashSet::new(),
             last_sent: None,
@@ -391,6 +394,7 @@ impl Spectator {
         self.spectated = None;
         self.shown_frame = None;
         self.frozen.clear();
+        self.to_freeze.clear();
         self.solo = false;
         self.non_stop.clear();
         self.last_sent = None;

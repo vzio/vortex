@@ -1766,6 +1766,7 @@ async fn in_a_debug_session_the_gutter_follows_debug_mode() -> anyhow::Result<()
             std_paths: None,
             lib_paths: None,
             capabilities: None,
+            thread_commands: None,
         },
         "fake",
         "launch",

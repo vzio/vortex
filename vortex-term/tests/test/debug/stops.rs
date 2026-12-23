@@ -2,6 +2,7 @@
 //! and the view goes to the thread that stopped the program.
 
 use serde_json::json;
+use vortex_core::syntax::config::ThreadCommands;
 use vortex_term::debug;
 use vortex_view::debug::{
     engine::EngineKind,
@@ -9,7 +10,7 @@ use vortex_view::debug::{
 };
 
 use super::{
-    engine::{engine, env, is_ready, spectator, Env},
+    engine::{adapter_config, engine, env, is_ready, spectator, Env},
     fake_adapter::{Script, Stop},
     panel::screen_rows,
 };
@@ -189,5 +190,100 @@ async fn hits_at_the_same_moment_are_all_seen_and_the_program_goes_on_once() -> 
     assert_eq!(hits("1"), [2, 3, 4, 5]);
     assert_eq!(hits("2"), [10, 11, 12, 13]);
     assert_eq!(hits("3"), [20, 21, 22, 23]);
+    e.h.finish().await
+}
+
+/// Launches with lldb's commands to freeze a thread.
+fn launch_like_lldb(e: &mut Env) -> anyhow::Result<()> {
+    let mut config = adapter_config(e.path.parent().unwrap(), None);
+    config.thread_commands = Some(ThreadCommands {
+        freeze: "`script print(GetThreadByID({thread}).Suspend())".into(),
+        thaw: "`script print(GetThreadByID({thread}).Resume())".into(),
+        done: Some("True".into()),
+    });
+    debug::start(
+        &mut e.h.app.editor,
+        Some(e.fake.addr),
+        &config,
+        "fake",
+        "launch",
+        json!({"program": "prog"}),
+    )
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_frozen_thread_stays_where_it_is_while_all_the_others_go_on() -> anyhow::Result<()> {
+    let mut e = env(|p| {
+        Script::new(p)
+            .like_lldb()
+            .lines()
+            .thread_program(1, lines(&[2, 3, 4, 5, 6, 7, 8, 9]))
+            .thread_program(2, lines(&[10, 11, 12, 13, 14, 15]))
+            .thread_program(3, lines(&[20, 21, 22, 23, 24, 25]))
+    })
+    .await?;
+    launch_like_lldb(&mut e)?;
+    e.settled(1).await;
+    e.h.until("the engine ready", is_ready).await;
+    e.debug_mode().await?;
+    let two = key(&e, 2);
+    debug::threads::toggle_freeze(&mut e.h.app.editor, two);
+    let fake = &e.fake;
+    e.h.until("thread 2 suspended", |_| fake.suspended() == [2])
+        .await;
+    for _ in 0..3 {
+        let stops = spectator(&e.h.app).history.stops.len();
+        e.h.keys("l").await?;
+        e.settled(stops + 1).await;
+    }
+    assert_eq!(
+        (1..=3).map(|t| e.fake.advanced(t)).collect::<Vec<_>>(),
+        [4, 1, 4],
+        "thread 3 went on with thread 1, thread 2 didn't"
+    );
+    assert_eq!(spectated(&e.h.app), "1");
+    // it was at its line once, though the adapter reports it at every stop
+    let hits = |e: &Env| {
+        engine(&e.h.app)
+            .record
+            .iter()
+            .filter(|hit| hit.thread == two)
+            .count()
+    };
+    assert_eq!(hits(&e), 1);
+
+    // thawed, it goes on
+    debug::threads::toggle_freeze(&mut e.h.app.editor, two);
+    let stops = spectator(&e.h.app).history.stops.len();
+    e.h.keys("l").await?;
+    e.settled(stops + 1).await;
+    assert!(e.fake.suspended().is_empty());
+    assert_eq!(e.fake.advanced(2), 2);
+    assert_eq!(hits(&e), 2);
+    e.h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_debugger_that_cant_freeze_a_thread_says_so_and_none_is_marked() -> anyhow::Result<()> {
+    let mut e = env(|p| {
+        Script::new(p)
+            .like_lldb()
+            .no_freeze()
+            .lines()
+            .thread_program(1, lines(&[2, 3, 4]))
+            .thread_program(2, lines(&[10, 11, 12]))
+    })
+    .await?;
+    launch_like_lldb(&mut e)?;
+    e.settled(1).await;
+    let two = key(&e, 2);
+    debug::threads::toggle_freeze(&mut e.h.app.editor, two);
+    e.h.until("the mark is gone", |app| spectator(app).frozen.is_empty())
+        .await;
+    let (message, _) = e.h.app.editor.get_status().expect("an error");
+    assert!(
+        message.starts_with("The debugger couldn't freeze thread 2: error: there is no embedded"),
+        "{message}"
+    );
     e.h.finish().await
 }

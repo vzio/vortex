@@ -90,6 +90,7 @@ fn adapter_config(path: &std::path::Path) -> DebugAdapterConfig {
         std_paths: None,
         lib_paths: None,
         capabilities: None,
+        thread_commands: None,
     }
 }
 

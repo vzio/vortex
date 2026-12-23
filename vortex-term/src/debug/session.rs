@@ -263,6 +263,7 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
         });
         return true;
     }
+    threads::freeze_waiting(editor, id);
     let reason_for_playback = reason.clone();
     editor.debug.spectator.stop_arrived = Some(
         editor
@@ -630,6 +631,7 @@ fn remove_tree_with(editor: &mut Editor, id: DebugAdapterId, disconnect: bool) {
     editor.debug.stops.session_ended(id);
     let spectator = &mut editor.debug.spectator;
     spectator.frozen.retain(|key| key.session != id);
+    spectator.to_freeze.retain(|key| key.session != id);
     if spectator.spectated.is_some_and(|key| key.session == id) {
         spectator.spectated = None;
     }

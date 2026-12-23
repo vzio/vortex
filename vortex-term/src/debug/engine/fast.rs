@@ -171,9 +171,6 @@ pub fn sync_ids(editor: &Editor, session: DebugAdapterId) {
 
 /// Tells every client which thread the editor watches (the spectated one).
 pub fn sync_watch(editor: &Editor) {
-    if editor.debug.engine.sessions.is_empty() {
-        return;
-    }
     let spectated = spectated(editor);
     for (id, client) in editor.debug.adapters.iter() {
         let mut filter = client.hit_filter().lock().unwrap();
@@ -181,6 +178,14 @@ pub fn sync_watch(editor: &Editor) {
         filter.watched = spectated
             .filter(|key| key.session == id)
             .map(|key| key.thread);
+        filter.frozen = editor
+            .debug
+            .spectator
+            .frozen
+            .iter()
+            .filter(|key| key.session == id)
+            .map(|key| key.thread)
+            .collect();
         filter.alone = hits_alone(editor, id);
     }
 }

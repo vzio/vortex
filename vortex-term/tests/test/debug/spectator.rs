@@ -76,6 +76,7 @@ fn adapter_config(
         std_paths: None,
         lib_paths: None,
         capabilities,
+        thread_commands: None,
     }
 }
 

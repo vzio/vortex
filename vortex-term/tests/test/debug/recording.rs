@@ -111,6 +111,7 @@ fn adapter_config(own: &Path) -> DebugAdapterConfig {
         std_paths: None,
         lib_paths: None,
         capabilities: None,
+        thread_commands: None,
     }
 }
 
