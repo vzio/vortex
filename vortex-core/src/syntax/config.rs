@@ -533,8 +533,11 @@ pub struct DebugAdapterConfig {
 
 // Different workarounds for adapters' differences
 #[derive(Debug, Default, PartialEq, Eq, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct DebuggerQuirks {
-    #[serde(default)]
+    /// The adapter wants the paths of a launch absolute: the files and folders you answer its
+    /// prompts with, `program` and `cwd` are sent so, from the working directory.
+    #[serde(default, alias = "absolute_paths")]
     pub absolute_paths: bool,
 }
 

@@ -164,7 +164,8 @@ fn start_session(
     }
 
     let params: Vec<std::borrow::Cow<str>> = params.iter().map(|p| p.as_str().into()).collect();
-    let params = prepare_dap_params(template, &params);
+    let all_absolute = config.quirks.absolute_paths;
+    let params = prepare_dap_params(template, &params, all_absolute);
     let mut args: HashMap<&str, Value> = template
         .args
         .iter()
@@ -174,6 +175,13 @@ fn start_session(
     // a template's own working directory wins
     args.entry("cwd")
         .or_insert(to_value(vortex_stdx::env::current_working_dir())?);
+    if all_absolute {
+        for key in ["program", "cwd"] {
+            if let Some(Value::String(path)) = args.get_mut(key).filter(|path| **path != "") {
+                *path = absolute(path);
+            }
+        }
+    }
     // like a launch configuration of VS Code: adapters may read them (js-debug attaches only when
     // `request` says so)
     args.entry("request")
@@ -209,7 +217,20 @@ pub fn launch_template(
     cx.jobs.callback(callback);
 }
 
-fn prepare_dap_params(template: &DebugTemplate, params: &[std::borrow::Cow<str>]) -> Vec<String> {
+/// `path` from the working directory, for an adapter that wants its paths absolute.
+fn absolute(path: &str) -> String {
+    vortex_stdx::path::canonicalize(path)
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The answers to the prompts of `template`, with the files and folders as absolute paths: one
+/// that isn't there (yet) is left as it is, unless the adapter wants every path `absolute`.
+fn prepare_dap_params(
+    template: &DebugTemplate,
+    params: &[std::borrow::Cow<str>],
+    all_absolute: bool,
+) -> Vec<String> {
     params
         .iter()
         .enumerate()
@@ -220,7 +241,10 @@ fn prepare_dap_params(template: &DebugTemplate, params: &[std::borrow::Cow<str>]
                     param = std::fs::canonicalize(x.as_ref())
                         .ok()
                         .and_then(|pb| pb.into_os_string().into_string().ok())
-                        .unwrap_or_else(|| x.to_string());
+                        .unwrap_or_else(|| match all_absolute && !x.is_empty() {
+                            true => absolute(x),
+                            false => x.to_string(),
+                        });
                 }
             }
             param
