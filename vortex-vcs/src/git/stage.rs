@@ -486,6 +486,22 @@ mod tests {
         assert!(git_out(dir, &["ls-files", "--stage", "new.sh"]).starts_with("100755"));
     }
 
+    /// Its directory goes with the last file in it.
+    #[test]
+    fn a_removed_file_is_staged_without_its_directory() {
+        let repo = empty_git_repo();
+        let dir = repo.path().canonicalize().unwrap();
+        fs::create_dir_all(dir.join("a/b")).unwrap();
+        let file = dir.join("a/b/c.txt");
+        fs::write(&file, "c\n").unwrap();
+        create_commit(repo.path(), true);
+        fs::remove_dir_all(dir.join("a")).unwrap();
+        stage_file(&file, true).unwrap();
+        assert_eq!(git_out(&dir, &["status", "--porcelain"]), "D  a/b/c.txt\n");
+        reset_index_file(&file, true).unwrap();
+        assert_eq!(git_out(&dir, &["status", "--porcelain"]), " D a/b/c.txt\n");
+    }
+
     #[test]
     fn staging_a_file_stages_its_mode_and_its_removal() {
         use std::os::unix::fs::PermissionsExt;
