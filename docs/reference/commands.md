@@ -31,11 +31,11 @@ that one would refuse to. `tab` completes names and arguments.
 | `:clipboard-paste-replace` |  | Replace selections with content of system clipboard. |
 | `:clipboard-yank` |  | Yank main selection into system clipboard. |
 | `:clipboard-yank-join` |  | Yank joined selections into system clipboard. A separator can be provided as first argument. Default value is newline. |
-| `:codex` |  | Codex: the repository as a map, from its folders down to a file's functions and their calls. With a path, at that folder or file. |
-| `:codex-browse` |  | Open Codex at a package outside the repository: who imports it and the parts of it used. Without one, the buffer's file's Dependencies. |
+| `:codex` |  | Open Codex, a map of the repository. With a path, at that folder or file. |
+| `:codex-browse` |  | Open Codex at a package outside the repository: who imports it, and which parts of it are used. Without a name, at the dependencies of the current file. |
 | `:config-open` |  | Open the user config.toml file. |
 | `:config-open-workspace` |  | Open the workspace config.toml file. |
-| `:config-reload` |  | Refresh user config. |
+| `:config-reload` |  | Reload the configuration, the languages and the theme. |
 | `:cquit` | `:cq` | Quit with exit code (default 1). Accepts an optional integer exit code (:cq 2). |
 | `:cquit!` | `:cq!` | Force quit with exit code (default 1) ignoring unsaved changes. Accepts an optional integer exit code (:cq! 2). |
 | `:dashboard` |  | Show the dashboard: the project, its languages and the keys to start with. |
@@ -50,7 +50,7 @@ that one would refuse to. `tab` completes names and arguments.
 | `:encoding` |  | Set encoding. Based on `https://encoding.spec.whatwg.org`. |
 | `:exit` | `:x`, `:xit` | Write changes to disk if the buffer is modified and then quit. Accepts an optional path (:exit some/path.txt).<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:exit!` | `:x!`, `:xit!` | Force write changes to disk, creating necessary subdirectories, if the buffer is modified and then quit. Accepts an optional path (:exit! some/path.txt).<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
-| `:file-history` |  | Open the commits that changed the current file, following renames, like `git log --follow`. Enter shows the commit's diff of the file, `o` the whole commit, `%` switches to the line history. |
+| `:file-history` |  | List the commits that changed the current file, following renames, like `git log --follow`. |
 | `:folio` |  | Show the Folio: what was sent from Codex, with the relations among it. Beside Codex when it is open. |
 | `:folio-add` |  | Send to the Folio a file or a symbol (`src/auth.rs > Session > open`); without one, Codex's cursor's item, or the buffer's symbol under the cursor. |
 | `:folio-both` |  | Send to the Folio both ends of the relation under Codex's cursor (an entry of the Bibliography and its node). |
@@ -71,25 +71,25 @@ that one would refuse to. `tab` completes names and arguments.
 | `:folio-unbind` |  | Let the Folio window's document diagram go: the session's Folio comes back. |
 | `:format` | `:fmt` | Format the file using an external formatter or language server. |
 | `:get-option` | `:get` | Get the current value of a config option. |
-| `:git-log` |  | Open the git commit log picker. Enter lists the files changed by a commit, Enter on a file shows its diff. |
+| `:git-log` |  | List the commits of the repository. |
 | `:goto` | `:g` | Goto line number (an offset in the hex view: 0x1a4 in hex, 420 in decimal). |
 | `:hex` |  | Show the current file in the hex view, or back as text. |
 | `:hsplit` | `:hs`, `:sp` | Open the file in a horizontal split. |
 | `:hsplit-new` | `:hnew` | Open a scratch buffer in a horizontal split. |
-| `:indent-style` |  | Set the indentation style for editing. ('t' for tabs or 1-16 for number of spaces.) |
+| `:indent-style` |  | Show or set the indentation style: t for tabs, or 1 to 16 for that many spaces. |
 | `:insert-output` |  | Run shell command, inserting output before each selection. |
-| `:language-themes` |  | Turn the languages' themes (`theme` in languages.toml) back on after a :theme, or off. |
+| `:language-themes` |  | Turn the themes of languages (`theme` in languages.toml) on or off. |
 | `:later` | `:lat` | Jump to a later point in edit history. Accepts a number of steps or a time span. |
-| `:line-ending` |  | Set the document's default line ending. Options: crlf, lf. |
-| `:line-history` |  | Open the commits that changed the selected lines (the cursor's line in normal mode), like `git log -L`, or the file history when every line is selected. Enter shows the diff at the lines, `o` the whole commit, `%` switches to the file history. |
-| `:log-open` |  | Open the vortex log file. |
+| `:line-ending` |  | Show the line ending of the buffer, or convert the buffer to crlf or lf. |
+| `:line-history` |  | List the commits that changed the selected lines, or the cursor's line in normal mode, like `git log -L`. |
+| `:log-open` |  | Open the Vortex log file. |
 | `:lsp-restart` |  | Restarts the given language servers, or all language servers that are used by the current file if no arguments are supplied |
 | `:lsp-stop` |  | Stops the given language servers, or all language servers that are used by the current file if no arguments are supplied |
-| `:lsp-workspace-command` |  | Open workspace command picker |
-| `:macro-watch` |  | Replay the macro (of the register typed before) at macro-speed, even while it is 0. With a count, that many times. |
+| `:lsp-workspace-command` |  | Run a workspace command of the language server, or list them. |
+| `:macro-watch` |  | Play the macro (of the selected register) step by step, even when macro-speed is 0. With a count, that many times. |
 | `:markdown-view` |  | Toggle the Markdown render mode: the buffer rendered as a read-only page, or its source. |
-| `:move` | `:mv` | Move the current buffer and its corresponding file to a different path |
-| `:move!` | `:mv!` | Move the current buffer and its corresponding file to a different path creating necessary subdirectories |
+| `:move` | `:mv` | Move the current buffer and its file to a different path. |
+| `:move!` | `:mv!` | Move the current buffer and its file to a different path, creating necessary directories. |
 | `:move-lines-down` |  | Move the lines of the selections down, by one line or by a given count. |
 | `:move-lines-up` |  | Move the lines of the selections up, by one line or by a given count. |
 | `:new` | `:n` | Create a new scratch buffer. |
@@ -97,45 +97,45 @@ that one would refuse to. `tab` completes names and arguments.
 | `:open` | `:o`, `:edit`, `:e` | Open a file from disk into the current view. |
 | `:pipe` | `:\|` | Pipe each selection to the shell command. |
 | `:pipe-to` |  | Pipe each selection to the shell command, ignoring output. |
-| `:pop-directory` | `:popd` | Remove the top entry from the directory stack, and cd to the new top directory.. |
+| `:pop-directory` | `:popd` | Change back to the directory remembered last, and take it off the directory stack. |
 | `:practice` |  | Practice with exercises that count your keystrokes: each teaches a feature, then you can come back and solve it with fewer keys. Without an argument it continues with the first exercise that is not solved yet. Arguments: a chapter name (its first unsolved exercise), list (pick an exercise), daily (today's five exercises), hint (reveal the next hint), reset (start the exercise again), next, prev, lesson (show or hide the lesson panel). |
 | `:primary-clipboard-paste-after` |  | Paste primary clipboard after selections. |
 | `:primary-clipboard-paste-before` |  | Paste primary clipboard before selections. |
 | `:primary-clipboard-paste-replace` |  | Replace selections with content of system primary clipboard. |
 | `:primary-clipboard-yank` |  | Yank main selection into system primary clipboard. |
 | `:primary-clipboard-yank-join` |  | Yank joined selections into system primary clipboard. A separator can be provided as first argument. Default value is newline. |
-| `:push-directory` | `:pushd` | Save and then change the current directory. |
-| `:quit` | `:q` | Close the current view. |
-| `:quit!` | `:q!` | Force close the current view, ignoring unsaved changes. |
+| `:push-directory` | `:pushd` | Remember the current directory on the directory stack and change to another. |
+| `:quit` | `:q` | Close the current window. |
+| `:quit!` | `:q!` | Force close the current window, ignoring unsaved changes. |
 | `:quit-all` | `:qa` | Close all views. |
 | `:quit-all!` | `:qa!` | Force close all views ignoring unsaved changes. |
-| `:read` | `:r` | Load a file into buffer |
+| `:read` | `:r` | Insert the contents of a file into the buffer. |
 | `:redraw` |  | Clear and re-render the whole UI |
 | `:reflow` |  | Hard-wrap the current selection of lines to a given width. |
 | `:reload` | `:rl` | Discard changes and reload from the source file. |
 | `:reload-all` | `:rla` | Discard changes and reload all documents from the source files. |
 | `:reset-diff-change` | `:diffget`, `:diffg` | Reset the diff change at the cursor position. |
 | `:run-shell-command` | `:sh` | Run a shell command in the scratch terminal's shell, as if typed, and focus it. Without a command, just show and focus the scratch terminal. |
-| `:save-macro` |  | Save the macro just recorded (or of the register typed before) for this file's language, or with --all for every language. It shows in space a.<br>`--all`: save it for every language |
+| `:save-macro` |  | Save the last recorded macro (or that of the selected register) for this file's language, or with --all for every language. It is then listed in space a.<br>`--all`: save it for every language |
 | `:set-language` | `:lang` | Set the language of current buffer (show current language if no value specified). |
 | `:set-option` | `:set` | Set a config option at runtime.<br>For example to disable smart case search, use `:set search.smart-case false`. |
 | `:set-register` |  | Set contents of the given register. |
 | `:shell-popup` | `:!` | Run a shell command and show its output in a popup |
-| `:show-clipboard-provider` |  | Show clipboard provider name in status bar. |
+| `:show-clipboard-provider` |  | Show the name of the clipboard provider. |
 | `:show-directory` | `:pwd` | Show the current working directory. |
-| `:show-directory-stack` |  | Show the directory stack as a &lt;space> delimited string. |
-| `:sort` |  | Sort ranges in selection.<br>`--insensitive`, `-i`: sort the ranges case-insensitively<br>`--reverse`, `-r`: sort ranges in reverse order |
+| `:show-directory-stack` |  | Show the directory stack. |
+| `:sort` |  | Sort the selections.<br>`--insensitive`, `-i`: sort the ranges case-insensitively<br>`--reverse`, `-r`: sort ranges in reverse order |
 | `:terminal` | `:term` | Open a new terminal in a horizontal split. |
 | `:terminal-edit-command` |  | In a terminal: edit the command line at the prompt in a buffer below it. |
 | `:terminal-next-prompt` |  | In a terminal's normal mode: the next prompt (with a count, that many). |
 | `:terminal-prev-prompt` |  | In a terminal's normal mode: the previous prompt (with a count, that many). |
 | `:terminal-select-output` |  | In a terminal's normal mode: select the output of the command under the cursor. |
-| `:theme` |  | Change the editor theme (show current theme if no name specified). It overrides the languages' themes until :language-themes. |
+| `:theme` |  | Change the editor theme, or show its name without one. It overrides the themes of languages until :language-themes. |
 | `:toggle-inline-blame` |  | Toggle inline git blame, virtual text at the end of lines about the commit that last changed them. |
 | `:toggle-option` | `:toggle` | Toggle a config option at runtime.<br>For example to toggle smart case search, use `:toggle search.smart-case`. |
 | `:tree-sitter-highlight-name` |  | Display name of tree-sitter highlight scope under the cursor. |
 | `:tree-sitter-layers` |  | Display language names of tree-sitter injection layers under the cursor. |
-| `:tree-sitter-scopes` |  | Display tree sitter scopes, primarily for theming and development. |
+| `:tree-sitter-scopes` |  | Show the kinds of the syntax nodes around the cursor. |
 | `:tree-sitter-subtree` | `:ts-subtree` | Display the smallest tree-sitter subtree that spans the primary selection, primarily for debugging queries. |
 | `:tutor` |  | Open the tutorial. |
 | `:update` | `:u` | Write changes only if the file has been modified.<br>`--no-format`: skip auto-formatting |
@@ -145,20 +145,20 @@ that one would refuse to. `tab` completes names and arguments.
 | `:vterminal` | `:vterm` | Open a new terminal in a vertical split. |
 | `:watch` |  | Watch mode: follow the changes made to the working tree as they happen (an agent at work). Again (or Esc) leaves it and the session goes on recording; then it comes back to it where it was. |
 | `:watch-changes` |  | Open the picker of the changes of the watch session, the newest first. Enter goes to the change. |
-| `:watch-clear` |  | Forget the watch session: its markers go, and n/N search again. |
-| `:watch-stop` |  | Stop the watch session for good. Its changes stay marked, n/N go through them, until :watch-clear. |
-| `:workspace-exclude` |  | Mark the current workspace as never-prompt. Never prompts for trust again. |
-| `:workspace-trust` |  | Allow language servers and local config for the current workspace. |
+| `:watch-clear` |  | Forget the changes of the watch session, and stop it if it is running. |
+| `:watch-stop` |  | Stop the watch session. Its changes stay marked until :watch-clear. |
+| `:workspace-exclude` |  | Never trust the current workspace, and never ask about it. |
+| `:workspace-trust` |  | Trust the current workspace: use its local configuration, language servers and git filters. |
 | `:workspace-untrust` |  | Revoke the current workspace's trust grant or exclusion. |
-| `:worktrees` | `:wt` | Open the picker of the repository's worktrees. Enter changes the working directory to the selected one, like :cd. |
+| `:worktrees` | `:wt` | List the worktrees of the repository. Enter changes the working directory to one. |
 | `:write` | `:w` | Write changes to disk. Accepts an optional path (:write some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:write!` | `:w!` | Force write changes to disk creating necessary subdirectories. Accepts an optional path (:write! some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:write-all` | `:wa` | Write changes from all buffers to disk.<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:write-all!` | `:wa!` | Forcefully write changes from all buffers to disk creating necessary subdirectories.<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
-| `:write-buffer-close` | `:wbc` | Write changes to disk and closes the buffer. Accepts an optional path (:write-buffer-close some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
-| `:write-buffer-close!` | `:wbc!` | Force write changes to disk creating necessary subdirectories and closes the buffer. Accepts an optional path (:write-buffer-close! some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
-| `:write-quit` | `:wq` | Write changes to disk and close the current view. Accepts an optional path (:wq some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
-| `:write-quit!` | `:wq!` | Write changes to disk and close the current view forcefully. Accepts an optional path (:wq! some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
+| `:write-buffer-close` | `:wbc` | Write changes to disk and close the buffer. Accepts an optional path (:write-buffer-close some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
+| `:write-buffer-close!` | `:wbc!` | Force write changes to disk creating necessary subdirectories and close the buffer. Accepts an optional path (:write-buffer-close! some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
+| `:write-quit` | `:wq` | Write changes to disk and close the current window. Accepts an optional path (:wq some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
+| `:write-quit!` | `:wq!` | Write changes to disk and close the current window forcefully. Accepts an optional path (:wq! some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:write-quit-all` | `:wqa`, `:xa` | Write changes from all buffers to disk and close all views.<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:write-quit-all!` | `:wqa!`, `:xa!` | Forcefully write changes from all buffers to disk, creating necessary subdirectories, and close all views (ignoring unsaved changes).<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:yank-diagnostic` |  | Yank diagnostic(s) under primary cursor to register, or clipboard by default. Without one, and with inline blame on, yank the full hash of the line's commit |
@@ -183,7 +183,7 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `align_view_top` | Align view top | `Zt`, `zt` |
 | `append_char_interactive` | Append an interactively-chosen char |  |
 | `append_mode` | Append after selection | `a` |
-| `backlinks_picker` | Open the files that link to this one | `space m` |
+| `backlinks_picker` | List the links to this file | `space m` |
 | `blame_line` | Show the git blame of the current line |  |
 | `bookmark_picker` | Open the bookmark picker | `space j` |
 | `buffer_picker` | Open buffer picker | `space b` |
@@ -191,8 +191,8 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `change_selection_noyank` | Change selection without yanking | `A-c` |
 | `changed_file_picker` | Open changed file picker | `space g` |
 | `code_action` | Pick an action: the language servers', Vortex's and your saved macros | `space a` |
-| `codex_folder` | Codex at the buffer's file's folder | `space V` |
-| `codex_view` | Codex at the buffer's file, the cursor on the symbol under the cursor (the Markdown render mode on a Markdown buffer) | `V` |
+| `codex_folder` | Open Codex at the folder of the buffer's file | `space V` |
+| `codex_view` | Open Codex at the symbol under the cursor (in a Markdown buffer, show the rendered page) | `V` |
 | `collapse_selection` | Collapse selection into single cursor | `;` |
 | `command_mode` | Enter command mode | `:` |
 | `command_palette` | Open command palette | `space ?` |
@@ -214,10 +214,10 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `dap_faster` | Play faster | debug: `k` |
 | `dap_follow_mode` | Cycle what playback steps into: std, lib, own | debug: `e` |
 | `dap_freeze_thread` | Freeze or thaw the spectated thread | debug: `z` |
-| `dap_launch` | Launch debug target | debug: `s` |
+| `dap_launch` | Start a debug session | debug: `s` |
 | `dap_live` | Back from rewind to the live position | debug: `p` |
 | `dap_memory` | Show the memory of the value under the debug panel's cursor | debug: `m` |
-| `dap_next` | Step to next | debug: `.` |
+| `dap_next` | Step over | debug: `.` |
 | `dap_next_thread` | Spectate the next thread | debug: `>` |
 | `dap_pause` | Pause program execution |  |
 | `dap_play` | Play or pause the program, line by line (spectator mode) |  |
@@ -236,7 +236,7 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `dap_terminate` | End debug session | debug: `S` |
 | `dap_toggle_breakpoint` | Toggle breakpoint | debug: `b` |
 | `dap_toggle_exceptions` | Stop on exceptions (the adapter's filters), or don't | debug: `E` |
-| `dap_variables` | List variables | debug: `V` |
+| `dap_variables` | Focus the variables in the debug panel | debug: `V` |
 | `dap_watch` | Add a watch expression | debug: `w` |
 | `debug_breakpoint_back` | Debug mode: the previous breakpoint hit | debug: `H` |
 | `debug_breakpoint_forward` | Debug mode: the next breakpoint (live, at full speed) | debug: `L` |
@@ -264,9 +264,9 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `expand_selection` | Expand selection to parent syntax node | `A-o`, `A-up` |
 | `extend_char_left` | Extend left | select: `h`, `left` |
 | `extend_char_right` | Extend right | select: `l`, `right` |
-| `extend_line` | Select current line, if already selected, extend to another line based on the anchor |  |
-| `extend_line_above` | Select current line, if already selected, extend to previous line |  |
-| `extend_line_below` | Select current line, if already selected, extend to next line | `x` |
+| `extend_line` | Select current line; if already selected, extend to another line based on the anchor |  |
+| `extend_line_above` | Select current line; if already selected, extend to previous line |  |
+| `extend_line_below` | Select current line; if already selected, extend to next line | `x` |
 | `extend_line_down` | Extend down | select: `gj` |
 | `extend_line_up` | Extend up | select: `gk` |
 | `extend_next_char` | Extend to next occurrence of char | select: `f` |
@@ -315,8 +315,8 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `folio_run` | Run the shell block under the cursor of a Folio document | `space x` |
 | `format_selections` | Format selection | `=` |
 | `git_diff_view` | Open a side by side git diff of the current file | `space =` |
-| `git_diff_view_vsplit` | The git diff of the current file, in a split beside it | `C-w =`, `space w =` |
-| `global_search` | Global search in workspace folder | `space /` |
+| `git_diff_view_vsplit` | Open a side by side git diff of the current file in a split | `C-w =`, `space w =` |
+| `global_search` | Search all files of the working directory | `space /` |
 | `goto_column` | Goto column | normal: `g\|` |
 | `goto_declaration` | Goto declaration | `gD` |
 | `goto_definition` | Goto definition | `gd` |
@@ -335,7 +335,7 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `goto_last_line` | Goto last line | normal: `ge` |
 | `goto_last_modification` | Goto last modification | `g.` |
 | `goto_last_modified_file` | Goto last modified file | `gm` |
-| `goto_line` | Goto line | `G` |
+| `goto_line` | Goto line number &lt;n>, given as a count | `G` |
 | `goto_line_end` | Goto line end | normal: `gl`, `end`; select: `gl` |
 | `goto_line_end_newline` | Goto newline at line end | insert: `end` |
 | `goto_line_start` | Goto line start | normal: `gh`, `home`; select: `gh`; insert: `home` |
@@ -344,7 +344,7 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `goto_next_class` | Goto next type definition | `]t` |
 | `goto_next_comment` | Goto next comment | `]c` |
 | `goto_next_diag` | Goto next diagnostic | `]d` |
-| `goto_next_entry` | Goto next pairing | `]e` |
+| `goto_next_entry` | Goto next data structure entry | `]e` |
 | `goto_next_function` | Goto next function | `]f` |
 | `goto_next_paragraph` | Goto next paragraph | `]p` |
 | `goto_next_parameter` | Goto next parameter | `]a` |
@@ -355,11 +355,11 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `goto_prev_class` | Goto previous type definition | `[t` |
 | `goto_prev_comment` | Goto previous comment | `[c` |
 | `goto_prev_diag` | Goto previous diagnostic | `[d` |
-| `goto_prev_entry` | Goto previous pairing | `[e` |
+| `goto_prev_entry` | Goto previous data structure entry | `[e` |
 | `goto_prev_function` | Goto previous function | `[f` |
 | `goto_prev_paragraph` | Goto previous paragraph | `[p` |
 | `goto_prev_parameter` | Goto previous parameter | `[a` |
-| `goto_prev_tabstop` | Goto next snippet placeholder |  |
+| `goto_prev_tabstop` | Goto previous snippet placeholder |  |
 | `goto_prev_test` | Goto previous test | `[T` |
 | `goto_prev_xml_element` | Goto previous (X)HTML element | `[x` |
 | `goto_previous_buffer` | Goto previous buffer | `gp` |
@@ -376,8 +376,8 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `history_picker` | Open the history picker: the jumps, newest first | `gA` |
 | `history_toggle` | Go to the last place in history, and back | `ga` |
 | `hover` | Show docs for item under cursor | `space k` |
-| `hsplit` | Horizontal bottom split | `C-w s`, `C-w C-s`, `space w s`, `space w C-s` |
-| `hsplit_new` | Horizontal bottom split scratch buffer | `C-w n s`, `C-w n C-s`, `space w n s`, `space w n C-s` |
+| `hsplit` | Split the window, the new one below | `C-w s`, `C-w C-s`, `space w s`, `space w C-s` |
+| `hsplit_new` | Open an empty buffer in a split below | `C-w n s`, `C-w n C-s`, `space w n s`, `space w n C-s` |
 | `hsplit_terminal` | New terminal in a horizontal split | `C-w T s`, `C-w T C-s`, `space w T s`, `space w T C-s` |
 | `increment` | Increment item under cursor | `C-a` |
 | `indent` | Indent selection | `>` |
@@ -389,7 +389,7 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `insert_register` | Insert register | insert: `C-r` |
 | `insert_tab` | Insert tab char | insert: `S-tab` |
 | `join_selections` | Join lines inside selection | `J` |
-| `join_selections_space` | Join lines inside selection and select spaces | `A-J` |
+| `join_selections_space` | Join lines inside selection and select the inserted spaces | `A-J` |
 | `jump_view_down` | Jump to split below | `C-w j`, `C-w C-j`, `C-w down`, `space w j`, `space w C-j`, `space w down` |
 | `jump_view_left` | Jump to left split | `C-w h`, `C-w C-h`, `C-w left`, `space w h`, `space w C-h`, `space w left` |
 | `jump_view_right` | Jump to right split | `C-w l`, `C-w C-l`, `C-w right`, `space w l`, `space w C-l`, `space w right` |
@@ -403,9 +403,9 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `line_history` | Open the commits that changed the selected lines | `space L` |
 | `lsp_or_syntax_symbol_picker` | Open symbol picker from LSP or syntax information | `space s` |
 | `lsp_or_syntax_workspace_symbol_picker` | Open workspace symbol picker from LSP or syntax information | `space S` |
-| `make_search_word_bounded` | Modify current search to make it word bounded |  |
-| `markdown_view` | Toggle the Markdown render mode: the buffer rendered, read-only |  |
-| `markdown_view_vsplit` | The buffer rendered as a Markdown page, in a split beside it | `C-w V`, `space w V` |
+| `make_search_word_bounded` | Make the current search match whole words only |  |
+| `markdown_view` | Show the Markdown buffer as a rendered page, or its source again |  |
+| `markdown_view_vsplit` | Show the rendered Markdown page in a split beside the buffer | `C-w V`, `space w V` |
 | `match_brackets` | Goto matching bracket | `mm` |
 | `merge_consecutive_selections` | Merge consecutive selections | `A-_` |
 | `merge_selections` | Merge selections | `A-minus` |
@@ -461,8 +461,8 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `replace_with_yanked` | Replace with yanked text | `R` |
 | `replay_macro` | Replay macro | `q` |
 | `rerun_last_command` | Rerun the scratch terminal's last command, the focus staying where it is | `C-T`; insert: `C-T` |
-| `reverse_selection_contents` | Reverse selections contents |  |
-| `rotate_selection_contents_backward` | Rotate selections contents backward | `A-(` |
+| `reverse_selection_contents` | Reverse selection contents |  |
+| `rotate_selection_contents_backward` | Rotate selection contents backward | `A-(` |
 | `rotate_selection_contents_forward` | Rotate selection contents forward | `A-)` |
 | `rotate_selections_backward` | Rotate selections backward | `(` |
 | `rotate_selections_first` | Make the first selection your primary one |  |
@@ -477,15 +477,15 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `search_next` | Select next search match | normal: `n`, `Zn`, `zn`; select: `Zn`, `zn` |
 | `search_prev` | Select previous search match | normal: `N`, `ZN`, `zN`; select: `ZN`, `zN` |
 | `search_selection` | Use current selection as search pattern | `A-*` |
-| `search_selection_detect_word_boundaries` | Use current selection as the search pattern, automatically wrapping with `\b` on word boundaries | `*` |
+| `search_selection_detect_word_boundaries` | Use current selection as the search pattern, matching whole words | `*` |
 | `select_all` | Select whole document | `%` |
 | `select_all_children` | Select all children of the current node | `A-I`, `S-A-down` |
 | `select_all_siblings` | Select all siblings of the current node | `A-a` |
-| `select_line_above` | Select current line, if already selected, extend or shrink line above based on the anchor |  |
-| `select_line_below` | Select current line, if already selected, extend or shrink line below based on the anchor |  |
+| `select_line_above` | Select current line; if already selected, extend or shrink line above based on the anchor |  |
+| `select_line_below` | Select current line; if already selected, extend or shrink line below based on the anchor |  |
 | `select_mode` | Enter selection extend mode | normal: `v` |
 | `select_next_sibling` | Select next sibling in the syntax tree | `A-n`, `A-right` |
-| `select_prev_sibling` | Select previous sibling the in syntax tree | `A-p`, `A-left` |
+| `select_prev_sibling` | Select previous sibling in the syntax tree | `A-p`, `A-left` |
 | `select_references_to_symbol_under_cursor` | Select symbol references | `space h` |
 | `select_regex` | Select all regex matches inside selections | `s` |
 | `select_register` | Select register | `"` |
@@ -499,7 +499,7 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `shrink_selection` | Shrink selection to previously expanded syntax node | `A-i`, `A-down` |
 | `shrink_to_line_bounds` | Shrink selection to line bounds | `A-x` |
 | `signature_help` | Show signature help |  |
-| `smart_tab` | Insert tab if all cursors have all whitespace to their left; otherwise, run a separate command. | insert: `tab` |
+| `smart_tab` | Insert tab if there is only whitespace before every cursor; otherwise move past the syntax node | insert: `tab` |
 | `split_selection` | Split selections on regex matches | `S` |
 | `split_selection_on_newline` | Split selection on newlines | `A-s` |
 | `surround_add` | Surround add | `ms` |
@@ -533,8 +533,8 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `trim_selections` | Trim whitespace from selections | `_` |
 | `undo` | Undo change | `u` |
 | `unindent` | Unindent selection | `<` |
-| `vsplit` | Vertical right split | `C-w v`, `C-w C-v`, `space w v`, `space w C-v` |
-| `vsplit_new` | Vertical right split scratch buffer | `C-w n v`, `C-w n C-v`, `space w n v`, `space w n C-v` |
+| `vsplit` | Split the window, the new one to the right | `C-w v`, `C-w C-v`, `space w v`, `space w C-v` |
+| `vsplit_new` | Open an empty buffer in a split to the right | `C-w n v`, `C-w n C-v`, `space w n v`, `space w n C-v` |
 | `vsplit_terminal` | New terminal in a vertical split | `C-w T v`, `C-w T C-v`, `space w T v`, `space w T C-v` |
 | `watch_accept` | Watch mode: accept the current change (stage its hunks) | watch: `a` |
 | `watch_changes` | Watch mode: the picker of the session's changes | watch: `c` |

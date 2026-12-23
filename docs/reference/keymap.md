@@ -42,7 +42,7 @@ these keys open one:
 | `W` | Move to start of next long word | `move_next_long_word_start` |
 | `B` | Move to start of previous long word | `move_prev_long_word_start` |
 | `E` | Move to end of next long word | `move_next_long_word_end` |
-| `G` | Goto line | `goto_line` |
+| `G` | Goto line number &lt;n>, given as a count | `goto_line` |
 | `C-b`, `pageup` | Move page up | `page_up` |
 | `C-f`, `pagedown` | Move page down | `page_down` |
 | `C-u` | Move page and cursor half up | `page_cursor_half_up` |
@@ -89,7 +89,7 @@ these keys open one:
 | `<` | Unindent selection | `unindent` |
 | `=` | Format selection | `format_selections` |
 | `J` | Join lines inside selection | `join_selections` |
-| `A-J` | Join lines inside selection and select spaces | `join_selections_space` |
+| `A-J` | Join lines inside selection and select the inserted spaces | `join_selections_space` |
 | `C-c` | Comment/uncomment selections | `toggle_comments` |
 | `"` | Select register | `select_register` |
 | `C-a` | Increment item under cursor | `increment` |
@@ -110,7 +110,7 @@ these keys open one:
 | `;` | Collapse selection into single cursor | `collapse_selection` |
 | `A-;` | Flip selection cursor and anchor | `flip_selections` |
 | `%` | Select whole document | `select_all` |
-| `x` | Select current line, if already selected, extend to next line | `extend_line_below` |
+| `x` | Select current line; if already selected, extend to next line | `extend_line_below` |
 | `X` | Extend selection to line bounds | `extend_to_line_bounds` |
 | `A-x` | Shrink selection to line bounds | `shrink_to_line_bounds` |
 | `K` | Keep selections matching regex | `keep_selections` |
@@ -121,7 +121,7 @@ these keys open one:
 | `_` | Trim whitespace from selections | `trim_selections` |
 | `(` | Rotate selections backward | `rotate_selections_backward` |
 | `)` | Rotate selections forward | `rotate_selections_forward` |
-| `A-(` | Rotate selections contents backward | `rotate_selection_contents_backward` |
+| `A-(` | Rotate selection contents backward | `rotate_selection_contents_backward` |
 | `A-)` | Rotate selection contents forward | `rotate_selection_contents_forward` |
 | `A-:` | Ensure all selections face forward | `ensure_selections_forward` |
 
@@ -132,7 +132,7 @@ these keys open one:
 | `A-o`, `A-up` | Expand selection to parent syntax node | `expand_selection` |
 | `A-i`, `A-down` | Shrink selection to previously expanded syntax node | `shrink_selection` |
 | `A-I`, `S-A-down` | Select all children of the current node | `select_all_children` |
-| `A-p`, `A-left` | Select previous sibling the in syntax tree | `select_prev_sibling` |
+| `A-p`, `A-left` | Select previous sibling in the syntax tree | `select_prev_sibling` |
 | `A-n`, `A-right` | Select next sibling in the syntax tree | `select_next_sibling` |
 | `A-e` | Move to end of the parent node | `move_parent_node_end` |
 | `A-b` | Move to beginning of the parent node | `move_parent_node_start` |
@@ -146,7 +146,7 @@ these keys open one:
 | `?` | Reverse search for regex pattern | `rsearch` |
 | `n` | Select next search match | `search_next` |
 | `N` | Select previous search match | `search_prev` |
-| `*` | Use current selection as the search pattern, automatically wrapping with `\b` on word boundaries | `search_selection_detect_word_boundaries` |
+| `*` | Use current selection as the search pattern, matching whole words | `search_selection_detect_word_boundaries` |
 | `A-*` | Use current selection as search pattern | `search_selection` |
 
 **Shell commands**
@@ -163,7 +163,7 @@ these keys open one:
 
 | Key | What it does | Command |
 | --- | --- | --- |
-| `V` | Codex at the buffer's file, the cursor on the symbol under the cursor (the Markdown render mode on a Markdown buffer) | `codex_view` |
+| `V` | Open Codex at the symbol under the cursor (in a Markdown buffer, show the rendered page) | `codex_view` |
 | `:` | Enter command mode | `command_mode` |
 | `esc` | Enter normal mode | `normal_mode` |
 | `C-z` | Suspend and return to shell | `suspend` |
@@ -249,7 +249,7 @@ these keys open one:
 | `[t` | Goto previous type definition | `goto_prev_class` |
 | `[a` | Goto previous parameter | `goto_prev_parameter` |
 | `[c` | Goto previous comment | `goto_prev_comment` |
-| `[e` | Goto previous pairing | `goto_prev_entry` |
+| `[e` | Goto previous data structure entry | `goto_prev_entry` |
 | `[T` | Goto previous test | `goto_prev_test` |
 | `[p` | Goto previous paragraph | `goto_prev_paragraph` |
 | `[x` | Goto previous (X)HTML element | `goto_prev_xml_element` |
@@ -287,7 +287,7 @@ these keys open one:
 | `]t` | Goto next type definition | `goto_next_class` |
 | `]a` | Goto next parameter | `goto_next_parameter` |
 | `]c` | Goto next comment | `goto_next_comment` |
-| `]e` | Goto next pairing | `goto_next_entry` |
+| `]e` | Goto next data structure entry | `goto_next_entry` |
 | `]T` | Goto next test | `goto_next_test` |
 | `]p` | Goto next paragraph | `goto_next_paragraph` |
 | `]x` | Goto next (X)HTML element | `goto_next_xml_element` |
@@ -336,7 +336,7 @@ The keys of `space w` are those of the [window menu](#window).
 | `space F` | Open file picker at current working directory | `file_picker_in_current_directory` |
 | `space e` | Open the file tree at the workspace root | `toggle_explorer_root` |
 | `space E` | Open the file tree at the workspace root, revealing the current file | `toggle_explorer` |
-| `space V` | Codex at the buffer's file's folder | `codex_folder` |
+| `space V` | Open Codex at the folder of the buffer's file | `codex_folder` |
 | `space o` | The diagram block under the cursor in the Folio window | `folio_load` |
 | `space x` | Run the shell block under the cursor of a Folio document | `folio_run` |
 | `space .` | Open file explorer at current buffer's directory | `file_explorer_in_current_buffer_directory` |
@@ -348,12 +348,12 @@ The keys of `space w` are those of the [window menu](#window).
 
 | Key | What it does | Command |
 | --- | --- | --- |
-| `space /` | Global search in workspace folder | `global_search` |
+| `space /` | Search all files of the working directory | `global_search` |
 | `space s` | Open symbol picker from LSP or syntax information | `lsp_or_syntax_symbol_picker` |
 | `space S` | Open workspace symbol picker from LSP or syntax information | `lsp_or_syntax_workspace_symbol_picker` |
 | `space d` | Open diagnostic picker | `diagnostics_picker` |
 | `space D` | Open workspace diagnostic picker | `workspace_diagnostics_picker` |
-| `space m` | Open the files that link to this one | `backlinks_picker` |
+| `space m` | List the links to this file | `backlinks_picker` |
 
 **Git**
 
@@ -418,14 +418,14 @@ The keys of `space w` are those of the [window menu](#window).
 
 | Key | What it does | Command |
 | --- | --- | --- |
-| `C-w C-s`, `C-w s` | Horizontal bottom split | `hsplit` |
-| `C-w C-v`, `C-w v` | Vertical right split | `vsplit` |
+| `C-w C-s`, `C-w s` | Split the window, the new one below | `hsplit` |
+| `C-w C-v`, `C-w v` | Split the window, the new one to the right | `vsplit` |
 | `C-w f` | Goto files in selections (hsplit) | `goto_file_hsplit` |
 | `C-w F` | Goto files in selections (vsplit) | `goto_file_vsplit` |
 | `C-w C-q`, `C-w q` | Close window | `wclose` |
 | `C-w C-o`, `C-w o` | Close windows except current | `wonly` |
-| `C-w n C-s`, `C-w n s` | Horizontal bottom split scratch buffer | `hsplit_new` |
-| `C-w n C-v`, `C-w n v` | Vertical right split scratch buffer | `vsplit_new` |
+| `C-w n C-s`, `C-w n s` | Open an empty buffer in a split below | `hsplit_new` |
+| `C-w n C-v`, `C-w n v` | Open an empty buffer in a split to the right | `vsplit_new` |
 | `C-w T C-s`, `C-w T s` | New terminal in a horizontal split | `hsplit_terminal` |
 | `C-w T C-v`, `C-w T v` | New terminal in a vertical split | `vsplit_terminal` |
 
@@ -433,8 +433,8 @@ The keys of `space w` are those of the [window menu](#window).
 
 | Key | What it does | Command |
 | --- | --- | --- |
-| `C-w V` | The buffer rendered as a Markdown page, in a split beside it | `markdown_view_vsplit` |
-| `C-w =` | The git diff of the current file, in a split beside it | `git_diff_view_vsplit` |
+| `C-w V` | Show the rendered Markdown page in a split beside the buffer | `markdown_view_vsplit` |
+| `C-w =` | Open a side by side git diff of the current file in a split | `git_diff_view_vsplit` |
 
 **Focus**
 
@@ -568,7 +568,7 @@ A character that is not in this table is inserted.
 | `C-h`, `backspace`, `S-backspace` | Delete previous char | `delete_char_backward` |
 | `C-d`, `del` | Delete next char | `delete_char_forward` |
 | `C-j`, `ret` | Insert newline char | `insert_newline` |
-| `tab` | Insert tab if all cursors have all whitespace to their left; otherwise, run a separate command. | `smart_tab` |
+| `tab` | Insert tab if there is only whitespace before every cursor; otherwise move past the syntax node | `smart_tab` |
 | `S-tab` | Insert tab char | `insert_tab` |
 | `up` | Move up | `move_visual_line_up` |
 | `down` | Move down | `move_visual_line_down` |
@@ -627,7 +627,7 @@ on.
 
 | Key | What it does | Command |
 | --- | --- | --- |
-| `.` | Step to next | `dap_next` |
+| `.` | Step over | `dap_next` |
 | `i` | Step in | `dap_step_in` |
 | `o` | Step out | `dap_step_out` |
 
@@ -657,7 +657,7 @@ on.
 
 | Key | What it does | Command |
 | --- | --- | --- |
-| `s` | Launch debug target | `dap_launch` |
+| `s` | Start a debug session | `dap_launch` |
 | `S` | End debug session | `dap_terminate` |
 | `R` | Restart debugging session | `dap_restart` |
 
@@ -667,7 +667,7 @@ on.
 | --- | --- | --- |
 | `x` | Evaluate an expression in the debug console | `dap_evaluate` |
 | `w` | Add a watch expression | `dap_watch` |
-| `V` | List variables | `dap_variables` |
+| `V` | Focus the variables in the debug panel | `dap_variables` |
 | `m` | Show the memory of the value under the debug panel's cursor | `dap_memory` |
 | `c` | Open the debugger's capture settings | `dap_capture_settings` |
 | `X` | Clear the time-per-line labels | `dap_clear_time_labels` |
