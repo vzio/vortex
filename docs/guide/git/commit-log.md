@@ -25,7 +25,8 @@ Move to a commit and press `ret` to list its changes, then `ret` on a change to 
 
 `space l` and `:git-log` open the log, in normal mode, with the cursor on the first row, the
 [uncommitted changes](uncommitted-changes.md). The command for a key binding is `commit_picker`.
-Press `?` to list the keys.
+Press `?` to list the keys. Outside a git repository the log does not open, and the message reads
+`Not in a git repository`.
 
 | Keys | What it does |
 | --- | --- |
