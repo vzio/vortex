@@ -253,5 +253,3 @@ The tables `[keys.terminal]` and `[keys.terminal-view]` are ignored: normal mode
 - A command of several lines is not rerun.
 - In debug mode, `i` is a debugger key, so it does not return to insert mode: use `a`.
 - The `runInTerminal` request of a debug adapter opens an external terminal, not one of these.
-- A program that reads `EDITOR` without a shell to split it cannot use the value in a Vortex
-  terminal, because the path in it is quoted.
