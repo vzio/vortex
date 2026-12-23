@@ -4,9 +4,9 @@ kind = "challenge"
 feature = "The literal register = pastes the same text on every replay"
 lesson = """
 Every `d` or `y` in a macro overwrites the default register, so a plain `p`
-would paste what the last step took. This fork's register `=` keeps your text
-apart: `"=y` stores it, and `"=P` in a recording replays that exact text,
-whatever any register holds when the macro runs.
+would paste what the last step took. The register `=` keeps your text apart:
+`"=y` stores it, and `"=P` in a recording replays that exact text, whatever
+any register holds when the macro runs.
 """
 start = '''
 # pooler: #[pool.lan:6432|]#

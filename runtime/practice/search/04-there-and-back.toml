@@ -3,9 +3,9 @@ chapter = "search"
 kind = "learn"
 feature = "ga jumps back to where you were before a search"
 lesson = """
-A search is a jump, and Vortex keeps a history of jumps: `ga` (this fork's)
-goes back to where you were before it, selection and all. Go and fetch
-something far away, then `ga` and use it right where you left off.
+A search is a jump, and Vortex keeps a history of jumps: `ga` goes back
+to where you were before it, selection and all. Go and fetch something far
+away, then `ga` and use it right where you left off.
 """
 language = "markdown"
 start = '''
