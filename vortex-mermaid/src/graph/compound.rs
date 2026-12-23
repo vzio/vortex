@@ -134,18 +134,34 @@ fn levels(graph: &Graph) -> Result<Levels, Error> {
         }
         let from = around(graph, edge.from);
         let to = around(graph, edge.to);
+        // a line between a group and what is in it goes from the frame inwards, or to it
+        let inside = [(edge.from, &to, 0), (edge.to, &from, 1)]
+            .into_iter()
+            .find_map(|(end, path, side)| match end {
+                End::Group(group) => {
+                    let at = path.iter().position(|&level| level == group + 1)?;
+                    Some((group + 1, path.get(at + 1).copied(), side))
+                }
+                End::Node(_) => None,
+            });
+        if let Some((level, next, side)) = inside {
+            let end = [edge.to, edge.from][side];
+            let within = next.map_or(end, |level| End::Group(level - 1));
+            let mut ends = [Joint::Unit(within); 2];
+            ends[side] = [Joint::First, Joint::Last][side];
+            levels[level].parts.push(Part {
+                edge: at,
+                ends,
+                turned: false,
+            });
+            continue;
+        }
         let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
         let unit = |around: &[usize], end: End| match around.get(common) {
             Some(&level) => End::Group(level - 1),
             None => end,
         };
         let (a, b) = (unit(&from, edge.from), unit(&to, edge.to));
-        if a == b {
-            return Err(Error::at(
-                edge.line,
-                "a line between a group and what is in it",
-            ));
-        }
         levels[from[common - 1]].parts.push(Part {
             edge: at,
             ends: [Joint::Unit(a), Joint::Unit(b)],
@@ -194,10 +210,12 @@ fn levels(graph: &Graph) -> Result<Levels, Error> {
         for at in 0..levels[level].units.len() {
             if let End::Group(group) = levels[level].units[at] {
                 // lines that come in from outside follow the flow around the group
-                let enters = levels[group + 1]
-                    .parts
-                    .iter()
-                    .any(|part| part.ends.iter().any(|end| !matches!(end, Joint::Unit(_))));
+                let enters = levels[group + 1].parts.iter().any(|part| {
+                    (0..2).any(|side| {
+                        let is_own = is_own(&graph.edges[part.edge], side, group + 1);
+                        !matches!(part.ends[side], Joint::Unit(_)) && !is_own
+                    })
+                });
                 levels[group + 1].direction = match graph.groups[group].direction {
                     Some(own) if !enters => own,
                     _ => direction,
@@ -206,6 +224,11 @@ fn levels(graph: &Graph) -> Result<Levels, Error> {
         }
     }
     Ok(Levels(levels))
+}
+
+/// Whether an end of a line is the group of `level` itself.
+fn is_own(edge: &Edge, side: usize, level: usize) -> bool {
+    level > 0 && [edge.from, edge.to][side] == End::Group(level - 1)
 }
 
 /// Turns the lines that would close a circle, by a search in the order of the source.
@@ -583,7 +606,7 @@ impl Layouter<'_> {
         let mut start = 2;
         for &port in &upper {
             if port < start + title && title > 0 {
-                start = start.max(port + 1);
+                start = start.max(port + 2);
             }
         }
         one.title = start;
@@ -734,7 +757,10 @@ impl Layouter<'_> {
         let mut labels = Vec::new();
         let level_of_label = |part: &Part| {
             // a label is where the line is among the units of its innermost level
-            part.ends.iter().all(|end| matches!(end, Joint::Unit(_)))
+            (0..2).all(|side| {
+                matches!(part.ends[side], Joint::Unit(_))
+                    || is_own(&self.graph.edges[part.edge], side, number)
+            })
         };
         for part in parts {
             let edge = &self.graph.edges[part.edge];
@@ -770,6 +796,9 @@ impl Layouter<'_> {
                 let end = [edge.from, edge.to][side];
                 match part.ends[side] {
                     Joint::Unit(unit) if unit == end => edge.tips[side].room(sideways),
+                    Joint::First | Joint::Last if is_own(edge, side, number) => {
+                        edge.tips[side].room(sideways)
+                    }
                     _ => Default::default(),
                 }
             };
@@ -859,11 +888,11 @@ impl Painter<'_> {
         let laid = &self.whole.levels[number];
         for island in &laid.islands {
             let (x, y) = (origin.0 + island.origin.0, origin.1 + island.origin.1);
-            self.island(island, laid.direction, (x, y));
+            self.island(number, island, laid.direction, (x, y));
         }
     }
 
-    fn island(&mut self, island: &Island, direction: Direction, (ox, oy): Point) {
+    fn island(&mut self, number: usize, island: &Island, direction: Direction, (ox, oy): Point) {
         let placed = &island.placed;
         let along = placed.along;
         // from across and along to the cells
@@ -930,7 +959,9 @@ impl Painter<'_> {
                 } else {
                     (ends.to, onward)
                 };
-                if !matches!(part.ends[side], Joint::Unit(_)) {
+                let is_own = is_own(edge, side, number);
+                let is_frame = !matches!(part.ends[side], Joint::Unit(_));
+                if is_frame && !is_own {
                     // over the frame, to where the line goes on outside
                     let step = if is_from { -1 } else { 1 };
                     self.nets += 1;
@@ -939,7 +970,7 @@ impl Painter<'_> {
                     self.canvas.join(frame, onward | back, net, stroke);
                     continue;
                 }
-                if part.ends[side] != Joint::Unit(end) {
+                if !is_frame && part.ends[side] != Joint::Unit(end) {
                     continue;
                 }
                 let at = cell(at);

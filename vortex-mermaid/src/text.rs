@@ -320,25 +320,28 @@ pub fn wrap(text: &str, room: usize) -> Vec<String> {
     lines
 }
 
-/// Where to cut a word longer than `room`: after the last punctuation or before the last capital
-/// of a name in its second half, else at `room`.
+/// Where to cut a word longer than `room`: after the last punctuation of its second half, or
+/// before the last part of a name like `HTTPServerError`, else at `room`.
 fn cut(word: &str, room: usize) -> usize {
     let mut used = 0;
     let mut end = 0;
     let mut good = None;
     let mut last = ' ';
+    let ends_soon = width(word) <= room + 2;
     for (at, grapheme) in word.grapheme_indices(true) {
         let wide = width(grapheme);
         if used + wide > room && at > 0 {
             break;
         }
         let c = grapheme.chars().next().unwrap_or(' ');
-        let late = used * 2 >= room || width(word) <= room + 2;
-        if late && used > 1 && last.is_lowercase() && c.is_uppercase() {
+        end = at + grapheme.len();
+        let next = word[end..].chars().next().unwrap_or(' ');
+        let begins =
+            c.is_uppercase() && (last.is_lowercase() || last.is_uppercase() && next.is_lowercase());
+        if begins && used > 1 && (used * 3 >= room || ends_soon) {
             good = Some(at);
         }
         used += wide;
-        end = at + grapheme.len();
         if used * 2 > room && "/-_.,:;=&?|)]}".contains(c) {
             good = Some(end);
         }
@@ -386,6 +389,10 @@ mod tests {
         assert_eq!(
             wrap("docs/setup/install.md", 12),
             ["docs/setup/", "install.md"]
+        );
+        assert_eq!(
+            wrap("OpenAIAssistantAgent", 13),
+            ["OpenAI", "Assistant", "Agent"]
         );
         assert_eq!(wrap("数据库服务器", 5), ["数据", "库服", "务器"]);
         assert_eq!(wrap("abcdef", 2), ["ab", "cd", "ef"]);

@@ -114,7 +114,7 @@ impl Tip {
             return;
         }
         if matches!(to, LEFT | RIGHT) {
-            let bar = if ascii { "|" } else { "│" };
+            let bar = if ascii { "+" } else { "┼" };
             // from the box out
             let parts = match (self, to) {
                 (Self::Triangle, LEFT) => ["<", "|"],
