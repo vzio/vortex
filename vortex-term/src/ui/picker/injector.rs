@@ -85,6 +85,27 @@ impl<T, D> Injector<T, D> {
     pub fn is_shut_down(&self) -> bool {
         self.version != self.picker_version.load(atomic::Ordering::Relaxed)
     }
+
+    /// Tells the same without being an injector. An injector that is kept makes the picker say
+    /// that it is still being filled.
+    pub fn watch(&self) -> ShutdownWatch {
+        ShutdownWatch {
+            version: self.version,
+            picker_version: self.picker_version.clone(),
+        }
+    }
+}
+
+/// See [`Injector::watch`].
+pub struct ShutdownWatch {
+    version: usize,
+    picker_version: Arc<AtomicUsize>,
+}
+
+impl ShutdownWatch {
+    pub fn is_shut_down(&self) -> bool {
+        self.version != self.picker_version.load(atomic::Ordering::Relaxed)
+    }
 }
 
 type ColumnFormatFn<T, D> = for<'a> fn(&'a T, &'a D) -> Cell<'a>;

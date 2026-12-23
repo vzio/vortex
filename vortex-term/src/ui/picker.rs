@@ -43,7 +43,7 @@ use vortex_view::{
 pub use self::handlers::PickerLookup;
 use self::handlers::{DynamicQueryChange, PreviewHighlightHandler};
 use self::injector::{inject_nucleo_item, redraw_notifier};
-pub use self::injector::{Column, Injector, InjectorShutdown};
+pub use self::injector::{Column, Injector, InjectorShutdown, ShutdownWatch};
 use self::preview::PreviewCache;
 pub use self::preview::{CachedPreview, FileLocation, PathOrId, Preview};
 use self::rows::{ListedRow, Preferred};
