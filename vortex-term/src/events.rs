@@ -1,5 +1,5 @@
 //! The events of the core: the moments the rest takes part in. Who does, in what order:
-//! [`crate::features`] and [`crate::handlers::setup`].
+//! `crate::features` and `crate::handlers::setup`.
 
 use std::path::PathBuf;
 

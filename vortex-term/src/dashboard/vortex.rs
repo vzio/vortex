@@ -20,7 +20,7 @@
 //! farther from the eye than the reach aren't drawn, with a soft edge; nothing else changes.
 //!
 //! A cell's light picks its character, from `·` through `░▒▓` to `█` (or an ASCII ramp, see
-//! [`charset`](super::charset)), and dims its color into
+//! [`charset`]), and dims its color into
 //! the background; its distance to the eye picks the color, along a gradient (by default two
 //! tones: the title's color at the eye, the text's at the rim). Cells are about twice as tall as
 //! wide, so distances count a row as two columns and circles stay round.

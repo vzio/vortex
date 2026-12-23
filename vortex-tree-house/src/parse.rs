@@ -21,7 +21,7 @@ impl Syntax {
     /// edits are sorted and don't overlap, with their positions in `old_source`.
     ///
     /// What the edits don't change is only moved: a layer without an edit in its text isn't
-    /// parsed, and the queries run where the trees have new nodes (see [`crate::incremental`]).
+    /// parsed, and the queries run where the trees have new nodes (see `crate::incremental`).
     pub fn update(
         &mut self,
         old_source: RopeSlice,

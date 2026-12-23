@@ -7,7 +7,7 @@
 //! - `Enter` on an item or quote line with nothing after its leader ends it: the innermost marker
 //!   is removed and the line is left plain;
 //! - after a new ordered item, the following items of its list (at its level only) are renumbered;
-//! - nothing happens inside code blocks and front matter (see [`plain_newline`]).
+//! - nothing happens inside code blocks and front matter (see `plain_newline`).
 
 use vortex_core::{syntax::Syntax, RopeSlice};
 use vortex_stdx::rope::RopeSliceExt;

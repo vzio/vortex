@@ -5,8 +5,8 @@
 //! Everything is generic DAP: whether memory is offered depends only on the adapter's
 //! capabilities (`supportsReadMemoryRequest`, `supportsWriteMemoryRequest`) and on each value's
 //! `memoryReference`. A memory view is a hex screen without a file; its bytes live in the
-//! [`MemorySource`](vortex_view::hex::MemorySource) of its state: drawing notes the pages it
-//! lacks, and [`load_wanted`], called after each frame, reads them.
+//! [`MemorySource`] of its state: drawing notes the pages it
+//! lacks, and `load_wanted`, called after each frame, reads them.
 
 use std::time::{Duration, Instant};
 

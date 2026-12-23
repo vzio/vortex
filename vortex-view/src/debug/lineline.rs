@@ -56,7 +56,7 @@ impl Why {
 pub struct Hit {
     /// 0-based.
     pub line: u32,
-    /// An index into [`Lineline::files`], or [`NO_FILE`].
+    /// An index into `Lineline::files`, or [`NO_FILE`].
     pub file: u16,
     /// An index into [`Lineline::threads`].
     pub thread: u16,
@@ -153,7 +153,7 @@ pub struct LineTime {
     pub file: u16,
     /// 0-based.
     pub line: u32,
-    /// An index into [`Lineline::functions`]: the function of the frame.
+    /// An index into `Lineline::functions`: the function of the frame.
     pub function: u32,
     /// The stack depth of the frame (1 is the outermost).
     pub depth: u16,

@@ -2,7 +2,7 @@
 //! the repository's `.vortex/folios/`, mixing your text, live `file:lines` snippets and Folio
 //! diagrams, pinned to the commit they describe.
 //!
-//! - [`doc`]: what Codex adds to Markdown in such a file: the pin, snippets, references, diagram
+//! - [`mod@doc`]: what Codex adds to Markdown in such a file: the pin, snippets, references, diagram
 //!   blocks (the block's own format is `vortex_codex_layout::block`).
 //! - [`pin`]: the pin, the snippets read at it and their lines mapped to today.
 //! - [`diagram`]: a diagram block and the Folio it draws, compared with today's facts; what the

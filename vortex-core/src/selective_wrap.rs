@@ -4,7 +4,7 @@
 //! wrap to the window and always start at its left edge.
 //!
 //! [`UnwrappedLines`] is the set of document lines that don't wrap, found in the syntax tree by
-//! [`unwrapped_lines`]. The [`TextFormat`](crate::doc_formatter::TextFormat) carries it: the
+//! [`unwrapped_lines`]. The [`TextFormat`] carries it: the
 //! formatter asks it at each line start, and everything that maps screen cells to text and back
 //! asks `TextFormat::col_offset` for a line's sideways offset.
 

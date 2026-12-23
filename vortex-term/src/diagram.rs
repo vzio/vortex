@@ -12,9 +12,9 @@
 //! - **A command** can draw a diagram language instead (`[editor.markdown-diagrams]`): it gets the
 //!   block on its standard input and the width in `COLUMNS`, and prints text, mapped the same way.
 //!   Local commands only, run without a shell, killed after [`COMMAND_TIMEOUT`]. It runs on a
-//!   thread of its own, never in the way of the editor: until its drawing arrives, [`command`]
-//!   says it is [`DRAWING`], and once it has, [`generation`] counts one more and a redraw is
-//!   asked for, so that a page lays itself out again.
+//!   thread of its own, never in the way of the editor: until its drawing arrives,
+//!   [`Drawings::command`] says it is [`DRAWING`], and once it has, [`Drawings::generation`]
+//!   counts one more and a redraw is asked for, so that a page lays itself out again.
 //! - What can't be drawn is an `Err`: the caller shows the source.
 //!
 //! Drawings are kept in memory by source and width (a few), so laying a page out again doesn't
