@@ -197,8 +197,3 @@ In [`[editor]`](../reference/configuration.md#editor):
 - `scrolloff` is the number of lines kept between the cursor and the edge of the window.
 - `scroll-lines` is how far one step of the mouse wheel scrolls.
 - `jump-label-alphabet` is the letters that `gw` uses, the first ones first.
-
-## Limitations
-
-- In select mode, `G` with a count moves to the line and drops the selection. Use `42gg`, which
-  extends it.

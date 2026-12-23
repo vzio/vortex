@@ -105,7 +105,13 @@ pub(crate) fn jump_from(view: &mut View, doc: &mut Document) -> Place {
 }
 
 pub(super) fn goto_line(cx: &mut Context) {
-    goto_line_impl(cx, Movement::Move);
+    // `G` has one binding for both modes: in select mode the count extends, as `v3gg` does
+    let movement = if cx.editor.mode == Mode::Select {
+        Movement::Extend
+    } else {
+        Movement::Move
+    };
+    goto_line_impl(cx, movement);
 }
 
 pub(super) fn goto_line_impl(cx: &mut Context, movement: Movement) {
