@@ -203,12 +203,12 @@ mod external {
                     ClipboardType::Clipboard => execute_command(&provider.yank, None, true)?
                         .ok_or(ClipboardError::MissingStdout),
                     ClipboardType::Selection => {
-                        if let Some(cmd) = provider.yank_primary.as_ref() {
-                            return execute_command(cmd, None, true)?
-                                .ok_or(ClipboardError::MissingStdout);
-                        }
-
-                        Ok(String::new())
+                        // without a primary selection of its own, `*` is what was yanked to it
+                        let cmd = provider
+                            .yank_primary
+                            .as_ref()
+                            .ok_or(ClipboardError::ReadingNotSupported)?;
+                        execute_command(cmd, None, true)?.ok_or(ClipboardError::MissingStdout)
                     }
                 }
             }
@@ -223,8 +223,7 @@ mod external {
                 #[cfg(feature = "term")]
                 Self::Termcode => Err(ClipboardError::ReadingNotSupported),
                 Self::Custom(command_provider) => {
-                    execute_command(&command_provider.yank, None, true)?
-                        .ok_or(ClipboardError::MissingStdout)
+                    yank_from_builtin(command_provider.clone(), clipboard_type)
                 }
                 Self::None => Err(ClipboardError::ReadingNotSupported),
             }
@@ -426,6 +425,22 @@ mod external {
             Ok(Some(String::from_utf8(output.stdout)?))
         } else {
             Ok(None)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tmux_and_pasteboard_have_no_primary_selection_to_read() {
+        // nothing is run: there is no command for it
+        for provider in [ClipboardProvider::Tmux, ClipboardProvider::Pasteboard] {
+            assert!(matches!(
+                provider.get_contents(&ClipboardType::Selection),
+                Err(ClipboardError::ReadingNotSupported)
+            ));
         }
     }
 }
