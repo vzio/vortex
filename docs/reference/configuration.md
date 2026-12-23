@@ -73,9 +73,10 @@ The workspace's file is applied over yours:
 
 - A single value in the workspace's file replaces yours.
 - Tables are combined key by key.
-- A list is appended to yours. With `rulers = [100]` in your file and `rulers = [80]` in the
-  workspace's, the rulers are `[100, 80]`. This also applies to lists such as `shell` and
-  `statusline.left`.
+- A list in the workspace's file replaces yours. With `rulers = [100]` in your file and
+  `rulers = [80]` in the workspace's, the rulers are `[80]`. This also applies to lists such as
+  `shell` and `statusline.left`. The lists of `languages.toml` are merged instead: see
+  [Languages](languages.md).
 - `theme` in the workspace's file replaces yours, and its `[keys]` are bound after yours.
 - `[editor.workspace-trust]` in a workspace's file is ignored.
 
