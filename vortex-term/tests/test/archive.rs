@@ -408,6 +408,14 @@ async fn leaving_in_the_middle_leaves_nothing_running() {
     for key in ["<esc>", "V"] {
         let mut session = session_on(&root.join(a_file(&root)), true);
         session.keys(":archive<ret>").await;
+        // it plays for half a minute, on the system's clock
+        wait(&mut session, "a few commits", |session| {
+            screen(session).at() > Some(5)
+        })
+        .await;
+        // its frames don't put off the idle moment that ends `keys`
+        session.app.editor.reset_idle_timer();
+        session.keys("").await;
         assert!(screen(&session).is_playing());
         session.keys(key).await;
         assert!(archive(&session).is_none());

@@ -387,6 +387,9 @@ impl Application {
                 event = self.editor.wait_event() => {
                     #[cfg(feature = "integration")]
                     let is_redraw = matches!(event, EditorEvent::Redraw);
+                    // the next frame of an animation, which nothing else asked to draw
+                    #[cfg(feature = "integration")]
+                    let is_frame = is_redraw && !self.editor.needs_redraw;
                     #[cfg(feature = "integration")]
                     if matches!(event, EditorEvent::IdleTimer)
                         && self.settling.is_busy(&self.editor, &self.jobs)
@@ -410,6 +413,9 @@ impl Application {
                             && self.editor.macros.playback.is_none()
                         {
                             return true;
+                        }
+                        if is_frame {
+                            continue;
                         }
                         if is_redraw {
                             self.settling.redrawn();

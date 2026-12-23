@@ -4,6 +4,9 @@
 //! frame that was asked for, a job, work on a blocking thread, a task a new editor doesn't have: a
 //! language server, Codex gathering) gets the time of the default timeout before the editor counts
 //! as idle.
+//!
+//! The frames of an animation don't count: a test that presses a key sees the animation in the
+//! middle, as a user does, and not when it is over.
 
 use std::time::{Duration, Instant};
 
