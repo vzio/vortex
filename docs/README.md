@@ -24,6 +24,17 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | --- | --- |
 | [Dashboard](guide/dashboard.md) | The menu that Vortex opens on |
 
+### Editing
+
+| Page | What it covers |
+| --- | --- |
+| [Moving around](guide/moving.md) | Motions, going to places, jumping to words, scrolling |
+| [Selecting](guide/selecting.md) | Selections and multiple cursors |
+| [Editing text](guide/editing.md) | Inserting, deleting, yanking, undoing, moving lines, shell commands |
+| [Text objects and surround](guide/text-objects.md) | Match mode: selecting and changing what surrounds the cursor |
+| [The syntax tree](guide/syntax-tree.md) | Moving and selecting by syntax |
+| [Registers](guide/registers.md) | Where yanked text goes |
+
 ### Files
 
 | Page | What it covers |
