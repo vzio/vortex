@@ -164,10 +164,10 @@ impl Model {
         })
     }
 
-    /// Forgets the levels asked and not answered: nobody answers any more.
+    /// Forgets the levels without an answer: nobody answers any more, and what failed is asked
+    /// again the next time.
     pub(super) fn reset_offers(&mut self) {
-        self.offers
-            .retain(|_, held| held.state != Offering::Loading);
+        self.offers.retain(|_, held| held.state == Offering::Ready);
     }
 
     /// Takes an answer. A thing listed already stays the node it is.
@@ -180,6 +180,16 @@ impl Model {
         let old = match self.offers.get(&holder) {
             Some(held) => held.items.clone(),
             None => return,
+        };
+        // asked again in vain: what it has stays
+        let state = match state {
+            Offering::Failed(_) if !old.is_empty() => {
+                if let Some(held) = self.offers.get_mut(&holder) {
+                    held.state = Offering::Ready;
+                }
+                return;
+            }
+            state => state,
         };
         let mut items: Vec<NodeId> = Vec::with_capacity(offers.len());
         for mut offer in offers {
@@ -207,6 +217,12 @@ impl Model {
             });
             if !items.contains(&id) {
                 items.push(id);
+            }
+            // asked again, its names come first: what was said of them stays meanwhile
+            if let Some(old) = self.offered.get(&id).filter(|_| state == Offering::Loading) {
+                offer.signature = offer.signature.or_else(|| old.signature.clone());
+                offer.doc = offer.doc.or_else(|| old.doc.clone());
+                offer.place = offer.place.or_else(|| old.place.clone());
             }
             self.offered.insert(id, offer);
         }
