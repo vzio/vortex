@@ -196,8 +196,9 @@ To read a file again in another encoding, set it and then reload:
 
 The labels are those of the [Encoding Standard](https://encoding.spec.whatwg.org).
 
-Saving in an encoding that lacks a character writes it as a numeric reference, such as `&#945;`,
-without a warning.
+Saving in an encoding that lacks a character of the buffer is refused. The message names the first
+such character and its line. `:write!` saves, and writes each of them as a numeric reference, such as
+`&#945;`.
 
 The line ending of an existing file is taken from its content, unless `.editorconfig` sets
 `end_of_line`. New files use `editor.default-line-ending`.

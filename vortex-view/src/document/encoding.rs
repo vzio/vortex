@@ -271,6 +271,32 @@ fn read_and_detect_encoding<R: std::io::Read + ?Sized>(
     Ok((encoding, has_bom, decoder, read))
 }
 
+/// The first character of `rope` that `encoding` has no bytes for, and its line, from 0.
+pub(super) fn first_unencodable(encoding: &'static Encoding, rope: &Rope) -> Option<(char, usize)> {
+    // UTF-16 is written by [`Encoder`], and its `output_encoding` is UTF-8
+    if encoding.output_encoding() == encoding::UTF_8 {
+        return None;
+    }
+    let mut encoder = encoding.new_encoder();
+    let mut buf = [0u8; BUF_SIZE];
+    let mut chunk_start = 0;
+    for chunk in rope.chunks() {
+        let mut read = 0;
+        while read < chunk.len() {
+            let (result, more, _) =
+                encoder.encode_from_utf8_without_replacement(&chunk[read..], &mut buf, false);
+            read += more;
+            if let encoding::EncoderResult::Unmappable(char) = result {
+                // `read` is past the character
+                let line = rope.byte_to_line(chunk_start + read - char.len_utf8());
+                return Some((char, line));
+            }
+        }
+        chunk_start += chunk.len();
+    }
+    None
+}
+
 // The documentation and implementation of this function should be up-to-date with
 // its sibling function, `from_reader()`.
 //
@@ -377,6 +403,24 @@ mod test {
         ($name:ident, $label:expr) => {
             decode!($name, $label, $label);
         };
+    }
+
+    #[test]
+    fn finds_the_first_character_an_encoding_lacks() {
+        let find = |label: &str, text: &str| {
+            let encoding = encoding::Encoding::for_label(label.as_bytes()).unwrap();
+            first_unencodable(encoding, &Rope::from_str(text))
+        };
+        assert_eq!(find("windows-1252", "é\nab α β\n"), Some(('α', 1)));
+        assert_eq!(find("windows-1252", "é €\n"), None);
+        // past the buffer and in another chunk of the rope
+        let long = format!("{}α", "é\n".repeat(20_000));
+        assert_eq!(find("windows-1252", &long), Some(('α', 20_000)));
+        assert_eq!(find("shift_jis", "日本\n"), None);
+        assert_eq!(find("shift_jis", "日本\n😀"), Some(('😀', 1)));
+        for label in ["utf-8", "utf-16le", "utf-16be", "gb18030"] {
+            assert_eq!(find(label, "é α 😀\n"), None, "{label}");
+        }
     }
 
     macro_rules! encode {

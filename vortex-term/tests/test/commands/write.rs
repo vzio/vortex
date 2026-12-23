@@ -1032,7 +1032,10 @@ async fn test_write_then_open_does_not_panic_on_closed_scratch() -> anyhow::Resu
 }
 
 /// The application on `path`, with `keys` typed.
-async fn typed(path: &std::path::Path, keys: &str) -> anyhow::Result<vortex_term::application::Application> {
+async fn typed(
+    path: &std::path::Path,
+    keys: &str,
+) -> anyhow::Result<vortex_term::application::Application> {
     let mut app = helpers::AppBuilder::new().with_file(path, None).build()?;
     helpers::test_key_sequence(&mut app, Some(keys), None, false).await?;
     Ok(app)
@@ -1055,7 +1058,10 @@ async fn writing_to_another_file_asks_for_force() -> anyhow::Result<()> {
         std::fs::write(&one, "one\n")?;
         std::fs::write(&two, "two\n")?;
         let app = typed(&one, &format!("ix<esc>:{command} {shown}<ret>")).await?;
-        assert_eq!(error(&app), format!("{shown} already exists: ! overwrites it"));
+        assert_eq!(
+            error(&app),
+            format!("{shown} already exists: ! overwrites it")
+        );
         assert_eq!(std::fs::read_to_string(&two)?, "two\n", "{command}");
         // it stays open, with its own file
         assert_eq!(doc!(app.editor).path(), Some(one.as_path()), "{command}");
@@ -1088,7 +1094,10 @@ async fn moving_onto_another_file_asks_for_force() -> anyhow::Result<()> {
     std::fs::write(&two, "two\n")?;
     let shown = two.display();
     let app = typed(&one, &format!(":mv {shown}<ret>")).await?;
-    assert_eq!(error(&app), format!("{shown} already exists: ! overwrites it"));
+    assert_eq!(
+        error(&app),
+        format!("{shown} already exists: ! overwrites it")
+    );
     assert_eq!(std::fs::read_to_string(&two)?, "two\n");
     assert_eq!(std::fs::read_to_string(&one)?, "one\n");
     let app = typed(&one, &format!(":mv! {shown}<ret>")).await?;
@@ -1103,7 +1112,10 @@ async fn moving_onto_another_file_asks_for_force() -> anyhow::Result<()> {
 async fn moving_to_a_bare_name() -> anyhow::Result<()> {
     let cwd = vortex_stdx::env::current_working_dir();
     let file = tempfile::NamedTempFile::new_in(&cwd)?;
-    let name = format!("{}-moved", file.path().file_name().unwrap().to_str().unwrap());
+    let name = format!(
+        "{}-moved",
+        file.path().file_name().unwrap().to_str().unwrap()
+    );
     let moved = cwd.join(&name);
     let app = typed(file.path(), &format!(":mv {name}<ret>")).await?;
     let exists = moved.exists();
@@ -1120,7 +1132,30 @@ async fn write_buffer_close_with_a_path_closes_the_buffer() -> anyhow::Result<()
     std::fs::write(&one, "one\n")?;
     let app = typed(&one, &format!("ix<esc>:wbc {}<ret>", two.display())).await?;
     assert_eq!(std::fs::read_to_string(&two)?, "xone\n");
-    let open: Vec<_> = app.editor.documents().filter_map(|doc| doc.path()).collect();
+    let open: Vec<_> = app
+        .editor
+        .documents()
+        .filter_map(|doc| doc.path())
+        .collect();
     assert!(open.is_empty(), "{open:?}");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_character_that_the_encoding_lacks_refuses_the_save() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("greek.txt");
+    std::fs::write(&path, "first\nab α\n")?;
+    let app = typed(&path, ":encoding windows-1252<ret>ix<esc>:w<ret>").await?;
+    assert_eq!(
+        error(&app),
+        format!(
+            "can't save {}: windows-1252 has no 'α' (line 2), ! saves it as &#945;",
+            path.display()
+        )
+    );
+    assert_eq!(std::fs::read_to_string(&path)?, "first\nab α\n");
+    typed(&path, ":encoding windows-1252<ret>ix<esc>:w!<ret>").await?;
+    assert_eq!(std::fs::read_to_string(&path)?, "xfirst\nab &#945;\n");
     Ok(())
 }
