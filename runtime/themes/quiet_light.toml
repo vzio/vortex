@@ -187,6 +187,10 @@
 
 "ui.debug.breakpoint" = { fg = "error-red" }
 "ui.debug.active" = { fg = "accent" }
+"ui.debug.thread.main" = { fg = "bg", bg = "cursor" }
+"ui.debug.thread.other" = { fg = "white", bg = "accent", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 
 "tabstop" = { bg = "menu-sel" }
 

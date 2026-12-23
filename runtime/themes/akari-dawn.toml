@@ -61,6 +61,10 @@
 
 "ui.debug.breakpoint" = { fg = "red" }
 "ui.debug.active" = { fg = "lantern", modifiers = ["bold"] }
+"ui.debug.thread.main" = { fg = "cursor-text", bg = "cursor" }
+"ui.debug.thread.other" = { fg = "cursor-text", bg = "green", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 
 "ui.highlight" = { bg = "match-bg" }
 "ui.highlight.frameline" = { bg = "surface" }

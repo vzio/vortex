@@ -12,6 +12,7 @@ pub mod engine;
 pub mod history;
 pub mod lineline;
 pub mod spectator;
+pub mod stops;
 pub mod timing;
 
 pub use spectator::{Spectator, ThreadKey};
@@ -444,6 +445,8 @@ pub struct DebugState {
     pub console_seen: usize,
     /// Counts stops and resumes: a load started before the last one is dropped.
     pub generation: u64,
+    /// Which thread stopped when, and the stop being loaded.
+    pub stops: stops::Stops,
     /// Playback, threads, history and time labels.
     pub spectator: Spectator,
     /// The per-line breakpoint engine, and the lineline.
@@ -595,6 +598,7 @@ impl DebugState {
         }
         self.console.clear();
         self.generation += 1;
+        self.stops = Default::default();
         self.spectator.start_session();
         self.engine.start_session();
     }
@@ -623,6 +627,8 @@ impl DebugState {
 
     /// Replaces the threads of `session` (a new session goes last).
     pub fn set_threads(&mut self, session: DebugAdapterId, threads: Vec<Thread>) {
+        let listed: Vec<ThreadId> = threads.iter().map(|thread| thread.id).collect();
+        self.engine.record.threads_listed(session, &listed);
         match self
             .threads
             .iter_mut()
@@ -1126,6 +1132,15 @@ fn frame_row(frame: &StackFrame, key: ThreadKey, index: usize, current: bool) ->
 }
 
 /// The rows of the call stack: every thread of every session (under the session's name when
+/// How the state of a thread shows: why it stopped, but at a line of playback just that it is
+/// stopped.
+pub fn state_label(state: &str) -> &str {
+    match state {
+        engine::LINE_REASON => "stopped",
+        state => state,
+    }
+}
+
 /// there are several), the current one expanded to its frames (and any other the user
 /// expanded, once its frames are loaded), with the spectated and frozen threads marked.
 pub fn stack_rows(
@@ -1164,11 +1179,11 @@ pub fn stack_rows(
             } else {
                 Marker::Collapsed
             };
-            let state = session
-                .states
-                .get(&thread.id)
-                .map(String::as_str)
-                .unwrap_or(if is_current { "stopped" } else { "" });
+            let state = match session.states.get(&thread.id) {
+                Some(state) => state_label(state),
+                None if is_current => "stopped",
+                None => "",
+            };
             let mut parts = vec![(
                 format!("{} {}", thread.id, thread.name),
                 if is_current {

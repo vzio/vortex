@@ -65,6 +65,10 @@
 "ui.cursor.primary.select"        = { bg = "yellow", fg = "black" }
 "ui.debug.breakpoint"             = { fg = "red" }
 "ui.debug.active"                 = { fg = "green" }
+"ui.debug.thread.main"            = { fg = "black", bg = "yellow" }
+"ui.debug.thread.other"           = { fg = "black", bg = "blue", modifiers = ["underlined"] }
+"ui.debug.thread.followed"        = { modifiers = ["bold"] }
+"ui.debug.thread.frozen"          = { modifiers = ["crossed_out"] }
 "ui.gutter"                       = { fg = "light_gray" }
 "ui.gutter.selected"              = { fg = "light_gray" }
 "ui.highlight.frameline"          = { fg = "gray" }

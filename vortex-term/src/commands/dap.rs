@@ -1,11 +1,11 @@
 use super::{Context, Editor};
 use crate::{
     compositor::{self, Compositor},
-    debug::{self, breakpoints, load, panel},
+    debug::{self, breakpoints, load, panel, thread_picker},
     job::{Callback, Jobs},
     ui::{self, Picker, Prompt, PromptEvent},
 };
-use dap::{StackFrame, Thread, ThreadStates};
+use dap::StackFrame;
 use vortex_core::syntax::config::{DebugConfigCompletion, DebugTemplate};
 use vortex_dap::{
     self as dap,
@@ -19,68 +19,6 @@ use std::collections::HashMap;
 use std::future::Future;
 
 use anyhow::{anyhow, bail};
-
-fn thread_picker(
-    cx: &mut Context,
-    callback_fn: impl Fn(&mut Editor, &dap::Thread) + Send + 'static,
-) {
-    let debugger = debugger!(cx.editor);
-
-    let future = debugger.requester().threads();
-    let callback = Box::pin(async move {
-        let threads = future.await?;
-        let call: Callback = Callback::EditorCompositor(Box::new(
-            move |editor: &mut Editor, compositor: &mut Compositor| {
-                if threads.len() == 1 {
-                    callback_fn(editor, &threads[0]);
-                    return;
-                }
-                let debugger = debugger!(editor);
-
-                let thread_states = debugger.thread_states.clone();
-                let columns = [
-                    ui::PickerColumn::new("name", |item: &Thread, _| item.name.as_str().into()),
-                    ui::PickerColumn::new(
-                        "state",
-                        |item: &Thread, thread_states: &ThreadStates| {
-                            thread_states
-                                .get(&item.id)
-                                .map(|state| state.as_str())
-                                .unwrap_or("unknown")
-                                .into()
-                        },
-                    ),
-                ];
-                let picker = Picker::new(
-                    columns,
-                    0,
-                    threads,
-                    thread_states,
-                    move |cx, thread, _action| callback_fn(cx.editor, thread),
-                )
-                .with_preview(move |editor, thread| {
-                    let frames = editor
-                        .debug
-                        .adapters
-                        .get_active_client()
-                        .as_ref()?
-                        .stack_frames
-                        .get(&thread.id)?;
-                    let frame = frames.first()?;
-                    let path = frame.source.as_ref()?.path.as_ref()?.as_path();
-                    let pos = Some((
-                        frame.line.saturating_sub(1),
-                        frame.end_line.unwrap_or(frame.line).saturating_sub(1),
-                    ));
-                    Some((path.into(), pos))
-                });
-                compositor.push(Box::new(picker));
-            },
-        ));
-        Ok(call)
-    });
-    cx.jobs.callback(callback);
-}
 
 // -- DAP
 
@@ -128,6 +66,11 @@ pub fn dap_start_impl(
     let params: Vec<String> = params
         .map(|params| params.iter().map(|param| param.to_string()).collect())
         .unwrap_or_default();
+    if params.len() < template.completion.len() {
+        // the prompts that weren't answered are asked, as the launch picker does
+        ask(cx.jobs, socket, config, template, params);
+        return Ok(());
+    }
     start_session(cx.editor, socket, &config, &template, &params)
 }
 
@@ -164,7 +107,8 @@ fn start_session(
     }
 
     let params: Vec<std::borrow::Cow<str>> = params.iter().map(|p| p.as_str().into()).collect();
-    let params = prepare_dap_params(template, &params);
+    let all_absolute = config.quirks.absolute_paths;
+    let params = prepare_dap_params(template, &params, all_absolute);
     let mut args: HashMap<&str, Value> = template
         .args
         .iter()
@@ -174,6 +118,13 @@ fn start_session(
     // a template's own working directory wins
     args.entry("cwd")
         .or_insert(to_value(vortex_stdx::env::current_working_dir())?);
+    if all_absolute {
+        for key in ["program", "cwd"] {
+            if let Some(Value::String(path)) = args.get_mut(key).filter(|path| **path != "") {
+                *path = absolute(path);
+            }
+        }
+    }
     // like a launch configuration of VS Code: adapters may read them (js-debug attaches only when
     // `request` says so)
     args.entry("request")
@@ -199,17 +150,41 @@ pub fn launch_template(
         }
         return;
     }
-    let callback = Box::pin(async move {
+    ask(cx.jobs, None, config, template, Vec::new());
+}
+
+/// Asks the prompt of `template` after the ones `params` answers; the last answer starts the
+/// session.
+fn ask(
+    jobs: &mut Jobs,
+    socket: Option<std::net::SocketAddr>,
+    config: vortex_core::syntax::config::DebugAdapterConfig,
+    template: DebugTemplate,
+    params: Vec<String>,
+) {
+    jobs.callback(Box::pin(async move {
         let call: Callback = Callback::EditorCompositor(Box::new(move |_editor, compositor| {
-            let prompt = debug_parameter_prompt(config, template, Vec::new());
+            let prompt = debug_parameter_prompt(socket, config, template, params);
             compositor.push(Box::new(prompt));
         }));
         Ok(call)
-    });
-    cx.jobs.callback(callback);
+    }));
 }
 
-fn prepare_dap_params(template: &DebugTemplate, params: &[std::borrow::Cow<str>]) -> Vec<String> {
+/// `path` from the working directory, for an adapter that wants its paths absolute.
+fn absolute(path: &str) -> String {
+    vortex_stdx::path::canonicalize(path)
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The answers to the prompts of `template`, with the files and folders as absolute paths: one
+/// that isn't there (yet) is left as it is, unless the adapter wants every path `absolute`.
+fn prepare_dap_params(
+    template: &DebugTemplate,
+    params: &[std::borrow::Cow<str>],
+    all_absolute: bool,
+) -> Vec<String> {
     params
         .iter()
         .enumerate()
@@ -220,7 +195,10 @@ fn prepare_dap_params(template: &DebugTemplate, params: &[std::borrow::Cow<str>]
                     param = std::fs::canonicalize(x.as_ref())
                         .ok()
                         .and_then(|pb| pb.into_os_string().into_string().ok())
-                        .unwrap_or_else(|| x.to_string());
+                        .unwrap_or_else(|| match all_absolute && !x.is_empty() {
+                            true => absolute(x),
+                            false => x.to_string(),
+                        });
                 }
             }
             param
@@ -351,6 +329,7 @@ pub fn dap_restart(cx: &mut Context) {
 }
 
 fn debug_parameter_prompt(
+    socket: Option<std::net::SocketAddr>,
     config: vortex_core::syntax::config::DebugAdapterConfig,
     template: DebugTemplate,
     mut params: Vec<String>,
@@ -398,19 +377,14 @@ fn debug_parameter_prompt(
             params.push(value);
 
             if params.len() < completions.len() {
-                let config = config.clone();
-                let template = template.clone();
-                let params = params.clone();
-                let callback = Box::pin(async move {
-                    let call: Callback =
-                        Callback::EditorCompositor(Box::new(move |_editor, compositor| {
-                            let prompt = debug_parameter_prompt(config, template, params);
-                            compositor.push(Box::new(prompt));
-                        }));
-                    Ok(call)
-                });
-                cx.jobs.callback(callback);
-            } else if let Err(err) = start_with(cx.editor, &config, &template, &params) {
+                ask(
+                    cx.jobs,
+                    socket,
+                    config.clone(),
+                    template.clone(),
+                    params.clone(),
+                );
+            } else if let Err(err) = start_session(cx.editor, socket, &config, &template, &params) {
                 cx.editor.set_error(err.to_string());
             }
         },
@@ -447,7 +421,7 @@ pub fn dap_continue(cx: &mut Context) {
 }
 
 pub fn dap_pause(cx: &mut Context) {
-    thread_picker(cx, |editor, thread| {
+    thread_picker::open(cx, |editor, thread| {
         let debugger = debugger!(editor);
         // the adapter sends a "stopped" event
         let request = debugger.requester().pause(thread.id);
@@ -760,7 +734,7 @@ pub fn dap_edit_log(cx: &mut Context) {
 }
 
 pub fn dap_switch_thread(cx: &mut Context) {
-    thread_picker(cx, |editor, thread| {
+    thread_picker::open(cx, |editor, thread| {
         if let Some(session) = editor.debug.adapters.get_active_client().map(|c| c.id()) {
             debug::threads::spectate(editor, debug::spectator_key(session, thread.id));
         }

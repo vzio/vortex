@@ -148,7 +148,8 @@ workspace](../workspace-trust.md).
 | `lib-paths` | Parts of a source path that mark a library |
 | `own-paths` | Absolute folders that hold your code, instead of the workspace and the program's folders |
 | `capabilities` | DAP capabilities to assume, over what the adapter announces |
-| `quirks` | `{ absolute-paths = true }` is accepted and has no effect |
+| `thread-commands` | How to [freeze a thread](playback.md#freezing-threads-and-running-one-alone) through the debugger's console: `freeze`, `thaw` and `done` |
+| `quirks` | `{ absolute-paths = true }`: the adapter is sent `program`, `cwd` and the file and folder answers as absolute paths, taken from the working directory, even when they do not exist. An unknown quirk is refused |
 
 ```toml
 [[language]]
@@ -159,7 +160,7 @@ name = "lldb-dap"
 transport = "stdio"
 command = "lldb-dap"
 own-paths = ["/home/me/work/app/server"]
-capabilities = { supportsSingleThreadExecutionRequests = true }
+thread-commands = { freeze = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Suspend())", thaw = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Resume())", done = "True" }
 
 [[language.debugger.templates]]
 name = "binary with environment"
@@ -171,6 +172,11 @@ completion = [
 ]
 args = { program = "{0}", env = ["GREETING={1}"] }
 ```
+
+In `thread-commands`, `freeze` and `thaw` are commands of the debugger's console, with `{thread}`
+for the thread's id. They are sent while the program is stopped, and only to an adapter that cannot
+run one thread alone. `done` is a text that the answer holds when a command worked; without it any
+answer does. The default `lldb-dap` configuration sets all three.
 
 ### Templates in detail
 

@@ -1,6 +1,7 @@
 //! Loading what the panel shows from the adapter, in background tasks: the threads, frames,
 //! scopes and variables at a stop, the children of a node the user opens, the watches, and the
-//! console's evaluations. A load started before the last stop or resume is dropped.
+//! console's evaluations. A load started before the last stop or resume is dropped; a stop's own
+//! threads and frames are kept unless its thread runs again or a later stop takes its place.
 
 use vortex_dap::{registry::DebugAdapterId, requests::EvaluateResponse, Requester, ThreadId};
 use vortex_view::{
@@ -244,6 +245,12 @@ pub fn after_stop(
     };
     let requester = client.requester();
     let known = client.thread_id;
+    let key = thread.map(|thread| ThreadKey {
+        session: id,
+        thread,
+    });
+    let step = playback::ends_a_step(&reason);
+    let loading = editor.debug.stops.load(id, key, step);
     let generation = editor.debug.generation;
     tokio::spawn(async move {
         let threads = requester.threads().await.unwrap_or_default();
@@ -251,16 +258,25 @@ pub fn after_stop(
             .or(known)
             .or_else(|| threads.first().map(|thread| thread.id))
         else {
+            job::dispatch(move |editor, _| {
+                editor.debug.stops.loaded(loading);
+            })
+            .await;
             return;
         };
         let frames = requester
             .stack_trace(thread)
             .await
             .map(|(frames, _)| frames)
+            .inspect_err(|err| log::error!("no stack for thread {thread}: {err}"))
             .unwrap_or_default();
         job::dispatch(move |editor, _| {
-            if editor.debug.generation != generation {
+            if !editor.debug.stops.loaded(loading) {
                 return;
+            }
+            if editor.debug.generation != generation {
+                // what is loading for another frame chosen meanwhile is dropped
+                editor.debug.generation += 1;
             }
             let Some(client) = editor.debug.adapters.get_client_mut(id) else {
                 return;
@@ -311,7 +327,11 @@ pub fn select_frame(editor: &mut Editor, key: ThreadKey, index: usize) {
         client.active_frame = Some(index);
         editor.debug.session_name = client.name.clone();
         editor.debug.generation += 1;
-        jump_to_stack_frame(editor, &frame);
+        if editor.debug.following() {
+            super::mode::camera(editor, &frame);
+        } else {
+            jump_to_stack_frame(editor, &frame);
+        }
         reload_frame(editor);
         return;
     }

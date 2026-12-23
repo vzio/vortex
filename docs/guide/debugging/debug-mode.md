@@ -181,8 +181,79 @@ not move or edit. Move with the arrow keys, `C-d`, `C-u`, the page keys, the `g`
 `b`, `B`, `C`, `M` and `r` act on the cursor's line: the line of the stop while following, and the
 line of your cursor in view mode.
 
+While following, your own cursor stands at the start of the text of the line, under the followed
+thread's [cursor](#thread-cursors).
+
 Outside debug mode, with a session running, playback does not move the view. A stop at a breakpoint,
 an exception or a pause still jumps there.
+
+## Thread cursors
+
+In debug mode every thread is drawn as a cursor at the start of the text of its line, in every
+window that shows the file. A thread alone on a line shows the character under it. Several threads
+on one line stand side by side, one on each character, and each shows its number. Here threads 2 and
+3 are both at `usleep(1000);`, and threads 4 and 1 are alone at the lines above and below:
+
+```text
+  44          if (job.id < 0) {
+▶ 49          23leep(1000);
+  57      q->items[q->tail] = job;
+```
+
+Threads are numbered `1` to `9`, `a` to `z` and `A` to `Z`, in the order in which they are first
+seen. On a shared line the followed thread comes first. When the threads do not all fit, the last
+cell is `+`.
+
+| Thread | How its cursor looks |
+| --- | --- |
+| The main thread | Like the editor's normal cursor |
+| Another thread | Like the insert cursor; underlined in a theme that has no scope for it |
+| The followed thread | Also bold |
+| A frozen thread | Also crossed out; alone on a line it shows `❄` (`*` with the `ascii` character set) |
+
+A theme can style each of them with [its own scope](../../reference/themes.md#debugger).
+
+A click on a thread's cursor follows that thread and leaves view mode. In a rewind it goes to the
+recorded stop of that thread nearest to the one shown, or to the present when there is none.
+
+In view mode your own cursor stays on top of a thread's. In a [rewind](playback.md#rewind) the
+cursors stand where the threads were at that moment.
+
+Turn the cursors off with `thread-cursors = false` in
+[`[editor.debugger]`](../../reference/configuration.md#editordebugger).
+
+### Threads that are not drawn
+
+A thread in code that playback does not [follow](playback.md#what-playback-follows), as `own` and
+`lib` leave some out, has no cursor. The bar counts these beside the state, as in
+`4 hidden threads`, and the [thread picker](#picking-a-thread) shows where they are. A thread inside
+a library function that your line calls stands at that line. The followed thread is drawn whatever
+code it is in.
+
+- No thread is drawn while the program runs at full speed. After such a run a thread is drawn once
+  it stops at a line again.
+- A thread that has not stopped at a line of the followed code, for instance just after you attach,
+  counts as hidden until it does.
+- A rewind shows only the threads that existed at that moment, and does not mark frozen ones.
+- With the [stepping engine](playback.md#how-playback-advances), only the threads whose stacks are
+  loaded have a cursor, and a rewind shows only the thread of the stop.
+
+## Picking a thread
+
+`t` lists the threads of the session, and `ret` follows the one you choose. With one thread there
+is nothing to pick, and it is followed at once.
+
+| Column | What it shows |
+| --- | --- |
+| `#` | The number that the thread's cursor shows |
+| `name` | The thread's name, with the adapter's id |
+| `state` | Whether it is stopped or running; a frozen thread has `❄ frozen` |
+| `where` | Its place, as `file:line` |
+| `function` | The function there |
+
+The place is the first frame in code that playback follows, or the top frame when there is none.
+Moving through the list previews it. Opening the picker asks the debugger for the stacks of the
+stopped threads that are not loaded. Typing filters by name.
 
 ## Breakpoints
 

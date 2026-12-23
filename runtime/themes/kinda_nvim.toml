@@ -17,6 +17,10 @@
 "ui.cursor.primary.select" = { bg = "fg_tertiary", fg = "bg" }
 
 "ui.debug.breakpoint" = { fg = "fg_hint" }
+"ui.debug.thread.main" = { fg = "bg", bg = "fg" }
+"ui.debug.thread.other" = { fg = "bg", bg = "fg_secondary", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 
 "ui.gutter" = { bg = "bg", fg = "fg_4" }
 "ui.linenr" = { bg = "bg", fg = "fg_4" }

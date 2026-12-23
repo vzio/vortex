@@ -39,6 +39,9 @@ pub struct Event {
     /// What the client already did with it (a `stopped` event its hit filter continued).
     #[serde(skip)]
     pub taken: Option<crate::hits::Taken>,
+    /// The other `stopped` events of the same stop, to handle before this one.
+    #[serde(skip)]
+    pub before: Vec<Event>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -171,13 +174,10 @@ impl Transport {
     ) -> Result<()> {
         info!("[{}] -> DAP {}", self.id, request);
 
-        // send the headers
-        server_stdin
-            .write_all(format!("Content-Length: {}\r\n\r\n", request.len()).as_bytes())
-            .await?;
-
-        // send the body
-        server_stdin.write_all(request.as_bytes()).await?;
+        // the headers and the body in one write: over TCP, a second one would wait for the
+        // answer to the first (40 ms)
+        let message = format!("Content-Length: {}\r\n\r\n{request}", request.len());
+        server_stdin.write_all(message.as_bytes()).await?;
 
         server_stdin.flush().await?;
 

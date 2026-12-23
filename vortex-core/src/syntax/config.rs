@@ -529,12 +529,33 @@ pub struct DebugAdapterConfig {
     /// without saying so).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<serde_json::Map<String, serde_json::Value>>,
+    /// How to freeze one thread, for an adapter that has no `singleThread` and a debugger whose
+    /// console can (lldb).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_commands: Option<ThreadCommands>,
+}
+
+/// The commands of the debugger's console that suspend one thread and let it run again, with
+/// `{thread}` for the thread's id. They are sent as `evaluate` requests while the program is
+/// stopped.
+#[derive(Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct ThreadCommands {
+    pub freeze: String,
+    pub thaw: String,
+    /// What the answer holds when it worked: adapters answer an error of the console as any
+    /// other text. Unset: any answer will do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<String>,
 }
 
 // Different workarounds for adapters' differences
 #[derive(Debug, Default, PartialEq, Eq, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct DebuggerQuirks {
-    #[serde(default)]
+    /// The adapter wants the paths of a launch absolute: the files and folders you answer its
+    /// prompts with, `program` and `cwd` are sent so, from the working directory.
+    #[serde(default, alias = "absolute_paths")]
     pub absolute_paths: bool,
 }
 

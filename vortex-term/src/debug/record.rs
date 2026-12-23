@@ -95,6 +95,7 @@ pub fn capture(
         .last_stop
         .filter(|(stopped, _)| *stopped == key)
         .map(|(_, at)| at);
+    let seen = counter.and_then(|_| editor.debug.engine.record.counter().checked_sub(1));
     let thread_name = editor.debug.thread_name(key);
     // what the last recorded stop lends: the frames that can't have changed since
     let recipe = (caps, follow);
@@ -208,6 +209,7 @@ pub fn capture(
         let mut snapshot = Snapshot {
             step,
             counter,
+            seen,
             key,
             thread_name,
             reason,

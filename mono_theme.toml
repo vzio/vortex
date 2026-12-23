@@ -216,6 +216,10 @@ conflict = { fg = "red_light", bg = "n_1" }
 "ui.statusline.debug.exited" = { fg = "background", bg = "n_10", modifiers = ["bold"] }
 "ui.statusline.debug.playing" = { fg = "background", bg = "red_light", modifiers = ["bold"] }
 "ui.debug.frozen" = "n_8"
+"ui.debug.thread.main" = { fg = "n_11", bg = "red_fill" }
+"ui.debug.thread.other" = { fg = "background", bg = "n_8", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.debug.memory" = "n_8"
 "ui.debug.loading" = "n_10"
 "ui.debug.loading.bar" = "red"

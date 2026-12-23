@@ -25,6 +25,10 @@ diagnostic = { underline = { color = "ghost", style = "curl" } }
 "ui.cursor.primary" = { fg = "#fff", bg = "#000" }
 "ui.cursor.match" = { bg = "#ccc" }
 "ui.debug" = "default"
+"ui.debug.thread.main" = { fg = "#fff", bg = "#000" }
+"ui.debug.thread.other" = { fg = "#fff", bg = "diag", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 # it feels questionable, but it's more consistent and clean than `reversed`;
 # some web-browsers do the same
 "ui.selection" = { fg = "#ddd", bg = "#555" }

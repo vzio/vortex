@@ -713,6 +713,7 @@ These are the values a session starts with.
 | `capture-memory` | integer or string | `4096` | Bytes of each open memory view recorded at each stop. `0` records none; or `"unlimited"` |
 | `time-labels` | boolean | `true` | Shows how long each step took at the end of the line it left |
 | `time-threshold` | number | `1.0` | Steps faster than this many milliseconds, beyond the debugger's own cost, get no label |
+| `thread-cursors` | boolean | `true` | Draws every thread as a [cursor](../guide/debugging/debug-mode.md#thread-cursors) on its line, in debug mode |
 | `engine` | string | `"breakpoints"` | How playback advances: `"breakpoints"` (a hidden breakpoint on each line) or `"stepping"` |
 | `line-record` | integer or string | `1000000` | Line hits of all threads kept for the timeline, or `"unlimited"` |
 | `panel` | table | `see below` | The debug panel's window: see [`[editor.debugger.panel]`](#editordebuggerpanel) |

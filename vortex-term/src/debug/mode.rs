@@ -132,8 +132,17 @@ fn camera_here(editor: &mut Editor, frame: &StackFrame) {
         return;
     };
     let same = vortex_view::doc!(editor).path() == Some(&path);
+    // your cursor waits under the thread's
+    let at_text = editor.config().debugger.thread_cursors;
     if !same {
         vortex_view::handlers::dap::jump_to_stack_frame(editor, frame);
+        let (view, doc) = vortex_view::current!(editor);
+        if at_text && doc.path() == Some(&path) {
+            let text = doc.text().slice(..);
+            let line = doc.selection(view.id).primary().cursor_line(text);
+            let start = super::cursors::text_start(text, line);
+            doc.set_selection(view.id, vortex_core::Selection::point(start));
+        }
         return;
     }
     let (view, doc) = vortex_view::current!(editor);
@@ -142,7 +151,11 @@ fn camera_here(editor: &mut Editor, frame: &StackFrame) {
         .line
         .saturating_sub(1)
         .min(text.len_lines().saturating_sub(1));
-    let pos = text.line_to_char(line) + frame.column.saturating_sub(1);
+    let pos = if at_text {
+        super::cursors::text_start(text.slice(..), line)
+    } else {
+        text.line_to_char(line) + frame.column.saturating_sub(1)
+    };
     let pos = pos.min(text.len_chars().saturating_sub(1));
     doc.set_selection(view.id, vortex_core::Selection::point(pos));
     let height = view.inner_height();

@@ -367,6 +367,8 @@ persistent-diagnostic-sources = ["rustc", "clippy"]
 name = "lldb-dap"
 transport = "stdio"
 command = "lldb-dap"
+# no `singleThread`: debug mode's `z` freezes a thread through lldb's Python
+thread-commands = { freeze = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Suspend())", thaw = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Resume())", done = "True" }
 # spectator mode: frames whose path contains these are the runtime's (std) or a library's (lib)
 std-paths = ["/rustc/", "/lib/rustlib/src/", "/usr/include/", "/usr/lib/"]
 lib-paths = ["/.cargo/registry/", "/.cargo/git/", "/vendor/"]
@@ -723,6 +725,8 @@ indent = { tab-width = 2, unit = "  " }
 name = "lldb-dap"
 transport = "stdio"
 command = "lldb-dap"
+# no `singleThread`: debug mode's `z` freezes a thread through lldb's Python
+thread-commands = { freeze = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Suspend())", thaw = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Resume())", done = "True" }
 # spectator mode: frames whose path contains these are the runtime's (std) or a library's (lib)
 std-paths = ["/usr/include/", "/usr/lib/", "/usr/src/", "/usr/local/include/"]
 
@@ -771,6 +775,8 @@ formatter = { command = "clang-format" }
 name = "lldb-dap"
 transport = "stdio"
 command = "lldb-dap"
+# no `singleThread`: debug mode's `z` freezes a thread through lldb's Python
+thread-commands = { freeze = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Suspend())", thaw = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Resume())", done = "True" }
 # spectator mode: frames whose path contains these are the runtime's (std) or a library's (lib)
 std-paths = ["/usr/include/", "/usr/lib/", "/usr/src/", "/usr/local/include/"]
 
@@ -871,6 +877,8 @@ language-servers = [ "c3-lsp" ]
 name = "lldb-dap"
 transport = "stdio"
 command = "lldb-dap"
+# no `singleThread`: debug mode's `z` freezes a thread through lldb's Python
+thread-commands = { freeze = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Suspend())", thaw = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Resume())", done = "True" }
 
 [[language.debugger.templates]]
 name = "binary"
@@ -1891,6 +1899,8 @@ formatter = { command = "zig" , args = ["fmt", "--stdin"] }
 name = "lldb-dap"
 transport = "stdio"
 command = "lldb-dap"
+# no `singleThread`: debug mode's `z` freezes a thread through lldb's Python
+thread-commands = { freeze = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Suspend())", thaw = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Resume())", done = "True" }
 
 [[language.debugger.templates]]
 name = "binary"
@@ -2867,6 +2877,8 @@ formatter = { command = "odinfmt", args = [ "-stdin" ] }
 name = "lldb-dap"
 transport = "stdio"
 command = "lldb-dap"
+# no `singleThread`: debug mode's `z` freezes a thread through lldb's Python
+thread-commands = { freeze = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Suspend())", thaw = "`script print(lldb.debugger.GetSelectedTarget().GetProcess().GetThreadByID({thread}).Resume())", done = "True" }
 
 [[language.debugger.templates]]
 name = "binary"

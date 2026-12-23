@@ -309,6 +309,10 @@ pub struct Engine {
     /// The thread and counter of the last stop handed on to be shown (rewind's snapshot of it
     /// gets the counter).
     pub last_stop: Option<(ThreadKey, Counter)>,
+    /// While the events of one stop come in: a thread whose hit isn't to stop the program.
+    pub passing: Option<ThreadKey>,
+    /// While the events of one stop come in: one of them stops the program.
+    pub kept: bool,
     /// A stop recorded before its place was known: placed when its frames load.
     pub unplaced: Option<(ThreadKey, Counter)>,
     /// Playback waits for the hidden breakpoints to be back before its next advance.
@@ -341,6 +345,8 @@ impl Engine {
         self.manual = None;
         self.others_since = 0;
         self.last_stop = None;
+        self.passing = None;
+        self.kept = false;
         self.unplaced = None;
         self.pending_advance = false;
         self.pending_full_speed = None;

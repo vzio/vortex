@@ -633,6 +633,11 @@
   x  w           evaluate an expression; watch one
   S              end the session
 
+ Each thread is drawn as a cursor on its line, with a number
+ where several share one; a click on it follows that thread.
+ The bar counts the hidden threads, those in code playback
+ doesn't follow, and t lists every thread and where it is.
+
  The view follows the program: the line it stands at stays in
  the middle of the screen, and the movement keys wait for v
  (the bar says so). Breakpoints are set only in debug mode, and

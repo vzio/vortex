@@ -95,6 +95,10 @@
 "ui.menu.scroll" = { fg = "gray7", bg = "gray6" }
 
 "ui.debug" = { fg = "red" }
+"ui.debug.thread.main" = { fg = "white", modifiers = ["reversed"] }
+"ui.debug.thread.other" = { fg = "blue1", modifiers = ["reversed", "underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 
 # Colors (Seoul256)
 [palette]

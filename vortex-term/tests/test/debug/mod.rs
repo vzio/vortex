@@ -1,3 +1,4 @@
+mod cursors;
 mod engine;
 pub mod fake_adapter;
 pub mod harness;
@@ -6,3 +7,5 @@ mod mode;
 mod panel;
 mod recording;
 mod spectator;
+mod stops;
+mod thread_picker;

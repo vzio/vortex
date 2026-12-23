@@ -134,10 +134,33 @@
 //!   its `initialized` event comes twice (after `initialize`, and after the launch response), and
 //!   at exit it sends no `exited` but an `output` (stderr, `Process exited with code N`), then
 //!   `terminated`, and then the parent sends `terminated`.
+//! * `Script::like_lldb()`: as lldb-dap 18 in an all-stop session (thread mode with
+//!   `all_stop_continue`). Every time the program stops, EVERY stopped thread sends `stopped`,
+//!   back to back in thread order, all with `allThreadsStopped: true`. The focus thread (the one
+//!   last named by a `continue`/step; the lowest reported one when that one has no event) has
+//!   `preserveFocusHint: false`, the others `true`. A `continue` moves every stopped thread to
+//!   its next hitting stop, a step only its thread. A thread that didn't move is reported again,
+//!   stale: its old reason and old `hitBreakpointIds`, even when it is the focus thread (only
+//!   the frame ids and references are new). Breakpoint stops have the `description`
+//!   `breakpoint <id>.1`. Threads that ended have no events. `stops_sent`/`advanced` count the
+//!   arrivals only, never the stale events. Under every thread but thread 1 is a last frame,
+//!   `__clone3`, without a `column` (lldb-dap 18).
+//!   A thread doesn't move in a `continue` when it is suspended, or while `Stop::stays(n)` says
+//!   so (the next `n` continues); if staying would leave no thread to move, the lowest one that
+//!   isn't suspended moves anyway. `evaluate` with `context: "repl"` of an expression with
+//!   `GetThreadByID(N)` and `Suspend()` or `Resume()` suspends or resumes thread N (see
+//!   `FakeAdapter::suspended`) and answers `True`; with `Script::no_freeze()` it answers that
+//!   there is no script interpreter and suspends nothing. `Script::late_hints(ms)` sends the
+//!   events with `preserveFocusHint: true` `ms` after the focus thread's.
+//!   (Of any adapter: `Script::late_continued(ms)` sends the `continued` event `ms` after the
+//!   answer, so that another thread's `stopped` can come between.)
+//!   With `Stop::delay`, the burst comes when the first of the threads that moved arrives (at
+//!   once when one of them isn't delayed); a thread still on its way has no event until it
+//!   arrives, and then sends its own `stopped`, alone.
 
 #![allow(dead_code)]
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -268,6 +291,8 @@ pub struct Stop {
     pub keep_reason: bool,
     /// Memory written when the program reaches the stop.
     pub pokes: Vec<(u64, Vec<u8>)>,
+    /// `like_lldb`: this many continues don't move the thread from here.
+    pub stays: usize,
 }
 
 /// A `thread` event sent just before a stop's `stopped`.
@@ -289,7 +314,14 @@ impl Stop {
             events: Vec::new(),
             keep_reason: false,
             pokes: Vec::new(),
+            stays: 0,
         }
+    }
+    /// `like_lldb`: while the thread is at this stop, the next `n` continues of the program don't
+    /// move it, and it is reported again, stale, each time.
+    pub fn stays(mut self, n: usize) -> Stop {
+        self.stays = n;
+        self
     }
     /// The program changes memory (`bytes` at `address`) on its way to this stop.
     pub fn poke(mut self, address: u64, bytes: impl AsRef<[u8]>) -> Stop {
@@ -302,7 +334,8 @@ impl Stop {
         self.keep_reason = true;
         self
     }
-    /// The program runs this long before this stop is reported.
+    /// The program runs this long before this stop is reported. With `like_lldb`, the other
+    /// threads' events don't wait for it unless every thread that moved is delayed.
     pub fn delay(mut self, ms: u64) -> Stop {
         self.delay_ms = ms;
         self
@@ -371,6 +404,13 @@ pub struct Script {
     lines: bool,
     /// Thread mode: a `continue` without `singleThread` resumes every stopped thread.
     all_stop_continue: bool,
+    /// Every stopped thread is reported at every stop, as lldb-dap does.
+    lldb: bool,
+    /// `like_lldb`: threads cannot be suspended.
+    no_freeze: bool,
+    /// `like_lldb`: the hinted events of a burst come this many ms after the focus one.
+    late_hints_ms: u64,
+    late_continued_ms: u64,
     /// js-debug style: `setBreakpoints` answers unverified, `breakpoint` events say the rest.
     pending_breakpoints: bool,
     /// `scopes`/`variables` answers wait for this many requests, then go out reversed.
@@ -411,6 +451,10 @@ impl Script {
             executable: Vec::new(),
             lines: false,
             all_stop_continue: false,
+            lldb: false,
+            no_freeze: false,
+            late_hints_ms: 0,
+            late_continued_ms: 0,
             pending_breakpoints: false,
             hold: 0,
             slow_breakpoints: None,
@@ -458,6 +502,33 @@ impl Script {
     /// `stopped`, the others stay stopped silently.
     pub fn all_stop_continue(mut self) -> Script {
         self.all_stop_continue = true;
+        self
+    }
+    /// As lldb-dap 18 in an all-stop session: thread mode, `continue` resumes every thread, and
+    /// every stopped thread sends `stopped` at every stop (see the module documentation).
+    pub fn like_lldb(mut self) -> Script {
+        self.thread_mode = true;
+        self.all_stopped = true;
+        self.all_stop_continue = true;
+        self.lldb = true;
+        self
+    }
+    /// `like_lldb`: the `evaluate`s that suspend a thread answer that there is no script
+    /// interpreter, and suspend nothing.
+    pub fn no_freeze(mut self) -> Script {
+        self.no_freeze = true;
+        self
+    }
+    /// `like_lldb`: the events with `preserveFocusHint: true` of a burst come `ms` after the
+    /// focus thread's (default 0: all back to back, in thread order).
+    pub fn late_continued(mut self, ms: u64) -> Script {
+        self.late_continued_ms = ms;
+        self
+    }
+
+    /// See the module docs.
+    pub fn late_hints(mut self, ms: u64) -> Script {
+        self.late_hints_ms = ms;
         self
     }
     /// js-debug style: `setBreakpoints` answers `verified: false` without a line, and after the
@@ -700,6 +771,8 @@ struct Shared {
     sent: Mutex<Vec<(i64, u64, String)>>,
     /// The readable bytes of the simulated memory.
     memory: Mutex<BTreeMap<u64, u8>>,
+    /// The threads suspended through `evaluate` (`like_lldb`).
+    suspended: Mutex<BTreeSet<i64>>,
     /// Held `scopes`/`variables` answers: (connection, request, body).
     held: Mutex<Vec<(Arc<Out>, Req, Value)>>,
     in_flight: AtomicUsize,
@@ -736,6 +809,7 @@ impl FakeAdapter {
             next_index: AtomicUsize::new(0),
             parent_out: Mutex::new(None),
             sent: Mutex::new(Vec::new()),
+            suspended: Mutex::new(BTreeSet::new()),
             memory: Mutex::new(memory),
             held: Mutex::new(Vec::new()),
             in_flight: AtomicUsize::new(0),
@@ -789,6 +863,17 @@ impl FakeAdapter {
     /// Every `stopped` event sent, in order: (thread, line of its top frame, reason).
     pub fn stops_sent(&self) -> Vec<(i64, u64, String)> {
         self.shared.sent.lock().unwrap().clone()
+    }
+
+    /// The threads that are suspended now (`like_lldb`), in order.
+    pub fn suspended(&self) -> Vec<i64> {
+        self.shared
+            .suspended
+            .lock()
+            .unwrap()
+            .iter()
+            .copied()
+            .collect()
     }
 
     /// The `len` bytes of the simulated memory from `address` (`None`: unreadable).
@@ -1264,6 +1349,16 @@ struct Pending {
     reason: String,
 }
 
+/// `like_lldb`: the stop a thread is at, to report it again.
+struct Halt {
+    /// Its index in the thread's queue.
+    index: usize,
+    reason: String,
+    ids: Vec<i64>,
+    /// The continues that still won't move it.
+    stays: usize,
+}
+
 #[derive(Default)]
 struct Program {
     /// The next stop of the single queue.
@@ -1284,6 +1379,12 @@ struct Program {
     bps: HashMap<String, Vec<Bp>>,
     bp_ids: HashMap<(String, u64), i64>,
     overrides: HashMap<String, String>,
+    /// `like_lldb`: the stopped threads.
+    halted: BTreeMap<i64, Halt>,
+    /// `like_lldb`: the thread the last `continue`/step named.
+    focus: i64,
+    /// `like_lldb`: the program runs, the next arrival reports every thread.
+    running: bool,
 }
 
 impl Program {
@@ -1358,6 +1459,22 @@ impl Program {
 
 fn same_file(a: &str, b: &str) -> bool {
     a == b || std::path::Path::new(a).file_name() == std::path::Path::new(b).file_name()
+}
+
+/// The thread an `evaluate` of the console suspends (`true`) or resumes (`false`), as typed to
+/// lldb: `... GetThreadByID(N).Suspend()`.
+fn freeze_request(args: &Value) -> Option<(i64, bool)> {
+    if args["context"] != "repl" {
+        return None;
+    }
+    let expr = args["expression"].as_str()?;
+    let suspend = expr.contains("Suspend()");
+    if !suspend && !expr.contains("Resume()") {
+        return None;
+    }
+    let (_, rest) = expr.split_once("GetThreadByID(")?;
+    let (id, _) = rest.split_once(')')?;
+    Some((id.trim().parse().ok()?, suspend))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1577,6 +1694,24 @@ impl Session {
             "stackTrace" => self.stack_trace(&req),
             "scopes" => self.scopes(&req),
             "variables" => self.variables(&req),
+            "evaluate" if script.lldb && freeze_request(&req.args).is_some() => {
+                let (thread, suspend) = freeze_request(&req.args).unwrap();
+                let result = if script.no_freeze {
+                    "error: there is no embedded script interpreter in this mode."
+                } else {
+                    let mut suspended = self.shared.suspended.lock().unwrap();
+                    if suspend {
+                        suspended.insert(thread);
+                    } else {
+                        suspended.remove(&thread);
+                    }
+                    "True"
+                };
+                self.respond(
+                    &req,
+                    Some(json!({"result": result, "variablesReference": 0})),
+                );
+            }
             "evaluate" => {
                 let frame = req.args["frameId"].as_i64();
                 let r = match self.prog.find(frame, None).or(self.prog.default_current()) {
@@ -1612,16 +1747,30 @@ impl Session {
                 } else {
                     self.respond(&req, None);
                 }
-                self.out.event(
-                    "continued",
-                    json!({"threadId": thread, "allThreadsContinued": !single}),
-                );
+                let out = self.out.clone();
+                let late = script.late_continued_ms;
+                let body = json!({"threadId": thread, "allThreadsContinued": !single});
+                if late == 0 {
+                    out.event("continued", body);
+                } else {
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(late)).await;
+                        out.event("continued", body);
+                    });
+                }
                 let mode = if req.command == "continue" {
                     Mode::Continue
                 } else {
                     Mode::Step
                 };
-                if mode == Mode::Continue
+                if script.lldb {
+                    self.prog.focus = thread;
+                    let movers = match mode {
+                        Mode::Continue => self.continue_movers(single.then_some(thread)),
+                        _ => vec![thread],
+                    };
+                    self.run_lldb(movers, mode);
+                } else if mode == Mode::Continue
                     && !single
                     && script.thread_mode
                     && script.all_stop_continue
@@ -1636,17 +1785,21 @@ impl Session {
                 let thread = req.args["threadId"].as_i64().unwrap_or(1);
                 let key = if self.prog.pending.contains_key(&thread) {
                     Some(thread)
-                } else if self.prog.pending.len() == 1 {
-                    self.prog.pending.keys().next().copied()
+                } else if self.prog.pending.len() == 1 || script.lldb {
+                    self.prog.pending.keys().min().copied()
                 } else {
                     None
                 };
                 match key.and_then(|k| self.prog.pending.remove(&k)) {
                     // the program was running towards a stop: it stops there, paused
-                    Some(p) => self.emit_stop(p.queue, p.index, "pause".into()),
+                    Some(p) => self.arrive(p.queue, p.index, "pause".into()),
                     None => {
                         let thread = self.request_thread(&req);
-                        self.resume(thread, Mode::Pause)
+                        if script.lldb {
+                            self.run_lldb(vec![thread], Mode::Pause)
+                        } else {
+                            self.resume(thread, Mode::Pause)
+                        }
                     }
                 }
             }
@@ -1719,7 +1872,10 @@ impl Session {
                 .event("output", json!({"category": category, "output": text}));
         }
         let script = self.shared.script.clone();
-        if script.thread_mode {
+        if script.lldb {
+            let all = script.programs.iter().map(|(id, _)| *id).collect();
+            self.run_lldb(all, Mode::Continue);
+        } else if script.thread_mode {
             // every thread runs to its first stop; one `stopped` in an all-stop session
             for (n, (id, _)) in script.programs.iter().enumerate() {
                 self.quiet = script.all_stopped && n > 0;
@@ -1864,6 +2020,12 @@ impl Session {
             Some(0) | None => usize::MAX,
             Some(n) => n as usize,
         };
+        // lldb-dap 18: under every thread but the main one, a frame without a column
+        let bottom = (self.shared.script.lldb && thread != 1).then(|| {
+            json!({"id": c.frame_id(c.stop.frames.len()), "name": "__clone3", "line": 78,
+                "source": {"name": "clone3.S", "path": "sysdeps/clone3.S"}})
+        });
+        let total = c.stop.frames.len() + usize::from(bottom.is_some());
         let frames: Vec<Value> = c
             .stop
             .frames
@@ -1879,10 +2041,11 @@ impl Session {
                 json!({"id": c.frame_id(i), "name": f.name, "line": f.line, "column": 1,
                     "source": {"name": name, "path": f.path}})
             })
+            .chain(bottom.filter(|_| levels == usize::MAX))
             .collect();
         self.respond(
             req,
-            Some(json!({"stackFrames": frames, "totalFrames": c.stop.frames.len()})),
+            Some(json!({"stackFrames": frames, "totalFrames": total})),
         );
     }
 
@@ -2214,13 +2377,133 @@ impl Session {
         }
     }
 
+    /// `like_lldb`: the threads a `continue` moves, of all stopped ones or of `only`. Counts the
+    /// continue against every `Stop::stays`.
+    fn continue_movers(&mut self, only: Option<i64>) -> Vec<i64> {
+        let suspended = self.shared.suspended.lock().unwrap().clone();
+        let eligible: Vec<i64> = self
+            .prog
+            .halted
+            .keys()
+            .copied()
+            .filter(|t| only.is_none_or(|o| o == *t) && !suspended.contains(t))
+            .collect();
+        let mut movers: Vec<i64> = eligible
+            .iter()
+            .copied()
+            .filter(|t| self.prog.halted[t].stays == 0)
+            .collect();
+        for halt in self.prog.halted.values_mut() {
+            halt.stays = halt.stays.saturating_sub(1);
+        }
+        if movers.is_empty() {
+            movers.extend(eligible.first().copied());
+        }
+        movers
+    }
+
+    /// `like_lldb`: the program runs: `movers` go to their next stop, then every stopped thread
+    /// is reported, unless all the movers are still on their way.
+    fn run_lldb(&mut self, movers: Vec<i64>, mode: Mode) {
+        self.prog.current = None;
+        self.prog.others.clear();
+        for &thread in &movers {
+            self.prog.halted.remove(&thread);
+            self.resume(thread, mode);
+        }
+        if self.prog.exited {
+            return;
+        }
+        self.prog.running = !self.prog.pending.is_empty()
+            && movers.iter().all(|t| self.prog.current_of(*t).is_none());
+        if !self.prog.running {
+            self.burst();
+        }
+    }
+
+    /// `like_lldb`: a `stopped` event per stopped thread, in thread order. The threads that
+    /// didn't move get new frame ids and references, and their old reason and breakpoint ids.
+    fn burst(&mut self) {
+        self.prog.running = false;
+        let threads: Vec<i64> = self
+            .prog
+            .halted
+            .keys()
+            .copied()
+            .filter(|t| self.prog.alive.iter().any(|(id, _)| id == t))
+            .collect();
+        let Some(&lowest) = threads.first() else {
+            return;
+        };
+        for &thread in &threads {
+            if self.prog.current_of(thread).is_none() {
+                let stop = &self.shared.script.program(thread)[self.prog.halted[&thread].index];
+                self.prog.epoch += 1;
+                let cur = Current::build(stop, self.prog.epoch, &self.prog.overrides);
+                self.prog.others.insert(thread, cur);
+            }
+        }
+        if !threads.contains(&self.prog.focus) {
+            self.prog.focus = lowest;
+        }
+        let focus = self.prog.focus;
+        // requests that name no thread or frame are about the focus thread
+        if let Some(cur) = self.prog.others.remove(&focus) {
+            self.prog.install(cur, true);
+        }
+        let ms = self.shared.script.late_hints_ms;
+        let events: Vec<(i64, Value)> =
+            threads.iter().map(|&t| (t, self.stopped_body(t))).collect();
+        let (now, later): (Vec<_>, Vec<_>) = events
+            .into_iter()
+            .partition(|(t, _)| ms == 0 || *t == focus);
+        for (_, body) in now {
+            self.out.event("stopped", body);
+        }
+        if !later.is_empty() {
+            let out = self.out.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(ms)).await;
+                for (_, body) in later {
+                    out.event("stopped", body);
+                }
+            });
+        }
+    }
+
+    /// `like_lldb`: the body of the `stopped` event of a stopped thread.
+    fn stopped_body(&self, thread: i64) -> Value {
+        let halt = &self.prog.halted[&thread];
+        let mut body = json!({"reason": halt.reason, "threadId": thread,
+            "allThreadsStopped": true, "preserveFocusHint": thread != self.prog.focus});
+        if let Some(id) = halt.ids.first() {
+            body["description"] = format!("breakpoint {id}.1").into();
+            body["hitBreakpointIds"] = halt.ids.clone().into();
+        }
+        body
+    }
+
+    /// A thread that was on its way (delayed) arrives at its stop.
+    fn arrive(&mut self, queue: Option<i64>, index: usize, reason: String) {
+        self.emit_stop(queue, index, reason);
+        let Some(thread) = queue.filter(|_| self.shared.script.lldb) else {
+            return;
+        };
+        if self.prog.running {
+            self.burst();
+        } else if self.prog.alive.iter().any(|(id, _)| *id == thread) {
+            let body = self.stopped_body(thread);
+            self.out.event("stopped", body);
+        }
+    }
+
     /// A delayed stop is due.
     fn fire_due(&mut self, thread: i64, token: u64) {
         if self.prog.pending.get(&thread).map(|p| p.token) != Some(token) {
             return;
         }
         let p = self.prog.pending.remove(&thread).unwrap();
-        self.emit_stop(p.queue, p.index, p.reason);
+        self.arrive(p.queue, p.index, p.reason);
     }
 
     /// The program stops at stop `index` of `queue`: its thread events, then `stopped`.
@@ -2265,7 +2548,16 @@ impl Session {
             .lock()
             .unwrap()
             .push((stop.thread, stop.line, reason.clone()));
-        if !self.quiet {
+        if shared.script.lldb {
+            // reported by `burst` or `arrive`, with the other threads
+            let halt = Halt {
+                index,
+                reason,
+                ids,
+                stays: stop.stays,
+            };
+            self.prog.halted.insert(stop.thread, halt);
+        } else if !self.quiet {
             let mut body = json!({"reason": reason, "threadId": stop.thread,
                 "allThreadsStopped": shared.script.all_stopped});
             if self.hint {
@@ -2284,6 +2576,7 @@ impl Session {
         self.prog.current = None;
         self.prog.others.clear();
         self.prog.pending.clear();
+        self.prog.halted.clear();
         let code = self.shared.script.exit_code;
         match self.role {
             Role::Single => {
@@ -3158,5 +3451,151 @@ async fn fake_adapter_pending_breakpoints_are_verified_by_events() -> Result<()>
     assert_eq!(events, [(1, true, 4), (2, true, 6), (3, false, 9)]);
     let stopped = c.until(|m| m["event"] == "stopped").await?;
     assert_eq!(stopped["body"]["hitBreakpointIds"], json!([1]));
+    Ok(())
+}
+
+/// The next `n` `stopped` events: (thread, reason, preserveFocusHint, hit breakpoint ids).
+async fn burst(c: &mut RawClient, n: usize) -> Result<Vec<(i64, String, bool, Value)>> {
+    let mut events = Vec::new();
+    for _ in 0..n {
+        let e = c.until(|m| m["event"] == "stopped").await?;
+        let b = &e["body"];
+        assert_eq!(b["allThreadsStopped"], true);
+        if let Some(id) = b["hitBreakpointIds"][0].as_i64() {
+            assert_eq!(b["description"], format!("breakpoint {id}.1"));
+        }
+        events.push((
+            b["threadId"].as_i64().unwrap(),
+            b["reason"].as_str().unwrap().to_string(),
+            b["preserveFocusHint"].as_bool().unwrap(),
+            b["hitBreakpointIds"].clone(),
+        ));
+    }
+    Ok(events)
+}
+
+fn reported(thread: i64, hint: bool, id: i64) -> (i64, String, bool, Value) {
+    (thread, "breakpoint".into(), hint, json!([id]))
+}
+
+/// Sends `command` for `thread` and waits for its response.
+async fn run(c: &mut RawClient, command: &str, thread: i64) -> Result<()> {
+    let r = c.call(command, json!({"threadId": thread})).await?;
+    assert_eq!(r["success"], true, "{r}");
+    Ok(())
+}
+
+async fn top_line(c: &mut RawClient, thread: i64) -> Result<i64> {
+    let r = c.call("stackTrace", json!({"threadId": thread})).await?;
+    Ok(r["body"]["stackFrames"][0]["line"].as_i64().unwrap_or(0))
+}
+
+async fn freeze(c: &mut RawClient, thread: i64, what: &str) -> Result<String> {
+    let expression = format!("`script lldb.process.GetThreadByID({thread}).{what}()");
+    let r = c
+        .call(
+            "evaluate",
+            json!({"expression": expression, "context": "repl"}),
+        )
+        .await?;
+    assert_eq!(r["body"]["variablesReference"], 0);
+    Ok(r["body"]["result"].as_str().unwrap().to_string())
+}
+
+fn at(line: u64) -> Stop {
+    Stop::new(line, "breakpoint")
+}
+
+#[tokio::test]
+async fn fake_adapter_like_lldb_reports_every_thread_and_stale_ones() -> Result<()> {
+    let script = Script::new("/tmp/t.rs")
+        .like_lldb()
+        .thread_program(1, vec![at(2), at(3), at(4)])
+        .thread_program(2, vec![at(5).stays(1), at(6)]);
+    let fake = FakeAdapter::start(script).await?;
+    let (mut c, _) = launched(&fake, &[("/tmp/t.rs", &[2, 3, 4, 5, 6])]).await?;
+    // both hit at once, the lowest has the focus
+    assert_eq!(
+        burst(&mut c, 2).await?,
+        [reported(1, false, 1), reported(2, true, 4)]
+    );
+    // thread 2 is the focus, but it stays: a stale event, with its old breakpoint
+    run(&mut c, "continue", 2).await?;
+    assert_eq!(
+        burst(&mut c, 2).await?,
+        [reported(1, true, 2), reported(2, false, 4)]
+    );
+    assert_eq!((fake.advanced(1), fake.advanced(2)), (2, 1));
+    // then both move
+    run(&mut c, "continue", 1).await?;
+    assert_eq!(
+        burst(&mut c, 2).await?,
+        [reported(1, false, 3), reported(2, true, 5)]
+    );
+    assert_eq!(
+        (top_line(&mut c, 1).await?, top_line(&mut c, 2).await?),
+        (4, 6)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn fake_adapter_like_lldb_steps_one_thread() -> Result<()> {
+    let script = Script::new("/tmp/s.rs")
+        .like_lldb()
+        .late_hints(30)
+        .thread_program(1, vec![at(2), Stop::new(3, "step")])
+        .thread_program(2, vec![at(5), at(6)]);
+    let fake = FakeAdapter::start(script).await?;
+    let (mut c, _) = launched(&fake, &[("/tmp/s.rs", &[2, 5, 6])]).await?;
+    burst(&mut c, 2).await?;
+    run(&mut c, "next", 1).await?;
+    // the focus event comes first
+    assert_eq!(
+        burst(&mut c, 2).await?,
+        [(1, "step".into(), false, Value::Null), reported(2, true, 2)]
+    );
+    assert_eq!((fake.advanced(1), fake.advanced(2)), (2, 1));
+    assert_eq!(top_line(&mut c, 2).await?, 5);
+    Ok(())
+}
+
+#[tokio::test]
+async fn fake_adapter_like_lldb_suspends_and_resumes_threads() -> Result<()> {
+    let script = Script::new("/tmp/f.rs")
+        .like_lldb()
+        .thread_program(1, vec![at(2), at(3), at(4)])
+        .thread_program(2, vec![at(5), at(6).delay(20)]);
+    let fake = FakeAdapter::start(script).await?;
+    let (mut c, _) = launched(&fake, &[("/tmp/f.rs", &[2, 3, 4, 5, 6])]).await?;
+    burst(&mut c, 2).await?;
+    assert_eq!(freeze(&mut c, 2, "Suspend").await?, "True");
+    assert_eq!(fake.suspended(), [2]);
+    run(&mut c, "continue", 1).await?;
+    assert_eq!(
+        burst(&mut c, 2).await?,
+        [reported(1, false, 2), reported(2, true, 4)]
+    );
+    assert_eq!(fake.advanced(2), 1);
+    assert_eq!(freeze(&mut c, 2, "Resume").await?, "True");
+    assert!(fake.suspended().is_empty());
+    // thread 2 is delayed: thread 1 is reported without it, then it comes alone
+    run(&mut c, "continue", 1).await?;
+    assert_eq!(burst(&mut c, 1).await?, [reported(1, false, 3)]);
+    assert_eq!(burst(&mut c, 1).await?, [reported(2, true, 5)]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn fake_adapter_like_lldb_without_a_script_interpreter() -> Result<()> {
+    let script = Script::new("/tmp/n.rs")
+        .like_lldb()
+        .no_freeze()
+        .thread_program(1, vec![at(2)]);
+    let fake = FakeAdapter::start(script).await?;
+    let (mut c, _) = launched(&fake, &[("/tmp/n.rs", &[2])]).await?;
+    burst(&mut c, 1).await?;
+    assert!(freeze(&mut c, 1, "Suspend").await?.starts_with("error:"));
+    assert!(fake.suspended().is_empty());
     Ok(())
 }

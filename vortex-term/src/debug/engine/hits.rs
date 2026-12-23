@@ -51,13 +51,36 @@ fn my_breakpoint(
     })
 }
 
+/// Notes that the hit of `key` doesn't keep the program stopped: [`settle`] continues it, unless
+/// another event of the same stop does.
+fn pass(editor: &mut Editor, key: ThreadKey) {
+    editor.debug.engine.passing = Some(key);
+}
+
+/// The engine is done with a `stopped` event (`more`: others of the same stop follow). Once the
+/// last is here, the program goes on if every thread that stopped is to go on.
+pub fn settle(editor: &mut Editor, session: DebugAdapterId, outcome: &Outcome, more: bool) {
+    let engine = &mut editor.debug.engine;
+    engine.kept |= matches!(outcome, Outcome::Proceed(_));
+    if more {
+        return;
+    }
+    let kept = std::mem::take(&mut engine.kept);
+    let passing = engine.passing.take();
+    if let Some(key) = passing.filter(|key| key.session == session && !kept) {
+        continue_hit(editor, key);
+    }
+}
+
 /// Continues a thread whose hit the engine took.
-fn continue_hit(editor: &Editor, key: ThreadKey) {
+fn continue_hit(editor: &mut Editor, key: ThreadKey) {
     let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return;
     };
+    let requester = client.requester();
     let alone = hits_alone(editor, key.session);
-    let request = client.requester().continue_with(key.thread, alone);
+    editor.debug.stops.sending(key);
+    let request = requester.continue_with(key.thread, alone);
     tokio::spawn(async move {
         if let Err(err) = request.await {
             log::debug!("continue of a hit: {err}");
@@ -90,6 +113,7 @@ pub fn on_stopped(
     match taken {
         Some(Taken::Continued) => {
             // the client continued it: only the record
+            editor.debug.stops.sending(key);
             if let HitKind::Line { path, line } =
                 editor.debug.engine.classify(session, &ids, |_| false)
             {
@@ -104,11 +128,6 @@ pub fn on_stopped(
         Some(Taken::Stray) => return Outcome::Done(false),
         None => {}
     }
-    if body.preserve_focus_hint == Some(true) && body.all_threads_stopped != Some(false) {
-        // an adapter that stops every thread reports the others too (lldb-dap): with the hidden
-        // breakpoints in place that happens at every hit, and says nothing new
-        return Outcome::Done(false);
-    }
     // a full-speed run ends at a stop that stays: not at a stray hit, nor at a hit of one of your
     // breakpoints whose type doesn't match (both are continued)
     if body.reason == "breakpoint" && !ids.is_empty() {
@@ -117,12 +136,15 @@ pub fn on_stopped(
         });
         // during a full-speed run, a hit of a breakpoint nobody knows is a hidden one's that was on
         // its way when they were lifted (run to cursor's temporary one isn't set then): a stray
-        let lifted = editor
-            .debug
-            .engine
+        let engine = &editor.debug.engine;
+        let lifted = (engine
             .full_speed
             .as_ref()
             .is_some_and(|run| run.session == session)
+            || engine
+                .sessions
+                .get(&session)
+                .is_some_and(|state| state.state == SessionState::Lifted))
             && editor.debug.spectator.run_to.is_none();
         let kind = match kind {
             HitKind::Unknown if lifted => HitKind::Stray,
@@ -133,7 +155,7 @@ pub fn on_stopped(
         }
         match kind {
             HitKind::Stray => {
-                continue_hit(editor, key);
+                pass(editor, key);
                 return Outcome::Done(false);
             }
             HitKind::Line { path, line } => {
@@ -151,14 +173,14 @@ pub fn on_stopped(
                 match decision {
                     LineDecision::Continue => {
                         engine.others_since += 1;
-                        continue_hit(editor, key);
+                        pass(editor, key);
                         return Outcome::Done(editor.debug.engine.redraw_due());
                     }
                     LineDecision::Check => {
                         let target = editor.debug.spectator.run_to.as_ref();
                         if !target.is_some_and(|target| target.line == line && target.path == *path)
                         {
-                            continue_hit(editor, key);
+                            pass(editor, key);
                             return Outcome::Done(false);
                         }
                     }
@@ -197,7 +219,7 @@ pub fn on_stopped(
                     watched,
                 );
                 if !pauses {
-                    continue_hit(editor, key);
+                    pass(editor, key);
                     return Outcome::Done(false);
                 }
                 editor.debug.engine.manual = None;

@@ -52,6 +52,10 @@
 "ui.cursor.match" = { fg = "my_white1", modifiers = ["bold"], underline = { style = "double_line", color = "my_white1" }, bg = "my_black"}
 "ui.cursor.primary" = { fg = "my_white1", modifiers = ["reversed"] }
 "ui.debug" = { fg = "my_yellow1", bg = "my_gray0" }
+"ui.debug.thread.main" = { fg = "my_white1", modifiers = ["reversed"] }
+"ui.debug.thread.other" = { fg = "my_turquoise1", modifiers = ["reversed", "underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.gutter" = { bg = "my_gray0" }
 "ui.help" = { fg = "my_gray7", bg = "my_gray2" }
 "ui.highlight.frameline" = { bg = "#8b6904" }

@@ -71,6 +71,10 @@
 "ui.bufferline" = { fg = "gray", bg = "background" }
 "ui.bufferline.active" = { fg = "foreground", bg = "dark_gray" }
 "ui.debug" = { fg = "orange", bg = "background" }
+"ui.debug.thread.main" = { fg = "foreground", bg = "orange" }
+"ui.debug.thread.other" = { fg = "white", bg = "cyan", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.highlight.frameline" = { bg = "#cfe0f2" }
 "ui.virtual.jump-label" = { fg = "red", modifiers = ["italic", "bold"] }
 

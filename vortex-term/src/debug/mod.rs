@@ -6,6 +6,7 @@
 pub mod bar;
 pub mod breakpoints;
 pub mod cpu;
+pub mod cursors;
 pub mod engine;
 pub mod launch;
 pub(crate) mod lines;
@@ -19,6 +20,7 @@ pub(crate) mod render;
 pub mod rewind;
 pub mod screen;
 mod session;
+pub mod thread_picker;
 pub mod threads;
 
 pub use panel::{focus_section, handle_key, show, toggle, toggle_focus, Handled, FOCUS_KEY};

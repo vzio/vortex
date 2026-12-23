@@ -94,6 +94,10 @@
 # Debug
 "ui.debug.active" = "nord13"
 "ui.debug.breakpoint" = "nord11"
+"ui.debug.thread.main" = { fg = "nord4", modifiers = ["reversed"] }
+"ui.debug.thread.other" = { fg = "nord14", modifiers = ["reversed", "underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 
 # Popus and menus
 "ui.menu" = { bg = "nord1" }

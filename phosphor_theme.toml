@@ -281,6 +281,10 @@ hint = { fg = "dim", bg = "g_1", modifiers = ["italic"] }
 "ui.debug.panel" = { fg = "text", bg = "background" }
 "ui.debug.tab" = { fg = "dim", bg = "g_1" }
 "ui.debug.tab.active" = { fg = "background", bg = "bright", modifiers = ["bold"] }
+"ui.debug.thread.main" = { fg = "black", bg = "bright" }
+"ui.debug.thread.other" = { fg = "black", bg = "dim", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.debug.name" = "text"
 "ui.debug.value" = "text"
 "ui.debug.value.changed" = { fg = "bright", bg = "g_3", modifiers = ["bold"] }

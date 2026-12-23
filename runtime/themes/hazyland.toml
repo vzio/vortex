@@ -79,6 +79,10 @@ tabstop = { modifiers = ["italic"], bg = "panel"}
 "ui.highlight.frameline" = { bg = "frame" }
 "ui.debug" = { fg = "frame" }
 "ui.debug.breakpoint" = { fg = "yellow" }
+"ui.debug.thread.main" = { modifiers = ["reversed"] }
+"ui.debug.thread.other" = { modifiers = ["reversed", "underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.menu" = { fg = "text", bg = "panel" }
 "ui.menu.selected" = { fg = "background", bg = "text" }
 "ui.menu.scroll" = { fg = "text", bg = "panel" }

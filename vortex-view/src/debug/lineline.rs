@@ -10,10 +10,12 @@
 //! unless a sparse list of reasons says otherwise (the other reasons are rare by construction:
 //! one of your breakpoints, an exception, a pause). 100,000 hits take 800 KB.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+
+use vortex_dap::{registry::DebugAdapterId, ThreadId};
 
 use super::spectator::ThreadKey;
 
@@ -183,6 +185,9 @@ pub struct Lineline {
     pub main_thread: Option<ThreadKey>,
     /// The spectated thread at the last hit, for the switch marks.
     spectated: Option<u16>,
+    /// The counter at the last full-speed run: where a thread was before it says nothing about
+    /// where it is now.
+    ran: Counter,
     /// Hits kept at most; `None`: all of them.
     pub cap: Option<usize>,
 }
@@ -203,6 +208,7 @@ impl Default for Lineline {
             function_ids: HashMap::new(),
             main_thread: None,
             spectated: None,
+            ran: 0,
             cap: Some(DEFAULT_CAP),
         }
     }
@@ -332,6 +338,9 @@ impl Lineline {
         let info = &mut self.threads[thread_id as usize];
         info.first.get_or_insert(at);
         info.last = Some(at);
+        // an adapter can give the id of a thread that ended to a new one (the end of a thread can
+        // also be told just before its last line)
+        info.exited = info.exited.filter(|exited| *exited == at);
         self.trim();
         at
     }
@@ -378,6 +387,9 @@ impl Lineline {
     /// Adds a mark at the current counter.
     pub fn mark(&mut self, kind: MarkKind) {
         let at = self.counter();
+        if matches!(kind, MarkKind::FullSpeed { .. }) {
+            self.ran = at;
+        }
         self.marks.push_back(Mark { at, kind });
     }
 
@@ -481,6 +493,81 @@ impl Lineline {
             .map(|index| self.view(self.base + index as Counter, &self.hits[index]))
     }
 
+    /// The threads of `session` at the last hit, as the adapter lists them: the ones it doesn't
+    /// list any more ended. Not every adapter says so with an event.
+    pub fn threads_listed(&mut self, session: DebugAdapterId, listed: &[ThreadId]) {
+        let still: HashSet<ThreadId> = listed.iter().copied().collect();
+        let at = self.counter().saturating_sub(1);
+        for info in &mut self.threads {
+            if info.key.session == session
+                && info.exited.is_none()
+                && !still.contains(&info.key.thread)
+            {
+                info.exited = Some(at);
+            }
+        }
+        for thread in listed {
+            let key = ThreadKey {
+                session,
+                thread: *thread,
+            };
+            // when a thread already known started is known better
+            if !self.thread_ids.contains_key(&key) {
+                let id = self.thread_id(key);
+                self.threads[id as usize].started = at;
+            }
+        }
+    }
+
+    /// Where every thread is that exists, by its index in the thread table: its last hit, unless
+    /// the program ran at full speed since. `None`: it isn't known.
+    pub fn places(&self) -> impl Iterator<Item = (usize, Option<HitView<'_>>)> + '_ {
+        self.threads
+            .iter()
+            .enumerate()
+            .filter(|(_, info)| info.exited.is_none())
+            .map(|(id, info)| {
+                let last = info.last.filter(|last| *last >= self.ran);
+                (id, last.and_then(|last| self.get(last)))
+            })
+    }
+
+    /// [`places`](Self::places) as they were at the hit `at`. It reads the record backwards
+    /// until it has met every thread: for a rewind, once per place.
+    pub fn places_at(&self, at: Counter) -> Vec<(usize, Option<Counter>)> {
+        let mut places: Vec<(usize, Option<Counter>)> = self
+            .threads
+            .iter()
+            .enumerate()
+            .filter(|(_, info)| info.started <= at && info.exited.is_none_or(|end| end > at))
+            .map(|(id, _)| (id, None))
+            .collect();
+        let ran = self
+            .marks
+            .iter()
+            .rev()
+            .find(|mark| mark.at <= at && matches!(mark.kind, MarkKind::FullSpeed { .. }))
+            .map_or(self.base, |mark| mark.at.max(self.base));
+        // the ones that were hit by then, by their index
+        let mut wanted: HashMap<u16, usize> = places
+            .iter()
+            .enumerate()
+            .filter(|(_, (id, _))| self.threads[*id].first.is_some_and(|first| first <= at))
+            .map(|(index, (id, _))| (*id as u16, index))
+            .collect();
+        let end = (at + 1).min(self.counter());
+        for counter in (ran..end).rev() {
+            if wanted.is_empty() {
+                break;
+            }
+            let thread = self.hits[(counter - self.base) as usize].thread;
+            if let Some(index) = wanted.remove(&thread) {
+                places[index].1 = Some(counter);
+            }
+        }
+        places
+    }
+
     /// Whether `thread` came straight from its hit at `from` to its hit at `to`: no hit of it in
     /// between, and no full-speed run (whose lines aren't counted). Rewind lends a stop's frames
     /// to the next only across such hits.
@@ -572,6 +659,59 @@ mod tests {
                 thread: serde_json::from_value(serde_json::json!(thread)).unwrap(),
             })
             .collect()
+    }
+
+    #[test]
+    fn every_thread_is_where_it_was_last_hit() {
+        let threads = keys(4);
+        let (a, b, c, d) = (threads[0], threads[1], threads[2], threads[3]);
+        let file = Path::new("/w/main.rs");
+        let ids = |keys: &[ThreadKey]| keys.iter().map(|key| key.thread).collect::<Vec<_>>();
+        let mut record = Lineline::default();
+        record.threads_listed(a.session, &ids(&[a]));
+        record.hit(a, Some((file, 1)), Why::Line, Some(a)); // 0
+        record.hit(b, Some((file, 9)), Why::Line, Some(a)); // 1
+        record.hit(a, Some((file, 2)), Why::Line, Some(a)); // 2
+        record.threads_listed(a.session, &ids(&[a, b, c]));
+        record.hit(b, Some((file, 10)), Why::Line, Some(a)); // 3
+        record.hit(a, Some((file, 3)), Why::Line, Some(a)); // 4
+        record.threads_listed(a.session, &ids(&[a, c]));
+
+        let live = |record: &Lineline| -> Vec<(usize, Option<u32>)> {
+            let places = record.places();
+            places
+                .map(|(id, hit)| (id, hit.map(|hit| hit.line)))
+                .collect()
+        };
+        let then = |record: &Lineline, at| -> Vec<(usize, Option<u32>)> {
+            let places = record.places_at(at);
+            places
+                .into_iter()
+                .map(|(id, at)| (id, at.and_then(|at| record.get(at)).map(|hit| hit.line)))
+                .collect()
+        };
+        // `b` ended; `c` is there, nobody knows where
+        assert_eq!(live(&record), [(0, Some(3)), (2, None)]);
+        assert_eq!(then(&record, 0), [(0, Some(1))]);
+        assert_eq!(then(&record, 1), [(0, Some(1)), (1, Some(9))]);
+        assert_eq!(then(&record, 3), [(0, Some(2)), (1, Some(10)), (2, None)]);
+        assert_eq!(then(&record, 4), [(0, Some(3)), (2, None)]);
+
+        // the program ran at full speed: only who was hit since is somewhere
+        record.threads_listed(a.session, &ids(&[a, c, d]));
+        let told = keys(5)[4];
+        record.thread_started(told);
+        record.threads_listed(a.session, &ids(&[a, c, d, told]));
+        assert_eq!(record.threads()[4].started, 5, "the event says it");
+        record.thread_exited(told);
+        record.mark(MarkKind::FullSpeed {
+            duration: Duration::from_secs(1),
+        });
+        record.hit(c, Some((file, 20)), Why::Breakpoint, Some(c)); // 5
+        let now = [(0, None), (2, Some(20)), (3, None)];
+        assert_eq!(live(&record), now);
+        assert_eq!(then(&record, 5), now);
+        assert_eq!(then(&record, 2)[0], (0, Some(2)), "before it, they stay");
     }
 
     #[test]

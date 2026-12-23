@@ -103,6 +103,10 @@
 "ui.cursorline.secondary"       = { bg = "bg_line" }
 "ui.debug.active"               = "thunder_bright"
 "ui.debug.breakpoint"           = "crimson"
+"ui.debug.thread.main"          = { fg = "bg", bg = "thunder" }
+"ui.debug.thread.other"         = { fg = "bg", bg = "thunder_bright", modifiers = ["underlined"] }
+"ui.debug.thread.followed"      = { modifiers = ["bold"] }
+"ui.debug.thread.frozen"        = { modifiers = ["crossed_out"] }
 "ui.gutter"                     = { bg = "bg" }
 "ui.help"                       = { fg = "fg", bg = "bg_alt" }
 "ui.highlight"                  = { bg = "bg_selection" }

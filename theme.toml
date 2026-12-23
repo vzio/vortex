@@ -291,6 +291,10 @@ hint = { fg = "n_8", bg = "n_1" }
 "ui.debug.loading.bar" = "purple"
 "ui.debug.loading.glow" = { fg = "purple_light", modifiers = ["bold"] }
 "ui.debug.loading.track" = "n_3"
+"ui.debug.thread.main" = { fg = "n_11", bg = "cursor" }
+"ui.debug.thread.other" = { fg = "background", bg = "n_10", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { bg = "purple_mid", modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { fg = "n_9", bg = "n_4", modifiers = ["crossed_out"] }
 "ui.virtual.step-time" = { fg = "n_6", modifiers = ["italic"] }
 
 # Hex view

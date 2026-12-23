@@ -555,6 +555,15 @@ fn speed(editor: &Editor) -> String {
     format!("{lines} {noun}/s · {}", spectator.follow.label())
 }
 
+/// `4 hidden threads`: the ones that exist and aren't drawn.
+fn hidden_threads(editor: &Editor) -> Option<String> {
+    match super::cursors::hidden(editor) {
+        0 => None,
+        1 => Some("1 hidden thread".to_owned()),
+        hidden => Some(format!("{hidden} hidden threads")),
+    }
+}
+
 /// What the keys row shows on its right: the note, else where the spectated thread is.
 fn note(editor: &Editor) -> String {
     if let Some(note) = editor
@@ -645,7 +654,10 @@ pub fn bar(editor: &Editor, keys: &ReverseKeymap, width: u16) -> Bar {
     Bar {
         rows: vec![
             Row {
-                left: vec![state(editor)],
+                left: [state(editor)]
+                    .into_iter()
+                    .chain(hidden_threads(editor).map(Segment::info))
+                    .collect(),
                 middle: transport(editor, keys),
                 // the speed between its keys: `j −  8 lines/s · own  k +`
                 right: vec![

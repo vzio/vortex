@@ -48,6 +48,10 @@
 
 "ui.debug.breakpoint" = "lotusBlue3"
 "ui.debug.active" = "lotusRed"
+"ui.debug.thread.main" = { fg = "lotusSuperBlue", bg = "lotusPink" }
+"ui.debug.thread.other" = { fg = "lotusWhite0", bg = "lotusSuperGreen", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 
 "diagnostic.error" = { underline = { color = "lotusRed", style = "curl" } }
 "diagnostic.warning" = { underline = { color = "lotusBrightOrange", style = "curl" } }

@@ -70,6 +70,10 @@
 "ui.cursorline.primary"           = {                            bg = "cursorline"                          }
 "ui.help"                         = { fg = "foreground",         bg = "background"                          }
 "ui.debug"                        = { fg = "red"                                                            }
+"ui.debug.thread.main"            = { fg = "background", bg = "cyan" }
+"ui.debug.thread.other"           = { fg = "background", bg = "green", modifiers = ["underlined"] }
+"ui.debug.thread.followed"        = { modifiers = ["bold"] }
+"ui.debug.thread.frozen"          = { modifiers = ["crossed_out"] }
 "ui.highlight.frameline"          = { fg = "background",         bg = "red"                                 }
 "ui.linenr"                       = { fg = "comment"                                                        }
 "ui.linenr.selected"              = { fg = "foreground"                                                     }

@@ -1,7 +1,7 @@
 use crate::{
     registry::DebugAdapterId,
     requests::{DisconnectArguments, TerminateArguments},
-    transport::{Payload, Response, Transport},
+    transport::{self, Payload, Response, Transport},
     Error, ProgressMap, ProgressState, Requester, Result,
 };
 use vortex_core::syntax::config::{DebugAdapterConfig, DebuggerQuirks};
@@ -16,7 +16,10 @@ use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::PathBuf,
     process::Stdio,
-    sync::{atomic::AtomicU64, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, AtomicU64},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 use tokio::{
@@ -33,6 +36,8 @@ pub struct Client {
     process: Option<Child>,
     server_tx: UnboundedSender<Payload>,
     request_counter: Arc<AtomicU64>,
+    /// The program was last resumed by a step, not by a `continue`.
+    stepping: Arc<AtomicBool>,
     connection_type: Option<ConnectionType>,
     starting_request_args: Option<Value>,
     /// The socket address of the debugger, if using TCP transport.
@@ -104,6 +109,7 @@ impl Client {
             process,
             server_tx,
             request_counter: Arc::new(AtomicU64::new(0)),
+            stepping: Arc::new(AtomicBool::new(false)),
             caps: None,
             connection_type: None,
             starting_request_args: None,
@@ -147,6 +153,10 @@ impl Client {
                 Err(_) => time::sleep(TCP_RETRY_DELAY).await,
             }
         };
+        // a request is small, and its answer is waited for
+        if let Err(err) = stream.set_nodelay(true) {
+            log::debug!("nodelay: {err}");
+        }
         let (rx, tx) = stream.into_split();
         let mut result = Self::streams(Box::new(BufReader::new(rx)), Box::new(tx), None, id, None);
         if let Ok((client, _)) = &mut result {
@@ -246,6 +256,10 @@ impl Client {
             }
         };
 
+        // a request is small, and its answer is waited for
+        if let Err(err) = stream.set_nodelay(true) {
+            log::debug!("nodelay: {err}");
+        }
         let (rx, tx) = stream.into_split();
         let mut result = Self::streams(
             Box::new(BufReader::new(rx)),
@@ -272,40 +286,142 @@ impl Client {
         requester: Requester,
     ) {
         use serde::Deserialize;
-        while let Some(msg) = server_rx.recv().await {
-            let payload = match msg {
-                Payload::Event(mut ev) => {
-                    if ev.event == "stopped" {
-                        *last_stop.lock().unwrap() = Some(Instant::now());
-                        let filter = hit_filter.lock().unwrap();
-                        let body = ev
-                            .body
-                            .as_ref()
-                            .filter(|_| filter.enabled)
-                            .and_then(|body| events::StoppedBody::deserialize(body).ok());
-                        if let Some(body) = body {
-                            if let (Some(taken), Some(thread)) =
-                                (filter.take(&body), body.thread_id)
-                            {
-                                // continued now: the editor only records the hit
-                                let request = requester.continue_with(thread, filter.alone);
-                                tokio::spawn(async move {
-                                    if let Err(err) = request.await {
-                                        log::debug!("continue of a hidden hit: {err}");
+        let mut last = crate::burst::LastStop::default();
+        // a message that ended a burst
+        let mut held = None;
+        loop {
+            let msg = match held.take() {
+                Some(msg) => msg,
+                None => match server_rx.recv().await {
+                    Some(msg) => msg,
+                    None => break,
+                },
+            };
+            let event = match msg {
+                Payload::Event(event) if event.event == "stopped" => event,
+                // answers go to who asked: this one is to no request
+                Payload::Response(_) => continue,
+                payload => {
+                    // The editor dropped the receiver (the client was removed): end quietly.
+                    if client_tx.send((id, payload)).is_err() {
+                        break;
+                    }
+                    continue;
+                }
+            };
+            *last_stop.lock().unwrap() = Some(Instant::now());
+            let parse = |event: &transport::Event| {
+                let body = event.body.as_ref()?;
+                events::StoppedBody::deserialize(body).ok()
+            };
+            let Some(body) = parse(&event) else {
+                if client_tx.send((id, Payload::Event(event))).is_err() {
+                    break;
+                }
+                continue;
+            };
+            let gather = crate::burst::may_have_others(&body);
+            let mut events = vec![event];
+            let mut bodies = vec![body];
+            if gather {
+                // the others of the same stop: everything that comes until the adapter answered
+                // a request and then was quiet for a moment
+                let mut threads = Some(Box::pin(requester.threads()));
+                let mut quiet_since = Instant::now();
+                let mut expected = usize::MAX;
+                while bodies.len() < expected {
+                    let quiet = time::sleep_until(quiet_since + crate::burst::QUIET);
+                    tokio::select! {
+                        biased;
+                        msg = server_rx.recv() => {
+                            let Some(msg) = msg else { break };
+                            match msg {
+                                Payload::Event(event) if event.event == "stopped" => {
+                                    match parse(&event).filter(crate::burst::may_have_others) {
+                                        Some(body) => {
+                                            events.push(event);
+                                            bodies.push(body);
+                                            quiet_since = Instant::now();
+                                        }
+                                        None => {
+                                            held = Some(Payload::Event(event));
+                                            break;
+                                        }
                                     }
-                                });
-                                ev.taken = Some(taken);
+                                }
+                                Payload::Event(event)
+                                    if !matches!(
+                                        event.event.as_str(),
+                                        "continued" | "exited" | "terminated"
+                                    ) =>
+                                {
+                                    // output and the like may come between them
+                                    let _ = client_tx.send((id, Payload::Event(event)));
+                                }
+                                msg => {
+                                    held = Some(msg);
+                                    break;
+                                }
                             }
                         }
+                        answer = async { threads.as_mut().unwrap().await }, if threads.is_some() => {
+                            threads = None;
+                            quiet_since = Instant::now();
+                            expected = answer.map_or(usize::MAX, |threads| threads.len().max(1));
+                        }
+                        _ = quiet, if threads.is_none() => break,
                     }
-                    Payload::Event(ev)
                 }
-                Payload::Request(req) => Payload::Request(req),
-                Payload::Response(_) => unreachable!(),
+            }
+            let (settled, resume) = {
+                let filter = hit_filter.lock().unwrap();
+                let settled = if gather {
+                    crate::burst::settle(&bodies, &mut last, &filter, requester.is_stepping())
+                } else {
+                    vec![(0, filter.take(&bodies[0]))]
+                };
+                // continued now: the editor only records the hits
+                let resume = settled
+                    .iter()
+                    .all(|(_, taken)| taken.is_some())
+                    .then(|| {
+                        settled
+                            .last()
+                            .and_then(|(index, _)| bodies[*index].thread_id)
+                    })
+                    .flatten()
+                    .map(|thread| requester.continue_with(thread, filter.alone));
+                (settled, resume)
             };
-            // The editor dropped the receiver (the client was removed): end quietly.
-            if client_tx.send((id, payload)).is_err() {
-                break;
+            log::debug!("[{id}] a stop of {} events: {settled:?}", bodies.len());
+            if let Some(request) = resume {
+                tokio::spawn(async move {
+                    if let Err(err) = request.await {
+                        log::debug!("continue of a hidden hit: {err}");
+                    }
+                });
+            }
+            let mut events: Vec<_> = events.into_iter().map(Some).collect();
+            let mut stop: Vec<transport::Event> = Vec::with_capacity(settled.len());
+            for (index, taken) in settled {
+                let Some(mut event) = events[index].take() else {
+                    continue;
+                };
+                event.taken = taken;
+                if gather {
+                    // the hint did its work
+                    if let Some(Value::Object(body)) = &mut event.body {
+                        body.remove("preserveFocusHint");
+                    }
+                }
+                stop.push(event);
+            }
+            // together: the editor must not act on one before it knows of the others
+            if let Some(mut event) = stop.pop() {
+                event.before = stop;
+                if client_tx.send((id, Payload::Event(event))).is_err() {
+                    break;
+                }
             }
         }
     }
@@ -342,6 +458,7 @@ impl Client {
             self.server_tx.clone(),
             self.request_counter.clone(),
             supports_configuration_done,
+            self.stepping.clone(),
         )
     }
 

@@ -11,7 +11,7 @@ use std::{
     future::Future,
     path::PathBuf,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
     },
     time::Duration,
@@ -63,6 +63,8 @@ pub struct Requester {
     server_tx: UnboundedSender<Payload>,
     request_counter: Arc<AtomicU64>,
     supports_configuration_done: bool,
+    /// The program was last resumed by a step, not by a `continue`.
+    stepping: Arc<AtomicBool>,
 }
 
 /// Deserializes the body of a response.
@@ -91,13 +93,24 @@ impl Requester {
         server_tx: UnboundedSender<Payload>,
         request_counter: Arc<AtomicU64>,
         supports_configuration_done: bool,
+        stepping: Arc<AtomicBool>,
     ) -> Self {
         Self {
             id,
             server_tx,
             request_counter,
             supports_configuration_done,
+            stepping,
         }
+    }
+
+    /// Whether the program was last resumed by a step.
+    pub(crate) fn is_stepping(&self) -> bool {
+        self.stepping.load(Ordering::Relaxed)
+    }
+
+    fn resumes(&self, stepping: bool) {
+        self.stepping.store(stepping, Ordering::Relaxed);
     }
 
     /// The id of the debug adapter this handle talks to.
@@ -124,25 +137,35 @@ impl Requester {
         arguments: R::Arguments,
         limit: Duration,
     ) -> impl Future<Output = Result<Value>> + Send + 'static {
-        let server_tx = self.server_tx.clone();
-        let id = self.next_request_id();
+        let requester = self.clone();
         let arguments = serde_json::to_value(arguments).map_err(Error::from);
+        async move { requester.call_now(R::COMMAND, arguments, limit).await }
+    }
 
-        async move {
-            let arguments = Some(arguments?);
-            let (callback_tx, mut callback_rx) = tokio::sync::mpsc::channel(1);
-
+    /// [`call_within`](Self::call_within), but the request goes out here, not when the future
+    /// first runs: before any request made later.
+    fn call_now(
+        &self,
+        command: &str,
+        arguments: Result<Value>,
+        limit: Duration,
+    ) -> impl Future<Output = Result<Value>> + Send + 'static {
+        let id = self.next_request_id();
+        let (callback_tx, mut callback_rx) = tokio::sync::mpsc::channel(1);
+        let sent = arguments.and_then(|arguments| {
             let req = TransportRequest {
                 back_ch: Some(callback_tx),
                 seq: id,
-                command: R::COMMAND.to_string(),
-                arguments,
+                command: command.to_owned(),
+                arguments: Some(arguments),
             };
-
-            server_tx
+            self.server_tx
                 .send(Payload::Request(req))
-                .map_err(|_| Error::StreamClosed)?;
+                .map_err(|_| Error::StreamClosed)
+        });
 
+        async move {
+            sent?;
             let response: Response = timeout(limit, callback_rx.recv())
                 .await
                 .map_err(|_| Error::Timeout(id))?
@@ -228,6 +251,21 @@ impl Requester {
         })
     }
 
+    /// Runs a command of the debugger's console, before any request made later (a `continue`).
+    pub fn console(
+        &self,
+        command: String,
+    ) -> impl Future<Output = Result<requests::EvaluateResponse>> + Send + 'static {
+        let arguments = serde_json::to_value(requests::EvaluateArguments {
+            expression: command,
+            frame_id: None,
+            context: Some("repl".to_owned()),
+            format: None,
+        });
+        let call = self.call_now("evaluate", arguments.map_err(Error::from), REQUEST_TIMEOUT);
+        async move { parse_body(call.await?) }
+    }
+
     pub fn set_variable(
         &self,
         variables_reference: usize,
@@ -260,6 +298,7 @@ impl Requester {
         &self,
         thread_id: ThreadId,
     ) -> impl Future<Output = Result<()>> + Send + 'static {
+        self.resumes(false);
         let call = self.call::<requests::Continue>(requests::ContinueArguments {
             thread_id,
             single_thread: None,
@@ -268,6 +307,7 @@ impl Requester {
     }
 
     pub fn next(&self, thread_id: ThreadId) -> impl Future<Output = Result<()>> + Send + 'static {
+        self.resumes(true);
         let call = self.call::<requests::Next>(requests::NextArguments {
             thread_id,
             granularity: None,
@@ -280,6 +320,7 @@ impl Requester {
         &self,
         thread_id: ThreadId,
     ) -> impl Future<Output = Result<()>> + Send + 'static {
+        self.resumes(true);
         let call = self.call::<requests::StepIn>(requests::StepInArguments {
             thread_id,
             target_id: None,
@@ -293,6 +334,7 @@ impl Requester {
         &self,
         thread_id: ThreadId,
     ) -> impl Future<Output = Result<()>> + Send + 'static {
+        self.resumes(true);
         let call = self.call::<requests::StepOut>(requests::StepOutArguments {
             thread_id,
             granularity: None,
@@ -309,6 +351,7 @@ impl Requester {
         granularity: Option<SteppingGranularity>,
         single_thread: bool,
     ) -> impl Future<Output = Result<()>> + Send + 'static {
+        self.resumes(true);
         let single_thread = single_thread.then_some(true);
         let call: std::pin::Pin<Box<dyn Future<Output = Result<Value>> + Send>> = match kind {
             StepKind::Over => Box::pin(self.call::<requests::Next>(requests::NextArguments {
@@ -338,6 +381,7 @@ impl Requester {
         thread_id: ThreadId,
         single_thread: bool,
     ) -> impl Future<Output = Result<Option<bool>>> + Send + 'static {
+        self.resumes(false);
         let request = self.request::<requests::Continue>(requests::ContinueArguments {
             thread_id,
             single_thread: single_thread.then_some(true),
@@ -621,6 +665,7 @@ mod tests {
             tx,
             Arc::new(AtomicU64::new(0)),
             true,
+            Arc::default(),
         );
         (requester, rx)
     }

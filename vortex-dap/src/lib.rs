@@ -1,3 +1,4 @@
+pub mod burst;
 mod client;
 pub mod hits;
 pub mod registry;
@@ -6,7 +7,7 @@ mod transport;
 
 pub use client::Client;
 pub use requester::{parse_address, MemoryRead, Requester, StepKind};
-pub use transport::{Payload, Response, Transport};
+pub use transport::{Event as RawEvent, Payload, Response, Transport};
 pub use vortex_dap_types::*;
 
 use serde::de::DeserializeOwned;
