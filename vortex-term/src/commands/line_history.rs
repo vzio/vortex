@@ -202,7 +202,7 @@ struct Spec {
     requests: git_log::Requests,
     /// The pickers of the modes that were shown: when the one shown closes, every walk stops
     /// (the hidden one's picker isn't closed itself).
-    pickers: Mutex<Vec<crate::ui::picker::Injector<LogRow, CommitStyle>>>,
+    pickers: Mutex<Vec<crate::ui::picker::ShutdownWatch>>,
 }
 
 impl Spec {
@@ -546,7 +546,7 @@ struct Walk {
 /// Starts the walk of the line history, filling `log`.
 fn start(editor: &Editor, log: &CommitLog, walk: Walk, search: Arc<Search>, spec: Arc<Spec>) {
     let injector = log.injector();
-    spec.pickers.lock().unwrap().push(injector.clone());
+    spec.pickers.lock().unwrap().push(injector.watch());
     let providers = editor.diff_providers.clone();
     let walks = Walks::clone(&editor.extensions.shared());
     let Walk {
