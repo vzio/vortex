@@ -283,6 +283,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "k" => hover,
             "r" => rename_symbol,
             "h" => select_references_to_symbol_under_cursor,
+            "H" => toggle_inlay_hints,
             "i" => yank_diagnostic,
             ["clipboard"]
             "y" => yank_to_clipboard,

@@ -424,6 +424,7 @@
   space k        documentation of the name under the cursor
   space r        rename it everywhere
   space h        select its references in this file
+  space H        show or hide types and parameter names (hints)
   space a        actions (the servers' fixes, imports, ...)
   space s  S     pick a symbol of the file, of the workspace
   space d  D     pick a diagnostic of the file, of the workspace

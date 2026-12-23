@@ -373,6 +373,7 @@ The keys of `space w` are those of the [window menu](#window).
 | `space k` | Show docs for item under cursor | `hover` |
 | `space r` | Rename symbol | `rename_symbol` |
 | `space h` | Select symbol references | `select_references_to_symbol_under_cursor` |
+| `space H` | Toggle inlay hints | `toggle_inlay_hints` |
 | `space i` | Yank the diagnostic under the cursor, or else the line's commit hash, to the clipboard | `yank_diagnostic` |
 
 **Clipboard**

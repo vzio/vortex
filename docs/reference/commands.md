@@ -528,6 +528,7 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `toggle_comments` | Comment/uncomment selections | `C-c`, `space c` |
 | `toggle_explorer` | Open the file tree at the workspace root, revealing the current file | `space E` |
 | `toggle_explorer_root` | Open the file tree at the workspace root | `space e` |
+| `toggle_inlay_hints` | Toggle inlay hints | `space H` |
 | `toggle_inline_blame` | Toggle inline git blame | `space B` |
 | `toggle_line_comments` | Line comment/uncomment selections | `space A-c` |
 | `toggle_terminal` | Show and focus the scratch terminal, or hide it (its shell keeps running); in a terminal's normal mode, leave it | `C-space` |

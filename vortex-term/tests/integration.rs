@@ -71,6 +71,7 @@ mod test {
     mod hex_view;
     mod history;
     mod hunks;
+    mod inlay_hints;
     mod inline_blame;
     mod language_theme;
     mod line_break_guard;
