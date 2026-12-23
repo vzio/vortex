@@ -23,6 +23,7 @@ assets = [
   { source = "../runtime/grammars/*", dest = "/usr/lib/vortex/runtime/grammars/", mode = "644" }, # to avoid sources/
   { source = "../runtime/queries/**/*", dest = "/usr/lib/vortex/runtime/queries/", mode = "644" },
   { source = "../runtime/themes/**/*", dest = "/usr/lib/vortex/runtime/themes/", mode = "644" },
+  { source = "../runtime/practice/**/*", dest = "/usr/lib/vortex/runtime/practice/", mode = "644" },
   { source = "../README.md", dest = "/usr/share/doc/vortex/", mode = "644" },
   { source = "../contrib/completion/vx.bash", dest = "/usr/share/bash-completion/completions/vx", mode = "644" },
   { source = "../contrib/completion/vx.fish", dest = "/usr/share/fish/vendor_completions.d/vx.fish", mode = "644" },
