@@ -1478,7 +1478,7 @@ async fn a_bookmark_follows_its_line_when_lines_are_deleted_above() -> anyhow::R
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn deleting_the_bookmarked_line_removes_the_bookmark_and_undo_leaves_it_gone(
+async fn deleting_the_bookmarked_line_removes_the_bookmark_and_undo_brings_it_back(
 ) -> anyhow::Result<()> {
     let mut h = H::scratch(&ten())?;
     h.keys("gg2j<C-s>5j<C-s>gg").await;
@@ -1491,12 +1491,82 @@ async fn deleting_the_bookmarked_line_removes_the_bookmark_and_undo_leaves_it_go
         "the first is gone, the second moved up and is #1 now"
     );
     assert_eq!(h.bookmarks(), 1);
-    // undo brings the text back, not the bookmark; the other still marks its own line
+    // undo brings the bookmark back with its text, and its number; redo removes both again
+    for _ in 0..2 {
+        h.keys("u").await;
+        assert!(h.text().contains("line 3\n"));
+        assert_eq!(h.numbers(), [(2, 1), (7, 2)]);
+        h.keys("U").await;
+        assert!(!h.text().contains("line 3\n"));
+        assert_eq!(h.numbers(), [(6, 1)]);
+    }
+    h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bookmark_comes_back_over_several_steps_and_in_time() -> anyhow::Result<()> {
+    let mut h = H::scratch(&ten())?;
+    // the bookmark's line goes, then the lines around where it was
+    h.keys("gg4j<C-s>xd").await;
+    h.keys("k2xd").await;
+    h.keys("ggOnew<esc>").await;
+    assert_eq!(h.bookmarks(), 0);
+    h.keys("uuu").await;
+    assert_eq!(h.text(), ten());
+    assert_eq!(h.numbers(), [(4, 1)]);
+    // `:later` and `:earlier` go through the same history
+    h.keys(":later 3<ret>").await;
+    assert_eq!(h.bookmarks(), 0);
+    h.keys(":earlier 3<ret>").await;
+    assert_eq!(h.numbers(), [(4, 1)]);
+    // a bookmark taken off while its line was there doesn't come back
+    h.keys("gg4j<C-s>").await;
+    assert_eq!(h.bookmarks(), 0);
+    h.keys("Uu").await;
+    assert_eq!(h.text(), ten());
+    assert_eq!(h.bookmarks(), 0);
+    h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn bookmarks_move_with_their_lines() -> anyhow::Result<()> {
+    let mut h = H::scratch(&ten())?;
+    // on the line that moves (3), on one it jumps over (5), and on one it doesn't reach (9)
+    h.keys("gg2j<C-s>2j<C-s>4j<C-s>gg2j").await;
+    assert_eq!(h.numbers(), [(2, 1), (4, 2), (8, 3)]);
+    h.keys("M3j<esc>").await;
+    assert!(h
+        .text()
+        .contains("line 2\nline 4\nline 5\nline 6\nline 3\nline 7\n"));
+    let moved = [(5, 1), (3, 2), (8, 3)];
+    assert_eq!(h.numbers(), moved);
     h.keys("u").await;
-    assert!(h.text().contains("line 3\n"));
-    assert_eq!(h.numbers(), [(7, 1)], "{:?}", h.numbers());
+    assert_eq!(h.text(), ten());
+    assert_eq!(h.numbers(), [(2, 1), (4, 2), (8, 3)]);
     h.keys("U").await;
-    assert_eq!(h.numbers(), [(6, 1)]);
+    assert_eq!(h.numbers(), moved);
+    // up again, a line at a time
+    h.keys("Mkkk<esc>").await;
+    assert_eq!(h.text(), ten());
+    assert_eq!(h.numbers(), [(2, 1), (4, 2), (8, 3)]);
+    h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bookmark_comes_back_when_a_macro_is_undone() -> anyhow::Result<()> {
+    let mut h = H::scratch(&ten())?;
+    h.keys("gg2j<C-s>gg").await;
+    // the macro deletes three lines in three steps, and is one step to undo
+    h.keys("QxdxdxdQ").await;
+    h.keys("uuu").await;
+    assert_eq!(h.text(), ten());
+    assert_eq!(h.numbers(), [(2, 1)]);
+    h.keys("ggq").await;
+    assert!(h.text().starts_with("line 4\n"), "{}", h.text());
+    assert_eq!(h.bookmarks(), 0);
+    h.keys("u").await;
+    assert_eq!(h.text(), ten());
+    assert_eq!(h.numbers(), [(2, 1)]);
     h.finish().await
 }
 

@@ -3,12 +3,16 @@
 //!
 //! A buffer keeps the bookmarks of its lines ([`Marks`]) and maps them through every change, as
 //! it does its selections: a bookmark stays on its line when lines come and go above it, and goes
-//! when its line is deleted. A file's bookmarks outlive its buffer: closing it keeps them by path
+//! when its line is deleted. Undoing the deletion brings it back ([`Marks::arrive`]), and moving the
+//! line in move mode takes it along ([`Marks::place`]). A file's bookmarks outlive its buffer: closing it keeps them by path
 //! and line until the file is open again; a buffer without a file takes its bookmarks with it.
 //! The order is a sequence number given when a bookmark is set; a bookmark's number is its rank,
 //! so removing one closes the gap. All of it is in memory only.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use vortex_core::{ChangeSet, Operation, Rope, RopeSlice};
 
@@ -24,17 +28,30 @@ pub struct Mark {
 }
 
 /// The bookmarks of a buffer, one per line.
+///
+/// The text of a revision of the undo history never changes, so where its bookmarks were is a
+/// place in it for good. They are kept for the revisions that were left by a change that the
+/// bookmarks can't be mapped back through (a line was deleted, or moved, or joined to another):
+/// coming back to the revision puts them where they were.
 #[derive(Debug, Clone, Default)]
-pub struct Marks(Vec<Mark>);
+pub struct Marks {
+    marks: Vec<Mark>,
+    /// The bookmarks of the revisions left by a change that lost some of them.
+    left: HashMap<usize, Vec<Mark>>,
+    /// The bookmarks before the changes that aren't a revision yet.
+    before: Vec<Mark>,
+    /// Whether those changes lost the place of some.
+    lost: bool,
+}
 
 impl Marks {
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.marks.is_empty()
     }
 
     /// The bookmarks with their lines.
     pub fn lines<'a>(&'a self, text: RopeSlice<'a>) -> impl Iterator<Item = (u64, usize)> + 'a {
-        self.0
+        self.marks
             .iter()
             .map(move |mark| (mark.seq, text.char_to_line(mark.pos.min(text.len_chars()))))
     }
@@ -49,22 +66,91 @@ impl Marks {
     pub fn insert(&mut self, text: RopeSlice, line: usize, seq: u64) {
         let line = line.min(text.len_lines().saturating_sub(1));
         if self.seq_at(text, line).is_none() {
-            self.0.push(Mark {
+            self.marks.push(Mark {
                 seq,
                 pos: text.line_to_char(line),
             });
         }
     }
 
+    /// Removes the bookmark `seq` for good: no undo brings it back.
     pub fn remove(&mut self, seq: u64) {
-        self.0.retain(|mark| mark.seq != seq);
+        self.marks.retain(|mark| mark.seq != seq);
+        self.before.retain(|mark| mark.seq != seq);
+        self.left.retain(|_, marks| {
+            marks.retain(|mark| mark.seq != seq);
+            !marks.is_empty()
+        });
+    }
+
+    /// Puts the bookmarks on the lines given with their order, after a change that moved lines.
+    pub(crate) fn place(&mut self, text: RopeSlice, lines: impl Iterator<Item = (u64, usize)>) {
+        self.marks.clear();
+        for (seq, line) in lines {
+            self.insert(text, line, seq);
+        }
+    }
+
+    /// A change starts from a revision: the bookmarks are where they are in it.
+    pub(crate) fn leave(&mut self) {
+        self.before.clone_from(&self.marks);
+        self.lost = false;
+    }
+
+    /// The change made since [`Self::leave`] is one from the revision `from`.
+    pub(crate) fn left(&mut self, from: usize) {
+        let before = std::mem::take(&mut self.before);
+        if std::mem::take(&mut self.lost) {
+            self.left.insert(from, before);
+        }
+    }
+
+    /// The text is the one of the revision `to` again: the bookmarks it had are where they were.
+    /// The ones set since stay where the changes took them.
+    pub(crate) fn arrive(&mut self, to: usize) {
+        let Some(then) = self.left.get(&to) else {
+            return;
+        };
+        self.marks
+            .retain(|mark| then.iter().all(|old| old.seq != mark.seq));
+        self.marks.extend(then);
+        self.one_per_line();
+    }
+
+    /// What a macro that starts at a revision needs to give back at its end, see
+    /// [`Self::squash`].
+    pub(crate) fn base(&self) -> Vec<Mark> {
+        self.marks.clone()
+    }
+
+    /// The revisions from `len` on are one now, from the revision `base`, which had the bookmarks
+    /// `marks`.
+    pub(crate) fn squash(&mut self, base: usize, len: usize, marks: &[Mark]) {
+        // the ones removed by hand since are nowhere
+        let known = |mark: &&Mark| {
+            let mut all = self.left.values().flatten().chain(&self.marks);
+            all.any(|other| other.seq == mark.seq)
+        };
+        let marks: Vec<Mark> = marks.iter().filter(known).copied().collect();
+        self.left.retain(|&revision, _| revision < len);
+        if !marks.is_empty() {
+            self.left.insert(base, marks);
+        }
+    }
+
+    /// Of two bookmarks on a line, the older stays.
+    fn one_per_line(&mut self) {
+        self.marks.sort_by_key(|mark| (mark.pos, mark.seq));
+        let marks = self.marks.len();
+        self.marks.dedup_by_key(|mark| mark.pos);
+        self.lost |= self.marks.len() < marks;
     }
 
     /// Maps the bookmarks through `changes` from `old` to `new`: a bookmark whose whole line is
     /// deleted goes, the others stay on their line; of two bookmarks that end on the same line
     /// (joined lines), the older stays.
     pub(crate) fn apply(&mut self, old: &Rope, new: RopeSlice, changes: &ChangeSet) {
-        if self.0.is_empty() {
+        if self.marks.is_empty() {
             return;
         }
         // the deleted ranges, in the old text
@@ -81,7 +167,8 @@ impl Marks {
             }
         }
         let old = old.slice(..);
-        self.0.retain_mut(|mark| {
+        let lost = &mut self.lost;
+        self.marks.retain_mut(|mark| {
             let line = old.char_to_line(mark.pos.min(old.len_chars()));
             let start = old.line_to_char(line);
             let last = line + 1 >= old.len_lines();
@@ -96,15 +183,17 @@ impl Marks {
                     range.start <= start && range.end >= end && (!last || range.start < start)
                 })
             {
+                *lost = true;
                 return false;
             }
             // text inserted at the start of the line goes before it
             let moved = changes.map_pos(start, vortex_core::Assoc::After);
             mark.pos = new.line_to_char(new.char_to_line(moved.min(new.len_chars())));
+            // its line is a part of another
+            *lost |= mark.pos != moved;
             true
         });
-        self.0.sort_by_key(|mark| (mark.pos, mark.seq));
-        self.0.dedup_by_key(|mark| mark.pos);
+        self.one_per_line();
     }
 }
 
@@ -418,6 +507,62 @@ mod tests {
         // the newline between them
         change(&mut text, &mut marks, 3, 4, " ");
         assert_eq!(lines(&marks, &text), [(5, 0)]);
+    }
+
+    /// Leaves the revision `from` by the change, and arrives at `to`.
+    fn step_history(
+        text: &mut Rope,
+        marks: &mut Marks,
+        (from, to): (usize, usize),
+        (start, end, insert): (usize, usize, &str),
+    ) {
+        marks.leave();
+        change(text, marks, start, end, insert);
+        marks.left(from);
+        marks.arrive(to);
+    }
+
+    #[test]
+    fn a_deleted_line_that_comes_back_has_its_bookmark() {
+        let mut text = Rope::from("zero\none\ntwo\n");
+        let mut marks = marked(&text, &[1, 2]);
+        let delete = (5, 9, "");
+        let bring_back = (5, 5, "one\n");
+        step_history(&mut text, &mut marks, (0, 1), delete);
+        assert_eq!(lines(&marks, &text), [(1, 1)]);
+        step_history(&mut text, &mut marks, (1, 0), bring_back);
+        assert_eq!(lines(&marks, &text), [(0, 1), (1, 2)]);
+        // redone and undone again
+        step_history(&mut text, &mut marks, (0, 1), delete);
+        assert_eq!(lines(&marks, &text), [(1, 1)]);
+        // set while the other was gone: it stays
+        marks.insert(text.slice(..), 0, 7);
+        step_history(&mut text, &mut marks, (1, 0), bring_back);
+        assert_eq!(lines(&marks, &text), [(0, 1), (1, 2), (7, 0)]);
+        // removed by hand: no undo brings it back
+        marks.remove(0);
+        step_history(&mut text, &mut marks, (0, 1), delete);
+        step_history(&mut text, &mut marks, (1, 0), bring_back);
+        assert_eq!(lines(&marks, &text), [(1, 2), (7, 0)]);
+    }
+
+    #[test]
+    fn a_joined_line_split_again_has_its_bookmark() {
+        let mut text = Rope::from("one\ntwo\n");
+        let mut marks = marked(&text, &[1]);
+        step_history(&mut text, &mut marks, (0, 1), (3, 4, " "));
+        assert_eq!(lines(&marks, &text), [(0, 0)]);
+        step_history(&mut text, &mut marks, (1, 0), (3, 4, "\n"));
+        assert_eq!(lines(&marks, &text), [(0, 1)]);
+    }
+
+    #[test]
+    fn nothing_is_kept_of_a_change_that_loses_nothing() {
+        let mut text = Rope::from("zero\none\ntwo\n");
+        let mut marks = marked(&text, &[1, 2]);
+        step_history(&mut text, &mut marks, (0, 1), (0, 5, ""));
+        step_history(&mut text, &mut marks, (1, 2), (0, 0, "new\n"));
+        assert!(marks.left.is_empty());
     }
 
     #[test]
