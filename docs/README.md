@@ -22,6 +22,9 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 
 | Page | What it covers |
 | --- | --- |
+| [The interface](guide/interface.md) | The parts of the screen: statusline, message area, mode bar, menus and key help |
+| [Windows and screens](guide/windows-and-screens.md) | Splits, and the full-window views that are not text |
+| [Pickers](guide/pickers.md) | Finding files, buffers, symbols and commands; the command palette |
 | [Dashboard](guide/dashboard.md) | The menu that Vortex opens on |
 
 ### Editing
@@ -43,6 +46,12 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | [The file tree](guide/file-tree.md) | Browsing and changing files and folders |
 | [History and bookmarks](guide/history-and-bookmarks.md) | Going back to where you were |
 | [Hex view](guide/hex-view.md) | Looking at and patching binary files |
+
+### Code
+
+| Page | What it covers |
+| --- | --- |
+| [Terminals](guide/terminals.md) | A shell inside the editor |
 
 ### Git
 
