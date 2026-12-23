@@ -245,7 +245,7 @@ fn read(editor: &Editor, request: &Request) -> anyhow::Result<Read> {
 /// The line of the before version that line `line` of the after version comes from, by the
 /// hunks from before to after: the start of the hunk it is in (or where the hunk removed
 /// lines), else shifted by the lines the hunks above it added and removed.
-fn to_before(line: u32, hunks: &[LineHunk]) -> u32 {
+pub(crate) fn to_before(line: u32, hunks: &[LineHunk]) -> u32 {
     let mut shift: i64 = 0;
     for hunk in hunks {
         if hunk.after.is_empty() && line == hunk.after.start {
