@@ -176,6 +176,8 @@ pub enum Message {
     /// A job of a plan of this round is done (answered, failed or dropped): for the header's
     /// counts.
     Done(Job, u64),
+    /// What a level of a package offers, so far (see [`vortex_codex::available`]).
+    Offered(vortex_codex::model::Offers),
     /// The map, made again from the model in the background.
     Built(Box<super::session::Map>),
     /// The history walk is this many commits in.
@@ -373,23 +375,16 @@ impl Gather {
                 function,
                 server,
             } => {
-                let Some(client) = plan.servers.get(*server) else {
-                    return None;
-                };
-                let Some(symbol) = self
+                let client = plan.servers.get(*server)?;
+                let symbol = self
                     .function(client, file, *generation, function, plan, symbols_of)
-                    .await
-                else {
-                    return None;
-                };
+                    .await?;
                 let (Some(text), Some(config)) =
                     (self.text(file, &plan.texts).await, self.config(file))
                 else {
                     return None;
                 };
-                let Some((uri, _document)) = self.document(client, file, &text, &plan.texts) else {
-                    return None;
-                };
+                let (uri, _document) = self.document(client, file, &text, &plan.texts)?;
                 let sites = vortex_codex::syntax::sites(
                     &self.loader,
                     file,
@@ -431,21 +426,12 @@ impl Gather {
                 function,
                 server,
             } => {
-                let Some(client) = plan.servers.get(*server) else {
-                    return None;
-                };
-                let Some(symbol) = self
+                let client = plan.servers.get(*server)?;
+                let symbol = self
                     .function(client, file, *generation, function, plan, symbols_of)
-                    .await
-                else {
-                    return None;
-                };
-                let Some(text) = self.text(file, &plan.texts).await else {
-                    return None;
-                };
-                let Some((uri, _document)) = self.document(client, file, &text, &plan.texts) else {
-                    return None;
-                };
+                    .await?;
+                let text = self.text(file, &plan.texts).await?;
+                let (uri, _document) = self.document(client, file, &text, &plan.texts)?;
                 let (callers, error) = match asks::incoming_calls(client, &uri, symbol.name_at)
                     .await
                 {
@@ -480,9 +466,7 @@ impl Gather {
                 generation,
                 server,
             } => {
-                let Some(client) = plan.servers.get(*server) else {
-                    return None;
-                };
+                let client = plan.servers.get(*server)?;
                 let (Some(text), Some(config)) =
                     (self.text(file, &plan.texts).await, self.config(file))
                 else {
@@ -499,10 +483,7 @@ impl Gather {
                 let found = if sites.imports.is_empty() {
                     Ok(Vec::new())
                 } else {
-                    let Some((uri, _document)) = self.document(client, file, &text, &plan.texts)
-                    else {
-                        return None;
-                    };
+                    let (uri, _document) = self.document(client, file, &text, &plan.texts)?;
                     asks::imports(
                         client,
                         &self.root,
@@ -539,21 +520,12 @@ impl Gather {
                 server,
                 ..
             } => {
-                let Some(client) = plan.servers.get(*server) else {
-                    return None;
-                };
-                let Some(symbol) = self
+                let client = plan.servers.get(*server)?;
+                let symbol = self
                     .function(client, file, *generation, path, plan, symbols_of)
-                    .await
-                else {
-                    return None;
-                };
-                let Some(text) = self.text(file, &plan.texts).await else {
-                    return None;
-                };
-                let Some((uri, _document)) = self.document(client, file, &text, &plan.texts) else {
-                    return None;
-                };
+                    .await?;
+                let text = self.text(file, &plan.texts).await?;
+                let (uri, _document) = self.document(client, file, &text, &plan.texts)?;
                 let at = symbol.name_at;
                 let answer = match relation {
                     Relation::Implementations => asks::implementations(client, &uri, at).await,

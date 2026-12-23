@@ -40,6 +40,8 @@ use vortex_view::Editor;
 
 use super::gather::{Gather, Job, Message, Plan};
 
+pub mod available;
+
 /// The least time between two rebuilds of the graph while answers stream in.
 pub const REBUILD: Duration = Duration::from_millis(150);
 
@@ -79,17 +81,19 @@ pub struct Map {
 
 impl Map {
     fn new(model: &Model, layout: Option<Layout>) -> Self {
-        let (graph, to_graph) = model.graph();
-        let mut pairs: Vec<(NodeId, GraphId)> = to_graph.iter().map(|(&m, &g)| (m, g)).collect();
-        pairs.sort();
-        let mut to_model = HashMap::new();
-        for (model_id, graph_id) in pairs {
-            to_model.entry(graph_id).or_insert(model_id);
-        }
+        let (mut graph, mut to_graph) = model.graph();
         // a layout is kept only while the graph has the same nodes (only edges arrived)
         let layout = layout
             .filter(|layout| layout.len() == graph.len())
             .unwrap_or_else(|| vortex_codex_layout::layout(&graph));
+        // what packages offer is listed, and has no place on the map: the layout is without it
+        model.offers_to_graph(&mut graph, &mut to_graph);
+        let mut to_model = HashMap::new();
+        let mut pairs: Vec<(NodeId, GraphId)> = to_graph.iter().map(|(&m, &g)| (m, g)).collect();
+        pairs.sort();
+        for (model_id, graph_id) in pairs {
+            to_model.entry(graph_id).or_insert(model_id);
+        }
         let facts = Facts::new(&graph);
         Self {
             graph,
@@ -169,6 +173,8 @@ pub struct Session {
     pub untold: HashSet<NodeId>,
     /// The servers waited for until they have.
     settling: HashSet<vortex_lsp::LanguageServerId>,
+    /// What packages offer, being asked: stopped with the gathering.
+    offering: Vec<available::Asked>,
     /// The repository's Folio documents, read as text for the Index (see
     /// docs/guide/codex/folio-documents.md): when the Index first draws, again after
     /// [`folio_docs_changed`].
@@ -394,6 +400,7 @@ impl Session {
             restarts: 0,
             folio: None,
             folio_docs: None,
+            offering: Vec::new(),
             servers_started: false,
             ready_servers: 0,
             settling: HashSet::new(),
@@ -532,6 +539,7 @@ impl Session {
     /// Stops the gathering task: what it was asked and didn't answer is asked again next time.
     fn stop(&mut self) {
         self.task = None;
+        self.offering.clear();
         if let Some(model) = &mut self.model {
             model.reset_loading();
         }
@@ -736,6 +744,13 @@ impl Session {
                     // walked again when a file's Bibliography shows it; the counts stay meanwhile
                     if let Some(model) = &mut self.model {
                         model.set_history(History::NotAsked);
+                    }
+                }
+                Message::Offered(offers) => {
+                    if let Some(model) = &mut self.model {
+                        model.set_offers(offers);
+                        // no node of the map: its layout stays
+                        self.dirty_edges = true;
                     }
                 }
                 Message::Built(map) => {

@@ -95,6 +95,9 @@ fn add(editor: &mut Editor, ids: &[NodeId], story: Option<Story>) -> anyhow::Res
         };
         let mut graph_ids = Vec::new();
         for &id in ids {
+            if model.is_only_offered(id) {
+                anyhow::bail!("{} isn't used by the repository", model.node(id).name);
+            }
             let Some(&graph_id) = map.to_graph.get(&id) else {
                 anyhow::bail!("{} isn't in Codex's map yet", model.node(id).name);
             };

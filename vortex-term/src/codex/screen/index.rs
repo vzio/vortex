@@ -56,7 +56,7 @@ use vortex_view::{
 
 use super::super::animate;
 use super::super::session::{self, Map, Session, Wants};
-use super::{live_children, Codex, KeyResult, Place};
+use super::{available, live_children, Codex, KeyResult, Place};
 use crate::folios::runs::store::{self, Store};
 use crate::folios::scan::Documents;
 
@@ -182,6 +182,10 @@ impl Codex {
                 Some(Load::Failed(error)) => format!("no symbols: {error}"),
                 _ => loading,
             },
+            SectionKind::Available => return available::note(session, editor, model, id),
+            SectionKind::Members if file.is_none() => {
+                return available::note(session, editor, model, id)
+            }
             SectionKind::Members | SectionKind::Folios | SectionKind::Outline => return None,
             SectionKind::Imports => {
                 if !answers(Ask::Definition) {
@@ -329,8 +333,8 @@ impl Codex {
         let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
         // the focus lists the cursor, else the cursor's parent is the focus
         let (focus, cursor) = (
-            Self::graph_id(map, model, self.place.focus),
-            Self::graph_id(map, model, self.place.cursor),
+            Self::index_id(map, model, self.place.focus),
+            Self::index_id(map, model, self.place.cursor),
         );
         if self.place.cursor != self.place.focus
             && self.place.cursor != Model::ROOT
@@ -368,7 +372,8 @@ impl Codex {
                     section: 0,
                     camera: None,
                 };
-                self.want_section = None;
+                // what it offers, once it is there
+                self.want_section = Some(SectionKind::Available);
                 self.package = None;
             }
         }
@@ -400,12 +405,12 @@ impl Codex {
                 }
             }
         }
-        let focus = Self::graph_id(map, model, self.place.focus);
+        let focus = Self::index_id(map, model, self.place.focus);
         // laid out again at once when it moved the cursor (onto the first item, when it waited
         // on the focus): the notes are the new cursor's
         let mut hovered = None;
         for _ in 0..2 {
-            let cursor = Self::graph_id(map, model, self.place.cursor);
+            let cursor = Self::index_id(map, model, self.place.cursor);
             let mut view = IndexView::new(focus, width, height);
             view.cursor = Some((self.place.section, cursor));
             view.scroll = self.scroll;
@@ -507,6 +512,20 @@ impl Codex {
             self.place.cursor = model_id;
             self.place.section = section;
         }
+        // a package is still waited for where the drawing itself put the cursor: only a key, or
+        // another place, ends the wait
+        if let Some((_, at)) = &mut self.package {
+            *at = self.place;
+        }
+        // the section waited for has an item now: the cursor goes to it in the next frame
+        let arrived = self.want_section.is_some_and(|kind| {
+            let column = self.index.as_ref().and_then(|(_, _, index)| index.middle());
+            let mut sections = column.into_iter().flat_map(|column| &column.sections);
+            sections.any(|section| section.kind == kind && !section.items.is_empty())
+        });
+        if arrived {
+            vortex_event::request_redraw();
+        }
         let info = match self.document(&docs, map) {
             Some(at) => {
                 let entry = &docs.entries[at];
@@ -558,6 +577,11 @@ impl Codex {
             .any(|&id| matches!(model.node(id).kind, NodeKind::File { .. }));
         if file_shown {
             session.want_history();
+        }
+        // what packages offer, once its section shows
+        let index = self.index.as_ref().map(|(_, _, index)| index);
+        for id in available::shown(index?, session.map.as_ref()?) {
+            session.want_offers(editor, id);
         }
         let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
         // what to ask next, when the place or the map changed
@@ -1262,6 +1286,8 @@ impl Codex {
         enum Enter {
             Open(PathBuf, Option<usize>),
             Go(Place),
+            /// Offered by a package, its source not found.
+            Unplaced(String),
             Docs(NodeId),
             Down,
         }
@@ -1276,7 +1302,7 @@ impl Codex {
                 let entry = &docs.entries[self.document(docs, map)?];
                 let line = match self.place.focus == Model::ROOT {
                     true => None,
-                    false => entry.first_mention(&map.graph.path(Self::graph_id(
+                    false => entry.first_mention(&map.graph.path(Self::index_id(
                         map,
                         model,
                         self.place.focus,
@@ -1312,6 +1338,14 @@ impl Codex {
                 }
                 Some(SectionKind::Dependencies) => return Some(Enter::Go(into)),
                 Some(SectionKind::Used) => return Some(Enter::Docs(cursor)),
+                Some(SectionKind::Available | SectionKind::Members)
+                    if model.offered(cursor).is_some() =>
+                {
+                    return Some(match available::source(model, cursor) {
+                        Some(place) => Enter::Open(place.path, Some(place.at.0 as usize)),
+                        None => Enter::Unplaced(node.name.clone()),
+                    });
+                }
                 Some(kind) if kind.is_relation() => {
                     if matches!(node.kind, NodeKind::Dependency) {
                         return Some(Enter::Go(into));
@@ -1344,6 +1378,11 @@ impl Codex {
             }
             Some(Enter::Docs(part)) => {
                 self.show_docs(part, cx);
+                KeyResult::Consumed
+            }
+            Some(Enter::Unplaced(name)) => {
+                cx.editor
+                    .set_error(format!("{name}: its place in the package isn't known"));
                 KeyResult::Consumed
             }
             Some(Enter::Down) | None => {

@@ -43,6 +43,7 @@ mod test {
     mod codex;
     mod codex_animation_settings;
     mod codex_animations;
+    mod codex_available;
     mod codex_bibliography;
     mod codex_cold;
     mod codex_facts;
