@@ -143,8 +143,3 @@ named after a hash of its path. Moving a workspace therefore loses its trust. Se
 
 [`[editor.workspace-trust]`](../reference/configuration.md#editorworkspace-trust) has `level`,
 `prompt` and `trusted`.
-
-## Limitations
-
-- When Vortex starts in a stale workspace, the message about the changed files can be replaced at
-  once by another one, and only `[⚠]` remains.
