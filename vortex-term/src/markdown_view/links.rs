@@ -48,14 +48,16 @@ impl MarkdownView {
     /// `Enter`: follows the selected link, or the reading line's first.
     pub(super) fn follow(&mut self, cx: &mut commands::Context) {
         let page = &self.laid.as_ref().unwrap().page;
-        let links = page.lines[self.reading].links();
+        // an empty file's page has no line
+        let line = page.lines.get(self.reading);
+        let links = line.map(|line| line.links()).unwrap_or_default();
         let index = match self.selected {
             Some((line, i)) if line == self.reading => links.get(i).map(|link| link.2),
             _ => links.first().map(|link| link.2),
         };
         // a line of a Folio document's snippet goes where its caption does
         let index = index.or_else(|| {
-            let block = page.lines[self.reading].code?;
+            let block = line?.code?;
             page.code_blocks[block].link
         });
         let Some(link) = index else {
