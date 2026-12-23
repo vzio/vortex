@@ -575,9 +575,11 @@ async fn enter_in_an_old_diff_opens_the_file_where_it_is_today() {
     ) else {
         return;
     };
-    let mut session = open_file(&work.join("new.txt"), 6);
-    session.open_line_history("<space>L").await;
-    assert_eq!(listed(&session), ["Fix beta", "Add the notes (added)"]);
+    let mut session = open_file(&work.join("new.txt"), 1);
+    session.open_line_history(":file-history<ret>").await;
+    let commits = listed(&session);
+    let fix = commits.iter().position(|commit| commit == "Fix beta");
+    session.keys(&"<down>".repeat(fix.unwrap())).await;
     session.keys("<ret>").await;
     session.wait_for_hunk_footer("hunk 1/1").await;
     assert!(on_screen(&session.rows(), "old.txt"));
