@@ -81,10 +81,10 @@
         if [[ -e src/scanner.cc ]]; then
           $CXX -c src/scanner.cc -o scanner.o $FLAGS
         elif [[ -e src/scanner.c ]]; then
-          $CC -c src/scanner.c -o scanner.o $FLAGS
+          $CC -std=gnu17 -c src/scanner.c -o scanner.o $FLAGS
         fi
 
-        $CC -c src/parser.c -o parser.o $FLAGS
+        $CC -std=gnu17 -c src/parser.c -o parser.o $FLAGS
         $CXX -shared -o $SHARED_LIB *.o
 
         runHook postBuild
