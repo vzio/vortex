@@ -57,8 +57,7 @@ Keys: `d` `x` `~` `` ` `` `` <A-`> `` `J` `<gt>` `<lt>` `<C-c>` `insert:<C-w>`
 Vortex selects first and acts second. So far the selection was just the cursor, one character, and
 `d` deletes it. `x` selects the whole line (press it again to add the next one). On an empty line
 `x` selects just that line, so a selection can start on the blank line above a block
-(upstream Helix also takes the next line there; this fork doesn't). The commands of this chapter act on
-whatever is selected:
+(Helix takes the next line there too). The commands of this chapter act on whatever is selected:
 
 - `xd` deletes lines;
 - `~` switches the case, `` ` `` sets lower case and `` <A-`> `` upper case;
@@ -100,7 +99,7 @@ can keep several texts at once. `<C-r>` followed by a register name pastes in in
 system clipboard works the same way with `<space>y` and `<space>p`. The lessons mention it, but
 no exercise touches your clipboard.
 
-To move text a short way, this fork has a move mode: `M` starts it, `j` and `k` carry the
+To move text a short way, there is a move mode: `M` starts it, `j` and `k` carry the
 selected lines down and up, `h` and `l` carry the selection left and right within its line (a bare
 cursor takes its character; with a count, further), and `<esc>` leaves it. Unlike `d` and `P`, it
 leaves the registers alone.
@@ -131,13 +130,13 @@ How to get somewhere without counting lines or columns:
   also inside longer words. A match is a selection, so `c`
   changes it, and `n.` repeats that on the next one. In select mode (`v`), `n` and `N` add the
   next match as one more selection instead, so one `c` changes them all;
-- coming back: a search is a jump, and `ga` (this fork's history) returns to where you were
+- coming back: a search is a jump, and `ga` returns to where you were
   before it;
 - the ends of the file: `gg` and `ge`;
 - a word you can see: `gw` labels every word on screen and two letters jump there. The case of the
-  letters is this fork's option: an uppercase first one puts the cursor at the word's start, an
+  letters is an option: an uppercase first one puts the cursor at the word's start, an
   uppercase second one takes the WORD around it (up to the spaces);
-- the changes since the last commit (this fork's diff view): `<space>=` shows them, `n` and `N`
+- the changes since the last commit (the diff view): `<space>=` shows them, `n` and `N`
   jump between its hunks as between matches, and `r` reverts a hunk, as an edit `u` undoes.
 
 The history picker (`gA`), bookmarks (`<C-s>`, `<C-i>`, `<C-o>`, the `<space>j` picker), `12G`
@@ -224,7 +223,7 @@ Keys: `Q` `q`
 macro is any edit you can describe once and repeat on text that isn't regular enough for
 multiple selections.
 
-This fork's literal register `=` (`"=y`, then `"=P` in a recording) keeps a text for the macro
+The literal register `=` (`"=y`, then `"=P` in a recording) keeps a text for the macro
 to paste, whatever the default register holds when it replays.
 
 Assumes: chapters 1-10.

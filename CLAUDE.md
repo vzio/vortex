@@ -23,7 +23,7 @@ in the chapter where it fits. A feature that doesn't change text (a picker, a vi
 [Practice exercises](docs/development/practice-exercises.md) and
 [`runtime/practice/CURRICULUM.md`](runtime/practice/CURRICULUM.md) before you write one: the format,
 the rules the replay test checks, how lessons and hints are written, and how to try a solution.
-Replay rather than reason. The lesson of a feature that upstream doesn't have says it is this fork's.
+Replay rather than reason.
 
 ## Every change a user sees is documented
 

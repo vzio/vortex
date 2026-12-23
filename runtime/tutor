@@ -44,7 +44,7 @@
  then :q, and open it again with vx /tmp/tutor.txt.
 
  vx alone, or vx FOLDER (which also makes FOLDER the working
- directory), opens on the dashboard (this fork): the project's
+ directory), opens on the dashboard: the project's
  branch, remote, uncommitted changes and languages in a git
  repository, and a key for each way to start. It is drawn over
  everything and takes every key: typing does nothing, and the
@@ -288,7 +288,7 @@
   g.             the last change
   gw             a two-letter label on every word: type a label
                  to jump there, Esc to cancel. The case of the
-                 label says more (fork): ab selects the word,
+                 label says more: ab selects the word,
                  cursor at its end; Ab with the cursor at its
                  start; aB selects the WORD around it (all up
                  to spaces: foo.bar); AB the WORD, cursor at
@@ -352,14 +352,14 @@
   C-w f  C-w F   open the file under the cursor in a split, a
                  vertical split
   C-w V          the Markdown page of this file in a vertical
-                 split (this fork, section 5)
+                 split (section 5)
   C-w =          the diff of this file in a vertical split
-                 (this fork, section 12)
+                 (section 12)
 
   :vs PATH       open a file in a vertical split (:hs for
                  horizontal)
 
- A window shows either text or a screen (this fork): a terminal,
+ A window shows either text or a screen: a terminal,
  a diff, a rendered page or the debug panel. A screen opens in
  the window you are in and covers it, or in a split or at the
  edge (terminals and the debug panel, set in [editor.terminal]
@@ -397,10 +397,10 @@
  next line by surprise. Afoo<esc> leaves the cursor on the
  break, so a then types bar after a space, while i continues
  the same word: foobar. The space is only kept if text
- follows. (This fork.) The same goes for space p and space P.
+ follows. The same goes for space p and space P.
 
  To point someone at code, yank where it is rather than what
- it is (this fork):
+ it is:
 
   space :        yank file:lines, as src/main.rs:12-14
 
@@ -454,8 +454,8 @@
   :diffget       put the change under the cursor back as it was
   space g        pick a changed file, staged or not; C-g there
                  shows its diff
-  space =        this file next to its last commit, side by side
-                 (fork): n N go from change to change, q or Esc
+  space =        this file next to its last commit, side by side:
+                 n N go from change to change, q or Esc
                  close it, back to the file; in a window narrower
                  than 120 columns the sides are stacked, one above
                  the other, and t switches by hand (C-w = opens it
@@ -463,7 +463,7 @@
                  change, and
                  S U R the whole file. A revert is an edit of the
                  file: u in its buffer brings it back
-  space l        the commit log (fork): Enter lists the changes
+  space l        the commit log: Enter lists the changes
                  of a commit, one row per change under a line
                  per file, marked + adds, - removes, -+ both,
                  ++ new file, -- deleted file. w b jump to the
@@ -477,9 +477,9 @@
                  filter, a hash (4 hex digits or more) finds
                  the commit
   space B        who changed each line, when, and in which
-                 commit (fork)
+                 commit
   space L        the history of the cursor's line, or of the
-                 selected lines (fork, :line-history): only the
+                 selected lines (:line-history): only the
                  commits that changed them, the one that added
                  them last, marked (added). Enter shows the diff
                  right at the change, o the whole commit. % in it
@@ -489,15 +489,15 @@
                  (:file-history)
   < >            in the commit log's lists of changes, their
                  diffs and the line and file histories: the file
-                 as it was before, after the commit (fork). It is
+                 as it was before, after the commit. It is
                  read-only, its changes marked ┃, and ]g [g go
                  through them; y and C-y work, q closes it and
                  brings the list back
-  :wt            the repository's worktrees (fork, :worktrees):
+  :wt            the repository's worktrees (:worktrees):
                  the current one first, then the most recently
                  changed, each with its uncommitted changes and
                  unpushed commits; Enter goes to one, like :cd
-  :watch         follow an agent at work (fork, vx --watch, w
+  :watch         follow an agent at work (vx --watch, w
                  on the dashboard): each change it makes is
                  opened, jumped to and flashed, and marked ┃
                  in the gutter. It is a mode, with a bar at the
@@ -520,7 +520,7 @@
 
  A file another program changed is reloaded when you come back
  to it, unless you changed it too: then :reload takes the new
- version from the disk, and :write! keeps yours (fork).
+ version from the disk, and :write! keeps yours.
 
 
 
@@ -997,7 +997,7 @@
  incomplete" means the server could not resolve every call or
  import it saw.
 
- The Archive (this fork's) is the history of the repository:
+ The Archive is the history of the repository:
  the graph of its commits, and the Atlas as it was at each.
  :archive opens it, and so does a in Codex, on the file or
  folder under the cursor. It plays the history first.

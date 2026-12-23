@@ -6,7 +6,7 @@ lesson = """
 In move mode `h` and `l` also carry the selection along its line, one character
 per press: a bare cursor takes the character under it, and a count goes further.
 `j` and `k` still move the line, all in one visit to the mode, and the yank is
-left alone. (Moving sideways is a feature of this fork.)
+left alone.
 """
 language = "python"
 start = '''
