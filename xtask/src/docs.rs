@@ -1,8 +1,7 @@
 //! `cargo xtask docs`: the tables of `docs/reference/` that come from the code.
 //!
 //! A page holds its prose, and between `<!-- generated: NAME -->` and `<!-- end -->` a table this
-//! writes. [`outdated`] is what the test at the end asks: does a committed table differ from the
-//! code?
+//! writes. The tests at the end fail when a committed table differs from the code.
 
 use std::{collections::BTreeSet, fs};
 
