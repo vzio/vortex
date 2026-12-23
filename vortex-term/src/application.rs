@@ -485,6 +485,7 @@ impl Application {
             // the sake of locals highlighting.
             let lang_loader = vortex_core::config::user_lang_loader(&self.editor.workspace_trust)?;
             self.editor.syn_loader.store(Arc::new(lang_loader));
+            self.editor.themes.languages.forget_loaded();
             Self::load_configured_theme(
                 &mut self.editor,
                 &default_config,

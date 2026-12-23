@@ -259,3 +259,63 @@ async fn the_diff_keeps_the_main_theme() {
     session.keys("<esc>").await;
     assert_language_theme(&session, "gruvbox");
 }
+
+fn make_themed(parent: &Path) -> PathBuf {
+    let work = parent.join("themed");
+    std::fs::create_dir_all(work.join(".vortex")).unwrap();
+    std::fs::create_dir_all(work.join("themes")).unwrap();
+    std::fs::write(work.join(".vortex").join("languages.toml"), MINE).unwrap();
+    std::fs::write(work.join("a.rs"), "fn main() {}\n").unwrap();
+    std::fs::write(
+        work.join("config.toml"),
+        "[editor]\ntrue-color = true\n\n[editor.workspace-trust]\nlevel = \"insecure\"\n",
+    )
+    .unwrap();
+    write_mine(&work, "#111111");
+    work
+}
+
+const MINE: &str = "[[language]]\nname = \"rust\"\ntheme = \"mine\"\n";
+
+/// Writes the theme `mine`, with `background` as its background.
+fn write_mine(work: &Path, background: &str) {
+    let text = format!(
+        "\"ui.selection\" = {{ bg = \"#333333\" }}\n\"ui.background\" = {{ bg = \"{background}\" }}\n"
+    );
+    std::fs::write(work.join("themes").join("mine.toml"), text).unwrap();
+}
+
+/// `:config-reload` reads a language's theme again.
+#[tokio::test(flavor = "multi_thread")]
+async fn config_reload_reads_a_languages_theme_again() {
+    let Some(work) = Repo::enter_with(
+        module_path!(),
+        "config_reload_reads_a_languages_theme_again",
+        make_themed,
+    ) else {
+        return;
+    };
+    // (the test is alone in its process: the configuration file is its own)
+    vortex_loader::initialize_config_file(Some(work.join("config.toml")));
+    let mut config = test_config();
+    config.editor.true_color = true;
+    let app = AppBuilder::new()
+        .with_config(config)
+        .with_file(work.join("a.rs"), None)
+        .with_lang_loader(test_syntax_loader(Some(MINE.into())))
+        .build()
+        .unwrap();
+    let mut session = Session::with_app(app);
+    session.app.editor.themes.loader =
+        std::sync::Arc::new(vortex_view::theme::Loader::new(&[work.clone()]));
+    session.first_frame().await;
+    assert_language_theme(&session, "mine");
+    let background = |session: &Session| session.app.editor.theme.get("ui.background").bg;
+    let before = background(&session);
+
+    write_mine(&work, "#222222");
+    session.keys(":config-reload<ret>").await;
+    assert_eq!(status(&session.app), "Config refreshed");
+    assert_language_theme(&session, "mine");
+    assert_ne!(background(&session), before);
+}
