@@ -108,9 +108,12 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 
 | Page | What it lists |
 | --- | --- |
+| [Configuration](reference/configuration.md) | Every setting |
 | [Keymap](reference/keymap.md) | Every default key, by mode and menu |
 | [Commands](reference/commands.md) | Every command |
 | [Language support](reference/language-support.md) | What Vortex can do with each language |
+| [Files](reference/files.md) | Every file that Vortex reads or writes |
+| [Command line](reference/command-line.md) | The arguments of `vx`, and the environment variables |
 
 ## Development
 
