@@ -500,13 +500,22 @@ fn status(repo: &Repository, f: impl Fn(Result<FileChange>) -> bool) -> Result<(
         .filter(|change| matches!(change, FileChange::Conflict { .. }))
         .map(|change| change.path().to_path_buf())
         .collect();
-    let unstaged = unstaged.into_iter().filter_map(|change| match change {
-        FileChange::Untracked { path } if conflicts.contains(&path) => None,
-        FileChange::Renamed { from_path, to_path } if conflicts.contains(&to_path) => {
-            Some(FileChange::Deleted { path: from_path })
+    // Nor is a file that HEAD has the new place of another: it was removed from the index only.
+    let mut alone = Vec::with_capacity(unstaged.len());
+    for change in unstaged {
+        match change {
+            FileChange::Untracked { path } if conflicts.contains(&path) => {}
+            FileChange::Renamed { from_path, to_path } if conflicts.contains(&to_path) => {
+                alone.push(FileChange::Deleted { path: from_path });
+            }
+            FileChange::Renamed { from_path, to_path } if staged.contains_key(&to_path) => {
+                alone.push(FileChange::Deleted { path: from_path });
+                alone.push(FileChange::Untracked { path: to_path });
+            }
+            change => alone.push(change),
         }
-        change => Some(change),
-    });
+    }
+    let unstaged = alone;
 
     for change in unstaged {
         let change = match staged.remove(change.path()) {
