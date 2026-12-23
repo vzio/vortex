@@ -350,7 +350,7 @@ fn check_selections(app: &Application) -> Result<(), String> {
 }
 
 /// The updated tree highlights what a new parse does, unless tree-sitter itself made another tree
-/// of the same text (`random_edits.rs` in `vortex-core` looks into the layers).
+/// of the same text or gave up on matches of a query (`random_edits.rs` in `vortex-core` looks into the layers).
 fn check_syntax(doc: &Document, loader: &Loader) -> Result<(), String> {
     let text = doc.text().slice(..);
     let (Some(syntax), Some(language)) = (doc.syntax(), doc.language_config()) else {
@@ -392,7 +392,7 @@ fn check_syntax(doc: &Document, loader: &Loader) -> Result<(), String> {
         spans
     };
     let (is, should) = (highlights(syntax), highlights(&parsed));
-    if is == should || nodes(syntax) != nodes(&parsed) {
+    if is == should || parsed.gave_up() || syntax.gave_up() || nodes(syntax) != nodes(&parsed) {
         return Ok(());
     }
     let first = is.iter().zip(&should).find(|(is, should)| is != should);

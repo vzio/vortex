@@ -109,6 +109,13 @@ impl Syntax {
         })
     }
 
+    /// Whether a query had more matches under way than its cursor follows, and gave some up: another
+    /// way to the same text can find those. For tests.
+    #[doc(hidden)]
+    pub fn gave_up(&self) -> bool {
+        self.layers.iter().any(|(_, data)| data.incomplete)
+    }
+
     /// Reset all `LayerUpdateFlags` and remove all untouched layers
     fn prune_dead_layers(&mut self) {
         self.layers
