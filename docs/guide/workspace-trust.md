@@ -111,15 +111,19 @@ pattern.
 
 ## Changes after you trust
 
-Vortex records a checksum of every file under `.vortex/` when you trust a workspace. If any of them
-changes afterwards, by a checkout or by your own edit, the workspace is stale: its local
-configuration is not loaded, its saved macros are hidden and its git filters are not run. Language
-servers still start. Vortex says so when you open a file:
+Vortex records a checksum of every file under `.vortex/` when you trust a workspace, except the
+[Folio documents](codex/folio-documents.md) in `.vortex/folios/`. If any of these files changes
+afterwards, by a checkout or by your own edit, the workspace is stale: its local configuration is
+not loaded, its saved macros are hidden and its git filters are not run. Language servers still
+start. Vortex says so when you open a file:
 
 ```text
 Workspace `.vortex/` config changed since `:workspace-trust`. Local config not loaded. Run
 `:workspace-trust` to re-allow.
 ```
+
+A Folio document configures nothing, and its commands run only when you press the key on them, so
+documents can be added, edited and saved without affecting the trust.
 
 Read the changes, then run `:workspace-trust` again. Saving or deleting a macro with Vortex's
 commands does not make a trusted workspace stale.
