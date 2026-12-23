@@ -49,6 +49,9 @@ pub(super) fn watch_clear(
     if event != PromptEvent::Validate {
         return Ok(());
     }
+    if cx.editor.watch.session.is_none() {
+        bail!("no watch session");
+    }
     let watching = cx.editor.watch.live().is_some();
     crate::watch::clear(cx.editor);
     cx.editor.set_status(if watching {
