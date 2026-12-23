@@ -6,7 +6,6 @@ use std::fmt::Display;
 use std::fs;
 use std::io::Error as IOError;
 use toml::de::Error as TomlError;
-use vortex_loader::merge_toml_values;
 use vortex_view::{document::Mode, theme};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -70,6 +69,24 @@ impl Default for Config {
     }
 }
 
+/// The workspace's `[editor]` (`local`) over the user's: tables are combined key by key, down to
+/// `depth`, and anything else of the workspace's replaces the user's, a list too.
+fn apply_workspace(global: toml::Value, local: toml::Value, depth: usize) -> toml::Value {
+    match (global, local) {
+        (toml::Value::Table(mut global), toml::Value::Table(local)) if depth > 0 => {
+            for (key, value) in local {
+                let value = match global.remove(&key) {
+                    Some(global) => apply_workspace(global, value, depth - 1),
+                    None => value,
+                };
+                global.insert(key, value);
+            }
+            toml::Value::Table(global)
+        }
+        (_, local) => local,
+    }
+}
+
 #[derive(Debug)]
 pub enum ConfigLoadError {
     BadConfig(TomlError),
@@ -116,7 +133,7 @@ impl Config {
                     (None, Some(val)) | (Some(val), None) => {
                         val.try_into().map_err(ConfigLoadError::BadConfig)?
                     }
-                    (Some(global), Some(local)) => merge_toml_values(global, local, 3)
+                    (Some(global), Some(local)) => apply_workspace(global, local, 3)
                         .try_into()
                         .map_err(ConfigLoadError::BadConfig)?,
                 };
@@ -340,6 +357,26 @@ mod tests {
             ),
             Err(ConfigLoadError::Error(err)) if err.kind() == std::io::ErrorKind::NotFound
         ));
+    }
+
+    #[test]
+    fn a_list_of_the_workspace_config_replaces_the_users() {
+        let global = "[editor]\nshell = [\"bash\", \"-c\"]\nrulers = [80]\n\
+                      [editor.statusline]\nleft = [\"mode\"]\ncenter = [\"file-name\"]\n";
+        let local = "[editor]\nshell = [\"zsh\", \"-c\"]\n\
+                     [editor.statusline]\nleft = [\"spinner\"]\n";
+        let config = Config::load(Ok(&global.to_owned()), Ok(local.to_owned())).unwrap();
+        assert_eq!(config.editor.shell, ["zsh", "-c"]);
+        assert_eq!(
+            config.editor.statusline.left,
+            [vortex_view::editor::StatusLineElement::Spinner]
+        );
+        // what the workspace leaves unsaid stays the user's
+        assert_eq!(config.editor.rulers, [80]);
+        assert_eq!(
+            config.editor.statusline.center,
+            [vortex_view::editor::StatusLineElement::FileName]
+        );
     }
 
     #[test]
