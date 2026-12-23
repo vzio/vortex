@@ -3,6 +3,7 @@
 
 use super::*;
 use vortex_core::command_line::Args;
+use vortex_stdx::faccess::same_file;
 use vortex_view::editor::CloseError;
 
 pub(super) fn open(
@@ -526,6 +527,7 @@ fn move_buffer_impl(
         .map(ToOwned::to_owned)
         .context("Scratch buffer cannot be moved. Use :write instead")?;
 
+    let new_path = vortex_stdx::path::canonicalize(new_path);
     // if new_path is a directory, append the original file name
     // to move the file into that directory.
     let new_path = old_path
@@ -533,6 +535,17 @@ fn move_buffer_impl(
         .filter(|_| new_path.is_dir())
         .map(|old_file_name| new_path.join(old_file_name))
         .unwrap_or(new_path);
+
+    // a link that leads nowhere is replaced by a move too
+    if new_path.symlink_metadata().is_ok() && !same_file(&old_path, &new_path) {
+        let shown = vortex_stdx::path::get_relative_path(&new_path);
+        if new_path.is_dir() {
+            bail!("can't move to {}: it is a directory", shown.display());
+        }
+        if !options.force {
+            bail!("{} already exists: ! overwrites it", shown.display());
+        }
+    }
 
     if old_path.exists() {
         if let Some(parent) = new_path.parent() {

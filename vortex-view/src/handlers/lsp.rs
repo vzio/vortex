@@ -12,6 +12,7 @@ use vortex_core::Uri;
 use vortex_event::register_hook;
 use vortex_lsp::util::generate_transaction_from_edits;
 use vortex_lsp::{lsp, LanguageServerId, OffsetEncoding};
+use vortex_stdx::faccess::same_file;
 
 use super::Handlers;
 
@@ -273,7 +274,19 @@ impl Editor {
                 let ignore_if_exists = op.options.as_ref().is_some_and(|options| {
                     !options.overwrite.unwrap_or(false) && options.ignore_if_exists.unwrap_or(false)
                 });
-                if !ignore_if_exists || !to.exists() {
+                let overwrite = op
+                    .options
+                    .as_ref()
+                    .is_some_and(|options| options.overwrite.unwrap_or(false));
+                let exists = to.exists() && !same_file(from, to);
+                if exists && !overwrite && !ignore_if_exists {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::AlreadyExists,
+                        format!("{} already exists", to.display()),
+                    )
+                    .into());
+                }
+                if !ignore_if_exists || !exists {
                     self.move_path(from, to)?;
                 }
             }
