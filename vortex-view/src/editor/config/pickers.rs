@@ -93,7 +93,7 @@ impl Default for FileExplorerConfig {
 }
 
 #[derive(Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, Clone, Copy)]
-#[serde(rename_all = "kebab-case")]
+#[serde(default, rename_all = "kebab-case")]
 pub struct BufferPickerConfig {
     pub start_position: PickerStartPosition,
 }
