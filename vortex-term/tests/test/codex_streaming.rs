@@ -135,6 +135,8 @@ async fn v_before_the_symbols_arrive_ends_on_the_function_under_the_cursor() {
         Position::new(5, 4),
     )
     .await;
+    // the server ready to be asked
+    fixture.harness.pump_for(Duration::from_millis(400)).await;
     let start = Instant::now();
     fixture.keys("V").await;
     let mut waited = false;

@@ -7,7 +7,10 @@ use vortex_codex_layout::sections::{self, SectionKind};
 use vortex_codex_layout::{EdgeKind, Kind, NodeId as GraphId};
 use vortex_view::Editor;
 
-use super::{facts_in, prepare_write, read_block, rebuild, unbind_state, Story};
+use super::{
+    facts_in, fetch, prepare_write, read_block, rebuild, unbind_state, FolioState, Look, Seen,
+    Story,
+};
 
 /// A function's functions: itself, or a type's methods (at most `most`).
 pub(super) fn functions_of(model: &Model, id: NodeId, most: usize) -> Vec<NodeId> {
@@ -159,33 +162,27 @@ pub(super) fn answers(editor: &Editor, model: &Model, id: NodeId, ask: Ask) -> b
 
 /// Whether the story is all in: its relation answered (or no server answers it), the symbols of
 /// its entries' files known, and a map made since holding it.
-fn story_done(
-    map: &Map,
-    model: &Model,
-    editor: &Editor,
-    behind: u64,
-    symbol: NodeId,
-    story: Story,
-) -> bool {
-    if model.node(symbol).gone || !answers(editor, model, symbol, story.ask()) {
+fn story_done(seen: &Seen, editor: &Editor, symbol: NodeId, story: Story) -> bool {
+    let Seen {
+        map, model, behind, ..
+    } = *seen;
+    if model.node(symbol).gone {
         return true;
+    }
+    if !answers(editor, model, symbol, story.ask()) {
+        // over, unless its server is only starting
+        return !model.file_of(symbol).is_some_and(|file| {
+            let path = model.root.join(model.path(file));
+            session::is_starting(editor, seen.started, &path)
+        });
     }
     let answered = match story {
         Story::Callers => functions_of(model, symbol, usize::MAX)
             .iter()
             .all(|&f| model.callers_known(f) || model.callers_failed(f)),
-        Story::Callees => {
-            let failed = model.file_of(symbol).is_some_and(|file| {
-                matches!(
-                    model.state(file).map(|state| &state.calls),
-                    Some(Load::Failed(_))
-                )
-            });
-            failed
-                || functions_of(model, symbol, usize::MAX)
-                    .iter()
-                    .all(|&f| model.calls_known(f))
-        }
+        Story::Callees => functions_of(model, symbol, usize::MAX)
+            .iter()
+            .all(|&f| model.calls_answered(f)),
         Story::Implementations => matches!(
             model.related_state(symbol, Relation::Implementations),
             RelatedState::Ready | RelatedState::Failed(_)
@@ -198,41 +195,42 @@ fn story_done(
     answered && behind == 0 && story_waiting(map, model, symbol, story).is_empty()
 }
 
-/// Inside the session: what was sent before the map was there, the relations and facts after
-/// the map was made again, and what the stories brought since.
-pub fn advance(session: &mut Session, editor: &Editor) {
-    let behind = session.maps_behind();
-    let version = session.version;
-    let Session {
-        folio, map, model, ..
-    } = session;
-    if let Some(state) = folio.as_mut().filter(|state| state.binding.is_some()) {
-        // what the window did since, written first; then a hand edit of the block, read
-        let graph = map.as_ref().map(|map| &map.graph);
-        prepare_write(state, graph);
-        match read_block(state, editor) {
-            None => unbind_state(state),
-            Some(true) => rebuild(state, graph, false),
-            Some(false) => {}
-        }
-    }
-    let (Some(state), Some(map), Some(model)) = (folio.as_mut(), map.as_ref(), model.as_ref())
-    else {
-        return;
-    };
+/// Adds what was sent before Codex had read it, once it has; says why when the code has no such
+/// thing.
+fn add_pending(state: &mut FolioState, seen: &Seen, editor: &Editor) {
+    let Seen { map, model, .. } = *seen;
     for pending in std::mem::take(&mut state.pending) {
-        let Some(file) = model.file(&pending.file) else {
-            continue;
+        let path = pending.path(&model.root);
+        let look = match seen.look(editor, &path) {
+            Look::There(file) if pending.at.is_some() && !symbols_ready(model, file) => {
+                Look::File(file)
+            }
+            // a story is about the symbol its server names: once it is ready
+            Look::There(_)
+                if pending.story.is_some()
+                    && session::is_starting(editor, seen.started, &pending.file) =>
+            {
+                Look::Coming
+            }
+            look => look,
         };
-        // a place waits for its file's symbols
-        if pending.at.is_some() && !symbols_ready(model, file) {
-            state.pending.push(pending);
-            continue;
-        }
-        let node = pending
-            .at
-            .and_then(|at| model.symbol_at(file, at))
-            .unwrap_or(file);
+        let node = match look {
+            Look::There(node) => match pending.at {
+                Some(at) => model.symbol_at(node, at).unwrap_or(node),
+                None => node,
+            },
+            Look::Gone | Look::Unknown => {
+                state.refused = Some(match path.split_once(" > ") {
+                    Some((file, symbol)) => format!("No {symbol} in {file}"),
+                    None => format!("Nothing in Codex is at {path}"),
+                });
+                continue;
+            }
+            _ => {
+                state.pending.push(pending);
+                continue;
+            }
+        };
         let Some(&id) = map.to_graph.get(&node) else {
             state.pending.push(pending);
             continue;
@@ -247,11 +245,48 @@ pub fn advance(session: &mut Session, editor: &Editor) {
             }
         }
     }
+}
+
+/// Inside the session: what was sent before the map was there, the relations and facts after
+/// the map was made again, and what the stories brought since.
+pub fn advance(session: &mut Session, editor: &Editor) {
+    // taken out meanwhile: the rest of the session is what it is looked up in
+    let Some(mut state) = session.folio.take() else {
+        return;
+    };
+    advance_state(&mut state, session, editor);
+    let root = &session.root;
+    let sent = state.pending.iter().map(|pending| pending.path(root));
+    let items = state.folio.items.iter().map(|item| item.path.clone());
+    let paths: Vec<String> = items.chain(sent).collect();
+    fetch(session, editor, &paths);
+    session.folio = Some(state);
+}
+
+fn advance_state(state: &mut FolioState, session: &Session, editor: &Editor) {
+    let version = session.version;
+    if state.binding.is_some() {
+        // what the window did since, written first; then a hand edit of the block, read
+        let graph = session.map.as_ref().map(|map| &map.graph);
+        prepare_write(state, graph);
+        match read_block(state, editor) {
+            None => unbind_state(state),
+            Some(true) => rebuild(state, graph, false),
+            Some(false) => {}
+        }
+    }
+    let Some(seen) = Seen::of(session) else {
+        return;
+    };
+    let Seen {
+        map, model, behind, ..
+    } = seen;
+    add_pending(state, &seen, editor);
     if state.refreshed != version {
         state.refreshed = version;
         if state.binding.is_some() {
             // the block drawn with today's facts, compared once they are all in
-            let complete = behind == 0 && facts_in(map, model, editor, &state.folio);
+            let complete = behind == 0 && facts_in(&seen, editor, &state.folio);
             rebuild(state, Some(&map.graph), complete);
         } else if state.folio.refresh(&map.graph) {
             state.version += 1;
@@ -261,7 +296,7 @@ pub fn advance(session: &mut Session, editor: &Editor) {
         .as_ref()
         .is_some_and(|binding| !binding.compared && binding.seen == state.version)
         && behind == 0
-        && facts_in(map, model, editor, &state.folio)
+        && facts_in(&seen, editor, &state.folio)
     {
         // the facts the comparison waits for came in
         rebuild(state, Some(&map.graph), true);
@@ -272,12 +307,23 @@ pub fn advance(session: &mut Session, editor: &Editor) {
         if state.folio.add_all(&map.graph, &items) > 0 {
             state.version += 1;
         }
-        if story_done(map, model, editor, behind, symbol, story) {
+        if story_done(&seen, editor, symbol, story) {
             ended.push((symbol, story));
         }
     }
     state.stories.retain(|story| !ended.contains(story));
     if state.binding.is_some() {
         prepare_write(state, Some(&map.graph));
+    }
+    let compared = state
+        .binding
+        .as_ref()
+        .is_none_or(|binding| binding.compared);
+    if seen.mark(editor, &mut state.folio, compared) {
+        state.version += 1;
+        if let Some(binding) = state.binding.as_mut() {
+            // only how it is drawn: nothing to write
+            binding.seen = state.version;
+        }
     }
 }

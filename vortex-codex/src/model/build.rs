@@ -40,6 +40,8 @@ impl Model {
             calls_known: Default::default(),
             callers_known: Default::default(),
             callers_failed: Default::default(),
+            calls_failed: Default::default(),
+            round: 0,
             callers_pending: HashMap::new(),
             parts: HashMap::new(),
             part_places: HashMap::new(),

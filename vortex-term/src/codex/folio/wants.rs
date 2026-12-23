@@ -1,24 +1,31 @@
 //! What the Folio wants asked of the servers, what is still coming in, and the header's text.
 
-use crate::codex::session::{self, Map, Session, Wants};
+use crate::codex::session::{self, Session, Wants};
 use vortex_codex::lsp::Ask;
-use vortex_codex::model::{Load, Model, NodeId, NodeKind, RelatedState, Relation};
+use vortex_codex::model::{History, Load, Model, NodeId, NodeKind, RelatedState, Relation};
 use vortex_codex_layout::cards;
-use vortex_codex_layout::folio::Folio;
+use vortex_codex_layout::folio::{Folio, Origin, RelationKind};
 use vortex_view::Editor;
 
 use super::{
-    answers, functions_of, is_code, is_interface, story_waiting, symbols_ready, FolioState, Story,
-    PER_TYPE,
+    functions_of, is_code, is_interface, story_waiting, symbols_ready, FolioState, Look, Seen,
+    Story, PER_TYPE,
 };
 
 /// What the Folio wants asked: for each item, its file's symbols (references bind to them), a
 /// file's imports, a function's calls (a type's methods'), a symbol's references (uses), an
 /// interface's implementations, the type of a field or a constant (a type's fields'); and what
 /// its stories need.
-pub(super) fn wants(map: &Map, model: &Model, state: &FolioState) -> Wants {
-    let mut wants = Wants::default();
-    item_wants(map, model, &state.folio, &mut wants);
+pub(super) fn wants(seen: &Seen, editor: &Editor, state: &FolioState) -> Wants {
+    let (map, model) = (seen.map, seen.model);
+    let mut wants = match state.binding {
+        Some(_) => diagram_wants(seen, editor, &state.folio),
+        None => {
+            let mut wants = Wants::default();
+            item_wants(seen, editor, &state.folio, PER_TYPE, &mut wants);
+            wants
+        }
+    };
     for &(symbol, story) in &state.stories {
         symbol_file(model, &mut wants, symbol);
         match story {
@@ -64,16 +71,43 @@ fn symbol_file(model: &Model, wants: &mut Wants, id: NodeId) {
     }
 }
 
-/// What the items of `folio` want asked (see [`wants`]).
-fn item_wants(map: &Map, model: &Model, folio: &Folio, wants: &mut Wants) {
-    for id in folio.ids(&map.graph).into_iter().flatten() {
-        let Some(&id) = map.to_model.get(&id) else {
-            continue;
-        };
-        let node = model.node(id);
-        if node.gone {
+/// What a diagram's items want asked, for its relations to be compared with the code: all of a
+/// type's methods and fields, as what isn't asked would be taken for gone.
+pub fn diagram_wants(seen: &Seen, editor: &Editor, folio: &Folio) -> Wants {
+    let mut wants = Wants::default();
+    item_wants(seen, editor, folio, usize::MAX, &mut wants);
+    // a call from a file, outside any function, is found from the function called
+    for link in &folio.links {
+        if link.origin == Origin::Mine
+            || link.kind != RelationKind::Calls
+            || link.from.contains(" > ")
+        {
             continue;
         }
+        if let Look::There(to) = seen.look(editor, &link.to) {
+            for function in functions_of(seen.model, to, usize::MAX) {
+                push(&mut wants.callers, function);
+            }
+        }
+    }
+    wants
+}
+
+/// What the items of `folio` want asked (see [`wants`]), of a type at most `most` methods and
+/// fields.
+fn item_wants(seen: &Seen, editor: &Editor, folio: &Folio, most: usize, wants: &mut Wants) {
+    let model = seen.model;
+    for item in &folio.items {
+        let id = match seen.look(editor, &item.path) {
+            Look::There(id) => id,
+            // its symbols say whether it is there
+            Look::File(file) => {
+                push(&mut wants.symbols, file);
+                continue;
+            }
+            _ => continue,
+        };
+        let node = model.node(id);
         symbol_file(model, wants, id);
         let in_code = model.file_of(id).is_some_and(|file| is_code(model, file));
         match node.kind {
@@ -83,7 +117,7 @@ fn item_wants(map: &Map, model: &Model, folio: &Folio, wants: &mut Wants) {
                 push(&mut wants.related, (id, Relation::TypeDefinition))
             }
             NodeKind::Type if in_code => {
-                for function in functions_of(model, id, PER_TYPE) {
+                for function in functions_of(model, id, most) {
                     push(&mut wants.calls, function);
                 }
                 let fields = node
@@ -93,7 +127,7 @@ fn item_wants(map: &Map, model: &Model, folio: &Folio, wants: &mut Wants) {
                         let child = model.node(child);
                         !child.gone && matches!(child.kind, NodeKind::Member { callable: false })
                     })
-                    .take(PER_TYPE);
+                    .take(most);
                 for &field in fields {
                     push(&mut wants.related, (field, Relation::TypeDefinition));
                 }
@@ -112,19 +146,18 @@ fn item_wants(map: &Map, model: &Model, folio: &Folio, wants: &mut Wants) {
 /// What is still coming in for the Folio, for its header: `loading: 2 symbols, 3 calls, users
 /// of authenticate`.
 pub(super) fn loading(session: &Session, editor: &Editor) -> String {
-    let (Some(state), Some(map), Some(model)) = (&session.folio, &session.map, &session.model)
-    else {
+    let (Some(state), Some(seen)) = (&session.folio, Seen::of(session)) else {
         return String::new();
     };
-    let wanted = wants(map, model, state);
+    let wanted = wants(&seen, editor, state);
     let mut parts = Vec::new();
-    for (count, noun) in waiting(model, editor, &wanted) {
+    for (count, noun) in waiting(&seen, editor, &wanted) {
         if count > 0 {
             let one = noun.trim_end_matches('s');
             parts.push(cards::plural(count as u64, one, noun));
         }
     }
-    parts.extend(state.loading_stories(model));
+    parts.extend(state.loading_stories(seen.model));
     if !state.pending.is_empty() {
         parts.push(format!("{} to add", state.pending.len()));
     }
@@ -134,19 +167,79 @@ pub(super) fn loading(session: &Session, editor: &Editor) -> String {
     }
 }
 
-/// Whether the facts of every item of `folio` are in: each asked and answered, or no server
-/// answers it. A diagram block is compared with today's facts only then.
-pub fn facts_in(map: &Map, model: &Model, editor: &Editor, folio: &Folio) -> bool {
-    let mut wanted = Wants::default();
-    item_wants(map, model, folio, &mut wanted);
-    waiting(model, editor, &wanted)
+/// Whether everything the relations of the diagram `folio` depend on is known: each item found or
+/// gone, each fact asked and answered, or no server answers it. A diagram block is compared with
+/// today's facts only then.
+pub fn facts_in(seen: &Seen, editor: &Editor, folio: &Folio) -> bool {
+    let looked = folio.items.iter().all(|item| {
+        match seen.look(editor, &item.path) {
+            Look::There(_) | Look::Gone => true,
+            // a package: the imports of the diagram's files say whether they use it
+            Look::Unknown => item.path.starts_with(" > "),
+            _ => false,
+        }
+    });
+    if !looked || (wants_history(folio) && !matches!(seen.model.history(), History::Done { .. })) {
+        return false;
+    }
+    let wanted = diagram_wants(seen, editor, folio);
+    waiting(seen, editor, &wanted)
         .iter()
         .all(|&(count, _)| count == 0)
+        && failed(seen.model, &wanted).is_empty()
+}
+
+/// Whether the diagram `folio` stored a relation that the git history tells.
+pub fn wants_history(folio: &Folio) -> bool {
+    let mut links = folio.links.iter();
+    links.any(|link| link.origin != Origin::Mine && link.kind == RelationKind::ChangesWith)
+}
+
+/// The files of which something that `wanted` asks was asked, and not answered.
+pub fn failed(model: &Model, wanted: &Wants) -> Vec<NodeId> {
+    let state = |file: &&NodeId| model.state(**file);
+    let symbols = wanted
+        .symbols
+        .iter()
+        .filter(|file| state(file).is_some_and(|state| matches!(state.symbols, Load::Failed(_))));
+    let imports = wanted
+        .imports
+        .iter()
+        .filter(|file| state(file).is_some_and(|state| matches!(state.imports, Load::Failed(_))));
+    let calls = wanted.calls.iter().filter(|&&id| model.calls_failed(id));
+    let callers = wanted
+        .callers
+        .iter()
+        .filter(|&&id| model.callers_failed(id));
+    let related = wanted
+        .related
+        .iter()
+        .filter(|&&(id, relation)| {
+            matches!(model.related_state(id, relation), RelatedState::Failed(_))
+        })
+        .map(|(id, _)| id);
+    let mut files: Vec<NodeId> = symbols
+        .chain(imports)
+        .chain(calls)
+        .chain(callers)
+        .chain(related)
+        .filter_map(|&id| model.file_of(id))
+        .collect();
+    files.sort_unstable();
+    files.dedup();
+    files
 }
 
 /// How many of what `wanted` asks are still to come in, by kind.
-fn waiting(model: &Model, editor: &Editor, wanted: &Wants) -> [(usize, &'static str); 4] {
-    let path = |file: NodeId| model.root.join(model.path(file));
+pub fn waiting(seen: &Seen, editor: &Editor, wanted: &Wants) -> [(usize, &'static str); 4] {
+    let model = seen.model;
+    let answers = |id: NodeId, ask: Ask| {
+        model.file_of(id).is_some_and(|file| {
+            let path = model.root.join(model.path(file));
+            session::answers(editor, &path, ask)
+                || session::is_starting(editor, seen.started, &path)
+        })
+    };
     let symbols = wanted
         .symbols
         .iter()
@@ -156,37 +249,40 @@ fn waiting(model: &Model, editor: &Editor, wanted: &Wants) -> [(usize, &'static 
         .imports
         .iter()
         .filter(|&&file| {
-            session::answers(editor, &path(file), Ask::Definition)
-                && !matches!(
-                    model.state(file).map(|state| &state.imports),
-                    Some(Load::Ready { .. } | Load::Failed(_))
-                )
+            !matches!(
+                model.state(file).map(|state| &state.imports),
+                Some(Load::Ready { .. } | Load::Failed(_))
+            ) && answers(file, Ask::Definition)
         })
         .count();
     let calls = wanted
         .calls
         .iter()
-        .chain(&wanted.callers)
-        .filter(|&&function| {
-            answers(editor, model, function, Ask::CallHierarchy)
-                && !(model.calls_known(function) || model.callers_answered(function))
+        .filter(|&&id| !model.calls_answered(id) && answers(id, Ask::CallHierarchy))
+        .count();
+    // each caller's function known, too
+    let callers = wanted
+        .callers
+        .iter()
+        .filter(|&&id| {
+            !(model.callers_known(id) || model.callers_failed(id))
+                && answers(id, Ask::CallHierarchy)
         })
         .count();
     let related = wanted
         .related
         .iter()
         .filter(|&&(symbol, relation)| {
-            answers(editor, model, symbol, session::ask_of(relation))
-                && matches!(
-                    model.related_state(symbol, relation),
-                    RelatedState::NotAsked | RelatedState::Loading { .. }
-                )
+            matches!(
+                model.related_state(symbol, relation),
+                RelatedState::NotAsked | RelatedState::Loading { .. }
+            ) && answers(symbol, session::ask_of(relation))
         })
         .count();
     [
         (symbols, "symbols"),
         (imports, "imports"),
-        (calls, "calls"),
+        (calls + callers, "calls"),
         (related, "relations"),
     ]
 }

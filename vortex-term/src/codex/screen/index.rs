@@ -38,6 +38,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use std::collections::HashSet;
+
 use tui::buffer::Buffer as Surface;
 use vortex_codex::lsp::Ask;
 use vortex_codex::model::{History, Load, Model, NodeId, NodeKind, RelatedState, Relation};
@@ -57,9 +59,6 @@ use super::super::session::{self, Map, Session, Wants};
 use super::{live_children, Codex, KeyResult, Place};
 use crate::folios::runs::store::{self, Store};
 use crate::folios::scan::Documents;
-
-/// The functions whose callers and calls are asked at most, around the cursor.
-const FUNCTIONS_AHEAD: usize = 64;
 
 /// The settling of the middle column's order.
 #[derive(Debug, Clone, Default)]
@@ -243,16 +242,11 @@ impl Codex {
                 let functions = functions();
                 let known = |function: NodeId| match kind {
                     SectionKind::Callers => model.callers_answered(function),
-                    _ => model.calls_known(function),
+                    _ => model.calls_answered(function),
                 };
                 let failed = match kind {
                     SectionKind::Callers => functions.iter().any(|&f| model.callers_failed(f)),
-                    _ => file.is_some_and(|file| {
-                        matches!(
-                            model.state(file).map(|state| &state.calls),
-                            Some(Load::Failed(_))
-                        )
-                    }),
+                    _ => functions.iter().any(|&f| model.calls_failed(f)),
                 };
                 if failed {
                     "no answer".to_string()
@@ -779,14 +773,16 @@ impl Codex {
             out
         };
         let mut functions: Vec<NodeId> = Vec::new();
-        let add = |functions: &mut Vec<NodeId>, id: NodeId| {
-            for function in functions_of(id) {
-                if functions.len() < FUNCTIONS_AHEAD && !functions.contains(&function) {
-                    functions.push(function);
-                }
-            }
+        let mut seen: HashSet<NodeId> = HashSet::new();
+        let mut add = |functions: &mut Vec<NodeId>, id: NodeId| {
+            functions.extend(functions_of(id).into_iter().filter(|&f| seen.insert(f)));
         };
-        add(&mut functions, self.place.focus);
+        // a function's callers and callees are the column; a type's methods come after the ones
+        // around the cursor
+        let of_focus = functions_of(self.place.focus);
+        if of_focus.len() == 1 {
+            add(&mut functions, self.place.focus);
+        }
         add(&mut functions, cursor);
         if let Some(column) = index.middle() {
             let at = column.marked.unwrap_or(0);
@@ -801,6 +797,12 @@ impl Codex {
                     add(&mut functions, id);
                 }
             }
+        }
+        let at = of_focus.iter().position(|&f| f == cursor).unwrap_or(0);
+        let mut rest: Vec<(usize, NodeId)> = of_focus.into_iter().enumerate().collect();
+        rest.sort_by_key(|&(i, _)| i.abs_diff(at));
+        for (_, function) in rest {
+            add(&mut functions, function);
         }
         wants.calls = functions.clone();
         wants.callers = functions;

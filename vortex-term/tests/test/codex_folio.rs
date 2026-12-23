@@ -70,7 +70,7 @@ fn folio_links(app: &Application) -> Vec<String> {
 // helpers
 
 /// Reads the Folio of the session.
-fn with_folio<R>(app: &Application, f: impl FnOnce(&FolioState) -> R) -> Option<R> {
+pub(super) fn with_folio<R>(app: &Application, f: impl FnOnce(&FolioState) -> R) -> Option<R> {
     session::with(&app.editor, |session| session.folio.as_ref().map(f)).flatten()
 }
 
@@ -82,7 +82,7 @@ fn set(paths: &[&str]) -> BTreeSet<String> {
     paths.iter().map(|path| path.to_string()).collect()
 }
 
-fn has_item(app: &Application, path: &str) -> bool {
+pub(super) fn has_item(app: &Application, path: &str) -> bool {
     with_folio(app, |state| state.folio.contains(path)).unwrap_or(false)
 }
 
@@ -114,7 +114,7 @@ fn kind_of(app: &Application, path: &str) -> Option<ItemKind> {
     .flatten()
 }
 
-fn has_link(app: &Application, from: &str, kind: RelationKind, to: &str) -> bool {
+pub(super) fn has_link(app: &Application, from: &str, kind: RelationKind, to: &str) -> bool {
     with_folio(app, |state| {
         state
             .folio
@@ -209,7 +209,7 @@ fn screen_says(app: &Application, text: &str) -> bool {
     screen_rows(app).iter().any(|row| row.contains(text))
 }
 
-fn graph_has(app: &Application, path: &str) -> bool {
+pub(super) fn graph_has(app: &Application, path: &str) -> bool {
     session::with(&app.editor, |session| {
         session
             .map
@@ -374,11 +374,11 @@ async fn until_drawn(fixture: &mut Fixture) {
 // ---------------------------------------------------------------------------------------------
 // the fixtures
 
-const START: &str = "pub fn start() {\n    run();\n}\n";
-const APP: &str = "// the app\n\npub fn run() {\n    first();\n    second();\n}\n";
-const ONE: &str = "pub fn first() {}\n";
-const TWO: &str = "pub fn second() {}\n";
-const LONELY: &str = "pub fn alone() {}\n";
+pub(super) const START: &str = "pub fn start() {\n    run();\n}\n";
+pub(super) const APP: &str = "// the app\n\npub fn run() {\n    first();\n    second();\n}\n";
+pub(super) const ONE: &str = "pub fn first() {}\n";
+pub(super) const TWO: &str = "pub fn second() {}\n";
+pub(super) const LONELY: &str = "pub fn alone() {}\n";
 
 const START_PATH: &str = "src/start.rs > start";
 const RUN_PATH: &str = "src/app.rs > run";
@@ -387,7 +387,7 @@ const SECOND_PATH: &str = "src/two.rs > second";
 
 /// `start` calls `run` (line 3 of src/app.rs), which calls `first` and `second`; `alone` is in
 /// a file of its own.
-fn calls_script(root: &Path) -> Script {
+pub(super) fn calls_script(root: &Path) -> Script {
     let start = Fixture::item(root, "src/start.rs", "start", 0, 7, 12);
     let run = Fixture::item(root, "src/app.rs", "run", 2, 7, 10);
     let first = Fixture::item(root, "src/one.rs", "first", 0, 7, 12);

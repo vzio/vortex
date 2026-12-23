@@ -30,6 +30,7 @@ pub struct Script {
     diagnostics_on_open: bool,
     delays_ms: Map<String, Value>,
     pull_configuration: bool,
+    loading_ms: u64,
 }
 
 impl Script {
@@ -195,6 +196,12 @@ impl Script {
         self
     }
 
+    /// Loads the workspace for `ms` once initialized: progress runs, and every answer is empty.
+    pub fn loading(mut self, ms: u64) -> Self {
+        self.loading_ms = ms;
+        self
+    }
+
     /// The path of the log written next to the script by [`Script::write`].
     pub fn log_path(dir: &Path) -> PathBuf {
         dir.join("fake-lsp-log.jsonl")
@@ -222,6 +229,7 @@ impl Script {
             "diagnostics_on_open": self.diagnostics_on_open,
             "delays_ms": self.delays_ms,
             "pull_configuration": self.pull_configuration,
+            "loading_ms": self.loading_ms,
             "log": Self::log_path(dir),
         });
         let path = dir.join("fake-lsp-script.json");

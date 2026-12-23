@@ -103,6 +103,8 @@ fn add(editor: &mut Editor, ids: &[NodeId], story: Option<Story>) -> anyhow::Res
             }
             graph_ids.push(graph_id);
         }
+        // with a server that is only starting, the story comes once it answers
+        let mut later = None;
         if let Some(story) = story {
             let symbol = ids[0];
             if !matches!(
@@ -112,8 +114,20 @@ fn add(editor: &mut Editor, ids: &[NodeId], story: Option<Story>) -> anyhow::Res
             {
                 anyhow::bail!("Only a symbol of the repository has {}", story.name());
             }
+            let starting = model.file_of(symbol).is_some_and(|file| {
+                let path = model.root.join(model.path(file));
+                session::is_starting(editor, session.servers_started, &path)
+            });
             if !answers(editor, model, symbol, story.ask()) {
-                anyhow::bail!("No language server answers {} here", story.name());
+                if !starting {
+                    anyhow::bail!("No language server answers {} here", story.name());
+                }
+                later = model.file_of(symbol).map(|file| Pending {
+                    file: model.root.join(model.path(file)),
+                    at: None,
+                    symbol: model.symbol_path(symbol),
+                    story: Some(story),
+                });
             }
         }
         let state = folio.get_or_insert_with(FolioState::default);
@@ -121,7 +135,9 @@ fn add(editor: &mut Editor, ids: &[NodeId], story: Option<Story>) -> anyhow::Res
             state.version += 1;
         }
         state.cursor = graph_ids.first().map(|&id| map.graph.path(id));
-        if let Some(story) = story {
+        if later.is_some() {
+            state.pending.extend(later);
+        } else if let Some(story) = story {
             if !state.stories.contains(&(ids[0], story)) {
                 state.stories.push((ids[0], story));
             }
@@ -177,6 +193,7 @@ pub fn send_buffer(editor: &mut Editor, symbol: bool, story: Option<Story>) -> a
         state.pending.push(Pending {
             file: path,
             at,
+            symbol: None,
             story,
         });
         state.version += 1;
@@ -185,39 +202,47 @@ pub fn send_buffer(editor: &mut Editor, symbol: bool, story: Option<Story>) -> a
 }
 
 /// Sends what a path names: a file of the repository, or a symbol by its path in Codex
-/// (`src/auth.rs > Session > open`).
+/// (`src/auth.rs > Session > open`). What Codex hasn't read yet is added once it has.
 pub fn send_path(editor: &mut Editor, path: &str) -> anyhow::Result<()> {
+    let root = session::root(editor).unwrap_or_else(|| buffer_root(editor));
+    let (name, symbol) = match path.split_once(" > ") {
+        Some((name, symbol)) => (name.trim(), Some(symbol.trim().to_string())),
+        None => (path, None),
+    };
+    // from the repository's root, as Codex names it, or the working directory
+    let mut file = root.join(name);
+    if !file.exists() {
+        file = vortex_stdx::path::canonicalize(Path::new(name));
+    }
     let node = session::with(editor, |session| {
         let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
         if let Some(id) = map.graph.find(path) {
             return map.to_model.get(&id).copied();
         }
-        let absolute = vortex_stdx::path::canonicalize(Path::new(path));
-        model.find(&absolute)
+        model.find(&file).filter(|_| symbol.is_none())
     })
     .flatten();
-    match node {
-        Some(node) => send(editor, node),
-        // before Codex knows the repository: a file, added once it does
-        None if session::with(editor, |session| session.map.is_none()).unwrap_or(true) => {
-            let file = vortex_stdx::path::canonicalize(Path::new(path));
-            if !file.is_file() {
-                anyhow::bail!("No such file: {path}");
-            }
-            show(editor, true);
-            session::with(editor, |session| {
-                let state = session.folio.get_or_insert_with(FolioState::default);
-                state.pending.push(Pending {
-                    file,
-                    at: None,
-                    story: None,
-                });
-                state.version += 1;
-            });
-            Ok(())
-        }
-        None => anyhow::bail!("Nothing in Codex is at {path}"),
+    if let Some(node) = node {
+        return send(editor, node);
     }
+    if !file.is_file() {
+        anyhow::bail!("No such file: {name}");
+    }
+    if !file.starts_with(&root) {
+        anyhow::bail!("Not in this repository: {name}");
+    }
+    show(editor, true);
+    session::with(editor, |session| {
+        let state = session.folio.get_or_insert_with(FolioState::default);
+        state.pending.push(Pending {
+            file,
+            at: None,
+            symbol,
+            story: None,
+        });
+        state.version += 1;
+    });
+    Ok(())
 }
 
 /// Where the commands find what to send: Codex's cursor (and the other end of its relation)

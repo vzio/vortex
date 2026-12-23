@@ -285,10 +285,13 @@ fn line_label(link: &Link) -> Option<String> {
     }
 }
 
+/// What a card says while its facts are on their way.
+const LOADING: &str = "loading...";
+
 /// Draws an item's card in `rect`.
 fn card(sheet: &mut Sheet, item: &Item, rect: Rect, tier: Tier) {
     let (x, y, w, h) = (rect.x, rect.y, rect.w as usize, rect.h as usize);
-    let (border, name_ink, kind_ink, text_ink) = if item.present {
+    let (border, name_ink, kind_ink, text_ink) = if item.present || item.missing != Missing::Gone {
         (Ink::Border, Ink::Name, Ink::Kind, Ink::Text)
     } else {
         (Ink::Absent, Ink::Absent, Ink::Absent, Ink::Absent)
@@ -376,6 +379,17 @@ fn card(sheet: &mut Sheet, item: &Item, rect: Rect, tier: Tier) {
             }
             lines
         }
+    };
+    // its facts are on their way: the card says so in place of the ones it lacks
+    let lines = match (!item.present && item.missing == Missing::Loading, tier) {
+        (false, _) => lines,
+        (true, Tier::Compact) => {
+            let room = inner.saturating_sub(LOADING.len() + 1);
+            let place = cards::trim_path(&item.place, room);
+            let pad = inner.saturating_sub(place.chars().count() + LOADING.len());
+            vec![format!("{place}{}{LOADING}", " ".repeat(pad))]
+        }
+        (true, Tier::Full) => vec![LOADING.to_string(), cards::trim_path(&item.place, inner)],
     };
     for (row, line) in lines.iter().take(h.saturating_sub(2)).enumerate() {
         let text = cards::cut(line, inner);

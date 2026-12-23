@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::{
-    Changed, Edge, EdgeKind, FileState, Found, Incomplete, Load, Model, NodeId, NodeKind, Part,
-    PartPlace, Place, Related, Request, Source, Symbol, Target, Update, Why,
+    Asked, Changed, Edge, EdgeKind, FileState, Found, Incomplete, Load, Model, NodeId, NodeKind,
+    Part, PartPlace, Place, Related, Request, Source, Symbol, Target, Update, Why,
 };
 
 impl Model {
@@ -21,6 +21,26 @@ impl Model {
             Request::Callers => {}
         }
         state.generation
+    }
+
+    /// What no server answered is to be asked again: symbols, imports, calls, callers, relations.
+    pub fn forget_failures(&mut self) {
+        for state in self.files.values_mut() {
+            for load in [&mut state.symbols, &mut state.imports, &mut state.calls] {
+                if matches!(load, Load::Failed(_)) {
+                    *load = Load::NotAsked;
+                }
+            }
+        }
+        self.callers_failed.clear();
+        self.calls_failed.clear();
+        self.related.retain(|_, related| related.failed.is_none());
+        self.round += 1;
+    }
+
+    /// The symbols of `file` are to be asked again; those it has stay until the answer.
+    pub fn forget_symbols(&mut self, file: NodeId) {
+        self.set_load(file, Request::Symbols, Load::NotAsked);
     }
 
     fn set_load(&mut self, file: NodeId, request: Request, load: Load) {
@@ -356,6 +376,39 @@ impl Model {
                     Changed::Nothing
                 }
             }
+            Update::Unanswered {
+                file,
+                generation,
+                path,
+                asked,
+                error,
+            } => {
+                let Some(id) = self.current(&file, generation) else {
+                    return Changed::Nothing;
+                };
+                let mut symbols = Vec::new();
+                self.descendants(id, &mut symbols);
+                let Some(symbol) = symbols
+                    .into_iter()
+                    .find(|&symbol| self.symbol_path(symbol).as_ref() == Some(&path))
+                else {
+                    return Changed::Nothing;
+                };
+                match asked {
+                    Asked::Calls => {
+                        self.calls_failed.insert(symbol);
+                    }
+                    Asked::Callers => {
+                        self.callers_failed.insert(symbol);
+                    }
+                    Asked::Related(relation) => {
+                        let related = self.related.entry((symbol, relation)).or_default();
+                        related.done = true;
+                        related.failed = Some(error);
+                    }
+                }
+                Changed::Nothing
+            }
             Update::Failed {
                 file,
                 generation,
@@ -566,6 +619,8 @@ impl Model {
         self.related.clear();
         self.callers_known.clear();
         self.callers_failed.clear();
+        self.calls_failed.clear();
+        self.round += 1;
         self.callers_pending.clear();
         let id = self.file(path);
         match (why, id) {

@@ -423,6 +423,23 @@ pub enum Update {
         found: Vec<Found>,
         took: Duration,
     },
+    /// Nothing answered `asked` of the symbol at `path` (`Type > method`): not asked again until
+    /// a file changes.
+    Unanswered {
+        file: PathBuf,
+        generation: u64,
+        path: String,
+        asked: Asked,
+        error: String,
+    },
+}
+
+/// What was asked of one symbol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    Calls,
+    Callers,
+    Related(Relation),
 }
 
 /// What an [`Update`] changed: the layout only cares about nodes.
@@ -472,6 +489,10 @@ pub struct Model {
     /// answer, and the callers of each waiting for their files' symbols.
     callers_known: std::collections::HashSet<NodeId>,
     callers_failed: std::collections::HashSet<NodeId>,
+    /// The functions whose calls no server could tell.
+    calls_failed: std::collections::HashSet<NodeId>,
+    /// Counts the times answers were dropped to be asked again.
+    round: u64,
     callers_pending: HashMap<NodeId, Vec<Caller>>,
     /// The used parts of packages, by package, file and name; and where the repository uses
     /// each (a file and an import site, for its docs) or where it is defined.
