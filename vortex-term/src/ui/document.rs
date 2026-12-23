@@ -256,7 +256,7 @@ impl<'a> TextRenderer<'a> {
         };
 
         let tab_width = doc.tab_width();
-        let tabs = (1..=tab_width.max(1))
+        let tabs: Vec<String> = (1..=tab_width.max(1))
             .map(|width| {
                 if !draws || ws_render.tab() != WhitespaceRenderValue::All {
                     return " ".repeat(width);
@@ -277,7 +277,7 @@ impl<'a> TextRenderer<'a> {
             })
             .collect();
         let tab_heads = if draws && ws_render.tab() == WhitespaceRenderValue::All {
-            let glyphs = tabs.iter().filter_map(|tab: &String| tab.chars().next());
+            let glyphs = tabs.iter().filter_map(|tab| tab.chars().next());
             glyphs.filter(|&head| head != ' ').collect()
         } else {
             Vec::new()
