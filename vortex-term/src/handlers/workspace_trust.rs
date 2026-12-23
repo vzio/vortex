@@ -31,7 +31,8 @@ pub(super) fn register_hooks(_handlers: &Handlers) {
         // running (binaries are unchanged), but local config is dropped.
         // Note: must use `status` (raw) not `query`: `query` collapses Stale to Untrusted via `demote_for_query`.
         if event.editor.workspace_trust.status(&workspace) == TrustStatus::Stale {
-            event.editor.set_status(
+            // (a warning: the message of the files loaded at startup doesn't replace it)
+            event.editor.set_warning(
                 "Workspace `.vortex/` config changed since `:workspace-trust`. \
                  Local config not loaded. Run `:workspace-trust` to re-allow.",
             );
