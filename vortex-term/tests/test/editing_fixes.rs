@@ -50,6 +50,24 @@ async fn reflow_keeps_the_marker_of_a_one_line_comment() -> anyhow::Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn write_counts_the_lines_of_the_file() -> anyhow::Result<()> {
+    for (text, count) in [("a\nb\nc\n", "3L"), ("a\nb", "2L"), ("x\n", "1L")] {
+        let file = temp_file_with_contents(text)?;
+        test_key_sequence(
+            &mut AppBuilder::new().with_file(file.path(), None).build()?,
+            Some(":w<ret>"),
+            Some(&|app| {
+                let (status, _) = app.editor.get_status().unwrap();
+                assert!(status.contains(&format!("written, {count} ")), "{status}");
+            }),
+            false,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_custom_clipboard_reads_the_primary_selection() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
     let file = |name: &str| dir.path().join(name).display().to_string();
