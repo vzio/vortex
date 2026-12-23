@@ -136,7 +136,7 @@ These count work instead of measuring time, so a busy machine does not change th
 Two integration tests guard behaviour across many commands. `screens_guard.rs` runs the commands
 that walk documents and windows with every kind of screen open; add your screen to it.
 `line_break_guard.rs` runs every command that inserts text at a line break, and nothing may land at
-the start of the next line, except where its table says so.
+the start of the next line, except from `c` and `R`, which replace the break and join the lines.
 
 ## Guard tests
 
