@@ -150,8 +150,10 @@ fn find_pair(
         return None;
     }
     let node_start = doc.byte_to_char(node.start_byte() as usize);
+    // the root starts at the first token: white space before it is in no node
+    let pos = pos_.checked_sub(node_start)?;
     let node_text = doc.byte_slice(node.start_byte() as usize..node.end_byte() as usize);
-    find_matching_bracket_plaintext(node_text, pos_ - node_start).map(|pos| pos + node_start)
+    find_matching_bracket_plaintext(node_text, pos).map(|pos| pos + node_start)
 }
 
 /// Returns the position of the matching bracket under cursor.

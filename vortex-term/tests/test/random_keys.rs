@@ -649,8 +649,9 @@ fn hunt(seeds: std::ops::Range<u64>, steps: usize) {
             what.unwrap_or_default()
         );
         PANIC.with(|last| last.replace(panic));
-        // the tests that run beside this one
-        if std::thread::current().name() != Some("random keys") {
+        // the tests that run beside this one, and the one seed asked for
+        let one = std::env::var_os("RANDOM_SEED").is_some();
+        if one || std::thread::current().name() != Some("random keys") {
             before(info);
         }
     }));
@@ -735,7 +736,6 @@ fn hunt(seeds: std::ops::Range<u64>, steps: usize) {
 }
 
 /// Plays the keys of a failure, as [`hunt`] prints it.
-#[allow(dead_code)]
 #[track_caller]
 fn replay(name: &str, text: &str, soft_wrap: bool, keys: &str) {
     let case = Case {
@@ -748,6 +748,19 @@ fn replay(name: &str, text: &str, soft_wrap: bool, keys: &str) {
     if let Err(why) = runtime.block_on(play(&case)) {
         panic!("{why}\n{case:?}");
     }
+}
+
+#[test]
+fn the_bracket_of_white_space_before_the_first_token_is_none() {
+    replay("a.rs", "\n", false, "mm");
+    replay("a.js", "g", false, "o<esc><A-I>dmm");
+}
+
+#[test]
+fn backspace_in_pairs_side_by_side_deletes_them() {
+    replay("a.txt", "()", false, "li<backspace>");
+    replay("a.txt", "()()", false, "%s\\)<ret>i<backspace>");
+    replay("a.txt", "()()x()", false, "%s\\)<ret>a<left><backspace>");
 }
 
 #[test]
