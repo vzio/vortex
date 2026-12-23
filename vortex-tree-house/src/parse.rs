@@ -123,6 +123,9 @@ impl Syntax {
     }
 }
 
+/// The length in bytes up to which an injected text is parsed from its start at every change.
+const PARSED_WHOLE: u32 = 2048;
+
 impl LayerData {
     /// Brings the layer's tree up to date, and says where it changed.
     fn update<'a>(
@@ -207,7 +210,15 @@ impl LayerData {
         // total range of `self.ranges`.
         //
         // See <https://github.com/helix-editor/helix/pull/12972#issuecomment-2725410409>.
-        let tree = self.parse_tree.as_ref().filter(|tree| {
+        //
+        // A short text inside another is parsed whole too. Grammars that look far ahead, as that of
+        // Markdown's emphasis does, don't always see from the old tree that what they looked at has
+        // changed, and a parse of it all costs next to nothing.
+        let start = self.ranges.first().map_or(0, |range| range.start_byte);
+        let end = self.ranges.last().map_or(u32::MAX, |range| range.end_byte);
+        let old_tree = self.parse_tree.as_ref();
+        let old_tree = old_tree.filter(|_| end.saturating_sub(start) > PARSED_WHOLE);
+        let tree = old_tree.filter(|tree| {
             let included_ranges_range = self.ranges.first().map(|r| r.start_byte).unwrap_or(0)
                 ..self.ranges.last().map(|r| r.end_byte).unwrap_or(u32::MAX);
             // Allow re-parsing the root layer even though the range is larger. The root always
