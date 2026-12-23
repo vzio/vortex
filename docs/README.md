@@ -107,6 +107,7 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | [The Bibliography](guide/codex/bibliography.md) | What uses what |
 | [The Atlas](guide/codex/atlas.md) | The repository as a picture |
 | [The minimap](guide/codex/minimap.md) | The picture beside the Index |
+| [The Archive](guide/codex/archive.md) | The history of the repository: its commits, and its files at each |
 | [Folios](guide/codex/folios.md) | Pages of related code, side by side |
 | [Folio documents](guide/codex/folio-documents.md) | Folios kept as Markdown files |
 | [Running commands](guide/codex/running-commands.md) | Shell blocks and checklists in Folio documents |

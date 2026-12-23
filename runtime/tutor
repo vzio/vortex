@@ -988,6 +988,20 @@
  incomplete" means the server could not resolve every call or
  import it saw.
 
+ The Archive (this fork's) is the history of the repository:
+ the graph of its commits, and the Atlas as it was at each.
+ :archive opens it, and so does a in Codex, on the file or
+ folder under the cursor. It plays the history first.
+
+  Enter          skip the play to the newest commit
+  j k            to an older, a newer commit
+  Tab            the focus from the graph to the map, and back
+  Enter          on the graph: the commit's changes; on a file
+                 of the map: the file as it was then
+
+ Try it: run :archive, press Enter, then j a few times. Press
+ Tab, move to a file with h j k l, and press Enter.
+
 
 
 =================================================================

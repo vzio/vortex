@@ -197,6 +197,9 @@ pub struct Node {
     /// A file's commits in the history's window, when it is coupled to another (see
     /// [`EdgeKind::ChangesWith`]).
     pub commits: u32,
+    /// It isn't there now, though it has its place: a file at a commit before it was made, in the
+    /// Archive ([`Graph::show`]). Not drawn, and not among its parent's children.
+    pub absent: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -246,6 +249,7 @@ impl Graph {
                 unscanned: false,
                 interface: false,
                 commits: 0,
+                absent: false,
             }],
             edges: Vec::new(),
             by_path: HashMap::new(),
@@ -274,9 +278,49 @@ impl Graph {
             unscanned: false,
             interface: false,
             commits: 0,
+            absent: false,
         });
         self.nodes[parent.index()].children.push(id);
         id
+    }
+
+    /// A folder or a file in `parent`, which [`Graph::find`] doesn't know: a graph of every path
+    /// there ever was can have a file and a folder of the same name.
+    pub fn add(&mut self, parent: NodeId, kind: Kind, name: &str) -> NodeId {
+        self.push(parent, kind, name, 0)
+    }
+
+    /// Makes files present or absent. A folder is present while something in it is.
+    pub fn show(&mut self, files: &[(NodeId, bool)]) {
+        let mut changed = files.to_vec();
+        while !changed.is_empty() {
+            let mut parents = Vec::new();
+            for &(id, present) in &changed {
+                let node = &mut self.nodes[id.index()];
+                if node.absent != present {
+                    continue;
+                }
+                node.absent = !present;
+                let Some(parent) = node.parent else {
+                    continue;
+                };
+                parents.push(parent);
+                if present {
+                    self.nodes[parent.index()].children.push(id);
+                }
+            }
+            parents.sort_unstable();
+            parents.dedup();
+            changed.clear();
+            for parent in parents {
+                let mut children = std::mem::take(&mut self.nodes[parent.index()].children);
+                children.retain(|child| !self.nodes[child.index()].absent);
+                if parent != Self::ROOT {
+                    changed.push((parent, !children.is_empty()));
+                }
+                self.nodes[parent.index()].children = children;
+            }
+        }
     }
 
     /// The folder at `path` (`a/b`), made with its parents if new.

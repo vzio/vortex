@@ -1,6 +1,7 @@
 //! Codex's data: what a repository's map shows, gathered from its code and its language servers,
 //! never guessed.
 //!
+//! - [`archive`]: the past of the repository, its commits and the files there were at each.
 //! - [`coupling`]: change coupling, the files that change in the same commits, counted from
 //!   the history.
 //! - [`documents`]: the temporary documents opened on a language server for the map, never
@@ -14,6 +15,7 @@
 //!
 //! Nothing here runs until Codex opens: the editor links it, never calls it on its own.
 
+pub mod archive;
 pub mod coupling;
 pub mod documents;
 pub mod lsp;

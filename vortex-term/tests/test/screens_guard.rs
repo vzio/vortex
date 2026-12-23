@@ -56,6 +56,7 @@ enum Kind {
     Markdown,
     DebugPanel,
     Codex,
+    Archive,
 }
 
 impl Kind {
@@ -67,6 +68,7 @@ impl Kind {
             Kind::Markdown => kinds::PAGE,
             Kind::DebugPanel => kinds::DEBUG_PANEL,
             Kind::Codex => kinds::CODEX,
+            Kind::Archive => kinds::ARCHIVE,
         }
     }
 
@@ -80,7 +82,7 @@ impl Kind {
 
     /// Whether the screen covers `b` (else it has a window of its own).
     fn covers(self) -> bool {
-        matches!(self, Kind::Hex | Kind::Diff | Kind::Markdown | Kind::Codex)
+        !matches!(self, Kind::Terminal | Kind::DebugPanel)
     }
 }
 
@@ -216,6 +218,7 @@ impl Rig {
             Kind::Diff => self.send("<space>=").await,
             Kind::Markdown => self.send("V").await,
             Kind::Codex => self.send(":codex<ret>").await,
+            Kind::Archive => self.send(":archive<ret>").await,
             Kind::DebugPanel => {
                 self.app.editor.show_debug_panel(true);
                 self.pump(Duration::from_millis(50)).await;
@@ -470,6 +473,8 @@ impl Rig {
             State::Hidden if self.kind == Kind::DebugPanel => {
                 self.app.editor.show_debug_panel(false);
             }
+            // the Archive is over it
+            State::Hidden if self.kind == Kind::Codex => self.send("<esc>").await,
             _ => self.open().await,
         }
         // a window of the layout shows another buffer (`:bn`): put `a.txt` back in its window
@@ -752,8 +757,11 @@ fn after(kind: Kind, focused: bool, label: &str) -> State {
         // the edit keys run on the source, and the page goes
         (Kind::Markdown, true, "\"ap" | "U") => State::Gone,
         // `Esc` leaves Codex from its top level (`q` is not Codex's: the macro leaves it open);
-        // `/` is not Codex's either, and the Index's `Enter` opens the file under the cursor
-        (Kind::Codex, true, "gw" | "/a") => State::Gone,
+        // `/` is not Codex's either, and `a` opens the Archive over it
+        (Kind::Codex, true, "gw") => State::Gone,
+        (Kind::Codex, true, "/a") => State::Hidden,
+        // `Esc` leaves the Archive
+        (Kind::Archive, true, "gw") => State::Gone,
         // `Esc` and `q` hide the panel
         (Kind::DebugPanel, true, "gA" | "gw" | "macro") => State::Hidden,
         _ => State::Shown,
@@ -785,9 +793,9 @@ fn messages(kind: Kind, focused: bool) -> (Vec<&'static str>, Vec<&'static str>)
             "'write': a terminal's lines aren't a file: they can't be written",
             "a terminal has no text to edit",
         ],
-        // the Index's `Enter` (of `/a`) opened b.md, which has a language server; in Codex `U`
-        // sends the users of the symbol under the cursor to the Folio, and a folder has none
-        (Kind::Codex, true) => vec![theme, "Only a symbol of the repository has users"],
+        // in Codex `U` sends the users of the symbol under the cursor to the Folio, and a folder
+        // has none
+        (Kind::Codex, true) => vec![lsp, theme, "Only a symbol of the repository has users"],
         (Kind::DebugPanel, true) => vec![
             lsp,
             theme,
@@ -1075,6 +1083,24 @@ async fn commands_with_a_diff_unfocused() {
         return;
     };
     run(Kind::Diff, false, &path).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn commands_with_the_archive_focused() {
+    let name = "commands_with_the_archive_focused";
+    let Some(path) = Repo::enter_with(module_path!(), name, repo) else {
+        return;
+    };
+    run(Kind::Archive, true, &path).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn commands_with_the_archive_unfocused() {
+    let name = "commands_with_the_archive_unfocused";
+    let Some(path) = Repo::enter_with(module_path!(), name, repo) else {
+        return;
+    };
+    run(Kind::Archive, false, &path).await;
 }
 
 // The bugs the guard found, fixed: each keeps its own test.

@@ -1064,15 +1064,27 @@ const LOADING_DELAY: Duration = Duration::from_millis(100);
 /// stale: their results are dropped, as they are when the log is closed (a closed picker is
 /// kept for resuming it, so closed means not among the layers of the compositor).
 #[derive(Clone, Default)]
-pub(crate) struct Requests(Arc<AtomicU64>);
+pub(crate) struct Requests {
+    count: Arc<AtomicU64>,
+    /// They are a screen's: wanted for as long as it holds them, without a log.
+    of_screen: bool,
+}
 
 impl Requests {
+    pub(crate) fn of_screen() -> Self {
+        Self {
+            of_screen: true,
+            ..Self::default()
+        }
+    }
+
     /// A new request, which is current while no newer one is made and the log is open.
     fn start(&self) -> Request {
-        let number = self.0.fetch_add(1, Ordering::Relaxed) + 1;
+        let number = self.count.fetch_add(1, Ordering::Relaxed) + 1;
         Request {
-            requests: Arc::downgrade(&self.0),
+            requests: Arc::downgrade(&self.count),
             number,
+            of_screen: self.of_screen,
         }
     }
 }
@@ -1081,6 +1093,7 @@ impl Requests {
 struct Request {
     requests: Weak<AtomicU64>,
     number: u64,
+    of_screen: bool,
 }
 
 impl Request {
@@ -1093,14 +1106,14 @@ impl Request {
 
     /// Whether the log it was made by is open, on the screen.
     fn log_is_open(&self, compositor: &mut Compositor) -> bool {
-        compositor
-            .find::<Overlay<CommitLog>>()
-            .is_some_and(|log| Weak::as_ptr(&self.requests) == Arc::as_ptr(&log.content.requests.0))
+        compositor.find::<Overlay<CommitLog>>().is_some_and(|log| {
+            Weak::as_ptr(&self.requests) == Arc::as_ptr(&log.content.requests.count)
+        })
     }
 
     /// Whether its result is wanted: it is the latest, and its log is open.
     fn is_current(&self, compositor: &mut Compositor) -> bool {
-        self.is_latest() && self.log_is_open(compositor)
+        self.is_latest() && (self.of_screen || self.log_is_open(compositor))
     }
 }
 

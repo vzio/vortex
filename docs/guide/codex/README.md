@@ -37,6 +37,7 @@ a function opens it in the editor.
 | Bibliography | The sections of a file or a symbol: imports, callers, references, dependencies | [The Bibliography](bibliography.md) |
 | Minimap | The picture beside the columns that follows the cursor | [The minimap](minimap.md) |
 | Atlas | The whole repository as one picture, on `e` | [The Atlas](atlas.md) |
+| Archive | The history of the repository, on `a` or `:archive` | [The Archive](archive.md) |
 | Folio | A page with only the files and symbols you choose, and the relations among them | [Folios](folios.md) |
 | Folio documents | Folios kept in Markdown files, with your own text and live code | [Folio documents](folio-documents.md) |
 | Shell blocks | Commands in a Folio document, run where they stand | [Running commands](running-commands.md) |
@@ -52,6 +53,7 @@ without one, and what it costs.
 | `space V` | At the folder of the file: the closest one with at least two entries |
 | `:codex` | At the repository of the buffer, or of the working directory |
 | `:codex PATH` | At a file or a folder |
+| `:archive`, or `a` in Codex | The [Archive](archive.md), the history of the repository |
 | `:codex-browse` | At the file of the buffer, in its [dependencies](bibliography.md#dependencies) |
 | `:codex-browse PACKAGE` | At a package outside the repository. The name is completed from those that Codex knows |
 | `c` on the [dashboard](../dashboard.md) | At the repository |
@@ -70,6 +72,7 @@ The repository is the nearest folder, from the file upwards, that contains `.git
 | Key | What it does |
 | --- | --- |
 | `e` | Switches between the Index and the Atlas |
+| `a` | Opens the [Archive](archive.md), with its map on the item under the cursor |
 | `s` | Finds a file or a symbol by name, with completion |
 | `ga` | Goes back to the last place in Codex |
 | `f`, `b`, `U`, `C`, `O`, `I`, `F` | Send to the [Folio](folios.md#sending-items) and show it |
@@ -89,8 +92,8 @@ loading.
 [`[editor.codex]`](../../reference/configuration.md#editorcodex) decides whether Codex starts
 language servers and how much history it reads, and
 [`[editor.codex.animations]`](../../reference/configuration.md#editorcodexanimations) whether the
-minimap and the Atlas move smoothly. The colours are the `ui.codex.*`
-[scopes](../../reference/themes.md#scopes).
+minimap and the Atlas move smoothly and the [Archive](archive.md#playing-the-history) plays. The
+colours are the `ui.codex.*` [scopes](../../reference/themes.md#scopes).
 
 ## Limitations
 

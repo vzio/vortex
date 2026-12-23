@@ -6,6 +6,7 @@
 //!
 //! - [`graph`]: the input, a tree (repository, folders, files, types, members, dependencies) and
 //!   weighted edges (imports, calls, references, implements, changes with, definitions).
+//! - [`commits`]: the commit graph of the Archive, a row per commit and the lines of its branches.
 //! - [`cycles`]: the import cycles between files.
 //! - [`layout`]: an Atlas: one fixed point per node, children on a spiral around their
 //!   parent, from the hierarchy alone.
@@ -24,6 +25,7 @@
 
 pub mod block;
 pub mod cards;
+pub mod commits;
 pub mod cycles;
 pub mod folio;
 pub mod glide;

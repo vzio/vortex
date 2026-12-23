@@ -15,6 +15,7 @@ that one would refuse to. `tab` completes names and arguments.
 | Command | Short forms | What it does |
 | --- | --- | --- |
 | `:append-output` |  | Run shell command, appending output after each selection. |
+| `:archive` |  | Open the Archive: the history of the repository, played from its first commit, then walked through. |
 | `:buffer-close` | `:bc`, `:bclose` | Close the current buffer. |
 | `:buffer-close!` | `:bc!`, `:bclose!` | Close the current buffer forcefully, ignoring unsaved changes. |
 | `:buffer-close-all` | `:bca`, `:bcloseall` | Close all buffers without quitting. |

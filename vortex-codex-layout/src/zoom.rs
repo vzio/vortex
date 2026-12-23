@@ -201,6 +201,38 @@ impl Weights {
         }
     }
 
+    /// The weights around the root of a graph without links or lines of code: by the size of each
+    /// node, given by its index, a folder's being all that is in it (absent or not).
+    pub fn by_size(graph: &Graph, sizes: &[u64]) -> Self {
+        let len = graph.len();
+        let mut shared = Shared {
+            degree: vec![0; len],
+            lines: (0..len)
+                .map(|at| sizes.get(at).copied().unwrap_or(0))
+                .collect(),
+            parent: vec![None; len],
+            depth: vec![0; len],
+            kinds: Vec::new(),
+        };
+        for (id, node) in graph.nodes() {
+            shared.parent[id.index()] = node.parent;
+            if let Some(up) = node.parent {
+                shared.depth[id.index()] = shared.depth[up.index()].saturating_add(1);
+            }
+        }
+        // children come after their parent
+        for at in (1..len).rev() {
+            if let Some(parent) = shared.parent[at] {
+                shared.lines[parent.index()] += shared.lines[at];
+            }
+        }
+        Self {
+            shared: Arc::new(shared),
+            strength: Vec::new(),
+            focus: Graph::ROOT,
+        }
+    }
+
     /// The same weights around another focus, links with it counted: one pass over the links,
     /// walking up the tree only from the ones that cross the focus.
     pub fn refocused(&self, graph: &Graph, focus: NodeId) -> Self {

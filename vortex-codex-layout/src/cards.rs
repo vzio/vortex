@@ -342,7 +342,7 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
             }
             lines.extend(import_line(graph, facts, id));
         }
-        Kind::File => lines.push(size(node.bytes)),
+        Kind::File => lines.push(node.detail.clone().unwrap_or_else(|| size(node.bytes))),
         Kind::Type => {
             if let Some(detail) = &node.detail {
                 lines.push(detail.clone());
@@ -472,7 +472,7 @@ pub fn block_line(graph: &Graph, facts: &Facts, id: NodeId) -> String {
             }
         }
         Kind::File if node.lines > 0 => format!("{} loc", count(node.lines as u64)),
-        Kind::File => size(node.bytes),
+        Kind::File => node.detail.clone().unwrap_or_else(|| size(node.bytes)),
         Kind::Type => holds(graph, id)
             .or_else(|| node.detail.clone())
             .unwrap_or_else(|| kind_and_lines(graph, id)),
@@ -647,7 +647,10 @@ fn place_held(scene: &Scene, mut held: Option<&mut Held>) -> Placement {
         }
     };
     let mut candidates: Vec<(NodeId, (i32, i32))> = Vec::new();
-    for (id, _) in graph.nodes() {
+    for (id, node) in graph.nodes() {
+        if node.absent {
+            continue;
+        }
         // a node that arrived after the layout was made waits for the next one
         let (Some(point), Some(radius)) = (layout.point(id), layout.radius(id)) else {
             continue;

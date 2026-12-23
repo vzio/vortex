@@ -362,6 +362,7 @@ const HELP: &[(&str, &[&str])] = &[
         ],
     ),
     ("codex/folio/keys.rs", &["guide/codex/folios.md"]),
+    ("archive/keys.rs", &["guide/codex/archive.md"]),
 ];
 
 /// The keys of a help's row (`"Enter C-g"`, `"gg ge, G"`, `"0-9"`), as the pages write them.

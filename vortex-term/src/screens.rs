@@ -41,6 +41,7 @@ const SCREENS: &[&dyn ScreenUi] = &[
     &crate::debug::screen::PanelUi,
     &crate::codex::kind::CodexUi,
     &crate::codex::folio::screen::FolioUi,
+    &crate::archive::ArchiveUi,
 ];
 
 /// A key for a screen, and what was pending when it came.

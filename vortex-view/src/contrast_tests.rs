@@ -534,6 +534,41 @@ fn contrast_of_codex_relations_is_enough_in_every_built_in_theme() {
     }
 }
 
+/// The Archive's changes are set in every built-in theme, read on the background and under
+/// Codex's cursor, and are told apart from each other and from what is dimmed.
+#[test]
+fn contrast_of_codex_archive_is_enough_in_every_built_in_theme() {
+    for &name in VORTEX_THEMES {
+        let theme = Loader::new(&[]).load(name).unwrap();
+        let background = bg(&theme, "ui.background");
+        let cursor = theme.codex_cursor().bg.unwrap_or(background);
+        let inactive = theme.get("ui.text.inactive").fg;
+        let mut colors = Vec::new();
+        for change in ["added", "changed", "deleted"] {
+            let scope = format!("ui.codex.archive.{change}");
+            assert!(
+                theme.try_get_exact(&scope).is_some(),
+                "{name}: {scope} is not set"
+            );
+            let color = theme.codex_archive(change).fg.expect("a color");
+            let on_background = ratio(color, background);
+            let on_cursor = ratio(color, cursor);
+            println!("{name}: {scope} {on_background:.2}, under the cursor {on_cursor:.2}");
+            assert!(
+                on_background >= 4.5,
+                "{name}: {scope} {on_background:.2} < 4.5"
+            );
+            assert!(
+                on_cursor >= 3.0,
+                "{name}: {scope} {on_cursor:.2} < 3 under the cursor"
+            );
+            assert_ne!(Some(color), inactive, "{name}: {scope} is dimmed");
+            assert!(!colors.contains(&color), "{name}: {scope} is not its own");
+            colors.push(color);
+        }
+    }
+}
+
 /// Codex's cursor (the Index's too) is a background: the text and the directories' color read
 /// on it, in every built-in theme.
 #[test]

@@ -1521,6 +1521,18 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         in_mode: InMode::Leaves,
     },
     TypableCommand {
+        name: "archive",
+        aliases: &[],
+        doc: "Open the Archive: the history of the repository, played from its first commit, then walked through.",
+        fun: archive,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+        in_mode: InMode::Leaves,
+    },
+    TypableCommand {
         name: "folio",
         aliases: &[],
         doc: "Show the Folio: what was sent from Codex, with the relations among it. Beside Codex when it is open.",

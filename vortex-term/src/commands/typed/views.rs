@@ -172,6 +172,17 @@ pub(super) fn codex_browse(
     crate::codex::browse(cx.editor, args.first())
 }
 
+pub(super) fn archive(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event == PromptEvent::Validate {
+        crate::archive::open(cx.editor);
+    }
+    Ok(())
+}
+
 pub(super) fn codex(
     cx: &mut compositor::Context,
     args: Args,

@@ -647,6 +647,9 @@ the foreground of the others.
 | `ui.codex.new` | What is new since the document was pinned | `diff.plus` |
 | `ui.codex.changed` | Snippets changed since then | `warning` |
 | `ui.codex.gone` | What is gone | `error` |
+| `ui.codex.archive.added` | Files that a commit added, in the [Archive](../guide/codex/archive.md) | `diff.plus` |
+| `ui.codex.archive.changed` | Files that it changed | `diff.delta` |
+| `ui.codex.archive.deleted` | Files that it deleted | `diff.minus` |
 | `ui.folio.run.running` | A [command](../guide/codex/running-commands.md) that runs | † `warning` |
 | `ui.folio.run.passed` | One that passed | † `diff.plus` |
 | `ui.folio.run.failed` | One that failed or could not start | † `error` |

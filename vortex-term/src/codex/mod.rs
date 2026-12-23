@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 
 use vortex_view::{
     screen::{Placement, Screen},
-    Editor,
+    Editor, ViewId,
 };
 
 pub use kind::KIND;
@@ -170,6 +170,13 @@ pub fn browse(editor: &mut Editor, package: Option<&str>) -> anyhow::Result<()> 
         ),
         (None, Some(file)) => open(editor, Target::Dependencies(file)),
         (None, None) => anyhow::bail!("The buffer has no file: name a package"),
+    }
+}
+
+/// Closes the Codex that the focused window `view` shows, if it shows one.
+pub fn close(editor: &mut Editor, view: ViewId) {
+    if editor.focused_screen().map(|screen| screen.kind) == Some(KIND) {
+        crate::screens::close(editor, view);
     }
 }
 

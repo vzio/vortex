@@ -2,6 +2,7 @@
 extern crate vortex_view;
 
 pub mod application;
+pub mod archive;
 pub mod args;
 pub mod builtin_actions;
 pub mod codex;

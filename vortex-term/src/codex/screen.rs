@@ -982,6 +982,10 @@ impl Codex {
                 self.search_prompt(cx);
                 return KeyResult::Consumed;
             }
+            KeyCode::Char('a') => {
+                self.open_archive(cx.editor);
+                return KeyResult::Consumed;
+            }
             KeyCode::Char('?') => {
                 cx.callback.push(help().push());
                 return KeyResult::Consumed;
@@ -1031,6 +1035,16 @@ impl Codex {
             _ => return KeyResult::Ignored,
         }
         KeyResult::Consumed
+    }
+
+    /// `a`: the Archive, its map at the file or the folder of the cursor.
+    fn open_archive(&self, editor: &mut Editor) {
+        let place = session::with(editor, |session| {
+            let model = session.model.as_ref()?;
+            Some(model.path(Self::alive(model, self.place.cursor)))
+        });
+        let place = place.flatten().unwrap_or_default();
+        crate::archive::open_at(editor, self.root.clone(), place);
     }
 
     /// `s`: a prompt for a node's name, completed from the map's names.
@@ -1229,6 +1243,10 @@ pub fn help() -> KeyHelp {
                 vec![
                     ("e", "the Index / the Atlas"),
                     ("s", "find a node by name"),
+                    (
+                        "a",
+                        "the Archive: the history, at the cursor's file or folder",
+                    ),
                     ("ga", "back to the last place"),
                     ("V", "out of Codex"),
                 ],

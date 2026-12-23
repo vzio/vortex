@@ -24,8 +24,8 @@ use termina::event::{Event, KeyEvent};
 /// The kinds of screens.
 pub mod kinds {
     pub use vortex_term::{
-        codex::folio::KIND as FOLIO, codex::KIND as CODEX, markdown_view::KIND as PAGE,
-        ui::diff_view::KIND as DIFF,
+        archive::KIND as ARCHIVE, codex::folio::KIND as FOLIO, codex::KIND as CODEX,
+        markdown_view::KIND as PAGE, ui::diff_view::KIND as DIFF,
     };
     pub use vortex_view::{
         debug::KIND as DEBUG_PANEL, hex::KIND as HEX, terminal::KIND as TERMINAL,
@@ -340,6 +340,7 @@ pub fn test_editor_config() -> vortex_view::editor::Config {
             animations: vortex_view::editor::CodexAnimations {
                 minimap: vortex_view::animations::Animation::Off,
                 atlas: vortex_view::animations::Animation::Off,
+                archive: vortex_view::animations::Animation::Off,
             },
             ..Default::default()
         },
