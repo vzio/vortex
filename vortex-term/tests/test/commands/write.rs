@@ -88,9 +88,9 @@ async fn test_exit_w_buffer_wo_file() -> anyhow::Result<()> {
     )
     .await?;
     test_key_sequence(
-        // try to write with path succeeds
+        // try to write with path succeeds (`!`: the file exists)
         &mut AppBuilder::new().build()?,
-        Some(format!("iMicCheck<esc>:x {}<ret>", file.path().to_string_lossy()).as_ref()),
+        Some(format!("iMicCheck<esc>:x! {}<ret>", file.path().to_string_lossy()).as_ref()),
         Some(&|app| {
             assert!(!app.editor.is_err());
         }),
@@ -354,7 +354,7 @@ async fn test_write_scratch_to_new_path() -> anyhow::Result<()> {
 
     test_key_sequence(
         &mut AppBuilder::new().build()?,
-        Some(format!("ihello<esc>:w {}<ret>", file.path().to_string_lossy()).as_ref()),
+        Some(format!("ihello<esc>:w! {}<ret>", file.path().to_string_lossy()).as_ref()),
         Some(&|app| {
             assert!(!app.editor.is_err());
 
@@ -521,7 +521,7 @@ async fn test_write_new_path() -> anyhow::Result<()> {
                 }),
             ),
             (
-                Some(&format!(":w {}<ret>", file2.path().to_string_lossy())),
+                Some(&format!(":w! {}<ret>", file2.path().to_string_lossy())),
                 Some(&|app| {
                     let doc = doc!(app.editor);
                     assert!(!app.editor.is_err());
