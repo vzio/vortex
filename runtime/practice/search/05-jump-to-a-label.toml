@@ -4,9 +4,9 @@ kind = "learn"
 feature = "gw jumps to a word by its label; the case picks the cursor and the WORD"
 lesson = """
 `gw` puts a two-letter label on every word on screen: type one to select that
-word, wherever it is. The case of the letters is an option (this fork): `Ab`
-puts the cursor at the start instead of the end, and `aB` takes the WORD
-around the word, up to the spaces, as `W` is to `w`; `AB` does both.
+word, wherever it is. The case of the letters is an option: `Ab` puts the cursor
+at the start instead of the end, and `aB` takes the WORD around the word, up to
+the spaces, as `W` is to `w`; `AB` does both.
 """
 start = '''
 # Vortex
