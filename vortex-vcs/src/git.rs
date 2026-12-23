@@ -431,7 +431,9 @@ fn open_repo(path: &Path, trust_full: bool) -> Result<ThreadSafeRepository> {
         dot_git_only: true,
         ..Default::default()
     };
-    let (repo_path, _trust_from_ownership) = gix::discover::upwards_opts(path, discover_options)
+    // the directory of a deleted file may be gone with it
+    let dir = path.ancestors().find(|dir| dir.is_dir()).unwrap_or(path);
+    let (repo_path, _trust_from_ownership) = gix::discover::upwards_opts(dir, discover_options)
         .context("failed to discover git repo")?;
     let (git_dir, _work_dir) = repo_path.into_repository_and_work_tree_directories();
 
