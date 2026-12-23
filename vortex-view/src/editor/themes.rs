@@ -12,6 +12,8 @@ pub struct Themes {
     pub(crate) previewed_over: Option<theme::Theme>,
     /// The languages' themes: the main theme while one is shown, the themes loaded.
     pub languages: LanguageThemes,
+    /// Whether the terminal shows true colors, as far as it says.
+    pub true_color: bool,
 }
 
 impl Themes {
@@ -20,6 +22,7 @@ impl Themes {
             loader,
             previewed_over: None,
             languages: Default::default(),
+            true_color: false,
         }
     }
 
