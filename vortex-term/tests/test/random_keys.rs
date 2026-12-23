@@ -540,6 +540,9 @@ fn run(case: &Case) -> Result<Played, String> {
 
 /// What a failure is about, to keep to the same one while shrinking it.
 fn kind(why: &str) -> String {
+    if why.starts_with("panic") {
+        return why.chars().take(80).collect();
+    }
     let why = why.split_once("}: ").map_or(why, |(_, why)| why);
     let head: String = why.chars().filter(|c| !c.is_ascii_digit()).collect();
     head.chars().take(12).collect()
@@ -682,6 +685,7 @@ fn hunt(seeds: std::ops::Range<u64>, steps: usize) {
                     Err(why) => why,
                 };
                 failed.fetch_add(1, Ordering::Relaxed);
+                println!("seed {seed} fails");
                 let kind = kind(&why);
                 {
                     let mut failures = failures.lock().unwrap();
@@ -771,9 +775,9 @@ fn a_few_random_keys() {
 #[test]
 #[ignore = "long: see docs/development/testing.md"]
 fn long() {
-    let seeds = match number("RANDOM_SEED") {
-        Some(seed) => seed..seed + 1,
-        None => 0..number("RANDOM_SEEDS").unwrap_or(500),
+    let seeds = match (number("RANDOM_SEED"), number("RANDOM_SEEDS")) {
+        (Some(seed), seeds) => seed..seed + seeds.unwrap_or(1),
+        (None, seeds) => 0..seeds.unwrap_or(500),
     };
     hunt(seeds, number("RANDOM_STEPS").unwrap_or(40) as usize);
 }
