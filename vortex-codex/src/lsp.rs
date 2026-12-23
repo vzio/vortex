@@ -695,7 +695,7 @@ pub async fn calls(
             .iter()
             .filter(|site| function.span.contains(site.at.0, site.at.1))
             .count() as u32;
-        let incomplete = (sites > resolved).then_some(Incomplete::Unresolved {
+        let incomplete = (sites > resolved).then(|| Incomplete::Unresolved {
             sites: sites - resolved,
         });
         let before = found.len();
