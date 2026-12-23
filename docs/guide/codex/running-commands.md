@@ -119,7 +119,7 @@ A task whose item holds shell blocks, its own or those of the tasks below it, is
 | One has not run, was stopped or could not start | Left as it is |
 
 The change is an edit of the document: `u` undoes it, and `:w` writes it. Runs of selected lines do
-not count. Tasks without blocks are never changed.
+not count, and results marked `(stale)` do. Tasks without blocks are never changed.
 
 The block must be indented like the text of its item. Indented further, it is not a code block in
 Markdown and does not run.

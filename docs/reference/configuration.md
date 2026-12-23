@@ -34,7 +34,7 @@ the configuration in use stays.
 | --- | --- |
 | `:config-open` | Opens the configuration file |
 | `:config-open-workspace` | Opens the workspace's `.vortex/config.toml` |
-| `:config-reload` | Reads the configuration, the languages and the theme again |
+| `:config-reload` | Reads the configuration, the languages and the theme again, but not a [theme of a language](themes.md#a-theme-per-language) |
 | `:set KEY VALUE` | Changes a setting of `[editor]` until the next reload |
 | `:toggle KEY [VALUES]` | Switches a setting of `[editor]`, or steps through the values given |
 | `:get KEY` | Shows the value of a setting of `[editor]` |
