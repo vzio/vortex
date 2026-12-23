@@ -532,16 +532,27 @@ fn a_word_over_the_end_of_a_chunk_is_found() {
     assert_eq!(found.count(), 1000);
 }
 
-/// The scanner of the Perl grammar went on for ever over a comment after a word at the end of the
-/// text, which no time limit of the parser stops.
-#[test]
-fn a_comment_at_the_end_of_a_perl_file_ends() {
+/// Parses `text`, which a scanner that goes on for ever at its end never finishes. No time limit of
+/// the parser stops one.
+fn ends(language: &'static str, text: &'static str) {
     let (done, wait) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let loader = loader_with_scopes();
-        Edited::new(&loader, "perl", "foo # x");
+        Edited::new(&loader_with_scopes(), language, text);
         done.send(()).unwrap();
     });
     let parsed = wait.recv_timeout(Duration::from_secs(30));
-    assert!(parsed.is_ok(), "the Perl grammar doesn't come to an end");
+    assert!(
+        parsed.is_ok(),
+        "the {language} grammar doesn't come to an end"
+    );
+}
+
+#[test]
+fn a_comment_at_the_end_of_a_perl_file_ends() {
+    ends("perl", "foo # x");
+}
+
+#[test]
+fn a_quote_at_the_end_of_a_koto_file_ends() {
+    ends("koto", "x =\n  'a");
 }
