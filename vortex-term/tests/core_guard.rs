@@ -41,15 +41,25 @@ fn code() -> Option<Vec<(String, String)>> {
     Some(files)
 }
 
-/// The lines of the file before the module of its tests.
+/// The lines of the file without the modules of its tests, wherever they are.
 fn without_tests(source: &str) -> Vec<&str> {
     let lines: Vec<&str> = source.lines().collect();
-    let tests = lines.windows(2).position(|pair| {
-        pair[0].starts_with("#[cfg(test)]")
-            && pair[1].contains("mod ")
-            && pair[1].trim_end().ends_with('{')
-    });
-    lines[..tests.unwrap_or(lines.len())].to_vec()
+    let mut code = Vec::new();
+    let mut at = 0;
+    while at < lines.len() {
+        let tests = lines[at].starts_with("#[cfg(test)]")
+            && lines
+                .get(at + 1)
+                .is_some_and(|line| line.contains("mod ") && line.trim_end().ends_with('{'));
+        if tests {
+            // a module ends at the first brace that isn't indented
+            at += lines[at..].iter().take_while(|line| **line != "}").count();
+        } else {
+            code.push(lines[at]);
+        }
+        at += 1;
+    }
+    code
 }
 
 #[test]
