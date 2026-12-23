@@ -113,7 +113,7 @@ pub fn scroll(cx: &mut Context, offset: usize, direction: Direction, sync_cursor
     doc.set_selection(view.id, sel);
 }
 
-/// [`scroll`] by a part of the window: a whole page, or half of one. The drawing catches up with it
+/// [`scroll()`] by a part of the window: a whole page, or half of one. The drawing catches up with it
 /// ([`crate::ui::glide`]).
 fn scroll_page(cx: &mut Context, parts: usize, direction: Direction, sync_cursor: bool) {
     let offset = view!(cx.editor).inner_height() / parts;
