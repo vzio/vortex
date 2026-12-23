@@ -176,7 +176,8 @@ controls the diff's layout. The colours are [theme scopes](../../reference/theme
 
 ## Limitations
 
-- Only the history of HEAD is listed. There is no graph, and no way to pick another branch.
+- Only the history of HEAD is listed, and there is no way to pick another branch. The log draws no
+  graph; the [Archive](../codex/archive.md) does.
 - A merge commit is compared with its first parent only. In a range, the parent of the oldest commit
   is its first parent too.
 - There is no view of a commit's full message.

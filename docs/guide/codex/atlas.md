@@ -39,6 +39,8 @@ The Atlas shows only what belongs to what, not what imports or calls what. For t
 The [keys of all of Codex](README.md#keys-everywhere-in-codex) work here too. The view moves only
 when the cursor reaches its edge.
 
+`a` opens the [Archive](archive.md), which shows this map at each commit of the history.
+
 ## Reading it
 
 - The item in the centre has a heavy border (`┏━┓`). Folders have rounded corners, files and symbols

@@ -710,4 +710,5 @@ The keys of a screen or of a list are fixed, and `?` shows them there. They are 
 | Terminals | [Terminals](../guide/terminals.md) |
 | The debug panel | [The debug panel](../guide/debugging/panel.md) |
 | Codex: the Index and the Atlas | [Codex](../guide/codex/README.md) |
+| The Archive | [The Archive](../guide/codex/archive.md) |
 | A Folio | [Folios](../guide/codex/folios.md) |
