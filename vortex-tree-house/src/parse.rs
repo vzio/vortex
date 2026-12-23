@@ -149,8 +149,11 @@ impl LayerData {
         let regions = if flags.modified {
             let edited = tree.clone();
             let reused = self.parse(parser, source, timeout, loader)?;
+            let incomplete = take(&mut self.incomplete);
             match &self.parse_tree {
-                Some(tree) if reused && !flags.reshaped => changed_ranges(&edited, tree, edits),
+                Some(tree) if reused && !flags.reshaped && !incomplete => {
+                    changed_ranges(&edited, tree, edits)
+                }
                 _ => Regions::all(),
             }
         } else {

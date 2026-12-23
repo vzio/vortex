@@ -426,6 +426,25 @@ fn an_update_keeps_what_is_in_nested_comments() {
     edited.edit(&[(0, 0, "\n")]);
 }
 
+/// In a broken text a query may have more matches under way than tree-sitter follows, and leave
+/// some out, anywhere. They are back once the text is whole again, not at the next edit near them.
+#[test]
+fn what_a_query_leaves_out_of_a_broken_text_comes_back() {
+    let loader = loader_with_scopes();
+    let script = |n: usize| {
+        format!(
+            "  s{n} = pkgs.writeShellApplication {{\n    name = \"s\";\n    \
+             text = ''\n      echo {n}\n    '';\n  }};\n"
+        )
+    };
+    let scripts: String = (0..4).map(script).collect();
+    let mut edited = Edited::new(&loader, "nix", &format!("{{ pkgs }}:\n{{\n{scripts}}}\n"));
+    let start = "{\n  s0 = pkg";
+    let at = edited.text.to_string().find(start).unwrap();
+    edited.edit(&[(at, at + start.len(), "")]);
+    edited.edit(&[(at, at, start)]);
+}
+
 /// The names of a function's parameters are asked for with the function's own, around which an
 /// edit is.
 #[test]

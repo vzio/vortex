@@ -1,5 +1,6 @@
 use std::{
     borrow::Cow,
+    cell::Cell,
     mem::take,
     ops::{Index, IndexMut},
     sync::Arc,
@@ -8,13 +9,13 @@ use std::{
 use hashbrown::HashMap;
 use kstring::KString;
 use ropey::RopeSlice;
-use tree_sitter::{query::Pattern, Capture, InactiveQueryCursor, MatchedNode, Tree};
+use tree_sitter::{query::Pattern, Capture, MatchedNode, Tree};
 
 use crate::{
     highlighter::Highlight,
-    incremental::{Found, Mapper, Regions},
+    incremental::{Cursor, Found, Mapper, Regions},
     parse::Change,
-    InjectionsQuery, LanguageConfig, LanguageLoader, Layer, Range, Syntax, TREE_SITTER_MATCH_LIMIT,
+    InjectionsQuery, LanguageConfig, LanguageLoader, Layer, Range, Syntax,
 };
 
 #[derive(Debug, PartialEq, Eq, Hash, Clone, Copy)]
@@ -251,12 +252,10 @@ impl InjectionsQuery {
         within: Range,
         source: RopeSlice,
         definition_captures: &HashMap<Capture, Highlight>,
+        gave_up: &Cell<bool>,
     ) -> Vec<LocalCapture> {
-        let mut cursor = InactiveQueryCursor::new(within, TREE_SITTER_MATCH_LIMIT).execute_query(
-            &self.local_query,
-            &tree.root_node(),
-            source,
-        );
+        let query = &self.local_query;
+        let mut cursor = Cursor::new(query, &tree.root_node(), within, source, gave_up);
         let mut captures = Vec::new();
         while let Some((query_match, node_idx)) = cursor.next_matched_node() {
             let matched_node = query_match.matched_node(node_idx);
@@ -283,12 +282,10 @@ impl InjectionsQuery {
         within: Range,
         source: RopeSlice,
         definition_captures: &HashMap<Capture, Highlight>,
+        gave_up: &Cell<bool>,
     ) -> Vec<Found<(Option<usize>, bool, KString)>> {
-        let mut cursor = InactiveQueryCursor::new(within, TREE_SITTER_MATCH_LIMIT).execute_query(
-            &self.local_query,
-            &tree.root_node(),
-            source,
-        );
+        let query = &self.local_query;
+        let mut cursor = Cursor::new(query, &tree.root_node(), within, source, gave_up);
         let mut found = Vec::new();
         while let Some(query_match) = cursor.next_match() {
             for node in query_match.matched_nodes() {
@@ -371,21 +368,27 @@ impl Syntax {
             false => Regions::all(),
         };
         let edits = change.edits;
+        let gave_up = Cell::new(false);
         if let Some((old_tree, old_source)) = &change.before {
             regions.settle(
                 edits,
                 tree,
                 false,
                 |range| {
-                    let mut found =
-                        query.found_locals(old_tree, range, *old_source, &definition_captures);
+                    let mut found = query.found_locals(
+                        old_tree,
+                        range,
+                        *old_source,
+                        &definition_captures,
+                        &gave_up,
+                    );
                     for found in &mut found {
                         found.start = edits.map_start(found.start);
                         found.end = edits.map_end(found.end).max(found.start);
                     }
                     found
                 },
-                |range| query.found_locals(tree, range, source, &definition_captures),
+                |range| query.found_locals(tree, range, source, &definition_captures, &gave_up),
             );
         }
         let mut mapper = Mapper::new(edits);
@@ -400,7 +403,7 @@ impl Syntax {
                 captures.push(capture);
             }
             while kept.next_if(|old| old.range.start < region.end).is_some() {}
-            let found = query.locals(tree, region.clone(), source, &definition_captures);
+            let found = query.locals(tree, region.clone(), source, &definition_captures, &gave_up);
             // a match that isn't over at the end of the region has captures behind it: those are
             // in `kept`
             captures.extend(
@@ -413,6 +416,7 @@ impl Syntax {
         // two patterns may say the same of a node
         captures.dedup();
         layer_data.locals = Locals::new(captures, definition_captures);
+        layer_data.incomplete |= gave_up.get();
     }
 }
 
