@@ -174,7 +174,14 @@ pub(super) fn shell_popup(
     let args = args.join(" ");
 
     let callback = async move {
-        let output = shell_impl_async(&shell, &args, None).await?;
+        let output = shell_output(&shell, &args, None).await?;
+        let failure = (!output.status.success()).then(|| match output.status.code() {
+            Some(code) => format!("Command failed: status {code}"),
+            None => "Command failed".to_string(),
+        });
+        // all that it printed, as a terminal shows it
+        let output = [output.stdout, output.stderr].concat();
+        let output = String::from_utf8_lossy(&output).into_owned();
         let call: job::Callback = Callback::EditorCompositor(Box::new(
             move |editor: &mut Editor, compositor: &mut Compositor| {
                 if !output.trim().is_empty() {
@@ -187,7 +194,10 @@ pub(super) fn shell_popup(
                     ));
                     compositor.replace_or_push("shell", popup);
                 }
-                editor.set_status("Command run");
+                match failure {
+                    Some(failure) => editor.set_error(failure),
+                    None => editor.set_status("Command run"),
+                }
             },
         ));
         Ok(call)
