@@ -534,9 +534,9 @@ fn a_few_random_edits() {
 #[test]
 #[ignore = "long: every file, see docs/development/testing.md"]
 fn random_edits_of_every_language() {
-    let seeds = match number("RANDOM_SEED") {
-        Some(seed) => seed..seed + 1,
-        None => 0..number("RANDOM_SEEDS").unwrap_or(5),
+    let seeds = match (number("RANDOM_SEED"), number("RANDOM_SEEDS")) {
+        (Some(seed), seeds) => seed..seed + seeds.unwrap_or(1),
+        (None, seeds) => 0..seeds.unwrap_or(5),
     };
     let file = std::env::var("RANDOM_FILE").unwrap_or_default();
     let steps = number("RANDOM_STEPS").unwrap_or(40) as usize;
