@@ -1683,3 +1683,29 @@ async fn the_log_has_no_header_nothing_in_the_status_line_and_a_key_help_on_ques
     assert!(!on_screen(&rows, "any key closes"), "{rows:#?}");
     assert!(session.frame()[0].contains('?'), "{:#?}", session.frame());
 }
+
+fn make_no_repository(parent: &Path) -> PathBuf {
+    let work = parent.join("plain");
+    std::fs::create_dir(&work).unwrap();
+    work
+}
+
+/// Outside of a repository, the log is refused with a message and no picker opens.
+#[tokio::test(flavor = "multi_thread")]
+async fn outside_a_repository_the_log_does_not_open() {
+    let Some(_) = Repo::enter_with(
+        module_path!(),
+        "outside_a_repository_the_log_does_not_open",
+        make_no_repository,
+    ) else {
+        return;
+    };
+    let mut session = Session::new();
+    session.keys("<space>l").await;
+    assert_eq!(status(&session.app), "Not in a git repository");
+    assert!(
+        !on_screen(&session.rows(), "Uncommitted changes"),
+        "{:#?}",
+        session.rows()
+    );
+}

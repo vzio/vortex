@@ -52,6 +52,12 @@ pub(crate) fn commit_picker(editor: &mut Editor) -> Option<CommitLog> {
         editor.set_error("Current working directory does not exist");
         return None;
     }
+    // outside of a repository there is no log to show
+    let trust_full = trust_full(editor, &cwd);
+    if editor.diff_providers.repo_state(&cwd, trust_full).is_err() {
+        editor.set_error("Not in a git repository");
+        return None;
+    }
 
     let uncommitted = Arc::new(UncommittedCount::default());
     let watch = RepoWatch::start(editor, &cwd);
@@ -72,7 +78,6 @@ pub(crate) fn commit_picker(editor: &mut Editor) -> Option<CommitLog> {
             RowKind::Divider(_) => {}
         }
     };
-    let trust_full = trust_full(editor, &cwd);
     let source = Source {
         cwd: cwd.clone(),
         providers: editor.diff_providers.clone(),
