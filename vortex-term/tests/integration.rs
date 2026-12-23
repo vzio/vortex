@@ -44,6 +44,7 @@ mod test {
     mod codex_animation_settings;
     mod codex_animations;
     mod codex_bibliography;
+    mod codex_cold;
     mod codex_facts;
     mod codex_folio;
     mod codex_folios_index;
@@ -66,6 +67,7 @@ mod test {
     mod features;
     mod file_history;
     mod folio_documents;
+    mod folio_repin;
     mod folio_runs;
     mod git_log;
     mod goto_word;

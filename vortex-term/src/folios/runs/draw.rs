@@ -206,6 +206,11 @@ impl Results {
         (!labels.is_empty()).then_some(Self { labels })
     }
 
+    /// These labels, each after its line.
+    pub(in crate::folios) fn of(labels: HashMap<usize, Label>) -> Self {
+        Self { labels }
+    }
+
     /// The label of the document's line `line` (for tests).
     pub fn label(&self, line: usize) -> Option<&str> {
         self.labels.get(&line).map(|(text, _)| text.as_str())

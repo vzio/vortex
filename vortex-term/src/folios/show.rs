@@ -64,6 +64,8 @@ pub fn generation(editor: &Editor) -> u64 {
     codex
         .wrapping_mul(31)
         .wrapping_add(super::runs::store::generation(editor))
+        .wrapping_mul(31)
+        .wrapping_add(super::repin::generation(editor))
 }
 
 impl Page {
@@ -80,10 +82,15 @@ impl Page {
                 .map(|(at, _)| at + 1)
                 .filter(|&at| at < text.len()),
         );
+        let repinning = super::repin::label(editor, path);
         let pin = parsed.pin.as_ref().map(|pin| {
             let mut shown = format!("pinned at {}", pin.short());
             if pin.uncommitted {
                 shown.push_str(" + uncommitted");
+            }
+            if let Some(label) = &repinning {
+                shown.push_str(" · ");
+                shown.push_str(label);
             }
             (pin.line, shown)
         });
@@ -155,7 +162,11 @@ impl Page {
                 },
             );
         }
-        let (runs, summary) = runs_of(editor, path, text);
+        let (runs, mut summary) = runs_of(editor, path, text);
+        // without a pin to say it beside
+        if let Some(label) = repinning.filter(|_| parsed.pin.is_none()) {
+            summary = Some((label, theme.get("ui.text.inactive")));
+        }
         Some(Self {
             theme,
             starts,
@@ -238,8 +249,9 @@ fn folio_of(
                 }
             }
         }
-        let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
-        let complete = pinned && session.maps_behind() == 0 && {
+        let seen = crate::codex::folio::Seen::of(session)?;
+        let map = seen.map;
+        let complete = pinned && seen.behind == 0 && {
             let folio = super::diagram::folio_of(
                 diagram,
                 Some(super::diagram::Today {
@@ -247,15 +259,18 @@ fn folio_of(
                     complete: false,
                 }),
             );
-            crate::codex::folio::facts_in(map, model, editor, &folio)
+            crate::codex::folio::facts_in(&seen, editor, &folio)
         };
-        let folio = super::diagram::folio_of(
+        let mut folio = super::diagram::folio_of(
             diagram,
             Some(super::diagram::Today {
                 graph: &map.graph,
                 complete,
             }),
         );
+        if complete {
+            seen.mark(editor, &mut folio, true);
+        }
         Some((folio, complete))
     })
     .flatten();

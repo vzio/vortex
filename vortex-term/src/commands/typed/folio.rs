@@ -200,8 +200,9 @@ pub(super) fn folio_repin(
     if event != PromptEvent::Validate {
         return Ok(());
     }
-    let done = crate::folios::commands::repin(cx.editor)?;
-    cx.editor.set_status(done);
+    if let Some(done) = crate::folios::repin::repin(cx.editor)? {
+        cx.editor.set_status(done);
+    }
     Ok(())
 }
 
