@@ -2257,3 +2257,28 @@ async fn greater_and_less_spectate_the_other_threads_z_freezes_and_x_clears_the_
     assert_eq!(note(&e.h.app), "Time labels cleared");
     e.h.finish().await
 }
+
+/// A theme without `ui.debug.breakpoint` colors the gutter's breakpoints as the panel's: `error`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_theme_without_a_breakpoint_color_draws_them_as_errors() -> anyhow::Result<()> {
+    let mut e = env(|p| run(p, 4)).await?;
+    let theme: toml::Value = toml::from_str(
+        r##"
+        "ui" = { fg = "#111111" }
+        "ui.selection" = { bg = "#333333" }
+        "error" = { fg = "#ff0000" }
+        "##,
+    )?;
+    e.h.app.editor.set_theme(vortex_view::Theme::from(theme))?;
+    e.enter().await?;
+    e.h.keys("b").await?;
+    {
+        let editor = &e.h.app.editor;
+        let (view, doc) = current_ref!(editor);
+        let mut column =
+            vortex_view::gutter::diagnostics_or_breakpoints(editor, doc, view, &editor.theme, true);
+        let style = column(0, false, true, &mut String::new()).expect("a breakpoint on line 1");
+        assert_eq!(style, editor.theme.get("error"));
+    }
+    e.h.finish().await
+}

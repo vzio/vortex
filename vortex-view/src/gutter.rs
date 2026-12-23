@@ -325,7 +325,10 @@ pub fn breakpoints<'doc>(
 ) -> GutterFn<'doc> {
     let error = theme.get("error");
     let info = theme.get("info");
-    let breakpoint_style = theme.get("ui.debug.breakpoint");
+    // `error` without the scope, as in the debug panel
+    let breakpoint_style = theme
+        .try_get_exact("ui.debug.breakpoint")
+        .unwrap_or_else(|| theme.get("error"));
     let disabled = theme
         .try_get_exact("ui.debug.breakpoint.disabled")
         .unwrap_or_else(|| theme.get("ui.text.inactive"));
