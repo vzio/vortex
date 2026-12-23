@@ -65,7 +65,7 @@ it.
 | Opening, saving and closing | `vortex-view/src/editor/files.rs`, `vortex-view/src/editor/saving.rs`, `vortex-view/src/document/io.rs`, `vortex-view/src/document/encoding.rs`; `vortex-term/src/commands/typed/write.rs`, `vortex-term/src/commands/typed/buffers.rs` |
 | Files changed on disk | `vortex-term/src/handlers/disk.rs`, `vortex-term/src/handlers/diff_base.rs`; `vortex-view/src/document/disk.rs`, `vortex-view/src/document/io.rs`, `vortex-view/src/watcher.rs`; `vortex-term/tests/test/stale_buffers.rs` |
 | File tree | `vortex-term/src/ui/explorer.rs`, `vortex-term/src/ui/explorer/`; `vortex-term/benches/explorer.rs`; `vortex-term/tests/test/explorer.rs` |
-| Hex view | `vortex-view/src/hex/view.rs`, `vortex-view/src/hex/mod.rs`, `vortex-view/src/hex/memory.rs`; `vortex-term/src/ui/hex_view.rs`, `vortex-term/src/commands/hex.rs`, `vortex-term/src/commands/typed/buffers.rs`, `vortex-term/src/commands/typed/goto.rs`, `vortex-term/src/ui/picker/preview.rs`; `vortex-term/tests/test/hex_view.rs` |
+| Hex view | `vortex-view/src/editor/config/hex.rs`, `vortex-view/src/hex/view.rs`, `vortex-view/src/hex/mod.rs`, `vortex-view/src/hex/memory.rs`; `vortex-term/src/ui/hex_view.rs`, `vortex-term/src/commands/hex.rs`, `vortex-term/src/commands/typed/buffers.rs`, `vortex-term/src/commands/typed/goto.rs`, `vortex-term/src/ui/picker/preview.rs`; `vortex-term/tests/test/hex_view.rs` |
 
 ## Git
 

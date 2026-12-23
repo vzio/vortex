@@ -13,6 +13,7 @@ use std::{
 use tokio_stream::wrappers::UnboundedReceiverStream;
 use vortex_term::application::Application;
 use vortex_view::{
+    editor::BytesPerRow,
     editor::Severity,
     graphics::Color,
     hex::{HexBuffer, HexView, Layout, Rows},
@@ -296,11 +297,11 @@ const BIN_8: [&str; 4] = [
     "0x00000018  00001000 00000110 00000000 00000000  00000000 01011100 01110010 10101000  .....\\r.",
 ];
 
-/// The rows of a PNG in hex and in bin, in terminals of 160 and 100 columns, with the mode and
+/// The rows of a PNG in hex and in bin, in terminals of 143 and 100 columns, with the mode and
 /// the position in the statusline.
 #[tokio::test(flavor = "multi_thread")]
 async fn rendering_in_hex_and_in_bin() {
-    for cols in [160, 100] {
+    for cols in [143, 100] {
         let (dir, path) = file_with("image.png", &png());
         let mut session = Session::open(&path, cols).await;
 
@@ -330,7 +331,7 @@ async fn rendering_in_hex_and_in_bin() {
         // (8 bytes per row: 8 rows for the 64 bytes, the first 4 are checked)
         assert_eq!(rows[..4], BIN_8);
         assert_eq!(
-            Rows::new(Layout::Bin, 64, cols).width(),
+            Rows::new(Layout::Bin, 64, cols, BytesPerRow::Auto).width(),
             94,
             "a row of bin is 94 wide"
         );
@@ -451,7 +452,7 @@ async fn colors(theme: &str) -> (Session, Rows) {
     session.keys("ge").await;
     session.app.editor.theme = theme_of(theme);
     session.keys("k").await;
-    let rows = Rows::new(Layout::Hex, 64, 160);
+    let rows = Rows::new(Layout::Hex, 64, 160, BytesPerRow::Auto);
     (session, rows)
 }
 
@@ -527,7 +528,7 @@ async fn short_last_rows_and_empty_files() {
     let (_dir, path) = file_with("short.bin", &png()[..41]);
     let session = Session::open(&path, 100).await;
     let rows = first_rows(&session.app, 4);
-    let ascii_x = Rows::new(Layout::Hex, 41, 100).ascii_x();
+    let ascii_x = Rows::new(Layout::Hex, 41, 100, BytesPerRow::Auto).ascii_x();
     assert_eq!(ascii_x, 62);
     assert_eq!(
         rows[2],
@@ -554,6 +555,96 @@ async fn short_last_rows_and_empty_files() {
     // nothing to overwrite
     session.keys("i").await;
     assert!(!hex(&session.app).cursor(view_id(&session.app)).overwrite);
+    session.close().await;
+}
+
+// Wide windows
+
+/// The bytes of a row on screen: how far apart the offsets of the first two rows are.
+fn row_step(app: &Application) -> u64 {
+    let rows = first_rows(app, 2);
+    let offset = |row: &str| u64::from_str_radix(&row[2..10], 16).unwrap();
+    offset(&rows[1]) - offset(&rows[0])
+}
+
+/// A window holds 32 bytes a row when it has room, 16 else, 8 when narrow. Resizing keeps the
+/// cursor on its byte, and on screen.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_bytes_of_a_row_follow_the_width() {
+    let bytes: Vec<u8> = (0..=255).cycle().take(2048).collect();
+    let (_dir, path) = file_with("data.bin", &bytes);
+    let mut session = Session::open(&path, 144).await;
+
+    assert_eq!(row_step(&session.app), 32);
+    session.keys(":goto 0x2f7<ret>").await;
+    for (cols, per_row) in [(143, 16), (78, 16), (77, 8)] {
+        session.resize(cols, 30).await;
+        assert_eq!(row_step(&session.app), per_row, "{cols} columns");
+        assert_eq!(offset(&session.app), 0x2f7, "{cols} columns");
+        let start = format!("0x{:08x}", 0x2f7 / per_row * per_row);
+        let shown = screen_rows(&session.app);
+        assert!(
+            shown.iter().any(|row| row.starts_with(&start)),
+            "the cursor is on screen at {cols} columns: {shown:#?}"
+        );
+    }
+    // a key goes on from what is drawn
+    session.keys("j").await;
+    assert_eq!(offset(&session.app), 0x2f7 + 8);
+    session.resize(144, 30).await;
+    assert_eq!(offset(&session.app), 0x2f7 + 8);
+    session.close().await;
+}
+
+/// A click in the second half of a row of 32 bytes puts the cursor on that byte, in either
+/// column.
+#[tokio::test(flavor = "multi_thread")]
+async fn clicking_in_the_second_half_of_a_wide_row() {
+    let (_dir, path) = file_with("image.png", &png());
+    let mut session = Session::open(&path, 160).await;
+    let rows = Rows::new(Layout::Hex, 64, 160, BytesPerRow::Auto);
+    assert_eq!(rows.bytes_per_row, 32);
+
+    for (x, expected, column) in [
+        (rows.byte_x(20), 32 + 20, vortex_view::hex::Column::Bytes),
+        (
+            rows.ascii_x() + 31,
+            32 + 31,
+            vortex_view::hex::Column::Ascii,
+        ),
+    ] {
+        session
+            .tx
+            .send(Ok(Event::Mouse(termina::event::MouseEvent {
+                kind: termina::event::MouseEventKind::Down(termina::event::MouseButton::Left),
+                column: x as u16,
+                row: 1,
+                modifiers: termina::event::Modifiers::NONE,
+            })))
+            .unwrap();
+        assert!(session.app.event_loop_until_idle(&mut session.input).await);
+        assert_eq!(offset(&session.app), expected);
+        let cursor = hex(&session.app).cursor(view_id(&session.app));
+        assert_eq!(cursor.column, column);
+    }
+    session.close().await;
+}
+
+/// `editor.hex.bytes-per-row` changes at runtime.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_bytes_of_a_row_can_be_set() {
+    let (_dir, path) = file_with("image.png", &png());
+    let mut session = Session::open(&path, 160).await;
+    assert_eq!(row_step(&session.app), 32);
+    for (value, per_row) in [("16", 16), ("8", 8), ("auto", 32)] {
+        session
+            .keys(&format!(":set hex.bytes-per-row {value}<ret>"))
+            .await;
+        helpers::assert_status_not_error(&session.app.editor);
+        assert_eq!(row_step(&session.app), per_row, "{value}");
+    }
+    session.keys(":set hex.bytes-per-row 20<ret>").await;
+    assert_eq!(severity(&session.app), Some(Severity::Error));
     session.close().await;
 }
 

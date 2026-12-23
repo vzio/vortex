@@ -21,6 +21,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 mod animations;
 mod gutters;
+mod hex;
 mod pickers;
 mod startup;
 mod statusline;
@@ -28,6 +29,7 @@ mod vcs;
 mod whitespace;
 pub use animations::*;
 pub use gutters::*;
+pub use hex::*;
 pub use pickers::*;
 pub use startup::*;
 pub use statusline::*;
@@ -222,6 +224,8 @@ pub struct Config {
     /// The terminal panel, opened with the mod (`C-space`) and `:sh` (fork feature), and the external
     /// terminal the debugger runs programs in.
     pub terminal: crate::terminal::TerminalConfig,
+    /// `[editor.hex]`: the rows of the hex view.
+    pub hex: HexConfig,
     /// `[editor.diff]`: the side by side diff's layout.
     pub diff: DiffConfig,
     /// Spectator mode's defaults: playback speed, what it follows, what each stop records
@@ -640,6 +644,7 @@ impl Default for Config {
             search: SearchConfig::default(),
             lsp: LspConfig::default(),
             terminal: crate::terminal::TerminalConfig::default(),
+            hex: HexConfig::default(),
             diff: DiffConfig::default(),
             debugger: crate::debug::config::DebuggerConfig::default(),
             rulers: Vec::new(),

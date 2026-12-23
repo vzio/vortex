@@ -18,7 +18,7 @@ use std::{
     path::Path,
 };
 
-use crate::ViewId;
+use crate::{editor::BytesPerRow, ViewId};
 
 pub mod memory;
 mod view;
@@ -137,22 +137,23 @@ impl Rows {
     /// The space between the columns (offsets, bytes, ASCII).
     pub const GAP: usize = 2;
 
-    /// The rows of a file of `len` bytes in a view `width` cells wide: 16 bytes per row in hex
-    /// and 8 in bin, fewer when the view is too narrow for them (8 in hex; 4, 2 or 1 in bin).
-    pub fn new(layout: Layout, len: u64, width: u16) -> Self {
+    /// The rows of a file of `len` bytes in a view `width` cells wide: the most bytes per row
+    /// that `per_row` allows and the view has room for, a power of two down to 8 in hex and 1
+    /// in bin.
+    pub fn new(layout: Layout, len: u64, width: u16, per_row: BytesPerRow) -> Self {
         let last = len.saturating_sub(1);
         let offset_digits =
             ((64 - last.leading_zeros() as usize).div_ceil(4)).max(Self::MIN_OFFSET_DIGITS);
-        let candidates: &[usize] = match layout {
-            Layout::Hex => &[16, 8],
-            Layout::Bin => &[8, 4, 2, 1],
+        let (candidates, most): (&[usize], usize) = match layout {
+            Layout::Hex => (&[64, 32, 16, 8], per_row.most()),
+            Layout::Bin => (&[32, 16, 8, 4, 2, 1], per_row.most() / 2),
         };
         let mut rows = Self {
             layout,
             offset_digits,
             bytes_per_row: *candidates.last().unwrap(),
         };
-        for &bytes_per_row in candidates {
+        for &bytes_per_row in candidates.iter().filter(|&&n| n <= most) {
             let candidate = Self {
                 bytes_per_row,
                 ..rows
@@ -202,6 +203,19 @@ impl Rows {
     /// The row of the byte at `offset`.
     pub fn row(&self, offset: u64) -> u64 {
         offset / self.bytes_per_row as u64
+    }
+
+    /// The first row shown by a view `height` rows high with `cursor`: the row of its `top`,
+    /// moved as far as it takes to show the cursor, which narrower rows (the window got
+    /// narrower) would otherwise leave below the screen.
+    pub fn top_row(&self, cursor: &HexCursor, len: u64, height: u64) -> u64 {
+        let top = self.row(cursor.top);
+        // (a preview has no cursor: its offset is past the end)
+        if cursor.offset >= len || height == 0 {
+            return top;
+        }
+        let row = self.row(cursor.offset);
+        top.clamp(row.saturating_sub(height - 1), row)
     }
 
     /// The number of rows of a file of `len` bytes (one for an empty file).
@@ -969,47 +983,83 @@ mod test {
         assert!(!is_binary(b"\xFF\xFEt\0e\0x\0t\0"));
     }
 
+    fn rows(layout: Layout, len: u64, width: u16) -> Rows {
+        Rows::new(layout, len, width, BytesPerRow::Auto)
+    }
+
     #[test]
     fn rows_in_hex() {
-        let rows = Rows::new(Layout::Hex, 100, 160);
-        assert_eq!(rows.bytes_per_row, 16);
-        assert_eq!(rows.offset_digits, 8);
-        assert_eq!(rows.byte_x(0), 12);
-        assert_eq!(rows.byte_x(7), 12 + 21);
+        let sixteen = rows(Layout::Hex, 100, 100);
+        assert_eq!(sixteen.bytes_per_row, 16);
+        assert_eq!(sixteen.offset_digits, 8);
+        assert_eq!(sixteen.byte_x(0), 12);
+        assert_eq!(sixteen.byte_x(7), 12 + 21);
         // the second group starts after one more space
-        assert_eq!(rows.byte_x(8), 12 + 24 + 1);
-        assert_eq!(rows.ascii_x(), 62);
-        assert_eq!(rows.width(), 78);
+        assert_eq!(sixteen.byte_x(8), 12 + 24 + 1);
+        assert_eq!(sixteen.ascii_x(), 62);
+        assert_eq!(sixteen.width(), 78);
 
-        // too narrow for 16 bytes
-        assert_eq!(Rows::new(Layout::Hex, 100, 77).bytes_per_row, 8);
-        assert_eq!(Rows::new(Layout::Hex, 100, 78).bytes_per_row, 16);
-        assert_eq!(Rows::new(Layout::Hex, 100, 10).bytes_per_row, 8);
-        assert_eq!(Rows::new(Layout::Hex, 100, 77).width(), 45);
+        for (width, per_row) in [(10, 8), (77, 8), (78, 16), (143, 16), (144, 32), (999, 32)] {
+            let rows = rows(Layout::Hex, 100, width);
+            assert_eq!(rows.bytes_per_row, per_row, "{width} columns");
+        }
+        assert_eq!(rows(Layout::Hex, 100, 77).width(), 45);
+        assert_eq!(rows(Layout::Hex, 100, 144).width(), 144);
     }
 
     #[test]
     fn rows_in_bin() {
-        let rows = Rows::new(Layout::Bin, 100, 160);
-        assert_eq!(rows.bytes_per_row, 8);
-        assert_eq!(rows.width(), 94);
-        assert_eq!(Rows::new(Layout::Bin, 100, 93).bytes_per_row, 4);
-        assert_eq!(Rows::new(Layout::Bin, 100, 53).bytes_per_row, 4);
-        assert_eq!(Rows::new(Layout::Bin, 100, 52).bytes_per_row, 2);
-        assert_eq!(Rows::new(Layout::Bin, 100, 1).bytes_per_row, 1);
+        let eight = rows(Layout::Bin, 100, 160);
+        assert_eq!(eight.bytes_per_row, 8);
+        assert_eq!(eight.width(), 94);
+        for (width, per_row) in [(1, 1), (52, 2), (53, 4), (93, 4), (175, 8), (176, 16)] {
+            let rows = rows(Layout::Bin, 100, width);
+            assert_eq!(rows.bytes_per_row, per_row, "{width} columns");
+        }
+    }
+
+    #[test]
+    fn rows_hold_at_most_what_the_setting_says() {
+        for (setting, hex, bin) in [
+            (BytesPerRow::Eight, 8, 4),
+            (BytesPerRow::Sixteen, 16, 8),
+            (BytesPerRow::ThirtyTwo, 32, 16),
+            (BytesPerRow::SixtyFour, 64, 32),
+        ] {
+            let per_row = |layout| Rows::new(layout, 100, 999, setting).bytes_per_row;
+            assert_eq!((per_row(Layout::Hex), per_row(Layout::Bin)), (hex, bin));
+        }
+        // a window too narrow for the number holds fewer
+        let narrow = Rows::new(Layout::Hex, 100, 100, BytesPerRow::SixtyFour);
+        assert_eq!(narrow.bytes_per_row, 16);
+    }
+
+    #[test]
+    fn the_top_row_follows_the_cursor() {
+        let narrow = rows(Layout::Hex, 1000, 80);
+        let cursor = |offset, top| HexCursor {
+            offset,
+            top,
+            ..Default::default()
+        };
+        assert_eq!(narrow.top_row(&cursor(170, 0), 1000, 20), 0);
+        assert_eq!(narrow.top_row(&cursor(400, 0), 1000, 20), 6);
+        assert_eq!(narrow.top_row(&cursor(16, 160), 1000, 20), 1);
+        // no cursor
+        assert_eq!(narrow.top_row(&cursor(u64::MAX, 0), 1000, 20), 0);
     }
 
     #[test]
     fn offset_digits_grow_with_the_file() {
-        assert_eq!(Rows::new(Layout::Hex, 0, 100).offset_digits, 8);
-        assert_eq!(Rows::new(Layout::Hex, 1 << 32, 100).offset_digits, 8);
-        assert_eq!(Rows::new(Layout::Hex, (1 << 32) + 1, 100).offset_digits, 9);
-        assert_eq!(Rows::new(Layout::Hex, 1 << 40, 100).offset_digits, 10);
+        assert_eq!(rows(Layout::Hex, 0, 100).offset_digits, 8);
+        assert_eq!(rows(Layout::Hex, 1 << 32, 100).offset_digits, 8);
+        assert_eq!(rows(Layout::Hex, (1 << 32) + 1, 100).offset_digits, 9);
+        assert_eq!(rows(Layout::Hex, 1 << 40, 100).offset_digits, 10);
     }
 
     #[test]
     fn row_counts() {
-        let rows = Rows::new(Layout::Hex, 0, 100);
+        let rows = rows(Layout::Hex, 0, 100);
         assert_eq!(rows.count(0), 1);
         assert_eq!(rows.count(16), 1);
         assert_eq!(rows.count(17), 2);

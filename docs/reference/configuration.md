@@ -242,6 +242,7 @@ every language. A table names the pairs, each opening character with its closing
 | `markdown-diagrams` | table | `see below` | Programs that draw diagrams: see [`[editor.markdown-diagrams]`](#editormarkdown-diagrams) |
 | `inline-blame` | table | `see below` | Who last changed a line: see [`[editor.inline-blame]`](#editorinline-blame) |
 | `changes` | table | `see below` | The lists of changes: see [`[editor.changes]`](#editorchanges) |
+| `hex` | table | `see below` | The hex view: see [`[editor.hex]`](#editorhex) |
 | `diff` | table | `see below` | The diff view: see [`[editor.diff]`](#editordiff) |
 | `codex` | table | `see below` | Codex: see [`[editor.codex]`](#editorcodex) |
 | `animations` | table | `see below` | Movements on the screen: see [`[editor.animations]`](#editoranimations) |
@@ -627,6 +628,14 @@ The terminals inside Vortex, and the external terminal of the debugger. See
 | `rerun-size` | integer | `4` | Lines of the strip that shows a hidden scratch terminal while `C-T` reruns its last command, at the top or bottom edge |
 | `command` | string | `depends` | The external terminal in which the debugger runs programs. In tmux or WezTerm, a split of it; otherwise none |
 | `args` | list of strings | `depends` | The arguments of `command`, before the program to run |
+
+## `[editor.hex]`
+
+See [Hex view](../guide/hex-view.md).
+
+| Setting | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `bytes-per-row` | string or integer | `"auto"` | Bytes in a row of the hex view, at most: `"auto"`, `8`, `16`, `32` or `64`. `"auto"` shows as many as fit, up to 32. A row of bits holds at most half as many |
 
 ## `[editor.diff]`
 
