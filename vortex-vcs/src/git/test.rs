@@ -292,8 +292,9 @@ fn status_lists_a_file_that_one_side_removed_once() {
     exec_git_cmd("rm -q a.txt", repo);
     create_commit(repo, false);
     // it stops at the conflict
-    let merge = Command::new("git").arg("-C").arg(repo);
-    let _ = { merge }.args(["merge", "-q", "other"]).output().unwrap();
+    let mut merge = Command::new("git");
+    merge.arg("-C").arg(repo).args(["merge", "-q", "other"]);
+    assert!(!merge.output().unwrap().status.success());
     assert!(repo.join("a.txt").exists());
     assert_eq!(changed_files(repo), [("conflict", "a.txt".into())]);
 }

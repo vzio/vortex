@@ -146,8 +146,6 @@ colours are [theme scopes](../../reference/themes.md#scopes).
 ## Limitations
 
 - The lines are those of the buffer when the list opens. Later edits do not change the list.
-- A commit with an earlier date than one of its parents can be examined too early, and its lines are
-  then not followed further.
 - When two sides of a merge renamed the file differently, the lines are followed under the path of
   the side that reaches the common ancestor first.
 - In a shallow clone, the oldest commit available is marked `(added)`.

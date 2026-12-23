@@ -727,3 +727,39 @@ fn the_file_history_stops_when_asked_to() {
     .unwrap();
     assert_eq!(seen, 2);
 }
+
+/// A commit dated later than one of its children is reached through the other child first: the
+/// lines that come late are followed too, and a commit is listed once.
+#[test]
+fn lines_that_reach_a_commit_late_are_followed() {
+    let repo = Repo::new();
+    let mid = ["a", "b", "c", "d"];
+    let file = |first: &[&'static str], last: &[&'static str]| -> Vec<&'static str> {
+        [first, &mid, last].concat()
+    };
+    repo.commit_lines("base", FILE, &file(&["one"], &["five"]));
+    repo.minute.set(9);
+    repo.commit_lines("change five", FILE, &file(&["one"], &["five v2"]));
+    repo.git(&["checkout", "-q", "-b", "early"]);
+    repo.minute.set(4);
+    repo.commit_lines("drop one, early", FILE, &file(&[], &["five v2"]));
+    repo.git(&["checkout", "-q", "main"]);
+    repo.minute.set(19);
+    repo.commit_lines("drop five", FILE, &file(&["one"], &[]));
+    repo.minute.set(29);
+    repo.git(&["merge", "-q", "--no-ff", "--no-commit", "early"]);
+    repo.commit_lines("keep both", FILE, &file(&["one"], &["five v2"]));
+
+    let walk = repo.walk(FILE, vec![0..1, 5..6]);
+    assert_eq!(walk.summaries(), ["keep both", "change five", "base"]);
+}
+
+#[test]
+fn lines_without_others() {
+    use super::line_history::without;
+    assert_eq!(without(vec![0..10], &[]), [0..10]);
+    assert_eq!(without(vec![0..10], &[0..10]), []);
+    assert_eq!(without(vec![0..10], &[2..4, 6..12]), [0..2, 4..6]);
+    assert_eq!(without(vec![0..3, 5..8], &[2..6]), [0..2, 6..8]);
+    assert_eq!(without(vec![4..6], &[0..4, 6..9]), [4..6]);
+}
