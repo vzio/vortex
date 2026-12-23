@@ -20,6 +20,7 @@ pub(crate) mod render;
 pub mod rewind;
 pub mod screen;
 mod session;
+pub mod thread_picker;
 pub mod threads;
 
 pub use panel::{focus_section, handle_key, show, toggle, toggle_focus, Handled, FOCUS_KEY};

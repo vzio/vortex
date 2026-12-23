@@ -8,3 +8,4 @@ mod panel;
 mod recording;
 mod spectator;
 mod stops;
+mod thread_picker;

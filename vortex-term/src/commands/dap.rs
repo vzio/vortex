@@ -1,11 +1,11 @@
 use super::{Context, Editor};
 use crate::{
     compositor::{self, Compositor},
-    debug::{self, breakpoints, load, panel},
+    debug::{self, breakpoints, load, panel, thread_picker},
     job::{Callback, Jobs},
     ui::{self, Picker, Prompt, PromptEvent},
 };
-use dap::{StackFrame, Thread, ThreadStates};
+use dap::StackFrame;
 use vortex_core::syntax::config::{DebugConfigCompletion, DebugTemplate};
 use vortex_dap::{
     self as dap,
@@ -19,68 +19,6 @@ use std::collections::HashMap;
 use std::future::Future;
 
 use anyhow::{anyhow, bail};
-
-fn thread_picker(
-    cx: &mut Context,
-    callback_fn: impl Fn(&mut Editor, &dap::Thread) + Send + 'static,
-) {
-    let debugger = debugger!(cx.editor);
-
-    let future = debugger.requester().threads();
-    let callback = Box::pin(async move {
-        let threads = future.await?;
-        let call: Callback = Callback::EditorCompositor(Box::new(
-            move |editor: &mut Editor, compositor: &mut Compositor| {
-                if threads.len() == 1 {
-                    callback_fn(editor, &threads[0]);
-                    return;
-                }
-                let debugger = debugger!(editor);
-
-                let thread_states = debugger.thread_states.clone();
-                let columns = [
-                    ui::PickerColumn::new("name", |item: &Thread, _| item.name.as_str().into()),
-                    ui::PickerColumn::new(
-                        "state",
-                        |item: &Thread, thread_states: &ThreadStates| {
-                            thread_states
-                                .get(&item.id)
-                                .map(|state| state.as_str())
-                                .unwrap_or("unknown")
-                                .into()
-                        },
-                    ),
-                ];
-                let picker = Picker::new(
-                    columns,
-                    0,
-                    threads,
-                    thread_states,
-                    move |cx, thread, _action| callback_fn(cx.editor, thread),
-                )
-                .with_preview(move |editor, thread| {
-                    let frames = editor
-                        .debug
-                        .adapters
-                        .get_active_client()
-                        .as_ref()?
-                        .stack_frames
-                        .get(&thread.id)?;
-                    let frame = frames.first()?;
-                    let path = frame.source.as_ref()?.path.as_ref()?.as_path();
-                    let pos = Some((
-                        frame.line.saturating_sub(1),
-                        frame.end_line.unwrap_or(frame.line).saturating_sub(1),
-                    ));
-                    Some((path.into(), pos))
-                });
-                compositor.push(Box::new(picker));
-            },
-        ));
-        Ok(call)
-    });
-    cx.jobs.callback(callback);
-}
 
 // -- DAP
 
@@ -483,7 +421,7 @@ pub fn dap_continue(cx: &mut Context) {
 }
 
 pub fn dap_pause(cx: &mut Context) {
-    thread_picker(cx, |editor, thread| {
+    thread_picker::open(cx, |editor, thread| {
         let debugger = debugger!(editor);
         // the adapter sends a "stopped" event
         let request = debugger.requester().pause(thread.id);
@@ -796,7 +734,7 @@ pub fn dap_edit_log(cx: &mut Context) {
 }
 
 pub fn dap_switch_thread(cx: &mut Context) {
-    thread_picker(cx, |editor, thread| {
+    thread_picker::open(cx, |editor, thread| {
         if let Some(session) = editor.debug.adapters.get_active_client().map(|c| c.id()) {
             debug::threads::spectate(editor, debug::spectator_key(session, thread.id));
         }
