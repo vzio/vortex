@@ -17,6 +17,7 @@ members = [
   "vortex-terminal",
   "vortex-codex-layout",
   "vortex-codex",
+  "vortex-mermaid",
   "vortex-tree-house",
   "xtask",
 ]

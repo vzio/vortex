@@ -3245,6 +3245,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "vortex-mermaid"
+version = "0.1.0"
+dependencies = [
+ "unicode-segmentation",
+ "unicode-width 0.1.12",
+]
+
+[[package]]
 name = "vortex-parsec"
 version = "0.1.0"
 
