@@ -821,45 +821,28 @@ impl Transaction {
     where
         F: FnMut(&Range) -> (Deletion, Option<Range>),
     {
-        let mut end_ranges = SmallVec::with_capacity(selection.len());
-        let mut offset = 0;
-        let mut last = 0;
+        let mut end_ranges: SmallVec<[Range; 1]> = SmallVec::with_capacity(selection.len());
 
         let transaction = Transaction::delete_by_selection(doc, selection, |start_range| {
             let ((from, to), end_range) = f(start_range);
-
-            // must account for possibly overlapping deletes
-            let change_size = if last > from { to - last } else { to - from };
-
-            let new_range = if let Some(end_range) = end_range {
-                end_range
-            } else {
-                let changeset = ChangeSet::from_change(doc, (from, to, None));
-                start_range.map(&changeset)
-            };
-
-            let offset_range = Range::new(
-                new_range.anchor.saturating_sub(offset),
-                new_range.head.saturating_sub(offset),
-            );
-
-            log::trace!(
-                "delete from: {}, to: {}, offset: {}, new_range: {:?}, offset_range: {:?}",
-                from,
-                to,
-                offset,
-                new_range,
-                offset_range
-            );
-
-            end_ranges.push(offset_range);
-            offset += change_size;
-            last = to;
-
+            end_ranges.push(match end_range {
+                // in the text without this deletion: back to where that is in `doc`
+                Some(range) => {
+                    let place = |pos: usize| match pos > from {
+                        true => (pos + (to - from)).min(doc.len_chars()),
+                        false => pos,
+                    };
+                    Range::new(place(range.anchor), place(range.head))
+                }
+                None => *start_range,
+            });
             (from, to)
         });
 
-        transaction.with_selection(Selection::new(end_ranges, selection.primary_index()))
+        // the other deletions, before and after a range, move it too
+        let selection =
+            Selection::new(end_ranges, selection.primary_index()).map(transaction.changes());
+        transaction.with_selection(selection)
     }
 
     /// Insert text at each selection head.
