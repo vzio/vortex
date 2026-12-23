@@ -211,6 +211,8 @@ pub struct TextRenderer<'a> {
     pub space: String,
     /// A tab's glyph and padding for each width a tab can have (index 0 for width 1).
     pub tabs: Vec<String>,
+    /// The first characters of the tabs' glyphs, when tabs are shown.
+    tab_heads: Vec<char>,
     pub virtual_tab: String,
     pub indent_width: u16,
     pub starting_indent: usize,
@@ -274,6 +276,12 @@ impl<'a> TextRenderer<'a> {
                 tab
             })
             .collect();
+        let tab_heads = if draws && ws_render.tab() == WhitespaceRenderValue::All {
+            let glyphs = tabs.iter().filter_map(|tab: &String| tab.chars().next());
+            glyphs.filter(|&head| head != ' ').collect()
+        } else {
+            Vec::new()
+        };
         let virtual_tab = " ".repeat(tab_width);
         let newline = glyph(ws_render.newline(), &ws_chars.newline);
         let crlf = glyph(ws_render.newline(), &ws_chars.crlf);
@@ -296,6 +304,7 @@ impl<'a> TextRenderer<'a> {
             nnbsp,
             space,
             tabs,
+            tab_heads,
             virtual_tab,
             whitespace_style: theme.get("ui.virtual.whitespace"),
             indent_width,
@@ -491,8 +500,15 @@ impl<'a> TextRenderer<'a> {
                 as u16;
             let y = self.viewport.y + row;
             debug_assert!(self.surface.in_bounds(x, y));
-            self.surface
-                .set_string(x, y, &self.indent_guide_char, self.indent_guide_style);
+            // a tab's glyph marks the level itself: a guide over it would leave half of it
+            let tab = self.surface.get(x, y).is_some_and(|cell| {
+                let head = cell.symbol.as_str().chars().next();
+                head.is_some_and(|head| self.tab_heads.contains(&head))
+            });
+            if !tab {
+                self.surface
+                    .set_string(x, y, &self.indent_guide_char, self.indent_guide_style);
+            }
         }
     }
 
