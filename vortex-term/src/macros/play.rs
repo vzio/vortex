@@ -12,7 +12,7 @@
 //! - a macro it plays (`q` inside it) plays inside it, its steps first.
 //!
 //! The whole macro, a count's repeats included, is one undo step, whether it finished or was
-//! stopped: [`finish`] folds what each document committed since it began into one revision.
+//! stopped: `finish` folds what each document committed since it began into one revision.
 //!
 //! Nothing here runs while no macro plays: the event loop asks for [`deadline`] only, and
 //! [`takes`] returns at once.

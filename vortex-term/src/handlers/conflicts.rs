@@ -5,7 +5,7 @@
 //!
 //! - when a document is opened, and after switching buffers;
 //! - when the terminal or the editor (back from the terminal panel) regains focus, with the
-//!   disk checks of [`super::disk`];
+//!   disk checks of `super::disk`;
 //! - when the watch of a live view ([`crate::live::RepoWatch`]) sees the repository change, so
 //!   a merge, rebase or cherry-pick that starts or ends shows up while the commit log is open.
 //!

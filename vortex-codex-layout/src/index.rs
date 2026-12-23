@@ -2,7 +2,7 @@
 //!
 //! - **Left, the breadcrumbs**: every ancestor of the current level, the repository at the top
 //!   down to the current level's parent (the focus, marked), one line each with its whole name.
-//! - **Middle, the current level**: what is below the focus ([`sections::sections`]): a
+//! - **Middle, the current level**: what is below the focus ([`crate::sections::sections`]): a
 //!   folder's folders and files; a file's symbols, then its imports and importers; a function's
 //!   callers and callees; a type's members, callers and callees. The cursor is one of them.
 //! - **Right, what is below the cursor's item**: the same sections for it.
@@ -13,10 +13,10 @@
 //!   largest on disk, then by name). The middle column may be given a settled order instead,
 //!   for its numbers not to shift while facts stream in.
 //! - **Tiers**: every item of a column has the same form, the richest that lets the whole column
-//!   fit: a *full* card (its name and everything [`cards::contents`] says), a *compact* card (its
+//!   fit: a *full* card (its name and everything [`crate::cards::contents`] says), a *compact* card (its
 //!   name and one line, [`compact_line`]) or a *block* (`■ auth.rs - 124 loc`). An entry of a
 //!   relation (an import, a caller) says where it lives instead (`■ login() - .../auth/login.rs`,
-//!   trimmed to what the column shows: [`sections::trimmed`]).
+//!   trimmed to what the column shows: [`crate::sections::trimmed`]).
 //! - **Index numbers**: a section's items are numbered in their order from 1, zero-padded to
 //!   its count (`1`-`4`, `001`-`250`), so `1` is always the heaviest.
 //! - **Widths**: each column takes the width its text needs, between a least and a most; the

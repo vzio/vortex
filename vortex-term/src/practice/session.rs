@@ -1,9 +1,9 @@
 //! The state of the running attempt, the counting of keys, and the check for the goal.
 //!
-//! The state lives in the editor's extensions ([`Session`]), so two editors never share an
+//! The state lives in the editor's extensions (`Session`), so two editors never share an
 //! attempt, and a new editor starts with none.
 //!
-//! [`before_input`] and [`after_input`] wrap the handling of every event that comes from the
+//! `before_input` and `after_input` wrap the handling of every event that comes from the
 //! terminal (keys replayed by a macro or typed by the tests' helpers through the same path count
 //! too, the replay of `@` doesn't). The count includes every key, the ones typed into prompts too.
 //! `:practice` commands don't count: when the command is run from the command line, the count

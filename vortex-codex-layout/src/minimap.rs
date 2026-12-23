@@ -3,7 +3,7 @@
 //! on.
 //!
 //! - **Structure, on a folder**: the Atlas as the expanded view draws it
-//!   ([`crate::render`]: cards, diagonal dashed tree lines, tints by top folder), centred on the
+//!   ([`crate::render()`]: cards, diagonal dashed tree lines, tints by top folder), centred on the
 //!   hovered item, its zoom by depth: the scale fits the current level's whole disk around the
 //!   hovered item (at the repository's root, the whole Atlas; deeper, the current
 //!   folder's cluster). Calm: every cell is dimmed but the hovered card (heavy, as the

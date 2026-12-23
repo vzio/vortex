@@ -6,7 +6,7 @@
 //! - [`animate`]: the minimap's and the Atlas's camera gliding instead of snapping, their frames
 //!   and their clock.
 //! - [`session`]: what Codex knows, kept in memory for the session, invalidated per file.
-//! - [`gather`]: the task that asks the language servers, in the order the screen needs.
+//! - `gather`: the task that asks the language servers, in the order the screen needs.
 //! - [`folio`]: the Folio, what was chosen from Codex with the relations among it, in a
 //!   window beside it.
 //! - [`browse`]: `:codex-browse [package]` opens Codex on a package outside the repository (its
