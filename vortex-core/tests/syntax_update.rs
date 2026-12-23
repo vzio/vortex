@@ -455,6 +455,17 @@ fn an_update_forgets_the_old_name_of_a_parameter() {
     edited.edit(&[(10, 10, "z")]);
 }
 
+/// The grammar of Markdown's emphasis looks ahead for its end, and lost it here when it started
+/// from the old tree.
+#[test]
+fn emphasis_stays_while_its_text_is_typed() {
+    let loader = loader_with_scopes();
+    let mut edited = Edited::new(&loader, "markdown", " *d*\n```");
+    edited.edit(&[(2, 3, "")]);
+    edited.edit(&[(2, 2, "{}")]);
+    edited.edit(&[(3, 3, "()")]);
+}
+
 /// The budget of typing: what a key costs must not come back to the size of the file. Times, but
 /// of one run: the trees of the whole file against the median update after a typed character.
 #[test]
