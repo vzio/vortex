@@ -1130,6 +1130,15 @@ fn frame_row(frame: &StackFrame, key: ThreadKey, index: usize, current: bool) ->
 }
 
 /// The rows of the call stack: every thread of every session (under the session's name when
+/// How the state of a thread shows: why it stopped, but at a line of playback just that it is
+/// stopped.
+pub fn state_label(state: &str) -> &str {
+    match state {
+        engine::LINE_REASON => "stopped",
+        state => state,
+    }
+}
+
 /// there are several), the current one expanded to its frames (and any other the user
 /// expanded, once its frames are loaded), with the spectated and frozen threads marked.
 pub fn stack_rows(
@@ -1168,11 +1177,11 @@ pub fn stack_rows(
             } else {
                 Marker::Collapsed
             };
-            let state = session
-                .states
-                .get(&thread.id)
-                .map(String::as_str)
-                .unwrap_or(if is_current { "stopped" } else { "" });
+            let state = match session.states.get(&thread.id) {
+                Some(state) => state_label(state),
+                None if is_current => "stopped",
+                None => "",
+            };
             let mut parts = vec![(
                 format!("{} {}", thread.id, thread.name),
                 if is_current {

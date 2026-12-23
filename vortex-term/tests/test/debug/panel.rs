@@ -1040,10 +1040,20 @@ async fn question_mark_in_the_focused_panel_opens_the_key_help() -> anyhow::Resu
         "{rows:#?}"
     );
     assert!(rows.iter().any(|row| row.contains("playback")), "{rows:#?}");
+    assert!(
+        rows.iter()
+            .any(|row| row.contains(":, C-space") && row.contains("command line, terminal")),
+        "{rows:#?}"
+    );
     // any key closes it, and the panel keeps the keys
     e.h.keys("x").await?;
     assert!(!help_is_open(&e.h.app));
     assert!(e.h.app.editor.debug_panel_focused());
+    // and the key does what the help says
+    e.h.keys("<C-space>").await?;
+    assert!(!e.h.app.editor.debug_panel_focused());
+    let screen = e.h.app.editor.tree.focused_screen();
+    assert!(screen.is_some(), "the terminal has the focus");
     assert!(e.h.errors.is_empty(), "{:?}", e.h.errors);
     e.h.finish().await
 }

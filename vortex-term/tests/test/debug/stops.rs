@@ -11,6 +11,7 @@ use vortex_view::debug::{
 use super::{
     engine::{engine, env, is_ready, spectator, Env},
     fake_adapter::{Script, Stop},
+    panel::screen_rows,
 };
 
 fn key(e: &Env, thread: i64) -> ThreadKey {
@@ -149,6 +150,16 @@ async fn hits_at_the_same_moment_are_all_seen_and_the_program_goes_on_once() -> 
     e.debug_mode().await?;
     e.fast().await?;
     assert_eq!(spectated(&e.h.app), "1");
+    // the adapter's text about a hidden breakpoint isn't shown
+    let rows = screen_rows(&e.h.app);
+    assert!(
+        rows.iter().any(|row| row.contains("stopped: line")),
+        "{rows:#?}"
+    );
+    assert!(
+        !rows.iter().any(|row| row.contains("breakpoint 3.1")),
+        "{rows:#?}"
+    );
     e.h.keys("<space>").await?;
     e.h.until("playback paused at your breakpoint", |app| {
         spectator(app).mode == Mode::Paused && spectated(app) == "3"

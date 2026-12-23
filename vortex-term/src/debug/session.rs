@@ -275,7 +275,10 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
     let client = editor.debug.adapters.get_client(id).unwrap();
     let session_name = client.name.clone();
     editor.debug.adapters.set_active_client(id);
-    let description = description.or(text).filter(|d| !d.is_empty());
+    // at a line, the adapter's text is about a hidden breakpoint ("breakpoint 13.1")
+    let description = description
+        .or(text)
+        .filter(|text| !text.is_empty() && reason != LINE_REASON);
     editor.debug.status = Status::Stopped {
         reason,
         description,

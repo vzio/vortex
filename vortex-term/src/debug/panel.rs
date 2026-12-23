@@ -202,9 +202,6 @@ pub fn handle_key(editor: &mut Editor, key: KeyEvent) -> Handled {
         Char('*') if plain => toggle_mark(editor),
         Char('M') if plain => super::memory::open_selected(editor),
         Char('?') if plain => return Handled::Prompt(Box::new(key_help())),
-        // the editor's: the command line, the terminal panel
-        Char(':') if plain => return Handled::No,
-        Char('t') if ctrl => return Handled::No,
         Char('g') if ctrl => editor.unfocus_debug_panel(),
         // its search first; then, as any screen's `Esc`, its window closes (hidden: it comes
         // back where it was)
@@ -289,7 +286,7 @@ fn key_help() -> crate::ui::keyhelp::KeyHelp {
                     ("y", "yank the value"),
                     ("i", "evaluate an expression"),
                     ("M", "the memory of the value"),
-                    (":, C-t", "command line, terminal"),
+                    (":, C-space", "command line, terminal"),
                     ("q Esc C-g", "back to the editor"),
                 ],
             ),
