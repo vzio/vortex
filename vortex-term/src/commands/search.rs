@@ -163,7 +163,7 @@ pub(super) fn search_next_or_prev_impl(cx: &mut Context, movement: Movement, dir
     if let Some(query) = cx.editor.registers.first(register, cx.editor) {
         let search_config = &config.search;
         let case_insensitive = if search_config.smart_case {
-            !query.chars().any(char::is_uppercase)
+            !vortex_core::search::has_uppercase(&query)
         } else {
             false
         };
