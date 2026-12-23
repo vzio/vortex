@@ -60,6 +60,9 @@ vx orders.c
 6. Press `space` to watch the program run line by line, and `h` to look back at the stops before.
 7. Press `S` to end the session, or `esc` to leave debug mode and keep the session.
 
+In a program with several threads, each thread is drawn as a
+[cursor](debug-mode.md#thread-cursors) on its line.
+
 To start with the program already launched, run:
 
 ```sh
@@ -75,8 +78,8 @@ vx --debug ./orders
 | `:debug-start NAME PARAMETERS...` (`:dbg`) | Starts the template `NAME` of the file's language, with its prompts answered by the parameters in order |
 | `:debug-remote ADDRESS NAME PARAMETERS...` (`:dbg-tcp`) | As `:debug-start`, with an adapter that already listens at `ADDRESS` (such as `127.0.0.1:4711`) |
 
-Give `:debug-start` and `:debug-remote` a value for every prompt of the template: they do not ask
-for missing ones. Put a template name that has spaces in quotes. Without a name, the first template
+`:debug-start` and `:debug-remote` ask the prompts of the template that the parameters do not
+answer. Put a template name that has spaces in quotes. Without a name, the first template
 of the language is used.
 
 ```text
@@ -153,7 +156,7 @@ The section `THE DEBUGGER` of `:tutor` walks through debug mode.
 
 ## Pages
 
-- [Debug mode](debug-mode.md): its keys, the bar, and breakpoints.
+- [Debug mode](debug-mode.md): its keys, the bar, thread cursors and breakpoints.
 - [The debug panel](panel.md): variables, watches, the call stack, the console and memory.
 - [Playback](playback.md): playing, rewinding, threads and time per line.
 - [Debug adapters](adapters.md): installing and configuring them.

@@ -26,7 +26,8 @@ The full list, with threads and breakpoints, is in [Debug mode](debug-mode.md#ke
 ## Playing
 
 The speeds are 0.5, 1, 2, 3, 5, 8, 12, 18 and 25 lines per second, and playback starts at 2.
-Recording each stop takes time of its own, so a program may play slower than the speed you choose.
+Recording each stop takes time of its own, more with a slow adapter, so a program may play slower
+than the speed you choose.
 
 A step that does not stop, because the program waits for input, a lock or a timer, shows
 `blocked in FUNCTION` with a running timer after half a second. `space` pauses it, and you see where
@@ -154,20 +155,29 @@ To force a race you suspect, schedule the threads yourself:
 - `a` in debug mode, or `o` in the panel, makes steps and continues run only the followed thread.
 - `p` in the panel continues or pauses the thread under the cursor.
 
-Some adapters, such as `lldb-dap`, stop every thread at once: either one thread runs or all of them
-do. With these, while any thread is frozen, a step or a continue runs only the thread you give it
-to.
+Some adapters stop every thread at once: either one thread runs or all of them do. With these,
+while any thread is frozen, a step or a continue runs only the thread you give it to.
 
 For example, step thread A up to a check, freeze it, run thread B through, then thaw A and continue.
 
-This needs an adapter that can run one thread (`supportsSingleThreadExecutionRequests`). Without it,
-`z` and `a` say `This debug adapter runs every thread on each step (no singleThread support)`. An
-adapter that can do it without saying so can be told to in its [configuration](adapters.md#options).
-Threads of different sessions never run each other.
+Running one thread alone needs an adapter that can do it (`supportsSingleThreadExecutionRequests`).
+An adapter that can do it without saying so can be told to in its
+[configuration](adapters.md#options).
 
-`lldb-dap` does not announce this ability, and forcing it gives mixed results: LLVM 18 ignores it,
-LLVM 20 keeps to it for `.` and `i` but not for `o`, and with LLVM 21 playback stands still while a
-thread is frozen.
+An adapter that cannot may still freeze a thread through its debugger's console, with the
+[`thread-commands`](adapters.md#options) of its configuration, as the default one of `lldb-dap`
+does. A frozen thread then stays where it is while all the others go on. A running thread is paused
+and frozen at the next stop. If the debugger cannot do it, Vortex says
+`The debugger couldn't freeze thread N` (or `thaw`), with its answer, and the mark stays as it was.
+`a` and `o` are not available with such an adapter.
+
+With neither, `z` and `a` say
+`This debug adapter runs every thread on each step (no singleThread support)`, unless the session
+has only one thread. Threads of different sessions never run each other.
+
+Setting `supportsSingleThreadExecutionRequests` for `lldb-dap` replaces its `thread-commands` and
+gives mixed results: LLVM 18 ignores it, LLVM 20 keeps to it for `.` and `i` but not for `o`, and
+with LLVM 21 playback stands still while a thread is frozen.
 
 ## Rewind
 
@@ -182,7 +192,7 @@ greyed. `ret` on a frame shows that frame's variables. You cannot change values 
 expressions. `p`, `l` past the last record, playing or stepping return to the present.
 
 Rewind never runs the program backwards. It records the followed thread only; the timeline records
-where every thread was.
+where every thread was, and the [thread cursors](debug-mode.md#thread-cursors) show it.
 
 ### What is recorded
 
@@ -246,7 +256,5 @@ They are read at startup and when you reload the configuration.
 - Playback needs debug information, and it stops only on lines that the adapter can set a breakpoint
   on.
 - `lib` and `std` are unfinished.
-- With `lldb-dap` 18, a stop at a breakpoint on another thread can leave the view and the variables
-  on the code of the thread you were following before.
 - Rewind records one thread, and it is history: nothing runs backwards.
 - With js-debug, the hidden breakpoints are also set in its first session.

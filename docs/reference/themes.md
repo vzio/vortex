@@ -597,6 +597,10 @@ Watch mode uses the mode bar, the `diff.watch.*` scopes and these.
 | `ui.debug.console.error` | Standard error and errors | `error` |
 | `ui.debug.memory` | The mark of a value whose memory you can view | `info` |
 | `ui.debug.frozen` | The mark of a frozen thread | `info` |
+| `ui.debug.thread.main` | The [cursor](../guide/debugging/debug-mode.md#thread-cursors) of the main thread | `ui.cursor.normal`, `ui.cursor`, reversed |
+| `ui.debug.thread.other` | The cursor of another thread | `ui.cursor.insert`, `ui.cursor` or reversed, underlined |
+| `ui.debug.thread.followed` | Added over either for the followed thread | bold |
+| `ui.debug.thread.frozen` | Added over them for a frozen thread | crossed out |
 | `ui.debug.carried` | A frame carried over from an earlier stop | `ui.text.inactive`, in italics |
 | `ui.debug.rewind` | The `REWIND` marker | `warning`, bold and reversed |
 | `ui.debug.loading` | The loading spinner and its text | `ui.debug.active`, `ui.text.focus` |

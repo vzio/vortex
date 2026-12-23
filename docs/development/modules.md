@@ -96,6 +96,10 @@ it.
 | --- | --- |
 | Terminals | `vortex-terminal/`; `vortex-view/src/terminal.rs`, `vortex-view/src/screen.rs`, `vortex-view/src/tree.rs`; `vortex-term/src/terminal/`, `vortex-term/src/commands/terminal.rs`, `vortex-term/src/commands/typed/terminal.rs`; `vortex-term/tests/test/terminal.rs`, `vortex-term/tests/test/terminal_popup.rs` |
 | Debugger | `vortex-term/src/debug/`, `vortex-term/src/commands/dap.rs`, `vortex-term/src/commands/debug.rs`, `vortex-term/src/ui/text_decorations/step_times.rs`; `vortex-view/src/debug/`, `vortex-view/src/gutter.rs`, `vortex-view/src/editor/breakpoints.rs`, `vortex-view/src/handlers/dap.rs`; `vortex-dap/`, `vortex-dap-types/`; `vortex-term/tests/test/debug/` |
+| Debugger: thread cursors | `vortex-term/src/debug/cursors.rs`; `vortex-term/tests/test/debug/cursors.rs` |
+| Debugger: the thread picker | `vortex-term/src/debug/thread_picker.rs`; `vortex-term/tests/test/debug/thread_picker.rs` |
+| Debugger: the order of the stops | `vortex-view/src/debug/stops.rs`; `vortex-term/tests/test/debug/stops.rs` |
+| Debugger: the events of one stop | `vortex-dap/src/burst.rs` |
 
 ## Codex
 
