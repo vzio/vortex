@@ -45,6 +45,8 @@ impl Model {
             callers_pending: HashMap::new(),
             parts: HashMap::new(),
             part_places: HashMap::new(),
+            offers: HashMap::new(),
+            offered: HashMap::new(),
             related: HashMap::new(),
             history: History::NotAsked,
             coupled: HashMap::new(),

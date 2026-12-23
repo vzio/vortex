@@ -34,6 +34,8 @@ pub struct Sites {
     pub calls: Vec<Site>,
     /// The positions of the public names, when the query knows (`@public`).
     pub public: Option<std::collections::HashSet<(u32, u32)>>,
+    /// Those of them that are public only inside their package (`@public.package`).
+    pub internal: std::collections::HashSet<(u32, u32)>,
 }
 
 struct Definition {
@@ -100,6 +102,8 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
                 if let Some(public) = &mut sites.public {
                     public.insert(position(range.start));
                 }
+            } else if capture == "public.package" {
+                sites.internal.insert(position(range.start));
             } else if Some(node.capture) == name_capture {
                 name = Some(range);
             }
@@ -304,6 +308,19 @@ mod tests {
             find(&found.definitions, "_private").unwrap().public,
             Some(false)
         );
+        let rust = "pub(crate) fn inner() {}\npub(super) struct S;\npub fn outer() {}\n";
+        let found = sites(
+            &loader,
+            Path::new("x.rs"),
+            &Rope::from(rust),
+            OffsetEncoding::Utf8,
+        )
+        .unwrap();
+        let internal = |name: &str| {
+            let at = find(&found.definitions, name).unwrap().name_at;
+            found.internal.contains(&at)
+        };
+        assert!(internal("inner") && internal("S") && !internal("outer"));
         let java = "public class Shown {\n    public void run() {}\n    void hidden() {}\n}\n";
         let found = sites(
             &loader,

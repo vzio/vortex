@@ -173,6 +173,7 @@ impl Model {
     /// asked again next time. What was answered stays.
     pub fn reset_loading(&mut self) {
         self.related.retain(|_, related| related.done);
+        self.reset_offers();
         for state in self.files.values_mut() {
             for load in [&mut state.symbols, &mut state.imports, &mut state.calls] {
                 if *load == Load::Loading {
