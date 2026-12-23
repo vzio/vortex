@@ -891,3 +891,34 @@ async fn both_walks_run_and_closing_the_picker_stops_them_all() {
     eprintln!("walks stopped {:?} after q", closed.elapsed());
     assert!(!picker_is_open(&session), "{:#?}", session.rows());
 }
+
+/// The walk is over: the picker says nothing about running.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_history_that_was_read_no_longer_says_running() {
+    let Some(work) = Repo::enter_with(
+        module_path!(),
+        "a_history_that_was_read_no_longer_says_running",
+        make_notes,
+    ) else {
+        return;
+    };
+    let running = |session: &Session| on_screen(&session.rows(), "(running)");
+    let mut session = file_history(&work, "notes.txt", 3).await;
+    wait_until(
+        &mut session,
+        "the file history to say that it ran",
+        Duration::from_secs(5),
+        |session| !running(session),
+    )
+    .await;
+    session.keys("<esc>").await;
+    // the history of some lines
+    session.open_line_history("3gg<space>L").await;
+    wait_until(
+        &mut session,
+        "the line history to say that it ran",
+        Duration::from_secs(5),
+        |session| !running(session),
+    )
+    .await;
+}
