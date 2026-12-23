@@ -670,7 +670,10 @@ impl Application {
         doc.set_last_saved_revision(doc_save_event.revision, doc_save_event.save_time);
         let old_path = doc.path().map(ToOwned::to_owned);
 
-        let lines = doc_save_event.text.len_lines();
+        // the rope counts an empty line after the last line ending, which isn't a line of the file
+        let text = &doc_save_event.text;
+        let lines =
+            text.len_lines() - usize::from(text.line(text.len_lines() - 1).len_chars() == 0);
         let size = doc_save_event.text.len_bytes();
 
         enum Size {
