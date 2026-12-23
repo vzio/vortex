@@ -3,8 +3,8 @@
 //!
 //! A buffer keeps the bookmarks of its lines ([`Marks`]) and maps them through every change, as
 //! it does its selections: a bookmark stays on its line when lines come and go above it, and goes
-//! when its line is deleted. Undoing the deletion brings it back ([`Marks::arrive`]), and moving the
-//! line in move mode takes it along ([`Marks::place`]). A file's bookmarks outlive its buffer: closing it keeps them by path
+//! when its line is deleted. Undoing the deletion brings it back (`Marks::arrive`), and moving the
+//! line in move mode takes it along (`Marks::place`). A file's bookmarks outlive its buffer: closing it keeps them by path
 //! and line until the file is open again; a buffer without a file takes its bookmarks with it.
 //! The order is a sequence number given when a bookmark is set; a bookmark's number is its rank,
 //! so removing one closes the gap. All of it is in memory only.

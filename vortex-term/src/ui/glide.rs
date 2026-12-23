@@ -11,7 +11,7 @@
 //!   isn't the one it was going to any more, and the view is drawn where it is.
 //!
 //! What a position is, and which one is some rows before it, is the view's: a text window's
-//! ([`crate::ui::editor::glide`]), a Markdown page's, a diff's.
+//! (`crate::ui::editor::glide`), a Markdown page's, a diff's.
 
 use std::time::{Duration, Instant};
 

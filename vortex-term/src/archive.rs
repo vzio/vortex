@@ -2,12 +2,12 @@
 //! then walked through, a commit at a time. The commit graph on the left, the map of the
 //! repository at the commit on the right (see docs/guide/codex/archive.md).
 //!
-//! - [`screen`]: the screen's state, how it follows what is read, and its drawing; [`keys`], what
-//!   the keys do; [`kind`], what the windows and the editor ask of it.
-//! - [`graph`]: the pane of the commit graph. [`map`]: the files at a commit, and the lights on
+//! - `screen`: the screen's state, how it follows what is read, and its drawing; `keys`, what
+//!   the keys do; `kind`, what the windows and the editor ask of it.
+//! - `graph`: the pane of the commit graph. `map`: the files at a commit, and the lights on
 //!   the ones it changed.
-//! - [`play`]: the pace of the play.
-//! - [`session`]: what was read, kept in memory for the session. [`load`]: the reading, in the
+//! - `play`: the pace of the play.
+//! - [`session`]: what was read, kept in memory for the session. `load`: the reading, in the
 //!   background.
 //!
 //! What a history is, and how the files at a commit are found, is `vortex_codex::archive`; the
