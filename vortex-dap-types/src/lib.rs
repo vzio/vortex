@@ -245,7 +245,11 @@ pub struct StackFrame {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<Source>,
+    // both are required, but lldb-dap 18 leaves the column out where the debug information has
+    // none (`__clone3`, under every thread but the main one): 0 is how the others say it
+    #[serde(default)]
     pub line: usize,
+    #[serde(default)]
     pub column: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_line: Option<usize>,

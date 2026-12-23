@@ -257,6 +257,7 @@ pub fn after_stop(
             .stack_trace(thread)
             .await
             .map(|(frames, _)| frames)
+            .inspect_err(|err| log::error!("no stack for thread {thread}: {err}"))
             .unwrap_or_default();
         job::dispatch(move |editor, _| {
             if editor.debug.generation != generation {
