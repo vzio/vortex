@@ -198,7 +198,7 @@ after it which core files it still changes:
 | The mono theme | `mono_theme.toml` (the theme), built in by `vortex-view/src/theme.rs` (`MONO_THEME_DATA`, merged over the vortex theme's), `vortex-view/src/mono_tests.rs` (no purple, every syntax scope set, the weights, the reds by meaning, the modes), the mono rows of `vortex-view/src/contrast_tests.rs`; the scopes it added: `ui.picker.match` (`Theme::picker_match`, read in `vortex-term/src/ui/picker/render.rs` and `ui/explorer/row.rs`), `ui.dashboard.language.N` (`vortex-term/src/dashboard/render.rs`), `diff.plus.line` (the hunk previews, `vortex-term/src/commands/changes.rs`) |
 | A theme per language | `vortex-view/src/language_theme.rs` (which theme to show, the themes loaded, the toggle); `theme` on `LanguageConfiguration` in `vortex-core/src/syntax/config.rs`; `theme_swapped` in `vortex-view/src/editor.rs`; the call before each frame in `Application::render` (`vortex-term/src/application.rs`); `:theme` and `:language-themes` in `commands/typed/config.rs`; tests in `vortex-term/tests/test/language_theme.rs` |
 | Saved macros, the literal register, playback | `vortex-view/src/key_macro.rs` (the recording with its literal steps, the macro text and its parsing, `Playback`, `UndoBase`), `vortex-term/src/macros/` (`mod.rs`; `saved.rs` the TOML files, `:save-macro` and `:delete-macro`, trust, `.git/info/exclude`; `actions.rs` the provider of `space a`; `literal.rs` the literal paste; `play.rs` stepping, the timer, `Esc`, the mode bar's row, `frames` for tests), `History::squash` in `vortex-core/src/history.rs`, `vortex-term/tests/test/macros.rs`, `runtime/practice/macros/05-the-fixed-word.toml` |
-| Syntax trees, incremental update | `vortex-tree-house/` (tree-house 0.4.0, vendored: `src/lib.rs` the layers and their injections, `src/parse.rs` the parse and its update after an edit, `src/incremental.rs` what an edit changes in a layer, so that the update looks at that and not at the whole file and a key in a big file costs the same as in a small one), used by `vortex-core/src/syntax.rs` and `vortex-loader` |
+| Syntax trees, incremental update | `vortex-tree-house/` (tree-house 0.4.0, vendored: `src/lib.rs` the layers and their injections, `src/parse.rs` the parse and its update after an edit, `src/incremental.rs` what an edit changes in a layer, so that the update looks at that and not at the whole file), used by `vortex-core/src/syntax.rs` and `vortex-loader` |
 | Practice | `vortex-term/src/practice.rs`, `vortex-term/src/practice/`, `runtime/practice/`, `vortex-term/tests/test/practice.rs`, `vortex-term/tests/test/practice_daily.rs` |
 
 Hooks into core files: commands and keys in the table of `vortex-term/src/commands.rs` (a command's
@@ -253,12 +253,13 @@ the text windows, `Node::under` parks the window a screen covers, and `Tree::get
 `in_source_view` in `vortex-view/src/handlers/dap.rs`. In `vortex-term`: the windows' drawing,
 keys, paste and mouse going through `screens.rs`, from `ui/editor.rs`, `ui/editor/keys.rs` and
 `ui/editor/mouse.rs`; the `allows` gate in `MappableCommand::execute` (`commands.rs`) and `C-w V`,
-`C-w =` in `keymap/default.rs` (`markdown_view_vsplit` in `commands/views.rs`); the screens in the
-buffer picker, `goto_buffer` (buffers only, `commands/goto.rs`), `:q`, `:q!`, `:qa`
-(`commands/typed/quit.rs`) and `:bc` (`commands/typed/buffers.rs`); `ga` on and to a screen in
-`history.rs`; `take_overlays`, `put_back` and `find_layer` in
-`compositor.rs`; the lists of changes set aside under a diff in `commands/changes.rs` and
-`commands/uncommitted.rs`; the disk check on leaving a screen in `handlers/disk.rs`.
+`C-w =` in `keymap/default.rs` (`markdown_view_vsplit` and `git_diff_view_vsplit` in
+`commands/views.rs`); the screens in the buffer picker, `goto_buffer` (buffers only,
+`commands/goto.rs`), `:q`, `:q!`, `:qa` (`commands/typed/quit.rs`) and `:bc`
+(`commands/typed/buffers.rs`); `ga` on and to a screen in `history.rs`; `take_overlays`, `put_back`
+and `find_layer` in `compositor.rs`; the lists of changes set aside under a diff in
+`commands/changes.rs` and `commands/uncommitted.rs`; the disk check on leaving a screen in
+`handlers/disk.rs`.
 
 The terminals change core files directly (the fork no longer syncs with upstream): in
 `vortex-view/src/editor.rs`, `Editor::terminals` and `_refresh` (which tells each shell its window's
@@ -384,11 +385,10 @@ scope (falling back to `info`), and the `ui.codex.tint.*` and `ui.codex.cursor` 
 `phosphor_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in
 `vortex-codex/src/documents.rs`; `Client::requests_sent` (`vortex-lsp/src/client.rs`) and the type
 hierarchy in the client's capabilities (`vortex-lsp/src/client/capabilities.rs`); the mouse wheel
-over a screen's window in `vortex-term/src/ui/editor/mouse.rs`; the type hierarchy in the client's
-capabilities and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the
-`@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and
-the `@public` captures of the languages listed under [Codex](#codex); the two crates in the
-workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
+over a screen's window in `vortex-term/src/ui/editor/mouse.rs`; `type_hierarchy_provider` in
+`ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the
+`tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed
+under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
 
 The hex view changes core files: binary files opening with `open_binary` in `Editor::open`
 (`vortex-view/src/editor/files.rs`); `is_binary`, moved from `vortex-term/src/lib.rs` to
@@ -466,9 +466,9 @@ themes. With watch mode: the new commands (`history_toggle`, `history_back`, `hi
 `n`/`N` run without recording.
 
 The mode bar changes core files: `EditorView::render` takes its rows from the bottom of the editor's
-area, above the message line (`ui/editor/render.rs`), and keeps where its badges were drawn for a
-click (`EditorView::click_modebar`, `ui/editor/mouse.rs`), and `handle_event` runs the keys of the
-layer of the mode that is on first (`EditorView::layer_key`, `ui/editor/keys.rs`); `Keymaps` has the
+area, above the message line (`ui/editor.rs`), and keeps where its badges were drawn for a click
+(`EditorView::click_modebar`, `ui/editor/mouse.rs`), and `handle_event` runs the keys of the layer
+of the mode that is on first (`EditorView::layer_key`, `ui/editor/keys.rs`); `Keymaps` has the
 layers (`with_layers`, given `Config::layers` by `Application::new`); `Config` reads `[keys.watch]`
 beside the modes' tables (`RawKeys`); the infobox moves up over the bar (`ui/info.rs`); while a mode
 is on, `EditorView::render` paints the views' background with the mode's screen
@@ -494,12 +494,11 @@ The command palette's recent commands change core files: `recent_commands` and
 `execute_command` (`commands/typed.rs`).
 
 The Markdown render mode changes core files: the page is a screen (`markdown_view/screen.rs`), so
-its keys before the hex view's, its mouse and its drawing go through `screens.rs`, and the commands
-of the keymap it takes over (`handle_keymap_event` in `ui/editor/keys.rs`) through its `ScreenUi`;
-the cover rule of `Editor::place` (normal mode, a modified buffer allowed) in
-`vortex-view/src/history.rs`, and showing it again and leaving it for its own text in
-`vortex-term/src/history.rs`; `markdown-view` (`MarkdownViewStartup`) in
-`vortex-view/src/editor/config/startup.rs` and `markdown-width` in
+its keys, its mouse and its drawing go through `screens.rs`, and the commands of the keymap it takes
+over (`handle_keymap_event` in `ui/editor/keys.rs`) through its `ScreenUi`; the cover rule of
+`Editor::place` (normal mode, a modified buffer allowed) in `vortex-view/src/history.rs`, and
+showing it again and leaving it for its own text in `vortex-term/src/history.rs`; `markdown-view`
+(`MarkdownViewStartup`) in `vortex-view/src/editor/config/startup.rs` and `markdown-width` in
 `vortex-view/src/editor/config.rs`; a file named on the command line opening rendered
 (`markdown_view::started`, a line of `features.rs`; and `Application::with_markdown`, the tests' way
 to the page); the file tree's `open_selected` (`ui/explorer.rs`); `markdown_view` in
