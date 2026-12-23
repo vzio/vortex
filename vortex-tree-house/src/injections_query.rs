@@ -591,33 +591,24 @@ impl Syntax {
         let mut of_match: HashMap<u32, Layer> = HashMap::new();
         for mat in matches {
             let matched_node_range = mat.node.byte_range();
-            let mut insert_position = injections.len();
             // if a parent node already has an injection ignore this injection
-            // in theory the first condition would be enough to detect that
-            // however in case the parent node does not include children it
-            // is possible that one of these children is another separate
-            // injection. In these cases we cannot skip the injection
+            //
+            // the injection of the parent may be in pieces, and this one in any of them, not only in
+            // the last: the parent's own layer is in pieces (a doc comment has one per line). or
+            // the pieces are around its children, if it does not include them: then a child is a
+            // separate injection, between two of the pieces
             //
             // also the precedence sorting (and rare intersection) means that
             // overlapping injections may be sorted not by position but by
             // precedence (highest precedence first). the code here ensures
             // that injections get sorted to the correct position
-            if let Some(last_injection) = injections
-                .last()
-                .filter(|injection| ranges_intersect(&injection.range, &matched_node_range))
+            let insert_position = injections
+                .partition_point(|injection| injection.range.end <= matched_node_range.start);
+            if injections
+                .get(insert_position)
+                .is_some_and(|injection| ranges_intersect(&injection.range, &matched_node_range))
             {
-                // this condition is not needed but serves as fast path
-                // for common cases
-                if last_injection.range.start <= matched_node_range.start {
-                    continue;
-                } else {
-                    insert_position = injections.partition_point(|injection| {
-                        injection.range.end <= matched_node_range.start
-                    });
-                    if injections[insert_position].range.start < matched_node_range.end {
-                        continue;
-                    }
-                }
+                continue;
             }
 
             let language = mat.language;
@@ -651,8 +642,6 @@ impl Syntax {
                 injections[insert_position..].rotate_right(inserted);
             }
         }
-        // the pieces of a node go in together, before what is injected in the children between them
-        injections.sort_by_key(|injection| injection.range.start);
         injections
     }
 
