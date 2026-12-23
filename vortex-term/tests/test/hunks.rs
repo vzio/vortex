@@ -676,7 +676,7 @@ async fn a_conflicted_file_is_only_staged_whole_and_resolved() {
         .unwrap();
     assert!(!merge.status.success(), "{merge:?}");
     write("a.txt", &change(&read("a.txt"), 15, "fifteen"));
-    let stages = || git(&cwd(), "", &["ls-files", "--stage"]);
+    let stages = || git(&cwd(), "", &["ls-files", "--stage", "a.txt"]);
     let conflicted = stages();
     assert_eq!(conflicted.lines().count(), 3, "{conflicted}");
 

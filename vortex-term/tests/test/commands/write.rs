@@ -1037,8 +1037,22 @@ async fn typed(
     keys: &str,
 ) -> anyhow::Result<vortex_term::application::Application> {
     let mut app = helpers::AppBuilder::new().with_file(path, None).build()?;
-    helpers::test_key_sequence(&mut app, Some(keys), None, false).await?;
+    type_keys(&mut app, keys).await?;
     Ok(app)
+}
+
+/// Types `keys` and leaves the editor open.
+async fn type_keys(
+    app: &mut vortex_term::application::Application,
+    keys: &str,
+) -> anyhow::Result<()> {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut rx = tokio_stream::wrappers::UnboundedReceiverStream::new(rx);
+    for key in vortex_view::input::parse_macro(keys)? {
+        tx.send(Ok(termina::Event::Key(key.into())))?;
+    }
+    app.event_loop_until_idle(&mut rx).await;
+    Ok(())
 }
 
 /// The error in the message area, or what else is there.
@@ -1186,7 +1200,7 @@ async fn write_all_writes_what_it_can_and_reports_the_rest() -> anyhow::Result<(
             .iter()
             .map(|path| format!(":o {}<ret>ix<esc>", path.display()))
             .collect();
-        helpers::test_key_sequence(&mut app, Some(&open), None, false).await?;
+        type_keys(&mut app, &open).await?;
         for n in [1, 4] {
             std::fs::write(&paths[n], "changed outside\n")?;
         }
@@ -1197,7 +1211,7 @@ async fn write_all_writes_what_it_can_and_reports_the_rest() -> anyhow::Result<(
                 .await;
             app.event_loop_until_idle(&mut rx).await;
         } else {
-            helpers::test_key_sequence(&mut app, Some(keys), None, false).await?;
+            type_keys(&mut app, keys).await?;
         }
         for (n, path) in paths.iter().enumerate() {
             let text = match n {
