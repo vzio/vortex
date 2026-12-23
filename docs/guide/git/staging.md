@@ -20,8 +20,8 @@ Vortex does not commit. Commit from a shell, for example in a [terminal](../term
 | The diff of a changed file | `C-g` in the changed files picker (`space g`) |
 | The diff of a change | `ret` in the list of [uncommitted changes](uncommitted-changes.md) |
 
-The diff of a commit or of a range of commits is read-only: these keys do nothing there. In
-[watch mode](../watch-mode.md#accepting-a-change), `a` stages the change that you are reviewing.
+The diff of a commit or of a range of commits is read-only: these keys do nothing there. In [watch
+mode](../watch-mode.md#accepting-a-change), `a` stages the change that you are reviewing.
 
 ## Keys
 
@@ -44,9 +44,9 @@ one, and a staged hunk has a quieter background.
 
 ## Staging and unstaging
 
-Staging changes the index and no text, so it is not part of undo: `u` in the diff undoes `s`.
-The hunk is applied to the version in the index, so it cannot fail because the surrounding lines
-differ. A partly staged hunk is one whose change is only partly in the index; `s` stages the rest.
+Staging changes the index and no text, so it is not part of undo: `u` in the diff undoes `s`. The
+hunk is applied to the version in the index, so it cannot fail because the surrounding lines differ.
+A partly staged hunk is one whose change is only partly in the index; `s` stages the rest.
 
 Staging converts the text as git would, for example line endings (`core.autocrlf`). Vortex never
 runs a hook of the repository's `core.fsmonitor`, and in a workspace that you have not
@@ -93,8 +93,8 @@ changes of a buffer, see [the gutter](README.md#the-gutter-and-moving-between-ch
 
 ## Buffers without a file
 
-A buffer without a file that has something to compare with, such as some
-[practice](../practice.md) exercises, can revert its hunks, without a write. It cannot stage.
+A buffer without a file that has something to compare with, such as some [practice](../practice.md)
+exercises, can revert its hunks, without a write. It cannot stage.
 
 ## Limitations
 

@@ -1,8 +1,7 @@
 # Line and file history
 
 Line history lists the commits that changed the cursor's line or the selected lines, like
-`git log -L`. File history lists the commits that changed the whole file, like
-`git log --follow`.
+`git log -L`. File history lists the commits that changed the whole file, like `git log --follow`.
 
 With the cursor on a line, press `space L`:
 

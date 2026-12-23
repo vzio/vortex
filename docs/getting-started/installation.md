@@ -1,7 +1,7 @@
 # Installation
 
-Vortex runs on Linux and macOS. There are no packages of Vortex in any package manager: you build
-it from source with cargo, or with the [Nix flake](#nix).
+Vortex runs on Linux and macOS. There are no packages of Vortex in any package manager: you build it
+from source with cargo, or with the [Nix flake](#nix).
 
 ## Requirements
 
@@ -44,9 +44,9 @@ The `opt` profile builds a smaller and more optimised binary. It takes longer to
 cargo install --profile opt --path vortex-term --locked
 ```
 
-To optimise for the processor of the machine you build on, set `RUSTFLAGS`. `RUSTFLAGS` replaces
-the flags in `.cargo/config.toml`, so keep `-C target-feature=-crt-static` on a system with musl,
-where grammars cannot be loaded without it:
+To optimise for the processor of the machine you build on, set `RUSTFLAGS`. `RUSTFLAGS` replaces the
+flags in `.cargo/config.toml`, so keep `-C target-feature=-crt-static` on a system with musl, where
+grammars cannot be loaded without it:
 
 ```sh
 RUSTFLAGS="-C target-cpu=native -C target-feature=-crt-static" \
@@ -96,9 +96,9 @@ The binary is `target/opt/vx`.
 ## Grammars
 
 Syntax highlighting and the syntax tree need a compiled tree-sitter grammar for each language. The
-build fetches and compiles all the grammars that
-[`languages.toml`](../reference/languages.md) lists, including your own in
-`~/.config/vortex/languages.toml`. If one grammar cannot be fetched or compiled, the build fails.
+build fetches and compiles all the grammars that [`languages.toml`](../reference/languages.md)
+lists, including your own in `~/.config/vortex/languages.toml`. If one grammar cannot be fetched or
+compiled, the build fails.
 
 To build Vortex without them, set `VORTEX_DISABLE_AUTO_GRAMMAR_BUILD`:
 
@@ -157,8 +157,8 @@ The target folder must exist.
 
 ## Desktop entry
 
-On Linux, `contrib/Vortex.desktop` puts Vortex in the application menu and opens text files with
-it, in your desktop's terminal:
+On Linux, `contrib/Vortex.desktop` puts Vortex in the application menu and opens text files with it,
+in your desktop's terminal:
 
 ```sh
 mkdir -p ~/.local/share/applications
@@ -220,8 +220,8 @@ Configured debug adapter:
   ✘ 'lldb-dap' not found in $PATH
 ```
 
-[Languages](../reference/languages.md) says how to choose servers, and
-[Language servers](../guide/language-servers.md) what they do.
+[Languages](../reference/languages.md) says how to choose servers, and [Language
+servers](../guide/language-servers.md) what they do.
 
 ## Terminals and fonts
 
@@ -238,9 +238,9 @@ Vortex runs in any terminal. These things depend on it:
 used and Vortex starts with the 16-colour theme `base16_default`. If your terminal has true colour
 and Vortex does not detect it, set `true-color = true` under `[editor]`.
 
-**Keyboard protocol.** Vortex asks for the kitty keyboard protocol and uses it when the terminal
-has it. The setting `kitty-keyboard-protocol` under `[editor]` can force it on or off. Without it,
-the terminal sends the same key for `C-i` and `tab`.
+**Keyboard protocol.** Vortex asks for the kitty keyboard protocol and uses it when the terminal has
+it. The setting `kitty-keyboard-protocol` under `[editor]` can force it on or off. Without it, the
+terminal sends the same key for `C-i` and `tab`.
 
 **tmux.** These settings in `~/.tmux.conf` give Vortex true colour, a short delay after `esc`, and
 the focus events that make it look at the disk and the repository when you come back to it:

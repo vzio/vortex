@@ -135,14 +135,14 @@ These count work instead of measuring time, so a busy machine does not change th
 
 Two integration tests guard behaviour across many commands. `screens_guard.rs` runs the commands
 that walk documents and windows with every kind of screen open; add your screen to it.
-`line_break_guard.rs` runs every command that inserts text at a line break, and nothing may land
-at the start of the next line, except where its table says so.
+`line_break_guard.rs` runs every command that inserts text at a line break, and nothing may land at
+the start of the next line, except where its table says so.
 
 ## Guard tests
 
 A guard reads the sources or the tracked files and fails when a rule of the project is broken. When
-one fails, fix the code. Do not widen an allow list to get past it unless the exception is real,
-and then give the reason in the list.
+one fails, fix the code. Do not widen an allow list to get past it unless the exception is real, and
+then give the reason in the list.
 
 | Guard | What it protects | When it fails |
 | --- | --- | --- |
@@ -165,12 +165,12 @@ The guards that read the tracked files need git and a repository; without them t
 - a default key or a command is missing from the reference;
 - a page mentions a pull request number or the project's own history.
 
-Write the generated tables again with `cargo xtask docs`. See
-[Writing the documentation](documentation.md).
+Write the generated tables again with `cargo xtask docs`. See [Writing the
+documentation](documentation.md).
 
 Theme colours are tested too: `vortex-view/src/contrast_tests.rs` requires the phosphor theme to be
-readable and reports on the vortex theme
-(`cargo test -p vortex-view contrast -- --nocapture`), and `mono_tests.rs` checks the mono theme.
+readable and reports on the vortex theme (`cargo test -p vortex-view contrast -- --nocapture`), and
+`mono_tests.rs` checks the mono theme.
 
 ## The checks of `cargo xtask`
 

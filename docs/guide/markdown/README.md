@@ -25,9 +25,9 @@ links to, and `ga` comes back.
 
 A file is Markdown when its [language](../../reference/languages.md) is `markdown`.
 
-In the source, prose wraps to the window while tables and code blocks keep their lines. See
-[Soft wrap](../soft-wrap.md).
+In the source, prose wraps to the window while tables and code blocks keep their lines. See [Soft
+wrap](../soft-wrap.md).
 
-A Markdown file can also be a Folio document, which keeps pages of related code with your notes.
-On its page you can follow its snippets and run its shell blocks. See
-[Folio documents](../codex/folio-documents.md).
+A Markdown file can also be a Folio document, which keeps pages of related code with your notes. On
+its page you can follow its snippets and run its shell blocks. See [Folio
+documents](../codex/folio-documents.md).

@@ -5,8 +5,8 @@ pull request needs. [Design principles](design-principles.md) says what Vortex i
 [Architecture](architecture.md) how it is built.
 
 Send issues and pull requests to [vzio/vortex](https://github.com/vzio/vortex) only, with `main` as
-the base branch. Never send them to
-[helix-editor/helix](https://github.com/helix-editor/helix) or to any other fork.
+the base branch. Never send them to [helix-editor/helix](https://github.com/helix-editor/helix) or
+to any other fork.
 
 ## Getting the source
 
@@ -57,30 +57,29 @@ cargo test --workspace
 cargo integration-test
 ```
 
-The integration tests need the grammars built. Four tests of writing files
-(`test_write_quit_fail`, `test_write_fail_mod_flag`, `test_write_fail_new_path` and
-`test_symlink_write_fail`) fail when the tests run as root, because root may write a read-only
-file. They are expected to fail there.
+The integration tests need the grammars built. Four tests of writing files (`test_write_quit_fail`,
+`test_write_fail_mod_flag`, `test_write_fail_new_path` and `test_symlink_write_fail`) fail when the
+tests run as root, because root may write a read-only file. They are expected to fail there.
 
 The CI also runs `cargo doc` with warnings as errors, the query, indent, highlight and theme checks
 of `cargo xtask`, and the tests on Linux and macOS. See [Testing](testing.md).
 
 ### Raising the toolchain
 
-The version is written in three places, which change together: `rust-toolchain.toml`,
-`rust-version` in `Cargo.toml`, and `MSRV` in `.github/workflows/build.yml`. The Nix flake reads
+The version is written in three places, which change together: `rust-toolchain.toml`, `rust-version`
+in `Cargo.toml`, and `MSRV` in `.github/workflows/build.yml`. The Nix flake reads
 `rust-toolchain.toml`; its `rust-overlay` input must know the new version
 (`nix flake update rust-overlay`). Fix new clippy lints; allow one only when the code cannot change.
 
 ## Commits and pull requests
 
-Commit messages and pull request titles follow
-[Conventional Commits](https://www.conventionalcommits.org): `feat(git): ...`, `fix(syntax): ...`,
-`docs: ...`, `test(guard): ...`. A pull request is squashed when it is merged, and its title and
-description become the commit message, so write them as one. One feature or fix per pull request.
+Commit messages and pull request titles follow [Conventional
+Commits](https://www.conventionalcommits.org): `feat(git): ...`, `fix(syntax): ...`, `docs: ...`,
+`test(guard): ...`. A pull request is squashed when it is merged, and its title and description
+become the commit message, so write them as one. One feature or fix per pull request.
 
-The description is where the report about the work goes: why, how it was tried or measured, and
-what was rejected. It never goes into `docs/`.
+The description is where the report about the work goes: why, how it was tried or measured, and what
+was rejected. It never goes into `docs/`.
 
 A comment in the code says why the code works the way it does, not how it came to be written.
 
@@ -123,15 +122,15 @@ informational notes about a feature. Put them where they belong:
 
 A confirmation question that waits for its answer (`Delete x? (y/n)`) may stay in the message area.
 
-The test `vortex-term/tests/status_line_guard.rs` fails on key hints that it can see in messages.
-Do not widen its allow list to get past it: move the text into the UI. It does not see a message
-that is built elsewhere and passed in, so the rule holds for those too.
+The test `vortex-term/tests/status_line_guard.rs` fails on key hints that it can see in messages. Do
+not widen its allow list to get past it: move the text into the UI. It does not see a message that
+is built elsewhere and passed in, so the rule holds for those too.
 
 ## History
 
 The history starts with one commit that holds the tree of upstream Helix at the commit Vortex was
-forked from, with the mechanical part of the rename already applied; every later commit is
-Vortex's own. So a file whose history holds only that commit is unchanged upstream code.
+forked from, with the mechanical part of the rename already applied; every later commit is Vortex's
+own. So a file whose history holds only that commit is unchanged upstream code.
 
 The rename of what remained is one commit, listed in `.git-blame-ignore-revs`. Git, GitHub's blame
 view and Vortex's inline blame pass over the commits in that file, once git is configured as above.

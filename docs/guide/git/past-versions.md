@@ -44,8 +44,8 @@ The buffer is named `PATH @ HASH`, such as `src/main.rs @ a1b2c3d`, with the has
 shown: for `<`, that is the parent. Opening the same version again focuses the same buffer.
 
 The lines that the commit added or changed, or for `<` those it then removed or changed, are marked
-in the gutter with `┃`, and removed lines with `▔`. `]g` and `[g` go from one mark to the next.
-`n` and `N` remain the search keys.
+in the gutter with `┃`, and removed lines with `▔`. `]g` and `[g` go from one mark to the next. `n`
+and `N` remain the search keys.
 
 The buffer is highlighted as the language of its path. It is not a file: it has no language server,
 [Codex](../codex/README.md), watch mode or editorconfig, and nothing is written to disk.

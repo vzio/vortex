@@ -2,8 +2,8 @@
 
 `:practice` is the trainer built into Vortex. Its exercises are TOML files, and a test replays the
 solutions of every one of them, so they cannot go stale when a key or a command changes. Every
-feature that edits text ships with at least one exercise; a feature that does not (a picker, a
-view, git) goes in the [tutor](#every-command-is-taught) instead.
+feature that edits text ships with at least one exercise; a feature that does not (a picker, a view,
+git) goes in the [tutor](#every-command-is-taught) instead.
 
 ## Where they are
 
@@ -72,8 +72,8 @@ Use literal strings (`'''`) for code, so that backslashes stay as they are.
 
 ## Keys
 
-Keys use the notation of macros: `<esc>`, `<ret>`, `<space>`, `<C-w>`, `<A-o>`. A literal `<` or
-`>` is `<lt>` or `<gt>`. Every key event is one keystroke. Par is computed, never written.
+Keys use the notation of macros: `<esc>`, `<ret>`, `<space>`, `<C-w>`, `<A-o>`. A literal `<` or `>`
+is `<lt>` or `<gt>`. Every key event is one keystroke. Par is computed, never written.
 
 - Use the keymap of `vortex-term/src/keymap/default.rs`.
 - Shell commands (`|`) belong to the `shell` chapter only, with POSIX tools (`sort`, `uniq`, `tr`,
@@ -134,9 +134,9 @@ PRACTICE_TRY=runtime/practice/basics/03-end-of-the-line.toml PRACTICE_KEYS='A;<e
   cargo integration-test -- practice_try --ignored --nocapture
 ```
 
-Without `PRACTICE_KEYS` it types the `teach` solution, or the one named by
-`PRACTICE_SOLUTION=gold` or `naive`. Keys typed into a prompt, such as `/`, are not shown as
-commands; check those with the replay test.
+Without `PRACTICE_KEYS` it types the `teach` solution, or the one named by `PRACTICE_SOLUTION=gold`
+or `naive`. Keys typed into a prompt, such as `/`, are not shown as commands; check those with the
+replay test.
 
 ## Every command is taught
 
@@ -150,5 +150,5 @@ spaces, as the other key lists do:
 ```
 
 For an insert-mode key, put the line after one that ends in `In insert mode:`. A command that is
-deliberately taught nowhere goes in `NOT_TAUGHT` in `vortex-term/src/practice/coverage.rs`, with
-the reason.
+deliberately taught nowhere goes in `NOT_TAUGHT` in `vortex-term/src/practice/coverage.rs`, with the
+reason.

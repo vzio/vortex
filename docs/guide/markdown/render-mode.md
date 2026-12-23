@@ -140,6 +140,12 @@ file at its top. [Links](links.md#how-a-link-is-resolved) says how file names ar
 In the [history](../history-and-bookmarks.md), `ga` on a page reached by a link goes back to the
 page you left, and `ga` again returns.
 
+### Folio documents
+
+On the page of a [Folio document](../codex/folio-documents.md), `ret` also opens the code that a
+snippet or a reference names, `T` switches a snippet between its recorded text and today's, and `r`
+runs the shell block on the reading line.
+
 ## What the page shows
 
 The page reads CommonMark with GitHub's extensions.
@@ -248,9 +254,6 @@ file opens rendered) and `markdown-width` (the width of the prose). The diagram 
 [`[editor.markdown-diagrams]`](../../reference/configuration.md#editormarkdown-diagrams). The page's
 colours are the `ui.markdown.*` scopes and the `markup.*` scopes, described in
 [Themes](../../reference/themes.md#scopes).
-
-On the page of a [Folio document](../codex/folio-documents.md), `ret`, `T`, `r` and `space o` have
-further uses.
 
 ## Limitations
 

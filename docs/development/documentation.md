@@ -1,11 +1,12 @@
 # Writing the documentation
 
 The documentation is for people who use Vortex and people who contribute to it. A reader has never
-seen a pull request or a discussion about Vortex. They want to do something, or to look something up.
+seen a pull request or a discussion about Vortex. They want to do something, or to look something
+up.
 
-A pull request that changes what a user sees updates the page about it, in the voice described
-here. The report about the work (why, how it was measured, what was tried) goes in the pull
-request's description, never in `docs/`.
+A pull request that changes what a user sees updates the page about it, in the voice described here.
+The report about the work (why, how it was measured, what was tried) goes in the pull request's
+description, never in `docs/`.
 
 ## Where things go
 
@@ -25,8 +26,8 @@ Each fact is written once. Other pages link to it:
 - A setting's type and default are in [the configuration reference](../reference/configuration.md).
   A guide page names its settings and links there.
 - A theme's scopes are in [the themes reference](../reference/themes.md#scopes).
-- A difference from the editor that Vortex is a fork of is in
-  [Coming from Helix](../getting-started/coming-from-helix.md), and nowhere else.
+- A difference from the editor that Vortex is a fork of is in [Coming from
+  Helix](../getting-started/coming-from-helix.md), and nowhere else.
 - Credits are in [Credits](../credits.md), and nowhere else.
 
 ## The voice

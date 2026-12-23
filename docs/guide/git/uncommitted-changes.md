@@ -19,13 +19,13 @@ S     -+   src/main.rs:12
 ── Cargo.lock  +2 -1 ──────────────────────────────────────
 ```
 
-The first row of the commit log counts the changed files and the buffers with unsaved edits, such
-as `Uncommitted changes (3 files, 1 unsaved)`.
+The first row of the commit log counts the changed files and the buffers with unsaved edits, such as
+`Uncommitted changes (3 files, 1 unsaved)`.
 
 ## Keys
 
-The list is a [picker](../pickers.md) with the keys of the other
-[lists of changes](commit-log.md#lists-of-changes). Press `?` in it to see them.
+The list is a [picker](../pickers.md) with the keys of the other [lists of
+changes](commit-log.md#lists-of-changes). Press `?` in it to see them.
 
 | Keys | What it does |
 | --- | --- |
@@ -100,15 +100,15 @@ Lockfiles are recognised by their file name. To set your own list:
 lockfiles = ["Cargo.lock", "package-lock.json", "yarn.lock"]
 ```
 
-The list replaces the default one, which is in the
-[configuration reference](../../reference/configuration.md#editorchanges).
+The list replaces the default one, which is in the [configuration
+reference](../../reference/configuration.md#editorchanges).
 
 ## Opening a change
 
-`ret` opens the [diff](diff-view.md) of the file at the hunk, where you can
-[stage, unstage and revert it](staging.md). On a divider without hunk rows, it opens the diff of the
-file. `n` and `N` in the diff go through the hunks of every file of the list, and the list moves
-with them. `q` brings you back to the list.
+`ret` opens the [diff](diff-view.md) of the file at the hunk, where you can [stage, unstage and
+revert it](staging.md). On a divider without hunk rows, it opens the diff of the file. `n` and `N`
+in the diff go through the hunks of every file of the list, and the list moves with them. `q` brings
+you back to the list.
 
 A change that is only in the buffer (marked `•` alone) has nothing to stage: `ret` opens the buffer
 at its first line instead, and closes the list and the log.

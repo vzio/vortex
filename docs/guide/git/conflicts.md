@@ -84,11 +84,11 @@ block twice.
 
 - Only complete blocks are reported. A block that is missing its `=======` or `>>>>>>>` line has no
   diagnostic.
-- A conflict without markers, such as one in a binary file or a file changed on one side and
-  deleted on the other, has no diagnostic. It shows as `x conflict` in the changed files picker.
+- A conflict without markers, such as one in a binary file or a file changed on one side and deleted
+  on the other, has no diagnostic. It shows as `x conflict` in the changed files picker.
 - While Vortex is focused and idle, with neither the commit log open nor a watch session running, a
   merge started in another program shows only after you switch buffers or refocus the terminal.
-- A repository inside the working directory, such as a submodule, is only checked for the files
-  that are open in it.
-- Staging or reverting single hunks of a conflicted file does not work as you would expect
-  ([Staging hunks](staging.md#limitations)).
+- A repository inside the working directory, such as a submodule, is only checked for the files that
+  are open in it.
+- Staging or reverting single hunks of a conflicted file does not work as you would expect ([Staging
+  hunks](staging.md#limitations)).

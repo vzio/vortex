@@ -74,8 +74,8 @@ The same menu also offers your [saved macros](../macros.md).
 ## Formatting
 
 Saving a Markdown file formats it with [prettier](https://prettier.io), if you have installed it. It
-also realigns tables. The formatter and its `auto-format` switch are part of Markdown's
-[language settings](../../reference/languages.md).
+also realigns tables. The formatter and its `auto-format` switch are part of Markdown's [language
+settings](../../reference/languages.md).
 
 When prettier is not installed, or it fails, Vortex aligns the tables itself and still saves the
 file. The message says why:
@@ -106,9 +106,9 @@ The built-in alignment changes pipe tables and nothing else:
 A table is left as it is if a row has more cells than the header, or if its rows differ in their
 quote or indentation prefix. Tables inside code blocks are not touched.
 
-`:w --no-format` skips both prettier and the alignment, as well as the
-[whitespace clean-up](../whitespace.md). Turning `auto-format` off, for the editor or for Markdown,
-also stops formatting on save.
+`:w --no-format` skips both prettier and the alignment, as well as the [whitespace
+clean-up](../whitespace.md). Turning `auto-format` off, for the editor or for Markdown, also stops
+formatting on save.
 
 ## Settings
 

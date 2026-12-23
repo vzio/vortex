@@ -32,8 +32,8 @@ close buffers, and Vortex watches for the files that other programs change under
 | | `:buffer-close`, `:bc` | Close the buffer |
 | | `:quit`, `:q` | Close the window; the last one quits |
 
-`ga`, which goes back to the previous place, also returns to the previous buffer. See
-[History and bookmarks](history-and-bookmarks.md). Every command is listed in
+`ga`, which goes back to the previous place, also returns to the previous buffer. See [History and
+bookmarks](history-and-bookmarks.md). Every command is listed in
 [Commands](../reference/commands.md).
 
 ## Opening files
@@ -72,8 +72,8 @@ a split. To give it a file, write it with a path: `:write notes.txt`.
 ## Moving between buffers
 
 `gn` and `gp` go through the buffers in the order in which they were opened, and wrap around.
-`space b` lists them, the most recently used first; see
-[the buffer picker](pickers.md#the-buffer-picker).
+`space b` lists them, the most recently used first; see [the buffer
+picker](pickers.md#the-buffer-picker).
 
 To keep the open buffers in a line at the top of the screen, set `editor.bufferline`.
 
@@ -106,8 +106,8 @@ A read-only file shows `[readonly]` in the statusline. Writing to it is refused,
   [Language servers](language-servers.md) and [Languages](../reference/languages.md).
 - The code actions that the language is configured to run on save are applied.
   `:write --no-code-actions` skips them.
-- Trailing whitespace and final newlines are handled as configured. See
-  [Whitespace and line breaks](whitespace.md).
+- Trailing whitespace and final newlines are handled as configured. See [Whitespace and line
+  breaks](whitespace.md).
 
 With `editor.atomic-save` on, which is the default, Vortex keeps a backup of the old file while it
 writes, so that a failed write does not lose its content. Symbolic links and hard links are written
@@ -195,8 +195,8 @@ To read a file again in another encoding, set it and then reload:
 
 The labels are those of the [Encoding Standard](https://encoding.spec.whatwg.org).
 
-Saving in an encoding that lacks a character writes it as a numeric reference, such as
-`&#945;`, without a warning.
+Saving in an encoding that lacks a character writes it as a numeric reference, such as `&#945;`,
+without a warning.
 
 The line ending of an existing file is taken from its content, unless `.editorconfig` sets
 `end_of_line`. New files use `editor.default-line-ending`.

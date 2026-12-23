@@ -94,9 +94,9 @@ mode:
 [extend] 381c86c..8108bb3 (2 commits)
 ```
 
-- In **extend mode** (`v`), every movement extends the selection from the commit where it started
-  to the one under the cursor. Outside it, a movement that does not extend goes back to selecting
-  one commit.
+- In **extend mode** (`v`), every movement extends the selection from the commit where it started to
+  the one under the cursor. Outside it, a movement that does not extend goes back to selecting one
+  commit.
 - `w`, `e` and `b` do not turn extend mode on or off. Without a selection they start one at the
   commit under the cursor; with one, or in extend mode, the range keeps its starting commit. They
   stop at the end of the section.
@@ -107,10 +107,10 @@ mode:
   between its two ends, and the count includes them.
 - The uncommitted changes are never part of a range.
 
-The change of a range is the difference between the first parent of its oldest commit and its
-newest commit. A file that was added and deleted within the range is not listed, and a file changed
-twice is listed once. When the oldest commit is the first of the repository, the range is compared
-with nothing. A single commit is compared with its first parent in the same way.
+The change of a range is the difference between the first parent of its oldest commit and its newest
+commit. A file that was added and deleted within the range is not listed, and a file changed twice
+is listed once. When the oldest commit is the first of the repository, the range is compared with
+nothing. A single commit is compared with its first parent in the same way.
 
 ## Lists of changes
 
@@ -130,8 +130,8 @@ The row above the list shows the commit or the range with its totals, such as
 `a1b2c3d: 12 changes in 4 files, +80 -31 · Fix the parser`.
 
 The changes are read in the background and the log stays usable. If reading takes a noticeable time,
-the log shows `Loading changes of a1b2c3d…`; choosing another commit or closing the log drops it.
-A commit that changes no files says so in the message area.
+the log shows `Loading changes of a1b2c3d…`; choosing another commit or closing the log drops it. A
+commit that changes no files says so in the message area.
 
 The mark before a row says what the hunk does:
 
@@ -149,8 +149,8 @@ file's divider counts its hunks and its added and removed lines, and says `(new)
 
 Files are sorted by path, with **lockfiles** last. A lockfile is a divider alone, with its line
 counts. Binary files (`(binary)`) and files without changed lines, such as a new empty file
-(`(new, empty)`) or a change of mode (`(no lines changed)`), are dividers alone too. The cursor stops
-on these dividers, and `ret` opens their diff.
+(`(new, empty)`) or a change of mode (`(no lines changed)`), are dividers alone too. The cursor
+stops on these dividers, and `ret` opens their diff.
 
 | Keys | What it does |
 | --- | --- |
@@ -171,8 +171,8 @@ that file, under its divider. `%edit ++` filters by the mark.
 ## Settings
 
 [`[editor.changes]`](../../reference/configuration.md#editorchanges) has `lockfiles`, the file names
-that are listed as lockfiles. [`[editor.diff]`](../../reference/configuration.md#editordiff) controls
-the diff's layout. The colours are [theme scopes](../../reference/themes.md#scopes).
+that are listed as lockfiles. [`[editor.diff]`](../../reference/configuration.md#editordiff)
+controls the diff's layout. The colours are [theme scopes](../../reference/themes.md#scopes).
 
 ## Limitations
 

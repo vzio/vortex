@@ -118,8 +118,8 @@ were, following or looking around as you were. The bar counts the changes made m
 
 If you left while following, coming back follows the changes made meanwhile one after another,
 oldest first, as if you had been watching. Each is shown for [`watch-catch-up`](#settings) seconds,
-and then following goes on live. Changes that arrive meanwhile wait at the end. The bar reads `WATCH
-● catching up 2/5`.
+and then following goes on live. Changes that arrive meanwhile wait at the end. The bar reads
+`WATCH ● catching up 2/5`.
 
 | Key during a catch-up | What happens |
 | --- | --- |
@@ -133,11 +133,11 @@ the changes are only counted as new.
 ## The bar
 
 The first row holds the state (`WATCH ● following`, `WATCH ◌ looking` or `WATCH ● catching up`), the
-current change with its number and the count of files and new changes (`src/main.rs · 3/12 changes ·
-2 files · 3 new`), and on the right the latest activity: what was just followed, a file skipped, a
-lockfile or binary file that changed, a key that was held, and where the watch started and how many
-files were already uncommitted. The second row has the keys, which you can click. `v` reads `look`
-or `follow`. None of this goes to the message area.
+current change with its number and the count of files and new changes
+(`src/main.rs · 3/12 changes · 2 files · 3 new`), and on the right the latest activity: what was
+just followed, a file skipped, a lockfile or binary file that changed, a key that was held, and
+where the watch started and how many files were already uncommitted. The second row has the keys,
+which you can click. `v` reads `look` or `follow`. None of this goes to the message area.
 
 ## The statusline
 
@@ -195,8 +195,8 @@ change.
 `x` puts the lines of the current change back to the baseline, writes the file, and marks the change
 as rejected. The message reads `rejected src/main.rs:12-14`. `u` in the file's buffer undoes it.
 
-`x` restores the baseline and not the index, unlike `r` in the
-[diff view](git/staging.md#reverting), so uncommitted work that you had before the watch is kept.
+`x` restores the baseline and not the index, unlike `r` in the [diff
+view](git/staging.md#reverting), so uncommitted work that you had before the watch is kept.
 
 A file that was created during the session, where the change is its whole content, is deleted after
 a question:
@@ -221,9 +221,9 @@ hunk is the line before it. In watch mode `y` does not yank the selection: use `
 
 ## Listing the changes
 
-`c`, or `:watch-changes`, lists the changes of the session in the shape of the
-[lists of changes](git/commit-log.md#lists-of-changes): one row per hunk under a divider for each
-file, the most recently changed file first and, within a file, the newest hunk first.
+`c`, or `:watch-changes`, lists the changes of the session in the shape of the [lists of
+changes](git/commit-log.md#lists-of-changes): one row per hunk under a divider for each file, the
+most recently changed file first and, within a file, the newest hunk first.
 
 ```text
 ── src/main.rs  2 hunks  +2 -2 ─────────────────
@@ -238,8 +238,8 @@ file, the most recently changed file first and, within a file, the newest hunk f
 
 `✓` marks an accepted change and `✗` a rejected one. A rejected change keeps a row where it was,
 with its old lines in the preview. The preview title says `accepted` or `rejected`, deleted files
-read `(deleted)`, and the prompt row has the totals, such as `this session: 5 changes in 4 files, +6
--3`. A lockfile counts in these totals.
+read `(deleted)`, and the prompt row has the totals, such as
+`this session: 5 changes in 4 files, +6 -3`. A lockfile counts in these totals.
 
 The keys are those of the lists of changes. `ret` goes to the change and closes the list, and `n`
 goes on from there. `C-s` and `C-v` open it in a split. Opening the list looks around but does not
@@ -273,9 +273,9 @@ change.
 
 ## Unsaved buffers
 
-A buffer with unsaved edits of your own is never overwritten: the rules for
-[files that change on disk](files.md) apply, and following skips that file. Other files are still
-followed. The marks of the skipped buffer compare it with the baseline.
+A buffer with unsaved edits of your own is never overwritten: the rules for [files that change on
+disk](files.md) apply, and following skips that file. Other files are still followed. The marks of
+the skipped buffer compare it with the baseline.
 
 ## Settings
 

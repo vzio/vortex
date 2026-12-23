@@ -24,13 +24,13 @@ enable = true
 | `space i` | `:yank-diagnostic` | Yanks the diagnostic under the cursor, or else the hash of the line's commit |
 |  | `blame_line` | Shows the blame of the cursor's line in the message area, also while inline blame is off |
 
-`blame_line` has no default key. Run it from the [command palette](../pickers.md#the-command-palette)
-or [bind it](../key-bindings.md).
+`blame_line` has no default key. Run it from the [command
+palette](../pickers.md#the-command-palette) or [bind it](../key-bindings.md).
 
 ## Which lines show it
 
-By default only the line of the primary cursor shows its blame, after the cursor has rested there for
-a moment. With `show = "all-lines"`, every visible line does.
+By default only the line of the primary cursor shows its blame, after the cursor has rested there
+for a moment. With `show = "all-lines"`, every visible line does.
 
 Blame shows in normal and select mode, and hides in insert mode. With `show = "cursor-line"`, only
 the focused window shows it.
@@ -80,8 +80,8 @@ says why.
 
 ## When it is updated
 
-Blame is computed in the background, so it never delays a key. It is brought up to date when you save,
-when you reload a buffer, when the terminal regains focus, and when you turn it on.
+Blame is computed in the background, so it never delays a key. It is brought up to date when you
+save, when you reload a buffer, when the terminal regains focus, and when you turn it on.
 
 ## Ignored revisions
 
@@ -91,8 +91,8 @@ before. Lines that such a commit added, beyond the ones it replaced, stay attrib
 
 ## Settings
 
-The table [`[editor.inline-blame]`](../../reference/configuration.md#editorinline-blame) has `enable`,
-`show`, `format` and `delay`. The colours are the scopes `ui.virtual.inline-blame` and
+The table [`[editor.inline-blame]`](../../reference/configuration.md#editorinline-blame) has
+`enable`, `show`, `format` and `delay`. The colours are the scopes `ui.virtual.inline-blame` and
 `ui.virtual.inline-blame.hash`, described in [Themes](../../reference/themes.md#scopes).
 
 ## Limitations

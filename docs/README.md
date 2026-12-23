@@ -57,6 +57,7 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 
 | Page | What it covers |
 | --- | --- |
+| [Language servers](guide/language-servers.md) | Completion, diagnostics, navigation, renaming, code actions |
 | [Terminals](guide/terminals.md) | A shell inside the editor |
 
 ### Git
@@ -79,6 +80,11 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | Page | What it covers |
 | --- | --- |
 | [Watch mode](guide/watch-mode.md) | Following and reviewing changes that other programs make |
+| [Debugging](guide/debugging/README.md) | Starting a debugger |
+| [Debug mode](guide/debugging/debug-mode.md) | Its keys, the bar and breakpoints |
+| [The debug panel](guide/debugging/panel.md) | Variables, watches, the call stack, breakpoints and the console |
+| [Playback](guide/debugging/playback.md) | Recording a program and moving through its execution |
+| [Debug adapters](guide/debugging/adapters.md) | Installing and configuring them |
 | [Practice](guide/practice.md) | Exercises for the keys |
 
 ### Markdown

@@ -19,8 +19,8 @@ to go back to the match. Press `C-s` on a line to bookmark it, and `tab` to go r
 | `S-tab` | `prev_bookmark` | Goes to the previous bookmark |
 | `space j` | `bookmark_picker` | Lists the bookmarks |
 
-`history_forward` has no default key: run it from the
-[command palette](pickers.md#the-command-palette) or [bind it](key-bindings.md). The unbound command
+`history_forward` has no default key: run it from the [command
+palette](pickers.md#the-command-palette) or [bind it](key-bindings.md). The unbound command
 `goto_last_accessed_file` switches to the buffer that the window showed before. `g.` goes to the
 last change.
 

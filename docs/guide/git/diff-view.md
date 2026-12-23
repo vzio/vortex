@@ -116,8 +116,8 @@ hunk above the new ones, each with its own line number, and the two titles joine
  DIFF  hunk 1/2 · stacked
 ```
 
-The layout follows the width as you resize the terminal or a split. `t` forces the other layout,
-and that diff keeps it however you resize. All other keys work the same in both.
+The layout follows the width as you resize the terminal or a split. `t` forces the other layout, and
+that diff keeps it however you resize. All other keys work the same in both.
 
 The width is a [setting](#settings); `0` never stacks by itself.
 
@@ -130,9 +130,9 @@ for this diff.
 
 ## A buffer without a file
 
-A buffer that has no file but has something to compare with, such as some
-[practice](../practice.md) exercises, shows its starting text on the left and the buffer on the
-right. It can revert hunks, not stage them.
+A buffer that has no file but has something to compare with, such as some [practice](../practice.md)
+exercises, shows its starting text on the left and the buffer on the right. It can revert hunks, not
+stage them.
 
 ## Settings
 

@@ -1,7 +1,7 @@
 # Modules
 
-Where each feature and concern lives. Paths are from the root of the repository; a path that ends
-in `/` is a folder. [Architecture](architecture.md) says how the pieces fit together and how to add
+Where each feature and concern lives. Paths are from the root of the repository; a path that ends in
+`/` is a folder. [Architecture](architecture.md) says how the pieces fit together and how to add
 one. A feature has a module of its own, and most also touch a few core files, which are listed with
 it.
 

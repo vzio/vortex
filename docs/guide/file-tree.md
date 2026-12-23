@@ -134,8 +134,8 @@ command run outside the editor. `R` also picks up changes to your global exclude
 
 Which directories are expanded is remembered only while the tree is open.
 
-Opening a Markdown file from the tree may show it as a rendered page; see
-[Render mode](markdown/render-mode.md).
+Opening a Markdown file from the tree may show it as a rendered page; see [Render
+mode](markdown/render-mode.md).
 
 ## The file explorer picker
 

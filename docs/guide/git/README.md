@@ -38,10 +38,9 @@ including edits that are not saved.
 | `]G` | `goto_last_change` | Goes to the last change |
 | `[G` | `goto_first_change` | Goes to the first change |
 
-`]g` and `[g` take a count, extend the selection in select mode, and can be repeated with `A-.`.
-To select the change around the cursor, type `mig` or `mag`
-([text objects](../text-objects.md)). `:reset-diff-change` reverts the change under the cursor
-([Staging hunks](staging.md)).
+`]g` and `[g` take a count, extend the selection in select mode, and can be repeated with `A-.`. To
+select the change around the cursor, type `mig` or `mag` ([text objects](../text-objects.md)).
+`:reset-diff-change` reverts the change under the cursor ([Staging hunks](staging.md)).
 
 The gutter column is `diff` in [`[editor.gutters]`](../../reference/configuration.md#editorgutters).
 Its colours are [theme scopes](../../reference/themes.md#scopes).
