@@ -63,6 +63,8 @@ pub(crate) fn register_hooks() {
         practice::is_open => practice::before_input;
         // a click on the panel, which is over the windows
         debug::panel::shown => debug::panel::before_input;
+        // a click on a thread
+        debug::cursors::is_on => debug::cursors::before_input;
     );
     hooks!(AfterInput<'_>:
         practice::is_open => practice::after_input;
@@ -106,6 +108,7 @@ pub(crate) fn register_hooks() {
     );
     hooks!(BeforeWindows<'_>:
         debug::memory::any => debug::memory::before_windows;
+        debug::cursors::is_on => debug::cursors::before_windows;
     );
     // the last one is on top
     hooks!(LineBackgrounds<'_, '_>:
@@ -117,6 +120,8 @@ pub(crate) fn register_hooks() {
         debug::lines::has_times => debug::lines::times;
         folios::runs::any => folios::runs::draw::results;
         blame::is_on => blame::line_ends;
+        // over the text
+        debug::cursors::is_on => debug::cursors::draw;
     );
     hooks!(FocusMoved<'_>:
         markdown_view::follows_focus => markdown_view::focus_moved;

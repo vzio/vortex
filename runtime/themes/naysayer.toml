@@ -17,6 +17,10 @@
 "ui.cursor" = { bg = "#777777" }
 "ui.cursor.primary" = { bg = "white" }
 "ui.debug" = { fg = "orange" }
+"ui.debug.thread.main" = { fg = "bg", bg = "white" }
+"ui.debug.thread.other" = { fg = "bg", bg = "orange", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.highlight.frameline" = { bg = "#da8581" }
 "ui.help" = { fg = "text", bg = "bg" }
 "ui.popup" = { fg = "text", bg = "bg" }

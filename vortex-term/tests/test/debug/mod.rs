@@ -1,3 +1,4 @@
+mod cursors;
 mod engine;
 pub mod fake_adapter;
 pub mod harness;

@@ -32,6 +32,8 @@ pub struct DebuggerConfig {
     /// Steps faster than this, in milliseconds after the stepping overhead, get no label.
     /// Defaults to 1.
     pub time_threshold: f64,
+    /// Draw every thread as a cursor where it is, in debug mode. Defaults to true.
+    pub thread_cursors: bool,
     /// How playback advances: `breakpoints` (hidden breakpoints on every line) or `stepping`.
     /// Defaults to `breakpoints`.
     pub engine: EngineConfig,
@@ -82,6 +84,7 @@ impl Default for DebuggerConfig {
             capture_memory: caps.memory,
             time_labels: true,
             time_threshold: 1.0,
+            thread_cursors: true,
             engine: EngineConfig::Breakpoints,
             line_record: Some(DEFAULT_CAP),
             panel: PanelConfig::default(),

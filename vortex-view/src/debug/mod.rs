@@ -627,6 +627,8 @@ impl DebugState {
 
     /// Replaces the threads of `session` (a new session goes last).
     pub fn set_threads(&mut self, session: DebugAdapterId, threads: Vec<Thread>) {
+        let listed: Vec<ThreadId> = threads.iter().map(|thread| thread.id).collect();
+        self.engine.record.threads_listed(session, &listed);
         match self
             .threads
             .iter_mut()

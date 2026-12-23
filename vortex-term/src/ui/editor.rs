@@ -346,6 +346,9 @@ impl Component for EditorView {
             editor_area = editor_area.clip_top(1);
         }
 
+        // (before the mode bar: it says what is and isn't in the windows)
+        vortex_event::dispatch(BeforeWindows { editor: cx.editor });
+
         // the mode bar above the message line, below everything else
         let modebar = crate::ui::modebar::current(cx.editor, &self.keymaps, editor_area.width);
         let modebar_area = modebar.as_ref().map(|bar| {
@@ -366,8 +369,6 @@ impl Component for EditorView {
         if use_bufferline {
             Self::render_bufferline(cx.editor, area.with_height(1), surface);
         }
-
-        vortex_event::dispatch(BeforeWindows { editor: cx.editor });
 
         self.diagnostic_cells.get_mut().clear();
         self.status_spots.get_mut().clear();

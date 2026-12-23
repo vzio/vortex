@@ -81,6 +81,10 @@
 "ui.bufferline" = { fg = "light-gray", bg = "background" }
 "ui.bufferline.active" = { fg = "white", bg = "gray" }
 "ui.debug" = "orange"
+"ui.debug.thread.main" = { fg = "background", bg = "orange" }
+"ui.debug.thread.other" = { fg = "background", bg = "cyan", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.highlight.frameline" = { bg = "unknown" }
 "ui.virtual.jump-label" = { fg = "unknown", modifiers = ["italic", "bold"] }
 

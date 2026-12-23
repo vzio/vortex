@@ -33,6 +33,10 @@
 "ui.debug"                    = {  fg = "fg_debug",                                      modifiers = ["bold"]                }
 "ui.debug.active"             = {  fg = "fg_debug_active",                               modifiers = ["bold"]                }
 "ui.debug.breakpoint"         = {  fg = "fg_debug_breakpoint",                           modifiers = ["bold"]                }
+"ui.debug.thread.main"        = { fg = "background", bg = "bg_normal" }
+"ui.debug.thread.other"       = { fg = "background", bg = "bg_insert", modifiers = ["underlined"] }
+"ui.debug.thread.followed"    = { modifiers = ["bold"] }
+"ui.debug.thread.frozen"      = { modifiers = ["crossed_out"] }
 
 "ui.menu"                     = {  fg = "gray",                 bg = "black"                                                 }
 "ui.menu.selected"            = {  fg = "black",                bg = "gray"                                                  }

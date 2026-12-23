@@ -72,6 +72,10 @@
 "ui.virtual.indent-guide" = { bg = "#24215E" }
 "ui.debug.active" = { fg = "#A68AE1" }
 "ui.debug.breakpoint" = { fg = "white" }
+"ui.debug.thread.main" = { fg = "cursor", modifiers = ["reversed"] }
+"ui.debug.thread.other" = { fg = "red", modifiers = ["reversed", "underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.picker.header.column" = { underline.style = "line" }
 "ui.picker.header.column.active" = { fg = "white", underline.style = "line" }
 

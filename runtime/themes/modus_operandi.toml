@@ -87,6 +87,10 @@ punctuation = "fg-dim"
 "ui.debug.breakpoint" = { fg = "red-intense" }
 "ui.debug.active" = { fg = "yellow-intense" }
 "ui.debug" = { fg = "yellow-intense" }
+"ui.debug.thread.main" = { fg = "bg-main", bg = "fg-dim" }
+"ui.debug.thread.other" = { fg = "bg-main", bg = "blue", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.gutter.selected" = { bg = "bg-active" }
 "ui.text" = "fg-main"
 "ui.text.directory" = "blue"

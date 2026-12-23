@@ -327,7 +327,11 @@ pub fn select_frame(editor: &mut Editor, key: ThreadKey, index: usize) {
         client.active_frame = Some(index);
         editor.debug.session_name = client.name.clone();
         editor.debug.generation += 1;
-        jump_to_stack_frame(editor, &frame);
+        if editor.debug.following() {
+            super::mode::camera(editor, &frame);
+        } else {
+            jump_to_stack_frame(editor, &frame);
+        }
         reload_frame(editor);
         return;
     }

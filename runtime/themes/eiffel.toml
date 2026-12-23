@@ -86,6 +86,10 @@
 #"ui.cursorline.secondary" = ""
 "ui.debug.active" = { fg = "ui_debug_breakpoint" }
 "ui.debug.breakpoint" = { fg = "ui_debug_breakpoint" }
+"ui.debug.thread.main" = { fg = "ui_mode_normal_text", bg = "ui_mode_normal" }
+"ui.debug.thread.other" = { fg = "ui_mode_insert_text", bg = "ui_mode_insert", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.gutter" = { bg = "ui_background" }
 "ui.gutter.selected" = { bg = "ui_background_accent" }
 "ui.help" = { fg = "ui_text", bg = "ui_menu" }

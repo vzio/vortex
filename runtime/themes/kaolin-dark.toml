@@ -79,6 +79,10 @@
 "ui.virtual.inlay-hint.type" = { fg = "gray1", modifiers = ["dim"] }
 "ui.debug.breakpoint" = "error"
 "ui.debug.active" = "warn"
+"ui.debug.thread.main" = { modifiers = ["reversed"] }
+"ui.debug.thread.other" = { modifiers = ["reversed", "underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 
 "markup.heading" = "info"
 "markup.bold" = { modifiers = ["bold"] }

@@ -69,6 +69,10 @@ label = "#abcc8a"
 "ui.debug" = { fg = "#634450" } 
 "ui.debug.breakpoint" = { fg = "redish" } 
 "ui.debug.active" = { fg = "blueish" } 
+"ui.debug.thread.main" = { modifiers = ["reversed"] }
+"ui.debug.thread.other" = { modifiers = ["reversed", "underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.menu" = { fg = "gray", bg = "black" } 
 "ui.menu.selected" = { fg = "black", bg = "gray" } 
 

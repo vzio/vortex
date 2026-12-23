@@ -6,6 +6,7 @@
 pub mod bar;
 pub mod breakpoints;
 pub mod cpu;
+pub mod cursors;
 pub mod engine;
 pub mod launch;
 pub(crate) mod lines;

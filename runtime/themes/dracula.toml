@@ -102,6 +102,10 @@
 "ui.cursor.select"                = { fg    = "background",      bg = "cyan",          modifiers = ["dim"]  }
 "ui.cursorline.primary"           = {                            bg = "cursorline"                          }
 "ui.debug"                        = { fg    = "red"                                                         }
+"ui.debug.thread.main"            = { fg = "background", bg = "purple" }
+"ui.debug.thread.other"           = { fg = "background", bg = "green", modifiers = ["underlined"] }
+"ui.debug.thread.followed"        = { modifiers = ["bold"] }
+"ui.debug.thread.frozen"          = { modifiers = ["crossed_out"] }
 "ui.help"                         = { fg    = "foreground",      bg = "black"                               }
 "ui.highlight.frameline"          = { fg    = "background",      bg = "red"                                 }
 "ui.linenr"                       = { fg    = "comment"                                                     }

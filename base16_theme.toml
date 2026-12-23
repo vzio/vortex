@@ -12,6 +12,10 @@
 "ui.statusline" = { fg = "black", bg = "white" }
 "ui.statusline.inactive" = { fg = "gray", bg = "white" }
 "ui.cursor" = { fg = "white", modifiers = ["reversed"] }
+"ui.debug.thread.main" = { fg = "white", modifiers = ["reversed"] }
+"ui.debug.thread.other" = { fg = "blue", modifiers = ["reversed", "underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "variable" = "red"
 "constant.numeric" = "yellow"
 "constant" = "yellow"

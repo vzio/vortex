@@ -50,6 +50,10 @@
 
 "ui.debug.breakpoint" = "springBlue"
 "ui.debug.active" = "winterRed"
+"ui.debug.thread.main" = { fg = "waveBlue1", bg = "fujiWhite" }
+"ui.debug.thread.other" = { fg = "waveBlue1", bg = "springGreen", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 
 "diagnostic.error" = { underline = { color = "samuraiRed", style = "curl" } }
 "diagnostic.warning" = { underline = { color = "roninYellow", style = "curl" } }

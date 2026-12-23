@@ -86,6 +86,10 @@
 "ui.highlight.frameline"     = { bg = "#4b4b18" }
 "ui.debug.active"            = { fg = "#ffcc00" }
 "ui.debug.breakpoint"        = { fg = "#e51400" }
+"ui.debug.thread.main"       = { fg = "cursor", modifiers = ["reversed"] }
+"ui.debug.thread.other"      = { fg = "blue2", modifiers = ["reversed", "underlined"] }
+"ui.debug.thread.followed"   = { modifiers = ["bold"] }
+"ui.debug.thread.frozen"     = { modifiers = ["crossed_out"] }
 "ui.picker.header.column"    = { underline.style = "line" }
 "ui.picker.header.column.active" = { fg ="white", underline.style = "line" }
 "warning"                    = { fg = "gold2" }

@@ -37,6 +37,10 @@
 "ui.cursor.match" = { fg = "hot-pink", modifiers = ["bold"] }
 "ui.debug.breakpoint" = "red"
 "ui.debug.active" = "red"
+"ui.debug.thread.main" = { fg = "bg", bg = "cursor" }
+"ui.debug.thread.other" = { fg = "bg", bg = "cyan", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.linenr" = "light-gray"
 "ui.linenr.selected" = "white"
 "ui.statusline" = { bg = "bar", fg = "bg" }

@@ -76,6 +76,10 @@ label = "yellow"
 "ui.highlight.frameline" = { bg = "#634450" }
 "ui.debug" = { fg = "#634450" }
 "ui.debug.breakpoint" = { fg = "bpink" }
+"ui.debug.thread.main" = { bg = "bgrey-two", modifiers = ["reversed"] }
+"ui.debug.thread.other" = { fg = "#212121", bg = "sglow", modifiers = ["underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 "ui.menu" = { fg = "white", bg = "#23232d" }
 "ui.menu.selected" = { fg = "white", bg = "bgrey" }
 "ui.menu.scroll" = { fg = "white", bg = "white" }

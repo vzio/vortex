@@ -92,6 +92,10 @@
 "ui.menu.scroll" = { fg = "ui-text", bg = "light-gray" }
 
 "ui.debug" = { fg = "red" }
+"ui.debug.thread.main" = { fg = "white", modifiers = ["reversed"] }
+"ui.debug.thread.other" = { fg = "blue", modifiers = ["reversed", "underlined"] }
+"ui.debug.thread.followed" = { modifiers = ["bold"] }
+"ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
 
 [palette]
 yellow = "#dfc184"

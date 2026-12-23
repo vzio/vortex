@@ -179,6 +179,9 @@ pub struct Snapshot {
     pub step: usize,
     /// Its place on the lineline: the counter of its hit (the engine's), when it had one.
     pub counter: Option<super::lineline::Counter>,
+    /// The last hit of any thread when it was recorded: where the other threads were. Those that
+    /// stopped with this one are hit after it.
+    pub seen: Option<super::lineline::Counter>,
     pub key: ThreadKey,
     pub thread_name: String,
     /// The stop's reason: `step`, `breakpoint`, ...
@@ -522,6 +525,7 @@ mod tests {
         Snapshot {
             step,
             counter: None,
+            seen: None,
             key: key(),
             thread_name: "main".into(),
             reason: "step".into(),
