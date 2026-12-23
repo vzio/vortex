@@ -121,7 +121,7 @@ pub fn raw_regex_prompt(
                     }
 
                     let case_insensitive = if config.search.smart_case {
-                        !input.chars().any(char::is_uppercase)
+                        !vortex_core::search::has_uppercase(input)
                     } else {
                         false
                     };

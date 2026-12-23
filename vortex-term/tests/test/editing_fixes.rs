@@ -3,6 +3,17 @@
 use super::*;
 
 #[tokio::test(flavor = "multi_thread")]
+async fn smart_case_leaves_out_the_letters_of_escapes() -> anyhow::Result<()> {
+    test((
+        "#[x|]#\nFOO.\nfoo.\n",
+        "/foo\\W<ret>",
+        "x\n#[FOO.|]#\nfoo.\n",
+    ))
+    .await?;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_custom_clipboard_reads_the_primary_selection() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
     let file = |name: &str| dir.path().join(name).display().to_string();

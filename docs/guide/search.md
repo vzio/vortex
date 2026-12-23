@@ -75,8 +75,8 @@ the error in a popup.
 ### Upper and lower case
 
 With `smart-case` on, which is the default, a pattern with no upper case letter ignores case, and a
-pattern with one matches case exactly. Any upper case letter counts, including one in an escape such
-as `\S` or `\W`. Start a pattern with `(?i)` to ignore case in any event.
+pattern with one matches case exactly. The letters of an escape, such as `\S`, `\W` or `\pL`, do not
+count. Start a pattern with `(?i)` to ignore case in any event.
 
 ## Searching the workspace
 
