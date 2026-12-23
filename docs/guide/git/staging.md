@@ -110,5 +110,3 @@ exercises, can revert its hunks, without a write. It cannot stage.
   no hunk. `U` unstages it.
 - Reverting a renamed file reverts its new path only.
 - Symbolic links and submodules cannot be staged.
-- `r` on a file that you removed with `git rm` asks whether to delete an untracked file, and fails.
-  Unstage it with `U` first.

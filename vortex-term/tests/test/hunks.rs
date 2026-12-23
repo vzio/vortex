@@ -706,3 +706,24 @@ async fn a_conflicted_file_is_only_staged_whole_and_resolved() {
     assert_eq!(stages().lines().count(), 1);
     assert!(cached().contains("+both"));
 }
+
+/// After `git rm` the removal is staged: there is nothing to delete and nothing to revert.
+#[tokio::test(flavor = "multi_thread")]
+async fn reverting_a_file_removed_with_git_rm_says_that_it_is_staged() {
+    let Some(_) = enter("reverting_a_file_removed_with_git_rm_says_that_it_is_staged") else {
+        return;
+    };
+    write("d.txt", &lines("d ", 3));
+    commit_all("Add d.txt");
+    git(&cwd(), "", &["rm", "-q", "d.txt"]);
+    let staged = cached();
+
+    let mut session = Session::open_uncommitted(1).await;
+    session.open_diff(0).await;
+    session.keys("r").await;
+    assert_eq!(status(&session.app), "The hunk is staged: unstage it first");
+    session.keys("R").await;
+    assert_eq!(status(&session.app), "d.txt is staged: unstage it first");
+    assert!(!exists("d.txt"));
+    assert_eq!(cached(), staged);
+}
