@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use vortex_core::{ChangeSet, Rope};
 use vortex_event::events;
 use vortex_lsp::LanguageServerId;
@@ -19,6 +21,12 @@ events! {
     DocumentDidClose<'a> {
         editor: &'a mut Editor,
         doc: Document
+    }
+    // called **after** a document got another file: it was saved under another name, or moved
+    DocumentPathDidChange<'a> {
+        editor: &'a mut Editor,
+        doc: DocumentId,
+        old_path: Option<PathBuf>
     }
     SelectionDidChange<'a> { doc: &'a mut Document, view: ViewId }
     DiagnosticsDidChange<'a> { editor: &'a mut Editor, doc: DocumentId }

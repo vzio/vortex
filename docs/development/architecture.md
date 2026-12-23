@@ -117,6 +117,7 @@ only then. A feature that is not in use costs its `when` and nothing else, which
 | `BeforeSave` | the pins of Folios, the whitespace fixes |
 | `BeforeUnformattedSave` | Markdown's formatting |
 | `DocumentDidSave` | the runs of Folios, blame |
+| `DocumentPathDidChange`: saved under another name, or moved | Folio documents (marks, runs, the Folio window) |
 | `PreviewDidOpen` | the runs of Folios |
 | `BeforeFrame` | past versions |
 | `BeforeWindows` | the debugger's memory |

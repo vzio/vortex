@@ -293,6 +293,17 @@ impl Runs {
         }
     }
 
+    /// The document at `old` is at `new` now, with its results and its runs going on.
+    pub fn moved(&mut self, old: &Path, new: &Path) {
+        for going in self.going.values_mut().filter(|going| going.path == old) {
+            going.path = new.to_path_buf();
+        }
+        if let Some(results) = self.results.remove(old) {
+            self.changes += 1;
+            self.results.insert(new.to_path_buf(), results);
+        }
+    }
+
     /// The document at `path` closed: its results go.
     pub fn closed(&mut self, path: &Path) {
         self.changes += 1;
