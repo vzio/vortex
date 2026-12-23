@@ -948,3 +948,17 @@ async fn match_bracket() -> anyhow::Result<()> {
 
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_count_of_g_extends_in_select_mode() -> anyhow::Result<()> {
+    test((
+        "#[o|]#ne\ntwo\nthree\nfour\n",
+        "v3G",
+        "#[one\ntwo\nt|]#hree\nfour\n",
+    ))
+    .await?;
+    // without a count it does nothing, and in normal mode the count only moves
+    test(("#[o|]#ne\ntwo\n", "vG", "#[o|]#ne\ntwo\n")).await?;
+    test(("#[o|]#ne\ntwo\n", "2G", "one\n#[t|]#wo\n")).await?;
+    Ok(())
+}

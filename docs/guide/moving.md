@@ -211,8 +211,3 @@ In [`[editor]`](../reference/configuration.md#editor):
 - `scroll` in [`[editor.animations]`](../reference/configuration.md#editoranimations) says whether
   scrolls glide.
 - `jump-label-alphabet` is the letters that `gw` uses, the first ones first.
-
-## Limitations
-
-- In select mode, `G` with a count moves to the line and drops the selection. Use `42gg`, which
-  extends it.
