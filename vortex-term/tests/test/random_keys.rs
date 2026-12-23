@@ -366,19 +366,13 @@ fn check_syntax(doc: &Document, loader: &Loader) -> Result<(), String> {
         loop {
             let node = walk.node();
             nodes.push((node.kind().to_string(), node.byte_range()));
-            while !walk.goto_first_child() && !walk.goto_next_sibling() {
-                loop {
-                    if !walk.goto_parent() {
-                        return nodes;
-                    }
-                    if walk.goto_next_sibling() {
-                        break;
-                    }
-                }
-                break;
+            if walk.goto_first_child() {
+                continue;
             }
-            if nodes.last() == Some(&(walk.node().kind().to_string(), walk.node().byte_range())) {
-                return nodes;
+            while !walk.goto_next_sibling() {
+                if !walk.goto_parent() {
+                    return nodes;
+                }
             }
         }
     };
@@ -765,6 +759,11 @@ fn backspace_in_pairs_side_by_side_deletes_them() {
     replay("a.txt", "()", false, "li<backspace>");
     replay("a.txt", "()()", false, "%s\\)<ret>i<backspace>");
     replay("a.txt", "()()x()", false, "%s\\)<ret>a<left><backspace>");
+}
+
+#[test]
+fn enter_on_the_page_of_an_empty_file_has_no_link_to_follow() {
+    replay("a.md", "", false, "]gi<ret><esc>");
 }
 
 #[test]
