@@ -12,6 +12,21 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 
 ## Guide
 
+### The editor
+
+| Page | What it covers |
+| --- | --- |
+| [Dashboard](guide/dashboard.md) | The menu that Vortex opens on |
+
+### Files
+
+| Page | What it covers |
+| --- | --- |
+| [Files and buffers](guide/files.md) | Opening, saving and closing; files that change on disk |
+| [The file tree](guide/file-tree.md) | Browsing and changing files and folders |
+| [History and bookmarks](guide/history-and-bookmarks.md) | Going back to where you were |
+| [Hex view](guide/hex-view.md) | Looking at and patching binary files |
+
 ### Git
 
 | Page | What it covers |
