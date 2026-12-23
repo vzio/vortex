@@ -556,3 +556,8 @@ fn a_comment_at_the_end_of_a_perl_file_ends() {
 fn a_quote_at_the_end_of_a_koto_file_ends() {
     ends("koto", "x =\n  'a");
 }
+
+#[test]
+fn a_comment_at_the_end_of_a_sourcepawn_macro_ends() {
+    ends("sourcepawn", "#define A b /* c");
+}
