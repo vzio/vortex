@@ -307,7 +307,7 @@ async fn config_reload_reads_a_languages_theme_again() {
         .unwrap();
     let mut session = Session::with_app(app);
     session.app.editor.themes.loader =
-        std::sync::Arc::new(vortex_view::theme::Loader::new(&[work.clone()]));
+        std::sync::Arc::new(vortex_view::theme::Loader::new(std::slice::from_ref(&work)));
     session.first_frame().await;
     assert_language_theme(&session, "mine");
     let background = |session: &Session| session.app.editor.theme.get("ui.background").bg;
