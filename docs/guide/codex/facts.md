@@ -75,6 +75,10 @@ files.
   Index uses lines of code and the number of imports.
 - `typescript-language-server` finds only a part of the calls, and can take half a minute for a
   large file.
+- A card in the Atlas lists the public functions of a file. In a language whose queries do not say
+  what is public, it lists those at the top level.
+- Callers and callees are asked for at most 64 functions at a time, those nearest the cursor. In a
+  type with more methods, a section can keep saying `loading...`.
 - Public functions are not told apart from private ones in TSX, and the methods of a Java interface
   count as private.
 - A repository that is cloned into the folder while Codex is open appears when Codex opens again.

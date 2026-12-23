@@ -53,9 +53,9 @@ document](folio-documents.md) mentions the item, a section `Folios` lists it.
 | Definition, Type definition | Where it is defined, only when that is elsewhere, as with a type alias |
 | References | The functions, types or files that refer to it |
 
-Entries are ordered by weight, as in the rest of the Index, except for Dependencies (most places
-first), Changes with (most shared commits first) and References (the files with the most references
-first, and by line within a file).
+Entries are ordered by weight, as in the rest of the Index, except for Dependencies, Used and the
+files that import a package (most places first), Changes with (most shared commits first) and
+References (the files with the most references first, and by line within a file).
 
 Imports and Imported by mark an entry `(cycle dependency)` when that file and this one import each
 other, directly or through others.
@@ -72,6 +72,7 @@ while more arrive.
 | A reference | Opens the editor at the first reference in that entry |
 | A dependency | Goes into the package, as `l` does |
 | A used part of a package | Shows its documentation in a popup |
+| A document in `Folios` | Opens it at its first mention of the item |
 | A symbol of this file, or a member of this type | Opens the editor at its line |
 
 `ga` goes back to where you were.
@@ -85,7 +86,8 @@ A package is code outside the repository that a file imports, named after the fo
 - **Used**: the parts of it that the repository uses, with the number of places.
 
 `ret` on a used part asks the language server for its documentation. No network is used.
-`:codex-browse PACKAGE` opens a package directly.
+`:codex-browse PACKAGE` opens a package directly. If Codex does not know it yet, you see the
+dependencies of the current file until an answer names the package.
 
 ## Files that change together
 

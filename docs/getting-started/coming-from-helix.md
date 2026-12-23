@@ -32,14 +32,16 @@ Then check three things:
 - **The runtime.** If the copied folder has a `runtime` folder or link, remove it. It holds the
   grammars and queries of Helix, and would be used before those of Vortex. See
   [Installation](installation.md#the-runtime-folder).
-- **Four commands that do not exist in Vortex.** A key that is bound to one of them makes the whole
-  configuration invalid:
-
-  | Command in Helix | Closest in Vortex | | --- | --- | | `jump_backward` | `history_back` | |
-  `jump_forward` | `history_forward` | | `save_selection` | `toggle_bookmark` | | `jumplist_picker`
-  | `history_picker`, or `bookmark_picker` |
-
 - **The theme named `default`.** It loads `vortex`. The default theme of Helix is called `helix`.
+- **Four commands that do not exist in Vortex.** A key that is bound to one of them makes the whole
+  configuration invalid.
+
+| Command in Helix | Closest in Vortex |
+| --- | --- |
+| `jump_backward` | `history_back` |
+| `jump_forward` | `history_forward` |
+| `save_selection` | `toggle_bookmark` |
+| `jumplist_picker` | `history_picker`, or `bookmark_picker` |
 
 `languages.toml` and theme files need no change. A theme of Helix styles the screens of Vortex
 through the [fallbacks](../reference/themes.md#scopes) of their scopes.

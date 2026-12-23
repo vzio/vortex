@@ -205,11 +205,8 @@ debugger move through your files in a document window and never take the focus f
 
 ```toml
 [editor.terminal]
-position = "bottom"
-size = 33
-
-[editor.statusline]
-right = ["diagnostics", "shell", "selections", "register", "position", "file-encoding"]
+position = "right"
+size = 40
 ```
 
 | Setting | What it is for |
@@ -232,6 +229,9 @@ three of its uses:
 [keys.normal]
 "C-o" = "toggle_terminal"
 ```
+
+When no single key is bound to `toggle_terminal`, `C-space` stays the mod, so that you can always
+leave insert mode in a terminal.
 
 A program in a terminal never receives the mod. If your terminal emulator cannot send `C-space`,
 bind another key. To check, run `cat -v` and press `C-space`: it should print `^@`.

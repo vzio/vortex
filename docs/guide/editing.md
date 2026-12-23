@@ -80,8 +80,8 @@ Typing `(`, `[`, `{`, `"`, `'` or a backtick adds the closing one, with the curs
 - `backspace` between the two deletes both.
 - A space typed between a pair adds one on each side.
 
-[`auto-pairs`](../reference/configuration.md#editing) turns this off or changes the pairs,
-also [per language](../reference/languages.md).
+[`auto-pairs`](../reference/configuration.md#editing) turns this off or changes the pairs, also [per
+language](../reference/languages.md).
 
 ### The tab key
 
@@ -227,6 +227,7 @@ commands can be [bound to keys](key-bindings.md):
   move by the same number of lines, and the lines between them stay between them.
 - At the top or bottom of the file, all blocks move only as far as the nearest one can. If none can,
   nothing changes, and there is nothing to undo.
+- The empty line that Vortex shows after a final line ending stays where it is.
 - Registers and the clipboard are not used. Line endings, including `\r\n`, are kept, as is the
   absence of a final line ending.
 

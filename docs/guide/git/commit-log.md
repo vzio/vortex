@@ -36,7 +36,7 @@ Press `?` to list the keys.
 | `S-down`, `S-up` | Extends the selection by one commit |
 | `A-s` | Selects the whole section |
 | `j`, `k`, `down`, `up`, `C-n`, `C-p`, `tab`, `S-tab` | Moves |
-| `C-d`, `C-u`, `pagedown`, `pageup` | Moves half a page |
+| `C-d`, `C-u`, `pagedown`, `pageup` | Moves a page |
 | `gg`, `ge`, `G`, `home`, `end` | Goes to the first or last row |
 | `s` | Starts filter mode |
 | `esc` | Collapses the selection, then clears the filter, then closes the log |

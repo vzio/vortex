@@ -101,6 +101,8 @@ theme = "gruvbox"
   It is not remembered for the next run.
 - The dashboard and the diff view use the main theme.
 - A theme's effects come with it.
+- A language theme is read once, the first time it is shown. After a change to its file, start
+  Vortex again: `:config-reload` does not read it.
 - A language theme that fails to load, or has no `ui.selection`, leaves the main theme in place and
   writes a warning to the log.
 
@@ -619,9 +621,9 @@ The [timeline](../guide/debugging/playback.md) on the mode bar has these:
 | `ui.modebar.lineline.pause` | A pause | `ui.debug.active`, `ui.text.focus` |
 | `ui.modebar.lineline.switch` | A switch of thread | `info` |
 | `ui.modebar.lineline.end` | The end of the program | `ui.text` |
-| `ui.modebar.lineline.covered` | Code that was run | `hint`, `ui.text.inactive` |
-| `ui.modebar.lineline.read` | A read of watched data | `info` |
-| `ui.modebar.lineline.write` | A write of watched data | `warning` |
+| `ui.modebar.lineline.covered` | The point from which playback can stop in every file | `hint`, `ui.text.inactive` |
+| `ui.modebar.lineline.read` | Reserved: nothing uses it | `info` |
+| `ui.modebar.lineline.write` | Reserved: nothing uses it | `warning` |
 
 ### Codex and Folios
 

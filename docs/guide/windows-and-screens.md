@@ -93,9 +93,10 @@ and then closes the screen. Two screens are different: in a terminal in insert m
 the program, and the scratch terminal and the debug panel are hidden rather than closed.
 
 [`ga`](history-and-bookmarks.md) on a screen that covers a window closes it as `esc` does, and keeps
-it in the history of the window: `ga` again shows it. A diff, a Markdown page and a hex view that
-covered a window can be reached again this way, and from the history picker (`gA`), where the screen
-you are on is listed as the present entry. A terminal and the debug panel are not recorded.
+it in the history of the window: `ga` again shows it. A diff, a Markdown page, a hex view and Codex,
+when they covered a window, can be reached again this way, and from the history picker (`gA`), where
+the screen you are on is listed as the present entry. A terminal and the debug panel are not
+recorded.
 
 After following a link from one Markdown page to another, `ga` switches between the two pages. In a
 screen that has a window of its own and covers nothing, `ga` reports

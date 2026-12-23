@@ -79,7 +79,8 @@ Only a jump records the place you leave:
 - the result chosen in any picker, and the file tree; not the command palette, whose commands record
   their own jumps;
 - switching to another buffer by any means, such as `gn`, `gp`, `gm`, `:open`, `:buffer` or `:new`;
-- leaving a screen that covered a window: the diff view, the rendered Markdown page, the hex view;
+- leaving a screen that covered a window: the diff view, the rendered Markdown page, the hex view,
+  Codex;
 - going to a bookmark.
 
 Motions through the text around the cursor record nothing: `h` `j` `k` `l`, `w` `b` `e`, `f` `t`,

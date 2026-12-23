@@ -160,6 +160,9 @@ When there is nothing to show, Vortex says so:
 `EXPRESSION doesn't point to memory`. Opening an address when no memory view of the session is open
 needs an adapter whose memory references are addresses.
 
+A stop does not replace a memory view that has the focus: the source appears in another window, and
+in a new split when there is none.
+
 The view has the hex view's modes, search and movement, and its offsets are addresses. The status
 line shows the address, the byte and where it lies from the value, such as `buf+0x10`. It reads only
 what it shows. Memory has no first or last byte, so `gg` and `ge` say so. Bytes that cannot be read

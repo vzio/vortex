@@ -82,11 +82,11 @@ around to the first hunk of the same file. `N` does the same backwards.
 
 `y` yanks the lines of the new side, or those of the old side for a hunk that only removes lines.
 
-`ret` also closes the lists that the diff was opened from. `q` and `esc` bring them back. A diff
-that you close stays in the [history](../history-and-bookmarks.md) of its window, with its scroll
-position and hunk: `ga` shows it again, and reads both sides anew. `ret` from a diff of a commit
-opens the file as it is now, so the line may have moved since that commit; if the file no longer
-exists, there is no file to open, and the diff only closes.
+`ret` and `ga` also close the lists that the diff was opened from. `q` and `esc` bring them back. A
+diff that you close stays in the [history](../history-and-bookmarks.md) of its window, with its
+scroll position and hunk: `ga` shows it again, and reads both sides anew. `ret` from a diff of a
+commit opens the file as it is now, so the line may have moved since that commit; if the file no
+longer exists, there is no file to open, and the diff only closes.
 
 ## The status row
 

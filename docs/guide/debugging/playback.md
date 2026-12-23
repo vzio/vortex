@@ -53,7 +53,8 @@ This affects what you see:
 - While the breakpoints are being set, the bar and statusline show a spinner and the number of files
   done. The open files, the program's own file and files with your breakpoints are done first. The
   program can start while the rest follow: until a file is done, playback passes its lines unseen
-  and the timeline does not count them.
+  and the timeline does not count them. When Vortex finds none of these files, the program waits
+  until every file is done.
 - `.`, `i` and `o` stop at the next line of your code that a step would have reached.
 - A line with one of your breakpoints that does not stop (a false condition, a log message) is not
   counted on the timeline.
@@ -152,6 +153,10 @@ To force a race you suspect, schedule the threads yourself:
   thaw it, and a running thread is paused.
 - `a` in debug mode, or `o` in the panel, makes steps and continues run only the followed thread.
 - `p` in the panel continues or pauses the thread under the cursor.
+
+Some adapters, such as `lldb-dap`, stop every thread at once: either one thread runs or all of them
+do. With these, while any thread is frozen, a step or a continue runs only the thread you give it
+to.
 
 For example, step thread A up to a check, freeze it, run thread B through, then thaw A and continue.
 

@@ -34,7 +34,8 @@ is on, its keys come before the other keys.
 the same. Outside a git repository, the message says that there is nothing to watch.
 
 A *session* starts when you first enter watch mode. It records what changes from then on, and
-everything stays in memory: quitting drops it.
+everything stays in memory: quitting drops it. After `:watch-stop`, the next `:watch` starts a new
+session and drops the changes of the old one.
 
 ## Keys
 

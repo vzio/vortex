@@ -30,9 +30,9 @@ This is `.vortex/folios/greeting.md` as a [page](../markdown/render-mode.md):
   ┄┄ uses  ╭╯ mine
 ```
 
-Folio documents are the Markdown files directly in the folder `.vortex/folios` of the repository. In
-other Markdown files, nothing described here applies. They are meant to be committed, and any
-Markdown viewer can show them.
+Folio documents are the Markdown files in the folder `.vortex/folios` of the repository, and in the
+folders below it. In other Markdown files, nothing described here applies. They are meant to be
+committed, and any Markdown viewer can show them.
 
 ## Commands and keys
 
@@ -85,7 +85,7 @@ mine uses src/main.rs > main -> src/session.rs > message
 | --- | --- |
 | Title | The first heading, or else the file name |
 | Pin | The comment `<!-- codex: commit ID -->`: the commit that the document describes, with its full ID |
-| Reference | `src/session.rs:18-22`, `src/session.rs:18` or `src/session.rs > Session > greet`. In a sentence it is a link. The path is relative to the repository and has no spaces |
+| Reference | `src/session.rs:18-22`, `src/session.rs:18` or `src/session.rs > Session > greet`. In a sentence it is a link. The path is relative to the repository and has no spaces. It has a `/` or an extension: `Makefile:3` at the root is plain text |
 | Snippet | A reference alone on its line. The page shows the code |
 | Diagram | A block of the language `codex`. A document can have several |
 | Your text | Everything else |
@@ -104,10 +104,10 @@ lines through the commits since then and says under the snippet what happened to
 | `changed since a1b2c3d` | Some of the lines were changed |
 | `gone since a1b2c3d` | The lines no longer exist. `ret` opens the nearest line, or the file as it was at the pin when the file is gone |
 
-When you save while a file that the document names has changes that are not committed, the pin says
-`+ uncommitted`, because no commit has that text. The snippets of such a file keep a copy of their
-code in a block marked `captured` below the line, and say `changed` when the file no longer holds
-that text.
+While the pin is HEAD, and you save while a file that the document names has changes that are not
+committed, the pin says `+ uncommitted`, because no commit has that text. The snippets of such a
+file keep a copy of their code in a block marked `captured` below the line, and say `changed` when
+the file no longer holds that text.
 
 Outside a git repository there is no pin, and snippets show the files as they are.
 
@@ -140,6 +140,10 @@ What you do in the window, or send to it from Codex, changes the text of the blo
 the document: `u` in the document undoes it, and `:w` writes it. Edits of the block by hand show in
 the window.
 
+The relations that touch an item are written with it when you add it. When the pin is HEAD, or there
+is none, every relation that is found today is written; with an older pin, the others stay as they
+were.
+
 `x`, or closing the document, brings your own Folio back.
 
 ## Changing a diagram by hand
@@ -157,19 +161,24 @@ The first line of a block is `codex 1`, the version of the format. The other lin
 | `# TEXT` | A comment |
 
 The kinds of items are `file`, `type`, `interface`, `fn`, `method`, `member`, `package` and `part`.
-The relations are `imports`, `calls`, `implements`, `uses`, `type-of` and `changes-with`.
+A package is written by its name, as in `package serde`, and a part of it as
+`part serde > Serialize`. The relations are `imports`, `calls`, `implements`, `uses`, `type-of` and
+`changes-with`.
 
 Your own relations are drawn with rounded corners (`╭╮╰╯`) in the colour `ui.codex.mine`, are named
 `mine` in the legend, and are never compared with the code. To correct a relation that was found,
 mark it `hidden` and add your own, so that both stay in the file.
 
 A line that Vortex cannot read is kept, and reported under the diagram:
-`line 7: frobs x -> y (unknown relation)`.
+`line 7: frobs x -> y (unknown relation)`. The header of the Folio window counts these lines.
+
+When Vortex writes a block, it orders the items by their place, and the relations with yours last.
 
 ## Exporting
 
 `:folio-export` writes the document as plain Markdown to `NAME.export.md` beside it, or to the path
-that you give. `:folio-export!` replaces an existing file.
+that you give, starting at the root of the repository. `:folio-export!` replaces an existing file. A
+file whose name ends in `.export.md` is never a Folio document.
 
 - Diagrams become Mermaid flowcharts. Your relations are dotted and marked `(mine)`, hidden ones are
   left out, and notes are listed below the chart.

@@ -160,7 +160,7 @@ The page reads CommonMark with GitHub's extensions.
 | Block quotes | A bar `▎` at the left |
 | Alerts such as `> [!NOTE]` | A quote with the alert's name on its first line |
 | Rules | A line across the page |
-| Code blocks | On their own background, highlighted by their language, never wrapped |
+| Code blocks | On their own background, highlighted by their language, never wrapped. The shell blocks of a [Folio document](../codex/running-commands.md) do wrap: a line that goes on starts with `↪` |
 | Tables | Box-drawing borders, columns aligned as `:---`, `:---:` and `---:` say, a bold header |
 | Links | Styled text with the address after it in parentheses. None for an autolink, a wiki link or a link to a heading of the page. |
 | Footnotes | `[1]` where referenced, numbered in the order of the references, listed at the end |

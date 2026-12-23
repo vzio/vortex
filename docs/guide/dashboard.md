@@ -78,7 +78,7 @@ Outside a git repository it shows the title and the actions, without `l` and `w`
 | remote | The upstream's remote, else `origin`, else the first, with its URL, or `no remote` |
 | changes | Staged, unstaged and untracked files, or `clean` |
 | merge, rebase, cherry-pick, revert, bisect | An operation in progress and its conflicted files; unmerged files without an operation show as `conflicts` |
-| worktrees | Up to three other worktrees, most recently changed first, with their branch; one whose folder is gone says `missing` |
+| worktrees | Up to three other worktrees, most recently changed first, with their branch and when they were last modified, such as `2h ago`; one whose folder is gone says `missing` |
 | languages | A bar of each language's share of the lines, the five largest named, and the total |
 
 Lines are counted in the files that git tracks, without binary files and without lockfiles (the

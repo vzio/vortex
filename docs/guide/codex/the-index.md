@@ -101,9 +101,10 @@ bold in the colour `ui.codex.folio`. Kinds have no colours. See
 ## Folio documents
 
 At the top level, after the folders and files, a section `Folios` lists the [Folio
-documents](folio-documents.md) of the repository with what they hold (`2 diagrams · 3 snippets`).
-`ret` opens one. The right column shows its headings, diagrams and snippets, and the minimap its
-first diagram. A file or a symbol that a document mentions says so: `in 2 folios`.
+documents](folio-documents.md) of the repository with what they hold (`2 diagrams · 3 snippets`)
+and, once their shell blocks have run, the results (`4 ok · 1 failed`). `ret` opens one. The right
+column shows its headings, diagrams, snippets and tasks, and the minimap its first diagram. A file
+or a symbol that a document mentions says so: `in 2 folios`.
 
 ## Limitations
 

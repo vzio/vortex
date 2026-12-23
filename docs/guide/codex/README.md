@@ -81,7 +81,8 @@ The [Index](the-index.md#keys) and the [Atlas](atlas.md#keys) have keys of their
 The line above the statusline describes the item under the cursor: its name and path, its lines of
 code, its imports, or its callers and callees, and its signature. It says
 `possibly incomplete (N sites)` when some calls or imports in the text were not resolved by the
-language server. At the top right, Codex shows what it is still loading.
+language server. The first line, after the path of the item in the centre, says what is still
+loading.
 
 ## Settings
 
