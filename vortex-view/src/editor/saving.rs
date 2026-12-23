@@ -26,6 +26,9 @@ pub struct Saving {
     /// Messages shown instead of `'file' written` when the save of these documents completes
     /// (fork feature: a hunk revert says how to undo it).
     messages: HashMap<DocumentId, String>,
+    /// Errors shown instead of `'file' written` when the save of these documents completes: why
+    /// others, written with them, could not be.
+    errors: HashMap<DocumentId, String>,
     /// A note said after the message of a document's next save, in parentheses (the Markdown
     /// formatter's fallback, `prettier not found: tables aligned`).
     notes: HashMap<DocumentId, String>,
@@ -38,6 +41,7 @@ impl Saving {
             queue: SelectAll::new(),
             write_count: 0,
             messages: HashMap::new(),
+            errors: HashMap::new(),
             notes: HashMap::new(),
         }
     }
@@ -98,6 +102,16 @@ impl Saving {
     /// Takes the message of the save that just completed.
     pub fn take_message(&mut self, doc: DocumentId) -> Option<String> {
         self.messages.remove(&doc)
+    }
+
+    /// Shows `error` instead of `'file' written` when the next save of `doc` completes.
+    pub fn say_error(&mut self, doc: DocumentId, error: String) {
+        self.errors.insert(doc, error);
+    }
+
+    /// Takes the error to show for the save that just completed.
+    pub fn take_error(&mut self, doc: DocumentId) -> Option<String> {
+        self.errors.remove(&doc)
     }
 
     /// Adds `note` in parentheses to the message of the next save of `doc`.

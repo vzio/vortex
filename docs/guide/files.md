@@ -96,9 +96,8 @@ Without `!`, writing to a directory that does not exist is refused, and so is wr
 where there is already a file, unless it is the buffer's own. The same holds for every command that
 saves to a path, such as `:write-quit PATH` and `:write-buffer-close PATH`.
 
-`:write-all` saves the buffers it can, and then reports an error if a modified scratch buffer is
-left. With `--no-format`, or when `editor.auto-format` is `false`, it stops at the first buffer that
-cannot be written, and the buffers after it are not saved.
+`:write-all` saves every buffer it can, and then says which it could not save and why: a file that
+changed on disk, for example, or a modified scratch buffer.
 
 A read-only file shows `[readonly]` in the statusline. Writing to it is refused, with `!` too.
 
@@ -129,8 +128,8 @@ after-delay.timeout = 3000
 
 Auto-save writes every modified buffer that has a file. It does not format and does not run code
 actions. When the delay ends while you are in insert mode, the save happens when you leave insert
-mode. It never overwrites a file that changed on disk: it reports it, and buffers that are still to
-be saved in the same pass are left unsaved.
+mode. It never overwrites a file that changed on disk: it saves the other buffers and reports that
+one.
 
 `auto-save = true` under `[editor]` is short for turning on `focus-lost`.
 
