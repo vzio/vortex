@@ -154,8 +154,13 @@ pub fn open(
     vortex_view::align_view(doc, view, Align::Center);
     editor.record_jump(Jump::Goto, from);
     if let Some(anchor) = missing {
-        editor.set_error(format!("No heading #{anchor} in {}", relative(&path)));
+        missing_heading(editor, &anchor, &path);
     }
+}
+
+/// Says that the file at `path` has no heading `anchor`.
+pub(crate) fn missing_heading(editor: &mut Editor, anchor: &str, path: &Path) {
+    editor.set_error(format!("No heading #{anchor} in {}", relative(path)));
 }
 
 /// The files of a wiki link's name, closest first: `Enter` opens one.
