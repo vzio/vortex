@@ -56,8 +56,8 @@ Keys: `d` `x` `~` `` ` `` `` <A-`> `` `J` `<gt>` `<lt>` `<C-c>` `insert:<C-w>`
 
 Vortex selects first and acts second. So far the selection was just the cursor, one character, and
 `d` deletes it. `x` selects the whole line (press it again to add the next one). On an empty line
-`x` selects just that line, so a selection can start on the blank line above a block
-(Helix takes the next line there too). The commands of this chapter act on whatever is selected:
+`x` selects just that line, so a selection can start on the blank line above a block. The commands
+of this chapter act on whatever is selected:
 
 - `xd` deletes lines;
 - `~` switches the case, `` ` `` sets lower case and `` <A-`> `` upper case;

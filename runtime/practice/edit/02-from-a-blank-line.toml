@@ -5,8 +5,7 @@ feature = "x on an empty line selects just that line"
 lesson = """
 Blank lines usually go with the block they separate. `x` on an empty line
 selects just that line, and each further `x` adds the next one, so you can
-start a selection on the blank line above a block. (Helix takes the next
-line there too.)
+start a selection on the blank line above a block.
 """
 language = "python"
 start = '''
