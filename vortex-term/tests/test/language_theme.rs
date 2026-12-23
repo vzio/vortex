@@ -319,3 +319,23 @@ async fn config_reload_reads_a_languages_theme_again() {
     assert_language_theme(&session, "mine");
     assert_ne!(background(&session), before);
 }
+
+/// `:theme` takes a theme with true colors in a terminal that shows them, as the configuration
+/// does at startup.
+#[tokio::test(flavor = "multi_thread")]
+async fn theme_takes_a_true_color_theme_in_a_true_color_terminal() {
+    let Some(_) = Repo::enter_with(
+        module_path!(),
+        "theme_takes_a_true_color_theme_in_a_true_color_terminal",
+        make_themed,
+    ) else {
+        return;
+    };
+    // nothing but the terminal says that there are true colors
+    std::env::remove_var("COLORTERM");
+    std::env::set_var("TERM", "dumb");
+    let mut session = Session::new();
+    session.app.editor.themes.true_color = true;
+    session.keys(":theme gruvbox<ret>").await;
+    assert_eq!(theme(&session), "gruvbox", "{}", status(&session.app));
+}
