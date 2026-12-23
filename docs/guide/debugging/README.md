@@ -1,11 +1,11 @@
 # Debugging
 
-Vortex debugs programs through debug adapters, which speak the Debug Adapter Protocol (DAP). You
-set breakpoints, step or play through the program, inspect and change its values, and scrub back
-through the stops you have already seen.
+Vortex debugs programs through debug adapters, which speak the Debug Adapter Protocol (DAP). You set
+breakpoints, step or play through the program, inspect and change its values, and scrub back through
+the stops you have already seen.
 
-Vortex ships no debug adapter. As with language servers, you install one, and `languages.toml`
-says how to start it: see [Debug adapters](adapters.md).
+Vortex ships no debug adapter. As with language servers, you install one, and `languages.toml` says
+how to start it: see [Debug adapters](adapters.md).
 
 ## A first session
 
@@ -53,8 +53,7 @@ vx orders.c
 1. Press `space G` to enter debug mode. Without a session you can move freely with the arrow keys
    and the `g` menu.
 2. Go to line 24 (`24gg`) and press `b` to set a breakpoint.
-3. Press `s`, choose the template `lldb-dap: binary`, and answer the prompt `binary:` with
-   `orders`.
+3. Press `s`, choose the template `lldb-dap: binary`, and answer the prompt `binary:` with `orders`.
 4. The program stops at the first line of your code that runs, and the debug panel opens below the
    file.
 5. Press `L` to run to your breakpoint, then `i` to step into `sum` and `.` to step over its lines.
@@ -77,8 +76,8 @@ vx --debug ./orders
 | `:debug-remote ADDRESS NAME PARAMETERS...` (`:dbg-tcp`) | As `:debug-start`, with an adapter that already listens at `ADDRESS` (such as `127.0.0.1:4711`) |
 
 Give `:debug-start` and `:debug-remote` a value for every prompt of the template: they do not ask
-for missing ones. Put a template name that has spaces in quotes. Without a name, the first
-template of the language is used.
+for missing ones. Put a template name that has spaces in quotes. Without a name, the first template
+of the language is used.
 
 ```text
 :debug-start binary ./orders
@@ -95,16 +94,15 @@ Only one session can run at a time. Starting another says `A debug session is al
 `vx --debug` starts in debug mode without the dashboard. With no program, it opens the picker of
 every template.
 
-With a program, it looks for templates that launch it. A source file (a file of a language that
-has a debugger) is launched with that language's templates. Anything else is treated as an
-executable and is offered to the templates of every language. A template fits when all of these
-hold:
+With a program, it looks for templates that launch it. A source file (a file of a language that has
+a debugger) is launched with that language's templates. Anything else is treated as an executable
+and is offered to the templates of every language. A template fits when all of these hold:
 
 - it launches (`request = "launch"`) and one of its prompts is a file name that fills `program`;
 - its `takes` agrees with the file: `takes = "executable"` or `takes = "source"`, and unset means
   either;
-- its prompts are exactly the program, plus one that fills a list argument whole
-  (`args = ["{1}"]`) when you gave arguments;
+- its prompts are exactly the program, plus one that fills a list argument whole (`args = ["{1}"]`)
+  when you gave arguments;
 - its adapter's command is installed.
 
 Of the fitting templates of one adapter, the first in the configuration is used. When one template
@@ -135,8 +133,8 @@ all.
 
 ## The statusline
 
-The statusline shows the session, in the element `debug`, which the default statusline includes
-(see [`[editor.statusline]`](../../reference/configuration.md#editorstatusline)).
+The statusline shows the session, in the element `debug`, which the default statusline includes (see
+[`[editor.statusline]`](../../reference/configuration.md#editorstatusline)).
 
 | Text | Meaning |
 | --- | --- |
@@ -148,8 +146,8 @@ The statusline shows the session, in the element `debug`, which the default stat
 | `REWIND 132/480` | You are looking at a recorded stop |
 | `DBG exited 3`, `DBG ended` | The program ended (`ended` when the adapter gave no exit code) |
 
-With several threads the text ends with the thread that playback follows, such as `T2 worker`.
-While Vortex sets its own breakpoints it also shows a spinner and a count of files.
+With several threads the text ends with the thread that playback follows, such as `T2 worker`. While
+Vortex sets its own breakpoints it also shows a spinner and a count of files.
 
 The section `THE DEBUGGER` of `:tutor` walks through debug mode.
 
@@ -163,8 +161,9 @@ The section `THE DEBUGGER` of `:tutor` walks through debug mode.
 ## Settings
 
 The [`[editor.debugger]`](../../reference/configuration.md#editordebugger) table sets how playback
-and recording start, and [`[editor.debugger.panel]`](../../reference/configuration.md#editordebuggerpanel)
-where the panel opens. The external terminal for programs that need one is
+and recording start, and
+[`[editor.debugger.panel]`](../../reference/configuration.md#editordebuggerpanel) where the panel
+opens. The external terminal for programs that need one is
 [`[editor.terminal]`](../../reference/configuration.md#editorterminal) `command`. The colours are
 scopes listed in [Themes](../../reference/themes.md#scopes).
 

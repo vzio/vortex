@@ -32,8 +32,8 @@ A step that does not stop, because the program waits for input, a lock or a time
 `blocked in FUNCTION` with a running timer after half a second. `space` pauses it, and you see where
 it waits.
 
-Your breakpoints, exceptions, a pause and the end of the program pause playback. A breakpoint hit
-on another thread pauses it too, and the view moves to that thread.
+Your breakpoints, exceptions, a pause and the end of the program pause playback. A breakpoint hit on
+another thread pauses it too, and the view moves to that thread.
 
 `l` while playback is on pauses it. `l` while paused runs one line.
 
@@ -57,8 +57,8 @@ This affects what you see:
 - `.`, `i` and `o` stop at the next line of your code that a step would have reached.
 - A line with one of your breakpoints that does not stop (a false condition, a log message) is not
   counted on the timeline.
-- A file with more than 4,000 lines of code gets hidden breakpoints on its first 4,000 only, and
-  the console says so.
+- A file with more than 4,000 lines of code gets hidden breakpoints on its first 4,000 only, and the
+  console says so.
 - With an adapter that stops every thread at a breakpoint (lldb), each hit of another thread stops
   all of them for a moment, so a program with busy threads runs more slowly.
 - The hidden breakpoints do not follow edits you make while debugging.
@@ -66,10 +66,10 @@ This affects what you see:
 If the adapter verifies no line breakpoint, the session falls back to stepping and says
 `No line breakpoints verified in your code: playback steps instead`.
 
-With `engine = "stepping"` in [`[editor.debugger]`](../../reference/configuration.md#editordebugger),
-playback steps instead: it steps in, then steps out until it is back in code it follows. The program
-does not stop at its first line. Stepping out of a library this way passes over any of your code
-that the library calls back.
+With `engine = "stepping"` in
+[`[editor.debugger]`](../../reference/configuration.md#editordebugger), playback steps instead: it
+steps in, then steps out until it is back in code it follows. The program does not stop at its first
+line. Stepping out of a library this way passes over any of your code that the library calls back.
 
 ### Big programs
 
@@ -140,27 +140,25 @@ goes on up to that line. Any other stop on the way ends it.
 
 ## Following a thread
 
-Playback follows one thread, marked `◉ spectating` in the call stack, and shown in the statusline
-as `T2 worker` when there are several. `<` and `>` move to the previous and the next thread, and
-`ret` on a thread in the call stack follows it. A thread that starts or exits shows in the call
-stack.
+Playback follows one thread, marked `◉ spectating` in the call stack, and shown in the statusline as
+`T2 worker` when there are several. `<` and `>` move to the previous and the next thread, and `ret`
+on a thread in the call stack follows it. A thread that starts or exits shows in the call stack.
 
 ## Freezing threads and running one alone
 
 To force a race you suspect, schedule the threads yourself:
 
-- `z` freezes the thread (`❄ frozen`). It does not run during steps, continues or playback until
-  you thaw it, and a running thread is paused.
+- `z` freezes the thread (`❄ frozen`). It does not run during steps, continues or playback until you
+  thaw it, and a running thread is paused.
 - `a` in debug mode, or `o` in the panel, makes steps and continues run only the followed thread.
 - `p` in the panel continues or pauses the thread under the cursor.
 
 For example, step thread A up to a check, freeze it, run thread B through, then thaw A and continue.
 
-This needs an adapter that can run one thread
-(`supportsSingleThreadExecutionRequests`). Without it, `z` and `a` say
-`This debug adapter runs every thread on each step (no singleThread support)`. An adapter that can
-do it without saying so can be told to in its [configuration](adapters.md#options). Threads of
-different sessions never run each other.
+This needs an adapter that can run one thread (`supportsSingleThreadExecutionRequests`). Without it,
+`z` and `a` say `This debug adapter runs every thread on each step (no singleThread support)`. An
+adapter that can do it without saying so can be told to in its [configuration](adapters.md#options).
+Threads of different sessions never run each other.
 
 `lldb-dap` does not announce this ability, and forcing it gives mixed results: LLVM 18 ignores it,
 LLVM 20 keeps to it for `.` and `i` but not for `o`, and with LLVM 21 playback stands still while a
@@ -169,8 +167,8 @@ thread is frozen.
 ## Rewind
 
 Every stop is recorded whole, because a value not recorded at a stop cannot be fetched later: the
-thread, its place, its call stack, the variables of every frame and the watches. `h` and `H`, or
-`{` and `}` in the panel, move back through these records, and a click on the
+thread, its place, its call stack, the variables of every frame and the watches. `h` and `H`, or `{`
+and `}` in the panel, move back through these records, and a click on the
 [timeline](debug-mode.md#the-timeline) seeks.
 
 In a rewind the editor and the panel show the recorded stop, and nothing executes. The panel says
@@ -228,8 +226,8 @@ and slow playback badly. `history` can be `off`, which disables rewind.
 
 ## The record of lines
 
-The timeline counts every line that runs, of every thread. It keeps up to 1,000,000 of them, about
-8 MB, and drops the oldest first. A run at full speed is one mark, not a count of lines.
+The timeline counts every line that runs, of every thread. It keeps up to 1,000,000 of them, about 8
+MB, and drops the oldest first. A run at full speed is one mark, not a count of lines.
 
 ## Settings
 
@@ -240,10 +238,10 @@ They are read at startup and when you reload the configuration.
 
 ## Limitations
 
-- Playback needs debug information, and it stops only on lines that the adapter can set a
-  breakpoint on.
+- Playback needs debug information, and it stops only on lines that the adapter can set a breakpoint
+  on.
 - `lib` and `std` are unfinished.
-- With `lldb-dap` 18, a stop at a breakpoint on another thread can leave the view and the
-  variables on the code of the thread you were following before.
+- With `lldb-dap` 18, a stop at a breakpoint on another thread can leave the view and the variables
+  on the code of the thread you were following before.
 - Rewind records one thread, and it is history: nothing runs backwards.
 - With js-debug, the hidden breakpoints are also set in its first session.

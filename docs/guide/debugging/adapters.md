@@ -1,7 +1,7 @@
 # Debug adapters
 
-A debug adapter is a separate program that drives a debugger for Vortex. You install it from its
-own project, and `languages.toml` says how to start it for each language.
+A debug adapter is a separate program that drives a debugger for Vortex. You install it from its own
+project, and `languages.toml` says how to start it for each language.
 
 ## Configured adapters
 
@@ -37,8 +37,8 @@ found.
 ln -s "$(command -v lldb-dap-18)" ~/.local/bin/lldb-dap
 ```
 
-On Linux, attaching to a process that is not your child needs
-`/proc/sys/kernel/yama/ptrace_scope` set to `0`, or root.
+On Linux, attaching to a process that is not your child needs `/proc/sys/kernel/yama/ptrace_scope`
+set to `0`, or root.
 
 For readable Rust values (`String`, `Vec`, `Option`), load the formatters that `rust-lldb` loads
 from `~/.lldbinit`, which `lldb-dap` reads. Replace `SYSROOT` with what `rustc --print sysroot`
@@ -61,17 +61,17 @@ go install github.com/go-delve/delve/cmd/dlv@latest
 
 ### js-debug
 
-js-debug is the JavaScript debugger of VS Code. Download `js-debug-dap-vVERSION.tar.gz` from
-[its releases](https://github.com/microsoft/vscode-js-debug/releases) and extract it. Then either
-put a script named `js-debug-dap` on your `PATH`:
+js-debug is the JavaScript debugger of VS Code. Download `js-debug-dap-vVERSION.tar.gz` from [its
+releases](https://github.com/microsoft/vscode-js-debug/releases) and extract it. Then either put a
+script named `js-debug-dap` on your `PATH`:
 
 ```sh
 #!/bin/sh
 exec node /path/to/js-debug/src/dapDebugServer.js "$@"
 ```
 
-or point the command at `node` in your `languages.toml`, as in
-[Replacing a configuration](#replacing-a-configuration).
+or point the command at `node` in your `languages.toml`, as in [Replacing a
+configuration](#replacing-a-configuration).
 
 For TypeScript, give the template the `.ts` file. js-debug runs the compiled file that it finds for
 it in your workspace, through its source map, so `tsconfig.json` needs `"sourceMap": true`. Without
@@ -80,8 +80,8 @@ compiled files, Node 22.18 or later runs the `.ts` file itself. The `attach` tem
 
 ### netcoredbg
 
-Install [netcoredbg](https://github.com/Samsung/netcoredbg) and put `netcoredbg` on your `PATH`.
-The `launch` template takes the path of a `.dll`.
+Install [netcoredbg](https://github.com/Samsung/netcoredbg) and put `netcoredbg` on your `PATH`. The
+`launch` template takes the path of a `.dll`.
 
 ## Templates
 
@@ -101,8 +101,8 @@ Vortex does not read `launch.json`. Templates are its launch configurations.
 
 A `[language.debugger]` table in your `languages.toml` (see
 [Languages](../../reference/languages.md)) replaces the whole default configuration of that
-language, templates included. Give `name`, `transport` and `templates`, and copy any template of
-the default that you want to keep. This configuration runs js-debug through `node`:
+language, templates included. Give `name`, `transport` and `templates`, and copy any template of the
+default that you want to keep. This configuration runs js-debug through `node`:
 
 ```toml
 [[language]]
@@ -129,11 +129,11 @@ completion = [{ name = "port of node --inspect", default = "9229" }]
 args = { type = "pwa-node", port = "{0}", address = "127.0.0.1", skipFiles = ["<node_internals>/**"], __workspaceFolder = "${workspaceFolder}" }
 ```
 
-Write the same for `typescript`. js-debug needs `type = "pwa-node"`, and without
-`__workspaceFolder` breakpoints in TypeScript sources take effect only after the code has run.
+Write the same for `typescript`. js-debug needs `type = "pwa-node"`, and without `__workspaceFolder`
+breakpoints in TypeScript sources take effect only after the code has run.
 
-A configuration in a project's `.vortex/languages.toml` is read only when you
-[trust the workspace](../workspace-trust.md).
+A configuration in a project's `.vortex/languages.toml` is read only when you [trust the
+workspace](../workspace-trust.md).
 
 ### Options
 
@@ -196,5 +196,5 @@ template are sent with the arguments, as in a VS Code launch configuration.
 
 - js-debug reports no exit code, so the statusline says `ended` and not `exited`.
 - Adapters differ in what they support. Where an adapter lacks something, such as conditional
-  breakpoints, exception breakpoints, restarting, running one thread, or reading memory, Vortex
-  says so when you ask for it.
+  breakpoints, exception breakpoints, restarting, running one thread, or reading memory, Vortex says
+  so when you ask for it.

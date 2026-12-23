@@ -18,8 +18,8 @@ the run and the main keys.
 | `vx --debug [PROGRAM] [-- ARGS]` | Starts in debug mode and launches the program (see [Debugging](README.md#vx---debug)) |
 | `esc` | Leaves debug mode |
 
-Leaving debug mode keeps the session as it is, paused or playing, and leaves the panel where it
-is. With the panel focused, the first `esc` hides the panel and the second leaves the mode.
+Leaving debug mode keeps the session as it is, paused or playing, and leaves the panel where it is.
+With the panel focused, the first `esc` hides the panel and the second leaves the mode.
 
 Only one mode can be on. Entering debug mode ends [watch mode](../watch-mode.md), and `:watch` or
 `vx --watch` ends debug mode.
@@ -86,8 +86,8 @@ you have configured them. See [Changing keys](../key-bindings.md). In a rewind (
 
 Evaluating and changing values are refused in a rewind, which is a record of the past.
 
-Debugger commands without a key here, such as `dap_continue`, `dap_pause`,
-`dap_enable_exceptions` and `dap_disable_exceptions`, can be [bound to one](../key-bindings.md).
+Debugger commands without a key here, such as `dap_continue`, `dap_pause`, `dap_enable_exceptions`
+and `dap_disable_exceptions`, can be [bound to one](../key-bindings.md).
 
 Because `space` plays and pauses, the `space` menu (and with it the command palette) is not
 available in debug mode. Type `:` commands as usual, or leave the mode.
@@ -117,8 +117,8 @@ The third row is the other keys, as badges: `start` without a session, `view` or
 `thread` and `stop`, then `panel`, `keys` and `leave`.
 
 On the right of that row is a note: what the last key did, or why it did nothing, such as
-`following: v looks around to move`. Without a note it names the followed thread and its place,
-such as `orders · orders.c:24`. In a narrow window the note gives way first, then the labels of the
+`following: v looks around to move`. Without a note it names the followed thread and its place, such
+as `orders · orders.c:24`. In a narrow window the note gives way first, then the labels of the
 badges, then badges from the end. Debugger messages go to this note while debug mode is on, and to
 the message area otherwise. Errors always go to the message area.
 
@@ -181,8 +181,8 @@ not move or edit. Move with the arrow keys, `C-d`, `C-u`, the page keys, the `g`
 `b`, `B`, `C`, `M` and `r` act on the cursor's line: the line of the stop while following, and the
 line of your cursor in view mode.
 
-Outside debug mode, with a session running, playback does not move the view. A stop at a
-breakpoint, an exception or a pause still jumps there.
+Outside debug mode, with a session running, playback does not move the view. A stop at a breakpoint,
+an exception or a pause still jumps there.
 
 ## Breakpoints
 
@@ -210,8 +210,8 @@ move a breakpoint to the next line with code; the gutter follows it.
 
 `B` cycles a breakpoint between `any thread` (the default), `main thread only` and
 `sub-threads only`. The main thread is the first one the adapter reported. A hit on a thread that
-the type does not match does not stop the program: it is marked on the timeline and the program
-goes on.
+the type does not match does not stop the program: it is marked on the timeline and the program goes
+on.
 
 ### Conditions and log messages
 

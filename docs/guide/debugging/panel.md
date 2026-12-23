@@ -28,8 +28,8 @@ hides it.
 | `5 Console` | The program's output, the adapter's messages and what you evaluated |
 
 In a panel of 120 columns or more the console shows beside the other sections. In a narrower one it
-is the fifth tab. The tab bar also shows the state of the session, its name, the number of lines
-run and the search of the section.
+is the fifth tab. The tab bar also shows the state of the session, its name, the number of lines run
+and the search of the section.
 
 The console follows new output while its cursor is on the last line.
 
@@ -78,9 +78,9 @@ keys back.
 
 ## The window
 
-The panel is a window of its own kind: the window keys, resizing and `:q` work on it (see
-[Windows and screens](../windows-and-screens.md)). It opens at the bottom, a third of the editor
-high. To put it elsewhere:
+The panel is a window of its own kind: the window keys, resizing and `:q` work on it (see [Windows
+and screens](../windows-and-screens.md)). It opens at the bottom, a third of the editor high. To put
+it elsewhere:
 
 ```toml
 [editor.debugger.panel]
@@ -155,9 +155,10 @@ with the cursor on the value's address. `lldb-dap` 18 does not offer this.
 | `:debug-memory 0x7ffee3b4a010` | The memory at an address |
 | `:debug-memory EXPRESSION` | The memory that the value of the expression points to |
 
-When there is nothing to show, Vortex says so: `this debugger (NAME) doesn't support viewing
-memory`, `NAME has no memory to show`, or `EXPRESSION doesn't point to memory`. Opening an address
-when no memory view of the session is open needs an adapter whose memory references are addresses.
+When there is nothing to show, Vortex says so:
+`this debugger (NAME) doesn't support viewing memory`, `NAME has no memory to show`, or
+`EXPRESSION doesn't point to memory`. Opening an address when no memory view of the session is open
+needs an adapter whose memory references are addresses.
 
 The view has the hex view's modes, search and movement, and its offsets are addresses. The status
 line shows the address, the byte and where it lies from the value, such as `buf+0x10`. It reads only
@@ -177,8 +178,8 @@ paused. It is refused while the program runs, plays or fast forwards, in a rewin
 new ones again, so that memory always matches the view. `:write PATH` is refused: memory is not a
 file. `lldb-dap` writes memory from LLVM 21.
 
-Writing a variable's memory changes what the program reads only where its code reads that memory.
-A compiler can keep a copy of a value elsewhere, even in a debug build.
+Writing a variable's memory changes what the program reads only where its code reads that memory. A
+compiler can keep a copy of a value elsewhere, even in a debug build.
 
 ## Settings
 
