@@ -16,6 +16,7 @@ use vortex_term::application::Application;
 use vortex_term::codex::{session, Codex};
 
 use super::codex_facts::{range, Fixture};
+use super::codex_minimap::until;
 use super::fake_lsp::Script;
 use super::helpers::kinds;
 
@@ -125,7 +126,7 @@ async fn v_before_the_symbols_arrive_ends_on_the_function_under_the_cursor() {
                     symbol("third", 8, 10)
                 ]),
             )
-            .delay("textDocument/documentSymbol", 500)
+            .delay("textDocument/documentSymbol", 1500)
     };
     let mut fixture = Fixture::start(
         &[("src/lib.rs", LIB)],
@@ -136,7 +137,11 @@ async fn v_before_the_symbols_arrive_ends_on_the_function_under_the_cursor() {
     )
     .await;
     // the server ready to be asked
-    fixture.harness.pump_for(Duration::from_millis(400)).await;
+    until(&mut fixture, "the server is ready", |app| {
+        let mut clients = app.editor.language_servers.iter_clients();
+        clients.any(|client| client.settling().is_settled())
+    })
+    .await;
     let start = Instant::now();
     fixture.keys("V").await;
     let mut waited = false;

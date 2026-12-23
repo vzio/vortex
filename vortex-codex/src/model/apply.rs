@@ -223,7 +223,17 @@ impl Model {
                 let Some(id) = self.current(&file, generation) else {
                     return Changed::Nothing;
                 };
-                self.drop_symbols(id);
+                if self.node(id).children.is_empty() {
+                    self.drop_symbols(id);
+                } else {
+                    // told again (by its server, once it is ready): what was found of the ones
+                    // it had went with them, and is asked again
+                    self.drop_symbols(id);
+                    self.edge_index = None;
+                    self.edges.retain(|edge| edge.from != id);
+                    self.set_load(id, Request::Imports, Load::NotAsked);
+                    self.round += 1;
+                }
                 for symbol in &symbols {
                     self.add_symbol(id, symbol);
                 }

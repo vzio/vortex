@@ -161,6 +161,25 @@ fn an_edit_drops_what_leaves_the_file_and_rebinds_what_enters_it() {
 }
 
 #[test]
+fn symbols_told_again_have_their_calls_asked_again() {
+    let mut model = model();
+    symbols(&mut model, "src/a.rs", vec![member("run", 1, 10)]);
+    calls(&mut model, "src/a.rs", 3, "src/b.rs", 2, 1);
+    let round = model.round();
+    let a = model.file(Path::new("src/a.rs")).unwrap();
+    // its server is ready, and names the same function
+    model.forget_symbols(a);
+    symbols(&mut model, "src/a.rs", vec![member("run", 1, 10)]);
+    assert_eq!(model.edges().count(), 0);
+    assert!(model.round() > round, "what was asked may be asked again");
+    assert_eq!(model.state(a).unwrap().imports, Load::NotAsked);
+    // the first time, nothing is dropped
+    let round = model.round();
+    symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+    assert_eq!(model.round(), round);
+}
+
+#[test]
 fn a_deleted_file_takes_its_edges() {
     let mut model = model();
     symbols(&mut model, "src/a.rs", vec![member("run", 1, 10)]);
