@@ -1030,3 +1030,97 @@ async fn test_write_then_open_does_not_panic_on_closed_scratch() -> anyhow::Resu
 
     Ok(())
 }
+
+/// The application on `path`, with `keys` typed.
+async fn typed(path: &std::path::Path, keys: &str) -> anyhow::Result<vortex_term::application::Application> {
+    let mut app = helpers::AppBuilder::new().with_file(path, None).build()?;
+    helpers::test_key_sequence(&mut app, Some(keys), None, false).await?;
+    Ok(app)
+}
+
+/// The error in the message area, or what else is there.
+fn error(app: &vortex_term::application::Application) -> String {
+    match app.editor.get_status() {
+        Some((message, Severity::Error)) => message.to_string(),
+        other => panic!("no error: {other:?}"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn writing_to_another_file_asks_for_force() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (one, two) = (dir.path().join("one.txt"), dir.path().join("two.txt"));
+    let shown = two.display();
+    for command in ["w", "write-quit", "x", "wbc"] {
+        std::fs::write(&one, "one\n")?;
+        std::fs::write(&two, "two\n")?;
+        let app = typed(&one, &format!("ix<esc>:{command} {shown}<ret>")).await?;
+        assert_eq!(error(&app), format!("{shown} already exists: ! overwrites it"));
+        assert_eq!(std::fs::read_to_string(&two)?, "two\n", "{command}");
+        // it stays open, with its own file
+        assert_eq!(doc!(app.editor).path(), Some(one.as_path()), "{command}");
+        assert!(doc!(app.editor).is_modified(), "{command}");
+    }
+    typed(&one, &format!("ix<esc>:w! {shown}<ret>")).await?;
+    assert_eq!(std::fs::read_to_string(&two)?, "xone\n");
+
+    // its own file is no other file, by its name or through a link
+    let link = dir.path().join("link.txt");
+    std::os::unix::fs::symlink(&one, &link)?;
+    for path in [&one, &link] {
+        std::fs::write(&one, "one\n")?;
+        typed(&one, &format!("ix<esc>:w {}<ret>", path.display())).await?;
+        assert_eq!(std::fs::read_to_string(&one)?, "xone\n");
+    }
+    // nor is a directory a file, with `!` too
+    let folder = dir.path().display();
+    let app = typed(&one, &format!(":w! {folder}<ret>")).await?;
+    let message = format!("can't write to {folder}: it is a directory");
+    assert_eq!(error(&app), message);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn moving_onto_another_file_asks_for_force() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (one, two) = (dir.path().join("one.txt"), dir.path().join("two.txt"));
+    std::fs::write(&one, "one\n")?;
+    std::fs::write(&two, "two\n")?;
+    let shown = two.display();
+    let app = typed(&one, &format!(":mv {shown}<ret>")).await?;
+    assert_eq!(error(&app), format!("{shown} already exists: ! overwrites it"));
+    assert_eq!(std::fs::read_to_string(&two)?, "two\n");
+    assert_eq!(std::fs::read_to_string(&one)?, "one\n");
+    let app = typed(&one, &format!(":mv! {shown}<ret>")).await?;
+    assert_eq!(std::fs::read_to_string(&two)?, "one\n");
+    assert!(!one.exists());
+    assert_eq!(doc!(app.editor).path(), Some(two.as_path()));
+    Ok(())
+}
+
+/// A name without a directory is in the working directory.
+#[tokio::test(flavor = "multi_thread")]
+async fn moving_to_a_bare_name() -> anyhow::Result<()> {
+    let cwd = vortex_stdx::env::current_working_dir();
+    let file = tempfile::NamedTempFile::new_in(&cwd)?;
+    let name = format!("{}-moved", file.path().file_name().unwrap().to_str().unwrap());
+    let moved = cwd.join(&name);
+    let app = typed(file.path(), &format!(":mv {name}<ret>")).await?;
+    let exists = moved.exists();
+    let _ = std::fs::remove_file(&moved);
+    assert!(exists, "{:?}", app.editor.get_status());
+    assert_eq!(doc!(app.editor).path(), Some(moved.as_path()));
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn write_buffer_close_with_a_path_closes_the_buffer() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (one, two) = (dir.path().join("one.txt"), dir.path().join("two.txt"));
+    std::fs::write(&one, "one\n")?;
+    let app = typed(&one, &format!("ix<esc>:wbc {}<ret>", two.display())).await?;
+    assert_eq!(std::fs::read_to_string(&two)?, "xone\n");
+    let open: Vec<_> = app.editor.documents().filter_map(|doc| doc.path()).collect();
+    assert!(open.is_empty(), "{open:?}");
+    Ok(())
+}

@@ -42,6 +42,8 @@ pub(super) fn write_impl(
     }
     let (view, doc) = current!(cx.editor);
     let (view_id, doc_id) = (view.id, doc.id());
+    // refused before anything of the buffer changes, and before `:wq` goes on to quit
+    doc.check_save(path.map(Path::new), options.force)?;
     vortex_event::dispatch(BeforeSave {
         doc: doc_id,
         view: view_id,
@@ -132,7 +134,7 @@ fn format_and_save(
         }
         if let Err(err) = editor.save(doc_id, path, force) {
             editor.saving.forget_note(doc_id);
-            editor.set_error(format!("Error saving: {}", err));
+            editor.set_error(err.to_string());
         }
     }
     fmt_job
@@ -194,6 +196,8 @@ pub(super) fn write_buffer_close(
         return Ok(());
     }
 
+    // the buffer that is written, whichever path it is written to
+    let doc_id = view!(cx.editor).doc;
     write_impl(
         cx,
         args.first(),
@@ -204,8 +208,7 @@ pub(super) fn write_buffer_close(
         },
     )?;
 
-    let document_ids = buffer_gather_paths_impl(cx.editor, args);
-    buffer_close_by_ids_impl(cx, &document_ids, false)
+    buffer_close_by_ids_impl(cx, &[doc_id], false)
 }
 
 pub(super) fn force_write_buffer_close(
@@ -217,6 +220,8 @@ pub(super) fn force_write_buffer_close(
         return Ok(());
     }
 
+    // the buffer that is written, whichever path it is written to
+    let doc_id = view!(cx.editor).doc;
     write_impl(
         cx,
         args.first(),
@@ -227,8 +232,7 @@ pub(super) fn force_write_buffer_close(
         },
     )?;
 
-    let document_ids = buffer_gather_paths_impl(cx.editor, args);
-    buffer_close_by_ids_impl(cx, &document_ids, false)
+    buffer_close_by_ids_impl(cx, &[doc_id], false)
 }
 
 pub(super) fn write_quit(

@@ -86,13 +86,15 @@ To keep the open buffers in a line at the top of the screen, set `editor.bufferl
 | `:write` | Saves the buffer to its file |
 | `:write PATH` | Saves it to `PATH`, which becomes the file of the buffer |
 | `:write!` | Saves it even if the file changed on disk, creating missing directories |
+| `:write! PATH` | Saves it to `PATH`, over a file that is already there |
 | `:write-all` | Saves every modified buffer that has a file |
 | `:write-all!` | The same, even over files that changed on disk, creating missing directories |
 | `:update` | Saves only if the buffer is modified |
 | `:write-buffer-close`, `:wbc` | Saves and closes the buffer |
 
-Without `!`, writing to a directory that does not exist is refused. `:write PATH` replaces a file
-that already exists at `PATH` without asking.
+Without `!`, writing to a directory that does not exist is refused, and so is writing to a `PATH`
+where there is already a file, unless it is the buffer's own. The same holds for every command that
+saves to a path, such as `:write-quit PATH` and `:write-buffer-close PATH`.
 
 `:write-all` saves the buffers it can, and then reports an error if a modified scratch buffer is
 left. With `--no-format`, or when `editor.auto-format` is `false`, it stops at the first buffer that
@@ -137,10 +139,9 @@ be saved in the same pass are left unsaved.
 `:move PATH` renames the file and the buffer. If `PATH` is a directory, the file moves into it.
 Language servers are told of the move, so that they can update references.
 
-`:move` replaces a file that already exists at `PATH` without asking.
-
-`:move` refuses a bare file name such as `:move new.rs`. Write `:move ./new.rs`, or `:move!`, which
-also creates missing directories. A scratch buffer cannot be moved; write it instead.
+`:move` is refused when there is already a file at `PATH`, or when its directory does not exist.
+`:move!` replaces the file and creates missing directories. A scratch buffer cannot be moved; write
+it instead.
 
 The [file tree](file-tree.md) renames and moves too, and never replaces a file.
 
@@ -273,4 +274,3 @@ Auto-save is in [`[editor.auto-save]`](../reference/configuration.md#editorauto-
   following the files.
 - In a terminal that does not report focus, or in tmux without `focus-events on`, files are checked
   only when you switch buffers and when you write.
-- Writing to another path, as in `:write other.txt`, does not check that path.

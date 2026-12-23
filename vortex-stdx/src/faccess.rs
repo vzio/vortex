@@ -112,6 +112,16 @@ pub fn copy_metadata(from: &Path, to: &Path) -> io::Result<()> {
     imp::copy_metadata(from, to)
 }
 
+/// Whether both paths lead to one file on disk: a link to it, or another case of its name on a file
+/// system that ignores case.
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (a.metadata(), b.metadata()) {
+        (Ok(a), Ok(b)) => (a.dev(), a.ino()) == (b.dev(), b.ino()),
+        _ => false,
+    }
+}
+
 pub fn hardlink_count(p: &Path) -> io::Result<u64> {
     imp::hardlink_count(p)
 }
