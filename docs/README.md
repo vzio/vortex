@@ -15,6 +15,8 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | Page | What it covers |
 | --- | --- |
 | [Installation](getting-started/installation.md) | Building Vortex from source or with Nix, grammars, checking the result |
+| [First steps](getting-started/first-steps.md) | Opening files, the modes, the tutor, where to find help |
+| [Coming from Helix](getting-started/coming-from-helix.md) | Every difference in keys, defaults, configuration and behaviour |
 
 ## Guide
 
@@ -129,9 +131,11 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | Page | What it covers |
 | --- | --- |
 | [Contributing](development/contributing.md) | Setting up, the checks, what a pull request needs |
+| [Design principles](development/design-principles.md) | What Vortex is, and what it is not |
 | [Modules](development/modules.md) | Which files each feature lives in |
 | [Testing](development/testing.md) | The kinds of tests, and how to write one |
 | [Practice exercises](development/practice-exercises.md) | Writing an exercise for `:practice` |
 | [Writing the documentation](development/documentation.md) | The rules these pages follow |
+| [Releasing](development/releasing.md) | Versions and releases |
 
 [Credits](credits.md) names the projects and people that Vortex builds on.

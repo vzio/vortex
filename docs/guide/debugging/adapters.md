@@ -148,6 +148,7 @@ workspace](../workspace-trust.md).
 | `lib-paths` | Parts of a source path that mark a library |
 | `own-paths` | Absolute folders that hold your code, instead of the workspace and the program's folders |
 | `capabilities` | DAP capabilities to assume, over what the adapter announces |
+| `quirks` | `{ absolute-paths = true }` is accepted and has no effect |
 
 ```toml
 [[language]]
