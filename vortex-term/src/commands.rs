@@ -20,6 +20,7 @@ mod lines;
 pub(crate) mod lsp;
 mod mode;
 pub(crate) mod move_lines;
+mod move_selection;
 mod movement;
 mod palette;
 mod registers;
@@ -55,6 +56,7 @@ pub use lines::*;
 pub use lsp::*;
 pub use mode::*;
 pub use move_lines::*;
+use move_selection::*;
 use movement::*;
 pub use palette::*;
 use registers::*;
@@ -768,6 +770,8 @@ impl MappableCommand {
         git_diff_view_vsplit, Opens, "Open a side by side git diff of the current file in a split",
         move_lines_up, Edits, "Move selected lines up",
         move_lines_down, Edits, "Move selected lines down",
+        move_selection_left, Edits, "Move selections left in the line",
+        move_selection_right, Edits, "Move selections right in the line",
         blame_line, OpensHere, "Show the git blame of the current line",
         toggle_inline_blame, OpensHere, "Toggle inline git blame",
         yank_diagnostic, OpensHere, "Yank the diagnostic under the cursor, or else the line's commit hash, to the clipboard",

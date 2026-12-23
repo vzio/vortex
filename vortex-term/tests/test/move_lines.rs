@@ -622,6 +622,71 @@ async fn several_selections_in_the_move_mode() -> anyhow::Result<()> {
     .await
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn sideways_in_the_move_mode() -> anyhow::Result<()> {
+    // an argument past the next one, each key a step of its own
+    run_in_mode(
+        "f(#[a|]#, b)\n",
+        "Ml<right><right><esc>",
+        "f(, b#[a|]#)\n",
+        3,
+    )
+    .await?;
+    run_in_mode("abcd#[ef|]#\n", "Mh<left><esc>", "ab#[ef|]#cd\n", 2).await?;
+    // a count is one step, as far as it can
+    run_in_mode("#[|a]#bcdefgh\n", "M5l<esc>", "bcdef#[|a]#gh\n", 1).await?;
+    run_in_mode("ab\n#[|a]#bc\nde\n", "M99l<esc>", "ab\nbc#[|a]#\nde\n", 1).await?;
+    run_in_mode("ab\nab#[|c]#\nde\n", "M99h<esc>", "ab\n#[|c]#ab\nde\n", 1).await?;
+    // sideways, then down
+    run_in_mode("#[|a]#bc\nde\n", "Mlj<esc>", "de\nb#[|a]#c\n", 2).await?;
+    // select mode
+    run("#[a|]#bcd\n", "<esc>vlMl<esc>", "c#[ab|]#d\n").await?;
+    // with no room it does nothing, and there is nothing to undo
+    run("#[|a]#b\n", "<esc>Mh", "#[|a]#b\n").await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sideways_in_a_macro() -> anyhow::Result<()> {
+    run("#[|a]#bcdefg\n", "<esc>QMl<esc>Qqq", "bcd#[|a]#efg\n").await?;
+    run("#[|a]#bcdefg\n", "<esc>QMl<esc>Qqqu", "bc#[|a]#defg\n").await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_selection_over_several_lines_stays_and_says_so() -> anyhow::Result<()> {
+    let says = |expected: &'static str| {
+        move |app: &Application| {
+            let status = app.editor.get_status().map(|(text, _)| text.to_string());
+            assert_eq!(status.unwrap_or_default(), expected);
+        }
+    };
+    const LINES: &str = "A selection over several lines doesn't move sideways";
+    for (input, keys, expected, status) in [
+        ("a#[b\nc|]#d\n", "Ml", "ab\ncd\n", LINES),
+        ("a#[b\nc|]#d\n", "Mh", "ab\ncd\n", LINES),
+        // the others move
+        ("a#[b\nc|]#d\n#(e|)#f\n", "Ml", "ab\ncd\nfe\n", LINES),
+        ("#[a|]#b\n", "Ml", "ba\n", ""),
+        ("#[a|]#b\n", "Mh", "ab\n", ""),
+    ] {
+        let mut app = AppBuilder::new()
+            .with_input_text(input)
+            .with_config(test_config())
+            .build()?;
+        let check = says(status);
+        test_key_sequence(
+            &mut app,
+            Some(keys),
+            Some(&move |app: &Application| {
+                assert_eq!(doc!(app.editor).text().to_string(), expected);
+                check(app);
+            }),
+            false,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 fn screen_rows(app: &Application) -> Vec<String> {
     let screen = app.screen();
     (0..screen.area.height)
@@ -921,7 +986,9 @@ fn the_keys() {
         walk(root, &mut Vec::new(), &mut found);
         let mut moves: Vec<_> = found
             .into_iter()
-            .filter(|(_, command)| command.starts_with("move_lines"))
+            .filter(|(_, command)| {
+                command.starts_with("move_lines") || command.starts_with("move_selection")
+            })
             .collect();
         moves.sort();
         let expected: &[(&str, &str)] = if mode == Mode::Insert {
@@ -929,8 +996,12 @@ fn the_keys() {
         } else {
             &[
                 ("M down", "move_lines_down"),
+                ("M h", "move_selection_left"),
                 ("M j", "move_lines_down"),
                 ("M k", "move_lines_up"),
+                ("M l", "move_selection_right"),
+                ("M left", "move_selection_left"),
+                ("M right", "move_selection_right"),
                 ("M up", "move_lines_up"),
             ]
         };

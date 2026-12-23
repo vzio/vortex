@@ -373,6 +373,8 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
         "M" => { "Move" sticky=true mode="MOV"
             "j" | "down" => move_lines_down,
             "k" | "up" => move_lines_up,
+            "h" | "left" => move_selection_left,
+            "l" | "right" => move_selection_right,
         },
 
         "\"" => select_register,
