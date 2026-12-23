@@ -1159,3 +1159,58 @@ async fn a_character_that_the_encoding_lacks_refuses_the_save() -> anyhow::Resul
     assert_eq!(std::fs::read_to_string(&path)?, "xfirst\nab &#945;\n");
     Ok(())
 }
+
+/// `:write-all` writes every buffer it can and says which it couldn't, formatting or not, and so
+/// does auto-save.
+#[tokio::test(flavor = "multi_thread")]
+async fn write_all_writes_what_it_can_and_reports_the_rest() -> anyhow::Result<()> {
+    for (keys, auto_save) in [
+        (":wa<ret>", false),
+        (":wa --no-format<ret>", false),
+        ("", true),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let paths: Vec<_> = (0..6)
+            .map(|n| dir.path().join(format!("{n}.txt")))
+            .collect();
+        for path in &paths {
+            std::fs::write(path, "text\n")?;
+        }
+        let mut config = helpers::test_config();
+        config.editor.auto_save.focus_lost = auto_save;
+        let mut app = helpers::AppBuilder::new()
+            .with_config(config)
+            .with_file(&paths[0], None)
+            .build()?;
+        let open: String = paths
+            .iter()
+            .map(|path| format!(":o {}<ret>ix<esc>", path.display()))
+            .collect();
+        helpers::test_key_sequence(&mut app, Some(&open), None, false).await?;
+        for n in [1, 4] {
+            std::fs::write(&paths[n], "changed outside\n")?;
+        }
+        if auto_save {
+            let (_tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            let mut rx = tokio_stream::wrappers::UnboundedReceiverStream::new(rx);
+            app.handle_terminal_events(Ok(termina::Event::FocusOut))
+                .await;
+            app.event_loop_until_idle(&mut rx).await;
+        } else {
+            helpers::test_key_sequence(&mut app, Some(keys), None, false).await?;
+        }
+        for (n, path) in paths.iter().enumerate() {
+            let text = match n {
+                1 | 4 => "changed outside\n",
+                _ => "xtext\n",
+            };
+            assert_eq!(std::fs::read_to_string(path)?, text, "{keys} {n}");
+        }
+        let said = error(&app);
+        for (n, path) in paths.iter().enumerate() {
+            let named = said.contains(&format!("{} changed on disk", path.display()));
+            assert_eq!(named, matches!(n, 1 | 4), "{keys} {n}: {said}");
+        }
+    }
+    Ok(())
+}
