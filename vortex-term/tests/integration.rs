@@ -114,6 +114,7 @@ mod test {
     mod watch;
     mod whitespace_fixes;
     mod whitespace_render;
+    mod workspace_config;
     mod worktrees;
     mod x_empty_line;
     mod yank_place;
