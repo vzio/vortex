@@ -430,6 +430,8 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `move_prev_sub_word_start` | Move to start of previous sub word |  |
 | `move_prev_word_end` | Move to end of previous word |  |
 | `move_prev_word_start` | Move to start of previous word | normal: `b` |
+| `move_selection_left` | Move selections left in the line | `Mh`, `M left` |
+| `move_selection_right` | Move selections right in the line | `Ml`, `M right` |
 | `move_visual_line_down` | Move down | normal: `j`, `down`; insert: `down` |
 | `move_visual_line_up` | Move up | normal: `k`, `up`; insert: `up` |
 | `next_bookmark` | Go to the next bookmark | `C-i`, `tab` |
@@ -527,6 +529,7 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `toggle_comments` | Comment/uncomment selections | `C-c`, `space c` |
 | `toggle_explorer` | Open the file tree at the workspace root, revealing the current file | `space E` |
 | `toggle_explorer_root` | Open the file tree at the workspace root | `space e` |
+| `toggle_inlay_hints` | Toggle inlay hints | `space H` |
 | `toggle_inline_blame` | Toggle inline git blame | `space B` |
 | `toggle_line_comments` | Line comment/uncomment selections | `space A-c` |
 | `toggle_terminal` | Show and focus the scratch terminal, or hide it (its shell keeps running); in a terminal's normal mode, leave it | `C-space` |

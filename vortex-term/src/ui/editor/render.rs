@@ -253,9 +253,21 @@ impl EditorView {
             .clip_top(view.area.height.saturating_sub(1))
             .clip_bottom(1); // -1 from bottom to remove commandline
 
+        let mode_label = self.keymaps.sticky().and_then(|node| node.mode_label);
+        if crate::screens::render_line(
+            editor,
+            doc,
+            statusline_area,
+            surface,
+            is_focused,
+            mode_label,
+        ) {
+            return;
+        }
+
         let mut context =
             statusline::RenderContext::new(editor, doc, view, is_focused, &self.spinners);
-        context.mode_label = self.keymaps.sticky().and_then(|node| node.mode_label);
+        context.mode_label = mode_label;
 
         statusline::render(&mut context, statusline_area, surface);
         self.status_spots.borrow_mut().append(&mut context.spots);

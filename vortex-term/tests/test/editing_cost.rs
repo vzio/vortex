@@ -308,3 +308,66 @@ async fn drawing_cost() -> anyhow::Result<()> {
     anyhow::ensure!(errs.is_empty(), "errors closing the app: {errs:?}");
     Ok(())
 }
+
+/// What a glide's frame costs, next to an ordinary scroll of one row and of half a page: a big
+/// file, highlighted and wrapped in a narrow window.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn scrolling_cost() -> anyhow::Result<()> {
+    use vortex_term::animate;
+
+    let source = rust_source();
+    let (mut app, _file) = open(&source).await;
+    app.resize_screen(60, HEIGHT);
+    send(&mut app, ":set soft-wrap.enable true<ret>").await;
+    println!(
+        "\n{:<44} {:>6} {:>9} {:>9}",
+        "", "n", "median us", "mean us"
+    );
+    send(&mut app, "5000G").await;
+    row(
+        "frame, still",
+        200,
+        frames(&mut app).await.split_off(FRAMES - 200),
+    );
+    send(&mut app, "5000GZ").await;
+    row(
+        "scroll by a row (Z j)",
+        200,
+        time_keys(&mut app, &"j".repeat(200)).await,
+    );
+    send(&mut app, "<esc>5000G").await;
+    row(
+        "C-d, without a glide",
+        40,
+        time_keys(&mut app, &"<C-d>".repeat(40)).await,
+    );
+    send(&mut app, ":set animations.scroll true<ret>5000G").await;
+    let mut clock = Instant::now();
+    animate::set_clock(Some(clock));
+    let (mut keys, mut glides) = (Vec::new(), Vec::new());
+    for _ in 0..40 {
+        for event in key_events("<C-d>") {
+            let start = Instant::now();
+            app.handle_terminal_events(Ok(event)).await;
+            keys.push(start.elapsed());
+        }
+        for _ in 0..8 {
+            clock += animate::FRAME;
+            animate::set_clock(Some(clock));
+            let start = Instant::now();
+            app.render().await;
+            glides.push(start.elapsed());
+        }
+        clock += Duration::from_secs(1);
+        animate::set_clock(Some(clock));
+        app.render().await;
+    }
+    animate::set_clock(None);
+    row("C-d, with one: the key and its frame", keys.len(), keys);
+    row("a frame of the glide", glides.len(), glides);
+
+    let errs = app.close().await;
+    anyhow::ensure!(errs.is_empty(), "errors closing the app: {errs:?}");
+    Ok(())
+}

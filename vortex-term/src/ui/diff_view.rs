@@ -38,6 +38,7 @@ use vortex_view::{DocumentId, Editor};
 
 use crate::compositor::{Component, Compositor, Context, EventResult};
 use crate::live::Live;
+use crate::ui::glide::Glide;
 
 pub const ID: &str = "git-diff-view";
 
@@ -191,6 +192,8 @@ pub struct DiffView {
     /// Screen lines of the row at `scroll` scrolled out above the screen, when lines wrap. Lets a
     /// line taller than the screen be read whole.
     offset: usize,
+    /// How the drawing catches up with a page scroll, from another `scroll` and `offset`.
+    glide: Glide<(usize, usize)>,
     hscroll: usize,
     /// Screen lines of the diff, from the last render.
     height: usize,
@@ -247,6 +250,7 @@ impl DiffView {
             widest,
             scroll,
             offset: 0,
+            glide: Glide::default(),
             hscroll: 0,
             height: 0,
             visible: 0,
@@ -527,6 +531,15 @@ impl Component for DiffView {
             .get(self.scroll)
             .map_or(1, |row| self.row_height(row));
         self.offset = self.offset.min(first_height - 1);
+        // drawn from where a glide is, and back where it is after
+        let rest = (self.scroll, self.offset);
+        let mut glide = std::mem::take(&mut self.glide);
+        let shown = glide.frame(rest, |rows| {
+            let (scroll, offset, _) = self.stepped(rest, -rows);
+            (scroll, offset)
+        });
+        self.glide = glide;
+        (self.scroll, self.offset) = shown.unwrap_or(rest);
         self.hscroll = self.hscroll.min(self.max_hscroll());
 
         // header with the title of each side
@@ -646,6 +659,7 @@ impl Component for DiffView {
             visible += 1;
         }
         self.visible = visible.max(1);
+        (self.scroll, self.offset) = rest;
         if self.layout == Layout::SideBySide {
             for y in y..body.bottom() {
                 surface.set_stringn(separator_x, y, "│", 1, palette.separator);

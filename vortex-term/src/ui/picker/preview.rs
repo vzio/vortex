@@ -281,6 +281,7 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
                 };
                 super::super::hex_view::render_rows(
                     &cx.editor.theme,
+                    cx.editor.config().hex.bytes_per_row,
                     hex,
                     &cursor,
                     inner,

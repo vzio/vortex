@@ -454,7 +454,7 @@ unsaved changes with `diff.plus`, `diff.delta` and `warning`.
 | `ui.text.info` | Keys in key menus and key help | |
 | `ui.text.directory` | Folder names | |
 | `ui.text.symlink` | Symbolic links in completions of paths | |
-| `ui.window` | The borders between splits | |
+| `ui.window` | The borders between splits, and the line under a terminal | |
 | `ui.cursor` | Cursors | `ui.selection` |
 | `ui.cursor.normal` | Cursors in normal mode | `ui.cursor` |
 | `ui.cursor.insert` | Cursors in insert mode | `ui.cursor` |
@@ -514,7 +514,7 @@ views always.
 | `ui.statusline.active` | The current buffer in the bufferline | |
 | `ui.statusline.watch` | The recording mark of watch mode | nothing |
 | `ui.statusline.watch.lit` | The same, as it blinks. Red and bold when unset | nothing |
-| `ui.statusline.shell` | `SH` while a [shell](../guide/terminals.md) waits at its prompt | nothing |
+| `ui.statusline.shell` | `SH` while the [scratch terminal](../guide/terminals.md#the-shell-indicator) waits at its prompt | nothing |
 | `ui.statusline.shell.running` | While a command runs. Yellow when unset | nothing |
 | `ui.statusline.shell.success` | After a command succeeded. Green when unset | nothing |
 | `ui.statusline.shell.failure` | After a command failed. Red when unset | nothing |
@@ -709,6 +709,13 @@ Without numbered stops, the picture fades from its centre colour into that of `u
 | Scope | What it styles | Falls back to |
 | --- | --- | --- |
 | `ui.terminal` | The background and default text of [terminals](../guide/terminals.md) | `ui.background` |
+| `ui.terminal.label` | The label of the [line under a terminal](../guide/terminals.md#the-line-under-a-terminal), at a prompt and without the focus | † `ui.text.inactive`, `ui.text` |
+| `ui.terminal.label.focused` | The same, with the focus | † `ui.text` |
+| `ui.terminal.label.running` | While a command runs. Yellow when unset | nothing |
+| `ui.terminal.label.success` | After a command succeeded. Green when unset | nothing |
+| `ui.terminal.label.failure` | After a command failed. Red when unset | nothing |
+
+The line itself is drawn with `ui.window`. Without the focus, the colours of the last three are dimmed.
 
 Terminals draw their cursor and selections with the `ui.cursor` and `ui.selection` scopes.
 

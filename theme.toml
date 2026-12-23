@@ -252,8 +252,13 @@ hint = { fg = "n_8", bg = "n_1" }
 "ui.modebar.lineline.read" = "purple_light"
 "ui.modebar.lineline.write" = "red_faded"
 
-# Terminal panel and its SH indicator
+# Terminals, the label of their line, and the SH indicator
 "ui.terminal" = { fg = "text", bg = "background" }
+"ui.terminal.label" = "n_6"
+"ui.terminal.label.focused" = "n_9"
+"ui.terminal.label.running" = "purple_mid"
+"ui.terminal.label.success" = "purple_light"
+"ui.terminal.label.failure" = "red"
 "ui.statusline.shell" = { fg = "n_8", bg = "n_2" }
 "ui.statusline.shell.running" = { fg = "n_11", bg = "purple", modifiers = ["bold"] }
 "ui.statusline.shell.success" = { fg = "background", bg = "purple_light", modifiers = ["bold"] }

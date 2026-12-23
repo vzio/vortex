@@ -262,8 +262,13 @@ hint = { fg = "dim", bg = "g_1", modifiers = ["italic"] }
 "ui.modebar.lineline.read" = "mid"
 "ui.modebar.lineline.write" = "bright"
 
-# Terminal panel and its SH indicator
+# Terminals, the label of their line, and the SH indicator
 "ui.terminal" = { fg = "text", bg = "background" }
+"ui.terminal.label" = "dim"
+"ui.terminal.label.focused" = "dim_up"
+"ui.terminal.label.running" = "bright"
+"ui.terminal.label.success" = "text"
+"ui.terminal.label.failure" = "red"
 "ui.statusline.shell" = { fg = "text", bg = "g_2" }
 "ui.statusline.shell.running" = { fg = "background", bg = "text", modifiers = ["bold"] }
 "ui.statusline.shell.success" = { fg = "background", bg = "bright", modifiers = ["bold"] }

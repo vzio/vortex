@@ -25,7 +25,8 @@ use super::{
     fake_adapter::{FakeAdapter, Scope, Script, Stop, Var},
     harness::Harness,
 };
-use crate::test::helpers::AppBuilder;
+use crate::test::helpers::{test_config, AppBuilder};
+use vortex_view::editor::BytesPerRow;
 
 /// The terminal of the tests: 200 x 40 cells, so a hex view of the split is wide enough for 16
 /// bytes a row.
@@ -45,7 +46,11 @@ async fn env(script: impl FnOnce(&str) -> Script) -> anyhow::Result<Env> {
     let path = dir.join("main.rs");
     let source: String = (1..=30).map(|i| format!("    step({i});\n")).collect();
     std::fs::write(&path, source)?;
-    let mut h = Harness::new(AppBuilder::new().with_file(&path, None))?;
+    // (rows of 16, however wide the screen: the tests count in them)
+    let mut config = test_config();
+    config.editor.hex.bytes_per_row = BytesPerRow::Sixteen;
+    let builder = AppBuilder::new().with_config(config).with_file(&path, None);
+    let mut h = Harness::new(builder)?;
     let path = {
         let (_, doc) = current_ref!(h.app.editor);
         doc.path().expect("the file has a path").to_owned()
@@ -439,8 +444,13 @@ async fn values_with_a_memory_reference_get_a_badge_and_m_opens_their_memory() -
     assert!(hex.buffer.is_memory(), "the memory view is the focused one");
     let cursor = hex.buffer.cursor(view.id);
     assert_eq!(cursor.offset, 0x1010);
-    let per_row =
-        Rows::new(cursor.layout, hex.buffer.len(), view.inner_area().width).bytes_per_row as u64;
+    let per_row = Rows::new(
+        cursor.layout,
+        hex.buffer.len(),
+        view.inner_area().width,
+        BytesPerRow::Sixteen,
+    )
+    .bytes_per_row as u64;
     let rows_shown = view.inner_area().height as u64;
     let from_top = (cursor.offset - cursor.top) / per_row;
     assert!(
@@ -543,6 +553,7 @@ async fn offsets_are_absolute_addresses_of_16_hex_digits() -> anyhow::Result<()>
         hex.cursor(view.id).layout,
         hex.len(),
         view.inner_area().width,
+        BytesPerRow::Sixteen,
     );
     assert_eq!(rows.offset_digits, 16);
     assert_eq!(rows.bytes_per_row, 16);
@@ -1094,7 +1105,12 @@ fn shown(app: &Application) -> (u64, u64) {
     let (view, hex) = focused_hex(app);
     let hex = &hex.buffer;
     let cursor = hex.cursor(view.id);
-    let rows = Rows::new(cursor.layout, hex.len(), view.inner_area().width);
+    let rows = Rows::new(
+        cursor.layout,
+        hex.len(),
+        view.inner_area().width,
+        BytesPerRow::Sixteen,
+    );
     let per_row = rows.bytes_per_row as u64;
     (
         rows.row(cursor.top) * per_row,

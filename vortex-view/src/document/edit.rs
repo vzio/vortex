@@ -293,6 +293,7 @@ impl Document {
                 doc: self.text.clone(),
                 selection: self.selection(view_id).clone(),
             });
+            self.bookmarks.leave();
         }
 
         let success = self.apply_impl(transaction, view_id, emit_lsp_notification);
@@ -351,6 +352,23 @@ impl Document {
         self.apply_inner(transaction, view_id, true)
     }
 
+    /// [`Self::apply`] for a transaction that moves lines: the line `line` is `to(line)` after it,
+    /// and its bookmark goes with it.
+    pub fn apply_moving_lines(
+        &mut self,
+        transaction: &Transaction,
+        view_id: ViewId,
+        to: impl Fn(usize) -> usize,
+    ) -> bool {
+        let marks: Vec<_> = self.bookmarks.lines(self.text.slice(..)).collect();
+        let success = self.apply(transaction, view_id);
+        if success && !marks.is_empty() {
+            let marks = marks.into_iter().map(|(seq, line)| (seq, to(line)));
+            self.bookmarks.place(self.text.slice(..), marks);
+        }
+        success
+    }
+
     /// Apply a [`Transaction`] to the [`Document`] to change its text
     /// without notifying the language servers. This is useful for temporary transactions
     /// that must not influence the server.
@@ -365,12 +383,16 @@ impl Document {
             return false;
         }
         let mut history = self.history.take();
+        let from = history.current_revision();
+        self.bookmarks.leave();
         let txn = if undo { history.undo() } else { history.redo() };
         let success = if let Some(txn) = txn {
             self.apply_impl(txn, view.id, true)
         } else {
             false
         };
+        self.bookmarks.left(from);
+        self.bookmarks.arrive(history.current_revision());
         self.history.set(history);
 
         if success {
@@ -449,6 +471,8 @@ impl Document {
         } else if !self.changes.is_empty() {
             return false;
         }
+        let from = self.get_current_revision();
+        self.bookmarks.leave();
         let txns = if earlier {
             self.history.get_mut().earlier(uk)
         } else {
@@ -460,6 +484,9 @@ impl Document {
                 success = true;
             }
         }
+        self.bookmarks.left(from);
+        let to = self.get_current_revision();
+        self.bookmarks.arrive(to);
         if success {
             // reset changeset to fix len
             self.changes = ChangeSet::new(self.text().slice(..));
@@ -496,6 +523,7 @@ impl Document {
         let old_state = self.old_state.take().expect("no old_state available");
 
         let mut history = self.history.take();
+        self.bookmarks.left(history.current_revision());
         history.commit_revision(&transaction, &old_state);
         self.history.set(history);
 
@@ -537,6 +565,7 @@ impl Document {
                 doc: self.text.clone(),
                 selection,
             },
+            bookmarks: self.bookmarks.base(),
         }
     }
 
@@ -552,6 +581,8 @@ impl Document {
         let saved_current = self.last_saved_revision == history.current_revision();
         let squashed = history.squash(base.revision, base.len, &base.original, selection);
         if squashed {
+            self.bookmarks
+                .squash(base.revision, base.len, &base.bookmarks);
             if saved_current {
                 self.last_saved_revision = history.current_revision();
             } else if self.last_saved_revision >= base.len {

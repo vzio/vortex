@@ -54,6 +54,10 @@ impl Editor {
                     }
                 }
 
+                _ = vortex_event::frame_requested() => {
+                    return EditorEvent::Redraw
+                }
+
                 _ = &mut self.redraw_timer  => {
                     self.redraw_timer.as_mut().reset(Instant::now() + Duration::from_secs(86400 * 365 * 30));
                     return EditorEvent::Redraw

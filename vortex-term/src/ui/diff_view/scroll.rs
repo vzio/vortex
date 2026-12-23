@@ -2,11 +2,14 @@
 
 use std::ops::Range;
 
+use vortex_view::Editor;
+
 use super::{
     render::layout,
     rows::{Row, RowKind},
     DiffView, Side, HUNK_CONTEXT,
 };
+use crate::ui::glide;
 
 impl DiffView {
     /// The last scroll position, `scroll` and `offset`: the one that shows the end of the diff at
@@ -59,32 +62,57 @@ impl DiffView {
 
     /// Scrolls by `delta` rows, or by screen lines when lines wrap.
     pub(super) fn scroll_by(&mut self, delta: isize) {
-        if !self.wrap {
-            self.scroll_to(self.scroll.saturating_add_signed(delta));
-            return;
+        let (scroll, offset, _) = self.stepped((self.scroll, self.offset), delta);
+        self.set_position(scroll, offset);
+        self.follow_hunk();
+    }
+
+    /// [`Self::scroll_by`] for `C-d`, `C-u`, `C-f`, `C-b`: the drawing catches up with it.
+    pub(super) fn page_by(&mut self, delta: isize, editor: &Editor) {
+        let from = (self.scroll, self.offset);
+        let (_, _, rows) = self.stepped(from, delta);
+        self.scroll_by(delta);
+        let rest = (self.scroll, self.offset);
+        if rest != from && glide::is_on(editor) {
+            self.glide.scrolled(from, rest, rows, self.height);
         }
+    }
+
+    /// The scroll position `delta` rows from `(scroll, offset)`, or screen lines when lines wrap,
+    /// and how many it is from it: fewer at the ends.
+    pub(super) fn stepped(
+        &self,
+        (mut scroll, mut offset): (usize, usize),
+        delta: isize,
+    ) -> (usize, usize, isize) {
         let max = self.max_position();
-        for _ in 0..delta.unsigned_abs() {
+        if !self.wrap {
+            let to = scroll.saturating_add_signed(delta).min(max.0);
+            return (to, 0, to as isize - scroll as isize);
+        }
+        let mut rows = 0;
+        while rows != delta {
             if delta > 0 {
-                if (self.scroll, self.offset) >= max {
+                if (scroll, offset) >= max {
                     break;
                 }
-                if self.offset + 1 < self.row_height(&self.rows[self.scroll]) {
-                    self.offset += 1;
+                if offset + 1 < self.row_height(&self.rows[scroll]) {
+                    offset += 1;
                 } else {
-                    self.scroll += 1;
-                    self.offset = 0;
+                    scroll += 1;
+                    offset = 0;
                 }
-            } else if self.offset > 0 {
-                self.offset -= 1;
-            } else if self.scroll > 0 {
-                self.scroll -= 1;
-                self.offset = self.row_height(&self.rows[self.scroll]) - 1;
+            } else if offset > 0 {
+                offset -= 1;
+            } else if scroll > 0 {
+                scroll -= 1;
+                offset = self.row_height(&self.rows[scroll]) - 1;
             } else {
                 break;
             }
+            rows += delta.signum();
         }
-        self.follow_hunk();
+        (scroll, offset, rows)
     }
 
     pub(super) fn scroll_to(&mut self, scroll: usize) {

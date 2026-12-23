@@ -270,8 +270,8 @@
 
  The gutter shows each bookmark's number, 1 to 9, then ◆. They
  move with the text when lines come and go above them, and go
- with their line when it is deleted. They last until Vortex
- quits. Removing one renumbers the ones after it.
+ with their line when it is deleted; u brings both back. They
+ last until Vortex quits. Removing one renumbers the ones after it.
 
  Try it: C-s on three lines in two files, then C-i C-i C-i and
  S-tab to go round them; then space j, C-x on number 2, and see
@@ -317,6 +317,9 @@
 
   C-d  C-u       half a page down and up, with the cursor
   C-f  C-b       a page down and up
+
+ These glide, and the next key doesn't wait for it. With
+ :set animations.scroll false they jump.
 
  z changes the view without moving the cursor:
 
@@ -421,6 +424,7 @@
   space k        documentation of the name under the cursor
   space r        rename it everywhere
   space h        select its references in this file
+  space H        show or hide types and parameter names (hints)
   space a        actions (the servers' fixes, imports, ...)
   space s  S     pick a symbol of the file, of the workspace
   space d  D     pick a diagnostic of the file, of the workspace
@@ -714,7 +718,7 @@
  has its place among your splits, and the window commands of
  section 9 move to it and from it. The first one, the scratch terminal, keeps running
  while it is hidden, and SH in the statusline says what its
- shell does: yellow while a command runs, then green or red for
+ shell does (so does the label on the line under a terminal): yellow while a command runs, then green or red for
  how it ended, until you look at the terminal again.
 
  A terminal is in insert mode by default: every key goes to the

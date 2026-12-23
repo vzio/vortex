@@ -250,6 +250,8 @@ pub struct UndoBase {
     pub revision: usize,
     pub len: usize,
     pub original: State,
+    /// The bookmarks at that moment, which undoing the macro brings back.
+    pub(crate) bookmarks: Vec<crate::bookmarks::Mark>,
 }
 
 /// A macro that plays one step at a time (`macro-speed`), or all at once.

@@ -166,7 +166,8 @@ In a text window, the decorations over the text, in this order: rulers (selectiv
 line, `LineBackgrounds`, the cursor's cache, inline diagnostics, `LineEnds`.
 
 A frame is drawn after an event that asks for one and when something calls
-`vortex_event::request_redraw` (at most every 33 ms). After an edit it waits for the new diff of the
+`vortex_event::request_redraw` (at most every 33 ms), or `vortex_event::request_frame`, which an
+animation asks for at each frame that still moves (`animate.rs`). After an edit it waits for the new diff of the
 gutter, but not for more than 12 ms (`vortex_event::lock_frame`). Nothing polls: an editor on a file
 nobody touches does not wake (`tests/still.rs`).
 

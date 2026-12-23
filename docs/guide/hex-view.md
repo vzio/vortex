@@ -31,14 +31,24 @@ buffer picker as `hex`.
 ## The layout
 
 - Offsets are on the left, after `0x`, with 8 digits, or more in files over 4 GiB.
-- In hex mode, the default, a row holds 16 bytes in two groups of 8, or 8 bytes when the window is
-  too narrow.
-- In bin mode (`~`), each byte is 8 bits, and a row holds 8, 4, 2 or 1 bytes, as fits.
+- In hex mode, the default, a row holds 32, 16 or 8 bytes, as fits the window, in groups of 8.
+- In bin mode (`~`), each byte is 8 bits, and a row holds 16, 8, 4, 2 or 1 bytes, as fits, in
+  groups of 4.
 - On the right, printable ASCII is shown as itself and other bytes as `.`.
 - The colours show the kind of byte: null, printable, whitespace, other control bytes, and bytes
   past ASCII.
 - The cursor is on a byte. It is highlighted in the column where typing goes and underlined in the
-  other.
+  other. It stays on its byte, and on screen, when the window changes size.
+
+With offsets of 8 digits, a window needs these widths:
+
+| Bytes per row | Hex | Bin |
+| --- | --- | --- |
+| 8 | 45 columns | 94 columns |
+| 16 | 78 columns | 176 columns |
+| 32 | 144 columns | 340 columns |
+
+A narrower window holds 8 bytes in hex, and 4, 2 or 1 in bin.
 
 ## Keys and commands
 
@@ -119,7 +129,18 @@ The [debug panel](debugging/panel.md) shows the memory of a debugged program in 
 
 ## Settings
 
-There are none. The colours are the scopes `ui.hex.*`, described in
+[`editor.hex.bytes-per-row`](../reference/configuration.md#editorhex) sets the most bytes a row
+holds. The default, `"auto"`, is as many as fit, up to 32:
+
+```toml
+[editor.hex]
+bytes-per-row = 16
+```
+
+The values are `"auto"`, `8`, `16`, `32` and `64`. In bin mode a row holds at most half as many. A
+window too narrow for the number holds fewer.
+
+The colours are the scopes `ui.hex.*`, described in
 [Themes](../reference/themes.md#scopes).
 
 ## Limitations

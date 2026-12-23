@@ -18,6 +18,7 @@ pub struct Script {
     completions: Vec<Value>,
     resolve: Vec<Value>,
     hover: Vec<Value>,
+    inlay_hints: Vec<Value>,
     definition: Vec<Value>,
     implementation: Vec<Value>,
     type_definition: Vec<Value>,
@@ -91,6 +92,14 @@ impl Script {
     /// `character`, `before`), `markdown` is the text answered.
     pub fn hover(mut self, matcher: Value, markdown: &str) -> Self {
         self.hover.push(entry(matcher, Value::from(markdown)));
+        self
+    }
+
+    /// `textDocument/inlayHint` of a uri ending in `uri_suffix` answers `result`, an array of
+    /// `InlayHint`s.
+    pub fn inlay_hints(mut self, uri_suffix: &str, result: Value) -> Self {
+        self.inlay_hints
+            .push(json!({"uri_suffix": uri_suffix, "result": result}));
         self
     }
 
@@ -201,6 +210,7 @@ impl Script {
             "completions": self.completions,
             "resolve": self.resolve,
             "hover": self.hover,
+            "inlay_hints": self.inlay_hints,
             "definition": self.definition,
             "implementation": self.implementation,
             "type_definition": self.type_definition,

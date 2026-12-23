@@ -359,12 +359,13 @@ fn center(editor: &mut Editor, screen: ScreenId, address: u64) {
         return;
     };
     let area = hex_view::rows_area(window);
+    let bytes_per_row = editor.config().hex.bytes_per_row;
     let Some(state) = editor.screens.state_mut::<HexView>(screen) else {
         return;
     };
     let hex = &mut state.buffer;
     let layout = hex.cursor(view).layout;
-    let rows = Rows::new(layout, hex.len(), area.width);
+    let rows = Rows::new(layout, hex.len(), area.width, bytes_per_row);
     let per_row = rows.bytes_per_row as u64;
     let cursor = hex.cursor_mut(view);
     cursor.offset = address;
@@ -607,9 +608,14 @@ pub fn to_record(editor: &Editor, session: DebugAdapterId, cap: Option<usize>) -
         for view in windows_of(editor, id) {
             let cursor = hex.cursor(view.id);
             let area = hex_view::rows_area(view);
-            let rows = Rows::new(cursor.layout, hex.len(), area.width);
+            let rows = Rows::new(
+                cursor.layout,
+                hex.len(),
+                area.width,
+                editor.config().hex.bytes_per_row,
+            );
             let per_row = rows.bytes_per_row as u64;
-            let start = rows.row(cursor.top) * per_row;
+            let start = rows.top_row(&cursor, hex.len(), area.height as u64) * per_row;
             let end = start.saturating_add(area.height as u64 * per_row);
             span = Some(match span {
                 Some((from, to)) => (from.min(start), to.max(end)),

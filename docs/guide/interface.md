@@ -1,6 +1,6 @@
 # The interface
 
-The screen shows your windows, one statusline under each of them, and one line at the bottom for
+The screen shows your windows, a statusline under each of them, and one line at the bottom for
 messages and prompts. Other parts appear only while you need them: the menu of the keys that can
 follow, the mode bar, popups and help.
 
@@ -70,7 +70,8 @@ numbers are absolute in insert mode and in windows without the focus.
 
 ## The statusline
 
-Each window has a statusline. It has a left, a centre and a right section, each a list of elements.
+Each window has a statusline, except a terminal, which has [a line of its
+own](terminals.md#the-line-under-a-terminal). It has a left, a centre and a right section, each a list of elements.
 Windows side by side are separated by `│`.
 
 The mode is shown as `NOR`, `INS` or `SEL`, only in the focused window. While a sticky mode is

@@ -167,6 +167,18 @@ so that you can return to where you were. See [History and bookmarks](history-an
 `C-f` and `C-b` move the view. The cursor stays where it is until it would leave the window, and is
 then carried along.
 
+These keys glide: the text rolls to its new place in about 150 ms, slowing at the end, so that you
+see where it went. The key itself does all its work at once, and the next key does not wait: the
+cursor, the selection and the position are the new ones from the start. A held key scrolls on
+without a pause, and the text on the screen is never more than a window behind. A click during a
+glide goes to the text that you see under it.
+
+`gg`, `ge`, searches and other jumps go there at once, as do the mouse wheel and single lines. The
+rendered [Markdown page](markdown/render-mode.md) and the [diff view](git/diff-view.md) glide too.
+By default nothing glides under SSH and on the Linux console. `scroll` in
+[`[editor.animations]`](../reference/configuration.md#editoranimations) turns gliding on or off
+everywhere.
+
 ### The view menu
 
 `z` opens the view menu for one key. `Z` opens it and keeps it open until `esc`, so that you can
@@ -196,6 +208,8 @@ In [`[editor]`](../reference/configuration.md#editor):
 
 - `scrolloff` is the number of lines kept between the cursor and the edge of the window.
 - `scroll-lines` is how far one step of the mouse wheel scrolls.
+- `scroll` in [`[editor.animations]`](../reference/configuration.md#editoranimations) says whether
+  scrolls glide.
 - `jump-label-alphabet` is the letters that `gw` uses, the first ones first.
 
 ## Limitations

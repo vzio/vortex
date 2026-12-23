@@ -9,6 +9,7 @@ use std::ops::Range;
 
 use tui::buffer::Buffer as Surface;
 use vortex_view::{
+    editor::BytesPerRow,
     graphics::{Modifier, Rect, UnderlineStyle},
     hex::{ascii_char, ByteKind, Cell, Column, HexBuffer, HexCursor, HexView, Layout, Rows},
     screen::ScreenId,
@@ -104,6 +105,7 @@ pub fn render_screen(editor: &Editor, view: &ScreenView, surface: &mut Surface, 
     let cursor = hex.buffer.cursor(view.id);
     render_rows(
         &editor.theme,
+        editor.config().hex.bytes_per_row,
         &hex.buffer,
         &cursor,
         rows_area(view),
@@ -135,9 +137,11 @@ pub fn status(editor: &Editor, screen: ScreenId) -> String {
     text
 }
 
-/// Draws the rows of `hex` in `area`, with `cursor` (its `top` gives the first row).
+/// Draws the rows of `hex` in `area`, with `cursor` (its `top` gives the first row, see
+/// [`Rows::top_row`]).
 pub fn render_rows(
     theme: &Theme,
+    bytes_per_row: BytesPerRow,
     hex: &HexBuffer,
     cursor: &HexCursor,
     area: Rect,
@@ -148,9 +152,9 @@ pub fn render_rows(
         return;
     }
     let styles = Styles::new(theme);
-    let rows = Rows::new(cursor.layout, hex.len(), area.width);
+    let rows = Rows::new(cursor.layout, hex.len(), area.width, bytes_per_row);
     let per_row = rows.bytes_per_row as u64;
-    let top_row = rows.row(cursor.top);
+    let top_row = rows.top_row(cursor, hex.len(), area.height as u64);
     let start = top_row * per_row;
     let shown = (area.height as u64) * per_row;
     let cells = hex.cells(start..start.saturating_add(shown));
@@ -387,7 +391,16 @@ mod test {
     fn draw(hex: &HexBuffer, cursor: &HexCursor, width: u16, height: u16) -> Surface {
         let area = Rect::new(0, 0, width, height);
         let mut surface = Surface::empty(area);
-        render_rows(&Theme::default(), hex, cursor, area, &mut surface, true);
+        let per_row = BytesPerRow::Auto;
+        render_rows(
+            &Theme::default(),
+            per_row,
+            hex,
+            cursor,
+            area,
+            &mut surface,
+            true,
+        );
         surface
     }
 
@@ -516,8 +529,9 @@ mod test {
         };
         let area = Rect::new(0, 0, 100, 1);
         let mut surface = Surface::empty(area);
-        render_rows(&theme, &hex, &cursor, area, &mut surface, false);
-        let rows = Rows::new(Layout::Hex, 5, 100);
+        let per_row = BytesPerRow::Auto;
+        render_rows(&theme, per_row, &hex, &cursor, area, &mut surface, false);
+        let rows = Rows::new(Layout::Hex, 5, 100, per_row);
         let fg = |x: usize| surface[(x as u16, 0)].fg;
         for (i, color) in [1, 2, 3, 4, 5].into_iter().enumerate() {
             let color = Color::Rgb(0, 0, color);

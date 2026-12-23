@@ -317,14 +317,14 @@ impl DiffView {
                 self.forced = Some(layout);
                 self.set_layout(layout);
             }
-            KeyCode::Char('d') if ctrl => self.scroll_by(half_page),
-            KeyCode::Char('u') if ctrl => self.scroll_by(-half_page),
-            KeyCode::Char('f') if ctrl => self.scroll_by(page),
-            KeyCode::Char('b') if ctrl => self.scroll_by(-page),
+            KeyCode::Char('d') if ctrl => self.page_by(half_page, editor),
+            KeyCode::Char('u') if ctrl => self.page_by(-half_page, editor),
+            KeyCode::Char('f') if ctrl => self.page_by(page, editor),
+            KeyCode::Char('b') if ctrl => self.page_by(-page, editor),
             KeyCode::Char('j') | KeyCode::Down => self.scroll_by(1),
             KeyCode::Char('k') | KeyCode::Up => self.scroll_by(-1),
-            KeyCode::PageDown => self.scroll_by(page),
-            KeyCode::PageUp => self.scroll_by(-page),
+            KeyCode::PageDown => self.page_by(page, editor),
+            KeyCode::PageUp => self.page_by(-page, editor),
             KeyCode::Home => self.scroll_to(0),
             KeyCode::Char('G') | KeyCode::End => self.scroll_to(usize::MAX),
             KeyCode::Char('y') => self.yank_place(editor),

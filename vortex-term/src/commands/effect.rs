@@ -86,6 +86,8 @@ mod tests {
                 &[
                     "move_lines_up",
                     "move_lines_down",
+                    "move_selection_left",
+                    "move_selection_right",
                     "extend_search_next",
                     "extend_search_prev",
                 ],

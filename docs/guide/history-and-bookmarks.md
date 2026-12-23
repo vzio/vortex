@@ -151,8 +151,9 @@ it, `C-y` yanks its `file:line`, `s` filters and `?` lists the keys.
 
 ### How bookmarks move
 
-A bookmark stays on its line when lines are added or removed above it, and goes away when its line
-is deleted. A line opened above it with `O` leaves it on its own line. Of two bookmarks joined into
+A bookmark stays on its line when lines are added or removed above it, and moves with its line in
+[move mode](editing.md#moving-lines). It goes away when its line is deleted. Undoing the deletion
+brings the bookmark back with the line, and redoing it removes both again. A line opened above it with `O` leaves it on its own line. Of two bookmarks joined into
 one line, the older stays. A file reloaded from disk applies the change to its bookmarks too.
 
 Closing a file keeps its bookmarks, by path and line, and opening it again restores them. `tab`
@@ -172,7 +173,6 @@ There are no settings. The bookmark number uses the theme scope `ui.gutter.bookm
 
 ## Limitations
 
-- Undoing a deletion restores the line, not its bookmark.
-- Moving a line in move mode (`M`), or with `move_lines_up` and `move_lines_down`, removes its
-  bookmark.
+- A bookmark set after a line was moved, on one of the lines that it passed, goes away when the move
+  is undone.
 - A hex view is remembered as a whole, not by offset: `ga` returns to it where its cursor is.

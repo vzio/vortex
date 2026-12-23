@@ -283,6 +283,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "k" => hover,
             "r" => rename_symbol,
             "h" => select_references_to_symbol_under_cursor,
+            "H" => toggle_inlay_hints,
             "i" => yank_diagnostic,
             ["clipboard"]
             "y" => yank_to_clipboard,
@@ -373,6 +374,8 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
         "M" => { "Move" sticky=true mode="MOV"
             "j" | "down" => move_lines_down,
             "k" | "up" => move_lines_up,
+            "h" | "left" => move_selection_left,
+            "l" | "right" => move_selection_right,
         },
 
         "\"" => select_register,

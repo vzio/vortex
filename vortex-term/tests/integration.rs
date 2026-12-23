@@ -72,6 +72,7 @@ mod test {
     mod hex_view;
     mod history;
     mod hunks;
+    mod inlay_hints;
     mod inline_blame;
     mod language_theme;
     mod line_break_guard;
@@ -97,10 +98,12 @@ mod test {
     mod screen_windows;
     mod screens_guard;
     mod selective_wrap;
+    mod smooth_scrolling;
     mod soft_wrap;
     mod splits;
     mod stale_buffers;
     mod terminal;
+    mod terminal_line;
     mod terminal_popup;
     mod two_editors;
     mod uncommitted;

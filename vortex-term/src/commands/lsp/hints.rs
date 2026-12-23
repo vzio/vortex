@@ -1,12 +1,35 @@
 //! Inlay hints of the views.
 
-use crate::commands::Editor;
+use crate::commands::{Context, Editor};
 use std::future::Future;
 use vortex_core::syntax::config::LanguageServerFeature;
 use vortex_core::text_annotations::InlineAnnotation;
 use vortex_lsp::lsp;
 use vortex_view::document::{DocumentInlayHints, DocumentInlayHintsId};
+use vortex_view::editor::{Config, ConfigEvent};
 use vortex_view::{Document, View};
+
+/// Flip `lsp.display-inlay-hints`, like `:toggle lsp.display-inlay-hints` does. Applying the
+/// config drops the hints of every document when they go off; when they come on, the idle
+/// timer that the key restarted asks the language servers for them.
+pub fn toggle_inlay_hints(cx: &mut Context) {
+    let mut config: Config = Config::clone(&cx.editor.config());
+    config.lsp.display_inlay_hints = !config.lsp.display_inlay_hints;
+    let enabled = config.lsp.display_inlay_hints;
+    if let Err(err) = cx
+        .editor
+        .config_events
+        .0
+        .send(ConfigEvent::Update(Box::new(config)))
+    {
+        cx.editor.set_error(err.to_string());
+        return;
+    }
+    cx.editor.set_status(format!(
+        "Inlay hints {}",
+        if enabled { "enabled" } else { "disabled" }
+    ));
+}
 
 pub fn compute_inlay_hints_for_all_views(editor: &mut Editor, jobs: &mut crate::job::Jobs) {
     if !editor.config().lsp.display_inlay_hints {

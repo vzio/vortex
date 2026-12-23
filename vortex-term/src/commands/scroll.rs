@@ -1,6 +1,7 @@
 //! Scrolling and paging the view, and aligning it to the cursor.
 
 use super::*;
+use crate::ui::editor::glide;
 
 pub fn scroll(cx: &mut Context, offset: usize, direction: Direction, sync_cursor: bool) {
     use Direction::*;
@@ -112,52 +113,47 @@ pub fn scroll(cx: &mut Context, offset: usize, direction: Direction, sync_cursor
     doc.set_selection(view.id, sel);
 }
 
+/// [`scroll`] by a part of the window: a whole page, or half of one. The drawing catches up with it
+/// ([`crate::ui::glide`]).
+fn scroll_page(cx: &mut Context, parts: usize, direction: Direction, sync_cursor: bool) {
+    let offset = view!(cx.editor).inner_height() / parts;
+    let gliding = glide::start(cx.editor);
+    scroll(cx, offset, direction, sync_cursor);
+    if let Some(from) = gliding {
+        glide::scrolled(cx.editor, from);
+    }
+}
+
 pub(super) fn page_up(cx: &mut Context) {
-    let view = view!(cx.editor);
-    let offset = view.inner_height();
-    scroll(cx, offset, Direction::Backward, false);
+    scroll_page(cx, 1, Direction::Backward, false);
 }
 
 pub(super) fn page_down(cx: &mut Context) {
-    let view = view!(cx.editor);
-    let offset = view.inner_height();
-    scroll(cx, offset, Direction::Forward, false);
+    scroll_page(cx, 1, Direction::Forward, false);
 }
 
 pub(super) fn half_page_up(cx: &mut Context) {
-    let view = view!(cx.editor);
-    let offset = view.inner_height() / 2;
-    scroll(cx, offset, Direction::Backward, false);
+    scroll_page(cx, 2, Direction::Backward, false);
 }
 
 pub(super) fn half_page_down(cx: &mut Context) {
-    let view = view!(cx.editor);
-    let offset = view.inner_height() / 2;
-    scroll(cx, offset, Direction::Forward, false);
+    scroll_page(cx, 2, Direction::Forward, false);
 }
 
 pub(super) fn page_cursor_up(cx: &mut Context) {
-    let view = view!(cx.editor);
-    let offset = view.inner_height();
-    scroll(cx, offset, Direction::Backward, true);
+    scroll_page(cx, 1, Direction::Backward, true);
 }
 
 pub(super) fn page_cursor_down(cx: &mut Context) {
-    let view = view!(cx.editor);
-    let offset = view.inner_height();
-    scroll(cx, offset, Direction::Forward, true);
+    scroll_page(cx, 1, Direction::Forward, true);
 }
 
 pub(super) fn page_cursor_half_up(cx: &mut Context) {
-    let view = view!(cx.editor);
-    let offset = view.inner_height() / 2;
-    scroll(cx, offset, Direction::Backward, true);
+    scroll_page(cx, 2, Direction::Backward, true);
 }
 
 pub(super) fn page_cursor_half_down(cx: &mut Context) {
-    let view = view!(cx.editor);
-    let offset = view.inner_height() / 2;
-    scroll(cx, offset, Direction::Forward, true);
+    scroll_page(cx, 2, Direction::Forward, true);
 }
 
 pub(super) fn align_view_top(cx: &mut Context) {

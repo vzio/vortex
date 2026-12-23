@@ -46,6 +46,7 @@ use vortex_view::{Document, DocumentId, Editor, ViewId};
 
 use crate::diagram::Drawings;
 use crate::events::{FocusMoved, Started};
+use crate::ui::glide::Glide;
 use crate::ui::keyhelp::KeyHelp;
 
 pub(crate) use links::{fragment_line, is_web, open_link};
@@ -176,6 +177,8 @@ pub struct MarkdownView {
     start: Option<Start>,
     /// The first line of the page on the screen.
     top: usize,
+    /// How the drawing catches up with a page scroll, from another `top`.
+    glide: Glide<usize>,
     /// The reading line: what `i` edits, where `Enter` looks for a link.
     reading: usize,
     /// The link selected with `Tab`: its line and its place among the line's links.
@@ -215,6 +218,7 @@ impl MarkdownView {
             laid: None,
             start: Some(start),
             top: 0,
+            glide: Glide::default(),
             reading: 0,
             selected: None,
             search: Default::default(),

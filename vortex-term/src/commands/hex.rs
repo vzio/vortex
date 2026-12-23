@@ -88,13 +88,20 @@ impl Target<'_> {
 
     fn at(editor: &mut Editor, view: ViewId) -> Option<Target<'_>> {
         let scrolloff = editor.config().scrolloff as u64;
+        let bytes_per_row = editor.config().hex.bytes_per_row;
         let window = editor.tree.screen_view(view)?;
         let (screen, area) = (window.screen, hex_view::rows_area(window));
         let hex = &mut editor.screens.state_mut::<HexView>(screen)?.buffer;
         // (the screen shows in a new window when history shows it again)
         hex.adopt_cursor(view);
         let layout = hex.cursor(view).layout;
-        let rows = Rows::new(layout, hex.len(), area.width);
+        let rows = Rows::new(layout, hex.len(), area.width, bytes_per_row);
+        // keys and clicks act on the rows as they are drawn
+        let (cursor, len) = (hex.cursor(view), hex.len());
+        let top = rows.top_row(&cursor, len, area.height as u64);
+        if top != rows.row(cursor.top) {
+            hex.cursor_mut(view).top = top * rows.bytes_per_row as u64;
+        }
         Some(Target {
             hex,
             view,

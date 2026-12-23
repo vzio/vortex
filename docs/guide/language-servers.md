@@ -205,7 +205,8 @@ that formats ranges.
 | Samples beside colour values | `display-color-swatches` | On |
 | The other uses of the symbol under the cursor | `auto-document-highlight` | Off |
 
-`:toggle lsp.display-inlay-hints` turns hints on while Vortex runs.
+`space H` turns inlay hints on and off while Vortex runs, in every window. The setting in the
+configuration file is not changed.
 
 ## Messages from servers
 

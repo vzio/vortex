@@ -19,6 +19,7 @@ use vortex_view::{
 
 use tui::buffer::Buffer as Surface;
 
+pub(crate) mod glide;
 mod highlights;
 mod keys;
 mod mouse;
@@ -300,7 +301,14 @@ impl Component for EditorView {
                 EventResult::Consumed(callback)
             }
 
-            Event::Mouse(event) => self.handle_mouse_event(event, &mut cx),
+            Event::Mouse(event) => {
+                let held = glide::hold(cx.editor, event);
+                let result = self.handle_mouse_event(event, &mut cx);
+                if let Some(held) = held {
+                    glide::release(cx.editor, held);
+                }
+                result
+            }
             Event::IdleTimeout => self.handle_idle_timeout(&mut cx),
             Event::FocusGained => {
                 self.terminal_focused = true;
@@ -371,10 +379,12 @@ impl Component for EditorView {
 
         self.diagnostic_cells.get_mut().clear();
         self.status_spots.get_mut().clear();
+        let moved = glide::before_windows(cx.editor);
         for (view, is_focused) in cx.editor.tree.views() {
             let doc = cx.editor.document(view.doc).unwrap();
             self.render_view(cx.editor, doc, view, area, surface, is_focused);
         }
+        glide::after_windows(cx.editor, moved);
         // the screens' windows, each within its own area
         let screens: Vec<(vortex_view::tree::ScreenView, bool)> = cx
             .editor

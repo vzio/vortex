@@ -19,13 +19,17 @@ use vortex_core::{
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+mod animations;
 mod gutters;
+mod hex;
 mod pickers;
 mod startup;
 mod statusline;
 mod vcs;
 mod whitespace;
+pub use animations::*;
 pub use gutters::*;
+pub use hex::*;
 pub use pickers::*;
 pub use startup::*;
 pub use statusline::*;
@@ -167,6 +171,8 @@ pub struct Config {
     pub file_explorer: FileExplorerConfig,
     /// File tree overlay, opened with `space e` and `space E` (fork feature).
     pub explorer: ExplorerConfig,
+    /// The animations of the editor's own windows. (Codex has its own in `codex.animations`.)
+    pub animations: AnimationsConfig,
     /// Codex, the book of the repository (fork feature).
     pub codex: CodexConfig,
     /// Whether `vx` and `vx <folder>` open on the dashboard rather than an empty buffer or the
@@ -218,6 +224,8 @@ pub struct Config {
     /// The terminal panel, opened with the mod (`C-space`) and `:sh` (fork feature), and the external
     /// terminal the debugger runs programs in.
     pub terminal: crate::terminal::TerminalConfig,
+    /// `[editor.hex]`: the rows of the hex view.
+    pub hex: HexConfig,
     /// `[editor.diff]`: the side by side diff's layout.
     pub diff: DiffConfig,
     /// Spectator mode's defaults: playback speed, what it follows, what each stop records
@@ -616,6 +624,7 @@ impl Default for Config {
             file_picker: FilePickerConfig::default(),
             file_explorer: FileExplorerConfig::default(),
             explorer: ExplorerConfig::default(),
+            animations: AnimationsConfig::default(),
             codex: CodexConfig::default(),
             dashboard: DashboardStartup::Auto,
             markdown_view: MarkdownViewStartup::Browse,
@@ -635,6 +644,7 @@ impl Default for Config {
             search: SearchConfig::default(),
             lsp: LspConfig::default(),
             terminal: crate::terminal::TerminalConfig::default(),
+            hex: HexConfig::default(),
             diff: DiffConfig::default(),
             debugger: crate::debug::config::DebuggerConfig::default(),
             rulers: Vec::new(),

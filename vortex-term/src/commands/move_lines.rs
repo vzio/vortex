@@ -31,15 +31,32 @@ fn move_lines_impl(cx: &mut Context, direction: Direction) {
 /// caller, as for any command.
 pub fn move_lines_by(editor: &mut Editor, direction: Direction, count: usize) {
     let (view, doc) = current!(editor);
-    let Some(transaction) = move_lines(doc.text(), doc.selection(view.id), direction, count) else {
+    let Some(moved) = move_lines(doc.text(), doc.selection(view.id), direction, count) else {
         // at the edge of the file, or nothing to move: no change, no history entry
         return;
     };
-    doc.apply(&transaction, view.id);
+    doc.apply_moving_lines(&moved.transaction, view.id, |line| moved.line(line));
+}
+
+/// What [`move_lines`] does to a text.
+pub struct Moved {
+    pub transaction: Transaction,
+    /// The old lines from line `first` on, in the order they are in afterwards.
+    first: usize,
+    order: Vec<usize>,
+}
+
+impl Moved {
+    /// Where the old line `line` is afterwards.
+    pub fn line(&self, line: usize) -> usize {
+        let at = self.order.iter().position(|&old| old == line);
+        at.map_or(line, |at| self.first + at)
+    }
 }
 
 /// The transaction that moves every line touched by a range of `selection` by `count` lines,
-/// `Backward` is up and `Forward` is down, with the selection on the moved text.
+/// `Backward` is up and `Forward` is down, with the selection on the moved text, and where the
+/// lines go.
 ///
 /// - The line ranges of the selection that overlap or are adjacent are one block, which moves
 ///   as a whole. A block moving down swaps places with the line below it, and `count` lines
@@ -58,7 +75,7 @@ pub fn move_lines(
     selection: &Selection,
     direction: Direction,
     count: usize,
-) -> Option<Transaction> {
+) -> Option<Moved> {
     let text = doc.slice(..);
     let len = text.len_chars();
     let len_lines = text.len_lines();
@@ -227,10 +244,12 @@ pub fn move_lines(
         let inserted = (!inserted.is_empty()).then(|| Tendril::from(inserted));
         (from, to, inserted)
     });
-    Some(
-        Transaction::change(doc, changes)
+    Some(Moved {
+        transaction: Transaction::change(doc, changes)
             .with_selection(Selection::new(ranges, selection.primary_index())),
-    )
+        first: lo,
+        order: at,
+    })
 }
 
 /// The blocks of lines (first and last line, inclusive) that the selection touches, in order.
@@ -255,7 +274,7 @@ mod test {
     fn moved(input: &str, direction: Direction, count: usize) -> Option<String> {
         let (text, selection) = test::print(input);
         let mut doc = Rope::from(text);
-        let transaction = move_lines(&doc, &selection, direction, count)?;
+        let transaction = move_lines(&doc, &selection, direction, count)?.transaction;
         assert!(transaction.apply(&mut doc));
         let selection = transaction.selection().unwrap();
         Some(test::plain(doc.slice(..), selection))
@@ -424,10 +443,10 @@ mod test {
         // so the selections of other views follow it
         let doc = Rope::from("a\nbcd\ne\n");
         let (_, selection) = test::print("a\n#[|b]#cd\ne\n");
-        let transaction = move_lines(&doc, &selection, Down, 1).unwrap();
+        let transaction = move_lines(&doc, &selection, Down, 1).unwrap().transaction;
         let changes = transaction.changes();
         assert_eq!(changes.map_pos(3, vortex_core::Assoc::After), 5);
-        let transaction = move_lines(&doc, &selection, Up, 1).unwrap();
+        let transaction = move_lines(&doc, &selection, Up, 1).unwrap().transaction;
         assert_eq!(
             transaction.changes().map_pos(3, vortex_core::Assoc::After),
             1
@@ -440,7 +459,7 @@ mod test {
         let mut selection = selection;
         selection.set_primary_index(1);
         let doc = Rope::from(text);
-        let transaction = move_lines(&doc, &selection, Down, 1).unwrap();
+        let transaction = move_lines(&doc, &selection, Down, 1).unwrap().transaction;
         assert_eq!(transaction.selection().unwrap().primary_index(), 1);
     }
 
@@ -580,11 +599,20 @@ mod test {
                 assert!(result.is_none(), "{context}");
                 continue;
             }
-            let transaction = result.expect(&context);
+            let moved = result.expect(&context);
+            let transaction = &moved.transaction;
             moves += 1;
             let mut new_doc = doc.clone();
             assert!(transaction.apply(&mut new_doc), "{context}");
             assert_eq!(new_doc.to_string(), expected.text(), "{context}");
+            for line in 0..real_lines {
+                let text = |doc: &Rope, line| doc.line(line).to_string().trim_end().to_string();
+                assert_eq!(
+                    text(&doc, line),
+                    text(&new_doc, moved.line(line)),
+                    "line {line} of {context}"
+                );
+            }
 
             // every range is on the same text, on a line `shift` lines away
             let new_selection = transaction.selection().unwrap();

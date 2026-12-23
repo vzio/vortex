@@ -1,6 +1,7 @@
 #[macro_use]
 extern crate vortex_view;
 
+pub mod animate;
 pub mod application;
 pub mod archive;
 pub mod args;
