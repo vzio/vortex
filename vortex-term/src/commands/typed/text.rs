@@ -407,12 +407,28 @@ pub(super) fn reflow(
         .transpose()?
         .unwrap_or_else(|| doc.text_width());
 
+    let comment_tokens: Vec<&str> = doc
+        .language_config()
+        .and_then(|config| config.comment_tokens.as_deref())
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
     let rope = doc.text();
 
     let selection = doc.selection(view.id);
     let transaction = Transaction::change_by_selection(rope, selection, |range| {
         let fragment = range.fragment(rope.slice(..));
-        let reflowed_text = vortex_core::wrap::reflow_hard_wrap(&fragment, text_width);
+        // the white space before the selection, when nothing else is before it on its line
+        let start = rope.line_to_char(rope.char_to_line(range.from()));
+        let before = Cow::from(rope.slice(start..range.from()));
+        let indent = if before.trim().is_empty() {
+            before.as_ref()
+        } else {
+            ""
+        };
+        let reflowed_text =
+            vortex_core::wrap::reflow_hard_wrap(&fragment, text_width, &comment_tokens, indent);
 
         (range.from(), range.to(), Some(reflowed_text))
     });

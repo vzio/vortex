@@ -2,6 +2,8 @@
 
 use super::*;
 
+use vortex_view::doc;
+
 #[tokio::test(flavor = "multi_thread")]
 async fn smart_case_leaves_out_the_letters_of_escapes() -> anyhow::Result<()> {
     test((
@@ -11,6 +13,40 @@ async fn smart_case_leaves_out_the_letters_of_escapes() -> anyhow::Result<()> {
     ))
     .await?;
     Ok(())
+}
+
+/// The buffer's text after `keys`, typed into `text`.
+async fn text_after(text: &str, keys: &str, expected: &'static str) -> anyhow::Result<()> {
+    test_key_sequence(
+        &mut AppBuilder::new().with_input_text(text).build()?,
+        Some(keys),
+        Some(&|app| assert_eq!(doc!(app.editor).text().to_string(), expected)),
+        false,
+    )
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reflow_keeps_the_marker_of_a_one_line_comment() -> anyhow::Result<()> {
+    text_after(
+        "#[|    // one two three four five six]#\n",
+        ":lang rust<ret>:reflow 20<ret>",
+        "    // one two three\n    // four five six\n",
+    )
+    .await?;
+    text_after(
+        "#[|/// one two three four five six]#\n",
+        ":lang rust<ret>:reflow 20<ret>",
+        "/// one two three\n/// four five six\n",
+    )
+    .await?;
+    // the selection begins at the marker, the line is indented
+    text_after(
+        "    #[|// one two three four five six]#\n",
+        ":lang rust<ret>:reflow 20<ret>",
+        "    // one two three\n    // four five six\n",
+    )
+    .await
 }
 
 #[tokio::test(flavor = "multi_thread")]
