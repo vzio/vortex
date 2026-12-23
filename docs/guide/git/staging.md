@@ -76,7 +76,14 @@ Delete untracked src/new_idea.rs? (y/n)
 | `src/main.rs changed: try again` | The file changed since the diff was built |
 | `the index changed: try again` | The index changed since the diff was built |
 | `The hunk is staged: unstage it first` | A revert of a hunk that is staged; `R` says the same for a staged file |
+| `src/main.rs has an unresolved merge conflict: ...` | See below |
+| `src/main.rs still has a conflict marker at line 12: resolve it first` | See below |
 | `The hunk is already staged`, `Nothing of the hunk is staged` | There is nothing to do |
+
+In a file with an unresolved merge [conflict](conflicts.md), `s`, `u` and `U` are refused, because
+git takes a file with a version in the index as resolved. Resolve the conflict, then stage the whole
+file with `S`: that marks it as resolved. `S` is refused while a line of the file starts with
+`<<<<<<<`, `|||||||` or `>>>>>>>`. `r` and `R` go back to the version of your branch.
 
 The diff is built again after every action. In the commit log it also follows changes made from
 elsewhere, such as `git add` in a shell.
@@ -103,8 +110,5 @@ exercises, can revert its hunks, without a write. It cannot stage.
   no hunk. `U` unstages it.
 - Reverting a renamed file reverts its new path only.
 - Symbolic links and submodules cannot be staged.
-- Do not stage, unstage or revert in a file with a merge [conflict](conflicts.md). Staging a hunk
-  marks the conflict as resolved with only that hunk in the index, and unstaging discards the
-  conflict's entry. Resolve the file first.
 - `r` on a file that you removed with `git rm` asks whether to delete an untracked file, and fails.
   Unstage it with `U` first.
