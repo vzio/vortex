@@ -22,10 +22,9 @@ use std::cmp::Reverse;
 use std::ops::{Deref, DerefMut};
 
 use ropey::RopeSlice;
-use tree_sitter::{
-    InactiveQueryCursor, InputEdit, Node, Query, QueryCursor, RopeInput, Tree, TreeCursor,
-};
+use tree_sitter::{InactiveQueryCursor, InputEdit, Node, Query, QueryCursor, Tree, TreeCursor};
 
+use crate::rope_input::RopeInput;
 use crate::{Range, TREE_SITTER_MATCH_LIMIT};
 
 /// The matches of a query rooted in a range. It follows [`TREE_SITTER_MATCH_LIMIT`] of them at
@@ -45,7 +44,7 @@ impl<'a, 'tree, 'b> Cursor<'a, 'tree, 'b> {
     ) -> Self {
         let cursor = InactiveQueryCursor::new(within, TREE_SITTER_MATCH_LIMIT);
         Self {
-            cursor: Some(cursor.execute_query(query, node, source)),
+            cursor: Some(cursor.execute_query(query, node, RopeInput::new(source))),
             gave_up,
         }
     }
