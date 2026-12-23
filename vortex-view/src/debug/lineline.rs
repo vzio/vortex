@@ -338,8 +338,9 @@ impl Lineline {
         let info = &mut self.threads[thread_id as usize];
         info.first.get_or_insert(at);
         info.last = Some(at);
-        // an adapter can give the id of a thread that ended to a new one
-        info.exited = None;
+        // an adapter can give the id of a thread that ended to a new one (the end of a thread can
+        // also be told just before its last line)
+        info.exited = info.exited.filter(|exited| *exited == at);
         self.trim();
         at
     }
@@ -506,13 +507,14 @@ impl Lineline {
             }
         }
         for thread in listed {
-            let id = self.thread_id(ThreadKey {
+            let key = ThreadKey {
                 session,
                 thread: *thread,
-            });
-            let info = &mut self.threads[id as usize];
-            if info.first.is_none() {
-                info.started = info.started.min(at);
+            };
+            // when a thread already known started is known better
+            if !self.thread_ids.contains_key(&key) {
+                let id = self.thread_id(key);
+                self.threads[id as usize].started = at;
             }
         }
     }
@@ -697,6 +699,11 @@ mod tests {
 
         // the program ran at full speed: only who was hit since is somewhere
         record.threads_listed(a.session, &ids(&[a, c, d]));
+        let told = keys(5)[4];
+        record.thread_started(told);
+        record.threads_listed(a.session, &ids(&[a, c, d, told]));
+        assert_eq!(record.threads()[4].started, 5, "the event says it");
+        record.thread_exited(told);
         record.mark(MarkKind::FullSpeed {
             duration: Duration::from_secs(1),
         });
