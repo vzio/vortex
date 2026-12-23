@@ -44,10 +44,12 @@ enum TagKind {
     Function,
     Interface,
     Macro,
+    Method,
     Module,
     Section,
     Struct,
     Type,
+    Variable,
 }
 
 impl TagKind {
@@ -60,10 +62,12 @@ impl TagKind {
             Self::Function => "function",
             Self::Interface => "interface",
             Self::Macro => "macro",
+            Self::Method => "method",
             Self::Module => "module",
             Self::Section => "section",
             Self::Struct => "struct",
             Self::Type => "type",
+            Self::Variable => "variable",
         }
     }
 
@@ -76,10 +80,12 @@ impl TagKind {
             "function" => Some(TagKind::Function),
             "interface" => Some(TagKind::Interface),
             "macro" => Some(TagKind::Macro),
+            "method" => Some(TagKind::Method),
             "module" => Some(TagKind::Module),
             "section" => Some(TagKind::Section),
             "struct" => Some(TagKind::Struct),
             "type" => Some(TagKind::Type),
+            "variable" => Some(TagKind::Variable),
             _ => None,
         }
     }
@@ -476,4 +482,40 @@ fn syntax_for_path(path: &Path, loader: &Loader) -> Option<(Rope, Syntax)> {
     Syntax::new(text, language, loader)
         .ok()
         .map(|syntax| (rope, syntax))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn methods_are_listed_as_the_query_captures_them() {
+        let config = vortex_loader::config::default_lang_config();
+        let loader = Loader::new(config.try_into().unwrap());
+        for (file, text, method) in [
+            (
+                "x.go",
+                "package x\n\ntype T struct{}\n\nfunc (t *T) Run() {}\n",
+                "Run",
+            ),
+            ("x.rb", "class T\n  def run\n  end\nend\n", "run"),
+            ("x.ts", "class T {\n  run() {}\n}\n", "run"),
+        ] {
+            let language = loader.language_for_filename(Path::new(file)).unwrap();
+            let text = Rope::from(text);
+            let syntax = Syntax::new(text.slice(..), language, &loader).unwrap();
+            let doc = UriOrDocumentId::Id(DocumentId::default());
+            let tags: Vec<_> = tags_iter(&syntax, &loader, text.slice(..), doc, None)
+                .map(|tag| (tag.kind.as_str(), tag.name))
+                .collect();
+            assert!(
+                tags.contains(&("method", method.to_string())),
+                "{file}: {tags:?}"
+            );
+            assert!(
+                tags.iter().any(|(_, name)| name == "T"),
+                "{file}: the rest stays: {tags:?}"
+            );
+        }
+    }
 }

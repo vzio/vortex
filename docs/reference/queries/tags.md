@@ -23,8 +23,8 @@
 
 The symbol pickers know these kinds. A definition of any other kind is not listed by them:
 
-`class`, `constant`, `enum`, `field`, `function`, `interface`, `macro`, `module`, `section`,
-`struct`, `type`
+`class`, `constant`, `enum`, `field`, `function`, `interface`, `macro`, `method`, `module`,
+`section`, `struct`, `type`, `variable`
 
 ## Captures for Codex
 
@@ -41,8 +41,3 @@ Codex counts the lines of a language as code when its query has `@definition.fun
 
 The standard [predicates](highlights.md#predicates) work. `#strip!` and `#select-adjacent!` are
 accepted and have no effect.
-
-## Limitations
-
-- The symbol pickers leave out `@definition.method`, so methods of languages that capture them that
-  way, such as Go, Ruby and TypeScript, are missing without a language server.

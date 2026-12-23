@@ -339,4 +339,70 @@ mod tests {
         assert_eq!(what("Mode"), SymbolKind::Enum);
         assert_eq!(what("Shape"), SymbolKind::Interface);
     }
+
+    #[test]
+    fn methods_are_definitions_whatever_the_query_calls_them() {
+        let config = vortex_loader::config::default_lang_config();
+        let loader = Loader::new(config.try_into().unwrap());
+        // (file, source, the methods, the type they are in as the text has it)
+        let cases: [(&str, &str, &[&str], Option<&str>); 6] = [
+            (
+                "x.go",
+                "package x\n\ntype T struct{}\n\n// Doc.\nfunc (t *T) Shown() {}\n\nfunc (t T) hidden() {}\n",
+                &["Shown", "hidden"],
+                None,
+            ),
+            (
+                "x.rb",
+                "class T\n  # Doc.\n  def one\n  end\n\n  def self.two\n  end\nend\n",
+                &["one", "two"],
+                Some("T"),
+            ),
+            (
+                "x.ts",
+                "class T {\n  one() {}\n  two() {}\n}\n",
+                &["one", "two"],
+                Some("T"),
+            ),
+            (
+                "x.js",
+                "class T {\n  one() {}\n  two() {}\n}\n",
+                &["one", "two"],
+                Some("T"),
+            ),
+            (
+                "x.cs",
+                "class T {\n  void One() {}\n  void Two() {}\n}\n",
+                &["One", "Two"],
+                Some("T"),
+            ),
+            (
+                "x.rs",
+                "struct T;\nimpl T {\n    fn one(&self) {}\n    fn two(&self) {}\n}\n",
+                &["one", "two"],
+                None,
+            ),
+        ];
+        for (file, text, methods, container) in cases {
+            let sites = sites(
+                &loader,
+                Path::new(file),
+                &Rope::from(text),
+                OffsetEncoding::Utf8,
+            )
+            .unwrap_or_else(|| panic!("{file}: no tags query"));
+            let within = match container {
+                Some(name) => &find(&sites.definitions, name).unwrap().children,
+                None => &sites.definitions,
+            };
+            for method in methods {
+                let found = within.iter().find(|symbol| symbol.name == *method);
+                assert!(
+                    found.is_some_and(|symbol| symbol.callable),
+                    "{file}: {method}: {:?}",
+                    sites.definitions
+                );
+            }
+        }
+    }
 }
