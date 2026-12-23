@@ -67,7 +67,7 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
             .unwrap_or_else(|| ("Keys".to_string(), Vec::new()));
         let mut list = vec![
             ("j k, ↓ ↑", "move"),
-            ("C-d C-u", "half a page down, up"),
+            ("C-d C-u", "a page down, up"),
             ("gg ge, G", "first, last"),
         ];
         if self.section_keys {
