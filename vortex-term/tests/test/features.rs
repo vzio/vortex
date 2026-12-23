@@ -219,9 +219,9 @@ async fn a_frame_asked_for_does_not_wait_for_the_idle_timer() {
     for _ in 0..20 {
         app.editor.reset_idle_timer();
         let event = app.editor.wait_event();
-        match tokio::time::timeout(Duration::from_millis(15), event).await {
-            Ok(EditorEvent::Redraw) => return,
-            Ok(_) | Err(_) => (),
+        let event = tokio::time::timeout(Duration::from_millis(15), event).await;
+        if matches!(event, Ok(EditorEvent::Redraw)) {
+            return;
         }
     }
     panic!("no frame in 300 ms");
