@@ -520,3 +520,17 @@ fn a_word_over_the_end_of_a_chunk_is_found() {
     let found = found.iter().filter(|(_, active)| !active.is_empty());
     assert_eq!(found.count(), 1000);
 }
+
+/// The scanner of the Perl grammar went on for ever over a comment after a word at the end of the
+/// text, which no time limit of the parser stops.
+#[test]
+fn a_comment_at_the_end_of_a_perl_file_ends() {
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let loader = loader_with_scopes();
+        Edited::new(&loader, "perl", "foo # x");
+        done.send(()).unwrap();
+    });
+    let parsed = wait.recv_timeout(Duration::from_secs(30));
+    assert!(parsed.is_ok(), "the Perl grammar doesn't come to an end");
+}
