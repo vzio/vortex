@@ -845,7 +845,12 @@ pub(crate) fn picker(
         },
     ));
     let primary = columns.len() - 1;
-    let mut keys = vec![("Enter C-g", "the diff, at the hunk")];
+    // the watch session's list, without a source of commits, goes to the change itself
+    let enter_does = match source {
+        Some(_) => "the diff, at the hunk",
+        None => "go to the change",
+    };
+    let mut keys = vec![("Enter C-g", enter_does)];
     if source.is_some() {
         keys.push(("< >", "the file as it was before, after"));
     }
