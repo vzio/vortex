@@ -713,7 +713,10 @@ impl Application {
         if let Some(note) = self.editor.saving.take_note(doc_save_event.doc_id) {
             message = format!("{message} ({note})");
         }
-        self.editor.set_status(message);
+        match self.editor.saving.take_error(doc_save_event.doc_id) {
+            Some(error) => self.editor.set_error(error),
+            None => self.editor.set_status(message),
+        }
     }
 
     #[inline(always)]
