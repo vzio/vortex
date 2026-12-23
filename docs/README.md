@@ -12,6 +12,26 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 
 ## Guide
 
+### Git
+
+| Page | What it covers |
+| --- | --- |
+| [Git](guide/git/README.md) | Which feature answers which question |
+| [Diff view](guide/git/diff-view.md) | Two versions of a file side by side |
+| [Commit log](guide/git/commit-log.md) | Commits, and what they changed |
+| [Line and file history](guide/git/line-and-file-history.md) | The commits that changed a line or a file |
+| [Past versions](guide/git/past-versions.md) | A file as it was at a commit |
+| [Inline blame](guide/git/blame.md) | Who last changed a line |
+
+### Markdown
+
+| Page | What it covers |
+| --- | --- |
+| [Markdown](guide/markdown/README.md) | What Vortex does with Markdown files |
+| [Render mode](guide/markdown/render-mode.md) | Reading a file as a formatted page |
+| [Links](guide/markdown/links.md) | Following, completing and checking links |
+| [Writing](guide/markdown/writing.md) | Lists, tables, tasks and formatting |
+
 ## Reference
 
 | Page | What it lists |
@@ -19,5 +39,11 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | [Keymap](reference/keymap.md) | Every default key, by mode and menu |
 | [Commands](reference/commands.md) | Every command |
 | [Language support](reference/language-support.md) | What Vortex can do with each language |
+
+## Development
+
+| Page | What it covers |
+| --- | --- |
+| [Writing the documentation](development/documentation.md) | The rules these pages follow |
 
 [Credits](credits.md) names the projects and people that Vortex builds on.
