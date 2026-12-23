@@ -22,7 +22,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use tui::buffer::Buffer as Surface;
 use vortex_core::{Rope, Selection};
-use vortex_vcs::staging::{self, touches, LineHunk};
+use vortex_vcs::staging::{self, touches, HunkState, LineHunk};
 use vortex_vcs::{DiffProviderRegistry, FileChange};
 use vortex_view::{
     editor::{Action, ChangesConfig},
@@ -98,6 +98,12 @@ pub(crate) fn file_rows(change: &FileChange, versions: Versions, lockfile: bool)
         return alone(Body::Unchanged);
     }
 
+    // what is on disk is staged or isn't, hunk by hunk, as the diff view says; unsaved lines are
+    // in neither text
+    let states = (work == disk).then(|| {
+        let hunks: Vec<_> = hunks.iter().map(|(hunk, _)| hunk.clone()).collect();
+        staging::hunk_states(head, index, disk, &hunks)
+    });
     let staged = staging::line_hunks(head, index);
     let unstaged = staging::line_hunks(index, disk);
     let (unsaved, to_disk) = match buffer {
@@ -109,13 +115,22 @@ pub(crate) fn file_rows(change: &FileChange, versions: Versions, lockfile: bool)
     };
     let hunks = hunks
         .into_iter()
-        .map(|(line_hunk, row)| {
+        .enumerate()
+        .map(|(n, (line_hunk, row))| {
             let hunk = &line_hunk;
             // the lines of the hunk in the file on disk
             let on_disk = map_lines(&hunk.after, &to_disk);
+            let state = states.as_ref().map(|states| states[n]);
+            let (staged, unstaged) = match state {
+                Some(state) => (state != HunkState::Unstaged, state != HunkState::Staged),
+                None => (
+                    staged.iter().any(|s| touches(&s.before, &hunk.before)),
+                    unstaged.iter().any(|u| touches(&u.after, &on_disk)),
+                ),
+            };
             let mut marks = Marks {
-                staged: staged.iter().any(|s| touches(&s.before, &hunk.before)),
-                unstaged: unstaged.iter().any(|u| touches(&u.after, &on_disk)),
+                staged,
+                unstaged,
                 unsaved: unsaved.iter().any(|u| touches(&u.after, &hunk.after)),
                 review: None,
             };
