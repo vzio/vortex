@@ -333,6 +333,11 @@ async fn the_session_has_only_the_changes_made_since_the_watch_started() {
         rows.iter().all(|row| !row.contains("before the watch")),
         "{rows:#?}"
     );
+    // its keys say what Enter does here: it goes to the change, there is no diff
+    session.keys("?").await;
+    let help = super::git_log::screen_rows(&session.app).join("\n");
+    assert!(help.contains("go to the change"), "{help}");
+    assert!(!help.contains("the diff"), "{help}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

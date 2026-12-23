@@ -647,6 +647,10 @@ async fn lists_of_changes_have_no_header_their_totals_on_the_prompt_row_and_a_ke
     assert!(on_screen(&rows, "Changes"), "{rows:#?}");
     assert!(on_screen(&rows, "any key closes"), "{rows:#?}");
     assert!(on_screen(&rows, "open the file in a split"), "{rows:#?}");
+    // the keys move a whole page, and Enter here opens a diff
+    assert!(on_screen(&rows, "a page down, up"), "{rows:#?}");
+    assert!(!on_screen(&rows, "half a page"), "{rows:#?}");
+    assert!(on_screen(&rows, "the diff, at the hunk"), "{rows:#?}");
     // any key closes it, and the list is still there
     session.keys("j").await;
     let rows = session.rows();
