@@ -1,0 +1,34 @@
+title = "Drag the parenthesis"
+chapter = "yank-paste"
+kind = "learn"
+feature = "In move mode h and l move the selection sideways"
+lesson = """
+In move mode `h` and `l` also carry the selection along its line, one character
+per press: a bare cursor takes the character under it, and a count goes further.
+`j` and `k` still move the line, all in one visit to the mode, and the yank is
+left alone. (Moving sideways is a feature of this fork.)
+"""
+language = "python"
+start = '''
+def mean(xs):
+    return round(total) / len(xs, 2)
+    total = sum(xs)
+
+def last_index(xs):
+    return len(xs - 1)
+'''
+goal = '''
+def mean(xs):
+    total = sum(xs)
+    return round(total / len(xs), 2)
+
+def last_index(xs):
+    return len(xs) - 1
+'''
+hints = [
+  "One `return` comes too early, and two closing parentheses are in the wrong place. Moving a single one fixes the whole first `return`.",
+  "In move mode `j` moves the line down, and `l` or `h` drags the character under the cursor right or left, as far as the count says.",
+  "`jf)` to the first `)`, `;` to keep only the cursor, `Mj9l`. Then `<esc>`, `3j`, `gl` to the last `)`, and `M4h`.",
+]
+teach = "jf);Mj9l<esc>3jglM4h"
+naive = "jxdo    return round(total / len(xs), 2)<esc>3jgsvglcreturn len(xs) - 1<esc>"

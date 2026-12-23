@@ -100,8 +100,9 @@ can keep several texts at once. `<C-r>` followed by a register name pastes in in
 system clipboard works the same way with `<space>y` and `<space>p`. The lessons mention it, but
 no exercise touches your clipboard.
 
-To move whole lines a short way, this fork has a move mode: `M` starts it, `j` and `k` carry the
-selected lines down and up (with a count, further), and `<esc>` leaves it. Unlike `d` and `P`, it
+To move text a short way, this fork has a move mode: `M` starts it, `j` and `k` carry the
+selected lines down and up, `h` and `l` carry the selection left and right within its line (a bare
+cursor takes its character; with a count, further), and `<esc>` leaves it. Unlike `d` and `P`, it
 leaves the registers alone.
 
 Assumes: chapters 1-3.
