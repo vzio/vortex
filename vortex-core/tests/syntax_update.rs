@@ -390,7 +390,30 @@ fn an_update_highlights_what_a_new_parse_does() {
     }
 }
 
-/// The words of a comment in a comment, both looked into (`TODO`), are found out of order.
+/// The code of a doc comment is a piece per line, and so is a macro called in it. A comment in one
+/// of its lines is the macro's, and hides nothing of what comes after it.
+#[test]
+fn a_macro_in_a_doc_comment_has_all_its_lines() {
+    let loader = loader_with_scopes();
+    let source = "/// ```\n/// println!(\n///     \"{}\", /* TODO */ a,\n///     b\n/// );\n/// ```\nfn f() {}\n";
+    let text = Rope::from(source);
+    let language = loader.language_for_name("rust").unwrap();
+    let syntax = Syntax::new(text.slice(..), language, Duration::from_secs(60), &loader).unwrap();
+    let language_at = |what: &str| {
+        let at = source.find(what).unwrap() as u32;
+        let layer = syntax.layer(syntax.layer_for_byte_range(at, at));
+        loader.language(layer.language).config().language_id.clone()
+    };
+    for what in ["\"{}", "/* TODO", " a,", "b\n"] {
+        assert_eq!(language_at(what), "rust-format-args-macro", "{what:?}");
+    }
+    let todo = source.find("TODO").unwrap();
+    let mut edited = Edited::new(&loader, "rust", source);
+    edited.edit(&[(todo, todo + 1, "")]);
+    edited.edit(&[(todo + 9, todo + 9, "x")]);
+}
+
+/// A comment in a comment, both looked into (`TODO`), lies between two pieces of the outer one.
 #[test]
 fn an_update_keeps_what_is_in_nested_comments() {
     let loader = loader_with_scopes();
