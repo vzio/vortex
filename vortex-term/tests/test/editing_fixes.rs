@@ -112,3 +112,26 @@ async fn a_custom_clipboard_reads_the_primary_selection() -> anyhow::Result<()> 
 struct Holder {
     clipboard_provider: vortex_view::clipboard::ClipboardProvider,
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_symbol_picker_lists_methods() -> anyhow::Result<()> {
+    let file = tempfile::Builder::new().suffix(".go").tempfile()?;
+    std::fs::write(
+        file.path(),
+        "package p\n\ntype T struct{}\n\nfunc (t T) Shout() {}\n",
+    )?;
+    test_key_sequence(
+        &mut AppBuilder::new().with_file(file.path(), None).build()?,
+        Some("<space>s"),
+        Some(&|app| {
+            let rows = super::git_log::screen_rows(app);
+            assert!(
+                rows.iter()
+                    .any(|row| row.contains("method") && row.contains("Shout")),
+                "{rows:#?}"
+            );
+        }),
+        false,
+    )
+    .await
+}
