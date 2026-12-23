@@ -6,7 +6,7 @@ use vortex_view::Editor;
 
 use crate::commands::{self, MappableCommand};
 use crate::compositor::Compositor;
-use crate::ui::{overlay::overlaid, Picker, PickerColumn};
+use crate::ui::{glide, overlay::overlaid, Picker, PickerColumn};
 
 use super::{
     help, markdown_of,
@@ -63,10 +63,10 @@ impl MarkdownView {
         match command.name() {
             "move_visual_line_down" | "move_line_down" => self.move_reading(cx.editor, count),
             "move_visual_line_up" | "move_line_up" => self.move_reading(cx.editor, -count),
-            "page_cursor_half_down" => self.page_move(half),
-            "page_cursor_half_up" => self.page_move(-half),
-            "page_down" | "page_cursor_down" => self.page_move(full),
-            "page_up" | "page_cursor_up" => self.page_move(-full),
+            "page_cursor_half_down" => self.page_move(cx.editor, half),
+            "page_cursor_half_up" => self.page_move(cx.editor, -half),
+            "page_down" | "page_cursor_down" => self.page_move(cx.editor, full),
+            "page_up" | "page_cursor_up" => self.page_move(cx.editor, -full),
             "scroll_down" => self.scroll(cx.editor, count),
             "scroll_up" => self.scroll(cx.editor, -count),
             "goto_file_start" => {
@@ -102,14 +102,20 @@ impl MarkdownView {
         CommandResult::Taken
     }
 
-    /// `C-d`, `C-u`, `C-f`, `C-b`: the page and the reading line move together.
-    pub(super) fn page_move(&mut self, delta: isize) {
+    /// `C-d`, `C-u`, `C-f`, `C-b`: the page and the reading line move together, and the drawing
+    /// catches up with them.
+    pub(super) fn page_move(&mut self, editor: &Editor, delta: isize) {
+        let from = self.top;
         self.top = self.top.saturating_add_signed(delta).min(self.max_top());
         self.reading = self
             .reading
             .saturating_add_signed(delta)
             .min(self.len() - 1);
         self.keep_visible();
+        if self.top != from && glide::is_on(editor) {
+            let rows = self.top as isize - from as isize;
+            self.glide.scrolled(from, self.top, rows, self.height());
+        }
     }
 
     /// The mouse: the wheel scrolls, a click puts the reading line there (and selects the link
@@ -135,6 +141,10 @@ impl MarkdownView {
                 }
             }
             MouseEventKind::Down(MouseButton::Left) => {
+                // on what is seen there, during a glide
+                if let Some(shown) = self.glide.shown(self.top) {
+                    self.top = shown;
+                }
                 let line = self.top + (event.row - area.y) as usize;
                 if line < self.len() {
                     self.reading = line;

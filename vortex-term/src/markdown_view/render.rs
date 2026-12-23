@@ -73,6 +73,11 @@ impl MarkdownView {
         self.lay_out(editor);
         self.apply_search();
         self.clamp();
+        let rest = self.top;
+        let top = self
+            .glide
+            .frame(rest, |rows| rest.saturating_add_signed(-rows))
+            .unwrap_or(rest);
         let theme = &editor.theme;
         let background = theme.get("ui.background");
         surface.clear_with(area, background);
@@ -85,7 +90,7 @@ impl MarkdownView {
         let prose_right = (columns.left + columns.widths.prose as u16).min(right);
         let page = &self.laid.as_ref().unwrap().page;
         for row in 0..self.height() {
-            let index = self.top + row;
+            let index = top + row;
             let Some(line) = page.lines.get(index) else {
                 break;
             };

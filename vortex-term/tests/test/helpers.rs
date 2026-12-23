@@ -334,6 +334,10 @@ pub fn test_editor_config() -> vortex_view::editor::Config {
         // No dashboard over the empty buffer or instead of the file picker of
         // `vx <folder>`: the tests of the dashboard turn it on.
         dashboard: vortex_view::editor::DashboardStartup::Never,
+        // A scroll shows where it went at once: the tests of the glides turn them on.
+        animations: vortex_view::editor::AnimationsConfig {
+            scroll: vortex_view::animations::Animation::Off,
+        },
         // Codex's animations are off: existing tests see the snapping views as before; the
         // animation tests turn them on.
         codex: vortex_view::editor::CodexConfig {

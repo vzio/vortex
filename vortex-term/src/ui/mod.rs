@@ -3,6 +3,7 @@ pub mod diff_view;
 pub(crate) mod document;
 pub(crate) mod editor;
 pub mod explorer;
+pub mod glide;
 pub mod glitch;
 pub mod hex_view;
 mod info;

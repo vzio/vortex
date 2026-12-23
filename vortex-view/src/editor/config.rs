@@ -19,12 +19,14 @@ use vortex_core::{
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+mod animations;
 mod gutters;
 mod pickers;
 mod startup;
 mod statusline;
 mod vcs;
 mod whitespace;
+pub use animations::*;
 pub use gutters::*;
 pub use pickers::*;
 pub use startup::*;
@@ -167,6 +169,8 @@ pub struct Config {
     pub file_explorer: FileExplorerConfig,
     /// File tree overlay, opened with `space e` and `space E` (fork feature).
     pub explorer: ExplorerConfig,
+    /// The animations of the editor's own windows. (Codex has its own in `codex.animations`.)
+    pub animations: AnimationsConfig,
     /// Codex, the book of the repository (fork feature).
     pub codex: CodexConfig,
     /// Whether `vx` and `vx <folder>` open on the dashboard rather than an empty buffer or the
@@ -616,6 +620,7 @@ impl Default for Config {
             file_picker: FilePickerConfig::default(),
             file_explorer: FileExplorerConfig::default(),
             explorer: ExplorerConfig::default(),
+            animations: AnimationsConfig::default(),
             codex: CodexConfig::default(),
             dashboard: DashboardStartup::Auto,
             markdown_view: MarkdownViewStartup::Browse,
