@@ -512,6 +512,16 @@ fn status(repo: &Repository, f: impl Fn(Result<FileChange>) -> bool) -> Result<(
                 alone.push(FileChange::Deleted { path: from_path });
                 alone.push(FileChange::Untracked { path: to_path });
             }
+            // what was staged of the file before it moved: compared to HEAD, it is one change
+            FileChange::Renamed { from_path, to_path } => {
+                alone.push(match staged.remove(&from_path) {
+                    Some(FileChange::Added { .. }) => FileChange::Untracked { path: to_path },
+                    Some(FileChange::Renamed { from_path, .. }) => {
+                        FileChange::Renamed { from_path, to_path }
+                    }
+                    _ => FileChange::Renamed { from_path, to_path },
+                });
+            }
             change => alone.push(change),
         }
     }

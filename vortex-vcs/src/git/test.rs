@@ -280,6 +280,39 @@ fn status_lists_staged_renames() {
     assert_eq!(changed_files(repo), [("renamed", "b.txt -> c.txt".into())]);
 }
 
+/// A file that was staged, then moved on disk, is one change compared to HEAD.
+#[test]
+fn status_of_a_staged_file_that_moved_is_one_change() {
+    let text = "one\ntwo\nthree\nfour\n";
+    // new in the index: the name it had there is nowhere now
+    let temp_git = committed_repo();
+    let repo = temp_git.path();
+    write(repo, "new.txt", text);
+    exec_git_cmd("add new.txt", repo);
+    std::fs::rename(repo.join("new.txt"), repo.join("moved.txt")).unwrap();
+    assert_eq!(changed_files(repo), [("untracked", "moved.txt".into())]);
+
+    // changed, or moved, in the index
+    for staged in ["add a.txt", "mv a.txt b.txt"] {
+        let temp_git = empty_git_repo();
+        let repo = temp_git.path();
+        write(repo, "a.txt", text);
+        create_commit(repo, true);
+        write(repo, "a.txt", &format!("{text}five\n"));
+        exec_git_cmd("add a.txt", repo);
+        exec_git_cmd(staged, repo);
+        let name = if staged.starts_with("mv") {
+            "b.txt"
+        } else {
+            "a.txt"
+        };
+        std::fs::rename(repo.join(name), repo.join("c.txt")).unwrap();
+        let changes = changed_files(repo);
+        assert_eq!(changes.len(), 1, "{staged}: {changes:?}");
+        assert_eq!(changes[0].0, "renamed", "{staged}");
+    }
+}
+
 /// `git rm --cached` leaves the file on disk, which isn't the new place of another one that is
 /// gone, however alike they are.
 #[test]
