@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::cmp::Reverse;
 use std::iter::{self, from_fn, Peekable};
 use std::mem::take;
@@ -11,13 +12,13 @@ use ropey::RopeSlice;
 
 use crate::config::{LanguageConfig, LanguageLoader};
 use crate::highlighter::Highlight;
-use crate::incremental::{uses_supertypes, Edits, Found, Mapper};
+use crate::incremental::{uses_supertypes, Cursor, Edits, Found, Mapper};
 use crate::locals::Locals;
 use crate::parse::{Change, LayerUpdateFlags};
-use crate::{Injection, Language, Layer, LayerData, Range, Syntax, TREE_SITTER_MATCH_LIMIT};
+use crate::{Injection, Language, Layer, LayerData, Range, Syntax};
 use tree_sitter::{
     query::{self, InvalidPredicateError, UserPredicate},
-    Capture, Grammar, InactiveQueryCursor, MatchedNodeIdx, Node, Pattern, Query, QueryMatch, Tree,
+    Capture, Grammar, MatchedNodeIdx, Node, Pattern, Query, QueryMatch, Tree,
 };
 
 const SHEBANG: &str = r"#!\s*(?:\S*[/\\](?:env\s+(?:\-\S+\s+)*)?)?([^\s\.\d]+)";
@@ -205,10 +206,12 @@ impl InjectionsQuery {
         [&self.injection_query, &self.local_query]
             .into_iter()
             .any(|query| {
-                let mut cursor = InactiveQueryCursor::new(0..u32::MAX, TREE_SITTER_MATCH_LIMIT)
-                    .execute_query(query, &tree.root_node(), source);
+                let gave_up = Cell::new(false);
+                let mut cursor =
+                    Cursor::new(query, &tree.root_node(), 0..u32::MAX, source, &gave_up);
                 while cursor.next_match().is_some() {}
-                cursor.reuse().did_exceed_match_limit()
+                drop(cursor);
+                gave_up.get()
             })
     }
 
@@ -311,12 +314,10 @@ impl InjectionsQuery {
         within: Range,
         source: RopeSlice,
         loader: &impl LanguageLoader,
+        gave_up: &Cell<bool>,
     ) -> Vec<Found<(Pattern, Language)>> {
-        let mut cursor = InactiveQueryCursor::new(within, TREE_SITTER_MATCH_LIMIT).execute_query(
-            &self.injection_query,
-            &tree.root_node(),
-            source,
-        );
+        let query = &self.injection_query;
+        let mut cursor = Cursor::new(query, &tree.root_node(), within, source, gave_up);
         let mut found = Vec::new();
         while let Some(query_match) = cursor.next_match() {
             let contents = query_match.nodes_for_capture(self.injection_content_capture.unwrap());
@@ -359,12 +360,9 @@ impl InjectionsQuery {
         within: Range,
         source: RopeSlice<'a>,
         loader: &'a impl LanguageLoader,
+        gave_up: &'a Cell<bool>,
     ) -> impl Iterator<Item = InjectionQueryMatch<'a>> + 'a {
-        let mut cursor = InactiveQueryCursor::new(within, TREE_SITTER_MATCH_LIMIT).execute_query(
-            &self.injection_query,
-            node,
-            source,
-        );
+        let mut cursor = Cursor::new(&self.injection_query, node, within, source, gave_up);
         let injection_content_capture = self.injection_content_capture.unwrap();
         let iter = iter::from_fn(move || loop {
             let (query_match, node_idx) = cursor.next_matched_node()?;
@@ -462,6 +460,7 @@ impl Syntax {
             true => change.regions.for_supertypes(),
             false => change.regions.clone(),
         };
+        let gave_up = Cell::new(false);
         if let Some((old_tree, old_source)) = &change.before {
             let edits = change.edits;
             regions.settle(
@@ -469,14 +468,14 @@ impl Syntax {
                 &tree,
                 true,
                 |range| {
-                    let mut found = query.found(old_tree, range, *old_source, loader);
+                    let mut found = query.found(old_tree, range, *old_source, loader, &gave_up);
                     for found in &mut found {
                         found.start = edits.map_start(found.start);
                         found.end = edits.map_end(found.end).max(found.start);
                     }
                     found
                 },
-                |range| query.found(&tree, range, source, loader),
+                |range| query.found(&tree, range, source, loader, &gave_up),
             );
         }
 
@@ -507,7 +506,7 @@ impl Syntax {
                 }
                 // what a match has outside the region is kept
                 let matches = query
-                    .execute(&tree.root_node(), region.clone(), source, loader)
+                    .execute(&tree.root_node(), region.clone(), source, loader, &gave_up)
                     .filter(|found| {
                         let node = found.node.byte_range();
                         node.start < region.end && region.start < node.end
@@ -551,6 +550,7 @@ impl Syntax {
         layer_data.ranges = parent_ranges;
         layer_data.parse_tree = Some(tree);
         layer_data.injections = injections;
+        layer_data.incomplete |= gave_up.get();
     }
 
     /// Keeps an injection outside the regions looked up again, unless its text was deleted.
@@ -670,6 +670,7 @@ impl Syntax {
             ranges: Vec::new(),
             injections: Vec::new(),
             combined,
+            incomplete: false,
             flags: LayerUpdateFlags::default(),
             parent: Some(parent),
             locals: Locals::default(),

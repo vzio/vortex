@@ -12,12 +12,67 @@
 //!
 //! All of this is about the nodes a tree shows. The hidden ones around them say what supertype a
 //! node is of, so a query that asks for that ([`uses_supertypes`]) runs over the whole layer.
+//!
+//! And all of it needs the queries to find what there is. In a broken text one may have too many
+//! matches under way and give some up ([`Cursor`]): the layer is then looked at as a whole after
+//! the next edit, until none does.
 
+use std::cell::Cell;
 use std::cmp::Reverse;
+use std::ops::{Deref, DerefMut};
 
-use tree_sitter::{InputEdit, Node, Tree, TreeCursor};
+use ropey::RopeSlice;
+use tree_sitter::{
+    InactiveQueryCursor, InputEdit, Node, Query, QueryCursor, RopeInput, Tree, TreeCursor,
+};
 
-use crate::Range;
+use crate::{Range, TREE_SITTER_MATCH_LIMIT};
+
+/// The matches of a query rooted in a range. It follows [`TREE_SITTER_MATCH_LIMIT`] of them at
+/// once and gives up on others: `gave_up` says so when the cursor is dropped.
+pub(crate) struct Cursor<'a, 'tree, 'b> {
+    cursor: Option<QueryCursor<'a, 'tree, RopeInput<'a>>>,
+    gave_up: &'b Cell<bool>,
+}
+
+impl<'a, 'tree, 'b> Cursor<'a, 'tree, 'b> {
+    pub fn new(
+        query: &'a Query,
+        node: &Node<'tree>,
+        within: Range,
+        source: RopeSlice<'a>,
+        gave_up: &'b Cell<bool>,
+    ) -> Self {
+        let cursor = InactiveQueryCursor::new(within, TREE_SITTER_MATCH_LIMIT);
+        Self {
+            cursor: Some(cursor.execute_query(query, node, source)),
+            gave_up,
+        }
+    }
+}
+
+impl<'a, 'tree> Deref for Cursor<'a, 'tree, '_> {
+    type Target = QueryCursor<'a, 'tree, RopeInput<'a>>;
+
+    fn deref(&self) -> &Self::Target {
+        self.cursor.as_ref().unwrap()
+    }
+}
+
+impl DerefMut for Cursor<'_, '_, '_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.cursor.as_mut().unwrap()
+    }
+}
+
+impl Drop for Cursor<'_, '_, '_> {
+    fn drop(&mut self) {
+        let cursor = self.cursor.take().unwrap();
+        if cursor.reuse().did_exceed_match_limit() {
+            self.gave_up.set(true);
+        }
+    }
+}
 
 /// The positions of a text before an edit, and after.
 ///
