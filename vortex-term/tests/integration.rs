@@ -86,6 +86,7 @@ mod test {
     mod modes;
     mod move_lines;
     mod movement;
+    mod packaging;
     mod palette;
     mod past_closing;
     mod past_insert;
