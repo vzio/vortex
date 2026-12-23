@@ -101,8 +101,7 @@ theme = "gruvbox"
   It is not remembered for the next run.
 - The dashboard and the diff view use the main theme.
 - A theme's effects come with it.
-- A language theme is read once, the first time it is shown. After a change to its file, start
-  Vortex again: `:config-reload` does not read it.
+- A language theme is read the first time it is shown, and again after `:config-reload`.
 - A language theme that fails to load, or has no `ui.selection`, leaves the main theme in place and
   writes a warning to the log.
 
