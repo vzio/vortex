@@ -79,8 +79,8 @@ The workspace's file is applied over yours:
 - `theme` in the workspace's file replaces yours, and its `[keys]` are bound after yours.
 - `[editor.workspace-trust]` in a workspace's file is ignored.
 
-An error in either file leaves both unused. The workspace's file is read only when your own
-configuration file exists; it may be empty.
+An error in either file leaves both unused. The workspace's file applies also when you have no
+configuration file of your own.
 
 ## Settings that languages override
 
