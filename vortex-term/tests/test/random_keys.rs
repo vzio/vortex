@@ -1,7 +1,7 @@
 //! Random keys and commands in the whole editor, on generated files (see
 //! docs/development/testing.md). After each step the selections are in the text and on whole
-//! characters; at the end undoing everything gives the original text, redoing it the last one, a
-//! save writes it, and the syntax tree highlights what a new parse does.
+//! characters; at the end undoing everything gives the original text, redoing it the last one with
+//! its bookmarks, a save writes it, and the syntax tree highlights what a new parse does.
 
 use std::cell::RefCell;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -56,7 +56,6 @@ impl Random {
 /// The commands of the default keys that aren't typed: other screens, other files, programs and
 /// what lasts longer than the text. A part of a name leaves out every command that has it.
 const LEFT_OUT: &[&str] = &[
-    "bookmark",
     "buffer",
     "clipboard",
     "code_action",
@@ -87,7 +86,6 @@ const LEFT_OUT: &[&str] = &[
     "line_history",
     "macro",
     "markdown_view",
-    "move_lines",
     "picker",
     "rename_symbol",
     "rerun",
@@ -180,7 +178,7 @@ impl Keys {
             }
             for keys in bindings {
                 let keys: String = keys.iter().map(|key| key.key_sequence_format()).collect();
-                // the sticky modes take the keys after them, and what they have is elsewhere too
+                // the sticky modes take the keys after them (see `step`)
                 if !keys.starts_with(['Z', 'M']) && !keys.starts_with("<space>w") {
                     commands.push((name.clone(), keys));
                 }
@@ -199,7 +197,7 @@ impl Keys {
                 .map(|_| *random.one(&INSERTED))
                 .collect::<String>()
         };
-        match random.below(20) {
+        match random.below(22) {
             0..=2 => {
                 let enter = random.one(&["i", "a", "I", "A", "o", "O", "c"]);
                 return format!("{enter}{}<esc>", insert(random));
@@ -217,6 +215,20 @@ impl Keys {
                         "%S\\s<ret>",
                     ])
                     .to_string();
+            }
+            // lines and selections that move, and pages that glide while the next key comes
+            sticky @ 5..=6 => {
+                let (mode, keys): (_, &[&str]) = match sticky {
+                    5 => ("M", &["h", "j", "k", "l", "l", "2h", "3l", "2j", "9k"]),
+                    _ => (
+                        "Z",
+                        &["<C-d>", "<C-u>", "<C-f>", "<C-b>", "j", "k", "t", "b"],
+                    ),
+                };
+                let moves: String = (0..1 + random.below(4))
+                    .map(|_| *random.one(keys))
+                    .collect();
+                return format!("{mode}{moves}<esc>");
             }
             _ => (),
         }
@@ -312,6 +324,14 @@ thread_local! {
     static PANIC: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
+/// The bookmarks of the document in focus, with their lines.
+fn bookmarks(app: &Application) -> Vec<(u64, usize)> {
+    let doc = vortex_view::current_ref!(app.editor).1;
+    let mut marks: Vec<_> = doc.bookmarks.lines(doc.text().slice(..)).collect();
+    marks.sort();
+    marks
+}
+
 /// Every view's selections and place in its text.
 fn check_selections(app: &Application) -> Result<(), String> {
     for (view, _) in app.editor.tree.views() {
@@ -343,6 +363,11 @@ fn check_selections(app: &Application) -> Result<(), String> {
             .all(|two| two[0].to() <= two[1].from());
         if !sorted {
             return Err(format!("{selection:?} overlap or are not in order"));
+        }
+        let mut marked: Vec<_> = doc.bookmarks.lines(text).map(|(_, line)| line).collect();
+        marked.sort();
+        if marked.windows(2).any(|two| two[0] == two[1]) {
+            return Err(format!("two bookmarks on a line: {marked:?}"));
         }
         let anchor = doc.view_offset(view.id).anchor;
         if anchor > len {
@@ -417,6 +442,8 @@ async fn play(case: &Case) -> Result<Played, String> {
     config.editor.idle_timeout = Duration::from_millis(5);
     // a save writes the text, not a formatted one
     config.editor.auto_format = false;
+    // keys come while a page still glides
+    config.editor.animations.scroll = true.into();
     let mut app = AppBuilder::new()
         .with_config(config)
         .with_file(&path, None)
@@ -466,6 +493,7 @@ async fn play(case: &Case) -> Result<Played, String> {
     };
 
     // everything undone and redone
+    let marks = bookmarks(&app);
     let (count, original) = steps_of(&mut app, true);
     if original != case.text {
         return Err(format!("undone: {original:?}, not {:?}", case.text));
@@ -483,6 +511,10 @@ async fn play(case: &Case) -> Result<Played, String> {
     let redone = vortex_view::current_ref!(app.editor).1.text().to_string();
     if redone != text {
         return Err(format!("redone: {redone:?}, not {text:?}"));
+    }
+    let again = bookmarks(&app);
+    if again != marks {
+        return Err(format!("bookmarks: {again:?}, not {marks:?} in {text:?}"));
     }
     check_syntax(vortex_view::current_ref!(app.editor).1, &loader)
         .map_err(|err| format!("redone: {err}"))?;
