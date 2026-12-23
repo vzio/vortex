@@ -9,7 +9,7 @@ use futures_util::FutureExt;
 use vortex_core::command_line::Token;
 use vortex_core::encoding::Encoding;
 use vortex_core::syntax::config::LanguageServerFeature;
-use vortex_stdx::faccess::{copy_metadata, readonly};
+use vortex_stdx::faccess::{copy_metadata, readonly, same_file};
 use vortex_vcs::DiffProviderRegistry;
 
 use std::fmt::Display;
@@ -267,6 +267,42 @@ impl Document {
         // futures_util::future::Ready<_>,
     }
 
+    /// The file a save to `path` (the document's own file without one) writes, when nothing
+    /// refuses it. Without `force`, a save replaces no other file and no change that something else
+    /// made to the document's own, and it creates no directory.
+    pub fn check_save(&mut self, path: Option<&Path>, force: bool) -> Result<PathBuf, Error> {
+        let path = match (path, &self.path) {
+            (Some(path), _) => vortex_stdx::path::canonicalize(path),
+            (None, Some(path)) => path.clone(),
+            (None, None) => bail!("Can't save with no path set!"),
+        };
+        let shown = || vortex_stdx::path::get_relative_path(&path).display().to_string();
+        if path.is_dir() {
+            bail!("can't write to {}: it is a directory", shown());
+        }
+        if force {
+            return Ok(path);
+        }
+        let own = self
+            .path
+            .as_ref()
+            .is_some_and(|own| *own == path || same_file(own, &path));
+        if !own && path.exists() {
+            bail!("{} already exists: ! overwrites it", shown());
+        }
+        // Only a real change of the content counts, not a new modification time.
+        if own && self.disk_change() == DiskChange::Changed {
+            bail!(
+                "{} changed on disk: :reload to load it, or :write! to overwrite it",
+                self.display_name()
+            );
+        }
+        if path.parent().is_some_and(|parent| !parent.exists()) {
+            bail!("can't save file, parent directory does not exist (use :w! to create it)");
+        }
+        Ok(path)
+    }
+
     /// The `Document`'s text is encoded according to its encoding and written to the file located
     /// at its `path()`.
     fn save_impl(
@@ -286,15 +322,7 @@ impl Document {
         // state without blocking any further edits.
         let text = self.text().clone();
 
-        let path = match path {
-            Some(path) => vortex_stdx::path::canonicalize(path),
-            None => {
-                if self.path.is_none() {
-                    bail!("Can't save with no path set!");
-                }
-                self.path.as_ref().unwrap().clone()
-            }
-        };
+        let path = self.check_save(path.as_deref(), force)?;
 
         let identifier = self.path().map(|_| self.identifier());
         let language_servers: Vec<_> = self.language_servers.values().cloned().collect();
@@ -305,16 +333,6 @@ impl Document {
         let atomic_save = self.config.load().atomic_save;
 
         let encoding_with_bom_info = (self.encoding, self.has_bom);
-
-        // Protect against overwriting changes made externally. Only a real change of the
-        // content counts, not a new modification time.
-        if !force && self.path.as_ref() == Some(&path) && self.disk_change() == DiskChange::Changed
-        {
-            bail!(
-                "{} changed on disk: :reload to load it, or :write! to overwrite it",
-                self.display_name()
-            );
-        }
 
         // We encode the file according to the `Document`'s encoding.
         let future = async move {

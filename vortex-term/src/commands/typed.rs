@@ -324,7 +324,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "write!",
         aliases: &["w!"],
-        doc: "Force write changes to disk creating necessary subdirectories. Accepts an optional path (:write! some/path.txt)",
+        doc: "Force write changes to disk, over a file that exists or changed on disk too, creating necessary subdirectories. Accepts an optional path (:write! some/path.txt)",
         fun: force_write,
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
@@ -350,7 +350,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "write-buffer-close!",
         aliases: &["wbc!"],
-        doc: "Force write changes to disk creating necessary subdirectories and close the buffer. Accepts an optional path (:write-buffer-close! some/path.txt)",
+        doc: "Force write changes to disk, over a file that exists or changed on disk too, creating necessary subdirectories, and close the buffer. Accepts an optional path (:write-buffer-close! some/path.txt)",
         fun: force_write_buffer_close,
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
@@ -1872,7 +1872,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "move!",
         aliases: &["mv!"],
-        doc: "Move the current buffer and its file to a different path, creating necessary directories.",
+        doc: "Move the current buffer and its file to a different path, over a file that exists too, creating necessary directories.",
         fun: force_move_buffer,
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
