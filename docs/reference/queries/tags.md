@@ -1,0 +1,48 @@
+# Tags
+
+`tags.scm` marks the definitions of a file. It gives symbols when no language server does:
+
+- `space s` lists the symbols of the file, and `space S` those of the workspace: see [Language
+  servers](../../guide/language-servers.md#symbols).
+- [Codex](../../guide/codex/README.md) and its [facts](../../guide/codex/facts.md) are built on it.
+
+```scheme
+(function_item
+  name: (identifier) @name) @definition.function
+
+(struct_item
+  name: (type_identifier) @name) @definition.struct
+```
+
+## Captures
+
+| Capture | What it is |
+| --- | --- |
+| `@definition.KIND` | A definition |
+| `@name` | Its name. Without it, the whole definition is shown as the name |
+
+The symbol pickers know these kinds. A definition of any other kind is not listed by them:
+
+`class`, `constant`, `enum`, `field`, `function`, `interface`, `macro`, `module`, `section`,
+`struct`, `type`
+
+## Captures for Codex
+
+| Capture | What it is |
+| --- | --- |
+| `@import` | A name that the file imports. A language server is asked where it comes from |
+| `@reference.call` | A call, counted when a server does not resolve calls |
+| `@public` | A name that can be seen outside its file or module. A query that has this capture says that every other name is private |
+
+Codex counts the lines of a language as code when its query has `@definition.function` or
+`@definition.method`.
+
+## Predicates
+
+The standard [predicates](highlights.md#predicates) work. `#strip!` and `#select-adjacent!` are
+accepted and have no effect.
+
+## Limitations
+
+- The symbol pickers leave out `@definition.method`, so methods of languages that capture them that
+  way, such as Go, Ruby and TypeScript, are missing without a language server.

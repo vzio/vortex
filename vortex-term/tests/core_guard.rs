@@ -1,4 +1,5 @@
-//! What keeps the core in the shape `docs/architecture.md` describes, checked in the sources:
+//! What keeps the core in the shape `docs/development/architecture.md` describes, checked in the
+//! sources:
 //!
 //! - **State has an owner.** A session's state is a field of the editor, a document, a screen or
 //!   the application, or in their [`Extensions`](vortex_view::extensions::Extensions); a static

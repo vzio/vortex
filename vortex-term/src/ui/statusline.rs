@@ -433,7 +433,7 @@ where
 }
 
 /// `SH` while a shell runs: a terminal's window shows its own; the other windows the scratch
-/// terminal's (`C-t`), also while it is hidden. Its color says what the shell does: at the
+/// terminal's (`C-space`), also while it is hidden. Its color says what the shell does: at the
 /// prompt, running a command, or how the last command ended (until its window is focused).
 fn render_shell<'a, F>(context: &mut RenderContext<'a>, write: F)
 where
@@ -467,9 +467,7 @@ where
     write(context, Span::styled(" SH ", style));
 }
 
-/// The debug session: `DBG running`, `DBG stopped: breakpoint`, `DBG exited 3` (kept after the
-/// session ended, until the next one starts).
-/// Watch mode (fork feature): `WATCH following`, `WATCH 3 new`, `WATCH paused`.
+/// A watch session that was left and still watches: `●` and the changes made since.
 fn render_watch<'a, F>(context: &mut RenderContext<'a>, write: F)
 where
     F: Fn(&mut RenderContext<'a>, Span<'a>) + Copy,
@@ -479,6 +477,8 @@ where
     }
 }
 
+/// The debug session: `DBG running`, `DBG stopped: breakpoint`, `DBG exited 3` (kept after the
+/// session ended, until the next one starts).
 fn render_debug<'a, F>(context: &mut RenderContext<'a>, write: F)
 where
     F: Fn(&mut RenderContext<'a>, Span<'a>) + Copy,

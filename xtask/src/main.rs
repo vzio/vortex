@@ -1,3 +1,4 @@
+mod docs;
 mod path;
 
 use std::{env, error::Error};
@@ -549,6 +550,8 @@ Usage: Run with `cargo xtask <task>`, eg. `cargo xtask theme-check`.
                                    winning capture per span for an arbitrary input file.
         theme-check [themes]       Check that the theme files in runtime/themes/ are valid for the
                                    given themes, or all themes if none are specified.
+        docs                       Write the tables of docs/reference/ that come from the code: the
+                                   default keys, the commands and what each language supports.
 "
         );
     }
@@ -564,6 +567,7 @@ fn main() -> Result<(), DynError> {
             "indent-check" => tasks::indentcheck(args)?,
             "highlight-check" => tasks::highlightcheck(args)?,
             "theme-check" => tasks::themecheck(args)?,
+            "docs" => docs::write()?,
             invalid => return Err(format!("Invalid task name: {}", invalid).into()),
         },
     };

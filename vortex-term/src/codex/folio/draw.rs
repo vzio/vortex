@@ -151,7 +151,7 @@ pub fn ink_style(theme: &vortex_view::Theme, ink: Ink) -> Style {
 }
 
 /// A relation's style by where it comes from: a server's in its kind's style, yours, new and gone
-/// ones in their own (see FORK.md, "Folio documents"); gone ones dimmed too.
+/// ones in their own (see docs/guide/codex/folio-documents.md); gone ones dimmed too.
 fn origin_style(theme: &vortex_view::Theme, origin: layout::Origin, found: Style) -> Style {
     match origin {
         layout::Origin::Found => found,

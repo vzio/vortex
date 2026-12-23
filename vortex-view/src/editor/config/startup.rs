@@ -104,9 +104,9 @@ impl<'de> Deserialize<'de> for Ignored {
     }
 }
 
-/// When a Markdown buffer opens in the render mode (fork feature, see FORK.md, "Markdown render
-/// mode"): when browsing (the file tree, the command line, a link in the render mode), always, or
-/// never (the toggle still works).
+/// When a Markdown buffer opens in the render mode (see docs/guide/markdown/render-mode.md): when
+/// browsing (the file tree, the command line, a link in the render mode), always, or never (the
+/// toggle still works).
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum MarkdownViewStartup {

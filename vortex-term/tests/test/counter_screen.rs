@@ -1,7 +1,7 @@
 //! A kind of screen that exists only here: it opens, draws, takes keys, is covered, closes and
 //! comes back through `ga`, and nothing in the editor knows of it but the line that registers it.
-//! A screen of the editor needs no more than what is in this file (docs/architecture.md, "Adding
-//! a screen").
+//! A screen of the editor needs no more than what is in this file
+//! (docs/development/architecture.md, "Adding a screen").
 
 use std::path::{Path, PathBuf};
 

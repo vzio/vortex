@@ -165,8 +165,7 @@ impl<'de> Deserialize<'de> for GlobSet {
 
 #[derive(Debug, PartialEq, Eq, Hash)]
 pub enum FileType {
-    /// The extension of the file, either the `Path::extension` or the full
-    /// filename if the file does not have an extension.
+    /// The extension of the file (`Path::extension`). A file without one matches only a glob.
     Extension(String),
     /// A Unix-style path glob. This is compared to the file's absolute path, so
     /// it can be used to detect files based on their directories. If the glob
@@ -624,7 +623,7 @@ pub struct SoftWrap {
     /// Maximum number of indentation that can be carried over from the previous line when softwrapping.
     /// If a line is indented further then this limit it is rendered at the start of the viewport instead.
     ///
-    /// This is automatically hard-limited to a quarter of the viewport to ensure correct display on small views.
+    /// This is automatically hard-limited to two fifths of the viewport to ensure correct display on small views.
     ///
     /// Default to 40
     pub max_indent_retain: Option<u16>,

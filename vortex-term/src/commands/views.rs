@@ -34,7 +34,7 @@ pub(super) fn codex_folder(cx: &mut Context) {
 }
 
 /// `space o`: the diagram block of the Folio document under the cursor, shown in the Folio window
-/// and bound to it (see FORK.md, "Folio documents").
+/// and bound to it (see docs/guide/codex/folio-documents.md).
 pub(super) fn folio_load(cx: &mut Context) {
     if let Err(error) = crate::folios::commands::load(cx.editor) {
         cx.editor.set_error(error.to_string());

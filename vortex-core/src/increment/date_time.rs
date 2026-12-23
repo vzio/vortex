@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 /// Increment a Date or DateTime
 ///
 /// If just a Date is selected the day will be incremented.
-/// If a DateTime is selected the second will be incremented.
+/// If a DateTime or a time is selected the minute will be incremented.
 pub fn increment(selected_text: &str, amount: i64) -> Option<String> {
     if selected_text.is_empty() {
         return None;

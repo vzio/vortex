@@ -12,6 +12,7 @@ repository.workspace = true
 
 [dependencies]
 vortex-core = { path = "../vortex-core" }
+vortex-term = { path = "../vortex-term" }
 vortex-view = { path = "../vortex-view" }
 vortex-stdx = { path = "../vortex-stdx" }
 ropey.workspace = true

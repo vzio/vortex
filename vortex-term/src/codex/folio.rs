@@ -17,12 +17,12 @@
 //! - **Stories**: a symbol with its users (the functions or files its references are in), its
 //!   callers, its callees or its implementations. They are added as the answers arrive
 //!   (references stream in), until the relation is answered and the map holds it.
-//! - **Bound to a document**: the window can show a diagram block of a Folio document instead
-//!   (see `crate::folios` and FORK.md, "Folio documents"). The block's text is then the one
+//! - **Bound to a document**: the window can show a diagram block of a Folio document instead (see
+//!   `crate::folios` and docs/guide/codex/folio-documents.md). The block's text is then the one
 //!   source of truth: the window's Folio is made from it whenever it changes (a hand edit, an
-//!   undo), and what the window does (a send, a story, `d`) is written into it at once, as an
-//!   edit of the document. The session's own Folio is set aside meanwhile, and comes back when
-//!   the block is let go ([`unbind`]).
+//!   undo), and what the window does (a send, a story, `d`) is written into it at once, as an edit
+//!   of the document. The session's own Folio is set aside meanwhile, and comes back when the block
+//!   is let go ([`unbind`]).
 
 pub mod screen;
 

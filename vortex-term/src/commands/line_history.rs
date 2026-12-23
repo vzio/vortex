@@ -1,7 +1,7 @@
 //! Line history (`Space L`, `:line-history`): the commits that changed the cursor's line or the
 //! selected lines, in the commit log's picker; and file history (`%` then `Space L`,
-//! `:file-history`), the commits that changed the file (see `FORK.md`). `%` in the picker
-//! switches between the two.
+//! `:file-history`), the commits that changed the file (see
+//! docs/guide/git/line-and-file-history.md). `%` in the picker switches between the two.
 //!
 //! The lines are mapped from the buffer to HEAD through the buffer's diff against HEAD (the one
 //! the gutter shows); the walk of [`vortex_vcs::line_history`] follows them back from there on a

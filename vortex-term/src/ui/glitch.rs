@@ -1,4 +1,4 @@
-//! The glitch (see FORK.md, "Theme effects"): a reusable effect that makes cells of the screen show
+//! The glitch (see docs/reference/themes.md): a reusable effect that makes cells of the screen show
 //! random characters for a short time, then go back to what they were. The dashboard's title and
 //! background and the ghost text of error diagnostics use it, each with the rate its theme sets
 //! (`[effects]`).

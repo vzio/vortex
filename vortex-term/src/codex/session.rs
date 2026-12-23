@@ -158,8 +158,9 @@ pub struct Session {
     pub servers_started: bool,
     /// The running servers that are initialized, last seen: one more and the screens ask again.
     ready_servers: usize,
-    /// The repository's Folio documents, read as text for the Index (see FORK.md, "Folio
-    /// documents"): when the Index first draws, again after [`folio_docs_changed`].
+    /// The repository's Folio documents, read as text for the Index (see
+    /// docs/guide/codex/folio-documents.md): when the Index first draws, again after
+    /// [`folio_docs_changed`].
     pub folio_docs: Option<std::sync::Arc<crate::folios::scan::Documents>>,
 }
 

@@ -1,4 +1,4 @@
-//! A theme's effects (see FORK.md, "Theme effects"): the optional `[effects]` table of a theme
+//! A theme's effects (see docs/reference/themes.md): the optional `[effects]` table of a theme
 //! file. Themes are data, and so are their effects: how the dashboard draws its background and
 //! title, the glitch rates, the terminal panel's phosphor filter. The table is read once, when the
 //! theme loads, and inherited through `inherits` key by key, like the palette.

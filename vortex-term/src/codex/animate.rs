@@ -1,7 +1,7 @@
-//! The animated minimap and Atlas (see FORK.md, "The minimap" and "The Atlas"): the camera glides
-//! to where a key put it instead of snapping, and the minimap cross-fades when it changes between
-//! structure and relations. Only the camera moves: every frame is the same world drawn by the same
-//! painter ([`vortex_codex_layout::glide`]).
+//! The animated minimap and Atlas (see docs/guide/codex/minimap.md and docs/guide/codex/atlas.md):
+//! the camera glides to where a key put it instead of snapping, and the minimap cross-fades when it
+//! changes between structure and relations. Only the camera moves: every frame is the same world
+//! drawn by the same painter ([`vortex_codex_layout::glide`]).
 //!
 //! - **Durations** are the constants below, one place for all of them.
 //! - **Frames** are timed against the clock: each frame draws the camera of the moment, so a

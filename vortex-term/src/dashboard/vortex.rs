@@ -11,10 +11,10 @@
 //!   faster as it nears it, the way water goes down a drain, leaving a short trail that draws a
 //!   bright streak, long and curved near the eye.
 //!
-//! A frame is a pure function of its phase (the time, in seconds of spin) and the size of the
-//! area: the same phase draws the same frame, which the tests rely on. The geometry of each cell
-//! is kept for the size, so a frame costs a few multiplications a cell and a logarithm and a sine
-//! for each point of a particle's trail; see FORK.md for the measured time.
+//! A frame is a pure function of its phase (the time, in seconds of spin) and the size of the area:
+//! the same phase draws the same frame, which the tests rely on. The geometry of each cell is kept
+//! for the size, so a frame costs a few multiplications a cell and a logarithm and a sine for each
+//! point of a particle's trail.
 //!
 //! Growing and draining (`grow`, `grow-on`, `drain`) are a reach over the same flow: cells
 //! farther from the eye than the reach aren't drawn, with a soft edge; nothing else changes.

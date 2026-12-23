@@ -185,7 +185,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "quit",
         aliases: &["q"],
-        doc: "Close the current view.",
+        doc: "Close the current window.",
         fun: quit,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -197,7 +197,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "quit!",
         aliases: &["q!"],
-        doc: "Force close the current view, ignoring unsaved changes.",
+        doc: "Force close the current window, ignoring unsaved changes.",
         fun: force_quit,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -337,7 +337,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "write-buffer-close",
         aliases: &["wbc"],
-        doc: "Write changes to disk and closes the buffer. Accepts an optional path (:write-buffer-close some/path.txt)",
+        doc: "Write changes to disk and close the buffer. Accepts an optional path (:write-buffer-close some/path.txt)",
         fun: write_buffer_close,
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
@@ -350,7 +350,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "write-buffer-close!",
         aliases: &["wbc!"],
-        doc: "Force write changes to disk creating necessary subdirectories and closes the buffer. Accepts an optional path (:write-buffer-close! some/path.txt)",
+        doc: "Force write changes to disk creating necessary subdirectories and close the buffer. Accepts an optional path (:write-buffer-close! some/path.txt)",
         fun: force_write_buffer_close,
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
@@ -387,7 +387,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "indent-style",
         aliases: &[],
-        doc: "Set the indentation style for editing. ('t' for tabs or 1-16 for number of spaces.)",
+        doc: "Show or set the indentation style: t for tabs, or 1 to 16 for that many spaces.",
         fun: set_indent_style,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -400,7 +400,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         name: "line-ending",
         aliases: &[],
         #[cfg(not(feature = "unicode-lines"))]
-        doc: "Set the document's default line ending. Options: crlf, lf.",
+        doc: "Show the line ending of the buffer, or convert the buffer to crlf or lf.",
         #[cfg(feature = "unicode-lines")]
         doc: "Set the document's default line ending. Options: crlf, lf, cr, ff, nel.",
         fun: set_line_ending,
@@ -438,7 +438,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "write-quit",
         aliases: &["wq"],
-        doc: "Write changes to disk and close the current view. Accepts an optional path (:wq some/path.txt)",
+        doc: "Write changes to disk and close the current window. Accepts an optional path (:wq some/path.txt)",
         fun: write_quit,
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
@@ -451,7 +451,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "write-quit!",
         aliases: &["wq!"],
-        doc: "Write changes to disk and close the current view forcefully. Accepts an optional path (:wq! some/path.txt)",
+        doc: "Write changes to disk and close the current window forcefully. Accepts an optional path (:wq! some/path.txt)",
         fun: force_write_quit,
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
@@ -564,7 +564,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "language-themes",
         aliases: &[],
-        doc: "Turn the languages' themes (`theme` in languages.toml) back on after a :theme, or off.",
+        doc: "Turn the themes of languages (`theme` in languages.toml) on or off.",
         fun: language_themes,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -576,7 +576,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "theme",
         aliases: &[],
-        doc: "Change the editor theme (show current theme if no name specified). It overrides the languages' themes until :language-themes.",
+        doc: "Change the editor theme, or show its name without one. It overrides the themes of languages until :language-themes.",
         fun: theme,
         completer: CommandCompleter::positional(&[completers::theme]),
         signature: Signature {
@@ -720,7 +720,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "show-clipboard-provider",
         aliases: &[],
-        doc: "Show clipboard provider name in status bar.",
+        doc: "Show the name of the clipboard provider.",
         fun: show_clipboard_provider,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -744,7 +744,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "show-directory-stack",
         aliases: &[],
-        doc: "Show the directory stack as a <space> delimited string.",
+        doc: "Show the directory stack.",
         fun: show_directory_stack,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -756,7 +756,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "push-directory",
         aliases: &["pushd"],
-        doc: "Save and then change the current directory.",
+        doc: "Remember the current directory on the directory stack and change to another.",
         fun: push_directory,
         completer: CommandCompleter::positional(&[completers::directory]),
         signature: Signature {
@@ -768,7 +768,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "pop-directory",
         aliases: &["popd"],
-        doc: "Remove the top entry from the directory stack, and cd to the new top directory..",
+        doc: "Change back to the directory remembered last, and take it off the directory stack.",
         fun: pop_directory,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -865,7 +865,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "lsp-workspace-command",
         aliases: &[],
-        doc: "Open workspace command picker",
+        doc: "Run a workspace command of the language server, or list them.",
         fun: lsp_workspace_command,
         completer: CommandCompleter::positional(&[completers::lsp_workspace_command]),
         signature: Signature {
@@ -902,7 +902,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "tree-sitter-scopes",
         aliases: &[],
-        doc: "Display tree sitter scopes, primarily for theming and development.",
+        doc: "Show the kinds of the syntax nodes around the cursor.",
         fun: tree_sitter_scopes,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1159,7 +1159,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "sort",
         aliases: &[],
-        doc: "Sort ranges in selection.",
+        doc: "Sort the selections.",
         fun: sort,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1233,7 +1233,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "config-reload",
         aliases: &[],
-        doc: "Refresh user config.",
+        doc: "Reload the configuration, the languages and the theme.",
         fun: refresh_config,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1269,7 +1269,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "log-open",
         aliases: &[],
-        doc: "Open the vortex log file.",
+        doc: "Open the Vortex log file.",
         fun: open_log,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1353,7 +1353,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "save-macro",
         aliases: &[],
-        doc: "Save the macro just recorded (or of the register typed before) for this file's language, or with --all for every language. It shows in space a.",
+        doc: "Save the last recorded macro (or that of the selected register) for this file's language, or with --all for every language. It is then listed in space a.",
         fun: save_macro,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1382,7 +1382,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "macro-watch",
         aliases: &[],
-        doc: "Replay the macro (of the register typed before) at macro-speed, even while it is 0. With a count, that many times.",
+        doc: "Play the macro (of the selected register) step by step, even when macro-speed is 0. With a count, that many times.",
         fun: macro_watch,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1451,7 +1451,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "line-history",
         aliases: &[],
-        doc: "Open the commits that changed the selected lines (the cursor's line in normal mode), like `git log -L`, or the file history when every line is selected. Enter shows the diff at the lines, `o` the whole commit, `%` switches to the file history.",
+        doc: "List the commits that changed the selected lines, or the cursor's line in normal mode, like `git log -L`.",
         fun: line_history,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1463,7 +1463,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "file-history",
         aliases: &[],
-        doc: "Open the commits that changed the current file, following renames, like `git log --follow`. Enter shows the commit's diff of the file, `o` the whole commit, `%` switches to the line history.",
+        doc: "List the commits that changed the current file, following renames, like `git log --follow`.",
         fun: file_history,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1475,7 +1475,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "git-log",
         aliases: &[],
-        doc: "Open the git commit log picker. Enter lists the files changed by a commit, Enter on a file shows its diff.",
+        doc: "List the commits of the repository.",
         fun: git_log,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1487,7 +1487,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "worktrees",
         aliases: &["wt"],
-        doc: "Open the picker of the repository's worktrees. Enter changes the working directory to the selected one, like :cd.",
+        doc: "List the worktrees of the repository. Enter changes the working directory to one.",
         fun: worktrees,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1499,7 +1499,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "codex-browse",
         aliases: &[],
-        doc: "Open Codex at a package outside the repository: who imports it and the parts of it used. Without one, the buffer's file's Dependencies.",
+        doc: "Open Codex at a package outside the repository: who imports it, and which parts of it are used. Without a name, at the dependencies of the current file.",
         fun: codex_browse,
         completer: CommandCompleter::positional(&[completers::codex_package]),
         signature: Signature {
@@ -1511,7 +1511,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "codex",
         aliases: &[],
-        doc: "Codex: the repository as a map, from its folders down to a file's functions and their calls. With a path, at that folder or file.",
+        doc: "Open Codex, a map of the repository. With a path, at that folder or file.",
         fun: codex,
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
@@ -1763,7 +1763,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "watch-stop",
         aliases: &[],
-        doc: "Stop the watch session for good. Its changes stay marked, n/N go through them, until :watch-clear.",
+        doc: "Stop the watch session. Its changes stay marked until :watch-clear.",
         fun: watch_stop,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1775,7 +1775,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "watch-clear",
         aliases: &[],
-        doc: "Forget the watch session: its markers go, and n/N search again.",
+        doc: "Forget the changes of the watch session, and stop it if it is running.",
         fun: watch_clear,
         completer: CommandCompleter::none(),
         signature: Signature {
@@ -1848,7 +1848,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "move",
         aliases: &["mv"],
-        doc: "Move the current buffer and its corresponding file to a different path",
+        doc: "Move the current buffer and its file to a different path.",
         fun: move_buffer,
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
@@ -1860,7 +1860,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "move!",
         aliases: &["mv!"],
-        doc: "Move the current buffer and its corresponding file to a different path creating necessary subdirectories",
+        doc: "Move the current buffer and its file to a different path, creating necessary directories.",
         fun: force_move_buffer,
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
@@ -1884,7 +1884,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "read",
         aliases: &["r"],
-        doc: "Load a file into buffer",
+        doc: "Insert the contents of a file into the buffer.",
         fun: read,
         completer: CommandCompleter::positional(&[completers::filename]),
         signature: Signature {
@@ -1920,7 +1920,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "workspace-trust",
         aliases: &[],
-        doc: "Allow language servers and local config for the current workspace.",
+        doc: "Trust the current workspace: use its local configuration, language servers and git filters.",
         fun: trust_workspace,
         completer: CommandCompleter::none(),
         signature: Signature { positionals: (0, None), ..Signature::DEFAULT },
@@ -1938,7 +1938,7 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "workspace-exclude",
         aliases: &[],
-        doc: "Mark the current workspace as never-prompt. Never prompts for trust again.",
+        doc: "Never trust the current workspace, and never ask about it.",
         fun: exclude_workspace,
         completer: CommandCompleter::none(),
         signature: Signature { positionals: (0, None), ..Signature::DEFAULT },

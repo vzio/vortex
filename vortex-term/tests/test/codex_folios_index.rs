@@ -1,7 +1,7 @@
-//! Folio documents in Codex's Index (see FORK.md, "Folio documents"): the Folios section at the
-//! repository's level, a document's outline and first diagram under the cursor,
-//! `in 2 folios` on what they mention, the Bibliography's Folios section, `Enter` on each, and
-//! the documents read again after a save.
+//! Folio documents in Codex's Index (see docs/guide/codex/folio-documents.md): the Folios section
+//! at the repository's level, a document's outline and first diagram under the cursor,
+//! `in 2 folios` on what they mention, the Bibliography's Folios section, `Enter` on each, and the
+//! documents read again after a save.
 //!
 //! The documents are plain files under `.vortex/folios/` of the repository made by
 //! `codex::repo` (no language server: what they mention is matched by path).

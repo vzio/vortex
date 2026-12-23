@@ -200,8 +200,8 @@ pub struct Terminal {
     pub run: Option<RunTerminal>,
 }
 
-/// A terminal a Folio document's block runs in (see FORK.md, "Running commands"): its program is
-/// the block's shell, running the block's text; it stays when the command ends.
+/// A terminal a Folio document's block runs in (see docs/guide/codex/running-commands.md): its
+/// program is the block's shell, running the block's text; it stays when the command ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RunTerminal {
     /// The window it was run from, which `Esc` goes back to once the command ended.

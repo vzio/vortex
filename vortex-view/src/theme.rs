@@ -612,8 +612,8 @@ impl Theme {
         .add_modifier(Modifier::BOLD)
     }
 
-    /// What a Folio document marks (see FORK.md, "Folio documents"), each a foreground from its
-    /// scope or else a fallback: your relations `ui.codex.mine` (else `hint`), new ones
+    /// What a Folio document marks (see docs/guide/codex/folio-documents.md), each a foreground
+    /// from its scope or else a fallback: your relations `ui.codex.mine` (else `hint`), new ones
     /// `ui.codex.new` (else `diff.plus`), snippets changed since the pin `ui.codex.changed` (else
     /// `warning`), what is gone `ui.codex.gone` (else `error`).
     pub fn codex_mark(&self, mark: &str) -> Style {

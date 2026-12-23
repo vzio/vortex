@@ -1,5 +1,5 @@
 //! A past version closed on purpose, while it is looked at, brings back the lists or the diff it
-//! hid; left any other way, they are dropped for good (see FORK.md, "A file as it was").
+//! hid; left any other way, they are dropped for good (see docs/guide/git/past-versions.md).
 
 use std::time::Duration;
 

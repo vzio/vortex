@@ -43,9 +43,9 @@ pub(crate) fn trust_full(editor: &Editor, cwd: &Path) -> bool {
 }
 
 /// Lists the uncommitted changes, then the commits reachable from HEAD in sections by branch, see
-/// `FORK.md`. Enter lists the files changed by the selected commit, or by the selected range of
-/// commits, or the uncommitted files. While it is open, it follows the working tree: the number of
-/// uncommitted files, and the log when HEAD moves.
+/// docs/guide/git/commit-log.md. Enter lists the files changed by the selected commit, or by the
+/// selected range of commits, or the uncommitted files. While it is open, it follows the working
+/// tree: the number of uncommitted files, and the log when HEAD moves.
 pub(crate) fn commit_picker(editor: &mut Editor) -> Option<CommitLog> {
     let cwd = vortex_stdx::env::current_working_dir();
     if !cwd.exists() {

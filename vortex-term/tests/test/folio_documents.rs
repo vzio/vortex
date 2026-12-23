@@ -1,8 +1,8 @@
-//! Folio documents (see FORK.md, "Folio documents") through the real editor, in repositories made
-//! with the `git` command: the commands and the pin on `:w`, snippets drawn at the pin and followed
-//! to today (changed, gone, `T`, `Enter`), captured text for uncommitted changes, the Folio window
-//! bound to a block (`space o`, a hand edit, `x`), yours drawn as yours, the export, and the cost:
-//! a rendered document starts no language server.
+//! Folio documents (see docs/guide/codex/folio-documents.md) through the real editor, in
+//! repositories made with the `git` command: the commands and the pin on `:w`, snippets drawn at
+//! the pin and followed to today (changed, gone, `T`, `Enter`), captured text for uncommitted
+//! changes, the Folio window bound to a block (`space o`, a hand edit, `x`), yours drawn as yours,
+//! the export, and the cost: a rendered document starts no language server.
 //!
 //! Every wait has a deadline, never a fixed sleep alone.
 

@@ -1,6 +1,6 @@
-//! Folio documents (see FORK.md, "Folio documents"): Folios you keep, as Markdown files in the
-//! repository's `.vortex/folios/`, mixing your text, live `file:lines` snippets and Folio diagrams,
-//! pinned to the commit they describe.
+//! Folio documents (see docs/guide/codex/folio-documents.md): Folios you keep, as Markdown files in
+//! the repository's `.vortex/folios/`, mixing your text, live `file:lines` snippets and Folio
+//! diagrams, pinned to the commit they describe.
 //!
 //! - [`doc`]: what Codex adds to Markdown in such a file: the pin, snippets, references, diagram
 //!   blocks (the block's own format is `vortex_codex_layout::block`).

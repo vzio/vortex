@@ -28,12 +28,12 @@
 //!   the Bibliography's relations of the focus and the cursor (implementations, definitions,
 //!   references), the history when a file's Bibliography shows, and every file's imports in the
 //!   background (they weigh).
-//! - **Folio documents** (see FORK.md, "Folio documents"): read as text when the
-//!   Index first draws and again after `session::folio_docs_changed` (a save of one, the disk
-//!   looked at again). The repository's level lists them in a Folios section after its own; a
-//!   file or a symbol they mention lists them in its Bibliography and says `in 2 folios`. The
-//!   cursor on one shows its outline in the right column and its first diagram in the
-//!   minimap's room; `Enter` opens it (at its first mention of the focus).
+//! - **Folio documents** (see docs/guide/codex/folio-documents.md): read as text when the Index
+//!   first draws and again after `session::folio_docs_changed` (a save of one, the disk looked at
+//!   again). The repository's level lists them in a Folios section after its own; a file or a
+//!   symbol they mention lists them in its Bibliography and says `in 2 folios`. The cursor on one
+//!   shows its outline in the right column and its first diagram in the minimap's room; `Enter`
+//!   opens it (at its first mention of the focus).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

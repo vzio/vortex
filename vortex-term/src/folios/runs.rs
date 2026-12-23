@@ -1,7 +1,7 @@
-//! Folio documents run commands (see FORK.md, "Running commands"): a fenced block whose info
-//! string's first word is a shell (`sh`, `bash`, `zsh`, `fish`, `shell`, `console`) runs, by an
-//! explicit key, in a terminal of its own; its result is drawn beside it, and a task list item over
-//! it is checked or unchecked by it.
+//! Folio documents run commands (see docs/guide/codex/running-commands.md): a fenced block whose
+//! info string's first word is a shell (`sh`, `bash`, `zsh`, `fish`, `shell`, `console`) runs, by
+//! an explicit key, in a terminal of its own; its result is drawn beside it, and a task list item
+//! over it is checked or unchecked by it.
 //!
 //! The safety model: **you run what you read, and only that**. Only the block (or the selected
 //! lines of it) under the cursor runs, on `space x`, `r` in render mode or `:folio-run`; nothing

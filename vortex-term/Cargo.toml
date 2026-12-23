@@ -67,6 +67,10 @@ name = "core_guard"
 path = "tests/core_guard.rs"
 
 [[test]]
+name = "docs_guard"
+path = "tests/docs_guard.rs"
+
+[[test]]
 name = "still"
 path = "tests/still.rs"
 

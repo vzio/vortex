@@ -2,6 +2,7 @@
 # ---------------------
 # Author: vzio <github.com/vzio>
 # License: MIT License
+# Structure based on Ashen by Daniel Fichtinger (MIT), https://sr.ht/~ficd/ashen
 # ------------
 # Phosphor green on black: one hue, told apart by brightness, weight and tinted
 # backgrounds. Red is for errors only.

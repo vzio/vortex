@@ -1,5 +1,5 @@
-//! Folio documents run their shell blocks (see FORK.md, "Running commands"), through the real
-//! editor and real shells on ptys: what runs (only the block or lines under the cursor, never
+//! Folio documents run their shell blocks (see docs/guide/codex/running-commands.md), through the
+//! real editor and real shells on ptys: what runs (only the block or lines under the cursor, never
 //! more), the run's terminal (the command echoed, the exit status read from the process), the
 //! results drawn beside the blocks, the question before characters that may hide, and the
 //! checkboxes of a checklist.

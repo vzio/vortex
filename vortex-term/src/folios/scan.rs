@@ -1,4 +1,4 @@
-//! The Folio documents of a repository, read as text (see FORK.md, "Folio documents"): for
+//! The Folio documents of a repository, read as text (see docs/guide/codex/folio-documents.md): for
 //! `:folio-open`'s picker and Codex's Index. No render, no git: each file's title, its diagrams,
 //! snippets and references, and the paths they name.
 
@@ -22,7 +22,7 @@ pub struct Entry {
     pub doc: Doc,
     /// Its diagrams' blocks, read.
     pub diagrams: Vec<block::Diagram>,
-    /// Its shell blocks and checklist items (see FORK.md, "Running commands").
+    /// Its shell blocks and checklist items (see docs/guide/codex/running-commands.md).
     pub runnable: super::runs::blocks::Runnable,
 }
 

@@ -184,9 +184,8 @@ pub struct Config {
     /// language of the code block: `mermaid = "mermaid-ascii"`. The command gets the block on its
     /// standard input and the width in `COLUMNS`. Empty by default: Mermaid is drawn built in.
     pub markdown_diagrams: std::collections::BTreeMap<String, String>,
-    /// The animated vortex behind the dashboard (fork feature): `on` (spins while the dashboard
-    /// is up), `load` (spins while it loads, then slows down to a stop), `static` (one still
-    /// frame) or `off`. Defaults to `on`.
+    /// The animated vortex behind the dashboard. Defaults to `grow-on`; see
+    /// [`DashboardBackground`] for the others.
     pub dashboard_background: DashboardBackground,
     /// Whether the dashboard shows its title, the block letters that open from `VX` to `VORTEX`,
     /// and the credit line under them (fork feature). Defaults to true.
@@ -292,7 +291,7 @@ pub struct WorkspaceTrustConfig {
     /// What to trust implicitly without an explicit grant. See [`ImplicitTrustLevelConfig`].
     pub level: ImplicitTrustLevelConfig,
     /// Whether opening a file in an untrusted workspace surfaces the trust modal. The statusline
-    /// `[⚠]` indicator is always shown either way; disabling the prompt is for users who would
+    /// `[⚠]` indicator doesn't depend on it; disabling the prompt is for users who would
     /// rather act explicitly via `:workspace-trust` than be interrupted. Defaults to `true`.
     pub prompt: bool,
     /// Glob patterns whose matching workspaces are implicitly trusted.

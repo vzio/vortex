@@ -1,4 +1,4 @@
-//! Git merge conflict blocks in a text (see FORK.md, "Conflict diagnostics").
+//! Git merge conflict blocks in a text (see docs/guide/git/conflicts.md).
 //!
 //! A block is what git writes into a file it can't merge:
 //!

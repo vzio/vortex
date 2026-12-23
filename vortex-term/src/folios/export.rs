@@ -1,7 +1,7 @@
-//! `:folio-export` (see FORK.md, "Folio documents"): a Folio document as plain Markdown that any
-//! viewer shows. Each diagram block becomes a Mermaid flowchart, generated as text; each snippet a
-//! fenced block of what it shows, under its caption; the pin a sentence. The rest passes through as
-//! it is, inline references included.
+//! `:folio-export` (see docs/guide/codex/folio-documents.md): a Folio document as plain Markdown
+//! that any viewer shows. Each diagram block becomes a Mermaid flowchart, generated as text; each
+//! snippet a fenced block of what it shows, under its caption; the pin a sentence. The rest passes
+//! through as it is, inline references included.
 
 use std::fmt::Write as _;
 use std::path::Path;
