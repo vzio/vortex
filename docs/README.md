@@ -10,6 +10,12 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 [Helix](https://helix-editor.com), read
 [Coming from Helix](getting-started/coming-from-helix.md).
 
+## Getting started
+
+| Page | What it covers |
+| --- | --- |
+| [Installation](getting-started/installation.md) | Building Vortex from source or with Nix, grammars, checking the result |
+
 ## Guide
 
 ### The editor
@@ -69,6 +75,10 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 
 | Page | What it covers |
 | --- | --- |
+| [Contributing](development/contributing.md) | Setting up, the checks, what a pull request needs |
+| [Modules](development/modules.md) | Which files each feature lives in |
+| [Testing](development/testing.md) | The kinds of tests, and how to write one |
+| [Practice exercises](development/practice-exercises.md) | Writing an exercise for `:practice` |
 | [Writing the documentation](development/documentation.md) | The rules these pages follow |
 
 [Credits](credits.md) names the projects and people that Vortex builds on.
