@@ -127,13 +127,21 @@ window asks for the facts. Opening a document asks no language server anything.
 
 `:folio-repin` pins the document to HEAD and rewrites it as if you wrote it today: snippets and
 references move to where their lines are, captured text is taken again, and the relations of a
-diagram are replaced with those found today. What you added yourself is kept. Diagrams whose facts
-Codex does not have are left alone, and the message says how many. It is one step for `u`, and `:w`
-writes it.
+diagram are replaced with those found today. What you added yourself is kept. It is one step for `u`,
+and `:w` writes it.
+
+The facts that Codex does not have yet are asked for first. Meanwhile the line of the pin says
+`repinning, 3 to load`, and nothing is changed:
+
+- You can go on editing. The document is rewritten from the text it has when the facts are in, and
+  never while you are in insert mode in it.
+- `:folio-repin` again stops it.
+- When a language server cannot answer, nothing changes, and the message names the files:
+  `Not repinned: no answer for src/session.rs`.
 
 ## Editing a diagram in the Folio window
 
-`space o` on a diagram in the source shows it in the Folio window and binds the two. The header of
+`space o` on a diagram, in the source or on the page, shows it in the Folio window and binds the two. The header of
 the window names it, such as `greeting.md · diagram 1`, and your own Folio is set aside.
 
 What you do in the window, or send to it from Codex, changes the text of the block. It is an edit of
@@ -194,10 +202,7 @@ symbols that they mention say so.
 
 ## Limitations
 
-- `space o`, `:folio-load`, `:folio-repin` and `:folio-export` work in the source, not on the page.
-  There they say `Not in a Folio document`. Press `V` first.
-- While Codex has not been opened in the session, a diagram that you load marks its symbols
-  `not in the code now`. Open Codex once with `:codex` to load them.
+- `:folio-repin` needs Codex to be closed when it is open on another repository.
 - A snippet that names a symbol instead of lines needs Codex to know the symbol, and says so when it
   does not.
 - Documents are matched to files by path. A renamed file does not match its old path in a document,

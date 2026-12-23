@@ -22,8 +22,8 @@ is opened, shown or saved, and there is no command that runs several blocks.
 
 | Key | Command | What it does |
 | --- | --- | --- |
-| `space x` | `:folio-run` | Runs the block under the cursor. With lines of it selected, runs those lines only |
-| `r` on the [page](../markdown/render-mode.md) | | Runs the whole block on the reading line |
+| `space x` | `:folio-run` | Runs the block under the cursor, or on the reading line of the [page](../markdown/render-mode.md). With lines of it selected, runs those lines only |
+| `r` on the page | | Runs the whole block on the reading line |
 | | `:folio-run-stop` | Stops the run of the focused terminal, or else of the block under the cursor |
 | `esc`, `ga` in the terminal, after the command ended | | Goes back to the window that you ran it from |
 
@@ -127,5 +127,4 @@ Markdown and does not run.
 ## Limitations
 
 - Blocks run only in Folio documents, not in other Markdown files.
-- `space x`, `:folio-run` and `:folio-run-stop` work in the source. On the page, use `r`.
 - A block always runs on the files as they are, whatever commit the document is pinned to.

@@ -33,7 +33,7 @@ that one would refuse to. `tab` completes names and arguments.
 | `:clipboard-yank` |  | Yank main selection into system clipboard. |
 | `:clipboard-yank-join` |  | Yank joined selections into system clipboard. A separator can be provided as first argument. Default value is newline. |
 | `:codex` |  | Open Codex, a map of the repository. With a path, at that folder or file. |
-| `:codex-browse` |  | Open Codex at a package outside the repository: who imports it, and which parts of it are used. Without a name, at the dependencies of the current file. |
+| `:codex-browse` |  | Open Codex at a package outside the repository: who imports it, which parts of it are used, and all that it offers. Without a name, at the dependencies of the current file. |
 | `:config-open` |  | Open the user config.toml file. |
 | `:config-open-workspace` |  | Open the workspace config.toml file. |
 | `:config-reload` |  | Reload the configuration, the languages and the theme. |
@@ -62,7 +62,7 @@ that one would refuse to. `tab` completes names and arguments.
 | `:folio-new` |  | A new Folio document `.vortex/folios/<name>.md`: a heading, the pin and an empty diagram block, written on :w. |
 | `:folio-open` |  | Open a Folio document by its name; without one, pick it from the repository's documents. |
 | `:folio-remove` |  | Take a card off the Folio: the one under its cursor, or the one at a path. |
-| `:folio-repin` |  | Pin the Folio document to HEAD and refresh its snippets, references and diagrams as if written today (undoable, written with :w). |
+| `:folio-repin` |  | Pin the Folio document to HEAD and refresh its snippets, references and diagrams as if written today, once the facts of its diagrams are loaded; again to stop waiting (undoable, written with :w). |
 | `:folio-restore` |  | Bring back the Folio as it was before the last clear. |
 | `:folio-run` |  | Run the shell block under the cursor of a Folio document (or its selected lines) in a terminal. Never more than that one block. |
 | `:folio-run-stop` |  | Stop the Folio run of the focused run terminal, or of the block under the cursor: its whole process group. |

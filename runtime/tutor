@@ -958,6 +958,11 @@
                  which lists who imports it and the parts of it
                  that are used
   Enter          on a used part: its documentation, in a popup
+  l              on an entry of Available: into the package. It
+                 lists all that the package offers, with what is
+                 used already marked: a module opens to its
+                 contents, a type to its methods and fields
+  Enter          on such an entry: its source, in the editor
   Enter          on a reference: the editor, at the first
                  reference in that entry
 
@@ -971,7 +976,8 @@
  column and the minimap show its callers and callees. Press l to
  go into it, Enter on a caller to go there, and ga to come back.
  Then press l twice more on a file's Dependencies, Enter on a
- package, and Enter on a used part.
+ package, and Enter on a used part. Below, go into a module of
+ Available, then into a type of it, and Enter on a method.
 
  The minimap and the Atlas glide: the camera pans and zooms to
  where you move, and the minimap fades between the folder and
@@ -1094,7 +1100,8 @@
  a snippet: drawn as the code was at the pin, marked "changed
  since" or "gone since" when it moved. Inside a sentence it is a
  link. :folio-open lists the documents, :folio-new starts an
- empty one, :folio-repin moves the pin to today. In Codex, the
+ empty one, :folio-repin moves the pin to today, after loading
+ what its diagrams need (again stops it). In Codex, the
  repository's level lists them under Folios, and a file they
  mention says "in 2 folios".
 

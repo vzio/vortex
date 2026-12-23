@@ -12,6 +12,7 @@ Nothing is generated or guessed. This page says what comes from where, and what 
 | Imports, importers, dependencies | The query finds the imports, and the server resolves them | Only the number of imports |
 | Callers, callees | The language server | None |
 | References, implementations, definitions | The language server | None |
+| What a package offers | The language server's completion at a place that imports the package, its symbols and its hovers; the tags query says what is public | None |
 | Files that change together | The git history | The same |
 
 What a section can show depends on what the server offers and what the query captures, not on the
@@ -29,6 +30,9 @@ workspace must be [trusted](../workspace-trust.md), and `editor.lsp.enable` must
 are not installed are skipped, and the sections that need them [say
 so](bibliography.md#empty-sections).
 
+A server that is still loading the workspace answers as if there were nothing. Codex waits until the
+server has loaded it, for a minute at most, and shows `loading...` meanwhile.
+
 To use only the servers that already run:
 
 ```toml
@@ -45,7 +49,8 @@ Codex has found is kept in memory until you quit, so opening it again is immedia
 | --- | --- |
 | Reading the folders and files | When Codex first opens, and again for what has changed |
 | Resolving imports | In the background, for the whole repository, the files nearest the cursor first |
-| Symbols, callers, callees, references | For what is on the screen |
+| Symbols, callers, callees, references | For what is on the screen. The functions of a type are asked about nearest the cursor first, until all are known |
+| What a package offers | When its section is on the screen, one level at a time |
 | Reading the git history | The first time you look at a file |
 
 Requests that you make yourself, such as completion or going to a definition, go before those of
@@ -53,7 +58,8 @@ Codex. In a large repository, the imports can take minutes, and the language ser
 several gigabytes of memory.
 
 When a file changes, in a buffer or on disk, only what Codex knew about that file is dropped and
-asked for again.
+asked for again. A repository that is cloned into the folder, and any other new file, appears when
+the terminal gains the focus, or when you leave a terminal of Vortex.
 
 ## What the language server does not know
 
@@ -77,8 +83,5 @@ files.
   large file.
 - A card in the Atlas lists the public functions of a file. In a language whose queries do not say
   what is public, it lists those at the top level.
-- Callers and callees are asked for at most 64 functions at a time, those nearest the cursor. In a
-  type with more methods, a section can keep saying `loading...`.
 - Public functions are not told apart from private ones in TSX, and the methods of a Java interface
   count as private.
-- A repository that is cloned into the folder while Codex is open appears when Codex opens again.

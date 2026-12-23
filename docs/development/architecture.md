@@ -113,16 +113,16 @@ only then. A feature that is not in use costs its `when` and nothing else, which
 | `BeforeInput`: an event of the terminal; a hook may take it | practice (counts the key), the debug panel (a click on it) |
 | `AfterInput`, `PlaybackEnded` | practice |
 | `BeforeCommand`: a static command is about to run; a hook may take it | past versions (`q`) |
-| `TerminalFocusGained` | blame, the files on disk |
+| `TerminalFocusGained` | blame, the files on disk (Codex's too, while it is open) |
 | `BeforeSave` | the pins of Folios, the whitespace fixes |
 | `BeforeUnformattedSave` | Markdown's formatting |
 | `DocumentDidSave` | the runs of Folios, blame |
-| `DocumentPathDidChange`: saved under another name, or moved | Folio documents (marks, runs, the Folio window) |
+| `DocumentPathDidChange`: saved under another name, or moved | Folio documents (marks, runs, their place in Codex) |
 | `PreviewDidOpen` | the runs of Folios |
 | `BeforeFrame` | past versions |
-| `BeforeWindows` | the debugger's memory |
+| `BeforeWindows` | the debugger's memory, `:folio-repin` while it waits |
 | `LineBackgrounds`: the last is on top | the debugger's line, watch mode's flash |
-| `LineEnds`: from the end of the line to the right | the debugger's step times, the results of runs, inline blame |
+| `LineEnds`: from the end of the line to the right | the debugger's step times, the results of runs, a waiting `:folio-repin`, inline blame |
 | `FocusMoved` | rendered Markdown |
 | `AfterWindows` | the debugger's memory, practice's panel |
 
