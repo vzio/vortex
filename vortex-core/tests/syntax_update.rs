@@ -390,6 +390,19 @@ fn an_update_highlights_what_a_new_parse_does() {
     }
 }
 
+/// The words of a comment in a comment, both looked into (`TODO`), are found out of order.
+#[test]
+fn an_update_keeps_what_is_in_nested_comments() {
+    let loader = loader_with_scopes();
+    let nested = "/* a /* TODO: b */ lorem ipsum dolor sit amet /* TODO: d */ e */\n";
+    let after = "object A {\n  /* TODO: k */\n  val y = 1 // l\n}\n";
+    let source = format!("package a\n\n{nested}{after}{after}");
+    let lorem = source.find("lorem").unwrap();
+    let mut edited = Edited::new(&loader, "scala", &source);
+    edited.edit(&[(lorem, lorem + 27, "")]);
+    edited.edit(&[(0, 0, "\n")]);
+}
+
 /// The names of a function's parameters are asked for with the function's own, around which an
 /// edit is.
 #[test]
