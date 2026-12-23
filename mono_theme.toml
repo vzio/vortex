@@ -198,7 +198,9 @@ conflict = { fg = "red_light", bg = "n_1" }
 "ui.modebar.lineline.pause" = "n_11"
 "ui.modebar.lineline.read" = "n_10"
 
-# Terminals' SH indicator
+# The label of a terminal's line, and the SH indicator
+"ui.terminal.label.running" = "red_faded"
+"ui.terminal.label.success" = "n_10"
 "ui.statusline.shell.running" = { fg = "n_11", bg = "red_fill", modifiers = ["bold"] }
 "ui.statusline.shell.success" = { fg = "background", bg = "n_10", modifiers = ["bold"] }
 

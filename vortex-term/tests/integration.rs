@@ -101,6 +101,7 @@ mod test {
     mod splits;
     mod stale_buffers;
     mod terminal;
+    mod terminal_line;
     mod terminal_popup;
     mod two_editors;
     mod uncommitted;

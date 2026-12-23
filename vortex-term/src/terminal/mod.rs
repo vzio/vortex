@@ -7,6 +7,7 @@
 
 pub mod edit;
 pub mod input;
+mod line;
 pub mod modes;
 mod mouse;
 pub mod phosphor;

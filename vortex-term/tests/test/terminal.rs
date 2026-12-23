@@ -37,7 +37,7 @@ use super::*;
 
 const DEADLINE: Duration = Duration::from_secs(10);
 
-fn config_with_shell(shell: &[&str]) -> Config {
+pub(super) fn config_with_shell(shell: &[&str]) -> Config {
     let mut config = test_config();
     config.editor = EditorConfig {
         terminal: TerminalConfig {
@@ -50,15 +50,15 @@ fn config_with_shell(shell: &[&str]) -> Config {
 }
 
 /// An application whose input the test controls, and that keeps running between steps.
-struct Harness {
-    app: Application,
-    tx: UnboundedSender<io::Result<Event>>,
+pub(super) struct Harness {
+    pub(super) app: Application,
+    pub(super) tx: UnboundedSender<io::Result<Event>>,
     rx: UnboundedReceiverStream<io::Result<Event>>,
     running: bool,
 }
 
 impl Harness {
-    fn new(builder: AppBuilder) -> anyhow::Result<Self> {
+    pub(super) fn new(builder: AppBuilder) -> anyhow::Result<Self> {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         Ok(Self {
             app: builder.build()?,
@@ -72,7 +72,7 @@ impl Harness {
         Self::new(AppBuilder::new().with_config(config_with_shell(shell)))
     }
 
-    fn sh() -> anyhow::Result<Self> {
+    pub(super) fn sh() -> anyhow::Result<Self> {
         Self::with_shell(&["sh"])
     }
 
@@ -88,7 +88,7 @@ impl Harness {
     }
 
     /// Sends the keys (`parse_macro` syntax) and lets the editor process them.
-    async fn keys(&mut self, keys: &str) -> anyhow::Result<()> {
+    pub(super) async fn keys(&mut self, keys: &str) -> anyhow::Result<()> {
         for key in parse_macro(keys)? {
             self.tx.send(Ok(Event::Key(KeyEvent::from(key))))?;
         }
@@ -97,7 +97,7 @@ impl Harness {
     }
 
     /// Runs the event loop until `cond` holds. Panics with `what` after the deadline.
-    async fn until(&mut self, what: &str, cond: impl Fn(&Application) -> bool) {
+    pub(super) async fn until(&mut self, what: &str, cond: impl Fn(&Application) -> bool) {
         let start = Instant::now();
         loop {
             if cond(&self.app) {
@@ -143,7 +143,7 @@ impl Harness {
         }
     }
 
-    async fn finish(mut self) -> anyhow::Result<()> {
+    pub(super) async fn finish(mut self) -> anyhow::Result<()> {
         if self.running {
             // closes the shell too: it is dropped with the editor
             for key in parse_macro("<esc>:q!<ret>")? {
@@ -214,7 +214,7 @@ fn screen_contains(app: &Application, needle: &str) -> bool {
 
 /// A line that ends in `sh`'s prompt: `$` from dash, `sh-3.2$` from the bash that is `sh` on
 /// macOS (`#` for root).
-fn has_prompt(app: &Application) -> bool {
+pub(super) fn has_prompt(app: &Application) -> bool {
     screen(app)
         .lines()
         .any(|line| line.trim_end().ends_with(['$', '#']))
@@ -225,7 +225,7 @@ fn shell_running(app: &Application) -> bool {
 }
 
 /// Opens the scratch terminal and waits until the shell has drawn its prompt.
-async fn open_panel(h: &mut Harness) -> anyhow::Result<()> {
+pub(super) async fn open_panel(h: &mut Harness) -> anyhow::Result<()> {
     h.keys("<C-space>").await?;
     h.until("the shell's prompt", has_prompt).await;
     Ok(())
@@ -767,7 +767,7 @@ fn windows(app: &Application) -> usize {
     app.editor.tree.windows().count()
 }
 
-fn area_of(app: &Application, view: ViewId) -> Rect {
+pub(super) fn area_of(app: &Application, view: ViewId) -> Rect {
     app.editor.tree.window(view).expect("a window").area()
 }
 

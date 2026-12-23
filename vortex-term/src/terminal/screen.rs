@@ -4,7 +4,6 @@
 use tui::buffer::Buffer as Surface;
 use vortex_core::Position;
 use vortex_view::{
-    document::Mode,
     graphics::{CursorKind, Rect},
     input::MouseEvent,
     screen::{Screen, ScreenId, ScreenKind},
@@ -45,12 +44,17 @@ impl ScreenUi for TerminalUi {
         super::render_lines(editor, doc, view, surface)
     }
 
-    fn mode(&self, editor: &Editor, _screen: ScreenId) -> (&'static str, &'static str) {
-        match editor.mode() {
-            Mode::Insert => ("INS", "ui.statusline.insert"),
-            Mode::Select => ("SEL", "ui.statusline.select"),
-            Mode::Normal => ("NOR", "ui.statusline.normal"),
-        }
+    fn render_line(
+        &self,
+        editor: &Editor,
+        screen: ScreenId,
+        row: Rect,
+        surface: &mut Surface,
+        focused: bool,
+        mode: Option<&str>,
+    ) -> bool {
+        super::line::render(editor, screen, row, surface, focused, mode);
+        true
     }
 
     fn cursor(&self, editor: &Editor) -> Option<(Option<Position>, CursorKind)> {

@@ -99,6 +99,21 @@ pub trait ScreenUi: Sync {
         false
     }
 
+    /// Draws the last row of its window, `row`, itself, in place of the statusline: a terminal's
+    /// line. Also under its lines shown as text. `mode` is the name of the sticky menu that is
+    /// open, if it has one. Returns whether it did.
+    fn render_line(
+        &self,
+        _editor: &Editor,
+        _screen: ScreenId,
+        _row: Rect,
+        _surface: &mut Surface,
+        _focused: bool,
+        _mode: Option<&str>,
+    ) -> bool {
+        false
+    }
+
     /// The mode its statusline shows, and the theme's scope for it.
     fn mode(&self, editor: &Editor, _screen: ScreenId) -> (&'static str, &'static str) {
         match editor.mode() {
@@ -328,6 +343,23 @@ pub fn render_lines(editor: &Editor, doc: &Document, view: &View, surface: &mut 
         .is_some_and(|ui| ui.render_lines(editor, doc, view, surface))
 }
 
+/// Draws the last row of a text window that shows a screen's lines, `row`, when the screen draws
+/// it itself ([`ScreenUi::render_line`]). Returns whether it did.
+pub fn render_line(
+    editor: &Editor,
+    doc: &Document,
+    row: Rect,
+    surface: &mut Surface,
+    focused: bool,
+    mode: Option<&str>,
+) -> bool {
+    let Some(screen) = doc.lines_of() else {
+        return false;
+    };
+    ui_of(editor, screen)
+        .is_some_and(|ui| ui.render_line(editor, screen, row, surface, focused, mode))
+}
+
 /// Runs `f` on the state of `screen`, a `T`, with the editor at hand (the state is out of the
 /// editor meanwhile). `None` when the screen is gone or isn't a `T`.
 pub fn with_state<T: 'static, R>(
@@ -459,7 +491,7 @@ pub fn render_statusline(editor: &Editor, view: &ScreenView, surface: &mut Surfa
         view.area.width,
         1.min(view.area.height),
     );
-    if area.height == 0 {
+    if area.height == 0 || ui.render_line(editor, view.screen, area, surface, focused, None) {
         return;
     }
     let theme = &editor.theme;
