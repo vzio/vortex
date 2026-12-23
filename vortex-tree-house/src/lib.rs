@@ -12,6 +12,7 @@ pub use crate::config::{read_query, LanguageConfig, LanguageLoader};
 pub use crate::injections_query::{InjectionLanguageMarker, InjectionsQuery};
 use crate::parse::LayerUpdateFlags;
 pub use crate::query_iter::{CapturedMatch, QueryMatchIter, QueryMatchIterEvent};
+pub use crate::rope_input::RopeInput;
 pub use crate::tree_cursor::TreeCursor;
 pub use tree_sitter;
 
@@ -22,6 +23,7 @@ mod injections_query;
 pub mod locals;
 mod parse;
 pub mod query_iter;
+mod rope_input;
 pub mod text_object;
 mod tree_cursor;
 

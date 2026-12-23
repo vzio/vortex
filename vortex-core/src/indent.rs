@@ -6,6 +6,8 @@ use std::{
 use tree_house::TREE_SITTER_MATCH_LIMIT;
 use vortex_stdx::rope::RopeSliceExt;
 
+use tree_house::RopeInput;
+
 use crate::{
     chars::{char_is_line_ending, char_is_whitespace},
     graphemes::{grapheme_width, tab_width_at},
@@ -13,7 +15,7 @@ use crate::{
     tree_sitter::{
         self,
         query::{InvalidPredicateError, UserPredicate},
-        Capture, Grammar, InactiveQueryCursor, Node, Pattern, Query, QueryMatch, RopeInput,
+        Capture, Grammar, InactiveQueryCursor, Node, Pattern, Query, QueryMatch,
     },
     Position, Rope, RopeSlice, Syntax, Tendril,
 };

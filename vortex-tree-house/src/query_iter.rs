@@ -6,13 +6,12 @@ use std::ops::RangeBounds;
 use hashbrown::{HashMap, HashSet};
 use ropey::RopeSlice;
 
+use crate::rope_input::RopeInput;
 use crate::{
     locals::{Scope, ScopeCursor},
     Injection, Language, Layer, Range, Syntax, TREE_SITTER_MATCH_LIMIT,
 };
-use tree_sitter::{
-    Capture, InactiveQueryCursor, Node, Pattern, Query, QueryCursor, QueryMatch, RopeInput,
-};
+use tree_sitter::{Capture, InactiveQueryCursor, Node, Pattern, Query, QueryCursor, QueryMatch};
 
 /// A single capture produced by the capture-based iterator.
 #[derive(Debug, Clone)]

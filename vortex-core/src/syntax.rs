@@ -22,9 +22,9 @@ use tree_house::{
     query_iter::QueryIter,
     tree_sitter::{
         query::{InvalidPredicateError, UserPredicate},
-        Capture, Grammar, InactiveQueryCursor, InputEdit, Node, Pattern, Query, RopeInput, Tree,
+        Capture, Grammar, InactiveQueryCursor, InputEdit, Node, Pattern, Query, Tree,
     },
-    Error, InjectionLanguageMarker, LanguageConfig as SyntaxConfig, Layer,
+    Error, InjectionLanguageMarker, LanguageConfig as SyntaxConfig, Layer, RopeInput,
 };
 use vortex_loader::grammar::get_language;
 use vortex_stdx::rope::RopeSliceExt as _;

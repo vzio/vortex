@@ -9,7 +9,7 @@ use tree_house::{
     tree_sitter::{InputEdit, Point},
     Language, Syntax,
 };
-use vortex_core::{config::default_lang_loader, syntax::Loader, Rope, RopeSlice};
+use vortex_core::{config::default_lang_loader, syntax::Loader, Rope};
 
 /// Doc comments (Markdown in one layer of many pieces), macros and strings with injections.
 const RUST: &str = r##"
@@ -249,17 +249,13 @@ fn check(loader: &Loader, language: &str, source: &str) {
     let language_id = loader.language_for_name(language).unwrap();
     for seed in 1..=4 {
         let mut random = Random(0x9e37_79b9_7f4a_7c15 ^ (seed << 32));
-        let mut rope = Rope::from(source);
-        // In one piece: the predicates of the queries (`#eq?`) don't find a word that is in two
-        // chunks of a rope, and where these end isn't the same from one edit to the next.
-        let mut text = source.to_string();
-        let mut syntax =
-            Syntax::new(RopeSlice::from(&*text), language_id, timeout, loader).unwrap();
-        let mut at = random.below(rope.len_chars());
+        let mut text = Rope::from(source);
+        let mut syntax = Syntax::new(text.slice(..), language_id, timeout, loader).unwrap();
+        let mut at = random.below(text.len_chars());
         for step in 0..60 {
-            let edits = edit(&mut rope, &mut at, &mut random);
-            let before = std::mem::replace(&mut text, rope.to_string());
-            let (old, new) = (RopeSlice::from(&*before), RopeSlice::from(&*text));
+            let before = text.clone();
+            let edits = edit(&mut text, &mut at, &mut random);
+            let (old, new) = (before.slice(..), text.slice(..));
             syntax.update(old, new, timeout, &edits, loader).unwrap();
             if let Some(stale) = syntax.stale(new, loader) {
                 panic!("{language}, seed {seed}, step {step}: {edits:?} in\n{before}\n{stale}");
@@ -509,4 +505,18 @@ fn a_key_in_a_big_file_costs_a_small_part_of_its_parse() {
         update * FIT < whole,
         "a key takes {update:?}, the parse of the whole file {whole:?}"
     );
+}
+
+/// The queries compare words with the text (`#eq?`, `#any-of?`): a word that begins in one chunk
+/// of the rope and ends in the next is the same word.
+#[test]
+fn a_word_over_the_end_of_a_chunk_is_found() {
+    let loader = loader_with_scopes();
+    loader.set_scopes(vec!["variable.builtin".to_string()]);
+    let source = "self.x = 1\n".repeat(1000);
+    let edited = Edited::new(&loader, "python", &source);
+    assert!(edited.text.chunks().count() > 5);
+    let found = edited.highlights(&edited.syntax);
+    let found = found.iter().filter(|(_, active)| !active.is_empty());
+    assert_eq!(found.count(), 1000);
 }

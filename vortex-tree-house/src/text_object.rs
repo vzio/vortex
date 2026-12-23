@@ -4,8 +4,9 @@ use std::iter;
 
 use ropey::RopeSlice;
 
+use crate::rope_input::RopeInput;
 use crate::TREE_SITTER_MATCH_LIMIT;
-use tree_sitter::{InactiveQueryCursor, Node, Query, RopeInput};
+use tree_sitter::{InactiveQueryCursor, Node, Query};
 
 #[derive(Debug)]
 pub enum CapturedNode<'a> {
