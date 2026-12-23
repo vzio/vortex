@@ -89,7 +89,7 @@ that one would refuse to. `tab` completes names and arguments.
 | `:macro-watch` |  | Play the macro (of the selected register) step by step, even when macro-speed is 0. With a count, that many times. |
 | `:markdown-view` |  | Toggle the Markdown render mode: the buffer rendered as a read-only page, or its source. |
 | `:move` | `:mv` | Move the current buffer and its file to a different path. |
-| `:move!` | `:mv!` | Move the current buffer and its file to a different path, creating necessary directories. |
+| `:move!` | `:mv!` | Move the current buffer and its file to a different path, over a file that exists too, creating necessary directories. |
 | `:move-lines-down` |  | Move the lines of the selections down, by one line or by a given count. |
 | `:move-lines-up` |  | Move the lines of the selections up, by one line or by a given count. |
 | `:new` | `:n` | Create a new scratch buffer. |
@@ -152,11 +152,11 @@ that one would refuse to. `tab` completes names and arguments.
 | `:workspace-untrust` |  | Revoke the current workspace's trust grant or exclusion. |
 | `:worktrees` | `:wt` | List the worktrees of the repository. Enter changes the working directory to one. |
 | `:write` | `:w` | Write changes to disk. Accepts an optional path (:write some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
-| `:write!` | `:w!` | Force write changes to disk creating necessary subdirectories. Accepts an optional path (:write! some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
+| `:write!` | `:w!` | Force write changes to disk, over a file that exists or changed on disk too, creating necessary subdirectories. Accepts an optional path (:write! some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:write-all` | `:wa` | Write changes from all buffers to disk.<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:write-all!` | `:wa!` | Forcefully write changes from all buffers to disk creating necessary subdirectories.<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:write-buffer-close` | `:wbc` | Write changes to disk and close the buffer. Accepts an optional path (:write-buffer-close some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
-| `:write-buffer-close!` | `:wbc!` | Force write changes to disk creating necessary subdirectories and close the buffer. Accepts an optional path (:write-buffer-close! some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
+| `:write-buffer-close!` | `:wbc!` | Force write changes to disk, over a file that exists or changed on disk too, creating necessary subdirectories, and close the buffer. Accepts an optional path (:write-buffer-close! some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:write-quit` | `:wq` | Write changes to disk and close the current window. Accepts an optional path (:wq some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:write-quit!` | `:wq!` | Write changes to disk and close the current window forcefully. Accepts an optional path (:wq! some/path.txt)<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:write-quit-all` | `:wqa`, `:xa` | Write changes from all buffers to disk and close all views.<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
