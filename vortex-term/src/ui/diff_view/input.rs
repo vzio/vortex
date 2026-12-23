@@ -247,7 +247,12 @@ impl DiffView {
     /// the file at its path of today, looked for in the background, at the place of the line in
     /// today's text.
     pub(super) fn open_file(&mut self, cx: &mut Context) -> EventResult {
-        let Some(path) = self.path.clone() else {
+        // an old commit's path, when no file is there today
+        let old = match &self.past {
+            Some((crate::past::Source::Commits { path, .. }, _)) => Some(path),
+            _ => None,
+        };
+        let Some(path) = self.path.as_ref().or(old).cloned() else {
             return self.close(cx.editor);
         };
         let view = cx.editor.tree.focus;
