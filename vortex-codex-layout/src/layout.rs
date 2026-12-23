@@ -20,6 +20,9 @@
 //!   last bits may differ between platforms): directions come from a table built by repeated
 //!   rotation.
 //!
+//! - **Nodes that come late** ([`Layout::extend`]) take the gaps between the ones placed: the
+//!   Archive starts to draw a history before all of its paths are known, and moves none.
+//!
 //! World units: one unit is [`COLUMNS_PER_UNIT`] columns wide and one row tall, about square on
 //! screen for a terminal font, and about the shape of a card, so systems come out round on a
 //! screen and wide screens hold wide systems.
@@ -29,6 +32,8 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use crate::graph::{Graph, Kind, NodeId};
+
+mod late;
 
 /// Columns per world unit (a unit is one row tall).
 pub const COLUMNS_PER_UNIT: f64 = 3.0;
