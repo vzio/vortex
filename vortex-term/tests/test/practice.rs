@@ -1480,18 +1480,26 @@ async fn practice_try() -> anyhow::Result<()> {
 /// The keys of an attempt whose buffer was closed are not those of the next one.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_attempt_starts_without_the_keys_of_the_last() -> anyhow::Result<()> {
-    let (_dir, app) = setup();
-    let mut driver = Driver::new(app);
-    driver.keys(":practice a/01-first<ret>").await;
-    driver.keys("lll").await;
-    assert_eq!(keys(&driver.app), 3);
-    driver.keys(":bc<ret>").await;
-    assert!(practice::attempt(&driver.app.editor).is_none());
-    driver.keys(":practice a/02-second<ret>").await;
-    assert_eq!(keys(&driver.app), 0);
-    let attempt = practice::attempt(&driver.app.editor).unwrap();
-    assert!(attempt.commands.is_empty(), "{:?}", attempt.commands);
-    driver.keys("j").await;
-    assert_eq!(keys(&driver.app), 1);
-    Ok(())
+    let (_dir, mut app) = setup();
+    test_key_sequences(
+        &mut app,
+        vec![
+            (
+                Some(":practice<ret>lll"),
+                Some(&|app| assert_eq!(keys(app), 3)),
+            ),
+            (Some(":bc<ret>"), None),
+            (
+                Some(":practice b<ret>"),
+                Some(&|app| {
+                    assert_eq!(keys(app), 0);
+                    let attempt = practice::attempt(&app.editor).unwrap();
+                    assert!(attempt.commands.is_empty(), "{:?}", attempt.commands);
+                }),
+            ),
+            (Some("l"), Some(&|app| assert_eq!(keys(app), 1))),
+        ],
+        false,
+    )
+    .await
 }
