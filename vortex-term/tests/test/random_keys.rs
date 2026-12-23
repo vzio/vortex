@@ -399,8 +399,19 @@ fn check_syntax(doc: &Document, loader: &Loader) -> Result<(), String> {
     Err(format!("highlights: {first:?} in {:?}", text.to_string()))
 }
 
+/// What a run without a failure looked at, so that one that looks at nothing shows.
+#[derive(Default)]
+struct Played {
+    /// Whether it came to the checks at the end. A step can close the editor.
+    whole: bool,
+    /// Whether the text was another at the end.
+    changed: bool,
+    /// Whether it had a syntax tree at the end.
+    parsed: bool,
+}
+
 /// Types the keys of `case`, one step after the other, and checks.
-async fn play(case: &Case) -> Result<(), String> {
+async fn play(case: &Case) -> Result<Played, String> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(&case.name);
     std::fs::write(&path, &case.text).unwrap();
@@ -426,12 +437,12 @@ async fn play(case: &Case) -> Result<(), String> {
             let event = Event::Key(KeyEvent::from(key));
             app.handle_terminal_events(Ok(event)).await;
             if app.editor.should_close() {
-                return Ok(());
+                return Ok(Played::default());
             }
         }
         // what waits for a moment, as writes and shell commands do
         if step.starts_with(':') && !app.event_loop_until_idle(&mut nothing).await {
-            return Ok(());
+            return Ok(Played::default());
         }
         check_selections(&app).map_err(|err| format!("after step {i}, {step}: {err}"))?;
     }
@@ -440,14 +451,20 @@ async fn play(case: &Case) -> Result<(), String> {
             .await;
     }
     if !app.event_loop_until_idle(&mut nothing).await {
-        return Ok(());
+        return Ok(Played::default());
     }
     check_selections(&app)?;
 
+    let mut played = Played {
+        whole: true,
+        ..Played::default()
+    };
     let loader = app.editor.syn_loader.load().clone();
     let text = {
         let (_, doc) = vortex_view::current_ref!(app.editor);
         check_syntax(doc, &loader)?;
+        played.parsed = doc.syntax().is_some();
+        played.changed = *doc.text() != case.text.as_str();
         doc.text().to_string()
     };
 
@@ -487,7 +504,7 @@ async fn play(case: &Case) -> Result<(), String> {
     if saved.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n']) {
         return Err(format!("saved: {saved:?}, not {text:?}"));
     }
-    Ok(())
+    Ok(played)
 }
 
 /// Undoes everything: how many changes there were, and the text it leaves.
@@ -502,7 +519,7 @@ fn steps_of(app: &mut Application, undo: bool) -> (usize, String) {
 }
 
 /// Plays `case` in a runtime of its own: a panic is a failure like the others.
-fn run(case: &Case) -> Result<(), String> {
+fn run(case: &Case) -> Result<Played, String> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -541,7 +558,7 @@ fn shrink(mut case: Case) -> (Case, String) {
                 (*case, why) = (smaller.clone(), other);
                 true
             }
-            Ok(()) => false,
+            Ok(_) => false,
         }
     };
     loop {
@@ -643,6 +660,7 @@ fn hunt(seeds: std::ops::Range<u64>, steps: usize) {
     let next = AtomicU64::new(seeds.start);
     let failures = Mutex::new(Vec::<(String, String)>::new());
     let failed = AtomicU64::new(0);
+    let sums = [const { AtomicU64::new(0) }; 4];
     let threads = number("RANDOM_THREADS").unwrap_or(4);
     std::thread::scope(|scope| {
         for _ in 0..threads {
@@ -652,7 +670,16 @@ fn hunt(seeds: std::ops::Range<u64>, steps: usize) {
                     return;
                 }
                 let case = random_case(&keys, seed, steps);
-                let Err(why) = run(&case) else { continue };
+                let why = match run(&case) {
+                    Ok(played) => {
+                        let counts = [true, played.whole, played.changed, played.parsed];
+                        for (sum, count) in sums.iter().zip(counts) {
+                            sum.fetch_add(count.into(), Ordering::Relaxed);
+                        }
+                        continue;
+                    }
+                    Err(why) => why,
+                };
                 failed.fetch_add(1, Ordering::Relaxed);
                 let kind = kind(&why);
                 {
@@ -694,8 +721,17 @@ fn hunt(seeds: std::ops::Range<u64>, steps: usize) {
         started.elapsed(),
         failed.into_inner()
     );
+    let [passed, whole, changed, parsed] = sums.map(AtomicU64::into_inner);
+    println!(
+        "of the {passed} others {whole} were checked to the end, {changed} with another text and \
+         {parsed} with a syntax tree"
+    );
     let failures: Vec<_> = failures.into_iter().map(|(_, failure)| failure).collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(
+        passed < 10 || whole.min(changed).min(parsed) > passed / 2,
+        "it hardly checks anything"
+    );
 }
 
 /// Plays the keys of a failure, as [`hunt`] prints it.
