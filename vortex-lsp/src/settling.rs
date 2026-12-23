@@ -4,11 +4,14 @@
 //!
 //! What a server says about it, the best first:
 //!
-//! - `experimental/serverStatus` with `quiescent`: settled once it is true;
-//! - its work done progress: settled once none has run for [`QUIET`], or after [`MOST`] (a server
-//!   that indexes in the background answers meanwhile).
+//! - `experimental/serverStatus` with `quiescent`: loaded once it is true;
+//! - its work done progress: loaded once none has run for [`QUIET`].
 //!
-//! Once settled, a server stays so.
+//! It has settled once it has loaded, or after [`MOST`]: a server that never says so would be
+//! waited for without end, and one that indexes in the background answers meanwhile. Until it has
+//! loaded, what it finds may not be all there is ([`Settling::has_loaded`]).
+//!
+//! Once settled, a server stays so, and once loaded too.
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -23,7 +26,7 @@ use crate::transport::token_key;
 /// How long no progress must have run: loading has several steps, with short gaps between them.
 const QUIET: Duration = Duration::from_millis(250);
 
-/// How long progress is waited for at most.
+/// How long a server is waited for at most.
 const MOST: Duration = Duration::from_secs(60);
 
 /// The notification that says so outright.
@@ -32,6 +35,7 @@ const STATUS: &str = "experimental/serverStatus";
 #[derive(Debug, Default)]
 struct State {
     settled: bool,
+    loaded: bool,
     /// When the server was initialized, and when progress last began or ended since.
     initialized: Option<Instant>,
     changed: Option<Instant>,
@@ -41,22 +45,35 @@ struct State {
 }
 
 impl State {
-    /// How long until it may have settled (nothing if it has); `None` if only a message can tell.
-    fn wait(&self, now: Instant) -> Option<Duration> {
-        if self.settled || self.quiescent == Some(true) {
+    /// How long until it may have loaded (nothing if it has); `None` if only a message can tell.
+    fn until_loaded(&self, now: Instant) -> Option<Duration> {
+        if self.loaded || self.quiescent == Some(true) {
             return Some(Duration::ZERO);
         }
-        let since = |at: Instant| now.saturating_duration_since(at);
-        let initialized = since(self.initialized?);
-        if self.quiescent == Some(false) {
+        let initialized = self.initialized?;
+        if self.quiescent == Some(false) || !self.running.is_empty() {
             return None;
         }
-        let most = MOST.saturating_sub(initialized);
-        if !self.running.is_empty() {
-            return Some(most);
+        let quiet = self.changed.map_or(initialized, |at| at.max(initialized));
+        Some(QUIET.saturating_sub(now.saturating_duration_since(quiet)))
+    }
+
+    /// The same until it has settled.
+    fn until_settled(&self, now: Instant) -> Option<Duration> {
+        if self.settled {
+            return Some(Duration::ZERO);
         }
-        let quiet = self.changed.map_or(initialized, since).min(initialized);
-        Some(QUIET.saturating_sub(quiet).min(most))
+        let loaded = self.until_loaded(now);
+        let most = self
+            .initialized
+            .map(|at| MOST.saturating_sub(now.saturating_duration_since(at)));
+        loaded.into_iter().chain(most).min()
+    }
+
+    /// Keeps what has come about by `now`.
+    fn pass(&mut self, now: Instant) {
+        self.loaded |= self.until_loaded(now) == Some(Duration::ZERO);
+        self.settled |= self.loaded || self.until_settled(now) == Some(Duration::ZERO);
     }
 }
 
@@ -70,7 +87,12 @@ pub struct Settling {
 impl Settling {
     /// The server is initialized: it loads the workspace from now on.
     pub fn initialized(&self) {
-        self.state.lock().initialized = Some(Instant::now());
+        self.initialized_at(Instant::now());
+    }
+
+    /// [`Settling::initialized`], `at` that time.
+    pub fn initialized_at(&self, at: Instant) {
+        self.state.lock().initialized = Some(at);
         self.news.notify_waiters();
     }
 
@@ -81,7 +103,8 @@ impl Settling {
             return false;
         }
         let mut state = self.state.lock();
-        if state.settled {
+        state.pass(Instant::now());
+        if state.loaded {
             return status;
         }
         let Ok(params) = serde_json::to_value(&notification.params) else {
@@ -106,24 +129,44 @@ impl Settling {
         status
     }
 
+    /// Whether it can be asked: it has loaded the workspace, or was waited for long enough.
     pub fn is_settled(&self) -> bool {
         let mut state = self.state.lock();
-        state.settled |= state.wait(Instant::now()) == Some(Duration::ZERO);
+        state.pass(Instant::now());
         state.settled
+    }
+
+    /// Whether it has loaded the workspace: what it doesn't find then isn't there.
+    pub fn has_loaded(&self) -> bool {
+        let mut state = self.state.lock();
+        state.pass(Instant::now());
+        state.loaded
     }
 
     /// Returns once the server has settled.
     pub async fn settled(&self) {
+        self.until(State::until_settled).await
+    }
+
+    /// Returns once the server has loaded the workspace.
+    pub async fn loaded(&self) {
+        self.until(State::until_loaded).await
+    }
+
+    async fn until(&self, left: fn(&State, Instant) -> Option<Duration>) {
         loop {
             // told of what arrives from here on, before the state is read
             let news = self.news.notified();
             tokio::pin!(news);
             news.as_mut().enable();
-            if self.is_settled() {
-                return;
-            }
-            let wait = self.state.lock().wait(Instant::now());
+            let wait = {
+                let mut state = self.state.lock();
+                let now = Instant::now();
+                state.pass(now);
+                left(&state, now)
+            };
             match wait {
+                Some(Duration::ZERO) => return,
                 Some(wait) => {
                     let _ = tokio::time::timeout(wait, news).await;
                 }
@@ -186,6 +229,35 @@ mod tests {
         assert!(!settling.is_settled());
         progress(&settling, "a", "begin");
         assert!(says(&settling, STATUS, json!({ "quiescent": true })));
-        assert!(settling.is_settled());
+        assert!(settling.is_settled() && settling.has_loaded());
+    }
+
+    #[tokio::test]
+    async fn a_server_that_keeps_loading_is_waited_for_a_minute() {
+        for outright in [true, false] {
+            let settling = Settling::default();
+            let ago = |time: Duration| Instant::now().checked_sub(time).unwrap();
+            if outright {
+                says(&settling, STATUS, json!({ "quiescent": false }));
+            } else {
+                progress(&settling, "a", "begin");
+            }
+            settling.initialized_at(ago(MOST / 2));
+            assert!(!settling.is_settled());
+            let left = settling.state.lock().until_settled(Instant::now());
+            assert!(left.is_some_and(|left| left <= MOST / 2), "{left:?}");
+
+            settling.initialized_at(ago(MOST));
+            settling.settled().await;
+            assert!(settling.is_settled() && !settling.has_loaded());
+            // what it says is still listened to
+            if outright {
+                says(&settling, STATUS, json!({ "quiescent": true }));
+            } else {
+                progress(&settling, "a", "end");
+            }
+            settling.loaded().await;
+            assert!(settling.has_loaded());
+        }
     }
 }
