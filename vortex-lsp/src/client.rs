@@ -1,6 +1,7 @@
 use crate::{
     file_operations::FileOperationsInterest,
     find_lsp_workspace, jsonrpc,
+    settling::Settling,
     transport::{PartialResults, Payload, Transport},
     Call, Error, LanguageServerId, OffsetEncoding, Result,
 };
@@ -72,6 +73,7 @@ pub struct Client {
     req_timeout: u64,
     /// The partial results of requests under way, by token (see [`Client::partial_results`]).
     partial: PartialResults,
+    settling: Arc<Settling>,
 }
 
 /// The partial results of one request: what the server sends in `$/progress` for its partial result
@@ -262,8 +264,9 @@ impl Client {
         let reader = BufReader::new(process.stdout.take().expect("Failed to open stdout"));
         let stderr = BufReader::new(process.stderr.take().expect("Failed to open stderr"));
 
+        let settling = Arc::new(Settling::default());
         let (server_rx, server_tx, initialize_notify, shutdown_flushed, partial) =
-            Transport::start(reader, writer, stderr, id, name.clone());
+            Transport::start(reader, writer, stderr, id, name.clone(), settling.clone());
 
         let workspace_folders = root_uri
             .clone()
@@ -281,6 +284,7 @@ impl Client {
             config,
             req_timeout,
             partial,
+            settling,
             root_path,
             root_uri,
             workspace_folders: Mutex::new(workspace_folders),
@@ -323,6 +327,12 @@ impl Client {
 
     pub fn is_initialized(&self) -> bool {
         self.capabilities.get().is_some()
+    }
+
+    /// Whether the server has loaded the workspace (see [`Settling`]): until then its answers may
+    /// be empty for no other reason.
+    pub fn settling(&self) -> &Arc<Settling> {
+        &self.settling
     }
 
     pub fn capabilities(&self) -> &lsp::ServerCapabilities {

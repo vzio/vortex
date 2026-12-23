@@ -2,6 +2,7 @@ mod client;
 pub mod file_event;
 mod file_operations;
 pub mod jsonrpc;
+pub mod settling;
 mod transport;
 
 use arc_swap::ArcSwap;
@@ -1091,6 +1092,7 @@ fn start_client(
 
         // next up, notify<initialized>
         _client.notify::<lsp::notification::Initialized>(lsp::InitializedParams {});
+        _client.settling().initialized();
 
         initialize_notify.notify_one();
     });
