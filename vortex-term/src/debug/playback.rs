@@ -24,6 +24,7 @@ use vortex_view::{
             Change, Granularity, Mode, OriginRules, RunTo, StepInFlight, ThreadKey, BLOCKED_AFTER,
             MAX_STEP_OUTS,
         },
+        stops::Moment,
         LineKind, Status, Tree,
     },
     handlers::dap::jump_to_stack_frame,
@@ -74,6 +75,11 @@ pub fn is_stopped(editor: &Editor, key: ThreadKey) -> bool {
                         == Some(key.session))
         }
     }
+}
+
+/// Whether a stop with this reason is where a step or a line of playback ends.
+pub fn ends_a_step(reason: &str) -> bool {
+    matches!(reason, "step" | LINE_REASON)
 }
 
 /// Whether the session's adapter runs one thread alone on request (`singleThread`).
@@ -282,6 +288,10 @@ pub fn advance(editor: &mut Editor) {
 /// Sends the next playback step of the spectated thread: a `continue` to its next line where
 /// the engine's hidden breakpoints are in place, else a step.
 fn send_step(editor: &mut Editor, single: bool) {
+    if editor.debug.stops.loading().is_some() {
+        // a thread stopped a moment ago: what stopped it decides whether playback goes on
+        return;
+    }
     let Some(key) = spectated(editor) else {
         editor.debug.spectator.pause();
         return;
@@ -318,7 +328,7 @@ fn send_step(editor: &mut Editor, single: bool) {
     let cpu_before = cpu_now(editor, key.thread);
     let alive = Arc::new(AtomicBool::new(true));
     let now = Instant::now();
-    let generation = editor.debug.generation;
+    let moment = threads::sending(editor, key);
     let spectator = &mut editor.debug.spectator;
     spectator.shown_frame = top.clone();
     spectator.last_sent = Some(now);
@@ -338,7 +348,7 @@ fn send_step(editor: &mut Editor, single: bool) {
     });
     log::info!("playback: advance (continued: {continued})");
     if continued {
-        send_continue(requester, key, single_thread, generation);
+        send_continue(requester, key, single_thread, moment);
     } else {
         send_request(
             requester,
@@ -346,7 +356,7 @@ fn send_step(editor: &mut Editor, single: bool) {
             StepKind::In,
             granularity,
             single_thread,
-            generation,
+            moment,
         );
     }
     blocked_timer(alive);
@@ -354,22 +364,12 @@ fn send_step(editor: &mut Editor, single: bool) {
 
 /// Continues the spectated thread to its next line (the engine's hidden breakpoints stop it
 /// there).
-fn send_continue(requester: Requester, key: ThreadKey, single_thread: bool, generation: u64) {
+fn send_continue(requester: Requester, key: ThreadKey, single_thread: bool, sent: Moment) {
     let request = requester.continue_with(key.thread, single_thread);
     tokio::spawn(async move {
         let result = request.await;
         job::dispatch(move |editor, _| match result {
-            Ok(all) => {
-                let stopped_since = editor.debug.generation != generation;
-                threads::mark_resumed(editor, key, generation);
-                if all != Some(false) && !stopped_since {
-                    if let Some(client) = editor.debug.adapters.get_client_mut(key.session) {
-                        for state in client.thread_states.values_mut() {
-                            *state = "running".to_owned();
-                        }
-                    }
-                }
-            }
+            Ok(all) => threads::mark_resumed(editor, key, sent, all != Some(false)),
             Err(err) => {
                 editor.debug.spectator.finish_step();
                 editor.debug.spectator.pause();
@@ -388,13 +388,13 @@ fn send_request(
     kind: StepKind,
     granularity: Option<SteppingGranularity>,
     single_thread: bool,
-    generation: u64,
+    sent: Moment,
 ) {
     let request = requester.step(kind, key.thread, granularity, single_thread);
     tokio::spawn(async move {
         let result = request.await;
         job::dispatch(move |editor, _| match result {
-            Ok(()) => threads::mark_resumed(editor, key, generation),
+            Ok(()) => threads::mark_resumed(editor, key, sent, false),
             Err(err) => {
                 editor.debug.spectator.finish_step();
                 editor.debug.spectator.pause();
@@ -486,6 +486,8 @@ pub fn on_stopped(
         if let Some(step) = editor.debug.spectator.finish_step() {
             if step.key == key {
                 time_step(editor, &step, frames);
+            } else if !is_stopped(editor, step.key) {
+                editor.debug.stops.interrupted = Some(step.key);
             }
         }
         editor.debug.spectator.spectated = Some(key);
@@ -513,14 +515,14 @@ pub fn on_stopped(
         }
         let single_thread = single_thread(editor, key);
         let granularity = granularity(editor, id);
-        let generation = editor.debug.generation;
+        let sent = threads::sending(editor, key);
         send_request(
             requester,
             key,
             StepKind::Out,
             granularity,
             single_thread,
-            generation,
+            sent,
         );
         return Show::Quiet;
     }

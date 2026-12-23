@@ -1,0 +1,182 @@
+//! Stops of several threads close together: no breakpoint is lost to an answer that comes late,
+//! and the view goes to the thread that stopped the program.
+
+use serde_json::json;
+use vortex_term::debug;
+use vortex_view::debug::{
+    engine::EngineKind,
+    spectator::{Mode, ThreadKey},
+};
+
+use super::{
+    engine::{engine, env, is_ready, spectator, Env},
+    fake_adapter::{Script, Stop},
+};
+
+fn key(e: &Env, thread: i64) -> ThreadKey {
+    let mut key = spectator(&e.h.app).spectated.expect("a followed thread");
+    key.thread = serde_json::from_value(json!(thread)).unwrap();
+    key
+}
+
+fn spectated(app: &vortex_term::application::Application) -> String {
+    spectator(app)
+        .spectated
+        .map(|key| key.thread.to_string())
+        .unwrap_or_default()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_breakpoint_of_another_thread_is_lost_while_playback_steps() -> anyhow::Result<()> {
+    // thread 1 plays 25 lines a second, thread 2 comes to your breakpoint again and again, at
+    // another moment between two lines each time
+    const HITS: u64 = 12;
+    let mut e = env(|p| {
+        Script::new(p)
+            .lines()
+            .threads()
+            .non_stop()
+            .capability("supportsSingleThreadExecutionRequests", json!(true))
+            .thread_program(
+                1,
+                (0..4000)
+                    .map(|i| Stop::new(2 + i % 8, "step").delay(4))
+                    .collect(),
+            )
+            .thread_program(
+                2,
+                (0..=HITS)
+                    .map(|i| {
+                        let delay = if i == 0 { 0 } else { 100 + i * 4 };
+                        Stop::new(20, "step").thread(2).delay(delay)
+                    })
+                    .collect(),
+            )
+    })
+    .await?;
+    e.breakpoint(20);
+    e.launch()?;
+    e.settled(1).await;
+    e.h.until("the engine ready", is_ready).await;
+    e.debug_mode().await?;
+    e.fast().await?;
+    // (thread 2 starts at the breakpoint)
+    e.h.pump_for(std::time::Duration::from_millis(250)).await;
+    let two = key(&e, 2);
+    let one = key(&e, 1);
+    for hit in 1..=HITS {
+        debug::threads::spectate(&mut e.h.app.editor, one);
+        e.h.keys("<space>").await?;
+        assert_eq!(spectator(&e.h.app).mode, Mode::Playing);
+        debug::threads::continue_thread(&mut e.h.app.editor, two);
+        e.h.until(&format!("playback paused at hit {hit}"), |app| {
+            spectator(app).mode == Mode::Paused && spectated(app) == "2"
+        })
+        .await;
+        assert_eq!(e.fake.advanced(2), 1 + hit as usize);
+        assert!(
+            debug::playback::is_stopped(&e.h.app.editor, two),
+            "thread 2 shows as stopped"
+        );
+    }
+    e.h.finish().await
+}
+
+fn lines(lines: &[u64]) -> Vec<Stop> {
+    lines.iter().map(|line| Stop::new(*line, "step")).collect()
+}
+
+fn shown_line(e: &Env) -> Option<usize> {
+    let frame = e.h.app.editor.debug.adapters.current_stack_frame()?;
+    Some(frame.line)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_breakpoint_on_another_thread_takes_the_view_whichever_thread_the_adapter_hints_at(
+) -> anyhow::Result<()> {
+    // as lldb-dap: every thread is reported at every stop, and the hint is on all but the one
+    // last continued, which here hasn't moved
+    let mut e = env(|p| {
+        Script::new(p)
+            .like_lldb()
+            .lines()
+            .thread_program(1, vec![Stop::new(3, "step").stays(3), Stop::new(4, "step")])
+            .thread_program(2, lines(&[20, 21]))
+    })
+    .await?;
+    e.breakpoint(3);
+    e.breakpoint(20);
+    e.breakpoint(21);
+    // no hidden breakpoints: only yours
+    e.h.app.editor.debug.engine.kind = EngineKind::Stepping;
+    e.launch()?;
+    e.settled(1).await;
+    assert_eq!(spectated(&e.h.app), "1");
+    assert_eq!(shown_line(&e), Some(3));
+
+    let one = key(&e, 1);
+    debug::threads::continue_thread(&mut e.h.app.editor, one);
+    e.h.until("the breakpoint of thread 2", |app| {
+        spectated(app) == "2"
+            && app
+                .editor
+                .debug
+                .adapters
+                .current_stack_frame()
+                .is_some_and(|frame| frame.line == 21)
+    })
+    .await;
+    let client = e.h.app.editor.debug.adapters.get_active_client().unwrap();
+    assert_eq!(client.thread_id.unwrap().to_string(), "2");
+    e.h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hits_at_the_same_moment_are_all_seen_and_the_program_goes_on_once() -> anyhow::Result<()> {
+    // threads 2 and 3 hit hidden breakpoints with thread 1's, and once one of yours
+    let mut e = env(|p| {
+        Script::new(p)
+            .like_lldb()
+            .lines()
+            .thread_program(1, lines(&[2, 3, 4, 5, 6, 7, 8, 9]))
+            .thread_program(2, lines(&[10, 11, 12, 13, 14, 15]))
+            .thread_program(3, lines(&[20, 21, 22, 23, 24, 25]))
+    })
+    .await?;
+    e.breakpoint(23);
+    e.start().await?;
+    e.h.until("the engine ready", is_ready).await;
+    e.debug_mode().await?;
+    e.fast().await?;
+    assert_eq!(spectated(&e.h.app), "1");
+    e.h.keys("<space>").await?;
+    e.h.until("playback paused at your breakpoint", |app| {
+        spectator(app).mode == Mode::Paused && spectated(app) == "3"
+    })
+    .await;
+    e.h.until("its frames", |app| {
+        app.editor
+            .debug
+            .adapters
+            .current_stack_frame()
+            .is_some_and(|frame| frame.line == 23)
+    })
+    .await;
+    // nobody ran past it
+    assert_eq!(
+        (1..=3).map(|t| e.fake.advanced(t)).collect::<Vec<_>>(),
+        [4, 4, 4]
+    );
+    let hits = |thread: &str| -> Vec<u32> {
+        engine(&e.h.app)
+            .record
+            .iter()
+            .filter(|hit| hit.thread.thread.to_string() == thread)
+            .map(|hit| hit.line + 1)
+            .collect()
+    };
+    assert_eq!(hits("1"), [2, 3, 4, 5]);
+    assert_eq!(hits("2"), [10, 11, 12, 13]);
+    assert_eq!(hits("3"), [20, 21, 22, 23]);
+    e.h.finish().await
+}

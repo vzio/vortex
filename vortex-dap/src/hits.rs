@@ -10,7 +10,9 @@ use std::collections::HashSet;
 
 use crate::{events::StoppedBody, ThreadId};
 
-/// What the client did with a `stopped` event before handing it to the editor.
+/// What the client did with a `stopped` event before handing it to the editor. When another
+/// thread of the same stop goes to the editor, the program stays stopped: the hit is recorded,
+/// and the editor's next `continue` runs its thread too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Taken {
     /// A hit of hidden breakpoints on a thread the editor doesn't watch: continued.
@@ -39,9 +41,21 @@ pub struct HitFilter {
 }
 
 impl HitFilter {
+    /// Whether `body` is a hit of hidden breakpoints only.
+    pub fn hidden(&self, body: &StoppedBody) -> bool {
+        let ids = body.hit_breakpoint_ids.as_deref().unwrap_or_default();
+        self.enabled
+            && body.reason == "breakpoint"
+            && !ids.is_empty()
+            && ids.iter().all(|id| {
+                usize::try_from(*id)
+                    .is_ok_and(|id| self.lines.contains(&id) || self.strays.contains(&id))
+            })
+    }
+
     /// What to do with a `stopped` event: `None` hands it to the editor as it is.
     pub fn take(&self, body: &StoppedBody) -> Option<Taken> {
-        if !self.enabled || body.reason != "breakpoint" || body.preserve_focus_hint == Some(true) {
+        if !self.enabled || body.reason != "breakpoint" {
             return None;
         }
         let thread = body.thread_id?;
@@ -102,9 +116,6 @@ mod tests {
         assert_eq!(filter.take(&stop(1, &[3])), Some(Taken::Stray));
         // one of yours (an id it doesn't know) goes to the editor
         assert_eq!(filter.take(&stop(2, &[1, 9])), None);
-        let mut hint = stop(2, &[1]);
-        hint.preserve_focus_hint = Some(true);
-        assert_eq!(filter.take(&hint), None);
         let mut exception = stop(2, &[1]);
         exception.reason = "exception".into();
         assert_eq!(filter.take(&exception), None);

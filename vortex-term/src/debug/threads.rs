@@ -8,30 +8,79 @@
 
 use vortex_dap::{registry::DebugAdapterId, StepKind, ThreadId};
 use vortex_view::{
-    debug::{spectator::ThreadKey, Section},
+    debug::{spectator::ThreadKey, stops::Moment, Section},
     Editor,
 };
 
 use super::{load, playback, rewind};
 use crate::job;
 
-/// The program runs again after a request for `key` (unless it stopped since: the stop's event
-/// can come before the request's answer).
-pub fn mark_resumed(editor: &mut Editor, key: ThreadKey, generation: u64) {
-    if editor.debug.generation != generation {
-        return;
-    }
-    let Some(client) = editor.debug.adapters.get_client_mut(key.session) else {
+/// A `continue` or a step of `key` goes out: the moment to give [`mark_resumed`] at its answer.
+pub fn sending(editor: &mut Editor, key: ThreadKey) -> Moment {
+    let stops = &mut editor.debug.stops;
+    stops.interrupted.take_if(|thread| *thread == key);
+    stops.now()
+}
+
+/// The answer to a request for `key` sent at the moment `sent`: it runs again, and with `every`
+/// so does the rest of its session. A thread that stopped since stays stopped: its event can
+/// come before the answer, and another thread's breakpoint can come between the two.
+pub fn mark_resumed(editor: &mut Editor, key: ThreadKey, sent: Moment, every: bool) {
+    let Some(client) = editor.debug.adapters.get_client(key.session) else {
         return;
     };
-    if client.thread_id == Some(key.thread) || client.thread_id.is_none() {
-        client.resume_application();
+    let mut threads: Vec<ThreadId> = vec![key.thread];
+    if every {
+        threads.extend(client.thread_states.keys().copied());
+        threads.extend(client.thread_id);
     }
-    client
-        .thread_states
-        .insert(key.thread, "running".to_owned());
-    if editor.debug.adapters.get_active_client().map(|c| c.id()) == Some(key.session) {
-        editor.debug.resumed();
+    threads.retain(|thread| {
+        let key = ThreadKey {
+            session: key.session,
+            thread: *thread,
+        };
+        !editor.debug.stops.stopped_since(key, sent)
+    });
+    resumed(editor, key.session, &threads);
+}
+
+/// `threads` of `session` run again. The session shows as running when the thread shown is one
+/// of them, unless another thread's stop is being loaded.
+pub fn resumed(editor: &mut Editor, session: DebugAdapterId, threads: &[ThreadId]) {
+    if threads.is_empty() {
+        return;
+    }
+    let dropped = editor
+        .debug
+        .stops
+        .resumed(|key| key.session == session && threads.contains(&key.thread));
+    let loading = editor
+        .debug
+        .stops
+        .loading()
+        .is_some_and(|loading| loading.session == session);
+    let Some(client) = editor.debug.adapters.get_client_mut(session) else {
+        return;
+    };
+    for thread in threads {
+        client.thread_states.insert(*thread, "running".to_owned());
+        client.stack_frames.remove(thread);
+    }
+    let shown = client
+        .thread_id
+        .is_none_or(|current| threads.contains(&current));
+    if shown {
+        client.resume_application();
+        let active = editor.debug.adapters.get_active_client().map(|c| c.id());
+        if active == Some(session) && !loading {
+            editor.debug.resumed();
+        }
+    }
+    if dropped && editor.debug.spectator.is_playing() && editor.debug.spectator.step.is_none() {
+        // playback waited for that stop to load
+        if playback::spectated(editor).is_some_and(|key| playback::is_stopped(editor, key)) {
+            playback::advance(editor);
+        }
     }
 }
 
@@ -200,21 +249,12 @@ pub fn continue_thread(editor: &mut Editor, key: ThreadKey) {
     };
     let alone = playback::single_thread(editor, key);
     let request = client.requester().continue_with(key.thread, alone);
-    let generation = editor.debug.generation;
+    let sent = sending(editor, key);
     tokio::spawn(async move {
         let result = request.await;
         job::dispatch(move |editor, _| match result {
             Ok(all) => {
-                let stopped_since = editor.debug.generation != generation;
-                mark_resumed(editor, key, generation);
-                if all != Some(false) && !stopped_since {
-                    // every thread of the session runs
-                    if let Some(client) = editor.debug.adapters.get_client_mut(key.session) {
-                        for state in client.thread_states.values_mut() {
-                            *state = "running".to_owned();
-                        }
-                    }
-                }
+                mark_resumed(editor, key, sent, all != Some(false));
                 resume_others(editor, key);
             }
             Err(err) => editor.set_error(format!("Failed to continue: {err}")),
@@ -250,10 +290,18 @@ fn resume_others(editor: &mut Editor, key: ThreadKey) {
         .collect();
     for thread in others {
         let request = requester.continue_with(thread, true);
+        let key = ThreadKey {
+            session: key.session,
+            thread,
+        };
+        let sent = sending(editor, key);
         tokio::spawn(async move {
-            if let Err(err) = request.await {
-                log::debug!("continue of thread {thread}: {err}");
-            }
+            let result = request.await;
+            job::dispatch(move |editor, _| match result {
+                Ok(_) => mark_resumed(editor, key, sent, false),
+                Err(err) => log::debug!("continue of thread {thread}: {err}"),
+            })
+            .await;
         });
     }
 }
@@ -290,13 +338,13 @@ pub fn step(editor: &mut Editor, kind: StepKind) {
     let requester = client.requester();
     let alone = playback::single_thread(editor, key);
     let granularity = playback::granularity(editor, key.session);
-    let generation = editor.debug.generation;
+    let sent = sending(editor, key);
     let request = requester.step(kind, thread, granularity, alone);
     tokio::spawn(async move {
         let result = request.await;
         job::dispatch(move |editor, _| match result {
             Ok(()) => {
-                mark_resumed(editor, key, generation);
+                mark_resumed(editor, key, sent, false);
                 resume_others(editor, key);
             }
             Err(err) => editor.set_error(format!("Failed to step: {err}")),
@@ -323,6 +371,7 @@ pub fn event(editor: &mut Editor, session: DebugAdapterId, reason: &str, thread:
         }
         "exited" => {
             editor.debug.engine.record.thread_exited(key);
+            editor.debug.stops.exited(key);
             let mut threads = editor.debug.threads_of(session).to_vec();
             threads.retain(|t| t.id != thread);
             editor.debug.set_threads(session, threads);

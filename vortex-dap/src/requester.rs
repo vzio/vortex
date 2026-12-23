@@ -11,7 +11,7 @@ use std::{
     future::Future,
     path::PathBuf,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
     },
     time::Duration,
@@ -63,6 +63,8 @@ pub struct Requester {
     server_tx: UnboundedSender<Payload>,
     request_counter: Arc<AtomicU64>,
     supports_configuration_done: bool,
+    /// The program was last resumed by a step, not by a `continue`.
+    stepping: Arc<AtomicBool>,
 }
 
 /// Deserializes the body of a response.
@@ -91,13 +93,24 @@ impl Requester {
         server_tx: UnboundedSender<Payload>,
         request_counter: Arc<AtomicU64>,
         supports_configuration_done: bool,
+        stepping: Arc<AtomicBool>,
     ) -> Self {
         Self {
             id,
             server_tx,
             request_counter,
             supports_configuration_done,
+            stepping,
         }
+    }
+
+    /// Whether the program was last resumed by a step.
+    pub(crate) fn is_stepping(&self) -> bool {
+        self.stepping.load(Ordering::Relaxed)
+    }
+
+    fn resumes(&self, stepping: bool) {
+        self.stepping.store(stepping, Ordering::Relaxed);
     }
 
     /// The id of the debug adapter this handle talks to.
@@ -260,6 +273,7 @@ impl Requester {
         &self,
         thread_id: ThreadId,
     ) -> impl Future<Output = Result<()>> + Send + 'static {
+        self.resumes(false);
         let call = self.call::<requests::Continue>(requests::ContinueArguments {
             thread_id,
             single_thread: None,
@@ -268,6 +282,7 @@ impl Requester {
     }
 
     pub fn next(&self, thread_id: ThreadId) -> impl Future<Output = Result<()>> + Send + 'static {
+        self.resumes(true);
         let call = self.call::<requests::Next>(requests::NextArguments {
             thread_id,
             granularity: None,
@@ -280,6 +295,7 @@ impl Requester {
         &self,
         thread_id: ThreadId,
     ) -> impl Future<Output = Result<()>> + Send + 'static {
+        self.resumes(true);
         let call = self.call::<requests::StepIn>(requests::StepInArguments {
             thread_id,
             target_id: None,
@@ -293,6 +309,7 @@ impl Requester {
         &self,
         thread_id: ThreadId,
     ) -> impl Future<Output = Result<()>> + Send + 'static {
+        self.resumes(true);
         let call = self.call::<requests::StepOut>(requests::StepOutArguments {
             thread_id,
             granularity: None,
@@ -309,6 +326,7 @@ impl Requester {
         granularity: Option<SteppingGranularity>,
         single_thread: bool,
     ) -> impl Future<Output = Result<()>> + Send + 'static {
+        self.resumes(true);
         let single_thread = single_thread.then_some(true);
         let call: std::pin::Pin<Box<dyn Future<Output = Result<Value>> + Send>> = match kind {
             StepKind::Over => Box::pin(self.call::<requests::Next>(requests::NextArguments {
@@ -338,6 +356,7 @@ impl Requester {
         thread_id: ThreadId,
         single_thread: bool,
     ) -> impl Future<Output = Result<Option<bool>>> + Send + 'static {
+        self.resumes(false);
         let request = self.request::<requests::Continue>(requests::ContinueArguments {
             thread_id,
             single_thread: single_thread.then_some(true),
@@ -621,6 +640,7 @@ mod tests {
             tx,
             Arc::new(AtomicU64::new(0)),
             true,
+            Arc::default(),
         );
         (requester, rx)
     }

@@ -6,3 +6,4 @@ mod mode;
 mod panel;
 mod recording;
 mod spectator;
+mod stops;

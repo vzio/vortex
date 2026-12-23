@@ -32,16 +32,16 @@ use super::{
 };
 use crate::test::helpers::AppBuilder;
 
-struct Env {
-    h: Harness,
-    fake: FakeAdapter,
+pub(super) struct Env {
+    pub(super) h: Harness,
+    pub(super) fake: FakeAdapter,
     /// The path the editor knows the file by.
-    path: PathBuf,
+    pub(super) path: PathBuf,
     dir: PathBuf,
     _tmp: TempDir,
 }
 
-async fn env(script: impl FnOnce(&str) -> Script) -> anyhow::Result<Env> {
+pub(super) async fn env(script: impl FnOnce(&str) -> Script) -> anyhow::Result<Env> {
     let tmp = tempfile::tempdir()?;
     let dir = tmp.path().canonicalize()?;
     let path = dir.join("main.rs");
@@ -62,7 +62,7 @@ async fn env(script: impl FnOnce(&str) -> Script) -> anyhow::Result<Env> {
     })
 }
 
-fn adapter_config(
+pub(super) fn adapter_config(
     dir: &std::path::Path,
     capabilities: Option<serde_json::Map<String, Value>>,
 ) -> DebugAdapterConfig {
@@ -84,7 +84,7 @@ fn adapter_config(
 }
 
 impl Env {
-    fn launch(&mut self) -> anyhow::Result<()> {
+    pub(super) fn launch(&mut self) -> anyhow::Result<()> {
         debug::start(
             &mut self.h.app.editor,
             Some(self.fake.addr),
@@ -96,12 +96,12 @@ impl Env {
     }
 
     /// Your breakpoint on `line` (1-based), as debug mode's `b` makes it.
-    fn breakpoint(&mut self, line: usize) {
+    pub(super) fn breakpoint(&mut self, line: usize) {
         debug::breakpoints::toggle(&mut self.h.app.editor, self.path.clone(), line - 1);
     }
 
     /// Waits until `stops` stops are recorded, the program is stopped and no step runs.
-    async fn settled(&mut self, stops: usize) {
+    pub(super) async fn settled(&mut self, stops: usize) {
         self.h
             .until(
                 &format!("{stops} recorded stops and no step running"),
@@ -116,14 +116,14 @@ impl Env {
     }
 
     /// Launches and waits for the program's first line.
-    async fn start(&mut self) -> anyhow::Result<()> {
+    pub(super) async fn start(&mut self) -> anyhow::Result<()> {
         self.launch()?;
         self.settled(1).await;
         Ok(())
     }
 
     /// Debug mode on, the editor focused: playback, speed and thread keys are its own.
-    async fn debug_mode(&mut self) -> anyhow::Result<()> {
+    pub(super) async fn debug_mode(&mut self) -> anyhow::Result<()> {
         if !self.h.app.editor.debug.mode_on() {
             self.h.keys("<space>G").await?;
         }
@@ -132,7 +132,7 @@ impl Env {
     }
 
     /// Speed 25 lines a second.
-    async fn fast(&mut self) -> anyhow::Result<()> {
+    pub(super) async fn fast(&mut self) -> anyhow::Result<()> {
         self.h.keys("kkkkkkkk").await?;
         assert_eq!(spectator(&self.h.app).speed_label(), "25 l/s");
         Ok(())
@@ -196,11 +196,11 @@ fn lines_of(args: &Value) -> Vec<u64> {
         .collect()
 }
 
-fn spectator(app: &Application) -> &vortex_view::debug::spectator::Spectator {
+pub(super) fn spectator(app: &Application) -> &vortex_view::debug::spectator::Spectator {
     &app.editor.debug.spectator
 }
 
-fn engine(app: &Application) -> &Engine {
+pub(super) fn engine(app: &Application) -> &Engine {
     &app.editor.debug.engine
 }
 
@@ -213,7 +213,7 @@ fn session(app: &Application) -> &SessionEngine {
         .expect("the engine has a session")
 }
 
-fn is_ready(app: &Application) -> bool {
+pub(super) fn is_ready(app: &Application) -> bool {
     engine(app)
         .sessions
         .values()
@@ -229,7 +229,7 @@ fn texts(app: &Application, section: Section) -> Vec<String> {
 }
 
 /// Whether the debugger said `text`: on debug mode's note while it is on, else on the status line.
-fn said(app: &Application, text: &str) -> bool {
+pub(super) fn said(app: &Application, text: &str) -> bool {
     match &app.editor.debug.mode {
         Some(mode) => mode.note.as_ref().is_some_and(|note| note.contains(text)),
         None => app
@@ -239,7 +239,7 @@ fn said(app: &Application, text: &str) -> bool {
     }
 }
 
-fn is_stopped(app: &Application, reason: &str) -> bool {
+pub(super) fn is_stopped(app: &Application, reason: &str) -> bool {
     matches!(&app.editor.debug.status, Status::Stopped { reason: r, .. } if r == reason)
 }
 

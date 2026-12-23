@@ -1004,7 +1004,7 @@ async fn esc_in_the_focused_panel_hides_its_window_and_space_g_shows_it_again() 
 }
 
 /// The rows of the screen as text.
-fn screen_rows(app: &Application) -> Vec<String> {
+pub(super) fn screen_rows(app: &Application) -> Vec<String> {
     let screen = app.screen();
     (0..screen.area.height)
         .map(|y| {

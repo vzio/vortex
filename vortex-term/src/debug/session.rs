@@ -14,7 +14,7 @@ use vortex_dap::{
     Event, Payload, Request,
 };
 use vortex_view::{
-    debug::{LineKind, Status},
+    debug::{engine::LINE_REASON, spectator::ThreadKey, LineKind, Status},
     editor::SessionBreakpoint,
     Editor,
 };
@@ -92,17 +92,13 @@ pub fn start(
 /// Handles a message of the adapter of session `id`. Returns whether to redraw.
 pub async fn handle_message(editor: &mut Editor, id: DebugAdapterId, payload: Payload) -> bool {
     match payload {
-        Payload::Event(event) => match Event::parse(&event.event, event.body) {
-            Ok(parsed) => handle_event(editor, id, parsed, event.taken),
-            Err(dap::Error::Unhandled) => {
-                log::debug!("Discarding unknown DAP event '{}'", event.event);
-                false
+        Payload::Event(mut event) => {
+            let mut redraw = false;
+            for event in std::mem::take(&mut event.before) {
+                redraw |= parse_event(editor, id, event, true);
             }
-            Err(err) => {
-                log::warn!("Discarding invalid DAP event '{}': {err}", event.event);
-                false
-            }
-        },
+            redraw | parse_event(editor, id, event, false)
+        }
         Payload::Request(request) => {
             handle_request(editor, id, request.seq, request.command, request.arguments);
             true
@@ -111,11 +107,32 @@ pub async fn handle_message(editor: &mut Editor, id: DebugAdapterId, payload: Pa
     }
 }
 
+/// `more`: others of the same stop follow.
+fn parse_event(
+    editor: &mut Editor,
+    id: DebugAdapterId,
+    event: vortex_dap::RawEvent,
+    more: bool,
+) -> bool {
+    match Event::parse(&event.event, event.body) {
+        Ok(parsed) => handle_event(editor, id, parsed, event.taken, more),
+        Err(dap::Error::Unhandled) => {
+            log::debug!("Discarding unknown DAP event '{}'", event.event);
+            false
+        }
+        Err(err) => {
+            log::warn!("Discarding invalid DAP event '{}': {err}", event.event);
+            false
+        }
+    }
+}
+
 fn handle_event(
     editor: &mut Editor,
     id: DebugAdapterId,
     event: Event,
     taken: Option<vortex_dap::hits::Taken>,
+    more: bool,
 ) -> bool {
     // output still counts after its session ended (a child's last words may come after its
     // parent's `terminated`)
@@ -135,7 +152,7 @@ fn handle_event(
     if editor.debug.adapters.get_client(id).is_none() {
         return false;
     }
-    let redraw = handle_session_event(editor, id, event, taken);
+    let redraw = handle_session_event(editor, id, event, taken, more);
     super::engine::sync_watch(editor);
     redraw
 }
@@ -145,16 +162,25 @@ fn handle_session_event(
     id: DebugAdapterId,
     event: Event,
     taken: Option<vortex_dap::hits::Taken>,
+    more: bool,
 ) -> bool {
     match event {
         Event::Initialized(_) => configure(editor, id),
         Event::Stopped(body) => {
             // the engine takes the hits of its hidden breakpoints first
-            let reason = match super::engine::on_stopped(editor, id, &body, taken) {
+            let last_stop = editor.debug.engine.last_stop;
+            let outcome = super::engine::on_stopped(editor, id, &body, taken);
+            super::engine::settle(editor, id, &outcome, more);
+            let reason = match outcome {
                 super::engine::Outcome::Done(redraw) => return redraw,
                 super::engine::Outcome::Proceed(reason) => reason,
             };
-            return handle_stop(editor, id, events::StoppedBody { reason, ..body });
+            let before = editor.debug.stops.loading();
+            handle_stop(editor, id, events::StoppedBody { reason, ..body });
+            if editor.debug.stops.loading() == before && before.is_some() {
+                // the stop being loaded is still the one shown
+                editor.debug.engine.last_stop = last_stop;
+            }
         }
         event => return handle_other_event(editor, id, event),
     }
@@ -171,15 +197,42 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
         preserve_focus_hint,
         ..
     } = body;
-    // An adapter that stops every thread may report each of them, hinting that only one
-    // caused the stop (lldb-dap: the others keep the reason of their last stop). Those
-    // only update their thread's state, unless no other stop comes soon after.
-    if preserve_focus_hint == Some(true) {
-        let client = editor.debug.adapters.get_client_mut(id).unwrap();
-        if let Some(thread) = thread_id {
-            client.thread_states.insert(thread, reason.clone());
+    let all = all_threads_stopped.unwrap_or_default();
+    let key = thread_id.map(|thread| ThreadKey {
+        session: id,
+        thread,
+    });
+    editor.debug.stops.stopped(id, key, all);
+    let client = editor.debug.adapters.get_client_mut(id).unwrap();
+    if let Some(thread) = thread_id {
+        client.thread_states.insert(thread, reason.clone());
+        client.stack_frames.remove(&thread);
+    }
+    if all {
+        for state in client.thread_states.values_mut() {
+            if state == "running" {
+                *state = "stopped".to_owned();
+            }
         }
-        let generation = editor.debug.generation;
+    }
+    match all_threads_stopped {
+        Some(false) => {
+            editor.debug.spectator.non_stop.insert(id);
+        }
+        Some(true) => {
+            editor.debug.spectator.non_stop.remove(&id);
+        }
+        None => {}
+    }
+    if let Some(key) = key.filter(|key| !all && stays_behind(editor, *key, &reason)) {
+        log::debug!("thread {} stopped behind another's stop", key.thread);
+        return true;
+    }
+    // The adapter asks not to move the focus to this thread. A breakpoint that ends playback is
+    // shown all the same; else it is shown a moment later, if nothing happened since or (unless a
+    // step ended here) nothing else is stopped.
+    let step = playback::ends_a_step(&reason);
+    if preserve_focus_hint == Some(true) && (step || !editor.debug.spectator.is_playing()) {
         let body = events::StoppedBody {
             reason,
             description,
@@ -189,13 +242,21 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
             all_threads_stopped,
             hit_breakpoint_ids: None,
         };
+        let stop = editor.debug.stops.now();
+        let generation = editor.debug.generation;
         tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(150)).await;
             job::dispatch(move |editor, _| {
-                if editor.debug.generation == generation
+                let here = key.is_none_or(|key| {
+                    !editor.debug.stops.stopped_since(key, stop)
+                        && playback::is_stopped(editor, key)
+                });
+                if here
+                    && (editor.debug.generation == generation
+                        || (!step && !matches!(editor.debug.status, Status::Stopped { .. })))
                     && editor.debug.adapters.get_client(id).is_some()
                 {
-                    handle_event(editor, id, Event::Stopped(body), None);
+                    handle_stop(editor, id, body);
                 }
             })
             .await;
@@ -211,25 +272,7 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
             .and_then(|client| client.last_stop_received())
             .unwrap_or_else(std::time::Instant::now),
     );
-    match all_threads_stopped {
-        Some(false) => {
-            editor.debug.spectator.non_stop.insert(id);
-        }
-        Some(true) => {
-            editor.debug.spectator.non_stop.remove(&id);
-        }
-        None => {}
-    }
-    let client = editor.debug.adapters.get_client_mut(id).unwrap();
-    let all = all_threads_stopped.unwrap_or_default();
-    if let Some(thread) = thread_id {
-        client.thread_states.insert(thread, reason.clone());
-    }
-    if all {
-        for state in client.thread_states.values_mut() {
-            *state = reason.clone();
-        }
-    }
+    let client = editor.debug.adapters.get_client(id).unwrap();
     let session_name = client.name.clone();
     editor.debug.adapters.set_active_client(id);
     let description = description.or(text).filter(|d| !d.is_empty());
@@ -244,6 +287,28 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
     true
 }
 
+/// Whether the stop of `key` only says where the thread is: it was on its way when another
+/// thread's stop ended playback, and that one keeps the view; or it is the pause of a thread
+/// you froze while following another.
+fn stays_behind(editor: &mut Editor, key: ThreadKey, reason: &str) -> bool {
+    let debug = &mut editor.debug;
+    if playback::ends_a_step(reason) {
+        let interrupted = debug
+            .stops
+            .interrupted
+            .take_if(|thread| *thread == key)
+            .is_some();
+        return interrupted
+            || debug
+                .stops
+                .loading()
+                .is_some_and(|loading| !loading.step && loading.key != Some(key));
+    }
+    reason == "pause"
+        && debug.spectator.is_frozen(key)
+        && debug.spectator.spectated.is_some_and(|other| other != key)
+}
+
 fn handle_other_event(editor: &mut Editor, id: DebugAdapterId, event: Event) -> bool {
     match event {
         Event::Continued(events::ContinuedBody {
@@ -251,7 +316,7 @@ fn handle_other_event(editor: &mut Editor, id: DebugAdapterId, event: Event) -> 
             all_threads_continued,
         }) => {
             let status = editor.debug.status.clone();
-            let client = editor.debug.adapters.get_client_mut(id).unwrap();
+            let client = editor.debug.adapters.get_client(id).unwrap();
             let all = all_threads_continued.unwrap_or_default();
             // the hits the engine continues bring one of these each: they change nothing that
             // shows, and redrawing for each would cost more than the hit
@@ -259,19 +324,12 @@ fn handle_other_event(editor: &mut Editor, id: DebugAdapterId, event: Event) -> 
                 .thread_states
                 .iter()
                 .any(|(thread, state)| (all || *thread == thread_id) && state != "running");
+            let mut resumed = vec![thread_id];
             if all {
-                for state in client.thread_states.values_mut() {
-                    *state = "running".to_owned();
-                }
+                resumed.extend(client.thread_states.keys().copied());
+                resumed.extend(client.thread_id);
             }
-            client.thread_states.insert(thread_id, "running".to_owned());
-            let current = client.thread_id == Some(thread_id) || all;
-            if current {
-                client.resume_application();
-                if editor.debug.adapters.get_active_client().map(|c| c.id()) == Some(id) {
-                    editor.debug.resumed();
-                }
-            }
+            threads::resumed(editor, id, &resumed);
             return stopped_before || editor.debug.status != status;
         }
         Event::Exited(events::ExitedBody { exit_code }) => {
@@ -566,6 +624,7 @@ fn remove_tree_with(editor: &mut Editor, id: DebugAdapterId, disconnect: bool) {
     editor.debug.adapters.remove_client(id);
     super::memory::session_ended(editor, id);
     editor.debug.threads.retain(|entry| entry.session != id);
+    editor.debug.stops.session_ended(id);
     let spectator = &mut editor.debug.spectator;
     spectator.frozen.retain(|key| key.session != id);
     if spectator.spectated.is_some_and(|key| key.session == id) {

@@ -12,6 +12,7 @@ pub mod engine;
 pub mod history;
 pub mod lineline;
 pub mod spectator;
+pub mod stops;
 pub mod timing;
 
 pub use spectator::{Spectator, ThreadKey};
@@ -444,6 +445,8 @@ pub struct DebugState {
     pub console_seen: usize,
     /// Counts stops and resumes: a load started before the last one is dropped.
     pub generation: u64,
+    /// Which thread stopped when, and the stop being loaded.
+    pub stops: stops::Stops,
     /// Playback, threads, history and time labels.
     pub spectator: Spectator,
     /// The per-line breakpoint engine, and the lineline.
@@ -595,6 +598,7 @@ impl DebugState {
         }
         self.console.clear();
         self.generation += 1;
+        self.stops = Default::default();
         self.spectator.start_session();
         self.engine.start_session();
     }

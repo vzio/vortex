@@ -377,8 +377,7 @@ async fn frames_are_matched_by_their_depth_from_the_bottom() -> anyhow::Result<(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_thread_switch_fetches_every_frame() -> anyhow::Result<()> {
     // thread 2's third line (12) is your breakpoint, and the program takes a while to get there:
-    // to between two steps of the playback, every 500 ms (a stop of another thread while a step
-    // is on its way gets lost)
+    // to the moment a step of the playback is on its way, every 500 ms
     let mut e = env(|p| {
         let one = |i: u64| stack_stop(p, i as u32, &[("leaf", i), ("mid", 15), ("main", 20)]);
         let two = |i: u64, delay: u64| {
@@ -395,7 +394,7 @@ async fn a_thread_switch_fetches_every_frame() -> anyhow::Result<()> {
             .non_stop()
             .capability("supportsSingleThreadExecutionRequests", json!(true))
             .thread_program(1, (2..=9).map(one).collect())
-            .thread_program(2, vec![two(10, 0), two(11, 0), two(12, 1750)])
+            .thread_program(2, vec![two(10, 0), two(11, 0), two(12, 1600)])
     })
     .await?;
     let line = e.path.clone();
