@@ -1093,7 +1093,17 @@ pub fn open_changes(editor: &mut Editor, compositor: &mut Compositor) {
     }
     let rows = session_rows(editor, session);
     // the totals on the picker's prompt row, not in the status line
-    let totals = changes::Totals::of(&rows);
+    let mut totals = changes::Totals::of(&rows);
+    // as the bar does: a lockfile or binary file is one of the files and none of the changes
+    totals.changes -= rows
+        .iter()
+        .filter(|row| {
+            row.is_change()
+                && session
+                    .file(row.change.path())
+                    .is_some_and(|file| file.quiet != Quiet::No)
+        })
+        .count();
     let cwd = vortex_stdx::env::current_working_dir();
     let enter = |cx: &mut Context, row: &ChangeRow| {
         if !open_row(cx.editor, row, Action::Replace) {

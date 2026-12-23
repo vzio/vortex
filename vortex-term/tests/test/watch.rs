@@ -485,6 +485,8 @@ async fn a_lockfile_is_listed_collapsed_and_neither_followed_nor_counted() {
     assert_eq!(rows.len(), 3, "{rows:#?}");
     assert!(rows[0].contains("Cargo.lock"), "{rows:#?}");
     assert!(rows[1].contains("a.txt"), "{rows:#?}");
+    // and its totals count what the bar counts: a file, but no change
+    assert!(session.on_screen("this session: 1 change in 2 files"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
