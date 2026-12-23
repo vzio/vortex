@@ -2,6 +2,7 @@
 
 use crate::codex::session::{self, Owner};
 use tui::buffer::Buffer as Surface;
+use vortex_codex_layout::cards;
 use vortex_codex_layout::folio::{self as layout, FolioView, Ink};
 use vortex_view::graphics::{Modifier, Rect, Style};
 use vortex_view::Editor;
@@ -60,9 +61,9 @@ impl FolioScreen {
                 None => "Folio".to_string(),
             };
             let header = format!(
-                "{title}  {} cards, {} relations  {loading}",
-                state.folio.len(),
-                state.folio.links.len()
+                "{title}  {}, {}  {loading}",
+                cards::plural(state.folio.len() as u64, "card", "cards"),
+                cards::plural(state.folio.links.len() as u64, "relation", "relations")
             );
             let legend = layout::legend(page);
             let cursor_rect = cursor.and_then(|at| drawing.cards.get(at).copied().flatten());

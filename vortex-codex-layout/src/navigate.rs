@@ -7,7 +7,7 @@
 //!   parent when it is drawn.
 //! - [`describe`]: the info line of a node.
 
-use crate::cards::{count, Facts, Placement};
+use crate::cards::{count, plural, Facts, Placement};
 use crate::graph::{Graph, Kind, NodeId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,9 +134,11 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
             (importers, Ok(imports)) if imports + importers > 0 => {
                 parts.push(format!("imports {importers} in, {imports} out"))
             }
-            (importers, Err(sites)) if sites + importers > 0 => {
-                parts.push(format!("{sites} import sites, {importers} importers"))
-            }
+            (importers, Err(sites)) if sites + importers > 0 => parts.push(format!(
+                "{}, {}",
+                plural(sites, "import site", "import sites"),
+                plural(importers, "importer", "importers")
+            )),
             _ => {}
         }
     } else {
@@ -147,7 +149,11 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
     }
     let (callers, callees) = facts.calls(id);
     if node.callable || callers + callees > 0 {
-        parts.push(format!("{callers} callers, {callees} callees"));
+        parts.push(format!(
+            "{}, {}",
+            plural(callers as u64, "caller", "callers"),
+            plural(callees as u64, "callee", "callees")
+        ));
     }
     if let Some(detail) = &node.detail {
         if node.kind.is_inside_file() {
@@ -242,12 +248,23 @@ mod tests {
         let facts = Facts::new(&graph);
         assert_eq!(
             describe(&graph, &facts, a),
-            "a.rs  src/a.rs  120 loc  imports 0 in, 1 out  0 callers, 1 callees"
+            "a.rs  src/a.rs  120 loc  imports 0 in, 1 out  0 callers, 1 callee"
         );
         assert_eq!(
             describe(&graph, &facts, run),
-            "run ?  src/a.rs > run  12 loc  imports 0 in, 0 out  0 callers, 1 callees  fn run()  possibly incomplete (3 sites)"
+            "run ?  src/a.rs > run  12 loc  imports 0 in, 0 out  0 callers, 1 callee  fn run()  possibly incomplete (3 sites)"
                 .replace("imports 0 in, 0 out  ", "")
         );
+    }
+
+    #[test]
+    fn one_import_site_and_one_importer_are_singular() {
+        let mut graph = Graph::new("demo");
+        let a = graph.file("src/a.rs", 10);
+        let b = graph.file("src/b.rs", 10);
+        graph.set_sites(b, 1);
+        graph.edge(a, b, EdgeKind::Imports, 1, false);
+        let facts = Facts::new(&graph);
+        assert!(describe(&graph, &facts, b).ends_with("1 import site, 1 importer"));
     }
 }

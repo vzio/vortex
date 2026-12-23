@@ -3,6 +3,7 @@
 use crate::codex::session::{self, Map, Session, Wants};
 use vortex_codex::lsp::Ask;
 use vortex_codex::model::{Load, Model, NodeId, NodeKind, RelatedState, Relation};
+use vortex_codex_layout::cards;
 use vortex_codex_layout::folio::Folio;
 use vortex_view::Editor;
 
@@ -119,7 +120,8 @@ pub(super) fn loading(session: &Session, editor: &Editor) -> String {
     let mut parts = Vec::new();
     for (count, noun) in waiting(model, editor, &wanted) {
         if count > 0 {
-            parts.push(format!("{count} {noun}"));
+            let one = noun.trim_end_matches('s');
+            parts.push(cards::plural(count as u64, one, noun));
         }
     }
     parts.extend(state.loading_stories(model));

@@ -201,7 +201,8 @@ pub fn size(bytes: u64) -> String {
     }
 }
 
-fn plural(n: u64, one: &str, many: &str) -> String {
+/// `1 caller`, `0 callers`, `12.3k callers`.
+pub fn plural(n: u64, one: &str, many: &str) -> String {
     format!("{} {}", count(n), if n == 1 { one } else { many })
 }
 
@@ -859,6 +860,14 @@ mod tests {
     use super::*;
     use crate::layout::layout;
     use crate::zoom::Weights;
+
+    #[test]
+    fn only_one_is_singular() {
+        assert_eq!(plural(1, "caller", "callers"), "1 caller");
+        assert_eq!(plural(0, "caller", "callers"), "0 callers");
+        assert_eq!(plural(2, "caller", "callers"), "2 callers");
+        assert_eq!(plural(12_345, "caller", "callers"), "12.3k callers");
+    }
 
     fn demo() -> Graph {
         let mut graph = Graph::new("demo");

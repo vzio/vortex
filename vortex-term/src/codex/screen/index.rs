@@ -215,7 +215,10 @@ impl Codex {
             SectionKind::ChangesWith => match model.history() {
                 History::Done { .. } => return None,
                 History::NotAsked => loading,
-                History::Walking { walked } => format!("loading... ({walked} commits)"),
+                History::Walking { walked } => {
+                    let s = if *walked == 1 { "" } else { "s" };
+                    format!("loading... ({walked} commit{s})")
+                }
                 History::Failed(error) if error == "off" => "off (history-commits = 0)".into(),
                 History::Failed(_) => "no git history".to_string(),
             },
