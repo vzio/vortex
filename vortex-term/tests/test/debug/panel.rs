@@ -1047,3 +1047,79 @@ async fn question_mark_in_the_focused_panel_opens_the_key_help() -> anyhow::Resu
     assert!(e.h.errors.is_empty(), "{:?}", e.h.errors);
     e.h.finish().await
 }
+
+/// An editor with a debugger for Rust whose templates are `templates`.
+fn with_templates(templates: &str) -> AppBuilder {
+    let conf = format!(
+        r#"
+        [[language]]
+        name = "rust"
+
+        [language.debugger]
+        name = "fake"
+        transport = "tcp"
+        quirks = {{ absolute-paths = true }}
+        {templates}
+        "#
+    );
+    AppBuilder::new()
+        .with_config(test_config())
+        .with_lang_loader(test_syntax_loader(Some(conf)))
+}
+
+const ASKS: &str = r#"
+    [[language.debugger.templates]]
+    name = "run"
+    request = "launch"
+    completion = [ { name = "binary", completion = "filename" }, { name = "arguments", default = "" } ]
+    args = { program = "{0}", args = ["{1}"], cwd = "sub" }
+"#;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn debug_remote_asks_the_prompts_it_got_no_answers_for() -> anyhow::Result<()> {
+    let mut e = env_with(with_templates(ASKS), source_file()?, |p| {
+        Script::new(p).stop(Stop::new(3, "entry").scope(simple("1")))
+    })
+    .await?;
+    // without parameters the template's text went out as it is: `{0}`
+    e.h.keys(&format!(":debug-remote<space>{}<ret>", e.fake.addr))
+        .await?;
+    assert_eq!(e.fake.connections(), 0, "nothing starts before the answers");
+    let rows = screen_rows(&e.h.app);
+    assert!(
+        rows.iter().any(|row| row.starts_with("binary: ")),
+        "{rows:#?}"
+    );
+    e.h.keys("/work/prog<ret>").await?;
+    let rows = screen_rows(&e.h.app);
+    assert!(
+        rows.iter().any(|row| row.starts_with("arguments: ")),
+        "{rows:#?}"
+    );
+    e.h.keys("a<space>b<ret>").await?;
+    e.stopped("x = 1").await;
+    let (_, args) = e.request("launch", 1).await;
+    assert_eq!(args["program"], "/work/prog");
+    assert_eq!(args["args"], json!(["a", "b"]));
+    e.h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_adapter_that_wants_absolute_paths_gets_them() -> anyhow::Result<()> {
+    let mut e = env_with(with_templates(ASKS), source_file()?, |p| {
+        Script::new(p).stop(Stop::new(3, "entry").scope(simple("1")))
+    })
+    .await?;
+    // the program isn't built yet: it can't be looked up
+    e.h.keys(&format!(
+        ":debug-remote<space>{}<space>run<space>target/not-built<space>x<ret>",
+        e.fake.addr
+    ))
+    .await?;
+    e.stopped("x = 1").await;
+    let (_, args) = e.request("launch", 1).await;
+    let here = vortex_stdx::env::current_working_dir();
+    assert_eq!(args["program"], json!(here.join("target/not-built")));
+    assert_eq!(args["cwd"], json!(here.join("sub")));
+    e.h.finish().await
+}

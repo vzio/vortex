@@ -128,6 +128,11 @@ pub fn dap_start_impl(
     let params: Vec<String> = params
         .map(|params| params.iter().map(|param| param.to_string()).collect())
         .unwrap_or_default();
+    if params.len() < template.completion.len() {
+        // the prompts that weren't answered are asked, as the launch picker does
+        ask(cx.jobs, socket, config, template, params);
+        return Ok(());
+    }
     start_session(cx.editor, socket, &config, &template, &params)
 }
 
@@ -207,14 +212,25 @@ pub fn launch_template(
         }
         return;
     }
-    let callback = Box::pin(async move {
+    ask(cx.jobs, None, config, template, Vec::new());
+}
+
+/// Asks the prompt of `template` after the ones `params` answers; the last answer starts the
+/// session.
+fn ask(
+    jobs: &mut Jobs,
+    socket: Option<std::net::SocketAddr>,
+    config: vortex_core::syntax::config::DebugAdapterConfig,
+    template: DebugTemplate,
+    params: Vec<String>,
+) {
+    jobs.callback(Box::pin(async move {
         let call: Callback = Callback::EditorCompositor(Box::new(move |_editor, compositor| {
-            let prompt = debug_parameter_prompt(config, template, Vec::new());
+            let prompt = debug_parameter_prompt(socket, config, template, params);
             compositor.push(Box::new(prompt));
         }));
         Ok(call)
-    });
-    cx.jobs.callback(callback);
+    }));
 }
 
 /// `path` from the working directory, for an adapter that wants its paths absolute.
@@ -375,6 +391,7 @@ pub fn dap_restart(cx: &mut Context) {
 }
 
 fn debug_parameter_prompt(
+    socket: Option<std::net::SocketAddr>,
     config: vortex_core::syntax::config::DebugAdapterConfig,
     template: DebugTemplate,
     mut params: Vec<String>,
@@ -422,19 +439,14 @@ fn debug_parameter_prompt(
             params.push(value);
 
             if params.len() < completions.len() {
-                let config = config.clone();
-                let template = template.clone();
-                let params = params.clone();
-                let callback = Box::pin(async move {
-                    let call: Callback =
-                        Callback::EditorCompositor(Box::new(move |_editor, compositor| {
-                            let prompt = debug_parameter_prompt(config, template, params);
-                            compositor.push(Box::new(prompt));
-                        }));
-                    Ok(call)
-                });
-                cx.jobs.callback(callback);
-            } else if let Err(err) = start_with(cx.editor, &config, &template, &params) {
+                ask(
+                    cx.jobs,
+                    socket,
+                    config.clone(),
+                    template.clone(),
+                    params.clone(),
+                );
+            } else if let Err(err) = start_session(cx.editor, socket, &config, &template, &params) {
                 cx.editor.set_error(err.to_string());
             }
         },
