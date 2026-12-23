@@ -68,7 +68,8 @@ exclusion.
 Git features otherwise work in an untrusted workspace. Line ending and other built-in conversions
 still apply.
 
-Your own configuration applies everywhere. Debug adapters never start by themselves.
+Your own configuration applies everywhere. Debug adapters never start by themselves. `vx --health`
+reads a workspace's `languages.toml` only when the workspace is trusted.
 
 ## Levels
 
