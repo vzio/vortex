@@ -592,7 +592,7 @@ is a table with `command`, the program, and optionally `args`, its list of argum
 | --- | --- | --- | --- |
 | `yank` | table | `unset` | The command that reads the clipboard |
 | `paste` | table | `unset` | The command that writes the clipboard |
-| `yank-primary` | table | `unset` | Accepted, but not used: the primary selection (register `*`) is read with `yank` |
+| `yank-primary` | table | `unset` | The command that reads the primary selection (register `*`). Unset, `*` holds what was yanked to it in Vortex |
 | `paste-primary` | table | `unset` | The command that writes the primary selection. Unset, writing it does nothing |
 
 ```toml

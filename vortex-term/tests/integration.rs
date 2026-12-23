@@ -59,6 +59,7 @@ mod test {
     mod debug;
     mod diff_layout;
     mod editing_cost;
+    mod editing_fixes;
     mod explorer;
     #[allow(dead_code)]
     mod fake_lsp;
