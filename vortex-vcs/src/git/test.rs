@@ -280,6 +280,25 @@ fn status_lists_staged_renames() {
     assert_eq!(changed_files(repo), [("renamed", "b.txt -> c.txt".into())]);
 }
 
+/// `git rm --cached` leaves the file on disk, which isn't the new place of another one that is
+/// gone, however alike they are.
+#[test]
+fn status_of_a_file_removed_from_the_index_isnt_a_rename() {
+    let temp_git = empty_git_repo();
+    let repo = temp_git.path();
+    write(repo, "a.txt", "one\ntwo\nthree\n");
+    write(repo, "b.txt", "one\ntwo\nthree\n");
+    create_commit(repo, true);
+    exec_git_cmd("rm -q --cached b.txt", repo);
+    std::fs::remove_file(repo.join("a.txt")).unwrap();
+    let mut changes = changed_files(repo);
+    changes.sort();
+    assert_eq!(
+        changes,
+        [("deleted", "a.txt".into()), ("modified", "b.txt".into())]
+    );
+}
+
 /// One side of the merge removed the file and the other changed it, which leaves it on disk.
 #[test]
 fn status_lists_a_file_that_one_side_removed_once() {
