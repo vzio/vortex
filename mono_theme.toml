@@ -174,6 +174,10 @@ conflict = { fg = "red_light", bg = "n_1" }
 "ui.codex.tint.4" = "red_faded"
 "ui.codex.tint.5" = "n_8"
 "ui.codex.tint.6" = "n_10"
+# the Archive: a commit's own changes, added white, changed grey, deleted the red
+"ui.codex.archive.added" = "white"
+"ui.codex.archive.changed" = "n_9"
+"ui.codex.archive.deleted" = "red_light"
 
 # Folio runs: the result drawn after a block's fence (greys, the hue for what failed), and the
 # marks for hidden characters

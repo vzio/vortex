@@ -149,6 +149,11 @@
 # relation lines in the main color, a hue of their own next to the dimmed structure (6.7)
 "ui.codex.cursor" = { bg = "codex_cursor" }
 "ui.codex.relation" = { fg = "purple_light" }
+# the Archive: a commit's own changes (added the colour of additions, changed lit white, apart
+# from the red of what it deleted)
+"ui.codex.archive.added" = { fg = "purple_light" }
+"ui.codex.archive.changed" = { fg = "n_11" }
+"ui.codex.archive.deleted" = { fg = "red_light" }
 
 # Folio runs: the result drawn after a block's fence, and the marks for hidden characters
 "ui.folio.run.running" = { fg = "red_faded" }

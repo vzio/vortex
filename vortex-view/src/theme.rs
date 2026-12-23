@@ -632,6 +632,24 @@ impl Theme {
         }
     }
 
+    /// A commit's own changes, lit in Codex's Archive, each a foreground from its scope or else a
+    /// fallback: `ui.codex.archive.added` (else `diff.plus`), `.changed` (else `diff.delta`) and
+    /// `.deleted` (else `diff.minus`).
+    pub fn codex_archive(&self, change: &str) -> Style {
+        let fallback = match change {
+            "added" => "diff.plus",
+            "changed" => "diff.delta",
+            _ => "diff.minus",
+        };
+        let style = self
+            .try_get_exact(&format!("ui.codex.archive.{change}"))
+            .unwrap_or_else(|| self.get(fallback));
+        Style {
+            fg: style.fg,
+            ..Style::default()
+        }
+    }
+
     pub fn codex_cursor(&self) -> Style {
         let style = self
             .try_get_exact("ui.codex.cursor")

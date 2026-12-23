@@ -128,6 +128,9 @@ fn the_mono_theme_has_no_purple() {
         ("codex relation", theme.codex_relation()),
         ("codex folio", theme.codex_folio()),
         ("codex cursor", theme.codex_cursor()),
+        ("codex archive added", theme.codex_archive("added")),
+        ("codex archive changed", theme.codex_archive("changed")),
+        ("codex archive deleted", theme.codex_archive("deleted")),
         ("picker match", theme.picker_match()),
     ] {
         for color in [style.fg, style.bg] {

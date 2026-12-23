@@ -158,6 +158,11 @@
 # from the dim structure (16.7)
 "ui.codex.cursor" = { bg = "sel_primary" }
 "ui.codex.relation" = { fg = "bright" }
+# the Archive: a commit's own changes, added and changed two brightnesses of green; what it
+# deleted is red, lighter than the errors' so that it reads under the cursor
+"ui.codex.archive.added" = { fg = "bright" }
+"ui.codex.archive.changed" = { fg = "mid" }
+"ui.codex.archive.deleted" = { fg = "red_light" }
 
 # Folio runs: the result drawn after a block's fence (errors are the only red), and the marks
 # for hidden characters on a band like the warnings
@@ -363,3 +368,4 @@ phosphor = "#33dd66"      # 11.7 the terminal panel's green
 # Errors, the only other hue
 red = "#ff3b3b"           # 5.9  errors
 red_dark = "#3a0a0a"      #      error backgrounds
+red_light = "#ff6b6b"     # 7.3  what a commit deleted, in Codex's Archive
