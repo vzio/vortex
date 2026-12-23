@@ -155,10 +155,10 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
             plural(callees as u64, "callee", "callees")
         ));
     }
-    if let Some(detail) = &node.detail {
-        if node.kind.is_inside_file() {
-            parts.push(detail.clone());
-        }
+    match (&node.offered, &node.detail) {
+        (Some(_), _) => parts.extend(crate::index::offered_lines(graph, id)),
+        (None, Some(detail)) if node.kind.is_inside_file() => parts.push(detail.clone()),
+        _ => {}
     }
     if node.incomplete {
         parts.push(match node.missing {

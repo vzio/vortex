@@ -346,12 +346,16 @@ fn place(
                 Entry::Item(section, index) => {
                     let id = draft.sections[section].items[index];
                     let number = number(index, digits(draft.sections[section].len()));
-                    let (place, label) = (&draft.places[at], &draft.labels[at]);
+                    let said = draft.said(at, id);
                     match plan.tier {
                         Tier::Block => {
-                            let line = block_text(graph, facts, id, place, label);
-                            let said = (place.as_str(), label.as_str());
-                            block(sheet, graph, id, &line, said, &number, left, y, width);
+                            let line = block_text(graph, facts, &said);
+                            // a package's entry is cut at its end, any other keeps its label
+                            let placed = match said.is_offered() {
+                                true => ("", ""),
+                                false => (said.place, said.label),
+                            };
+                            block(sheet, graph, id, &line, placed, &number, left, y, width);
                         }
                         tier => {
                             let corners = if index == 0 {
@@ -361,15 +365,15 @@ fn place(
                             };
                             header(sheet, graph, id, &number, left, y, width, corners);
                             let lines = match tier {
-                                Tier::Full => full_text(graph, facts, id, place, label),
-                                _ => vec![compact_text(graph, id, place, label)],
+                                Tier::Full => full_text(graph, facts, &said),
+                                _ => vec![compact_text(graph, &said)],
                             };
                             for line in 0..rows - 1 {
                                 let text = lines.get(line).map_or("", String::as_str);
-                                if line == 0 && !(place.is_empty() && label.is_empty()) {
+                                if line == 0 && !said.place.is_empty() {
                                     // where it lives: cut at a folder
                                     let room = width.saturating_sub(4);
-                                    let text = joined_cut(place, label, room);
+                                    let text = joined_cut(said.place, said.label, room);
                                     content(sheet, &text, left, y + 1 + line, width);
                                 } else {
                                     content(sheet, text, left, y + 1 + line, width);

@@ -39,7 +39,7 @@ pub mod sections;
 pub mod zoom;
 
 pub use cards::{Card, Facts, Form, Placement};
-pub use graph::{Edge, EdgeKind, Graph, Kind, Node, NodeId, SymbolKind};
+pub use graph::{Edge, EdgeKind, Graph, Kind, Node, NodeId, Offered, SymbolKind};
 pub use layout::{layout, Layout, Point, Rect};
 pub use navigate::{describe, nearest, next_group, Direction};
 pub use render::{render, render_with, Canvas, Cell, Class, Drawing, View};

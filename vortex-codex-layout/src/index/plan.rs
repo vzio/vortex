@@ -5,8 +5,8 @@ use crate::graph::{Graph, Kind, NodeId};
 use crate::sections::{self, Section, SectionKind};
 
 use super::{
-    compact_line, digits, full_lines_of, settled, text_block, Entry, IndexView, Role, Tier,
-    CRUMBS_WIDTH, GAP, MIDDLE_WIDTH, RIGHT_WIDTH,
+    compact_line, digits, full_lines_of, offered_lines, settled, text_block, Entry, IndexView,
+    Role, Tier, CRUMBS_WIDTH, GAP, MIDDLE_WIDTH, RIGHT_WIDTH,
 };
 
 /// The first item to show so that `marked` is shown, moving `scroll` as little as possible, in
@@ -60,6 +60,8 @@ pub(super) struct Draft {
     pub(super) places: Vec<String>,
     /// What each entry says after its place (`7 of 12 commits`), mostly empty.
     pub(super) labels: Vec<String>,
+    /// What each entry of what a package offers says ([`offered_lines`]), empty for the others.
+    pub(super) offered: Vec<Vec<String>>,
     /// What each section says when empty.
     pub(super) notes: Vec<String>,
     /// What each section with entries says after its heading (`loading...`).
@@ -147,7 +149,10 @@ pub(super) fn draft(
     sections.retain(|section| !view.absent.contains(&(id, section.kind)));
     if let Some(order) = order {
         for (section, held) in sections.iter_mut().zip(order) {
-            section.items = settled(graph, facts, std::mem::take(&mut section.items), held);
+            // what a package offers has its own order
+            if !section.offered {
+                section.items = settled(graph, facts, std::mem::take(&mut section.items), held);
+            }
         }
     }
     sections.extend(
@@ -236,7 +241,8 @@ pub(super) fn text_draft(
     let mut full = Vec::with_capacity(entries.len());
     let mut places = Vec::with_capacity(entries.len());
     let mut labels = Vec::with_capacity(entries.len());
-    for entry in &entries {
+    let mut offered = vec![Vec::new(); entries.len()];
+    for (at, entry) in entries.iter().enumerate() {
         let Entry::Item(section, index) = *entry else {
             full.push(0);
             places.push(String::new());
@@ -260,7 +266,13 @@ pub(super) fn text_draft(
             .unwrap_or_default()
             .to_string();
         let said = !place.is_empty() || !label.is_empty();
-        let lines = full_lines_of(graph, facts, item).len() + usize::from(said);
+        let lines = if sections[section].offered {
+            offered[at] = offered_lines(graph, item);
+            offered[at].len()
+        } else {
+            full_lines_of(graph, facts, item).len()
+        };
+        let lines = lines + usize::from(said);
         full.push(lines.clamp(1, MAX_LINES));
         places.push(place);
         labels.push(label);
@@ -280,6 +292,7 @@ pub(super) fn text_draft(
         full,
         places,
         labels,
+        offered,
         notes,
         more,
         note,
@@ -354,45 +367,84 @@ pub(super) fn plan(draft: &Draft, tier: Tier, height: usize, most: usize) -> Pla
     }
 }
 
+/// An entry as drawn: its node, and what the draft says of it.
+pub(super) struct Said<'a> {
+    pub(super) id: NodeId,
+    pub(super) place: &'a str,
+    pub(super) label: &'a str,
+    /// What a package says of it, when it offers it.
+    offered: &'a [String],
+}
+
+impl Draft {
+    /// Entry `at`, the node `id`.
+    pub(super) fn said(&self, at: usize, id: NodeId) -> Said<'_> {
+        Said {
+            id,
+            place: &self.places[at],
+            label: &self.labels[at],
+            offered: &self.offered[at],
+        }
+    }
+}
+
+impl Said<'_> {
+    /// Whether it says where it lives, or has a label.
+    pub(super) fn is_placed(&self) -> bool {
+        !self.place.is_empty() || !self.label.is_empty()
+    }
+
+    /// Whether a package offers it.
+    pub(super) fn is_offered(&self) -> bool {
+        !self.offered.is_empty()
+    }
+
+    /// What a package's entry says on one line: its label, then its signature (a module's
+    /// documentation: it has none).
+    fn offered_line(&self, graph: &Graph) -> Option<String> {
+        let offered = graph.node(self.id).offered.as_ref();
+        let unsigned = offered.filter(|offered| offered.signature.is_none());
+        let doc = unsigned.and_then(|offered| offered.doc.as_ref());
+        let first = doc.or(self.offered.first())?;
+        Some(joined(self.label, first))
+    }
+}
+
 /// The line of an item as a block: where a relation's entry lives and its label, else what
 /// says most of it.
-pub(super) fn block_text(
-    graph: &Graph,
-    facts: &Facts,
-    id: NodeId,
-    place: &str,
-    label: &str,
-) -> String {
-    if place.is_empty() && label.is_empty() {
-        cards::block_line(graph, facts, id)
+pub(super) fn block_text(graph: &Graph, facts: &Facts, said: &Said) -> String {
+    if let Some(line) = said.offered_line(graph) {
+        format!("{} - {line}", cards::title(graph, said.id))
+    } else if !said.is_placed() {
+        cards::block_line(graph, facts, said.id)
     } else {
-        format!("{} - {}", cards::title(graph, id), joined(place, label))
+        let line = joined(said.place, said.label);
+        format!("{} - {line}", cards::title(graph, said.id))
     }
 }
 
 /// A compact card's line: where a relation's entry lives and its label, else
 /// [`compact_line`].
-pub(super) fn compact_text(graph: &Graph, id: NodeId, place: &str, label: &str) -> String {
-    if place.is_empty() && label.is_empty() {
-        compact_line(graph, id)
+pub(super) fn compact_text(graph: &Graph, said: &Said) -> String {
+    if let Some(line) = said.offered_line(graph) {
+        line
+    } else if !said.is_placed() {
+        compact_line(graph, said.id)
     } else {
-        joined(place, label)
+        joined(said.place, said.label)
     }
 }
 
 /// A full card's lines: where a relation's entry lives (and its label) first.
-pub(super) fn full_text(
-    graph: &Graph,
-    facts: &Facts,
-    id: NodeId,
-    place: &str,
-    label: &str,
-) -> Vec<String> {
+pub(super) fn full_text(graph: &Graph, facts: &Facts, said: &Said) -> Vec<String> {
     let mut lines = Vec::new();
-    if !place.is_empty() || !label.is_empty() {
-        lines.push(joined(place, label));
+    if said.is_placed() {
+        lines.push(joined(said.place, said.label));
     }
-    lines.extend(full_lines_of(graph, facts, id));
+    match said.offered {
+        [] => lines.extend(full_lines_of(graph, facts, said.id)),
+        offered => lines.extend(offered.iter().cloned()),
+    }
     lines
 }
 
@@ -421,12 +473,12 @@ pub(super) fn need(graph: &Graph, facts: &Facts, draft: &Draft, tier: Tier) -> u
             Entry::Item(section, index) => {
                 let id = draft.sections[section].items[index];
                 let digits = digits(draft.sections[section].len());
-                let (place, label) = (&draft.places[at], &draft.labels[at]);
+                let said = draft.said(at, id);
                 match tier {
-                    Tier::Block => digits + 3 + length(&block_text(graph, facts, id, place, label)),
+                    Tier::Block => digits + 3 + length(&block_text(graph, facts, &said)),
                     Tier::Compact => (digits + 5 + length(&cards::title(graph, id)))
-                        .max(4 + length(&compact_text(graph, id, place, label))),
-                    Tier::Full => full_text(graph, facts, id, place, label)
+                        .max(4 + length(&compact_text(graph, &said))),
+                    Tier::Full => full_text(graph, facts, &said)
                         .iter()
                         .take(draft.full[at])
                         .map(|line| 4 + length(line))
@@ -456,6 +508,7 @@ pub(super) fn crumbs_draft(graph: &Graph, focus: NodeId) -> Draft {
         full: vec![0; count],
         places: vec![String::new(); count],
         labels: vec![String::new(); count],
+        offered: vec![Vec::new(); count],
         notes: vec![String::new()],
         more: vec![None],
         note: None,
