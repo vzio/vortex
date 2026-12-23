@@ -171,11 +171,7 @@ mod unix {
 
         /// The variables for the shell.
         pub fn env(&self) -> Vec<(String, String)> {
-            // run by a shell (`sh -c "$EDITOR file"`), so quoted
-            let editor = format!(
-                "{} --wait",
-                sh_quote(&self.bin_dir.join("vx").to_string_lossy())
-            );
+            let editor = editor_command(&self.bin_dir.join("vx"));
             vec![
                 (
                     SOCKET_ENV.into(),
@@ -192,6 +188,21 @@ mod unix {
         fn drop(&mut self) {
             self.task.abort();
             // The directory itself is removed when `dir` drops.
+        }
+    }
+
+    /// The value of `$EDITOR`. A shell that expands `$EDITOR file` splits it into words and keeps
+    /// quotes as they are, while `git` hands it to `sh -c`, which reads them: so the path is
+    /// quoted only when it has to be.
+    pub(super) fn editor_command(vx: &Path) -> String {
+        let vx = vx.to_string_lossy();
+        let plain = vx
+            .chars()
+            .all(|c| c.is_alphanumeric() || "/._-+".contains(c));
+        if plain {
+            format!("{vx} --wait")
+        } else {
+            format!("{} --wait", sh_quote(&vx))
         }
     }
 
@@ -443,10 +454,7 @@ mod tests {
         let vx = server.bin_dir().join("vx");
         assert_eq!(env[SOCKET_ENV], socket_of(&server).to_string_lossy());
         for k in ["EDITOR", "VISUAL", "GIT_EDITOR"] {
-            assert_eq!(
-                env[k],
-                format!("{} --wait", sh_quote(&vx.to_string_lossy()))
-            );
+            assert_eq!(env[k], unix::editor_command(&vx));
         }
         // `vx` is the only program the panel puts on PATH
         let names: Vec<_> = std::fs::read_dir(server.bin_dir())
@@ -486,5 +494,23 @@ mod tests {
         assert!(dir.exists());
         drop(server);
         assert!(!dir.exists());
+    }
+
+    #[tokio::test]
+    async fn editor_works_unquoted_in_a_shell() {
+        let (server, _) = recording_server(drop);
+        // `echo` stands in for `vx`: what matters is what the shell makes of the words
+        unix::write_scripts(server.bin_dir(), Path::new("/bin/echo")).unwrap();
+        let env: std::collections::HashMap<_, _> = server.env().into_iter().collect();
+        let out = std::process::Command::new("sh")
+            .args(["-c", "$EDITOR x.txt"])
+            .env("EDITOR", &env["EDITOR"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "--wait x.txt\n",
+            "{out:?}"
+        );
     }
 }
