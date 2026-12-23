@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{mpsc::RecvTimeoutError, Mutex};
 use std::time::{Duration, Instant};
 
 use termina::event::{Event, KeyEvent};
@@ -17,6 +17,9 @@ use vortex_term::application::Application;
 use vortex_view::{doc_mut, document::Mode, input::parse_macro, view_mut, Document};
 
 use super::helpers::{test_config, AppBuilder};
+
+/// After how long a case that doesn't end is given up. One that waits is stopped before (see `run`).
+const HANGS: Duration = Duration::from_secs(120);
 
 /// A file and the keys typed in it.
 #[derive(Clone, Debug, PartialEq)]
@@ -668,7 +671,24 @@ fn hunt(seeds: std::ops::Range<u64>, steps: usize) {
                     return;
                 }
                 let case = random_case(&keys, seed, steps);
-                let why = match run(&case) {
+                let (done, wait) = std::sync::mpsc::channel::<()>();
+                let shown = format!(
+                    "seed {seed} hangs: replay({:?}, {:?}, {}, {:?});",
+                    case.name,
+                    case.text,
+                    case.soft_wrap,
+                    case.keys.concat()
+                );
+                // a loop without an end can't be stopped from outside: it is said, with the keys
+                std::thread::spawn(move || {
+                    if wait.recv_timeout(HANGS) == Err(RecvTimeoutError::Timeout) {
+                        println!("{shown}");
+                        std::process::abort();
+                    }
+                });
+                let result = run(&case);
+                drop(done);
+                let why = match result {
                     Ok(played) => {
                         let counts = [true, played.whole, played.changed, played.parsed];
                         for (sum, count) in sums.iter().zip(counts) {
@@ -769,6 +789,14 @@ fn enter_on_the_page_of_an_empty_file_has_no_link_to_follow() {
 #[test]
 fn a_new_line_after_nothing_but_an_empty_node_is_indented() {
     replay("a.nix", "`", false, "<gt>O<C-s>\u{200d}<esc>uo/<esc>O<esc>");
+}
+
+#[test]
+fn pairs_around_a_selection_of_everything_are_looked_for_once() {
+    for keys in ["%mdm", "%mrm[", "%mim", "%2mam"] {
+        replay("a.rs", "f()", false, keys);
+        replay("a.rs", "f(a)(b)", false, keys);
+    }
 }
 
 #[test]

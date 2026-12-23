@@ -61,7 +61,15 @@ fn find_nth_closest_pairs_ts(
     // otherwise we would need to subtract "-1" from "range.to()".
     let mut closing = range.to();
 
+    // A pair that ends right before the place it was looked for from is found too: the next search
+    // starts after both, or it finds that pair for ever.
+    let after = |closing: usize, from: usize| {
+        let next = next_grapheme_boundary(text, closing.max(from));
+        (next > from).then_some(next).ok_or(Error::PairNotFound)
+    };
+
     while skip > 0 {
+        let from = closing;
         closing = find_matching_bracket_fuzzy(syntax, text, closing).ok_or(Error::PairNotFound)?;
         opening = find_matching_bracket(syntax, text, closing).ok_or(Error::PairNotFound)?;
         // If we're already on a closing bracket "find_matching_bracket_fuzzy" will return
@@ -72,11 +80,11 @@ fn find_nth_closest_pairs_ts(
 
         // In case found brackets are partially inside current selection.
         if range.from() < opening || closing < range.to() - 1 {
-            closing = next_grapheme_boundary(text, closing);
+            closing = after(closing, from)?;
         } else {
             skip -= 1;
             if skip != 0 {
-                closing = next_grapheme_boundary(text, closing);
+                closing = after(closing, from)?;
             }
         }
     }
