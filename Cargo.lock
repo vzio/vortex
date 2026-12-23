@@ -3942,6 +3942,7 @@ dependencies = [
  "ropey",
  "vortex-core",
  "vortex-stdx",
+ "vortex-term",
  "vortex-view",
 ]
 
