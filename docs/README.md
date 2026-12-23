@@ -26,6 +26,8 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | [Windows and screens](guide/windows-and-screens.md) | Splits, and the full-window views that are not text |
 | [Pickers](guide/pickers.md) | Finding files, buffers, symbols and commands; the command palette |
 | [Dashboard](guide/dashboard.md) | The menu that Vortex opens on |
+| [Changing keys](guide/key-bindings.md) | Binding keys to commands |
+| [Workspace trust](guide/workspace-trust.md) | What a repository may run and configure |
 
 ### Editing
 
@@ -36,7 +38,11 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | [Editing text](guide/editing.md) | Inserting, deleting, yanking, undoing, moving lines, shell commands |
 | [Text objects and surround](guide/text-objects.md) | Match mode: selecting and changing what surrounds the cursor |
 | [The syntax tree](guide/syntax-tree.md) | Moving and selecting by syntax |
+| [Searching](guide/search.md) | Searching in a file and in the workspace |
 | [Registers](guide/registers.md) | Where yanked text goes |
+| [Macros](guide/macros.md) | Recording, saving and playing back keys |
+| [Whitespace and line breaks](guide/whitespace.md) | Showing whitespace, and what saving cleans up |
+| [Soft wrap](guide/soft-wrap.md) | Wrapping long lines on the screen |
 
 ### Files
 
@@ -73,6 +79,7 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | Page | What it covers |
 | --- | --- |
 | [Watch mode](guide/watch-mode.md) | Following and reviewing changes that other programs make |
+| [Practice](guide/practice.md) | Exercises for the keys |
 
 ### Markdown
 
