@@ -28,13 +28,7 @@ pub fn root(editor: &Editor) -> PathBuf {
 fn focused_path(editor: &Editor) -> Option<PathBuf> {
     let doc = match editor.tree.try_get(editor.tree.focus) {
         Some(view) => view.doc,
-        None => {
-            let screen = editor.tree.focused_screen()?;
-            if editor.screens.kind(screen) != Some(crate::markdown_view::KIND) {
-                return None;
-            }
-            editor.screens.get(screen)?.source?
-        }
+        None => crate::markdown_view::focused_page(editor)?,
     };
     editor.document(doc)?.path().map(Path::to_path_buf)
 }

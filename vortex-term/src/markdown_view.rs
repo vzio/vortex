@@ -590,6 +590,15 @@ pub fn markdown_of(editor: &mut Editor) -> Option<&mut MarkdownView> {
     editor.screens.state_mut::<MarkdownView>(screen)
 }
 
+/// The buffer whose page is focused.
+pub fn focused_page(editor: &Editor) -> Option<DocumentId> {
+    let screen = editor.tree.focused_screen()?;
+    if editor.screens.kind(screen) != Some(KIND) {
+        return None;
+    }
+    editor.screens.get(screen)?.source
+}
+
 /// The buffer whose page is focused, and the line of its source at the reading line.
 pub fn reading_place(editor: &mut Editor) -> Option<(DocumentId, usize)> {
     let screen = editor.tree.focused_screen()?;
