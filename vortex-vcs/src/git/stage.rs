@@ -10,7 +10,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use gix::bstr::ByteSlice;
 use gix::objs::tree::EntryKind;
 use gix::{ObjectId, Repository};
@@ -125,6 +125,32 @@ impl Target {
             .map(|entry| (Kind::from_index(entry.mode), entry.id)))
     }
 
+    /// Whether the index has the versions of an unresolved merge conflict of `file`, instead of
+    /// the file.
+    fn in_conflict(&self) -> Result<bool> {
+        use gix::index::entry::Stage;
+        let index = self.repo.index_or_empty()?;
+        let rela = gix::path::into_bstr(&*self.rela);
+        let stages = [Stage::Base, Stage::Ours, Stage::Theirs];
+        Ok(stages.into_iter().any(|stage| {
+            index
+                .entry_by_path_and_stage(rela.as_ref(), stage)
+                .is_some()
+        }))
+    }
+
+    /// Refuses to write an index entry over the versions of an unresolved merge conflict: git
+    /// would take the file for resolved.
+    fn ensure_no_conflict(&self) -> Result<()> {
+        ensure!(
+            !self.in_conflict()?,
+            "{} has an unresolved merge conflict: only the whole file can be staged, once it is \
+             resolved",
+            self.rela.display()
+        );
+        Ok(())
+    }
+
     fn git(&self) -> Result<Command> {
         let work_dir = self.repo.workdir().context("repo has no worktree")?;
         let mut cmd = Command::new("git");
@@ -192,9 +218,10 @@ pub fn index_file(file: &Path, trust_full: bool) -> Result<Option<Vec<u8>>> {
 }
 
 /// Sets the index version of `file` to `contents` (working-tree form), or removes `file` from the
-/// index with `None`.
+/// index with `None`. Not for a file with an unresolved merge conflict.
 pub fn set_index_file(file: &Path, contents: Option<&[u8]>, trust_full: bool) -> Result<()> {
     let target = Target::new(file, trust_full)?;
+    target.ensure_no_conflict()?;
     let rela = target.rela_str()?;
     let Some(contents) = contents else {
         return target.update_index(&["--force-remove", "--", &rela]);
@@ -208,13 +235,64 @@ pub fn set_index_file(file: &Path, contents: Option<&[u8]>, trust_full: bool) ->
             None => Kind::File,
         },
     };
+    add(&target, kind, contents)
+}
+
+/// Stages all of `file` as it is on disk, its mode and its removal included, as `git add` does.
+/// That resolves a merge conflict of the file, so it is refused while the file has conflict
+/// markers.
+pub fn stage_file(file: &Path, trust_full: bool) -> Result<()> {
+    let target = Target::new(file, trust_full)?;
+    let rela = target.rela_str()?;
+    let meta = match std::fs::symlink_metadata(&target.abs) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return target.update_index(&["--force-remove", "--", &rela]);
+        }
+        Err(err) => return Err(err).with_context(|| format!("failed to read {rela}")),
+    };
+    ensure!(!meta.is_symlink(), "can't stage {rela}: it is a symlink");
+    ensure!(meta.is_file(), "can't stage {rela}: it is not a file");
+    let contents = std::fs::read(&target.abs).with_context(|| format!("failed to read {rela}"))?;
+    if target.in_conflict()? {
+        if let Some(line) = conflict_marker(&contents) {
+            bail!("{rela} still has a conflict marker at line {line}: resolve it first");
+        }
+    }
+    let file_mode = target.repo.config_snapshot().boolean("core.fileMode");
+    let kind = match target.index_entry()? {
+        // the repository doesn't take the mode from the disk
+        Some((kind, _)) if file_mode == Some(false) => kind,
+        _ if is_executable(&target.abs) => Kind::Executable,
+        _ => Kind::File,
+    };
+    add(&target, kind, &contents)
+}
+
+/// The number of the first line that is a conflict marker, from 1. `=======` alone isn't taken
+/// for one: it is also how a heading of Markdown is underlined, and git writes it between two
+/// others.
+fn conflict_marker(contents: &[u8]) -> Option<usize> {
+    let is_marker = |line: &[u8]| {
+        ["<<<<<<<", "|||||||", ">>>>>>>"].iter().any(|marker| {
+            line.strip_prefix(marker.as_bytes())
+                .is_some_and(|rest| matches!(rest.first(), None | Some(b' ' | b'\r')))
+        })
+    };
+    let line = contents.split(|byte| *byte == b'\n').position(is_marker)?;
+    Some(line + 1)
+}
+
+/// Adds `contents` (working-tree form) to the index as the file of `target`.
+fn add(target: &Target, kind: Kind, contents: &[u8]) -> Result<()> {
+    let rela = target.rela_str()?;
     match kind {
         Kind::Symlink => bail!("can't stage {rela}: it is a symlink"),
         Kind::Submodule => bail!("can't stage {rela}: it is a submodule"),
         Kind::File | Kind::Executable => {}
     }
 
-    let data = to_git(&target, contents)?;
+    let data = to_git(target, contents)?;
     let mut cmd = target.git()?;
     cmd.args(["hash-object", "-w", "--no-filters", "--stdin"]);
     let out = run(cmd, Some(&data))?;
@@ -227,9 +305,11 @@ pub fn set_index_file(file: &Path, contents: Option<&[u8]>, trust_full: bool) ->
 }
 
 /// Sets the index version of `file` to its HEAD version (same blob id and mode), or removes it
-/// from the index when HEAD doesn't have it (or there is no HEAD commit yet).
+/// from the index when HEAD doesn't have it (or there is no HEAD commit yet). Not for a file with
+/// an unresolved merge conflict.
 pub fn reset_index_file(file: &Path, trust_full: bool) -> Result<()> {
     let target = Target::new(file, trust_full)?;
+    target.ensure_no_conflict()?;
     let rela = target.rela_str()?;
     match target.head_entry()? {
         Some((kind, id)) => target.update_index(&[
@@ -404,6 +484,61 @@ mod tests {
         fs::set_permissions(&new, fs::Permissions::from_mode(0o755)).unwrap();
         set_index_file(&new, Some(b"x\n"), true).unwrap();
         assert!(git_out(dir, &["ls-files", "--stage", "new.sh"]).starts_with("100755"));
+    }
+
+    #[test]
+    fn staging_a_file_stages_its_mode_and_its_removal() {
+        use std::os::unix::fs::PermissionsExt;
+        let repo = empty_git_repo();
+        let dir = repo.path();
+        let file = dir.join("run.sh");
+        fs::write(&file, "echo a\n").unwrap();
+        create_commit(dir, true);
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(&file, "echo b\n").unwrap();
+        stage_file(&file, true).unwrap();
+        assert!(git_out(dir, &["ls-files", "--stage"]).starts_with("100755"));
+        assert_eq!(git_out(dir, &["status", "--porcelain"]), "M  run.sh\n");
+        fs::remove_file(&file).unwrap();
+        stage_file(&file, true).unwrap();
+        assert_eq!(git_out(dir, &["status", "--porcelain"]), "D  run.sh\n");
+    }
+
+    #[test]
+    fn a_conflict_is_only_resolved_by_staging_the_whole_file_without_markers() {
+        let repo = empty_git_repo();
+        let dir = repo.path();
+        let file = dir.join("a.txt");
+        fs::write(&file, "one\ntwo\n").unwrap();
+        create_commit(dir, true);
+        exec_git_args(&["checkout", "-q", "-b", "other"], dir);
+        fs::write(&file, "theirs\ntwo\n").unwrap();
+        create_commit(dir, true);
+        exec_git_args(&["checkout", "-q", "-"], dir);
+        fs::write(&file, "ours\ntwo\n").unwrap();
+        create_commit(dir, true);
+        // it stops at the conflict
+        let mut merge = Command::new("git");
+        merge.arg("-C").arg(dir).args(["merge", "-q", "other"]);
+        assert!(!merge.output().unwrap().status.success());
+
+        let stages = || git_out(dir, &["ls-files", "--stage"]);
+        let conflicted = stages();
+        assert_eq!(conflicted.lines().count(), 3, "{conflicted}");
+        let refused = |result: Result<()>, message: &str| {
+            let err = result.unwrap_err().to_string();
+            assert!(err.contains(message), "{err}");
+            assert_eq!(stages(), conflicted);
+        };
+        refused(set_index_file(&file, Some(b"x\n"), true), "merge conflict");
+        refused(set_index_file(&file, None, true), "merge conflict");
+        refused(reset_index_file(&file, true), "merge conflict");
+        refused(stage_file(&file, true), "conflict marker at line 1");
+
+        fs::write(&file, "Both\n=======\ntwo\n").unwrap();
+        stage_file(&file, true).unwrap();
+        assert_eq!(git_out(dir, &["status", "--porcelain"]), "M  a.txt\n");
+        assert_eq!(git_out(dir, &["show", ":a.txt"]), "Both\n=======\ntwo\n");
     }
 
     #[test]
