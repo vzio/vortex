@@ -556,6 +556,12 @@ impl Syntax {
         Ok(Self { inner })
     }
 
+    /// See [`tree_house::Syntax::gave_up`]. For tests.
+    #[doc(hidden)]
+    pub fn gave_up(&self) -> bool {
+        self.inner.gave_up()
+    }
+
     pub fn update(
         &mut self,
         old_source: RopeSlice,
