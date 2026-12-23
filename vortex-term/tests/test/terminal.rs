@@ -2039,7 +2039,9 @@ async fn watch_mode_follows_an_agent_in_a_terminal_split() -> anyhow::Result<()>
     assert!(h.app.editor.tree.is_visible(view));
     // keys typed meanwhile reached the shell
     h.until("the typed command to run", |app| {
-        screen(app).lines().any(|l| l.trim() == "still-typing")
+        // (typed while the loop still ran, its output is behind the prompt: "$ still-typing")
+        let output = |line: &str| line.ends_with("still-typing") && !line.contains("echo");
+        screen(app).lines().any(|line| output(line.trim_end()))
     })
     .await;
 
