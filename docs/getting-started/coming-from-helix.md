@@ -75,7 +75,7 @@ In insert mode, `ret` in Markdown [continues lists and quotes](../guide/markdown
 | Key | What it does |
 | --- | --- |
 | `V`, `space V` | [Codex](../guide/codex/README.md), a map of the repository. In Markdown, `V` shows the [page](../guide/markdown/render-mode.md) |
-| `M` | [Move mode](../guide/editing.md#moving-lines): moves lines up and down |
+| `M` | [Move mode](../guide/editing.md#moving-lines): moves lines up and down, and selections sideways |
 | `S-tab`, `gA` | The previous bookmark, the list of [history](../guide/history-and-bookmarks.md) |
 | `gw` with an upper case letter | Chooses [what a label selects](../guide/moving.md#jumping-to-a-word) |
 | `C-space`, `C-T` | The [scratch terminal](../guide/terminals.md), and running its last command again |
@@ -118,6 +118,7 @@ These typed commands are new, apart from those of Codex and Folios: `:dashboard`
 | Markdown | Opened as text | Opened as a page from the command line and the file tree, with soft wrap, and formatted when you save |
 | Merge conflicts | Text | [Diagnostics](../guide/git/conflicts.md) with a severity of their own, `conflict` |
 | Shown tabs and line breaks | `→` and `⏎` | `\t` and `\n` |
+| `C-d`, `C-u`, `C-f`, `C-b` | Jump | [Glide](../guide/moving.md#scrolling), except under SSH |
 | Statusline | | Also shows the state of the shell, the debugger and watch mode |
 | Debugger | A popup of variables | A [panel](../guide/debugging/panel.md), [playback and rewind](../guide/debugging/playback.md). Breakpoints are set in debug mode |
 
@@ -126,8 +127,8 @@ you jumped from, and bookmarks are the places that you mark.
 
 ## Settings
 
-All settings of Helix exist, with the same names. These are new in `[editor]`: `changes`, `codex`,
-`dashboard`, `dashboard-background`, `dashboard-title`, `debugger`, `diff`, `explorer`,
+All settings of Helix exist, with the same names. These are new in `[editor]`: `animations`, `changes`,
+`codex`, `dashboard`, `dashboard-background`, `dashboard-title`, `debugger`, `diff`, `explorer`,
 `inline-blame`, `macro-speed`, `macros`, `markdown-diagrams`, `markdown-view`, `markdown-width`,
 `watch-catch-up` and `whitespace-fixes`. In existing tables:
 

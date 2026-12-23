@@ -38,6 +38,8 @@ it.
 | Command palette and recent commands | `vortex-term/src/commands/palette.rs`, `vortex-term/src/ui/picker/options.rs`; `vortex-term/tests/test/palette.rs` |
 | Dashboard | `vortex-term/src/dashboard.rs`, `vortex-term/src/dashboard/`; `vortex-vcs/src/git/summary.rs`; `vortex-term/tests/test/dashboard.rs` |
 | Animations over SSH and on the console | `vortex-view/src/animations.rs` |
+| The clock and the frames of animations | `vortex-term/src/animate.rs`; `vortex-event/src/redraw.rs` |
+| Smooth scrolling | `vortex-term/src/ui/glide.rs`, `vortex-term/src/ui/editor/glide.rs`, `vortex-term/src/commands/scroll.rs`; `vortex-view/src/editor/config/animations.rs`; `vortex-term/tests/test/smooth_scrolling.rs` |
 
 ## Editing
 
@@ -47,13 +49,13 @@ it.
 | A line break is a space | `vortex-term/src/commands/mode.rs`, `vortex-term/src/commands/yank_paste.rs`, `vortex-term/src/commands/change.rs`, `vortex-term/src/commands/textobjects.rs`; `vortex-view/src/document.rs`, `vortex-view/src/document/edit.rs`, `vortex-view/src/editor/windows.rs`; `vortex-term/tests/test/paste_line_end.rs`, `vortex-term/tests/test/line_break_guard.rs` |
 | Whitespace fixes on save | `vortex-term/src/whitespace_fixes.rs`, `vortex-term/src/features.rs`, `vortex-term/src/commands/typed/write.rs`; `vortex-vcs/src/diff.rs`; `vortex-view/src/editor/config/whitespace.rs`; `vortex-term/tests/test/whitespace_fixes.rs` |
 | Visible whitespace | `vortex-core/src/graphemes.rs`, `vortex-core/src/doc_formatter.rs`; `vortex-view/src/document/format.rs`, `vortex-view/src/editor/config/whitespace.rs`; `vortex-term/src/ui/document.rs`; `vortex-term/tests/test/whitespace_render.rs` |
-| Moving lines | `vortex-term/src/commands/move_lines.rs`; `vortex-term/tests/test/move_lines.rs` |
+| Moving lines, and selections sideways | `vortex-term/src/commands/move_lines.rs`, `vortex-term/src/commands/move_selection.rs`; `vortex-term/tests/test/move_lines.rs` |
 | Jumping to a word (`gw`) | `vortex-term/src/commands/labels.rs`; `vortex-term/tests/test/goto_word.rs` |
 | Yanking `file:lines` | `vortex-term/src/yank_place.rs`, `vortex-term/src/commands/yank_paste.rs`, `vortex-term/src/commands/changes.rs`, `vortex-term/src/commands/git_log.rs`, `vortex-term/src/commands/line_history.rs`, `vortex-term/src/history.rs`, `vortex-term/src/ui/explorer.rs`; `vortex-term/tests/test/yank_place.rs` |
 | Soft wrap for Markdown | `languages.toml`; `vortex-term/tests/test/soft_wrap.rs` |
 | Selective soft wrap | `vortex-core/src/selective_wrap.rs`, `vortex-core/src/doc_formatter.rs`, `vortex-core/src/position.rs`; `vortex-view/src/document/wrapping.rs`, `vortex-view/src/document/format.rs`, `vortex-view/src/view.rs`, `vortex-view/src/annotations/diagnostics.rs`; `vortex-term/src/ui/text_decorations/rulers.rs`, `vortex-term/src/ui/document/drawing_cost.rs`, `vortex-term/src/commands/scroll.rs`; `vortex-term/tests/test/selective_wrap.rs` |
 | Saved macros, literal register and playback | `vortex-view/src/key_macro.rs`; `vortex-term/src/macros/`, `vortex-term/src/commands/typed/macros.rs`, `vortex-term/src/builtin_actions.rs`; `vortex-core/src/history.rs`; `vortex-term/tests/test/macros.rs` |
-| History and bookmarks | `vortex-view/src/history.rs`, `vortex-view/src/bookmarks.rs`, `vortex-view/src/gutter.rs`; `vortex-term/src/history.rs`; `vortex-term/tests/test/history.rs` |
+| History and bookmarks | `vortex-view/src/history.rs`, `vortex-view/src/bookmarks.rs`, `vortex-view/src/document/edit.rs`, `vortex-view/src/gutter.rs`; `vortex-term/src/history.rs`; `vortex-term/tests/test/history.rs` |
 | Conflict diagnostics | `vortex-vcs/src/conflict.rs`, `vortex-vcs/src/git.rs`; `vortex-core/src/diagnostic.rs`; `vortex-view/src/document/diagnostics.rs`; `vortex-term/src/handlers/conflicts.rs`; `vortex-term/tests/test/conflicts.rs` |
 
 ## Files
@@ -94,7 +96,7 @@ it.
 
 | Feature or concern | Where it lives |
 | --- | --- |
-| Terminals | `vortex-terminal/`; `vortex-view/src/terminal.rs`, `vortex-view/src/screen.rs`, `vortex-view/src/tree.rs`; `vortex-term/src/terminal/`, `vortex-term/src/commands/terminal.rs`, `vortex-term/src/commands/typed/terminal.rs`; `vortex-term/tests/test/terminal.rs`, `vortex-term/tests/test/terminal_popup.rs` |
+| Terminals | `vortex-terminal/`; `vortex-view/src/terminal.rs`, `vortex-view/src/screen.rs`, `vortex-view/src/tree.rs`; `vortex-term/src/terminal/`, `vortex-term/src/commands/terminal.rs`, `vortex-term/src/commands/typed/terminal.rs`; `vortex-term/tests/test/terminal.rs`, `vortex-term/tests/test/terminal_line.rs`, `vortex-term/tests/test/terminal_popup.rs` |
 | Debugger | `vortex-term/src/debug/`, `vortex-term/src/commands/dap.rs`, `vortex-term/src/commands/debug.rs`, `vortex-term/src/ui/text_decorations/step_times.rs`; `vortex-view/src/debug/`, `vortex-view/src/gutter.rs`, `vortex-view/src/editor/breakpoints.rs`, `vortex-view/src/handlers/dap.rs`; `vortex-dap/`, `vortex-dap-types/`; `vortex-term/tests/test/debug/` |
 
 ## Codex

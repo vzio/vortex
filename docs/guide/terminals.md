@@ -52,7 +52,7 @@ windows. Entering a terminal window always starts in insert mode.
 
 ## The modes
 
-A terminal has its own modes, shown in its statusline.
+A terminal has its own modes, shown in [the line under it](#the-line-under-a-terminal).
 
 ### Insert mode
 
@@ -120,8 +120,8 @@ Closing returns to the terminal in insert mode. While a program runs, the comman
 insert mode. The focus and the mode stay where they are, so you can edit, press `C-T` and watch the
 result. A line that was typed at the prompt and not run is cleared first.
 
-If the scratch terminal is hidden, a strip of it appears: a few lines and its statusline at the top
-or bottom, or the usual width on the left or right. A terminal that is already shown keeps its size.
+If the scratch terminal is hidden, a strip of it appears: a few lines and the line under them at the
+top or bottom, or the usual width on the left or right. A terminal that is already shown keeps its size.
 When the command ends, the message area shows the result, such as `cargo check ✓ 3.2s` or
 `cargo check ✗ exit 101`. When the shell reports no exit status, it shows the command and the time.
 
@@ -158,19 +158,39 @@ aborts a commit whose message is still empty.
 The connection is a private socket, named in `VORTEX_TERMINAL_SOCKET`. A `vx` started over SSH or in
 a container does not reach it.
 
+## The line under a terminal
+
+A terminal has a thin line where other windows have a statusline. Its label says which program runs
+(at a prompt, the shell), the working directory, and the mode:
+
+```text
+$ cargo test
+   Compiling vortex-core v0.1.0
+───────────────────────────────────────────────────────────────── cargo · ~/vortex · INS ─
+```
+
+The label takes the colour of the [state of the shell](#the-shell-indicator), and is dimmer when the
+terminal does not have the focus. A long path loses its start, as in `…src/vortex/docs`. In a narrow
+window the path goes first, then the program; the mode stays. With a theme that draws in ASCII, the
+line is made of `-`.
+
+A shell that does not report its commands or its directory shows its own name while a program runs,
+and the directory it started in; see [Shell integration](#shell-integration).
+
 ## The shell indicator
 
-The statusline element `shell` shows `SH` while a shell runs. A terminal window shows the state of
-its own shell. Other windows show that of the scratch terminal, also while it is hidden.
+In the windows that have a statusline, its element `shell` shows `SH` while the shell of the scratch
+terminal runs, also while that terminal is hidden.
 
 | State | Colour, unless the theme sets one |
 | --- | --- |
-| At a prompt | The statusline's |
+| At a prompt | None of its own |
 | A command is running | Yellow |
 | The last command succeeded | Green |
 | The last command failed | Red |
 
-Success and failure stay until you focus that terminal. The scopes are listed in
+Success and failure stay until you focus that terminal. The label of a terminal's line has the same
+colours, for its own shell. The scopes are listed in
 [themes](../reference/themes.md#scopes).
 
 ## Shell integration

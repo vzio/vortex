@@ -429,6 +429,8 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `move_prev_sub_word_start` | Move to start of previous sub word |  |
 | `move_prev_word_end` | Move to end of previous word |  |
 | `move_prev_word_start` | Move to start of previous word | normal: `b` |
+| `move_selection_left` | Move selections left in the line | `Mh`, `M left` |
+| `move_selection_right` | Move selections right in the line | `Ml`, `M right` |
 | `move_visual_line_down` | Move down | normal: `j`, `down`; insert: `down` |
 | `move_visual_line_up` | Move up | normal: `k`, `up`; insert: `up` |
 | `next_bookmark` | Go to the next bookmark | `C-i`, `tab` |

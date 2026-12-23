@@ -505,6 +505,8 @@ This menu stays open until `esc`.
 | --- | --- | --- |
 | `Mj`, `M down` | Move selected lines down | `move_lines_down` |
 | `Mk`, `M up` | Move selected lines up | `move_lines_up` |
+| `Mh`, `M left` | Move selections left in the line | `move_selection_left` |
+| `Ml`, `M right` | Move selections right in the line | `move_selection_right` |
 
 <!-- end -->
 

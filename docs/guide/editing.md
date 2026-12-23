@@ -203,12 +203,15 @@ language has only one kind of comment, it is used whichever key you press.
 
 ### Moving lines
 
-`M` enters move mode, which moves the lines that the selections touch. The statusline shows `MOV`.
+`M` enters move mode, which moves the lines that the selections touch, or the selections themselves
+[sideways](#moving-selections-sideways). The statusline shows `MOV`.
 
 | Key | Command | What it does |
 | --- | --- | --- |
 | `j`, `down` | `move_lines_down` | Moves the lines down |
 | `k`, `up` | `move_lines_up` | Moves the lines up |
+| `h`, `left` | `move_selection_left` | Moves the selections left in their line |
+| `l`, `right` | `move_selection_right` | Moves the selections right in their line |
 | `esc` | | Leaves move mode, and select mode if you were in it |
 
 A count moves further in one undo step: `3j`. `Mjjj` moves three times, as three steps. Other keys
@@ -230,6 +233,28 @@ commands can be [bound to keys](key-bindings.md):
 - The empty line that Vortex shows after a final line ending stays where it is.
 - Registers and the clipboard are not used. Line endings, including `\r\n`, are kept, as is the
   absence of a final line ending.
+
+### Moving selections sideways
+
+In move mode, `h` and `l` swap each selection with the character next to it, so that a bracket, a
+word or an argument is dragged along its line. With the cursor on the closing parenthesis, `M`, `l`
+four times and `esc` turn the first line into the second:
+
+```text
+let sum = (a + b) * c;
+let sum = (a + b * c);
+```
+
+A count does the same in one undo step, as in `M4l`.
+
+- A cursor without a selection moves the character it is on. A character with its accents, or an
+  emoji of several parts, moves as one.
+- A selection never leaves its line. With a count, it goes as far as it can.
+- A selection over several lines does not move, and a message says so. It also holds the other
+  selections on its lines.
+- Several selections on a line keep their order. If one of them has no room, none on that line
+  moves.
+- Registers and the clipboard are not used.
 
 ## Reordering
 

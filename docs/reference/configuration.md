@@ -244,6 +244,7 @@ every language. A table names the pairs, each opening character with its closing
 | `changes` | table | `see below` | The lists of changes: see [`[editor.changes]`](#editorchanges) |
 | `diff` | table | `see below` | The diff view: see [`[editor.diff]`](#editordiff) |
 | `codex` | table | `see below` | Codex: see [`[editor.codex]`](#editorcodex) |
+| `animations` | table | `see below` | Movements on the screen: see [`[editor.animations]`](#editoranimations) |
 | `terminal` | table | `see below` | Terminals: see [`[editor.terminal]`](#editorterminal) |
 | `debugger` | table | `see below` | The debugger: see [`[editor.debugger]`](#editordebugger) |
 | `watch-catch-up` | number | `1.0` | Seconds spent on each change when you return to [watch mode](../guide/watch-mode.md) and it replays the changes made meanwhile, from `0` to `3600`. `0` goes straight to the newest |
@@ -253,7 +254,8 @@ every language. A table names the pairs, each opening character with its closing
 
 ## `[editor.statusline]`
 
-Each window has a statusline. The three lists say which elements go on its left, in its centre and
+Each window has a statusline, except [terminals](../guide/terminals.md#the-line-under-a-terminal).
+The three lists say which elements go on its left, in its centre and
 on its right.
 
 | Setting | Type | Default | What it does |
@@ -599,6 +601,15 @@ is a table with `command`, the program, and optionally `args`, its list of argum
 yank = { command = "cat", args = ["/tmp/clipboard"] }
 paste = { command = "tee", args = ["/tmp/clipboard"] }
 ```
+
+## `[editor.animations]`
+
+Each value is `true`, `false` or `"auto"`, which is on except under SSH and on the Linux console.
+Codex has [animations of its own](#editorcodexanimations).
+
+| Setting | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `scroll` | boolean or string | `"auto"` | Page and half-page scrolls glide. See [Moving](../guide/moving.md#scrolling) |
 
 ## `[editor.terminal]`
 
