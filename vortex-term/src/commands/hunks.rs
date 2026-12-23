@@ -137,7 +137,17 @@ pub(crate) fn run(
             Ok(Outcome::Done(format!("Unstaged {}", what(&scope))))
         }
         (Op::Revert, scope) => {
+            // a removal that is staged (`git rm`): the file is in neither
+            let staged = || {
+                Outcome::Done(match scope {
+                    Scope::Hunk(_) => "The hunk is staged: unstage it first".into(),
+                    Scope::File => format!("{} is staged: unstage it first", relative(&path)),
+                })
+            };
             let Some(index) = &index else {
+                if path.symlink_metadata().is_err() {
+                    return Ok(staged());
+                }
                 // untracked: git has no version of it to go back to
                 return Ok(Outcome::ConfirmDelete(path));
             };
@@ -146,10 +156,7 @@ pub(crate) fn run(
                 Scope::File => index.clone(),
             };
             if reverted == work {
-                return Ok(Outcome::Done(match scope {
-                    Scope::Hunk(_) => "The hunk is staged: unstage it first".into(),
-                    Scope::File => format!("{} is staged: unstage it first", relative(&path)),
-                }));
+                return Ok(staged());
             }
             let doc = match editor.document_by_path(&path) {
                 Some(doc) => doc.id(),
