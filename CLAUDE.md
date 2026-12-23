@@ -166,12 +166,23 @@ one, and a new line is indented like the last. Replay rather than reason.
 
 ## Fork conventions
 
-- **Own modules, clean core.** The fork no longer syncs with upstream, so changing core files
-  (`commands.rs`, `typed.rs`, `keymap/default.rs`, `ui/editor.rs`, `application.rs`,
-  `vortex-view/src/editor.rs`, ...) is fine when it makes the design cleaner: don't contort a
-  feature to keep its hooks small. A feature still lives in its own modules (see the code layout
-  table in FORK.md) where it has its own logic, and FORK.md's code layout lists the core files it
-  changes.
+- **The core names no feature, screen or mode.** Read [docs/architecture.md](docs/architecture.md)
+  before you add or move code; "Adding a feature" there is the steps. In short:
+  - A feature is a module of its own in `vortex-term/src/` and lines in `features.rs`, the ordered
+    list of who does what when: `when => what`, with a `when` that costs nothing. A moment the core
+    doesn't offer yet is a new event in `events.rs`, not a call from the core.
+  - A screen answers for itself (`ScreenType`, `ScreenUi`, a line in `SCREENS`), and so does a mode
+    (`EditorMode`, a line in `MODES`). Nothing else compares their kinds.
+  - A command says what it does (`Effect`, `InMode`) in its line of the table.
+  - State belongs to what it is about: a document, a screen, or the editor's session, for a feature
+    in their `extensions`. Never a static or a thread-local: two editors share nothing. What really
+    is the process's says why in a comment that starts with `Process-wide:`.
+  - A file is about one thing and has at most 1,500 lines of code. Code moves in a commit of its
+    own, which changes nothing else.
+  - Nothing polls, no key waits for git or the disk, and an unused feature costs its `when`.
+
+  The guards `vortex-term/tests/core_guard.rs`, `tests/still.rs` and `tests/startup.rs` fail on
+  most of this; fix the code, don't widen their lists.
 - **FORK.md.** Every feature gets a section (usage, behaviour, limitations) and a row in the code
   layout table; ported work gets a credit with links to the original PR and its author.
 - **PRs go to the fork only:** `vzio/vortex`, base `main`. Never open PRs against upstream

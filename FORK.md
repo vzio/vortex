@@ -48,6 +48,11 @@ upstream Helix [PR #4545](https://github.com/helix-editor/helix/pull/4545) by si
 bug-fixed version of it in omentic's [helix-ext](https://github.com/omentic/helix-ext) fork. See
 [Move lines](#move-lines).
 
+The syntax trees are built by [tree-house](https://github.com/helix-editor/tree-house) 0.4.0, by the
+[Helix project](https://github.com/helix-editor/helix) (MPL-2.0). It is vendored as
+`vortex-tree-house` so that its update after an edit could be made incremental
+(`vortex-tree-house/src/incremental.rs`). The crate's authors are in its `Cargo.toml`.
+
 ## History
 
 The history starts with one root commit, "Branched from upstream Helix ba40e5474 (25.7.1)":
@@ -137,223 +142,293 @@ which can be older than `rust-version`. Notable in the bump:
 
 ## Code layout
 
-Each feature lives in its own modules, to keep rebasing on upstream cheap:
+A feature is a module of its own that registers itself: its hooks in the ordered list of
+`vortex-term/src/features.rs` (on the events of `vortex-term/src/events.rs`), its screens as a
+`ScreenType` and a `ScreenUi`, its modes as an `EditorMode` (`vortex-term/src/modes.rs`), its
+commands in the table of `vortex-term/src/commands.rs`, each with the `Effect` it has
+(`vortex-term/src/commands/effect.rs`). Its state is in `Editor::extensions` or
+`Document::extensions` (`vortex-view/src/extensions.rs`), not in statics. `docs/architecture.md`
+says how it all fits and how to add one. The table says where each feature's code is, the paragraphs
+after it which core files it still changes:
 
 | Feature | Modules |
 | --- | --- |
+| The shape of the core | `docs/architecture.md`, `vortex-term/tests/core_guard.rs` (state in statics, kinds of screens, long files), `vortex-term/tests/still.rs` (a still screen wakes nothing) |
 | The status line rule | `vortex-term/tests/status_line_guard.rs` (the test that keeps key hints out of it) |
-| The mode bar | `vortex-term/src/modes.rs` (which mode is on, leaving it, `restore_editing`, the mode's screen), `vortex-term/tests/test/modes.rs`, `vortex-term/src/ui/modebar.rs` (segments, the layout and its truncation, badges, the mouse), `Layer`, `Keymaps::layer_get` and `layer_reverse_map` in `vortex-term/src/keymap.rs`, `layers()` in `vortex-term/src/keymap/default.rs`, `RawKeys` in `vortex-term/src/config.rs` (`[keys.watch]`, `[keys.debug]`), debug mode's bar in `vortex-term/src/debug/bar.rs` |
-| Menus and key help | the `["group"]` form of `keymap!` in `vortex-term/src/keymap/macros.rs`, `KeyTrieNode::groups` and `grouped_infobox` in `vortex-term/src/keymap.rs`, `Info::grouped` in `vortex-view/src/info.rs`, `vortex-term/src/ui/keyhelp.rs` (the `?` overlay), `with_help`, `key_help`, `without_header` and `with_info` in `vortex-term/src/ui/picker.rs`, `vortex-term/tests/test/menus.rs` |
-| The command palette's recent commands | `recent_commands` and `remember_command` in `vortex-term/src/commands.rs`, `with_tie_rank` and `with_after_close` in `vortex-term/src/ui/picker.rs`, `palette_key` and `command_palette` in `vortex-term/src/commands.rs`, `vortex-term/tests/test/palette.rs` |
-| Screens | `vortex-view/src/screen.rs` (`Screen`, `ScreenKind`, the `Screens` store, `Placement`, opening, showing, hiding and closing a screen's window), `vortex-view/src/tree.rs` (`Content::Screen`, `ScreenView`, covers: `cover`, parking and unparking, `text_focus`, `windows`), `vortex-term/src/screens.rs` (what each kind draws and takes, the `allows` gate of commands, `close`, `leave` and `reopen`), `vortex-term/src/history.rs` (`step`: `ga`, the toggle, and screens), `[editor.debugger.panel]` in `vortex-view/src/debug/config.rs` |
-| Diff view | `vortex-term/src/ui/diff_view.rs` (the screen, the side by side and stacked layouts, `t`), `vortex-term/src/commands/diff_view.rs`, `[editor.diff]` in `vortex-view/src/editor.rs` |
+| The mode bar | `vortex-term/src/modes.rs` (the `EditorMode` trait and the list `MODES`: which mode is on, leaving it, `restore_editing`, the mode's screen), `vortex-term/tests/test/modes.rs`, `vortex-term/src/ui/modebar.rs` (segments, the layout and its truncation, badges, the mouse), `Layer`, `Keymaps::layer_get` and `layer_reverse_map` in `vortex-term/src/keymap.rs`, `layers()` in `vortex-term/src/keymap/default.rs`, `RawKeys` in `vortex-term/src/config.rs` (`[keys.watch]`, `[keys.debug]`), debug mode's bar in `vortex-term/src/debug/bar.rs` |
+| Menus and key help | the `["group"]` form of `keymap!` in `vortex-term/src/keymap/macros.rs`, `KeyTrieNode::groups` and `grouped_infobox` in `vortex-term/src/keymap.rs`, `Info::grouped` in `vortex-view/src/info.rs`, `vortex-term/src/ui/keyhelp.rs` (the `?` overlay), `with_help`, `key_help`, `without_header` and `with_info` in `vortex-term/src/ui/picker/options.rs`, `vortex-term/tests/test/menus.rs` |
+| The command palette's recent commands | `recent_commands`, `remember_command`, `palette_key` and `command_palette` in `vortex-term/src/commands/palette.rs` (the recent commands are kept in `Editor::extensions`), `with_tie_rank` and `with_after_close` in `vortex-term/src/ui/picker/options.rs`, `vortex-term/tests/test/palette.rs` |
+| Screens | `vortex-view/src/screen.rs` (`Screen`, `ScreenKind`, the trait `ScreenType` that each kind implements, the `Screens` store, `Placement`, opening, showing, hiding and closing a screen's window), `vortex-view/src/tree.rs` (`Content::Screen`, `ScreenView`, covers: `cover`, parking and unparking, `text_focus`, `windows`), `vortex-term/src/screens.rs` (the trait `ScreenUi`, what each kind draws and takes, the list `SCREENS`, the `allows` gate of commands, `close`, `leave` and `reopen`), the `ScreenType` and `ScreenUi` of each screen in its own module (`vortex-term/src/terminal/screen.rs`, `vortex-term/src/ui/diff_view/screen.rs`, `vortex-term/src/markdown_view/screen.rs`, `vortex-term/src/debug/screen.rs`, `vortex-term/src/codex/kind.rs`, `vortex-term/src/codex/folio/screen.rs`, `vortex-term/src/commands/hex.rs`, with `vortex-view/src/terminal.rs`, `vortex-view/src/debug/mod.rs` and `vortex-view/src/hex/view.rs`), `vortex-term/tests/test/counter_screen.rs` (a screen that exists only in the tests), `vortex-term/src/history.rs` (`step`: `ga`, the toggle, and screens), `[editor.debugger.panel]` in `vortex-view/src/debug/config.rs` |
+| Diff view | `vortex-term/src/ui/diff_view.rs` (the screen, the side by side and stacked layouts, `t`), `vortex-term/src/ui/diff_view/` (`rows.rs` the rows and the words that changed, `render.rs` the drawing, `scroll.rs` scrolling and `go_to_lines`, `input.rs` the keys, `screen.rs` its `ScreenType` and `ScreenUi`), `vortex-term/src/commands/diff_view.rs`, `[editor.diff]` in `vortex-view/src/editor/config/vcs.rs` |
 | Hunk actions, `n`/`N` across files | `vortex-term/src/commands/hunks.rs` (stage, unstage, revert), `vortex-vcs/src/staging.rs` (the texts of the index and of the working tree after an action), `vortex-vcs/src/git/stage.rs` (reading and writing one entry of the index), the `Actions` and `FileNav` of the diff view, `base` of `:practice` exercises, `vortex-term/tests/test/hunks.rs` |
 | Commit log | `vortex-term/src/commands/git_log.rs` (also the background reading of a commit's changes), `vortex-vcs/src/commit.rs`, `vortex-vcs/src/git/log.rs`, `range_changes` and `for_each_range_file` in `vortex-vcs/src/git.rs` (the files of a commit or range, read with one repository open) |
-| Line history, file history | `vortex-vcs/src/line_history.rs` (mapping lines through a diff, the merge rule), `vortex-vcs/src/git/line_history.rs` (the walk through the repository), `vortex-vcs/src/git/file_history.rs` (the file history's walk and its merge rule), `vortex-term/src/commands/line_history.rs` (from the buffer to HEAD, the two modes and what they share, the search on its thread and its status line, the rows and their preview, `Enter`), `vortex-term/src/commands/git_log.rs` (`%`: switching and where the cursor goes), `:file-history` in `typed.rs`, `go_to_lines` of `ui/diff_view.rs` (the first hunk without lines), `vortex-term/tests/test/file_history.rs`, `vortex-vcs/src/git/line_history_test.rs`, `vortex-term/tests/test/line_history.rs`, `vortex-term/tests/test/repo_gen.rs` (big repositories for performance tests) |
-| A file as it was | `vortex-term/src/past.rs` (which version each place means, reading it, the buffer, putting the lists or the diff aside and back, the messages), `vortex-vcs/src/git.rs` `version_at` and `Version` in `vortex-vcs/src/lib.rs` (a file at a commit or its parent, with its size and short hash), `vortex-view/src/document.rs` (`Past`, `past_version`, edits refused in `apply_impl`, the name), `vortex-view/src/gutter.rs` (the marks), `vortex-view/src/editor.rs` (not removed as an empty scratch; `past_closed`, the ones closed on purpose, whose lists come back), `compositor.rs` (`aside`), `application.rs` (`past::sync` each frame), `commands.rs` (`q`, `]g`/`[g`, insert mode refused in `enter_insert_mode`, the one way into it), `ui/editor.rs` (`.` replays nothing after a refusal), `typed.rs` (`:q`, `:bc`, `:w`), `yank_place.rs` (`@ hash`), `ui/picker.rs` (`with_normal_key_handler`), the `<`/`>` keys in `commands/changes.rs`, `commands/git_log.rs`, `commands/uncommitted.rs`, `commands/diff_view.rs` and `ui/diff_view.rs`, `vortex-term/tests/test/past_versions.rs`, `vortex-term/tests/insert_mode_guard.rs` (insert mode is entered in one place) |
-| Uncommitted changes, live views | `vortex-term/src/commands/uncommitted.rs` (the list of uncommitted hunks, their marks, unsaved edits), `vortex-term/src/commands/changes.rs` (the lists of changes of the uncommitted changes and of commits: hunk rows, file dividers, `+`/`-` marks, lockfiles), `with_groups` and `with_section_keys` in `vortex-term/src/ui/picker.rs` (dividers that head groups, `w`/`b` between them), `with_drawn_preview` in `vortex-term/src/ui/picker.rs` (a preview drawn by its owner), `vortex-term/src/live.rs` (the shared watch, background refreshes), `vortex-view/src/watcher.rs` (the reusable watcher), `RepoState` and `log_entries` in `vortex-vcs/src/lib.rs`, `[editor.changes]` in `vortex-view/src/editor.rs`, `vortex-term/tests/test/uncommitted.rs`, `vortex-term/tests/test/change_lists.rs` |
-| Files changed on disk | `vortex-term/src/handlers/disk.rs`, `vortex-term/src/handlers/diff_base.rs` (the git gutter's base read again when `HEAD` moves), the disk state of `Document` in `vortex-view/src/document.rs`, `vortex-term/tests/test/stale_buffers.rs` |
+| Line history, file history | `vortex-vcs/src/line_history.rs` (mapping lines through a diff, the merge rule), `vortex-vcs/src/git/line_history.rs` (the walk through the repository), `vortex-vcs/src/git/file_history.rs` (the file history's walk and its merge rule), `vortex-term/src/commands/line_history.rs` (from the buffer to HEAD, the two modes and what they share, the search on its thread and its status line, the rows and their preview, `Enter`), `vortex-term/src/commands/git_log.rs` (`%`: switching and where the cursor goes), `:file-history` in `vortex-term/src/commands/typed/views.rs`, `go_to_lines` of `vortex-term/src/ui/diff_view/scroll.rs` (the first hunk without lines), `vortex-term/tests/test/file_history.rs`, `vortex-vcs/src/git/line_history_test.rs`, `vortex-term/tests/test/line_history.rs`, `vortex-term/tests/test/repo_gen.rs` (big repositories for performance tests) |
+| A file as it was | `vortex-term/src/past.rs` (which version each place means, reading it, the buffer, putting the lists or the diff aside and back, the messages, `q` before the command, what each frame sets right; its state in `Editor::extensions`), `vortex-vcs/src/git.rs` `version_at` and `Version` in `vortex-vcs/src/lib.rs` (a file at a commit or its parent, with its size and short hash), `vortex-view/src/document/past.rs` (`Past`), `vortex-view/src/document.rs` (`past_version`, the name), `vortex-view/src/document/edit.rs` (edits refused in `apply_impl`), `vortex-view/src/gutter.rs` (the marks), `vortex-term/src/features.rs` (`past::before_command` and `past::before_frame`), `vortex-term/src/commands/mode.rs` (insert mode refused in `enter_insert_mode`, the one way into it), `vortex-term/src/ui/editor/keys.rs` (`.` replays nothing after a refusal), `vortex-term/src/commands/typed/buffers.rs` (`:bc`, and the other closing of a past version), `vortex-term/src/yank_place.rs` (`@ hash`), `vortex-term/src/ui/picker/options.rs` (`with_normal_key_handler`), the `<`/`>` keys in `commands/changes.rs`, `commands/git_log.rs`, `commands/uncommitted.rs`, `commands/diff_view.rs` and `ui/diff_view/input.rs`, `vortex-term/tests/test/past_versions.rs`, `vortex-term/tests/insert_mode_guard.rs` (insert mode is entered in one place) |
+| Uncommitted changes, live views | `vortex-term/src/commands/uncommitted.rs` (the list of uncommitted hunks, their marks, unsaved edits), `vortex-term/src/commands/changes.rs` (the lists of changes of the uncommitted changes and of commits: hunk rows, file dividers, `+`/`-` marks, lockfiles), `with_groups` and `with_section_keys` in `vortex-term/src/ui/picker/options.rs` (dividers that head groups, `w`/`b` between them), `with_drawn_preview` in `vortex-term/src/ui/picker/options.rs` (a preview drawn by its owner), `vortex-term/src/live.rs` (the shared watch, background refreshes), `vortex-view/src/watcher.rs` (the reusable watcher), `RepoState` and `log_entries` in `vortex-vcs/src/lib.rs`, `[editor.changes]` in `vortex-view/src/editor/config/vcs.rs`, `vortex-term/tests/test/uncommitted.rs`, `vortex-term/tests/test/change_lists.rs` |
+| Files changed on disk | `vortex-term/src/handlers/disk.rs`, `vortex-term/src/handlers/diff_base.rs` (the git gutter's base read again when `HEAD` moves), the disk state of `Document` in `vortex-view/src/document/disk.rs` and `vortex-view/src/document/io.rs`, `vortex-term/tests/test/stale_buffers.rs` |
 | Conflict diagnostics | `vortex-vcs/src/conflict.rs` (finding the blocks), `conflicted_files` in `vortex-vcs/src/git.rs` (the unmerged files), `vortex-term/src/handlers/conflicts.rs` (when to look, the documents' state), `vortex-term/tests/test/conflicts.rs` |
 | Staged files, commit diffs | `vortex-vcs/src/git.rs`, `vortex-vcs/src/lib.rs`, `vortex-vcs/src/status.rs` |
 | File tree | `vortex-term/src/ui/explorer.rs`, `vortex-term/src/ui/explorer/`, `vortex-term/benches/explorer.rs` |
 | Inline blame | `vortex-vcs/src/git/blame.rs`, `vortex-vcs/src/git/blame/ignore_revs.rs`, `vortex-vcs/src/blame_stub.rs`, `vortex-vcs/benches/blame.rs`, `vortex-stdx/src/time.rs`, `vortex-view/src/blame.rs`, `vortex-term/src/handlers/blame.rs`, `vortex-term/src/commands/blame.rs`, `vortex-term/src/ui/text_decorations/blame.rs` |
 | `x` on an empty line | `vortex-term/src/handlers/line_select.rs` |
-| A line break is a space you can see | `after_line_break`, `append_mode`, `paste_impl`, `replace`, `surround_add_bounds` in `vortex-term/src/commands.rs`, `line_end_spaces` and `remove_bare_line_end_spaces` in `vortex-view/src/document.rs`, `enter_normal_mode` in `vortex-view/src/editor.rs`, `vortex-term/tests/test/paste_line_end.rs`, `vortex-term/tests/test/line_break_guard.rs` |
-| Saving touches only what you changed | `vortex-term/src/whitespace_fixes.rs`, the write paths in `vortex-term/src/commands/typed.rs`, `DiffHandle::changed_lines` and `diff_base` in `vortex-vcs/src/diff.rs`, `whitespace-fixes` in `vortex-view/src/editor.rs`, `vortex-term/tests/test/whitespace_fixes.rs` |
-| Whitespace you can see | `Grapheme::Newline` and `CarriageReturn` in `vortex-core/src/graphemes.rs`, `TextFormat::line_breaks` and `LineBreakWidths` in `vortex-core/src/doc_formatter.rs`, `line_break_widths` and `draws_whitespace` in `vortex-view/src/document.rs`, `WhitespaceCharacters` in `vortex-view/src/editor.rs`, `TextRenderer` in `vortex-term/src/ui/document.rs`, `vortex-term/tests/test/whitespace_render.rs` |
+| A line break is a space you can see | `after_line_break` and `append_mode` in `vortex-term/src/commands/mode.rs`, `paste_impl` in `vortex-term/src/commands/yank_paste.rs`, `replace` in `vortex-term/src/commands/change.rs`, `surround_add_bounds` in `vortex-term/src/commands/textobjects.rs`, `line_end_spaces` in `vortex-view/src/document.rs` and `remove_bare_line_end_spaces` in `vortex-view/src/document/edit.rs`, `enter_normal_mode` in `vortex-view/src/editor/windows.rs`, `vortex-term/tests/test/paste_line_end.rs`, `vortex-term/tests/test/line_break_guard.rs` |
+| Saving touches only what you changed | `vortex-term/src/whitespace_fixes.rs`, its `BeforeSave` line in `vortex-term/src/features.rs`, the write paths in `vortex-term/src/commands/typed/write.rs`, `DiffHandle::changed_lines` and `diff_base` in `vortex-vcs/src/diff.rs`, `whitespace-fixes` in `vortex-view/src/editor/config/whitespace.rs`, `vortex-term/tests/test/whitespace_fixes.rs` |
+| Whitespace you can see | `Grapheme::Newline` and `CarriageReturn` in `vortex-core/src/graphemes.rs`, `TextFormat::line_breaks` and `LineBreakWidths` in `vortex-core/src/doc_formatter.rs`, `line_break_widths` and `draws_whitespace` in `vortex-view/src/document/format.rs`, `WhitespaceCharacters` in `vortex-view/src/editor/config/whitespace.rs`, `TextRenderer` in `vortex-term/src/ui/document.rs`, `vortex-term/tests/test/whitespace_render.rs` |
 | Move lines | `vortex-term/src/commands/move_lines.rs` |
-| `gw` with case | `label_index` and `label_target` in `vortex-term/src/commands.rs` (`jump_to_label`), `vortex-term/tests/test/goto_word.rs` |
-| Yank `file:lines` | `vortex-term/src/yank_place.rs` (the places and the clipboard); the commands in `vortex-term/src/commands.rs`, `Space :` in `keymap/default.rs`; `C-y` in the lists of changes (`commands/changes.rs`), the line history (`commands/git_log.rs`, `LineRow::places` in `commands/line_history.rs`), the bookmark and history pickers (`vortex-term/src/history.rs`) and the file tree (`ui/explorer.rs`); tests in `vortex-term/tests/test/yank_place.rs` |
+| `gw` with case | `label_index` and `label_target` in `vortex-term/src/commands/labels.rs` (`jump_to_label`), `vortex-term/tests/test/goto_word.rs` |
+| Yank `file:lines` | `vortex-term/src/yank_place.rs` (the places and the clipboard); the commands in `vortex-term/src/commands/yank_paste.rs`, `Space :` in `keymap/default.rs`; `C-y` in the lists of changes (`commands/changes.rs`), the line history (`commands/git_log.rs`, `LineRow::places` in `commands/line_history.rs`), the bookmark and history pickers (`vortex-term/src/history.rs`) and the file tree (`ui/explorer.rs`); tests in `vortex-term/tests/test/yank_place.rs` |
 | Soft wrap for Markdown | the markdown entry of `languages.toml`, `vortex-term/tests/test/soft_wrap.rs` |
 | Selective soft wrap | `vortex-core/src/selective_wrap.rs` (the unwrapped lines, found in the syntax tree; `LineOffsets`), `TextFormat::{wraps, col_offset, is_selective}` and the formatter's `wraps` in `vortex-core/src/doc_formatter.rs` (tests in `doc_formatter/test.rs`), `char_idx_at_screen_offset` in `vortex-core/src/position.rs`, `vortex-term/src/ui/text_decorations/rulers.rs` (rulers per line), `vortex-term/src/ui/document/drawing_cost.rs` (the measurement), `vortex-term/tests/test/selective_wrap.rs` |
-| Markdown render mode | `vortex-term/src/markdown_view.rs` (the view: when it is up, the reading line, the keys and the commands it takes over, links, search, the outline, code blocks scrolled sideways, going back to the source, the drawing), `vortex-term/src/markdown_view/` (`parse.rs` Markdown to styled blocks, `page.rs` the layout of the page and its headings, links and code blocks, `wrap.rs` wrapping styled text, `table.rs` the tables' columns and cells, `tests.rs` and `snapshots/` the rendering tests, with `snapshots/mermaid-*.txt` for the diagrams), `vortex-term/tests/test/markdown_view.rs`, `vortex-term/src/diagram.rs` (diagrams as text: Mermaid by the `mermaid-text` crate, the glyph mapping, the `[editor.markdown-diagrams]` commands, the cache of drawings; `markdown_diagrams` in `vortex-view/src/editor.rs`, `fn diagram` in `markdown_view/parse.rs`) |
+| Markdown render mode | `vortex-term/src/markdown_view.rs` (the view: when it is up, the reading line, going back to the source), `vortex-term/src/markdown_view/` (`keys.rs` the keys, the mouse, the commands it takes over, the outline; `links.rs` stepping through links and following them; `search.rs` the search; `render.rs` the drawing and the code blocks scrolled sideways; `screen.rs` its `ScreenType` and `ScreenUi`; `parse.rs` Markdown to styled blocks, `page.rs` the layout of the page and its headings, links and code blocks, `wrap.rs` wrapping styled text, `table.rs` the tables' columns and cells, `tests.rs` and `snapshots/` the rendering tests, with `snapshots/mermaid-*.txt` for the diagrams), `vortex-term/tests/test/markdown_view.rs`, `vortex-term/src/diagram.rs` (diagrams as text: Mermaid by the `mermaid-text` crate, the glyph mapping, the `[editor.markdown-diagrams]` commands, the cache of drawings; `markdown_diagrams` in `vortex-view/src/editor/config.rs`, `fn diagram` in `markdown_view/parse.rs`) |
 | Markdown links | `vortex-term/src/markdown_links.rs` and `vortex-term/src/markdown_links/` (`parse.rs` the links and headings of a text, `resolve.rs` the resolver and the names of the work tree, `goto.rs` `gd` and `Enter` on a link, `complete.rs` the completion of notes, paths and headings, `check.rs` the broken links as diagnostics, `scan.rs` the backlinks picker and the scan of broken links), `vortex-term/tests/test/markdown_links.rs` |
 | Markdown writing helpers | `vortex-term/src/markdown_writing.rs` and `vortex-term/src/markdown_writing/` (`lists.rs` list continuation and renumbering, `actions.rs` the Markdown actions, `format.rs` format on save and its fallback, `tables.rs` the table alignment), `vortex-term/src/builtin_actions.rs` (the built-in actions of `space a`), `vortex-term/tests/test/markdown_writing.rs` |
-| Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (what each screen kind draws and takes), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter), `vortex-term/tests/test/terminal.rs` |
-| The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` the per-line breakpoint engine: finding and installing hidden breakpoints, full-speed runs, the hit decision, `panel.rs` the keys and the mouse, `render.rs` the drawing; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
-| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `cards.rs` also the forms held during an animation (`Held`, `Hold`, `place_holding`), `render.rs` also `render_held` and `weights`, `navigate.rs` the cursor's moves, `index.rs` the Index: the three columns, tiers, numbers, overflow; `folio.rs` the Folio's model, the relations among its items, layout, routing and drawing; `sections.rs` what is below a node, in sections (the Bibliography: children, symbols, imports, callers, implementations, references, changes with, used...), their labels and their order; `cycles.rs` import cycles (strongly connected components); `minimap.rs` the minimap, structure and relations (`camera`, `minimap_at`); `glide.rs` the path of cameras between two (ease-out cubic, zoom in log scale, an even pan speed on screen, an out-and-in arc for jumps beyond the view, exact ends); `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` the data model (relations, history, coupling, used parts, packages), `coupling.rs` the change-coupling rules, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests (incoming calls, implementation, type definition, streamed references, hover, used parts), `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`animate.rs` the animations: durations, 60 frames a second, `Motion` (retargeting), `Fade` (the minimap's cross-fade), `Wake` (one redraw asked for at a time, none at rest) and the test clock `set_clock`; `mod.rs` the ways in, `screen.rs` the screen, its keys and `help()` (and the Atlas's frames), `screen/index.rs` the Index on the screen (its place, keys, numbers, settling, the minimap, its frames and its cross-fade), `session.rs` the session cache, the background layout and scans (import sites too), the history walk, the plan, starting the servers and the "no server" notes (`start_servers`, `no_server`), `gather.rs` the task that asks the language servers (callers and the symbol relations on demand, streamed references), `folio.rs` the Folio's screen, its state in the session, sending, stories and commands, the `codex_package` completer in `vortex-term/src/ui/mod.rs`), `vortex-vcs/src/git/history.rs` (`for_each_commit_files`, `head_id`: the walk of the newest commits) and the `DiffProviderRegistry` methods that reach it, partial results in `vortex-lsp` (`Client::partial_results`, `Partial`, and `$/progress` with a registered token routed to its request in `transport.rs`), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_servers.rs` (starting the servers, the notes), `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_folio.rs` (the Folio: sending, stories with the fake server, relations, drawing, keys), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules), `vortex-term/tests/test/codex_animations.rs` (the animations with the test clock), `vortex-term/tests/test/codex_animation_settings.rs` (`"auto"`, `:set`), `vortex-view/src/animations.rs` (`fit`: the rule "not under SSH, not on the Linux console", shared by the dashboard and the Codex animations). Core files it changes: `vortex-term/src/commands.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed.rs` (`:codex`, `:codex-browse`), `vortex-view/src/editor.rs` (`CodexConfig`, `[editor.codex] history-commits` and `start-servers`, `CodexAnimations` and `[editor.codex.animations]`; `DashboardStartup` uses `animations::fit`), `vortex-term/src/commands/typed.rs` (`:set` also takes a word that isn't JSON as text, so `:set codex.animations.atlas auto` works), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen arms), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` and `transport.rs` (`Client::requests_sent`, partial results), `vortex-vcs/src/lib.rs` (the history walk), `vortex-core/src/syntax/config.rs` (the five picker keys are gone), `vortex-term/src/ui/editor.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs`, `main.rs` and `application.rs` (`--codex`), `vortex-term/src/dashboard.rs` and `dashboard/render.rs` (`c`), `vortex-view/src/theme.rs` (the tints, the cursor and the relations: `CODEX_TINTS`, `codex_cursor`, `codex_relation`), `theme.toml` and `phosphor_theme.toml`, `vortex-view/src/contrast_tests.rs`, `vortex-view/src/screen.rs` (`ScreenKind::Codex`), `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
-| Folio documents | `vortex-term/src/folios.rs` and `folios/` (`doc.rs` the Markdown additions: pin, snippets, references, captured text, diagram blocks; `pin.rs` snippets at the pin and their lines mapped to today, captures; `diagram.rs` a block's Folio compared with today, and the window's changes merged back; `commands.rs` the commands and the pin on `:w`; `show.rs` what render mode draws, `Enter` and `T`, the open picker; `export.rs` the export and its Mermaid; `scan.rs` the documents read for the Index), `vortex-codex-layout/src/block.rs` (the diagram block's grammar: parse and write), `vortex-vcs/src/git/trail.rs` (`file_trail`: a file's versions from the pin to HEAD), `vortex-term/tests/test/folio_documents.rs`, `codex_folios_index.rs`. Core files it changes: `vortex-codex-layout/src/sections.rs` and `index.rs` (entries that aren't nodes: `Text`, `SectionKind::Folios`/`Outline`, `in 2 folios`), `vortex-term/src/codex/screen/index.rs` (the Folios rows, their cursor, outline and diagram), `vortex-term/src/codex/session.rs` (`folio_docs`), `vortex-term/src/handlers/disk.rs` (read again when the disk is looked at), `vortex-term/src/codex/folio.rs` (the window bound to a block: `bind`, `unbind`, `flush`), `vortex-codex-layout/src/folio.rs` (provenance: `Origin`, labels, notes, hidden, rounded lines), `vortex-term/src/markdown_view.rs`, `markdown_view/parse.rs` and `page.rs` (the `Additions` hook, `Target::Place`, `T`), `vortex-term/src/commands/typed.rs` (the commands; the pin on `:w` and `:wa`), `vortex-term/src/commands.rs` and `keymap/default.rs` (`space o`), `vortex-vcs/src/line_history.rs` (`map_forward`), `vortex-vcs/src/lib.rs` (`Trail`), `vortex-view/src/theme.rs` (`codex_mark`: `ui.codex.mine`, `.new`, `.changed`, `.gone`) |
-| Folio runs | `vortex-term/src/folios/runs.rs` (asking for a run, the question, starting it in its terminal, its end, stopping, going back, the hooks: staleness, marks, always-wrapped lines) and `folios/runs/` (`blocks.rs` the runnable blocks and checklist items, read with the render mode's parser; `chars.rs` the characters that ask and their marks; `store.rs` the results in memory, staleness, the summary; `check.rs` the checkbox rule and its edit; `draw.rs` the labels in the editing view and what render mode draws), `vortex-terminal/src/shell.rs` (`ShellOptions::banner`, `Shell::show`, `Shell::signal_group`, `Exit`: the exit status or signal from the process), `vortex-term/tests/test/folio_runs.rs`. Core files it changes: `vortex-view/src/terminal.rs` (`Terminal::run`, `RunTerminal`), `vortex-term/src/terminal/modes.rs` (keys in an ended run's terminal), `vortex-view/src/document.rs` (`ALWAYS_WRAPPED`, `CharMarks`) and `view.rs` (the marks drawn), `vortex-core/src/selective_wrap.rs` (`UnwrappedLines::without`, `all_but`), `vortex-term/src/markdown_view.rs`, `markdown_view/parse.rs` and `page.rs` (`r`, `Block::Run`, the summary, wrapped run blocks), `vortex-term/src/folios/show.rs` and `scan.rs` (the page's runs, the Index's counts and outline), `vortex-term/src/ui/editor.rs` (the labels' decoration), `vortex-term/src/application.rs` (a save makes results stale), `vortex-term/src/commands.rs`, `commands/typed.rs` and `keymap/default.rs` (`space x`, `:folio-run`, `:folio-run-stop`) |
-| Hex view | `vortex-view/src/hex/view.rs` (the screen's state and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, `:hex`), `vortex-term/tests/test/hex_view.rs` |
-| Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` the layout and the panels, `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
+| Terminals | `vortex-terminal/` (the shell, pty and emulator, OSC 133 and 7, the command line report, bash/zsh integration, the snapshot of the lines), `vortex-view/src/terminal.rs` (the terminals' state, `[editor.terminal]`, its `ScreenType`), `vortex-view/src/screen.rs` (the screens, the window for documents, showing and hiding them: see Screens), the tree's shares, places and covers in `vortex-view/src/tree.rs`, `vortex-term/src/screens.rs` (the `ScreenUi` trait), `vortex-term/src/terminal/` (`window.rs` starting, showing and closing terminals, `:sh`, the rerun, the `vx` requests; `modes.rs` the two modes, the mod, normal mode over the terminal's lines, the prompt commands; `edit.rs` the command line in a buffer; `render.rs` drawing; `mouse.rs` the mouse; `input.rs` the encoding of keys, mouse and paste; `shim.rs` the `vx` shim; `phosphor.rs` the filter; `screen.rs` its `ScreenUi`), `vortex-term/tests/test/terminal.rs` |
+| The debugger | `vortex-term/src/debug/` (`session.rs` the sessions, the adapter's events and reverse requests, `load.rs` what the panel loads at a stop, `breakpoints.rs` breakpoints per session (yours and the engine's hidden ones in one request), `engine.rs` and `engine/` the per-line breakpoint engine (`files.rs` which files and lines it covers, `send.rs` sending the hidden breakpoints, `install.rs` installing and lifting them, `fast.rs` full-speed runs, `hits.rs` the hit decision), `panel.rs` the keys and the mouse, `render.rs` the drawing, `screen.rs` the panel's `ScreenUi`; spectator mode: `playback.rs` automatic stepping, fast forward and run to cursor, `threads.rs` spectating, freezing and running threads alone, `record.rs` what each stop records, `rewind.rs` scrubbing, `cpu.rs` a thread's CPU time from the OS; `memory.rs` a debugged program's memory in the hex view: opening, reading, refreshing, writing, recording for rewind), `vortex-view/src/debug/` (`mod.rs` the panel's state and rows, its `ScreenType`; `spectator.rs`, `history.rs`, `timing.rs`, `config.rs` spectator mode's state, `[editor.debugger]`; `engine.rs` the engine's state and decisions, `lineline.rs` the record of every hit), `vortex-dap/src/hits.rs` (the engine's fast path: hits of unwatched threads continued by the client), `vortex-term/src/ui/text_decorations/step_times.rs` (the time per line), `vortex-dap/src/requester.rs` (requests that borrow nothing, for background tasks), child sessions in `vortex-dap/src/registry.rs`, `vortex-term/src/commands/dap.rs` (the debug commands, the templates); debug mode: `vortex-term/src/debug/mode.rs` (entering and leaving, view mode and following, the camera, the lineline's seeks, the held keys and the notes), `vortex-term/src/debug/bar.rs` (the three rows: the transport, the lineline's layout and cells, the keys; clicks), `vortex-term/src/debug/launch.rs` (the template of `vx --debug`, the template picker), `vortex-term/tests/test/debug/` (a scripted fake adapter and the tests) |
+| Codex | `vortex-codex-layout/` (no dependencies, pure functions of the graph: `graph.rs` the graph and its text format, `layout.rs` the spiral, `cards.rs` the forms and the cards' contents, `render.rs` the tree lines and the painter (no edges), `zoom.rs` the camera and weights, `cards.rs` also the forms held during an animation (`Held`, `Hold`, `place_holding`), `render.rs` also `render_held` and `weights`, `navigate.rs` the cursor's moves, `index.rs` and `index/` the Index (`items.rs` the items of a level, `plan.rs` the columns' plan, `draw.rs` the drawing): the three columns, tiers, numbers, overflow; `folio.rs` and `folio/` the Folio's model (`relations.rs` the relations among its items, `arrange.rs` the layout, `router.rs` the routing, `draw.rs` the drawing, `view.rs` what part of the page to show); `sections.rs` what is below a node, in sections (the Bibliography: children, symbols, imports, callers, implementations, references, changes with, used...), their labels and their order; `cycles.rs` import cycles (strongly connected components); `minimap.rs` the minimap, structure and relations (`camera`, `minimap_at`); `glide.rs` the path of cameras between two (ease-out cubic, zoom in log scale, an even pan speed on screen, an out-and-in arc for jumps beyond the view, exact ends); `tests/snapshots.rs` with `tests/fixtures/vortex.graph` and `tests/snapshots/`; `examples/render.rs`, `examples/index.rs`, `examples/frame.rs`), `vortex-codex/` (`model.rs` and `model/` the data model (`build.rs` building it, `access.rs` what it answers, `apply.rs` applying updates, `graph.rs` the graph for the map): relations, history, coupling, used parts, packages, `coupling.rs` the change-coupling rules, `scan.rs` the repository walk (nested repositories are found, not entered), `syntax.rs` imports and call sites from tree-sitter, `lsp.rs` the requests (incoming calls, implementation, type definition, streamed references, hover, used parts), `documents.rs` temporary documents; `tests/measure.rs` the measurement harness, ignored), `vortex-term/src/codex/` (`animate.rs` the animations: durations, 60 frames a second, `Motion` (retargeting), `Fade` (the minimap's cross-fade), `Wake` (one redraw asked for at a time, none at rest) and the test clock `set_clock`; `mod.rs` the ways in, `screen.rs` the screen, its keys and `help()` (and the Atlas's frames), `kind.rs` its `ScreenType` and `ScreenUi`, `screen/index.rs` the Index on the screen (its place, keys, numbers, settling, the minimap, its frames and its cross-fade), `session.rs` the session cache, the background layout and scans (import sites too), the history walk, the plan, starting the servers and the "no server" notes (`start_servers`, `no_server`), `gather.rs` the task that asks the language servers (callers and the symbol relations on demand, streamed references), `folio.rs` and `folio/` the Folio's screen (`stories.rs` the stories and what arrives, `wants.rs` what it asks of the servers, `draw.rs` the drawing, `keys.rs` the keys, `send.rs` sending and showing, `document.rs` the window bound to a block, `screen.rs` its `ScreenType` and `ScreenUi`), its state in the session, the `codex_package` completer in `vortex-term/src/ui/mod.rs`), `vortex-vcs/src/git/history.rs` (`for_each_commit_files`, `head_id`: the walk of the newest commits) and the `DiffProviderRegistry` methods that reach it, partial results in `vortex-lsp` (`Client::partial_results`, `Partial`, and `$/progress` with a registered token routed to its request in `transport.rs`), `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_servers.rs` (starting the servers, the notes), `vortex-term/tests/test/codex_streaming.rs` (answers and files arriving after the layout), `vortex-term/tests/test/codex_folio.rs` (the Folio: sending, stories with the fake server, relations, drawing, keys), `vortex-term/tests/test/codex_submodules.rs` (a generated repository of 16,000 folders: responsiveness and submodules), `vortex-term/tests/test/codex_animations.rs` (the animations with the test clock), `vortex-term/tests/test/codex_animation_settings.rs` (`"auto"`, `:set`), `vortex-view/src/animations.rs` (`fit`: the rule "not under SSH, not on the Linux console", shared by the dashboard and the Codex animations). Core files it changes: `vortex-term/src/commands/views.rs` (`codex_view`, `codex_folder`), `vortex-term/src/commands/typed/views.rs` (`:codex`, `:codex-browse`), `vortex-view/src/editor/config/startup.rs` (`CodexConfig`, `[editor.codex] history-commits` and `start-servers`, `CodexAnimations` and `[editor.codex.animations]`; `DashboardStartup` uses `animations::fit`), `vortex-term/src/commands/typed/config.rs` (`:set` also takes a word that isn't JSON as text, so `:set codex.animations.atlas auto` works), `vortex-term/src/keymap/default.rs` (`V`, `Space V`), `vortex-term/src/screens.rs` (the Codex screen is a line of `SCREENS`), `vortex-term/src/history.rs` (`ga` inside Codex), `vortex-lsp/src/client.rs` and `transport.rs` (`Client::requests_sent`, partial results), `vortex-vcs/src/lib.rs` (the history walk), `vortex-core/src/syntax/config.rs` (the five picker keys are gone), `vortex-term/src/ui/editor/mouse.rs` (the wheel no longer asks a screen window for a cursor), `vortex-term/src/args.rs` (`--codex`, started by `codex::started` in `vortex-term/src/features.rs`), `vortex-term/src/dashboard.rs` and `dashboard/render/actions.rs` (`c`), `vortex-view/src/theme.rs` (the tints, the cursor and the relations: `CODEX_TINTS`, `codex_cursor`, `codex_relation`), `theme.toml` and `phosphor_theme.toml`, `vortex-view/src/contrast_tests.rs`, `runtime/queries/*/tags.scm` (`@public`, `@import`, `@reference.call`) |
+| Folio documents | `vortex-term/src/folios.rs` and `folios/` (`doc.rs` the Markdown additions: pin, snippets, references, captured text, diagram blocks; `pin.rs` snippets at the pin and their lines mapped to today, captures; `diagram.rs` a block's Folio compared with today, and the window's changes merged back; `commands.rs` the commands and the pin on `:w`; `show.rs` what render mode draws, `Enter` and `T`, the open picker; `export.rs` the export and its Mermaid; `scan.rs` the documents read for the Index), `vortex-codex-layout/src/block.rs` (the diagram block's grammar: parse and write), `vortex-vcs/src/git/trail.rs` (`file_trail`: a file's versions from the pin to HEAD), `vortex-term/tests/test/folio_documents.rs`, `codex_folios_index.rs`. Core files it changes: `vortex-codex-layout/src/sections.rs`, `index.rs` and `index/plan.rs` (entries that aren't nodes: `Text`, `SectionKind::Folios`/`Outline`, `in 2 folios`), `vortex-term/src/codex/screen/index.rs` (the Folios rows, their cursor, outline and diagram), `vortex-term/src/codex/session.rs` (`folio_docs`), `vortex-term/src/handlers/disk.rs` (read again when the disk is looked at), `vortex-term/src/codex/folio/document.rs` (the window bound to a block: `bind`, `unbind`, `flush`), `vortex-codex-layout/src/folio.rs` (provenance: `Origin`, labels, notes, hidden, rounded lines), `vortex-term/src/markdown_view/parse.rs`, `page.rs` and `links.rs` (the `Additions` hook, `Target::Place`) and `keys.rs` (`T`), `vortex-term/src/commands/typed/folio.rs` (the commands), `BeforeSave` in `vortex-term/src/features.rs` (the pin on `:w` and `:wa`), `vortex-term/src/commands/views.rs` and `keymap/default.rs` (`space o`), `vortex-vcs/src/line_history.rs` (`map_forward`), `vortex-vcs/src/lib.rs` (`Trail`), `vortex-view/src/theme.rs` (`codex_mark`: `ui.codex.mine`, `.new`, `.changed`, `.gone`) |
+| Folio runs | `vortex-term/src/folios/runs.rs` (asking for a run, the question, starting it in its terminal, its end, stopping, going back, the hooks: staleness, marks, always-wrapped lines) and `folios/runs/` (`blocks.rs` the runnable blocks and checklist items, read with the render mode's parser; `chars.rs` the characters that ask and their marks; `store.rs` the results in memory, staleness, the summary; `check.rs` the checkbox rule and its edit; `draw.rs` the labels in the editing view and what render mode draws), `vortex-terminal/src/shell.rs` (`ShellOptions::banner`, `Shell::show`, `Shell::signal_group`, `Exit`: the exit status or signal from the process), `vortex-term/tests/test/folio_runs.rs`. Core files it changes: `vortex-view/src/terminal.rs` (`Terminal::run`, `RunTerminal`), `vortex-term/src/terminal/modes.rs` (keys in an ended run's terminal), `vortex-view/src/document.rs` and `document/decorations.rs` (`CharMarks`) and `view.rs` (the marks drawn), `vortex-core/src/selective_wrap.rs` (`UnwrappedLines::without`, `all_but`), `vortex-term/src/markdown_view/keys.rs`, `parse.rs` and `page.rs` (`r`, `Block::Run`, the summary, wrapped run blocks), `vortex-term/src/folios/show.rs` and `scan.rs` (the page's runs, the Index's counts and outline), `LineEnds`, `DocumentDidSave` and `PreviewDidOpen` in `vortex-term/src/features.rs` (the labels' decoration, a save makes results stale), `vortex-term/src/commands/views.rs`, `commands/typed/folio.rs` and `keymap/default.rs` (`space x`, `:folio-run`, `:folio-run-stop`) |
+| Hex view | `vortex-view/src/hex/view.rs` (the screen's state, its `ScreenType` and how the editor opens it), `vortex-view/src/hex/mod.rs` (the bytes: windowed reads, the overwritten bytes, undo, cursors, search, the row layout), `vortex-view/src/hex/memory.rs` (a debugged program's memory as the bytes: the page cache, what each byte is as drawn), `vortex-term/src/ui/hex_view.rs` (drawing, the statusline texts), `vortex-term/src/commands/hex.rs` (keys, mouse, prompts, its `ScreenUi`), `:hex` in `vortex-term/src/commands/typed/buffers.rs`, `vortex-term/tests/test/hex_view.rs` |
+| Dashboard | `vortex-term/src/dashboard.rs` (the overlay: when it is up, its keys), `vortex-term/src/dashboard/` (`stats.rs` the background reading, `languages.rs` the line counts, `render.rs` and `render/` the layout and the panels (`rows.rs` the project panel's rows, `layout.rs` the layouts and margins, `actions.rs` the actions, `draw.rs` the drawing), `timeline.rs` when things move, `title.rs` the title, `vortex.rs` the vortex, `charset.rs` blocks or ASCII, `wrap.rs` long values on two rows, `snapshots/` the drawings the tests compare with), `vortex-vcs/src/git/summary.rs` (the git summary), `vortex-term/tests/test/dashboard.rs` |
 | Worktrees | `vortex-term/src/commands/worktrees.rs` (the `:worktrees` picker: its rows, columns, background jobs and `Enter`), `vortex-vcs/src/git/summary.rs` (the worktrees, missing ones flagged; `Repo::status`, the last modified time; `Repo::dated_worktrees`; `Worktree::details`), `vortex-stdx/src/time.rs` (`format_ago`), the dashboard's worktree rows and `t` in `vortex-term/src/dashboard/`, `vortex-term/tests/test/worktrees.rs` |
 | Watch mode | `vortex-view/src/watch.rs` (the session: the baseline, the files and hunks numbered in the order they changed, following, `n`/`N`, the new count), `vortex-term/src/watch.rs` (`:watch` and the other commands, the keys of the mode, reading the changed files on the watcher's thread, following, the flash, which commands are held, the mode bar's rows, the statusline element and its blinking, catching up, review (`watch_accept`, `watch_reject`, `watch_yank`), the `:watch-changes` picker), `RepoWatch::start_tapped` in `vortex-term/src/live.rs`, `vortex-term/src/handlers/diff_base.rs` (the git gutter's base read again), the session's gutter markers and review marks (`reviews`) in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/watch.rs` |
 | History and bookmarks | `vortex-view/src/history.rs` (what records a jump, `Editor::record_jump`, the places of a view, the toggle), `vortex-view/src/bookmarks.rs` (the bookmarks of a buffer, mapped through its changes; the closed files' bookmarks; the ring), `vortex-term/src/history.rs` (`ga`, the toggle, the history picker, showing a screen again, the bookmark commands and picker), the `bookmarks` gutter in `vortex-view/src/gutter.rs`, `vortex-term/tests/test/history.rs` |
 | The vortex theme | `theme.toml` (the theme), `helix_theme.toml` (upstream's default theme), the built-in themes in `vortex-view/src/theme.rs` |
-| Theme effects | `vortex-view/src/effects.rs` (the `[effects]` table: parsing, validation, inheritance), `vortex-term/src/ui/glitch.rs` (the glitch and its wake-ups), `vortex-term/src/dashboard/charset.rs` (blocks or the measured ASCII ramp), `vortex-term/src/terminal/phosphor.rs` (the phosphor filter), the glitch over error diagnostics in `vortex-term/src/ui/text_decorations/diagnostics.rs` (where the ghost text of errors is) and `glitch_diagnostics` in `vortex-term/src/ui/editor.rs` |
+| Theme effects | `vortex-view/src/effects.rs` (the `[effects]` table: parsing, validation, inheritance), `vortex-term/src/ui/glitch.rs` (the glitch and its wake-ups), `vortex-term/src/dashboard/charset.rs` (blocks or the measured ASCII ramp), `vortex-term/src/terminal/phosphor.rs` (the phosphor filter), the glitch over error diagnostics in `vortex-term/src/ui/text_decorations/diagnostics.rs` (where the ghost text of errors is) and the `diagnostic_glitch` and `diagnostic_cells` of `EditorView` in `vortex-term/src/ui/editor.rs` |
 | The phosphor theme | `phosphor_theme.toml` (the theme and its effects), built in by `vortex-view/src/theme.rs` (with its old name `matrix`, `MATRIX_ALIAS`), `vortex-view/src/contrast_tests.rs` (the contrast test) |
-| The mono theme | `mono_theme.toml` (the theme), built in by `vortex-view/src/theme.rs` (`MONO_THEME_DATA`, merged over the vortex theme's), `vortex-view/src/mono_tests.rs` (no purple, every syntax scope set, the weights, the reds by meaning, the modes), the mono rows of `vortex-view/src/contrast_tests.rs`; the scopes it added: `ui.picker.match` (`Theme::picker_match`, read in `vortex-term/src/ui/picker.rs` and `ui/explorer/row.rs`), `ui.dashboard.language.N` (`vortex-term/src/dashboard/render.rs`), `diff.plus.line` (the hunk previews, `vortex-term/src/commands/changes.rs`) |
-| A theme per language | `vortex-view/src/language_theme.rs` (which theme to show, the themes loaded, the toggle); `theme` on `LanguageConfiguration` in `vortex-core/src/syntax/config.rs`; `language_themes` and `theme_swapped` in `vortex-view/src/editor.rs`; the call before each frame in `Application::render` (`vortex-term/src/application.rs`, with `EditorView::has_dashboard`); `:theme` and `:language-themes` in `commands/typed.rs`; tests in `vortex-term/tests/test/language_theme.rs` |
+| The mono theme | `mono_theme.toml` (the theme), built in by `vortex-view/src/theme.rs` (`MONO_THEME_DATA`, merged over the vortex theme's), `vortex-view/src/mono_tests.rs` (no purple, every syntax scope set, the weights, the reds by meaning, the modes), the mono rows of `vortex-view/src/contrast_tests.rs`; the scopes it added: `ui.picker.match` (`Theme::picker_match`, read in `vortex-term/src/ui/picker/render.rs` and `ui/explorer/row.rs`), `ui.dashboard.language.N` (`vortex-term/src/dashboard/render.rs`), `diff.plus.line` (the hunk previews, `vortex-term/src/commands/changes.rs`) |
+| A theme per language | `vortex-view/src/language_theme.rs` (which theme to show, the themes loaded, the toggle); `theme` on `LanguageConfiguration` in `vortex-core/src/syntax/config.rs`; `theme_swapped` in `vortex-view/src/editor.rs`; the call before each frame in `Application::render` (`vortex-term/src/application.rs`); `:theme` and `:language-themes` in `commands/typed/config.rs`; tests in `vortex-term/tests/test/language_theme.rs` |
 | Saved macros, the literal register, playback | `vortex-view/src/key_macro.rs` (the recording with its literal steps, the macro text and its parsing, `Playback`, `UndoBase`), `vortex-term/src/macros/` (`mod.rs`; `saved.rs` the TOML files, `:save-macro` and `:delete-macro`, trust, `.git/info/exclude`; `actions.rs` the provider of `space a`; `literal.rs` the literal paste; `play.rs` stepping, the timer, `Esc`, the mode bar's row, `frames` for tests), `History::squash` in `vortex-core/src/history.rs`, `vortex-term/tests/test/macros.rs`, `runtime/practice/macros/05-the-fixed-word.toml` |
+| Syntax trees, incremental update | `vortex-tree-house/` (tree-house 0.4.0, vendored: `src/lib.rs` the layers and their injections, `src/parse.rs` the parse and its update after an edit, `src/incremental.rs` what an edit changes in a layer, so that the update looks at that and not at the whole file and a key in a big file costs the same as in a small one), used by `vortex-core/src/syntax.rs` and `vortex-loader` |
 | Practice | `vortex-term/src/practice.rs`, `vortex-term/src/practice/`, `runtime/practice/`, `vortex-term/tests/test/practice.rs`, `vortex-term/tests/test/practice_daily.rs` |
 
-Hooks into core files: commands and keys in `vortex-term/src/commands.rs`,
-`vortex-term/src/commands/typed.rs` and `vortex-term/src/keymap/default.rs`; `C-g`, the hooks the
-file tree needs (an external filter, replacing the items, the query), the ones of the commit log
-(dividers, marked rows), the ones of the lists of changes (dividers that head groups and
-filter with them, `w`/`b` between groups), the opt-in modal mode both use (`Picker::with_modes`: normal mode where the
-letters are keys, filter mode where they are typed) and the cursor accessors in
-`vortex-term/src/ui/picker.rs`;
-`[editor.explorer]` and `[editor.inline-blame]` in `vortex-view/src/editor.rs`. Inline blame also
-has one field on `Document`, one decoration in `render_view`, `is_last_visual_line` in
-`vortex-term/src/ui/document.rs`, and refresh calls on save (`application.rs`), on focus
-(`ui/editor.rs`) and in `:reload`/`:reload-all`.
-The move mode label (`MOV`) is a generic `mode="..."` option of sticky nodes in the `keymap!` macro
-(`mode_label` on `KeyTrieNode`, `vortex-term/src/keymap.rs` and `keymap/macros.rs`), which
-`render_view` passes to the statusline's mode element (`RenderContext::mode_label` in
-`vortex-term/src/ui/statusline.rs`).
-Saved macros change core files: `record_macro`, `replay_macro` and the paste commands (`paste_after`, `paste_before`, `replace_with_yanked`, `insert_register`) in `vortex-term/src/commands.rs`, `:save-macro`, `:delete-macro` and `:macro-watch` in `vortex-term/src/commands/typed.rs`, recording in `vortex-term/src/compositor.rs`, the start of each command in `vortex-term/src/ui/editor.rs`, the timer branch of the event loop and the interception of keys while a macro plays in `vortex-term/src/application.rs`, `Macros` in `vortex-view/src/key_macro.rs`, `macro-speed`, `macros` and `squash_undo` in `vortex-view/src/editor.rs`, `undo_base` and `squash_history` in `vortex-view/src/document.rs`, a view's revision in `vortex-view/src/view.rs`, `History::squash` in `vortex-core/src/history.rs`, the macro's row in `vortex-term/src/ui/modebar.rs`, `Provider` taking `&mut Editor` in `vortex-term/src/builtin_actions.rs`, and `after_playback` in `vortex-term/src/practice/session.rs`.
-`:practice` counts keys from two calls around the dispatch of terminal events in
-`Application::handle_terminal_events`, draws its panel from one call in `EditorView::render`, has
-one entry in `typed.rs`, and opens its buffers with `Editor::new_file_from_document`, made public.
+Hooks into core files: commands and keys in the table of `vortex-term/src/commands.rs` (a command's
+function is in its family's file under `vortex-term/src/commands/`), in the table of
+`vortex-term/src/commands/typed.rs` (the functions are under `commands/typed/`) and in
+`vortex-term/src/keymap/default.rs`; `C-g`, the hooks the file tree needs (an external filter,
+replacing the items, the query), the ones of the commit log (dividers, marked rows), the ones of the
+lists of changes (dividers that head groups and filter with them, `w`/`b` between groups), the
+opt-in modal mode both use (`Picker::with_modes`: normal mode where the letters are keys, filter
+mode where they are typed) and the cursor accessors in `vortex-term/src/ui/picker.rs` and
+`vortex-term/src/ui/picker/` (`options.rs`, `rows.rs`); `[editor.explorer]` in
+`vortex-view/src/editor/config/startup.rs` and `[editor.inline-blame]` in
+`vortex-view/src/editor/config/vcs.rs`. Inline blame keeps its state in the document's extensions
+(`DocumentBlame`, `vortex-view/src/blame.rs`), draws through the `LineEnds` line of `features.rs`
+and `is_last_visual_line` in `vortex-term/src/ui/document.rs`, and refreshes on save and on focus
+(lines of `features.rs`) and in `:reload`/`:reload-all` (`commands/typed/buffers.rs`). The move mode
+label (`MOV`) is a generic `mode="..."` option of sticky nodes in the `keymap!` macro (`mode_label`
+on `KeyTrieNode`, `vortex-term/src/keymap.rs` and `keymap/macros.rs`), which `render_view`
+(`vortex-term/src/ui/editor/render.rs`) passes to the statusline's mode element
+(`RenderContext::mode_label` in `vortex-term/src/ui/statusline.rs`). Saved macros change core files:
+`record_macro`, `replay_macro` and `insert_register` in `vortex-term/src/commands/registers.rs`, the
+paste commands (`paste_after`, `paste_before`, `replace_with_yanked`) in
+`vortex-term/src/commands/yank_paste.rs`, `:save-macro`, `:delete-macro` and `:macro-watch` in
+`vortex-term/src/commands/typed/macros.rs`, recording in `vortex-term/src/compositor.rs`, the start
+of each command in `vortex-term/src/ui/editor.rs`, the timer branch of the event loop and the
+interception of keys while a macro plays in `vortex-term/src/application.rs`, the `PlaybackEnded`
+event (`vortex-term/src/events.rs`, sent by `vortex-term/src/macros/play.rs`), `Macros` in
+`vortex-view/src/key_macro.rs`, `macro-speed` in `vortex-view/src/editor/config.rs`, `macros` and
+`squash_undo` in `vortex-view/src/editor.rs`, `undo_base` and `squash_history` in
+`vortex-view/src/document/edit.rs`, a view's revision in `vortex-view/src/view.rs`,
+`History::squash` in `vortex-core/src/history.rs`, the macro's row in
+`vortex-term/src/ui/modebar.rs`, `Provider` taking `&mut Editor` in
+`vortex-term/src/builtin_actions.rs`, and `playback_ended` in `vortex-term/src/practice/session.rs`.
+`:practice` plugs in through `vortex-term/src/features.rs`: it counts keys on `BeforeInput` and
+`AfterInput`, draws its panel on `AfterWindows` and follows the end of a macro on `PlaybackEnded`.
+It keeps its session in `Editor::extensions`, has one entry in the table of `commands/typed.rs`, and
+opens its buffers with `Editor::new_file_from_document` (`vortex-view/src/editor/files.rs`), made
+public.
 
 Screens change core files directly: `Editor::documents` holds text documents only and
 `Editor::screens` the screens, `Content::Screen` and `ScreenView` are leaves of the tree beside
 the text windows, `Node::under` parks the window a screen covers, and `Tree::get`, `views` and
 `try_get` give text windows only while `text_focus` is the window text commands act on
-(`vortex-view/src/tree.rs`, `screen.rs`, `editor.rs`: `switch`, `focus`, `close`, `close_window`,
-`close_document`, `_refresh`, `[editor.diff]`); `current!`, `doc!` and `view!` go through
-`text_focus` (`vortex-view/src/macros.rs`); a screen's lines for a terminal's normal mode and the refused
-transactions in `vortex-view/src/document.rs`; places that hold a closed screen in
+(`vortex-view/src/tree.rs`, `screen.rs`; in `vortex-view/src/editor/windows.rs`: `switch`, `focus`,
+`close`, `close_window`; `close_document` in `editor/files.rs`; `_refresh` in `editor.rs`;
+`[editor.diff]` in `editor/config/vcs.rs`); `current!`, `doc!` and `view!` go through
+`text_focus` (`vortex-view/src/macros.rs`); a screen's lines for a terminal's normal mode
+(`screen_lines`) in `vortex-view/src/document.rs` and the refused transactions in
+`vortex-view/src/document/edit.rs`; places that hold a closed screen in
 `vortex-view/src/history.rs`; the panel as a screen in `vortex-view/src/debug/mod.rs` and
 `terminal.rs`, `[editor.debugger.panel]` in `vortex-view/src/debug/config.rs`;
 `in_source_view` in `vortex-view/src/handlers/dap.rs`. In `vortex-term`: the windows' drawing,
-keys, paste and mouse going through `screens.rs`, and the dashboard drawn as an overlay, in
-`ui/editor.rs`; the `allows` gate in `MappableCommand::execute` and `C-w V`, `C-w =` in `commands.rs`
-and `keymap/default.rs`; the screens in the buffer picker, `goto_buffer` (buffers only), `:q`, `:q!`,
-`:qa` and `:bc` in `commands.rs` and `commands/typed.rs`; `ga` on and to a screen in `history.rs`;
-the dashboard's opening in `application.rs`; `take_overlays`, `put_back` and `find_layer` in
+keys, paste and mouse going through `screens.rs`, from `ui/editor.rs`, `ui/editor/keys.rs` and
+`ui/editor/mouse.rs`; the `allows` gate in `MappableCommand::execute` (`commands.rs`) and `C-w V`,
+`C-w =` in `keymap/default.rs` (`markdown_view_vsplit` in `commands/views.rs`); the screens in the
+buffer picker, `goto_buffer` (buffers only, `commands/goto.rs`), `:q`, `:q!`, `:qa`
+(`commands/typed/quit.rs`) and `:bc` (`commands/typed/buffers.rs`); `ga` on and to a screen in
+`history.rs`; `take_overlays`, `put_back` and `find_layer` in
 `compositor.rs`; the lists of changes set aside under a diff in `commands/changes.rs` and
 `commands/uncommitted.rs`; the disk check on leaving a screen in `handlers/disk.rs`.
 
 The terminals change core files directly (the fork no longer syncs with upstream): in
-`vortex-view/src/editor.rs`, `Editor::terminals`, `switch`, `close`,
-`close_view`, `close_document` (an awaited buffer closing answers `vx` and focuses the terminal),
-`focus` and `_refresh` (which tells each shell its window's size), where `[editor.terminal]` also
-absorbed the debugger's `command`/`args`; the terminals' lines document, with its refused
-transactions and no soft wrap, in `vortex-view/src/document.rs`; `View::gutter_offset`;
+`vortex-view/src/editor.rs`, `Editor::terminals` and `_refresh` (which tells each shell its window's
+size); in `vortex-view/src/editor/windows.rs`, `switch`, `close` and `focus`; in
+`vortex-view/src/editor/files.rs`, `close_document` (an awaited buffer closing answers `vx` and
+focuses the terminal); `[editor.terminal]` (`vortex-view/src/terminal.rs`), which also absorbed the
+debugger's `command`/`args`; the terminals' lines document, with its refused transactions and no
+soft wrap, in `vortex-view/src/document.rs` and `document/edit.rs`; `View::gutter_offset`;
 `Node::share`, `split_root`, `place` and `insert_at` in `vortex-view/src/tree.rs`; `in_source_view`
 in `vortex-view/src/handlers/dap.rs`. In `vortex-term`: `EditorView`'s render, keys, paste, mouse,
-cursor, `layer_key` and mode background in `ui/editor.rs`; `toggle_terminal`, `rerun_last_command`,
-`hsplit`/`vsplit`, `goto_buffer`, the new commands and the `before_command` hook in `commands.rs`; `:terminal`,
-`:vterminal`, `:sh`, `:w` and `:q` of the command line buffer in `typed.rs`; `C-space` for `toggle_terminal`, `]$`, `[$` and `mo` in `keymap/default.rs`, and `[keys.terminal]`/`[keys.terminal-view]` ignored in `config.rs`; the disk check on leaving
-a terminal in `handlers/disk.rs`; completion skipping screens in `handlers/completion.rs`; the
-`shell` element and the mode in `ui/statusline.rs`;
-watch's `go_to` and its command lists, and debug's `camera`; the client mode at the top of
-`main.rs`.
+cursor, `layer_key` and mode background in `ui/editor.rs`, `ui/editor/render.rs`, `keys.rs` and
+`mouse.rs`; `toggle_terminal`, `rerun_last_command` and the new commands in `commands/terminal.rs`;
+`hsplit`/`vsplit` in `commands/windows.rs`; `goto_buffer` in `commands/goto.rs`; `before_command` of
+the terminal's `ScreenUi` (`terminal/screen.rs`); `:terminal`, `:vterminal` and `:sh` in
+`commands/typed/terminal.rs`; `:w` and `:q` of the command line buffer in `commands/typed/write.rs`
+and `commands/typed/quit.rs`; `C-space` for `toggle_terminal`, `]$`, `[$` and `mo` in
+`keymap/default.rs`, and `[keys.terminal]`/`[keys.terminal-view]` ignored in `config.rs`; the disk
+check on leaving a terminal in `handlers/disk.rs`; completion skipping screens in
+`handlers/completion.rs`; the `shell` element and the mode in `ui/statusline.rs`; watch's `go_to`
+and its command lists, and debug's `camera`; the client mode at the top of `main.rs`.
 
-Line history shares the commit log's picker: `CommitLog::new` and the line history's rows,
-preview, `o` and range `Enter` in `commands/git_log.rs`; `sections` of `vortex-vcs/src/git/log.rs`,
-for the walk to sort commits as the log does; `Injector::is_shut_down` in `ui/picker.rs`, which the
-walk checks to stop; `go_to_lines` in `ui/diff_view.rs`; `open_lines_in_commits`,
+Line history shares the commit log's picker: `CommitLog::new` and the line history's rows, preview,
+`o` and range `Enter` in `commands/git_log.rs`; `sections` of `vortex-vcs/src/git/log.rs`, for the
+walk to sort commits as the log does; `Injector::is_shut_down` in `ui/picker/injector.rs`, which the
+walk checks to stop; `go_to_lines` in `ui/diff_view/scroll.rs`; `open_lines_in_commits`,
 `open_lines_uncommitted` and how many pickers a commit's diff closes in `commands/diff_view.rs`;
 `draw_hunk`, `place` and `PreviewStyles`, shared previews of hunks, in `commands/changes.rs`;
-`line_history` in `commands.rs`, `typed.rs` (`:line-history`) and `keymap/default.rs` (`space L`).
+`line_history` in `commands/views.rs`, `commands/typed/views.rs` (`:line-history`) and
+`keymap/default.rs` (`space L`).
 
 The uncommitted changes and files changed on disk also change core files: the disk state of
 `Document` (`disk_change`, and `save_impl`, whose external-change check now compares content
-instead of the modification time) in `vortex-view/src/document.rs`; the checks before writing in
-`write_impl` and `write_all_impl` (`typed.rs`), on focus (`ui/editor.rs`) and when leaving the
-terminal (`handlers/disk.rs`); the `notify` watcher in `vortex-view`; `[editor.changes]` in
-`vortex-view/src/editor.rs`.
+instead of the modification time) in `vortex-view/src/document/disk.rs` and `document/io.rs`; the
+checks before writing in `write_impl` and `write_all_impl` (`commands/typed/write.rs`), on focus
+(`disk::focus_gained`, a line of `features.rs`) and when leaving the terminal (`handlers/disk.rs`);
+the `notify` watcher in `vortex-view`; `[editor.changes]` in `vortex-view/src/editor/config/vcs.rs`.
 
 The conflict diagnostics change core files: `Severity::Conflict` and `DiagnosticProvider::Conflict`
-in `vortex-core/src/diagnostic.rs`, and every match on them (gutter, statusline, the inline and popup
-diagnostics in `ui/editor.rs` and `ui/text_decorations/diagnostics.rs`, the pickers in
-`commands/lsp.rs`, `DiagnosticFilter`); `Document::set_conflicted` and
-`update_conflict_diagnostics`, and `replace_diagnostics` without a provider keeping the editor's own
-diagnostics, in `vortex-view/src/document.rs`; `Conflicts` and `workspace_count` in
-`vortex-term/src/handlers/conflicts.rs`; `Theme::get_or`; refresh calls in `disk::check_all`, `live.rs` and
-`Application::new`.
+in `vortex-core/src/diagnostic.rs`, and every match on them (gutter, statusline, the inline and
+popup diagnostics in `ui/editor/highlights.rs`, `ui/editor/render.rs` and
+`ui/text_decorations/diagnostics.rs`, the pickers in `commands/lsp/diagnostics.rs`,
+`DiagnosticFilter`); `Document::set_conflicted` and `update_conflict_diagnostics`, and
+`replace_diagnostics` without a provider keeping the editor's own diagnostics, in
+`vortex-view/src/document/diagnostics.rs`; `Conflicts` (kept in `Editor::extensions`) and
+`workspace_count` in `vortex-term/src/handlers/conflicts.rs`; `Theme::get_or`; refresh calls in
+`disk::check_all`, `live.rs` and the `Started` line of `features.rs`.
 
 The debugger changes core files directly: the `Editor::debug` field and the per-session state of
-`Breakpoint` (`disabled`, `sessions`) in `vortex-view/src/editor.rs`, where the old event handler
-of `vortex-view/src/handlers/dap.rs` moved to `vortex-term/src/debug/session.rs` (the module keeps
-its small helpers); the gutter's breakpoint and `▶` markers in `vortex-view/src/gutter.rs`; the
-layout (the panel is a screen window, `[editor.debugger.panel]`), its keys first in `handle_event`, `Esc`, the
-cursor, the frame line limited to its file, and a gutter click in `ui/editor.rs`; the mouse in
-`Application::handle_terminal_events` and the adapters' messages in `Application`; the `debug`
-statusline element; `:debug-eval` (raw input) in `typed.rs`; `space G` (`debug_mode`) and `C-g` in
-`keymap/default.rs`; in
-`vortex-dap`, the client's `Requester`, child sessions, bodyless responses, the TCP connect retry,
-and `supportsStartDebuggingRequest`; `SetVariable`/`SetExpression` and signed exit codes in
-`vortex-dap-types`. Spectator mode adds: `Editor::current_stack_frame` showing the recorded frame in
-rewind (and the last one while a step runs) and `[editor.debugger]` in `vortex-view/src/editor.rs`;
-not opening a frame's missing file in `handlers/dap.rs`; the time-per-line decoration in
-`ui/editor.rs`; playback and REWIND in the `debug` statusline element; `std-paths`, `lib-paths` and
+`Breakpoint` (`disabled`, `sessions`) in `vortex-view/src/editor.rs` and
+`vortex-view/src/editor/breakpoints.rs`, where the old event handler of
+`vortex-view/src/handlers/dap.rs` moved to `vortex-term/src/debug/session.rs` (the module keeps its
+small helpers); the gutter's breakpoint and `▶` markers in `vortex-view/src/gutter.rs`; the layout
+(the panel is a screen window, `[editor.debugger.panel]`), its keys and its cursor through its
+`ScreenUi` (`debug/screen.rs`), its mouse (`debug::panel::before_input`) and the frame line limited
+to its file (`debug::lines::frame_line`) as lines of `features.rs`, and a gutter click in
+`ui/editor/mouse.rs`; the adapters' messages in `Application`; the `debug` statusline element;
+`:debug-eval` (raw input) in `commands/typed/servers.rs`; `space G` (`debug_mode`) and `C-g` in
+`keymap/default.rs`; in `vortex-dap`, the client's `Requester`, child sessions, bodyless responses,
+the TCP connect retry, and `supportsStartDebuggingRequest`; `SetVariable`/`SetExpression` and signed
+exit codes in `vortex-dap-types`. Spectator mode adds: `Editor::current_stack_frame`
+(`vortex-view/src/editor.rs`) showing the recorded frame in rewind (and the last one while a step
+runs) and `[editor.debugger]` in `vortex-view/src/debug/config.rs`; not opening a frame's missing
+file in `handlers/dap.rs`; the time-per-line decoration (`debug::lines::times`, a `LineEnds` line of
+`features.rs`); playback and REWIND in the `debug` statusline element; `std-paths`, `lib-paths` and
 `capabilities` in `DebugAdapterConfig` (`vortex-core`); the step requests' `singleThread` and
-granularity, paged `variables`, the configured capabilities and the arrival time of `stopped`
-events in `vortex-dap`; `supportsSingleThreadExecutionRequests` and `SteppingGranularity` in
-`vortex-dap-types`. Memory in the hex view adds: `Editor::open_memory` in `vortex-view/src/hex/view.rs`;
-`in_source_view` in `handlers/dap.rs` (a stop moves the source in another window than a memory
-view); reading memory after each frame in `ui/editor.rs`; `:debug-memory` and `:w` writing memory
-in `typed.rs`; the memory note in `ui/statusline.rs`;
-`readMemory`/`writeMemory`, `supportsMemoryReferences` and `supportsMemoryEvent` in `vortex-dap`
-and `vortex-dap-types`; a `capabilities` event merged into the capabilities instead of replacing
-them, in `vortex-term/src/debug/session.rs`. The engine adds: `stopped` events going through the
-engine first, the configuration installing hidden breakpoints before the rest, `continued` and
-`breakpoint` events redrawing only when something shown changed, in `debug/session.rs`; every send
-of your breakpoints carrying the hidden ones, in `debug/breakpoints.rs`; `L` running at full
-speed in `commands/dap.rs`; the loading animation in the `debug` statusline element; the
-`own-paths` of `DebugAdapterConfig` (`vortex-core`); `[editor.debugger]` applied at startup and on
-reload (`DebugState::apply_config`, called from `Editor::new` and `refresh_config`); in `vortex-dap`
-the client's hit filter and `Event::taken`, `breakpointLocations` and `loadedSources`; `BreakpointLocations` and `LoadedSources` in `vortex-dap-types`; the vortex
-theme's loading scopes in `theme.toml`.
+granularity, paged `variables`, the configured capabilities and the arrival time of `stopped` events
+in `vortex-dap`; `supportsSingleThreadExecutionRequests` and `SteppingGranularity` in
+`vortex-dap-types`. Memory in the hex view adds: `Editor::open_memory` in
+`vortex-view/src/hex/view.rs`; `in_source_view` in `handlers/dap.rs` (a stop moves the source in
+another window than a memory view); reading memory around the windows' drawing
+(`debug::memory::before_windows` and `after_windows`, lines of `features.rs`); `:debug-memory` in
+`commands/typed/servers.rs` and `:w` writing memory in `commands/hex.rs`; the memory note in
+`ui/statusline.rs`; `readMemory`/`writeMemory`, `supportsMemoryReferences` and `supportsMemoryEvent`
+in `vortex-dap` and `vortex-dap-types`; a `capabilities` event merged into the capabilities instead
+of replacing them, in `vortex-term/src/debug/session.rs`. The engine adds: `stopped` events going
+through the engine first, the configuration installing hidden breakpoints before the rest,
+`continued` and `breakpoint` events redrawing only when something shown changed, in
+`debug/session.rs`; every send of your breakpoints carrying the hidden ones, in
+`debug/breakpoints.rs`; `L` running at full speed in `commands/dap.rs`; the loading animation in the
+`debug` statusline element; the `own-paths` of `DebugAdapterConfig` (`vortex-core`);
+`[editor.debugger]` applied at startup and on reload (`DebugState::apply_config`, called from
+`Editor::new` and `refresh_config`); in `vortex-dap` the client's hit filter and `Event::taken`,
+`breakpointLocations` and `loadedSources`; `BreakpointLocations` and `LoadedSources` in
+`vortex-dap-types`; the vortex theme's loading scopes in `theme.toml`.
 
 Debug mode changes core files: `Layer::Debug` and `Keymaps::layer_infobox` in
 `vortex-term/src/keymap.rs`, the debug layer in `layers()` and `space G` in
 `vortex-term/src/keymap/default.rs`, `[keys.debug]` in `vortex-term/src/config.rs`; the layer's keys
-first, the gutter click (a breakpoint only in debug mode) and the view mode cursor style in
-`ui/editor.rs`; `Content::Spans`, `Line`, `Drawn::spots`, `click_spot` and the three rows in
-`ui/modebar.rs`; the new commands (`debug_mode`, `debug_view`, `debug_play_pause`,
-`debug_line_forward`, `debug_line_back`, `debug_breakpoint_forward`, `debug_breakpoint_back`,
-`debug_breakpoint_kind`, `debug_help`, `debug_leave`, `debug_panel_focus`, `debug_panel`) in
-`commands.rs` and `commands/dap.rs` (a breakpoint command outside debug mode is an error);
-`:debug-mode` in `commands/typed.rs`; `--debug` in `args.rs` and `application.rs`; the gutter rule
-(breakpoints in debug mode, bookmarks outside it) in `vortex-view/src/gutter.rs`; `BreakpointKind`
-in `vortex-view/src/editor.rs` and `breakpoint_pauses` in `vortex-view/src/debug/engine.rs`;
-`DebugState::mode` in `vortex-view/src/debug/mod.rs`; `History::seek` and `nearest` in
-`vortex-view/src/debug/history.rs`; `takes` of `DebugTemplate` in `vortex-core/src/syntax/config.rs`
-and `languages.toml`; the debug mode scopes in `theme.toml` and `phosphor_theme.toml`.
+first (`layer_key`, `ui/editor/keys.rs`), the gutter click (a breakpoint only in debug mode,
+`ui/editor/mouse.rs`) and the view mode cursor style in `ui/editor.rs`; `Content::Spans`, `Line`,
+`Drawn::spots`, `click_spot` and the three rows in `ui/modebar.rs`; the new commands (`debug_mode`,
+`debug_view`, `debug_play_pause`, `debug_line_forward`, `debug_line_back`,
+`debug_breakpoint_forward`, `debug_breakpoint_back`, `debug_breakpoint_kind`, `debug_help`,
+`debug_leave`, `debug_panel_focus`, `debug_panel`) in the table of `commands.rs`,
+`commands/debug.rs` and `commands/dap.rs` (a breakpoint command outside debug mode is an error);
+`:debug-mode` in `commands/typed/watch.rs`; `--debug` in `args.rs` and `debug::launch::started`
+(`features.rs`); the gutter rule (breakpoints in debug mode, bookmarks outside it) in
+`vortex-view/src/gutter.rs`; `BreakpointKind` in `vortex-view/src/editor/breakpoints.rs` and
+`breakpoint_pauses` in `vortex-view/src/debug/engine.rs`; `DebugState::mode` in
+`vortex-view/src/debug/mod.rs`; `History::seek` and `nearest` in `vortex-view/src/debug/history.rs`;
+`takes` of `DebugTemplate` in `vortex-core/src/syntax/config.rs` and `languages.toml`; the debug
+mode scopes in `theme.toml` and `phosphor_theme.toml`.
 
 The `@public` captures of `runtime/queries/rust/tags.scm` and the definitions added to
 `runtime/queries/typescript/tags.scm`; hierarchical document symbols in the client's capabilities
-(the `space s` picker fills its container column from the parent symbol, in `commands/lsp.rs`),
-`Registry::hidden_documents` in `vortex-lsp`; the publishDiagnostics handler dropping hidden
-documents' diagnostics and `jump_to_position` made `pub(crate)` in `commands/lsp.rs`; `autotests =
-false` and the test targets listed in `vortex-term/Cargo.toml`, for the fake server's binary.
+(the `space s` picker fills its container column from the parent symbol, in
+`commands/lsp/symbols.rs`), `Registry::hidden_documents` in `vortex-lsp`; the publishDiagnostics
+handler dropping hidden documents' diagnostics and `jump_to_position` made `pub(crate)` in
+`commands/lsp/locations.rs`; `autotests = false` and the test targets listed in
+`vortex-term/Cargo.toml`, for the fake server's binary.
 
-Codex changes core files: `ScreenKind::Codex` and `ScreenKind::Folio` in `vortex-view/src/screen.rs` (and the Folio's placement in `show_screen`); `codex_view` (`V`, which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in `commands.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in `commands/typed.rs`, and the `:folio*` commands there with the `folio_story` completer in `ui/mod.rs`; the Codex and Folio arms of `screens.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in `args.rs`, `main.rs` and `application.rs`; `c` in `dashboard.rs` and `dashboard/render.rs`; `CODEX_TINTS` and `Theme::codex_tint`, `codex_cursor`, `codex_relation` in `vortex-view/src/theme.rs`, with `Theme::codex_folio` and the `ui.codex.folio` scope (falling back to `info`), and the `ui.codex.tint.*` and `ui.codex.cursor` scopes and `ui.codex.relation` (which falls back to `keyword`), all set in `theme.toml` and `phosphor_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in `vortex-codex/src/documents.rs`; `Client::requests_sent` and the type hierarchy in the client's capabilities (`vortex-lsp/src/client.rs`); the mouse wheel over a screen's window in `vortex-term/src/ui/editor.rs`; the type hierarchy in the client's capabilities and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the `@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and the `@public` captures of the languages listed under [Codex](#codex); the two crates in the workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
+Codex changes core files: the Folio's placement in `show_screen` (`vortex-view/src/screen.rs`), the
+Codex and the Folio being two lines of `SCREENS` (`vortex-term/src/screens.rs`); `codex_view` (`V`,
+which stays the render toggle on a Markdown buffer) and `codex_folder` (`Space V`) in
+`commands/views.rs` and `keymap/default.rs`; `:codex` and `:codex-browse` in
+`commands/typed/views.rs`, and the `:folio*` commands in `commands/typed/folio.rs` with the
+`folio_story` completer in `ui/mod.rs`; `ga` inside Codex in `history.rs`; `--codex` and `-C` in
+`args.rs`, started by `codex::started` (`features.rs`); `c` in `dashboard.rs` and
+`dashboard/render/actions.rs`; `CODEX_TINTS` and `Theme::codex_tint`, `codex_cursor`,
+`codex_relation` in `vortex-view/src/theme.rs`, with `Theme::codex_folio` and the `ui.codex.folio`
+scope (falling back to `info`), and the `ui.codex.tint.*` and `ui.codex.cursor` scopes and
+`ui.codex.relation` (which falls back to `keyword`), all set in `theme.toml` and
+`phosphor_theme.toml` and checked in `vortex-view/src/contrast_tests.rs`; `TempDocument` in
+`vortex-codex/src/documents.rs`; `Client::requests_sent` (`vortex-lsp/src/client.rs`) and the type
+hierarchy in the client's capabilities (`vortex-lsp/src/client/capabilities.rs`); the mouse wheel
+over a screen's window in `vortex-term/src/ui/editor/mouse.rs`; the type hierarchy in the client's
+capabilities and `type_hierarchy_provider` in `ServerCapabilities` (`vortex-lsp-types`); the
+`@import` and `@reference.call` captures in the `tags.scm` of Rust, TypeScript, Go, C and Lua, and
+the `@public` captures of the languages listed under [Codex](#codex); the two crates in the
+workspace's `Cargo.toml` and `vortex-term/Cargo.toml`.
 
-The hex view changes core files: `ScreenKind::Hex` in `vortex-view/src/screen.rs`; binary files
-opening with `open_binary` in `Editor::open` (`vortex-view/src/editor.rs`); `is_binary`, moved from
-`vortex-term/src/lib.rs` to `vortex_view::hex`; its routing (keys, mouse, drawing, the modes' keys
-before its own) in `vortex-term/src/screens.rs`; the statusline texts in `ui/statusline.rs`; `:hex`,
-and `:goto`/`:0x…` going to an offset, and `:w` writing in place, in `typed.rs`; the hex preview of
-binary files in `ui/picker.rs`; `ui.hex.*` in `theme.toml`.
+The hex view changes core files: binary files opening with `open_binary` in `Editor::open`
+(`vortex-view/src/editor/files.rs`); `is_binary`, moved from `vortex-term/src/lib.rs` to
+`vortex_view::hex`; its routing (keys, mouse, drawing, the modes' keys before its own) by its
+`ScreenUi` (`vortex-term/src/commands/hex.rs`) and the `modes_first` of
+`vortex-term/src/screens.rs`; the statusline texts in `ui/statusline.rs`; `:hex` in
+`commands/typed/buffers.rs`, `:goto`/`:0x…` going to an offset in `commands/typed/goto.rs`, and `:w`
+writing in place in `commands/hex.rs`; the hex preview of binary files in `ui/picker/preview.rs`;
+`ui.hex.*` in `theme.toml`.
 
-The dashboard changes core files: it is a layer of the compositor, over everything and taking
-every key (`dashboard.rs`), not a field of `EditorView`; `EditorView::live_dashboard` in `ui/editor.rs`; the startup decision in `Application::new` (and
-no file picker for `vx <folder>` when it shows); `:dashboard` and `:vortex` in `typed.rs`; `dashboard` and
-`dashboard-background` (`DashboardBackground`) in `vortex-view/src/editor.rs`; `Args::initial_working_dir` in `args.rs`, used by `main.rs`.
+The dashboard changes core files: it is a layer of the compositor, over everything and taking every
+key (`dashboard.rs`), not a field of `EditorView`; the startup decision (`opens_at_start` in
+`dashboard.rs`) in `Application::new` (and no file picker for `vx <folder>` when it shows), and
+`dashboard::started` in `features.rs`; `:dashboard` and `:vortex` in `commands/typed/views.rs`;
+`dashboard` and `dashboard-background` (`DashboardBackground`) in
+`vortex-view/src/editor/config/startup.rs`; `Args::initial_working_dir` in `args.rs`, used by
+`main.rs`.
 
-Worktrees change core files: `:worktrees` (`:wt`) in `typed.rs`, where `apply_directory_change`
-(what `:cd` does) is now `pub(crate)` for the picker's `Enter`; `EditorView::live_dashboard` in
-`ui/editor.rs` calls `Dashboard::follow_cwd`, so the dashboard reloads when the working directory
-changes.
+Worktrees change core files: `:worktrees` (`:wt`) in `commands/typed/views.rs`, and
+`apply_directory_change` (what `:cd` does, `commands/typed/directories.rs`), which is `pub(crate)`
+for the picker's `Enter`; the dashboard calls `Dashboard::follow_cwd` (`dashboard.rs`), so it
+reloads when the working directory changes.
 
-Watch mode changes core files: the `watch` field of `Editor`, `watch-catch-up` (`CatchUpPace`) and
-the `watch` element in the default statusline in `vortex-view/src/editor.rs`; the session's diff of
+Watch mode changes core files: the `watch` field of `Editor` (`vortex-view/src/editor.rs`),
+`watch-catch-up` (`vortex-view/src/editor/config.rs`) and `CatchUpPace` and the `watch` element in
+the default statusline (`vortex-view/src/editor/config/statusline.rs`); the session's diff of
 `Document` (`watch_diff`, `set_watch_base`, kept up to date on every edit like git's) in
-`vortex-view/src/document.rs`; the `diff` gutter in `vortex-view/src/gutter.rs`, which draws the
-session's hunks and the review marks over git's; `watch_spot` in `ui/statusline.rs`; `MappableCommand::execute` in `commands.rs` and `execute_command` in
-`typed.rs`, which tell watch mode which command runs; `search_next_or_prev_impl` in `commands.rs`
-(`n`/`N`); the mouse (held while following), the click on the statusline's `watch` mark, the flash, the select cursor while looking around and the
-keys of `[keys.watch]` first (`EditorView::layer_key`) in `ui/editor.rs`; `Marks::review` and the review column in `commands/changes.rs`; `Side::without_file` and `y` in `ui/diff_view.rs` and `commands/diff_view.rs`; `MappableCommand::execute`
-not running a command watch mode holds, and the `watch_*` static commands, in `commands.rs`; `RepoWatch` in `live.rs`
-(a tap that sees each batch of paths on the watcher's thread); `--watch` in `args.rs` and
-`Application::new`; `Diff` exported by `vortex-vcs`; `blend` of `ui/diff_view.rs`, now
-`pub(crate)`.
+`vortex-view/src/document.rs` and `document/diffs.rs`; the `diff` gutter in
+`vortex-view/src/gutter.rs`, which draws the session's hunks and the review marks over git's;
+`MappableCommand::execute` in `commands.rs` and `execute_command` in `commands/typed.rs`, which ask
+the mode (`EditorMode::before_command` and `before_typed`, `modes.rs`) whether a command runs;
+`search_next_or_prev_impl` in `commands/search.rs` (`n`/`N`); the mouse (held while following), the
+click on the statusline's `watch` mark and the select cursor while looking around in
+`ui/editor/mouse.rs` and `ui/editor.rs`, the keys of `[keys.watch]` first (`layer_key`) in
+`ui/editor/keys.rs`, the flash (`watch::flash_lines`, a `LineBackgrounds` line of `features.rs`);
+`Marks::review` and the review column in `commands/changes.rs`; `Side::without_file` and `y` in
+`ui/diff_view.rs` and `commands/diff_view.rs`; the `watch_*` commands in `commands/watch.rs`;
+`RepoWatch` in `live.rs` (a tap that sees each batch of paths on the watcher's thread); `--watch` in
+`args.rs` and `watch::started` (`features.rs`); `Diff` exported by `vortex-vcs`; `blend` of
+`ui/diff_view/render.rs`, now `pub(crate)`.
 
 The vortex theme changes `vortex-view/src/theme.rs` (the built-in themes and their names, the
 `default` alias), the `:theme` completion in `vortex-term/src/ui/mod.rs` and the theme check in
@@ -366,41 +441,44 @@ in `vortex-view/src/theme.rs`; `InlineDiagnostics::new` taking the list of cells
 `ui/text_decorations/diagnostics.rs`; the `diagnostic_glitch` and `diagnostic_cells` of
 `EditorView` and the glitch after the views in `render`, in `ui/editor.rs`; the terminals' colors
 through the filter in `terminal/render.rs`; `DashboardBackground` (`settle` with its `load`
-alias, `drain`, `grow`, `grow-on` the default) in `vortex-view/src/editor.rs`.
+alias, `drain`, `grow`, `grow-on` the default) in `vortex-view/src/editor/config/startup.rs`.
 
 The hunk actions add `Saving::say` (`vortex-view/src/editor/saving.rs`), a message shown
 instead of `'file' written` when a document's save completes (`handle_document_write` in
 `application.rs`), so that a revert says how to undo it.
 
 History and bookmarks change core files: the jumplist in `vortex-view/src/view.rs` became
-`View::history` (`View::push_jump` is gone); `Editor::switch` records a buffer switch and the old
-`Editor::jump_forward`/`jump_backward` are gone, `jump_to` shows a history place, `new_document` and
-`close_document` hand a file's bookmarks over (`vortex-view/src/editor.rs`, with the fields
-`screen_cover`, `history`); `Document::bookmarks`, mapped in
-`apply_impl` (`vortex-view/src/document.rs`); the recording calls in `commands.rs` (`jump_from` and
-`record_jump` where `push_jump` was, `n`/`N`), `commands/lsp.rs`, `commands/typed.rs` (`:<line>`),
-`ui/mod.rs` (a search prompt; `regex_prompt` says what its prompt records); `Picker::pick` and
-`without_jumps` (the command palette) in `ui/picker.rs`; the dashboard as a screen in
-`ui/editor.rs`; `ga`/`gA`, leaving and coming back in `ui/diff_view.rs`;
-`Compositor::pop_to_editor`; `ga`/`gA` in the hex view (`commands/hex.rs`); entering the debug panel
+`View::history` (`View::push_jump` is gone); `Editor::switch` (`vortex-view/src/editor/windows.rs`)
+records a buffer switch and the old `Editor::jump_forward`/`jump_backward` are gone, `jump_to`
+(`vortex-view/src/editor.rs`) shows a history place, `new_document` and `close_document` hand a
+file's bookmarks over (`vortex-view/src/editor/files.rs`, with the `history` field of `Editor`);
+`Document::bookmarks`, mapped in `apply_impl` (`vortex-view/src/document/edit.rs`); the recording
+calls (`jump_from` and `record_jump` where `push_jump` was) in `commands/goto.rs`,
+`commands/movement.rs`, `commands/search.rs` (`n`/`N`), `commands/labels.rs`,
+`commands/lsp/locations.rs`, `commands/typed/goto.rs` (`:<line>`), `ui/mod.rs` (a search prompt;
+`regex_prompt` says what its prompt records); `Picker::pick` in `ui/picker.rs` and `without_jumps`
+(the command palette) in `ui/picker/options.rs`; `ga`/`gA`, leaving and coming back in
+`ui/diff_view/input.rs`; `ga`/`gA` in the hex view (`commands/hex.rs`); entering the debug panel
 (`debug/panel.rs`) and the debugger's stops not recording (`handlers/dap.rs`); the opening of each
 diff (`commands/diff_view.rs`); the keys in `keymap/default.rs`; `ui.gutter.bookmark` in both
-themes. With watch mode: its command lists (`vortex-term/src/watch.rs`) know the new commands
-(`history_toggle`, `history_back`, `history_forward`, `history_picker`), and
-its following and `n`/`N` run without recording.
+themes. With watch mode: the new commands (`history_toggle`, `history_back`, `history_forward`,
+`history_picker`) declare their `Effect` in the table of `commands.rs`, and its following and
+`n`/`N` run without recording.
 
 The mode bar changes core files: `EditorView::render` takes its rows from the bottom of the editor's
-area, above the message line, and keeps where its badges were drawn for a click
-(`EditorView::click_modebar`), and `handle_event` runs the keys of the layer of the mode that is on
-first (`EditorView::layer_key`), in `ui/editor.rs`; `Keymaps` has the layers (`with_layers`, given
-`Config::layers` by `Application::new`); `Config` reads `[keys.watch]` beside the modes' tables
-(`RawKeys`); the infobox moves up over the bar (`ui/info.rs`); while a mode is on, `EditorView::render` paints the views' background with the mode's screen (`modes::paint_screen`), and `EditorView::cursor` draws looking around as select mode.
+area, above the message line (`ui/editor/render.rs`), and keeps where its badges were drawn for a
+click (`EditorView::click_modebar`, `ui/editor/mouse.rs`), and `handle_event` runs the keys of the
+layer of the mode that is on first (`EditorView::layer_key`, `ui/editor/keys.rs`); `Keymaps` has the
+layers (`with_layers`, given `Config::layers` by `Application::new`); `Config` reads `[keys.watch]`
+beside the modes' tables (`RawKeys`); the infobox moves up over the bar (`ui/info.rs`); while a mode
+is on, `EditorView::render` paints the views' background with the mode's screen
+(`modes::paint_screen`), and `EditorView::cursor` draws looking around as select mode.
 
 Menus and key help change core files: `KeyTrieNode` has the groups of its keys and
 `KeyTrieNode::infobox` draws them; `Info` has `separators`, drawn dim by `ui/info.rs`;
-`keymap/default.rs` groups the menus; `Picker` (`ui/picker.rs`) has `header`, `info`, `help` and
-`tie_rank`, and opens the key help on `?` in normal mode; `Picker::render_picker` draws the info
-before the count.
+`keymap/default.rs` groups the menus; `Picker` (`ui/picker.rs`, `ui/picker/options.rs`) has
+`header`, `info`, `help` and `tie_rank`, and opens the key help on `?` in normal mode;
+`Picker::render_picker` (`ui/picker/render.rs`) draws the info before the count.
 
 The status line rule changes the fork's messages in the files that print them (the commit log,
 line history, the lists of changes, hunks, the diff view, the file tree, the hex view, the
@@ -408,58 +486,62 @@ worktrees, bookmarks, files changed on disk, the debugger, practice); `:watch-st
 `Watch ended: N changes`.
 
 The dashboard's startup changes core files: `dashboard` is a `DashboardStartup` (`"auto"`, `true`,
-`false`) in `vortex-view/src/editor.rs`, read by `Application::new` with `Args::plain` (`--plain`,
-`-p`, in `args.rs` and the help text of `main.rs`).
+`false`) in `vortex-view/src/editor/config/startup.rs`, read by `Application::new` with
+`Args::plain` (`--plain`, `-p`, in `args.rs` and the help text of `main.rs`).
 
 The command palette's recent commands change core files: `recent_commands` and
-`remember_command` (`commands.rs`), called by `command_palette` (`commands.rs`) and
-`execute_command` (`typed.rs`).
+`remember_command` (`commands/palette.rs`), called by `command_palette` (the same file) and
+`execute_command` (`commands/typed.rs`).
 
-The Markdown render mode changes core files: the `markdown`, `markdown_positions` and
-`markdown_focus` fields of `EditorView`, its keys before the hex view's, the commands of the keymap
-it takes over (`handle_keymap_event`, whose `execute_command` now takes the context), the mouse,
-its drawing after the dashboard's and no cursor, in `ui/editor.rs`; `ScreenKind::Markdown` and the
-cover rule of `Editor::place` (normal mode, a modified buffer allowed) in `vortex-view/src/history.rs`,
-and showing it again and leaving it for its own text in `vortex-term/src/history.rs`;
-`markdown-view` (`MarkdownViewStartup`) and `markdown-width` in `vortex-view/src/editor.rs`; a file
-named on the command line opening rendered in `Application::new` (and `Application::markdown`,
-the tests' way to the page); the file tree's `open_selected`
-(`ui/explorer.rs`); `markdown_view` in `commands.rs` and `V` in `keymap/default.rs`;
-`:markdown-view` in `typed.rs`; `ui::markdown` made public for `highlighted_code_block`; the
-Markdown scopes and `ui.markdown.*` in `theme.toml` and `phosphor_theme.toml`.
+The Markdown render mode changes core files: the page is a screen (`markdown_view/screen.rs`), so
+its keys before the hex view's, its mouse and its drawing go through `screens.rs`, and the commands
+of the keymap it takes over (`handle_keymap_event` in `ui/editor/keys.rs`) through its `ScreenUi`;
+the cover rule of `Editor::place` (normal mode, a modified buffer allowed) in
+`vortex-view/src/history.rs`, and showing it again and leaving it for its own text in
+`vortex-term/src/history.rs`; `markdown-view` (`MarkdownViewStartup`) in
+`vortex-view/src/editor/config/startup.rs` and `markdown-width` in
+`vortex-view/src/editor/config.rs`; a file named on the command line opening rendered
+(`markdown_view::started`, a line of `features.rs`; and `Application::with_markdown`, the tests' way
+to the page); the file tree's `open_selected` (`ui/explorer.rs`); `markdown_view` in
+`commands/views.rs` and `V` in `keymap/default.rs`; `:markdown-view` in `commands/typed/views.rs`;
+`ui::markdown` made public for `highlighted_code_block`; the Markdown scopes and `ui.markdown.*` in
+`theme.toml` and `phosphor_theme.toml`.
 
-Markdown links change core files: `goto_definition` in `vortex-term/src/commands/lsp.rs` (the
-resolver first, the language servers when the cursor isn't on a link), and in the same file the
-diagnostics pickers' own rows (`doc_own_rows` for `DiagnosticProvider::Links`) and
-`backlinks_picker` and the workspace scan of `workspace_diagnostics_picker`; the completion handlers
+Markdown links change core files: `goto_definition` in `vortex-term/src/commands/lsp/locations.rs`
+(the resolver first, the language servers when the cursor isn't on a link), the diagnostics pickers'
+own rows (`doc_own_rows` for `DiagnosticProvider::Links`) and the workspace scan of
+`workspace_diagnostics_picker` in `vortex-term/src/commands/lsp/diagnostics.rs`, and
+`backlinks_picker` in `vortex-term/src/commands/views.rs`; the completion handlers
 (`vortex-term/src/handlers/completion.rs`, `completion/request.rs`) for the link source;
 `DiagnosticProvider::Links` in `vortex-core/src/diagnostic.rs` and `CompletionProvider::Link` in
-`vortex-core/src/completion.rs`; `handlers.rs` (the checker's task and hooks); `Target::Wiki` in
-the render mode's parser (`markdown_view/parse.rs`), followed in `markdown_view.rs`; `space m` in
+`vortex-core/src/completion.rs`; `handlers.rs` (the checker's task and hooks); `Target::Wiki` in the
+render mode's parser (`markdown_view/parse.rs`), followed in `markdown_view/links.rs`; `space m` in
 `keymap/default.rs`.
 
-Markdown writing helpers change core files: `insert_newline` and `open` in
-`vortex-term/src/commands.rs` (list continuation, and the renumbering composed into the same
-transaction), `make_format_callback` there (the fallback when the formatter fails), `code_action`
-in `vortex-term/src/commands/lsp.rs` (the built-in actions merged, the source column),
-`format_and_save` (the on-save tail shared by `:write` and `:write-all`, with the fallback) and
-`:format` in `vortex-term/src/commands/typed.rs`, `vortex-view/src/action.rs` (an action's source),
+Markdown writing helpers change core files: `insert_newline` in `vortex-term/src/commands/insert.rs`
+and `open` in `vortex-term/src/commands/lines.rs` (list continuation, and the renumbering composed
+into the same transaction), `make_format_callback` in `vortex-term/src/commands/mode.rs` (the
+fallback when the formatter fails), `code_action` in `vortex-term/src/commands/lsp/actions.rs` (the
+built-in actions merged, the source column), `format_and_save` (the on-save tail shared by `:write`
+and `:write-all`, with the fallback) in `vortex-term/src/commands/typed/write.rs` and `:format` in
+`vortex-term/src/commands/typed/text.rs`, `vortex-view/src/action.rs` (an action's source),
 `Saving::note` in `vortex-view/src/editor/saving.rs` and the `written` message in
 `vortex-term/src/application.rs`, and Markdown's `formatter` and `auto-format` in `languages.toml`.
 
-Selective soft wrap changes core files: `TextFormat` (the `unwrapped` lines, `wraps`,
-`col_offset`, `is_selective`) and the formatter's `wraps` in `vortex-core/src/doc_formatter.rs`;
+Selective soft wrap changes core files: `TextFormat` (the `unwrapped` lines, `wraps`, `col_offset`,
+`is_selective`) and the formatter's `wraps` in `vortex-core/src/doc_formatter.rs`;
 `char_idx_at_screen_offset` in `vortex-core/src/position.rs`; `except` of `SoftWrap` in
 `vortex-core/src/syntax/config.rs`; `Document::text_format` and its cache of the unwrapped lines
-(`unwrapped_lines`) in `vortex-view/src/document.rs`; `offset_coords_to_in_view_center` (the
-offset rule), `screen_coords_at_pos`, `text_pos_at_visual_coords` and the inline diagnostics'
-offsets (`LineOffsets`) in `vortex-view/src/view.rs` and `vortex-view/src/annotations/diagnostics.rs`;
-`draw_eol_diagnostic` in `vortex-term/src/ui/text_decorations/diagnostics.rs` (the sideways offset);
+(`unwrapped_lines`) in `vortex-view/src/document/format.rs` and `document/wrapping.rs`;
+`offset_coords_to_in_view_center` (the offset rule), `screen_coords_at_pos`,
+`text_pos_at_visual_coords` and the inline diagnostics' offsets (`LineOffsets`) in
+`vortex-view/src/view.rs` and `vortex-view/src/annotations/diagnostics.rs`; `draw_eol_diagnostic` in
+`vortex-term/src/ui/text_decorations/diagnostics.rs` (the sideways offset);
 `TextRenderer::set_col_offset` (an offset per visual line) and `render_text` in
 `vortex-term/src/ui/document.rs`; `Decoration::finish_rendering` in
 `vortex-term/src/ui/text_decorations.rs`; the rulers and the cursor column in `render_view` and
-`highlight_cursorcolumn` (`ui/editor.rs`); `align_view_middle` in `commands.rs`; Markdown's
-`except` in `languages.toml`.
+`highlight_cursorcolumn` (`ui/editor/render.rs`); `align_view_middle` in `commands/scroll.rs`;
+Markdown's `except` in `languages.toml`.
 
 To build: `cargo install --path vortex-term --locked`.
 
@@ -1762,15 +1844,16 @@ with blame off or not computed yet, it yanks nothing and the error says why.
   (so the rename commit never shows, see [History](#history)). A line is matched to the parent's
   line at the same offset within its hunk; lines a listed commit added beyond what it replaced
   stay on it (`vortex-vcs/src/git/blame/ignore_revs.rs`).
-- Cost (release build, measured on upstream's full history): `vortex-term/src/commands.rs`,
-  7,273 lines touched by 1,141 commits, takes 1.5 s; small files 3-160 ms. It depends on the
-  file's history, not its size. Showing a line is a lookup (~0.4 µs). `cargo bench -p vortex-vcs --features git --bench blame`.
+- Cost (release build, measured on upstream's full history): `vortex-term/src/commands.rs` before
+  it was split into `commands/`, 7,273 lines touched by 1,141 commits, takes 1.5 s; small files
+  3-160 ms. It depends on the file's history, not its size. Showing a line is a lookup (~0.4 µs).
+  `cargo bench -p vortex-vcs --features git --bench blame`.
 
 ### Limitations
 
-- In a debug build blame takes ~6x longer than release (commands.rs: ~9 s; the crates it spends
-  its time in are optimized even in debug builds via `[profile.dev.package]`, otherwise it would
-  be ~2 minutes). The editor stays responsive meanwhile.
+- In a debug build blame takes ~6x longer than release (`commands.rs` before the split: ~9 s; the
+  crates it spends its time in are optimized even in debug builds via `[profile.dev.package]`,
+  otherwise it would be ~2 minutes). The editor stays responsive meanwhile.
 - After a commit made outside the editor, blame updates on the next save, `:reload` or terminal
   focus, not by itself.
 - Blame is for the committed file at `HEAD`; staged-but-uncommitted lines show "Not committed yet".
@@ -1834,9 +1917,11 @@ break, and a lone break gets an empty pair before it. Every pair, `ms<ret>` too.
 
 `d` on a break still deletes it, which joins the lines. `c` and `R` on a lone break are unchanged.
 
-The code is `after_line_break`, `append_mode`, `paste_impl`, `replace` and `surround_add_bounds` in
-`vortex-term/src/commands.rs`, `Document::set_line_end_spaces` and `remove_bare_line_end_spaces` in
-`vortex-view/src/document.rs`, and `enter_normal_mode` in `vortex-view/src/editor.rs`. The tests are
+The code is `after_line_break` and `append_mode` in `vortex-term/src/commands/mode.rs`, `paste_impl`
+in `vortex-term/src/commands/yank_paste.rs`, `replace` in `vortex-term/src/commands/change.rs`,
+`surround_add_bounds` in `vortex-term/src/commands/textobjects.rs`, `Document::set_line_end_spaces`
+and `remove_bare_line_end_spaces` in `vortex-view/src/document/edit.rs`,
+and `enter_normal_mode` in `vortex-view/src/editor/windows.rs`. The tests are
 `vortex-term/tests/test/paste_line_end.rs` and `line_break_guard.rs`.
 
 ## Saving touches only what you changed
@@ -1866,8 +1951,8 @@ Formatters could later do the same through range formatting (LSP `rangeFormattin
 built.
 
 The code is `vortex-term/src/whitespace_fixes.rs`, `DiffHandle::changed_lines` and `diff_base` in
-`vortex-vcs/src/diff.rs`, the write paths in `vortex-term/src/commands/typed.rs` and the
-`whitespace-fixes` option in `vortex-view/src/editor.rs`. The tests are
+`vortex-vcs/src/diff.rs`, the write paths in `vortex-term/src/commands/typed/write.rs` and the
+`whitespace-fixes` option in `vortex-view/src/editor/config/whitespace.rs`. The tests are
 `vortex-term/tests/test/whitespace_fixes.rs`.
 
 ## Whitespace you can see
@@ -1916,7 +2001,7 @@ be non-empty and at most 4 cells wide, `tabpad` exactly 1 cell; the config load 
 The code is `Grapheme::Newline { ending, width }` and `Grapheme::CarriageReturn` in
 `vortex-core/src/graphemes.rs`, `TextFormat::line_breaks`, `LineBreakWidths` and the wrap rule in
 `vortex-core/src/doc_formatter.rs`, `Document::line_break_widths` and `draws_whitespace` in
-`vortex-view/src/document.rs`, `WhitespaceCharacters` in `vortex-view/src/editor.rs` and
+`vortex-view/src/document/format.rs`, `WhitespaceCharacters` in `vortex-view/src/editor/config/whitespace.rs` and
 `TextRenderer` in `vortex-term/src/ui/document.rs`. The tests are
 `vortex-term/tests/test/whitespace_render.rs`.
 
@@ -2670,7 +2755,7 @@ of the label adds options, with no new keys:
   the characters as they are, as before: `A` is then a label letter of its own.
 - The labels are drawn as before, in lowercase; Shift is the only difference.
 
-Code: `label_index` and `label_target` next to `jump_to_label` in `vortex-term/src/commands.rs`.
+Code: `label_index` and `label_target` next to `jump_to_label` in `vortex-term/src/commands/labels.rs`.
 
 ## Yank `file:lines`
 
@@ -5238,7 +5323,7 @@ waits for 250 ms of quiet before going on, so your completions, hovers and defin
 
 - A mouse wheel over a Codex screen panicked (`ensure_cursor_in_view` on a screen's window, which
   has no text cursor). The wheel no longer asks a screen window to keep a cursor in view
-  (`vortex-term/src/ui/editor.rs`), and the screens guard test sends mouse events (wheel, click,
+  (`vortex-term/src/ui/editor/mouse.rs`), and the screens guard test sends mouse events (wheel, click,
   drag) over a text window and over the screen.
 - Data and prose files (Markdown, JSON, images...) showed `0 B`: the fixture lacked their sizes.
   Cards now show their real size.
@@ -5381,12 +5466,11 @@ The verdicts the spike reached, and what the screen did with them.
   repository (`Nested::Unscanned` until `scan_folder` is run on them); a file's types and members come later, from its
   document symbols (or its tags skeleton until then).
 - **Edges**: `imports`, `calls`, `references`, `implements`, each with a count (how many sites)
-  and why it may be incomplete: `NotSupported` (the server doesn't advertise the request),
-  `Unresolved { sites }` (tree-sitter saw sites the server resolved to nothing: an import its
-  definition doesn't find, a call its call hierarchy doesn't list), `Capped`, `Failed`.
-  `Unresolved` goes on the node the sites are in (the file for imports, the function for calls),
-  not on its edges: an edge the server gave is a fact, what is missing is the node's, and edges
-  dashed everywhere would say nothing. An edit of the file clears it. Each edge
+  and why it may be incomplete: `Unresolved { sites }` (tree-sitter saw sites the server
+  resolved to nothing: an import its definition doesn't find, a call its call hierarchy doesn't
+  list), `Failed`. `Unresolved` goes on the node the sites are in (the file for imports, the
+  function for calls), not on its edges: an edge the server gave is a fact, what is missing is the
+  node's, and edges dashed everywhere would say nothing. An edit of the file clears it. Each edge
   says which request gave it (`Source`). An edge into a file whose symbols aren't known yet goes
   to the file; an edge into a symbol keeps the symbol's path (`Type > method`), so that when the
   target's symbols are dropped (an edit) it falls back to the file, and is bound again when they
@@ -5580,10 +5664,10 @@ bytes; the elements about text (line ending, indentation, encoding, total lines)
 
 ### How it lives in the editor
 
-The hex view is a [screen](#screens) (`ScreenKind::Hex`, `vortex-view/src/screen.rs`), not a mode
+The hex view is a [screen](#screens) (`HexScreen`, a `ScreenType` in `vortex-view/src/hex/view.rs`), not a mode
 of a text document: a file in it never becomes a `Document`. Its state is a `HexView`
 (`vortex-view/src/hex/view.rs`) that owns a `HexBuffer` and the file's state on disk; the keys are
-routed in `vortex-term/src/screens.rs`. So it is a window like the others: it covers the window it
+routed by its `ScreenUi` (`vortex-term/src/commands/hex.rs`, through `vortex-term/src/screens.rs`). So it is a window like the others: it covers the window it
 opens in, and the window motions, splits, `:q`, `:bc`, `:w`, history (`ga`, `gA`), the buffer picker
 and the modified flag work on it. A view has its own cursor and hex or bin mode per window.
 
