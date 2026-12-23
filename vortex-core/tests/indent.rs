@@ -1,5 +1,5 @@
 use ropey::Rope;
-use std::{ops::Range, path::PathBuf, process::Command};
+use std::{io::Write, ops::Range, path::PathBuf, process::Command};
 use vortex_core::{
     indent::{indent_level_for_line, treesitter_indent_for_pos, IndentStyle},
     syntax::{config::Configuration, Loader},
@@ -24,6 +24,22 @@ fn test_treesitter_indent_rust_vortex() {
         .output()
         .unwrap();
     let files = String::from_utf8(files.stdout).unwrap();
+    if files.trim().is_empty() {
+        // A shallow clone doesn't have the revision: test the corpus of the working tree
+        // instead. Written to stderr directly, which the test harness doesn't capture.
+        writeln!(
+            std::io::stderr(),
+            "\nNOTICE: test_treesitter_indent_rust_vortex: revision {rev} is not in this clone \
+             (`git fetch --unshallow` to have it): only tests/indent/rust.rs is checked\n"
+        )
+        .unwrap();
+        let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/indent/rust.rs");
+        let content = std::fs::read(&corpus).unwrap();
+        let doc = Rope::from_reader(&mut content.as_slice()).unwrap();
+        assert!(doc.len_lines() > 100, "{corpus:?} is not the corpus");
+        test_treesitter_indent("tests/indent/rust.rs", doc, "source.rust", Vec::new());
+        return;
+    }
 
     let ignored_files = [
         // Contains many macros that tree-sitter does not parse in a meaningful way and is otherwise not very interesting
