@@ -1,0 +1,19 @@
+flowchart BT
+
+ app1[<b>Appointment</b><br/>Homer Simpson<br/>Fall Assessment]
+ encounter[<b>Encounter</b><br/>Homer Simpson<br/>Fall Assessment Encounter]
+ patient[<b>Patient</b><br/>Homer Simpson]
+ condition[<b>Condition</b><br/>Arthritis]
+
+ subgraph Results
+   note[<b>Clinical Impression</b><br/>Homer Simpson<br/>Fall Assessment Note]
+   obs1[<b>Observation</b><br/>Heart Rate: 150 bpm]
+   ra1[<b>RiskAssessment</b><br/>Fall Risk: 80%]
+ end
+
+ encounter -->|appointment| app1
+ encounter -->|subject| patient
+ encounter -->|reasonReference| condition
+ note -->|encounter| encounter
+ obs1 -->|encounter| encounter
+ ra1 -->|encounter| encounter

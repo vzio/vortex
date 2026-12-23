@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Cl as Client
+    participant TC as Transaction Coordinator V5
+    participant M as Metadata Store
+    participant P as Participant brokers
+
+    Cl->>TC: commit(txnId)
+    TC->>M: CAS /txn/<txnId>.state OPEN→COMMITTED, set finalized_ms
+    M-->>TC: ack
+    TC-->>Cl: ack
+
+    Note over M,P: Independently, asynchronously:
+    M-->>P: header watch fires
+    P->>P: materialize (cursor advance / cache evict)
+    P->>M: delete owned /txn-op/<txnId>/<seq> records
+
+    Note over TC,M: Later, GC sweep:
+    TC->>M: list /txn-op/<txnId>/*  (empty? then delete header)

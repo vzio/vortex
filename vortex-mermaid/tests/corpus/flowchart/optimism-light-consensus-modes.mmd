@@ -1,0 +1,44 @@
+flowchart TB
+
+subgraph A ["Normal Mode (Derivation)"]
+  direction TB
+
+  subgraph A0 ["Rollup Node Service"]
+    direction TB
+    A_Derivation["DerivationActor<br/>(L1->L2 derivation)"]
+    A_Engine["EngineActor"]
+    A_UnsafeSrc["Unsafe Source<br/>(P2P gossip / Sequencer)"]
+  end
+
+  A_L1[(L1 RPC)]
+  A_EL[(Execution Layer)]
+
+  A_L1 -->|L1 info| A_Derivation
+  A_UnsafeSrc -->|unsafe| A_Engine
+  A_Derivation -->|"safe(attr)/finalized"| A_Engine
+  A_Engine -->|engine API| A_EL
+end
+
+subgraph B ["Light CL Mode"]
+  direction TB
+
+  subgraph B0 ["Rollup Node Service"]
+    direction TB
+    B_DerivationX[["DerivationActor<br/>(NEW: Poll external syncStatus)"]]
+    B_Engine["EngineActor"]
+    B_UnsafeSrc["Unsafe Source<br/>(P2P gossip / Sequencer)"]
+  end
+
+  B_L1[(L1 RPC)]
+  B_Ext[(External CL RPC<br/>optimism_syncStatus)]
+  B_EL[(Execution Layer)]
+
+  %% Connections
+  B_Ext -->|safe/finalized/currentL1| B_DerivationX
+  B_L1 -->|canonical L1 check| B_DerivationX
+  B_DerivationX -->|"safe(blockInfo)/finalized (validated)"| B_Engine
+  B_UnsafeSrc -->|unsafe| B_Engine
+
+  %% Visual indicator for disabled actor
+  B_Engine -->|engine API| B_EL
+end

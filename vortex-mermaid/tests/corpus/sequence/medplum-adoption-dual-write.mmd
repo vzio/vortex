@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Client
+    participant Feature Flag
+    participant Existing API
+    participant Medplum API
+
+    Client->>Feature Flag: Read Request
+    alt Feature Flag="Use Medplum"
+        Feature Flag->>Medplum API: Forward Request
+        Medplum API-->>Client: Response
+    else Feature Flag="Use Existing API"
+        Feature Flag->>Existing API: Forward Request
+        Existing API-->>Client: Response
+    end

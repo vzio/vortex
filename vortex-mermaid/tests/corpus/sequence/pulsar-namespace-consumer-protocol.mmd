@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant N as NamespaceConsumer (client)
+    participant B as Broker
+    participant T as Per-topic consumers
+    N->>B: CommandWatchScalableTopics{watch_id, namespace, filters, current_hash?}
+    alt established
+        B-->>N: CommandWatchScalableTopicsUpdate{ snapshot=[t1, t2] }
+        N->>T: subscribe t1, t2 (each: §4 DAG watch + §6.2 assignment)
+        B-->>N: CommandWatchScalableTopicsUpdate{ diff: added=[t3], removed=[t1] }
+        N->>T: subscribe t3, detach t1 (no ack)
+    else error
+        B-->>N: CommandWatchScalableTopicsUpdate{ error, message }
+        Note over N: fail subscribe()
+    end
+    N->>B: CommandWatchScalableTopicsClose{watch_id}

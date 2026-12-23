@@ -1,0 +1,17 @@
+graph TB
+    TW[Job / JobSet / LWS]
+    subgraph Objects
+      W[Workload API]
+    end
+
+    PG[PodGroup]
+    P[Pods]
+
+    P -.->|ref| PG
+
+    TW ==>|"① creates & owns"| W
+    TW ==>|"② creates & owns"| PG
+    TW ==>|"③ creates & owns"| P
+
+
+    PG -.->|ref| W  

@@ -1,0 +1,8 @@
+graph TD
+    A[PulsarClient] -->|newStreamConsumer| B[StreamConsumer]
+    A -->|newQueueConsumer| C[QueueConsumer]
+    A -->|newCheckpointConsumer| D[CheckpointConsumer]
+
+    B -->|"Ordered, cumulative ack"| E[Event sourcing, CDC, ordered pipelines]
+    C -->|"Parallel, individual ack"| F[Work queues, task processing]
+    D -->|"Unmanaged, checkpoint/seek"| G[Flink, Spark connectors]

@@ -1,0 +1,28 @@
+sequenceDiagram
+    actor User as User / workload controller
+    participant API as kube-apiserver
+    participant KCM as pod-snapshot-controller
+    participant Kubelet as kubelet (owns the Pod)
+    participant CRI as container runtime
+
+    rect rgb(245,245,245)
+    Note over User,CRI: Checkpoint
+    User->>API: create PodCheckpoint (sourcePodName, optional sourcePodUID)
+    API-->>Kubelet: watch event (kubelet matches sourcePodName to a local Pod)
+    Kubelet->>Kubelet: validate readiness, pin sourcePodUID,<br/>suspend probes, capture checkpointedPodTemplate
+    Kubelet->>CRI: CheckpointPod(sandboxID, RUNNING)
+    CRI-->>Kubelet: archive written
+    Kubelet->>API: status Ready=True/CheckpointCompleted, nodeName=self<br/>(NodeRestriction: source Pod must be on this node)
+    KCM-->>API: watch for lifecycle only (finalizers, GC) — off this path
+    end
+
+    rect rgb(245,245,245)
+    Note over User,CRI: Restore
+    User->>API: create Pod (spec.restoreFrom = checkpoint name)
+    API->>API: authorize "restore" verb, inject nodeAffinity=status.nodeName,<br/>validate pod-template equality (authoritative)
+    API-->>API: scheduler binds Pod to status.nodeName (node affinity)
+    API-->>Kubelet: Pod assigned, SyncPod observes spec.restoreFrom
+    Kubelet->>API: read PodCheckpoint (location, template),<br/>re-validate equality (defense in depth)
+    Kubelet->>CRI: RestorePod(...)
+    CRI-->>Kubelet: sandbox + containers restored
+    end

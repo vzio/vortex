@@ -1,0 +1,33 @@
+sequenceDiagram
+    actor U as User
+    participant FS as FeeSplitter
+    participant FV as S/B/O/L1 FeeVault
+    participant SC as SharesCalculator
+    participant L2R as L2 Recipient
+    participant L1W as L1 Withdrawer
+
+    U->>FS: disburseFees()
+    FS->>FS: checkDisbursementInterval()
+    FS->>FS: validateVaultConfigs()
+
+    FS->>FV: withdraw()
+
+    alt No funds / below minWithdrawalAmount
+        FS->>FS: revert("NoFundsOrBelowThreshold")
+    end
+
+    FS->>FS: computePerVaultRevenues()
+    FS->>SC: getSharesRecipients(sequencer, base, operator, l1)
+    SC-->>FS: SharesRecipient[] (recipient, value)
+    FS->>FS: validateOutputs(sum==total && recipients>0)
+    alt Calculator revert / malformed output / sum mismatch
+        FS->>FS: revert("BadCalculatorOutput")
+    end
+
+    FS->>L2R: send(value)  (direct L2 transfer)
+    FS->>L1W: send(value)  (route for L1 withdrawal)
+
+
+    alt Recipient rejects payment / OOG / bad logic
+        FS->>FS: revert("RecipientFailure")
+    end

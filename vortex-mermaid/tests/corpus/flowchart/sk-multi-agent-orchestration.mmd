@@ -1,0 +1,29 @@
+graph TD
+  %% Outer Block
+  subgraph Orchestration
+
+    subgraph Members[Members]
+      subgraph AA0[Agent Actor]
+        AG0[agent 0]
+      end
+      subgraph AA1[Agent Actor]
+        AG1[agent 1]
+      end
+
+    end
+
+    IT[Internal Topic]
+
+    OA[Optional Actor]
+
+  end
+
+  %% Connections
+
+  AA0 <-.Direct messaging.-> AA1
+  AA0 <-.Direct messaging.-> OA
+  AA1 <-.Direct messaging.-> OA
+
+  IT <-.Broadcast.-> AA0
+  IT <-.Broadcast.-> AA1
+  IT <-.Broadcast.-> OA

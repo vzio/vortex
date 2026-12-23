@@ -1,0 +1,27 @@
+sequenceDiagram
+    participant kubelet as kubelet
+    participant api as kube-apiserver
+    participant signer as signer
+
+    note over kubelet: Begin projected volume setup
+    kubelet->api: Create PodCertificateRequest X
+    note over api: Enforce node restriction
+    api->signer: See PodCertificateRequest X
+    note over signer: Decide whether or not to issue certificate
+    signer->api: Update /status<br>Set CertificateChain, BeginRefreshAt
+    kubelet->api: See PodCertificateRequest X issued
+    note over kubelet: Write credential bundle to pod filesystem
+
+    note over kubelet: Pod starts
+
+
+    loop While pod is running
+      note over kubelet: BeginRefreshAt time reached
+      kubelet->api: Create PodCertificateRequest Y
+      note over api: Enforce node restriction
+      api->signer: See PodCertificateRequest Y
+      note over signer: Decide whether or not to issue certificate
+      signer->api: Update /status<br>Set CertificateChain, BeginRefreshAt
+      kubelet->api: See PodCertificateRequest Y issued
+      note over kubelet: Write credential bundle to pod filesystem
+    end 

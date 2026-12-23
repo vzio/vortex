@@ -1,0 +1,18 @@
+---
+config:
+  layout: grid
+  grid:
+    placements:
+      A: { row: 1, column: 1 }
+      B: { row: 2, column: 1 }
+      C: { row: 1, column: 2 }
+      G: { row: 1, column: 1 }
+---
+flowchart TB
+  subgraph G["Group One"]
+    A["Alpha"]
+    B["Beta"]
+  end
+  C["Peer"]
+  A --> C
+  B --> C

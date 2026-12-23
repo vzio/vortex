@@ -1,0 +1,27 @@
+flowchart TD
+    Claim["<strong>Claim</strong><br/><u>status</u>: active<br><u>identifier</u>: stedi/claims = correlationId"]
+
+    ClaimResponse["<strong>ClaimResponse</strong> (submission)<br/><u>status</u>: active &middot; <u>outcome</u>: complete<br><u>identifier</u>: stedi/claims = correlationId<br><u>disposition</u>, <u>total</u>, <u>created</u>"]
+
+    Patient["<strong>Patient</strong>"]
+
+    PayerOrg["<strong>Organization (Payer)</strong>"]
+
+    Reports["<strong>DocumentReference</strong> (277CA / 835 reports)<br/><em>stored later by the claim-response flow</em>"]
+
+    ClaimResponse -->|request| Claim
+    ClaimResponse -->|patient| Patient
+    ClaimResponse -->|insurer| PayerOrg
+    ClaimResponse -.->|"best-effort report link"| Reports
+
+    classDef claim fill:#8B57C4,stroke:#333,stroke-width:2px,color:#fff
+    classDef response fill:#90CAF9,stroke:#333,stroke-width:2px
+    classDef document fill:#A5D6A7,stroke:#333,stroke-width:2px
+    classDef organization fill:#B088E1,stroke:#333,stroke-width:2px,color:#fff
+    classDef patient fill:#D4BCF2,stroke:#333,stroke-width:2px
+
+    class Claim claim
+    class ClaimResponse response
+    class Reports document
+    class PayerOrg organization
+    class Patient patient

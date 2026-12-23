@@ -1,0 +1,90 @@
+---
+title: Chat History Break Glass
+---
+classDiagram
+    note for IVectorRecordStore "Can manage records\nfor any scenario"
+    note for IVectorCollectionCreate "Can create collections\nan dindexes"
+    note for IVectorCollectionNonSchema "Can retrieve/delete any\ncollections and indexes"
+    note for CustomerHistoryVectorCollectionCreate "Creates history collections and indices\nusing Customer requirements"
+    note for CustomerHistoryVectorRecordStore "Decorator class for IVectorRecordStore that maps\nbetween the customer model to our model"
+
+    namespace SKAbstractions{
+        class IVectorCollectionCreate{
+            <<interface>>
+            +CreateCollection
+        }
+
+        class IVectorCollectionNonSchema{
+            <<interface>>
+            +GetCollectionNames
+            +CollectionExists
+            +DeleteCollection
+        }
+
+        class IVectorRecordStore~TModel~{
+            <<interface>>
+            +Upsert(TModel record) string
+            +Get(string key) TModel
+            +Delete(string key) string
+        }
+
+        class ISemanticTextMemory{
+            <<interface>>
+            +SaveInformationAsync()
+            +SaveReferenceAsync()
+            +GetAsync()
+            +DeleteAsync()
+            +SearchAsync()
+            +GetCollectionsAsync()
+        }
+    }
+
+    namespace CustomerProject{
+        class CustomerHistoryModel{
+            +string text
+            +float[] vector
+            +Dictionary~string, string~ properties
+        }
+
+        class CustomerHistoryVectorCollectionCreate{
+            +CreateCollection
+        }
+
+        class CustomerHistoryVectorRecordStore{
+            -IVectorRecordStore~CustomerHistoryModel~ _store
+            +Upsert(ChatHistoryModel record) string
+            +Get(string key) ChatHistoryModel
+            +Delete(string key) string
+        }
+    }
+
+    namespace SKCore{
+        class SemanticTextMemory{
+            -IVectorRecordStore~ChatHistoryModel~ _VectorRecordStore
+            -IMemoryCollectionService _collectionsService
+            -ITextEmbeddingGenerationService _embeddingGenerationService
+        }
+
+        class ChatHistoryPlugin{
+            -ISemanticTextMemory memory
+        }
+
+        class ChatHistoryModel{
+            +string message
+            +float[] embedding
+            +Dictionary~string, string~ metadata
+        }
+    }
+
+    IVectorCollectionCreate <|-- CustomerHistoryVectorCollectionCreate
+
+    IVectorRecordStore <|-- CustomerHistoryVectorRecordStore
+    IVectorRecordStore <.. CustomerHistoryVectorRecordStore
+    CustomerHistoryModel <.. CustomerHistoryVectorRecordStore
+    ChatHistoryModel <.. CustomerHistoryVectorRecordStore
+
+    ChatHistoryModel <.. SemanticTextMemory
+    IVectorRecordStore <.. SemanticTextMemory
+    IVectorCollectionCreate <.. SemanticTextMemory
+
+    ISemanticTextMemory <.. ChatHistoryPlugin

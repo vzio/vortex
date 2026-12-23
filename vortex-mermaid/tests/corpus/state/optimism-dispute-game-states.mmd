@@ -1,0 +1,14 @@
+stateDiagram-v2
+    direction TB
+
+    GameCreation --> Unchallenged : initialize()
+
+    Unchallenged --> Challenged : challenge()
+    Unchallenged --> UnchallengedAndValidProofProvided : prove()
+    Unchallenged --> Resolved : deadline expires & resolve()
+
+    Challenged --> ChallengedAndValidProofProvided : prove()
+    Challenged --> Resolved : deadline expires & resolve()
+
+    UnchallengedAndValidProofProvided --> Resolved : resolve()
+    ChallengedAndValidProofProvided --> Resolved : resolve()

@@ -1,0 +1,16 @@
+---
+title: Pipeline
+---
+flowchart LR
+  R1(Receiver 1) --> P1[Processor 1]
+  R2(Receiver 2) --> P1
+  RM(...) ~~~ P1
+  RN(Receiver N) --> P1
+  P1 --> P2[Processor 2]
+  P2 --> PM[...]
+  PM --> PN[Processor N]
+  PN --> FO((fan-out))
+  FO --> E1[[Exporter 1]]
+  FO --> E2[[Exporter 2]]
+  FO ~~~ EM[[...]]
+  FO --> EN[[Exporter N]]

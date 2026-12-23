@@ -1,0 +1,33 @@
+%%{init: { 'logLevel': 'debug', 'theme': 'base', 'gitGraph': {'showBranches': true, 'showCommitLabel':true,'mainBranchName': 'SemanticKernel'}} }%%
+      gitGraph TB:
+        checkout SemanticKernel
+        commit id:"SK 1.21"
+        branch OpenAI
+        commit id:"OAI 2.0-beta.12"
+        branch AzureOpenAI
+        commit id:"AOAI 2.0-beta.6"
+        checkout SemanticKernel
+        merge OpenAI id:"SK OAI 1.22-beta"
+        merge AzureOpenAI id:"SK AOAI 1.22-beta"
+        checkout OpenAI
+        commit id:"OAI 2.0 GA"
+        checkout AzureOpenAI
+        merge OpenAI id:"AOAI 2.0 GA"
+        checkout SemanticKernel
+        merge OpenAI id:"SK OAI 1.23"
+        merge AzureOpenAI id:"SK AOAI 1.23"
+        checkout OpenAI
+        commit id:"OAI 2.1-beta.1"
+        checkout AzureOpenAI
+        merge OpenAI id:"AOAI 2.1-beta.1"
+        checkout SemanticKernel
+        merge OpenAI id:"SK OAI 1.23-beta"
+        merge AzureOpenAI id:"SK AOAI 1.23-beta"
+        checkout OpenAI
+        commit id:"OAI 2.1-beta.2"
+        checkout AzureOpenAI
+        merge OpenAI id:"AOAI 2.1-beta.2"
+        checkout SemanticKernel
+        merge OpenAI id:"SK OAI 1.24-beta"
+        checkout SemanticKernel
+        merge AzureOpenAI id:"SK AOAI 1.24-beta"

@@ -1,0 +1,14 @@
+flowchart LR
+  subgraph Producer["Producer, within one segment (N=4)"]
+    K[keys routed to this segment] --> B{bucket = hashB key}
+    B --> b0["bucket 0x0000-0x3FFF"]
+    B --> b1["bucket 0x4000-0x7FFF"]
+    B --> b2["bucket 0x8000-0xBFFF"]
+    B --> b3["bucket 0xC000-0xFFFF"]
+  end
+  b0 -->|range stamped on entry| BR[Broker: range -> owning consumer on segment]
+  b1 --> BR
+  b2 --> BR
+  b3 --> BR
+  BR --> C0[Consumer A: buckets 0-1]
+  BR --> C1[Consumer B: buckets 2-3]

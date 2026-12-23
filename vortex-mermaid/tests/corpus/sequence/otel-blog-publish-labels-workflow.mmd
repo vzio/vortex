@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant GH as GitHub
+    participant W as blog-publish-labels
+    participant B as blog-publish-check.sh
+    participant L as pr-approval-labels.sh
+    participant S as Slack
+
+    Note over GH: schedule event (daily, 7 AM UTC)
+
+    GH->>W: Trigger (base repository context, with secrets)
+    W->>B: Run blog-publish-check.sh
+    B->>GH: Query open PRs with PUBLISH_DATE_LABELS labels
+    GH-->>B: List of PRs
+    loop Each PR
+        B->>L: Run pr-approval-labels.sh (PR=number)
+        L->>GH: Add/remove labels
+    end
+    alt Any PR newly labeled ready-to-be-merged
+        W->>S: POST Slack notification with PR links
+    end

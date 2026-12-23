@@ -1,0 +1,26 @@
+%%{init: {'flowchart': {'useMaxWidth': false}}}%%
+graph TD
+    C1[Practitioner<br/><i>Dr. Smith</i>] --> B1
+    A[HealthcareService<br/><i>Initial Visit Defaults</i><br/><br/><b>Service-level defaults</b><br/>ex. <i>1hr slot duration, 10min buffer</i><br/><i>Mon–Fri 9am–5pm availability</i>] -.->|inherited by| B1[Schedule<br/><i>Dr. Smith's Schedule</i><br/><br/><b>Actor-level overrides</b><br/>ex. <i>availability: Mon–Wed only</i>]
+    A -.->|inherited by| B2[Schedule<br/><i>Dr. Johnson's Schedule</i><br/><br/><b>no overrides</b><br/><i>uses all service defaults</i>]
+    C2[Practitioner<br/><i>Dr. Johnson</i>] --> B2
+
+    B1 --> D1[Slot<br/><i>status: busy</i>]
+    B1 --> D2[Slot<br/><i>status: busy-unavailable</i>]
+    B2 --> D3[Slot<br/><i>status: busy</i>]
+    B2 --> D4[Slot<br/><i>status: busy-unavailable</i>]
+
+    D1 --> E1[Appointment 1<br/><i>status: booked</i>]
+    D3 --> E2[Appointment 2<br/><i>status: booked</i>]
+
+    style A fill:#e1f5fe,stroke:#01579b,stroke-width:2px
+    style B1 fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    style B2 fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    style C1 fill:#fce4ec
+    style C2 fill:#fce4ec
+    style D1 fill:#fff3e0
+    style D2 fill:#fff3e0
+    style D3 fill:#fff3e0
+    style D4 fill:#fff3e0
+    style E1 fill:#e8f5e8
+    style E2 fill:#e8f5e8

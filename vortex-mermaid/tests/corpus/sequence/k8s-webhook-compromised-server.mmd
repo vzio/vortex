@@ -1,0 +1,48 @@
+sequenceDiagram
+    participant KAS as kube-apiserver<br/>(issuer, authorizer)
+    participant AAS as Compromised AAS
+    participant Webhook as Admission Webhook<br/>(splinter-validation)
+
+    KAS->>AAS: Delegate request to aggregated API server
+    AAS->>AAS: Needs admission review
+    AAS->>KAS: List webhooks
+    KAS-->>AAS: #%20;
+
+    AAS->>AAS: Check JWT cache
+    alt Cache miss
+        Note over KAS,AAS: Token Acquisition
+        AAS->>KAS: TokenRequest<br/>SA:"turtles-webhook-auth"<br/>BoundObjectRef: ValidatingWebhookConfiguration "splinter-validate"<br/>Audience:"https://splinter-validate.default.svc/admission/review"<br/>AttestationClaims: { "webhook-authentication.k8s.io/allowedAPIGroup": ["ninja.turtles.ai"] }
+
+        Note over KAS: Authorization
+        KAS->>KAS: Can AAS principal "create"<br/>tokens for turtles-webhook-auth?
+        KAS->>KAS: Is there a registered APIService with <br/>APIGroup "ninja.turtles.ai"?
+        KAS->>KAS: Does turtles-webhook-auth have<br/>"attest" on APIGroup "ninja.turtles.ai"?
+
+        KAS-->>AAS: Issue JWT
+        AAS->>AAS: Cache JWT
+    end
+
+    Note over AAS,Webhook: AdmissionReview
+    alt Disallowed AdmissionReview resource
+        AAS->>Webhook: AdmissionReview<br/>Authorization: Bearer <JWT><br/>AdmissionReview: can "ben" write Secrets (APIGroup "")?
+
+        Note over Webhook: Verify JWT
+        Webhook->>Webhook: Signature (OIDC discovery)? - OK
+        Webhook->>Webhook: Audience? - OK
+        Webhook-->>Webhook: APIGroup/AdmissionReview coherence?<br/>"ninja.turtles.ai" =/= "" - NO
+
+        Webhook-->>AAS: 403 Forbidden
+    end
+
+    alt Successful flow
+        AAS->>Webhook: AdmissionReview<br/>Authorization: Bearer <JWT><br/>AdmissionReview: can "ben" create NinjaTurtles (APIGroup "ninja.turtles.ai")?
+
+        Note over Webhook: Verify Token
+        Webhook->>Webhook: Check signature<br/>(OIDC discovery)
+        Webhook->>Webhook: Check audience
+        Webhook->>Webhook: Check allowedAPIGroup claim<br/>is AdmissionReview about ninja.turtles.ai?
+
+        Webhook-->>AAS: 200 OK
+    end
+
+    AAS-->>KAS: 200 OK

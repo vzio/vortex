@@ -1,0 +1,48 @@
+graph LR
+    NewUserForm([New User Form])
+    NewUserFormConv([Form Filling Interaction])
+
+    subgraph AccountCreation[Account Creation Process]
+        direction LR
+        AccountValidation([Account Verification Passed])
+        NewUser1([New User Form])
+        NewUserFormConv1([Form Filling Interaction])
+
+        CoreSystem(Core System <br/> Record <br/> Creation)
+        Marketing(New Marketing <br/> Record Creation) 
+        CRM(CRM Record <br/> Creation)
+        Welcome(Welcome <br/> Packet)
+        NewAccountCreation([New Account Success])
+
+        NewUser1-->CoreSystem
+        NewUserFormConv1-->CoreSystem
+
+        AccountValidation-->CoreSystem
+        CoreSystem-->CRM-->|Success|Welcome
+        CoreSystem-->Marketing-->|Success|Welcome
+        CoreSystem-->|Account Details|Welcome
+
+        Welcome-->NewAccountCreation
+    end
+
+    subgraph AccountVerification[Account Verification Process]
+        direction LR
+        NewUser2([New User Form])
+        CreditScoreCheck[Credit Check <br/> Step]
+        FraudCheck[Fraud Detection <br/> Step]
+        AccountVerificationPass([Account Verification Passed])
+        AccountCreditCheckFail([Credit Check Failed])
+        AccountFraudCheckFail([Fraud Check Failed])
+
+
+        NewUser2-->CreditScoreCheck-->|Credit Score <br/> Check Passed|FraudCheck
+        FraudCheck-->AccountVerificationPass
+
+        CreditScoreCheck-->AccountCreditCheckFail
+        FraudCheck-->AccountFraudCheckFail
+    end
+
+    AccountVerificationPass-->AccountValidation
+    NewUserForm-->NewUser1
+    NewUserForm-->NewUser2
+    NewUserFormConv-->NewUserFormConv1

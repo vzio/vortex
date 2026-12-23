@@ -1,0 +1,35 @@
+sequenceDiagram
+    participant Kubelet as "Kubelet"
+    participant KubeRuntime as "KubeRuntime"
+    participant Container Runtime
+
+    Note over Kubelet,Container Runtime: System & Runtime Validation
+
+    Kubelet->>Kubelet: Admit pod against node.status.declaredFeatures
+    Note right of Kubelet: Require CgroupOptions for an explicit mount mode
+
+    alt Node does not declare CgroupOptions
+        Kubelet->>Kubelet: Reject pod
+        Note right of Kubelet: Reason: PodFeatureUnsupported
+    else Node declares CgroupOptions
+
+        Note over Kubelet,Container Runtime: Pod Cgroup Setup
+
+        Kubelet->>Kubelet: EnsureExists(pod): create Pod-level cgroup
+        Note right of Kubelet: Set cgroup.max.descendants and cgroup.max.depth<br/>as part of Pod cgroup configuration
+
+        Note over Kubelet,Container Runtime: Container Creation
+
+        KubeRuntime->>KubeRuntime: convertToRuntimeSecurityContext()
+        Note right of KubeRuntime: Map CgroupOptions.MountMode to CRI
+
+        KubeRuntime->>Container Runtime: CreateContainer(CgroupMountMode=ReadWrite)
+
+        Container Runtime->>Container Runtime: Generate OCI Spec with writable cgroups
+        Note right of Container Runtime: Mount /sys/fs/cgroup as read-write
+
+        Container Runtime-->>KubeRuntime: Container created
+
+        KubeRuntime->>Container Runtime: StartContainer()
+        Container Runtime-->>KubeRuntime: Container running with writable cgroups
+    end

@@ -1,0 +1,36 @@
+sequenceDiagram
+    participant User
+    participant DGF as DisputeGameFactory
+    participant ZKG as ZKDisputeGame
+    participant DWETH as DelayedWETH
+    participant Verifier as IZKVerifier
+    participant ASR as AnchorStateRegistry
+
+    Note over User,ASR: [Creation] Proposer creates a game
+    User->>DGF: create(...) {initBond}
+    DGF->>ZKG: clone with gameArgs + initialize()
+    ZKG->>DWETH: deposit {initBond}
+
+    Note over User,ASR: [Challenge] Challenger disputes the proposal
+    User->>ZKG: challenge() {challengerBond}
+    ZKG->>DWETH: deposit {challengerBond}
+    Note right of ZKG: deadline resets to<br/>block.timestamp + maxProveDuration
+
+    Note over User,ASR: [Prove] Prover submits a ZK proof
+    User->>ZKG: prove(proofBytes)
+    ZKG->>Verifier: verify(absolutePrestate, publicValues, proofBytes)
+    Verifier-->>ZKG: valid
+    Note right of ZKG: gameOver() = true
+
+    Note over User,ASR: [Resolution] Anyone resolves once game is over + parent resolved
+    User->>ZKG: resolve()
+    Note right of ZKG: outcome determined:<br/>DEFENDER_WINS or CHALLENGER_WINS
+
+    Note over User,ASR: [Closing] Bond distribution after finality delay
+    User->>ZKG: claimCredit(recipient)
+    ZKG->>ASR: paused() + finality delay check
+    ZKG->>ASR: setAnchorState (if valid)
+    ZKG->>DWETH: unlock(recipient)
+    Note over User,DWETH: ...after DelayedWETH delay...
+    User->>DWETH: withdraw(recipient)
+    DWETH-->>User: ETH

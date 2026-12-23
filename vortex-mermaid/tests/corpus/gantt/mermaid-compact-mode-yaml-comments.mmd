@@ -1,0 +1,33 @@
+---
+# Frontmatter config, YAML comments
+title: Ignored if specified in chart
+displayMode: compact # gantt specific setting but works at this level too
+config:
+  # theme: forest
+  themeVariables:
+    activeTaskBkgColor: CadetBlue # the `active` task (item36)
+    activeTaskBorderColor: CadetBlue
+    vertLineColor: red # the `vert` markers
+  gantt:
+    useWidth: 400
+    rightPadding: 0
+    topAxis: true # false
+    numberSectionStyles: 2
+---
+gantt
+    title Timeline - Gantt Sampler
+    dateFormat YYYY
+    axisFormat %y
+    %% this next line doesn't recognise 'decade' or 'year', but will silently ignore
+    tickInterval 1decade
+
+    section Issue19062
+    71   :            item71, 1900, 1930
+    section Issue19401
+    36   : active,    item36, 1913, 1935
+    section Issue1300
+    94   :            item94, 1910, 1915
+    5    :            item5,  1920, 1925
+    0    : milestone, item0,  1918, 1s
+    9    : vert,              1906, 1s
+    64   : vert,              1923, 1s

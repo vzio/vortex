@@ -1,0 +1,16 @@
+%%{init: {'flowchart': {'useMaxWidth': false}}}%%
+flowchart TD
+    P[Practitioner<br/><em>Dr. Smith</em>]
+    P --> R1[PractitionerRole #1]
+    P --> R2[PractitionerRole #2]
+    R1 --> HS1[HealthcareService<br/><em>mental health</em>]
+    R1 --> L1[Locations<br/><em>CA, MD</em>]
+    R2 --> HS2[HealthcareService<br/><em>primary care</em>]
+    R2 --> L2[Locations<br/><em>OH, OR</em>]
+    style P fill:#fce4ec,stroke:#880e4f,stroke-width:2px
+    style R1 fill:#e3f2fd,stroke:#01579b,stroke-width:2px
+    style R2 fill:#e3f2fd,stroke:#01579b,stroke-width:2px
+    style HS1 fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    style HS2 fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    style L1 fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
+    style L2 fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px

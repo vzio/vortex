@@ -1,0 +1,19 @@
+stateDiagram-v2
+etcd_path
+note left of etcd_path
+   unique per object in etcd
+   /PATH_PREFIX/secrets/NAMESPACE/NAME
+end note
+resource
+note right of resource
+   stored in EncryptedObject.EncryptedData as
+   info|nonce|ciphertext
+end note
+DEK_seed --> hkdf_expand: pseudo random key
+sha256 --> hkdf_expand: hash
+rand_nonce_32 --> hkdf_expand: info param
+hkdf_expand --> DEK: generates
+DEK --> aes_gcm: key
+rand_nonce_12 --> aes_gcm: nonce
+etcd_path --> aes_gcm: additional_data
+aes_gcm --> resource: encrypts

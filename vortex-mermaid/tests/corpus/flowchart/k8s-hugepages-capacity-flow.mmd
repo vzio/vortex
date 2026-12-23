@@ -1,0 +1,31 @@
+flowchart TD
+    cadvisor["CapacityFromMachineInfo()\ncadvisor/util.go"]
+    parse["parseResourceList()\nserver.go"]
+    capacity["cm.capacity"]
+    nodeConfig["NodeConfig.SystemReserved\nNodeConfig.KubeReserved"]
+
+    GNAR["GetNodeAllocatableReservation()\nSystemReserved[k] + KubeReserved[k]\n+ hardEvictionReservation[k]\n(hugepages eviction = 0)"]
+    GNAA["GetNodeAllocatableAbsolute()\ncapacity - SystemReserved\n- KubeReserved (no eviction)"]
+
+    nodeStatus["node.status.allocatable\nscheduler accounting"]
+    validate["validateNodeAllocatable()\ncapacity[k] - reservation[k] >= 0\n(kubelet startup)"]
+
+    internalAbs["getNodeAllocatableInternalAbsolute()"]
+    enforceNA["enforceNodeAllocatableCgroups()"]
+    getCgroup["getCgroupConfig()\ngetCgroupConfigInternal()\n└─► HugePageLimits(rl)\n    no change needed"]
+    enforceEC["enforceExistingCgroup()"]
+    kubepods["kubepods cgroup\nhugetlb limit"]
+    reservedCgroups["system/kube-reserved cgroups\nhugetlb limit"]
+
+    cadvisor --> capacity
+    parse --> nodeConfig
+    capacity --> GNAR
+    nodeConfig --> GNAR
+    capacity --> GNAA
+    nodeConfig --> GNAA
+    GNAR --> nodeStatus
+    GNAR --> validate
+    GNAA --> internalAbs --> enforceNA --> getCgroup --> kubepods
+    enforceNA --> enforceEC --> getCgroup
+    nodeConfig --> enforceEC
+    getCgroup --> reservedCgroups

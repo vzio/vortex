@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant D as op-deployer
+    participant L1 as L1 chain
+    participant N as op-node
+
+    D->>D: Step 1: pick anchor block (timestamp = T)
+    D->>D: Step 2: genesis_time = T + X
+    D->>D: Steps 3–8: compute all artifacts
+    D->>L1: Step 9: OPCM.deploy(outputRoot, prestateHash)
+    Note over L1: block.timestamp < genesis_time ✓
+    L1-->>D: ChainContracts deployed
+    Note over N: op-node starts, waits for genesis_time
+    Note over L1: wall clock reaches genesis_time
+    N->>N: Block 1 produced cleanly

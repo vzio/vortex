@@ -1,0 +1,55 @@
+flowchart TD
+    subgraph Instances ["<b>Runtime groups</b>"]
+        RootCPG["CompositePodGroup:<br/>job-root"]
+
+        subgraph Branch1 [" "]
+            ChildCPG1["CompositePodGroup: replica-0"]
+            PG1["PodGroup: workers-0"]
+            PG2["PodGroup: driver-0"]
+            ChildCPG1 <--> PG1
+            ChildCPG1 <--> PG2
+        end
+
+        subgraph Branch2 [" "]
+            ChildCPG2["CompositePodGroup: replica-1"]
+            PG3["PodGroup: workers-1"]
+            PG4["PodGroup: driver-1"]
+            ChildCPG2 <--> PG3
+            ChildCPG2 <--> PG4
+        end
+
+        RootCPG <--> ChildCPG1
+        RootCPG <--> ChildCPG2
+    end
+
+    subgraph Templates ["<b>Workload templates</b>"]
+        RootCPGT["CompositePodGroupTemplate: Root"]
+        ChildCPGT["CompositePodGroupTemplate: Replica"]
+        PGT1["PodGroupTemplate:</br>Workers"]
+        PGT2["PodGroupTemplate:</br>Driver"]
+
+        RootCPGT --> ChildCPGT
+        ChildCPGT --> PGT1
+        ChildCPGT --> PGT2
+    end
+
+    RootCPG -. "WorkloadRef" .-> RootCPGT
+
+    ChildCPG1 -. "WorkloadRef" .-> ChildCPGT
+    ChildCPG2 -. "WorkloadRef" .-> ChildCPGT
+
+    PG1 -. "WorkloadRef" .-> PGT1
+    PG2 -. "WorkloadRef" .-> PGT2
+    PG3 -. "WorkloadRef" .-> PGT1
+    PG4 -. "WorkloadRef" .-> PGT2
+
+    classDef composite stroke-width:2px;
+    classDef podgroup stroke-width:1px;
+    classDef template stroke-width:1px,stroke-dasharray: 5 5;
+
+    classDef hiddenBranch fill:none,stroke:none;
+
+    class RootCPG,ChildCPG1,ChildCPG2 composite;
+    class PG1,PG2,PG3,PG4 podgroup;
+    class RootCPGT,ChildCPGT,PGT1,PGT2 template;
+    class Branch1,Branch2 hiddenBranch;
