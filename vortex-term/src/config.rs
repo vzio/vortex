@@ -380,6 +380,14 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_buffer_picker_table_is_the_default() {
+        assert_eq!(
+            Config::load_test("[editor.buffer-picker]\n"),
+            Config::default()
+        );
+    }
+
+    #[test]
     fn keys_resolve_to_correct_defaults() {
         // From serde default
         let default_keys = Config::load_test("").keys;
