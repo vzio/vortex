@@ -1,7 +1,7 @@
 use anyhow::{bail, Context, Result};
 use arc_swap::ArcSwap;
 use gix::filter::plumbing::driver::apply::Delay;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -488,6 +488,21 @@ fn status(repo: &Repository, f: impl Fn(Result<FileChange>) -> bool) -> Result<(
             }
         }
     }
+
+    // A file that one side of a merge removed has no version of ours in the index: it is found as
+    // a conflict, and in the working tree as a file the index doesn't know.
+    let conflicts: HashSet<PathBuf> = unstaged
+        .iter()
+        .filter(|change| matches!(change, FileChange::Conflict { .. }))
+        .map(|change| change.path().to_path_buf())
+        .collect();
+    let unstaged = unstaged.into_iter().filter_map(|change| match change {
+        FileChange::Untracked { path } if conflicts.contains(&path) => None,
+        FileChange::Renamed { from_path, to_path } if conflicts.contains(&to_path) => {
+            Some(FileChange::Deleted { path: from_path })
+        }
+        change => Some(change),
+    });
 
     for change in unstaged {
         let change = match staged.remove(change.path()) {

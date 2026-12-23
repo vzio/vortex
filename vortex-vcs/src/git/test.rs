@@ -280,6 +280,24 @@ fn status_lists_staged_renames() {
     assert_eq!(changed_files(repo), [("renamed", "b.txt -> c.txt".into())]);
 }
 
+/// One side of the merge removed the file and the other changed it, which leaves it on disk.
+#[test]
+fn status_lists_a_file_that_one_side_removed_once() {
+    let temp_git = committed_repo();
+    let repo = temp_git.path();
+    exec_git_cmd("checkout -q -b other", repo);
+    write(repo, "a.txt", "changed\n");
+    create_commit(repo, true);
+    exec_git_cmd("checkout -q -", repo);
+    exec_git_cmd("rm -q a.txt", repo);
+    create_commit(repo, false);
+    // it stops at the conflict
+    let merge = Command::new("git").arg("-C").arg(repo);
+    let _ = { merge }.args(["merge", "-q", "other"]).output().unwrap();
+    assert!(repo.join("a.txt").exists());
+    assert_eq!(changed_files(repo), [("conflict", "a.txt".into())]);
+}
+
 fn head_id(repo: &Path) -> String {
     let out = Command::new("git")
         .arg("-C")
