@@ -104,8 +104,14 @@ pub(super) async fn wait_until(
     }
 }
 
+/// The rows on the screen. How long a quick program takes depends on what else the machine does:
+/// less than a second reads as `0.0s`.
 pub(super) fn rows(session: &Session) -> String {
-    screen_rows(&session.app).join("\n")
+    let mut rows = screen_rows(&session.app).join("\n");
+    for tenth in 1..10 {
+        rows = rows.replace(&format!(" 0.{tenth}s"), " 0.0s");
+    }
+    rows
 }
 
 /// The result of the block whose fence is on line `fence` (from 0) of the Folio document `path`.
