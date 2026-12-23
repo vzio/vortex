@@ -29,6 +29,8 @@ pub use git::summary;
 #[path = "summary_stub.rs"]
 pub mod summary;
 
+pub mod archive;
+
 mod diff;
 
 pub mod staging;

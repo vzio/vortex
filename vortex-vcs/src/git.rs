@@ -33,6 +33,7 @@ mod summary_test;
 #[cfg(test)]
 mod test;
 
+pub mod archive;
 pub mod blame;
 mod file_history;
 mod history;
