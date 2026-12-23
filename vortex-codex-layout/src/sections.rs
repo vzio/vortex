@@ -120,6 +120,14 @@ impl SectionKind {
     }
 }
 
+impl SectionKind {
+    /// So many of its entries: `1 caller`, `12 callers`.
+    pub fn some(self, n: usize) -> String {
+        let nouns = self.noun();
+        crate::cards::plural(n as u64, nouns.trim_end_matches('s'), nouns)
+    }
+}
+
 /// A section: its kind and its entries, heaviest first, with what some of them say after
 /// their name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -674,6 +682,14 @@ mod tests {
 
     fn names(graph: &Graph, ids: &[NodeId]) -> Vec<String> {
         ids.iter().map(|&id| graph.node(id).name.clone()).collect()
+    }
+
+    #[test]
+    fn one_entry_is_singular() {
+        assert_eq!(SectionKind::Callers.some(1), "1 caller");
+        assert_eq!(SectionKind::Callers.some(3), "3 callers");
+        assert_eq!(SectionKind::Dependencies.some(1), "1 package");
+        assert_eq!(SectionKind::ChangesWith.some(1), "1 file");
     }
 
     #[test]

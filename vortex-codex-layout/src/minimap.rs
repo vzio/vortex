@@ -456,7 +456,7 @@ fn relations(graph: &Graph, facts: &Facts, view: &MinimapView) -> Minimap {
             .max()
             .unwrap_or(0);
         if more > 0 {
-            need = need.max(length(&format!("+{more} {}", kind.noun())));
+            need = need.max(length(&format!("+{}", kind.some(more))));
         }
         need.max(4)
     };
@@ -549,7 +549,7 @@ fn relations(graph: &Graph, facts: &Facts, view: &MinimapView) -> Minimap {
         }
         if left_more > 0 {
             let y = rows[left.len()];
-            let more = format!("+{left_more} {}", into.kind.noun());
+            let more = format!("+{}", into.kind.some(left_more));
             map.text(margin, y, &more, left_width, Tone::More);
         }
         let linked = &rows[..left.len()];
@@ -602,7 +602,7 @@ fn relations(graph: &Graph, facts: &Facts, view: &MinimapView) -> Minimap {
         }
         if right_more > 0 {
             let y = rows[right.len()];
-            let more = format!("+{right_more} {}", out.kind.noun());
+            let more = format!("+{}", out.kind.some(right_more));
             map.text(right_x, y, &more, right_width, Tone::More);
         }
         let linked = &rows[..right.len()];
