@@ -714,7 +714,8 @@ async fn a_terminal_windows_lines_draw_no_glyphs() {
     assert!(!focused.draws_whitespace());
     let area = {
         let (view, _) = current_ref!(session.app.editor);
-        view.area
+        // (without the line under them, which has a `·` of its own)
+        view.area.clip_bottom(1)
     };
     let rows = session.rows();
     for (y, text) in rows

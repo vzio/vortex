@@ -32,6 +32,7 @@ impl ScreenUi for TerminalUi {
         focused: bool,
     ) {
         super::render(cx.editor, view, surface, focused);
+        super::line::render_border(cx.editor, view.area, surface);
     }
 
     fn render_lines(

@@ -91,6 +91,21 @@ pub fn render(
     );
 }
 
+/// Draws the border on the right of a terminal's window, `area`, unless it is at the edge of the
+/// screen: the one a text window has, so the window is the same in both of a terminal's modes.
+pub fn render_border(editor: &Editor, area: Rect, surface: &mut Surface) {
+    let x = area.right();
+    if x >= editor.tree.area().right() {
+        return;
+    }
+    let style = editor.theme.get("ui.window");
+    for y in area.top()..area.bottom() {
+        surface[(x, y)]
+            .set_symbol(tui::symbols::line::VERTICAL)
+            .set_style(style);
+    }
+}
+
 /// The mode a terminal is in. One without the focus types as soon as it has it, unless its lines
 /// are shown.
 fn mode_name(editor: &Editor, terminal: &Terminal, focused: bool) -> String {

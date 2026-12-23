@@ -193,3 +193,27 @@ async fn every_terminal_has_the_same_line() -> anyhow::Result<()> {
     assert!(!screen_rows(&h.app).iter().any(|row| row.contains(" SH ")));
     h.finish().await
 }
+
+/// Two terminals side by side have the border of two windows between them, in both modes.
+#[tokio::test(flavor = "multi_thread")]
+async fn terminals_side_by_side_have_a_border() -> anyhow::Result<()> {
+    let mut h = Harness::sh()?;
+    h.keys(":terminal<ret>").await?;
+    h.until("the shell's prompt", has_prompt).await;
+    let left = area_of(&h.app, focus(&h.app));
+    h.keys("<C-space>:vterminal<ret>").await?;
+    h.until("the shell's prompt", has_prompt).await;
+    let border = |app: &Application| -> String {
+        let x = area_of(app, focus(app)).left() - 1;
+        let rows = left.top()..left.bottom();
+        rows.map(|y| app.screen().get(x, y).unwrap().symbol.to_string())
+            .collect()
+    };
+    let expected = "│".repeat(left.height as usize);
+    assert_eq!(border(&h.app), expected);
+    h.keys("<C-space><C-w>h<C-space>").await?;
+    let x = area_of(&h.app, focus(&h.app)).right();
+    let cell = h.app.screen().get(x, left.top()).unwrap();
+    assert_eq!(cell.symbol.as_str(), "│", "the left one in normal mode");
+    h.finish().await
+}
