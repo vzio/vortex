@@ -234,6 +234,28 @@ pub(super) fn renamed_from(
     tree: &gix::Tree<'_>,
     path: &Path,
 ) -> Option<PathBuf> {
+    let (from, _) = rename(repo, parent_tree, tree, |_, to| to == path)?;
+    Some(from)
+}
+
+/// The path that `path` of `parent_tree` has in `tree`, when the diff between them renames it.
+pub(super) fn renamed_to(
+    repo: &Repository,
+    parent_tree: &gix::Tree<'_>,
+    tree: &gix::Tree<'_>,
+    path: &Path,
+) -> Option<PathBuf> {
+    let (_, to) = rename(repo, parent_tree, tree, |from, _| from == path)?;
+    Some(to)
+}
+
+/// The first rename of the diff, as its old and new path, that `is` says it is.
+fn rename(
+    repo: &Repository,
+    parent_tree: &gix::Tree<'_>,
+    tree: &gix::Tree<'_>,
+    is: impl Fn(&Path, &Path) -> bool,
+) -> Option<(PathBuf, PathBuf)> {
     let options = gix::diff::Options::default().with_rewrites(Some(Rewrites {
         copies: None,
         percentage: Some(0.5),
@@ -249,7 +271,10 @@ pub(super) fn renamed_from(
             location,
             copy: false,
             ..
-        } if location.to_path().ok()? == path => Some(source_location.to_path().ok()?.to_owned()),
+        } => {
+            let (from, to) = (source_location.to_path().ok()?, location.to_path().ok()?);
+            is(from, to).then(|| (from.to_owned(), to.to_owned()))
+        }
         _ => None,
     })
 }

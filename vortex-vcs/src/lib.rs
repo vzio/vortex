@@ -382,6 +382,25 @@ impl DiffProviderRegistry {
         })
     }
 
+    /// The path in HEAD of `file` as it was in commit `id`, through the renames since; `None` when
+    /// it was deleted, or HEAD doesn't come from that commit. Not for the main thread.
+    pub fn path_today(
+        &self,
+        cwd: &Path,
+        trust_full: bool,
+        id: &str,
+        file: &Path,
+    ) -> Result<Option<PathBuf>> {
+        self.first_ok(|provider| match provider {
+            #[cfg(feature = "git")]
+            DiffProvider::Git => git::path_today(cwd, trust_full, id, file),
+            DiffProvider::None => {
+                let _ = (cwd, trust_full, id, file);
+                bail!("No diff support compiled in")
+            }
+        })
+    }
+
     /// The versions of `file` from commit `pin` to HEAD (a Folio document's pin): at the pin, then
     /// at each commit of HEAD's first-parent line after it that changed the file; the pin's and
     /// HEAD's alone when the pin isn't on that line.

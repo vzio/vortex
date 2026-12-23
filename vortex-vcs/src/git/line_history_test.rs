@@ -763,3 +763,38 @@ fn lines_without_others() {
     assert_eq!(without(vec![0..3, 5..8], &[2..6]), [0..2, 6..8]);
     assert_eq!(without(vec![4..6], &[0..4, 6..9]), [4..6]);
 }
+
+#[test]
+fn the_path_of_an_old_file_today() {
+    let repo = Repo::new();
+    let lines = long_lines();
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    repo.commit_lines("add", "old.rs", &lines);
+    let first = repo.git(&["rev-parse", "HEAD"]).trim().to_string();
+    let today = |id: &str, file: &str| {
+        super::path_today(
+            &repo.path().canonicalize().unwrap(),
+            true,
+            id,
+            &repo.abs(file),
+        )
+        .unwrap()
+    };
+    assert_eq!(today(&first, "old.rs"), Some(repo.abs("old.rs")));
+
+    // renamed twice, once on a branch that was merged
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    std::fs::create_dir_all(repo.path().join("src")).unwrap();
+    repo.git(&["mv", "old.rs", "src/new.rs"]);
+    repo.commit("rename");
+    repo.git(&["checkout", "-q", "main"]);
+    repo.commit_lines("unrelated", "other.rs", &["x"]);
+    repo.merge("merge", "side", None);
+    repo.git(&["mv", "src/new.rs", "src/newest.rs"]);
+    repo.commit("rename again");
+    assert_eq!(today(&first, "old.rs"), Some(repo.abs("src/newest.rs")));
+
+    repo.git(&["rm", "-q", "src/newest.rs"]);
+    repo.commit("delete");
+    assert_eq!(today(&first, "old.rs"), None);
+}

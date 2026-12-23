@@ -187,5 +187,5 @@ controls the diff's layout. The colours are [theme scopes](../../reference/theme
 - A query with a negation (`!word`) also matches dividers. The cursor still skips them.
 - In a shallow clone, the changes of the oldest commit cannot be shown, because its parent is not in
   the repository.
-- A diff of a commit compares versions from history, but `ret` opens the file as it is now: the line
-  may have moved, and a deleted file cannot be opened.
+- A diff of a commit compares versions from history, but `ret` opens the file as it is now: a deleted
+  file cannot be opened.
