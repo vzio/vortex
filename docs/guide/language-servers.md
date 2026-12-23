@@ -151,9 +151,9 @@ that is too narrow draws none below the line.
 │   WARN     Pyright reportUnusedExpression  Expression value is unused
 ```
 
-The pickers also list [merge conflicts](git/conflicts.md) and broken
-[Markdown links](markdown/links.md). `]d` and `[d` stop at the last and first diagnostic of the
-file. `space D` shows the files that the servers have reported on.
+The pickers also list [merge conflicts](git/conflicts.md) and broken [Markdown
+links](markdown/links.md). `]d` and `[d` stop at the last and first diagnostic of the file.
+`space D` shows the files that the servers have reported on.
 
 ## Code actions
 

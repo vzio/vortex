@@ -117,7 +117,10 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | [Configuration](reference/configuration.md) | Every setting |
 | [Keymap](reference/keymap.md) | Every default key, by mode and menu |
 | [Commands](reference/commands.md) | Every command |
+| [Languages](reference/languages.md) | `languages.toml`, language servers, formatters, adding a language |
 | [Language support](reference/language-support.md) | What Vortex can do with each language |
+| [Queries](reference/queries/README.md) | The tree-sitter queries of a language |
+| [Themes](reference/themes.md) | The built-in themes, the format, the scopes and the effects |
 | [Files](reference/files.md) | Every file that Vortex reads or writes |
 | [Command line](reference/command-line.md) | The arguments of `vx`, and the environment variables |
 
