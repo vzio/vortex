@@ -51,6 +51,7 @@ use vortex_codex_layout::sections::SectionKind;
 
 mod available;
 mod index;
+mod index_paint;
 
 /// Where Codex opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
