@@ -953,3 +953,67 @@ async fn align_selections_with_varying_columns() -> anyhow::Result<()> {
 
     Ok(())
 }
+
+/// A text, the keys typed in it, the text after them, and the error said.
+async fn assert_shell(
+    text: &str,
+    keys: &str,
+    after: &str,
+    error: Option<&str>,
+) -> anyhow::Result<()> {
+    let mut app = helpers::AppBuilder::new().with_input_text(text).build()?;
+    test_key_sequence(
+        &mut app,
+        Some(keys),
+        Some(&|app| {
+            let (view, doc) = vortex_view::current_ref!(app.editor);
+            let now = vortex_core::test::plain(doc.text().slice(..), doc.selection(view.id));
+            assert_eq!(now, after, "{keys}");
+            let said = app
+                .editor
+                .get_status()
+                .filter(|(_, severity)| **severity == vortex_core::diagnostic::Severity::Error);
+            let said = said.map(|(message, _)| message.to_string());
+            assert_eq!(said.as_deref(), error, "{keys}");
+        }),
+        false,
+    )
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn shell_output_is_standard_output() -> anyhow::Result<()> {
+    let text = "#[one|]#\n";
+    let command = "echo warning <gt>&2; echo out<ret>";
+    assert_shell(text, &format!("|{command}"), "#[out|]#\n", None).await?;
+    assert_shell(text, &format!("!{command}"), "#[out|]#one\n", None).await?;
+    assert_shell(text, &format!("<A-!>{command}"), "one#[out|]#\n", None).await?;
+    assert_shell(text, &format!(":pipe {command}"), "#[out|]#\n", None).await?;
+    assert_shell(text, &format!("<A-|>{command}"), text, None).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shell_command_that_fails_changes_nothing() -> anyhow::Result<()> {
+    let text = "#[one|]#\n#(two|)#\n";
+    let command = "echo out; echo no <gt>&2; echo good <gt>&2; false<ret>";
+    for key in ["|", "!", "<A-!>", "<A-|>", ":pipe ", ":insert-output "] {
+        assert_shell(text, &format!("{key}{command}"), text, Some("no good")).await?;
+    }
+    // for the second selection only
+    let error = Some("Shell command failed: status 1");
+    assert_shell(text, "|grep one<ret>", text, error).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn keep_pipe_goes_by_success() -> anyhow::Result<()> {
+    let text = "#[one|]#\n#(two|)#\n";
+    assert_shell(
+        text,
+        "$echo hm <gt>&2; grep two<ret>",
+        "one\n#[two|]#\n",
+        None,
+    )
+    .await?;
+    let error = Some("No selections remaining");
+    assert_shell(text, "$ls /nonexistent<ret>", text, error).await
+}

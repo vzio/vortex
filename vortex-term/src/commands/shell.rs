@@ -59,19 +59,28 @@ pub(super) fn shell_keep_pipe(cx: &mut Context) {
     });
 }
 
+/// The standard output of a command, or an error with its error output when it fails.
 pub(super) fn shell_impl(
     shell: &[String],
     cmd: &str,
     input: Option<Rope>,
 ) -> anyhow::Result<Tendril> {
-    tokio::task::block_in_place(|| vortex_lsp::block_on(shell_impl_async(shell, cmd, input)))
+    let output =
+        tokio::task::block_in_place(|| vortex_lsp::block_on(shell_output(shell, cmd, input)))?;
+    if !output.stderr.is_empty() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        log::debug!("Command printed to stderr: {stderr}");
+    }
+    ensure!(output.status.success(), shell_failure(&output));
+    Ok(Tendril::from(String::from_utf8_lossy(&output.stdout)))
 }
 
-pub(super) async fn shell_impl_async(
+/// Runs a command to its end.
+pub(super) async fn shell_output(
     shell: &[String],
     cmd: &str,
     input: Option<Rope>,
-) -> anyhow::Result<Tendril> {
+) -> anyhow::Result<std::process::Output> {
     use std::process::Stdio;
     use tokio::process::Command;
     ensure!(!shell.is_empty(), "No shell set");
@@ -114,24 +123,22 @@ pub(super) async fn shell_impl_async(
         process.wait_with_output().await?
     };
 
-    let output = if !output.status.success() {
-        if output.stderr.is_empty() {
-            match output.status.code() {
-                Some(exit_code) => bail!("Shell command failed: status {}", exit_code),
-                None => bail!("Shell command failed"),
-            }
-        }
-        String::from_utf8_lossy(&output.stderr)
-        // Prioritize `stderr` output over `stdout`
-    } else if !output.stderr.is_empty() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        log::debug!("Command printed to stderr: {stderr}");
-        stderr
-    } else {
-        String::from_utf8_lossy(&output.stdout)
-    };
+    Ok(output)
+}
 
-    Ok(Tendril::from(output))
+/// Why the command failed, in one line: what it wrote to its error output, or its status.
+pub(super) fn shell_failure(output: &std::process::Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let lines = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
+    let message = lines.collect::<Vec<_>>().join(" ");
+    match output.status.code() {
+        _ if !message.is_empty() => message,
+        Some(code) => format!("Shell command failed: status {code}"),
+        None => "Shell command failed".to_string(),
+    }
 }
 
 pub(super) fn shell(cx: &mut compositor::Context, cmd: &str, behavior: &ShellBehavior) {
