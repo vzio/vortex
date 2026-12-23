@@ -441,6 +441,12 @@ impl DiffProviderRegistry {
         self.first_ok(|provider| provider.set_index_file(file, contents, trust_full))
     }
 
+    /// Stages all of `file` as it is on disk, as `git add` does. Refused for a file with an
+    /// unresolved merge conflict that still has conflict markers.
+    pub fn stage_file(&self, file: &Path, trust_full: bool) -> Result<()> {
+        self.first_ok(|provider| provider.stage_file(file, trust_full))
+    }
+
     /// Sets the index version of `file` to its HEAD version, or removes it from the index when
     /// HEAD doesn't have it.
     pub fn reset_index_file(&self, file: &Path, trust_full: bool) -> Result<()> {
@@ -686,6 +692,14 @@ impl DiffProvider {
         match self {
             #[cfg(feature = "git")]
             Self::Git => git::stage::set_index_file(file, contents, trust_full),
+            Self::None => bail!("no git support"),
+        }
+    }
+
+    fn stage_file(&self, file: &Path, trust_full: bool) -> Result<()> {
+        match self {
+            #[cfg(feature = "git")]
+            Self::Git => git::stage::stage_file(file, trust_full),
             Self::None => bail!("no git support"),
         }
     }

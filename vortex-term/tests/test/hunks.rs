@@ -651,3 +651,58 @@ async fn the_help_of_the_diff_lists_y() {
         .unwrap_or_else(|| panic!("no yank in the help: {rows:#?}"));
     assert!(row.contains("│ y "), "{row:?}");
 }
+
+/// Git takes a file that has an index entry for resolved: only staging the whole file, without
+/// conflict markers, may do that to a conflicted one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conflicted_file_is_only_staged_whole_and_resolved() {
+    let Some(_) = enter("a_conflicted_file_is_only_staged_whole_and_resolved") else {
+        return;
+    };
+    let original = lines("line ", 20);
+    write("a.txt", &original);
+    commit_all("Add a.txt");
+    git(&cwd(), "", &["checkout", "-q", "-b", "other"]);
+    write("a.txt", &change(&original, 3, "theirs"));
+    commit_all("Change it there");
+    git(&cwd(), "", &["checkout", "-q", "-"]);
+    write("a.txt", &change(&original, 3, "ours"));
+    commit_all("Change it here");
+    // it stops at the conflict
+    let merge = std::process::Command::new("git")
+        .current_dir(cwd())
+        .args(["merge", "-q", "other"])
+        .output()
+        .unwrap();
+    assert!(!merge.status.success(), "{merge:?}");
+    write("a.txt", &change(&read("a.txt"), 15, "fifteen"));
+    let stages = || git(&cwd(), "", &["ls-files", "--stage"]);
+    let conflicted = stages();
+    assert_eq!(conflicted.lines().count(), 3, "{conflicted}");
+
+    let mut session = Session::open_uncommitted(1).await;
+    session.open_diff(0).await;
+    let refused =
+        "a.txt has an unresolved merge conflict: only the whole file can be staged, once \
+                   it is resolved";
+    let markers = "a.txt still has a conflict marker at line 3: resolve it first";
+    for (key, message) in [
+        ("s", refused),
+        ("u", refused),
+        ("U", refused),
+        ("S", markers),
+    ] {
+        session.keys(key).await;
+        assert_eq!(status(&session.app), message, "{key}");
+        assert_eq!(stages(), conflicted, "{key}");
+    }
+
+    write("a.txt", &change(&original, 3, "both"));
+    session.keys("S").await;
+    // the diff was of the file as it was
+    assert_eq!(status(&session.app), "a.txt changed: try again");
+    session.keys("S").await;
+    assert_eq!(status(&session.app), "Staged a.txt");
+    assert_eq!(stages().lines().count(), 1);
+    assert!(cached().contains("+both"));
+}

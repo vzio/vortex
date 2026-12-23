@@ -106,14 +106,7 @@ pub(crate) fn run(
         }
         (Op::Stage, scope) => {
             for path in paths(&staging.change) {
-                let contents = match std::fs::read(&path) {
-                    Ok(contents) => Some(contents),
-                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-                    Err(err) => bail!("failed to read {}: {err}", relative(&path)),
-                };
-                editor
-                    .diff_providers
-                    .set_index_file(&path, contents.as_deref(), trust_full)?;
+                editor.diff_providers.stage_file(&path, trust_full)?;
             }
             Ok(Outcome::Done(format!("Staged {}", what(&scope))))
         }
