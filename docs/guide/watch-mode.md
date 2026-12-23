@@ -27,7 +27,7 @@ is on, its keys come before the other keys.
 | `:watch` | Enters watch mode. While it is on, leaves it, like `esc` |
 | `vx --watch [FOLDER]` | Starts Vortex in watch mode, in the folder when one is given |
 | `:watch-stop` | Stops the session: the tree is no longer watched. Its changes stay |
-| `:watch-clear` | Forgets the session: its markers go, and `n`/`N` search again |
+| `:watch-clear` | Forgets the session: its markers go, and `n`/`N` search again. Without a session, it says `no watch session` |
 | `:watch-changes` | Lists the changes of the session |
 
 `:watch` is also in the command palette (`space ?`), and `w` on the [dashboard](dashboard.md) does

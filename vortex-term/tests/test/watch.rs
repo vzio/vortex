@@ -487,6 +487,16 @@ async fn a_lockfile_is_listed_collapsed_and_neither_followed_nor_counted() {
     assert!(rows[1].contains("a.txt"), "{rows:#?}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn clearing_without_a_watch_session_says_that_there_is_none() {
+    let Some(_) = enter("clearing_without_a_watch_session_says_that_there_is_none") else {
+        return;
+    };
+    let mut session = Session::new();
+    session.keys(":watch-clear<ret>").await;
+    assert_eq!(status(&session.app), "no watch session");
+}
+
 // 4. Bursts
 
 #[tokio::test(flavor = "multi_thread")]
