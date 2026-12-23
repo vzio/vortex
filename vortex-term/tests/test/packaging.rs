@@ -24,6 +24,29 @@ fn vx(home: &Path, args: &[&str]) -> String {
 }
 
 #[test]
+fn help_lists_wait() {
+    let home = tempfile::tempdir().unwrap();
+    let help = vx(home.path(), &["--help"]);
+    assert!(help.contains("--wait"), "{help}");
+}
+
+#[test]
+fn health_links_to_the_documentation_of_vortex() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config/vortex");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("config.toml"),
+        "[editor]\nclipboard-provider = \"none\"\n",
+    )
+    .unwrap();
+    let health = vx(home.path(), &["--health", "clipboard"]);
+    assert!(health.contains("Not installed"), "{health}");
+    let link = "https://github.com/vzio/vortex/blob/main/docs/guide/registers.md#the-clipboard";
+    assert!(health.contains(link), "{health}");
+}
+
+#[test]
 fn a_local_grammar_builds_where_there_is_no_grammars_folder() {
     let home = tempfile::tempdir().unwrap();
     let config = home.path().join("config/vortex");
