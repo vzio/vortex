@@ -147,13 +147,13 @@ A feature is a module of its own that registers itself: its hooks in the ordered
 `ScreenType` and a `ScreenUi`, its modes as an `EditorMode` (`vortex-term/src/modes.rs`), its
 commands in the table of `vortex-term/src/commands.rs`, each with the `Effect` it has
 (`vortex-term/src/commands/effect.rs`). Its state is in `Editor::extensions` or
-`Document::extensions` (`vortex-view/src/extensions.rs`), not in statics. `docs/architecture.md`
+`Document::extensions` (`vortex-view/src/extensions.rs`), not in statics. `docs/development/architecture.md`
 says how it all fits and how to add one. The table says where each feature's code is, the paragraphs
 after it which core files it still changes:
 
 | Feature | Modules |
 | --- | --- |
-| The shape of the core | `docs/architecture.md`, `vortex-term/tests/core_guard.rs` (state in statics, kinds of screens, long files), `vortex-term/tests/still.rs` (a still screen wakes nothing) |
+| The shape of the core | `docs/development/architecture.md`, `vortex-term/tests/core_guard.rs` (state in statics, kinds of screens, long files), `vortex-term/tests/still.rs` (a still screen wakes nothing) |
 | The status line rule | `vortex-term/tests/status_line_guard.rs` (the test that keeps key hints out of it) |
 | The mode bar | `vortex-term/src/modes.rs` (the `EditorMode` trait and the list `MODES`: which mode is on, leaving it, `restore_editing`, the mode's screen), `vortex-term/tests/test/modes.rs`, `vortex-term/src/ui/modebar.rs` (segments, the layout and its truncation, badges, the mouse), `Layer`, `Keymaps::layer_get` and `layer_reverse_map` in `vortex-term/src/keymap.rs`, `layers()` in `vortex-term/src/keymap/default.rs`, `RawKeys` in `vortex-term/src/config.rs` (`[keys.watch]`, `[keys.debug]`), debug mode's bar in `vortex-term/src/debug/bar.rs` |
 | Menus and key help | the `["group"]` form of `keymap!` in `vortex-term/src/keymap/macros.rs`, `KeyTrieNode::groups` and `grouped_infobox` in `vortex-term/src/keymap.rs`, `Info::grouped` in `vortex-view/src/info.rs`, `vortex-term/src/ui/keyhelp.rs` (the `?` overlay), `with_help`, `key_help`, `without_header` and `with_info` in `vortex-term/src/ui/picker/options.rs`, `vortex-term/tests/test/menus.rs` |

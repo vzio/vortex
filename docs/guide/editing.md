@@ -80,7 +80,7 @@ Typing `(`, `[`, `{`, `"`, `'` or a backtick adds the closing one, with the curs
 - `backspace` between the two deletes both.
 - A space typed between a pair adds one on each side.
 
-[`auto-pairs`](../reference/configuration.md#editorauto-pairs) turns this off or changes the pairs,
+[`auto-pairs`](../reference/configuration.md#editing) turns this off or changes the pairs,
 also [per language](../reference/languages.md).
 
 ### The tab key
@@ -312,7 +312,7 @@ In [`[editor]`](../reference/configuration.md#editor):
 - `shell`: the shell that runs the commands above.
 - `default-yank-register`: the register used when you name none.
 
-The tables [`[editor.auto-pairs]`](../reference/configuration.md#editorauto-pairs) and
+The tables [`[editor.auto-pairs]`](../reference/configuration.md#editing) and
 [`[editor.smart-tab]`](../reference/configuration.md#editorsmart-tab) set the pairs and the tab key.
 
 ## Limitations

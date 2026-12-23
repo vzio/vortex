@@ -104,7 +104,8 @@ any anchor. It is useful for any file, not only Markdown. A wiki link whose name
 counts for each of them.
 
 The rows are `file:line` and the line's text, one for each link, and the preview shows the line.
-`ret` opens it and `?` lists the keys. The top row says `links to` and the file.
+`ret` opens it, `esc` closes the list and `?` shows the keys. The top row says `links to` and the
+file.
 
 The work tree is read again each time the picker opens, with unsaved changes of open buffers
 included. Rows appear as they are found, and closing the picker stops the search.

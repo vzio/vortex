@@ -166,7 +166,7 @@ one, and a new line is indented like the last. Replay rather than reason.
 
 ## Fork conventions
 
-- **The core names no feature, screen or mode.** Read [docs/architecture.md](docs/architecture.md)
+- **The core names no feature, screen or mode.** Read [docs/development/architecture.md](docs/development/architecture.md)
   before you add or move code; "Adding a feature" there is the steps. In short:
   - A feature is a module of its own in `vortex-term/src/` and lines in `features.rs`, the ordered
     list of who does what when: `when => what`, with a `when` that costs nothing. A moment the core

@@ -1,7 +1,8 @@
 # Keymap
 
 Every default key, by mode and by menu. [Changing keys](../guide/key-bindings.md) explains how to
-bind others, and how the names of keys are written.
+bind others, and how the names of keys are written. The keys of [screens and
+lists](#screens-and-lists), such as a diff or the file tree, are on their pages.
 
 A key that opens a menu waits for the next key; the menu shows what can follow. In normal mode,
 these keys open one:
@@ -686,3 +687,27 @@ on.
 | `esc` | Leave debug mode (the session goes on) | `debug_leave` |
 
 <!-- end -->
+
+## Screens and lists
+
+The keys of a screen or of a list are fixed, and `?` shows them there. They are listed on its page:
+
+| Where | Page |
+| --- | --- |
+| Pickers, and the lists that open in normal mode | [Pickers](../guide/pickers.md) |
+| Prompts and the command line | [Pickers](../guide/pickers.md#keys-in-a-prompt) |
+| Menus, such as completion | [The interface](../guide/interface.md#popups) |
+| The dashboard | [Dashboard](../guide/dashboard.md) |
+| The file tree | [The file tree](../guide/file-tree.md) |
+| History and bookmarks | [History and bookmarks](../guide/history-and-bookmarks.md) |
+| The hex view and the memory view | [Hex view](../guide/hex-view.md) |
+| A Markdown page | [Render mode](../guide/markdown/render-mode.md) |
+| The files that a link can lead to, and backlinks | [Links](../guide/markdown/links.md) |
+| A diff | [Diff view](../guide/git/diff-view.md) |
+| The commit log, line history and file history | [Commit log](../guide/git/commit-log.md) |
+| Lists of changes | [Uncommitted changes](../guide/git/uncommitted-changes.md) |
+| Worktrees | [Worktrees](../guide/git/worktrees.md) |
+| Terminals | [Terminals](../guide/terminals.md) |
+| The debug panel | [The debug panel](../guide/debugging/panel.md) |
+| Codex: the Index and the Atlas | [Codex](../guide/codex/README.md) |
+| A Folio | [Folios](../guide/codex/folios.md) |

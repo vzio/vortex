@@ -132,6 +132,7 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | --- | --- |
 | [Contributing](development/contributing.md) | Setting up, the checks, what a pull request needs |
 | [Design principles](development/design-principles.md) | What Vortex is, and what it is not |
+| [Architecture](development/architecture.md) | How Vortex is built, and where a new piece goes |
 | [Modules](development/modules.md) | Which files each feature lives in |
 | [Testing](development/testing.md) | The kinds of tests, and how to write one |
 | [Practice exercises](development/practice-exercises.md) | Writing an exercise for `:practice` |
