@@ -9,7 +9,9 @@ use vortex_dap::{registry::DebugAdapterId, Client, StackFrame, Thread, ThreadId}
 use vortex_view::{
     debug::{
         spectator::{short_path, OriginRules},
-        state_label, Status,
+        state_label,
+        stops::Moment,
+        Status,
     },
     Editor,
 };
@@ -47,6 +49,7 @@ fn is_stopped(state: Option<&String>, stopped: bool) -> bool {
 /// thread there is nothing to pick.
 pub fn open(cx: &mut Context, callback_fn: impl Fn(&mut Editor, &Thread) + Send + 'static) {
     let stopped = matches!(cx.editor.debug.status, Status::Stopped { .. });
+    let asked = cx.editor.debug.stops.now();
     let debugger = debugger!(cx.editor);
     let session = debugger.id();
     let requester = debugger.requester();
@@ -78,7 +81,7 @@ pub fn open(cx: &mut Context, callback_fn: impl Fn(&mut Editor, &Thread) + Send 
                     callback_fn(editor, &threads[0]);
                     return;
                 }
-                keep(editor, session, stacks);
+                keep(editor, session, stacks, asked);
                 let Some(rows) = rows(editor, session, threads) else {
                     return;
                 };
@@ -91,13 +94,22 @@ pub fn open(cx: &mut Context, callback_fn: impl Fn(&mut Editor, &Thread) + Send 
 }
 
 /// Keeps the stacks just loaded, so that choosing a thread is immediate.
-fn keep(editor: &mut Editor, session: DebugAdapterId, stacks: HashMap<ThreadId, Vec<StackFrame>>) {
-    let Some(client) = editor.debug.adapters.get_client_mut(session) else {
+fn keep(
+    editor: &mut Editor,
+    session: DebugAdapterId,
+    stacks: HashMap<ThreadId, Vec<StackFrame>>,
+    asked: Moment,
+) {
+    let debug = &mut editor.debug;
+    let Some(client) = debug.adapters.get_client_mut(session) else {
         return;
     };
     for (thread, frames) in stacks {
-        // one that runs again has left the place
-        if client.thread_states.get(&thread).map(String::as_str) != Some("running") {
+        // one that runs again, or has stopped again, has left the place
+        let key = super::spectator_key(session, thread);
+        if !debug.stops.stopped_since(key, asked)
+            && client.thread_states.get(&thread).map(String::as_str) != Some("running")
+        {
             client.stack_frames.entry(thread).or_insert(frames);
         }
     }

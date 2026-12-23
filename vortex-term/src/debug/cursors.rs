@@ -50,6 +50,9 @@ struct ThreadCursor {
     frozen: bool,
 }
 
+/// Threads by their index on the lineline, each with its last hit.
+type Places = Vec<(usize, Option<Counter>)>;
+
 /// The cursors of the frame being drawn.
 #[derive(Default)]
 struct Cursors {
@@ -57,7 +60,7 @@ struct Cursors {
     files: Vec<(PathBuf, Vec<ThreadCursor>)>,
     hidden: usize,
     /// Where the threads were at the counter rewind shows: read from the record once.
-    then: Option<(Counter, Vec<(usize, Option<Counter>)>)>,
+    then: Option<(Counter, Places)>,
     /// The cells drawn, for the mouse.
     cells: RefCell<Vec<(u16, u16, ThreadKey)>>,
 }
@@ -207,19 +210,29 @@ impl Cursors {
         }
     }
 
-    /// The thread followed is where the editor shows it, whatever code that is.
+    /// The thread followed is always drawn: at its first frame in code playback follows (one
+    /// waiting in libc stands where it waits), else where it is, whatever code that is.
     fn add_followed(&mut self, editor: &Editor, key: ThreadKey) {
         let debug = &editor.debug;
         let snapshot = debug.spectator.history.current();
-        let frame = match snapshot {
-            Some(snapshot) => snapshot.frames.first(),
-            None => {
-                let client = debug.adapters.get_client(key.session);
-                client
-                    .and_then(|client| client.stack_frames.get(&key.thread)?.first())
-                    .or_else(|| editor.current_stack_frame())
-            }
+        let frames = match snapshot {
+            Some(snapshot) => Some(&snapshot.frames),
+            None => debug
+                .adapters
+                .get_client(key.session)
+                .and_then(|client| client.stack_frames.get(&key.thread)),
         };
+        let rules = playback::origin_rules(editor, key.session);
+        let frame = frames.and_then(|frames| {
+            frames
+                .iter()
+                .find(|frame| debug.spectator.follow.allows(rules.classify(frame)))
+                .or(frames.first())
+        });
+        let frame = frame.or_else(|| match snapshot {
+            Some(_) => None,
+            None => editor.current_stack_frame(),
+        });
         let Some((path, line)) = frame.and_then(place_of) else {
             self.hidden += 1;
             return;
