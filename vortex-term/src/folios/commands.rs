@@ -1,5 +1,5 @@
-//! The commands of Folio documents (see FORK.md, "Folio documents"), and what `:w` does to one: its
-//! pin, and the text of the snippets whose files have uncommitted changes.
+//! The commands of Folio documents (see docs/guide/codex/folio-documents.md), and what `:w` does to
+//! one: its pin, and the text of the snippets whose files have uncommitted changes.
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};

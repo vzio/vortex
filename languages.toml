@@ -1052,7 +1052,7 @@ indent = { tab-width = 2, unit = "  " }
 [language.debugger]
 name = "js-debug-dap"
 transport = "tcp"
-# js-debug's dapDebugServer.js, run by node: FORK.md ("The debugger") says how to install it
+# js-debug's dapDebugServer.js, run by node: docs/guide/debugging/adapters.md says how to install it
 command = "js-debug-dap"
 # spectator mode: frames whose path contains these are the runtime's (std) or a library's (lib)
 std-paths = ["node:", "<node_internals>"]
@@ -1109,7 +1109,7 @@ indent = { tab-width = 2, unit = "  " }
 [language.debugger]
 name = "js-debug-dap"
 transport = "tcp"
-# js-debug's dapDebugServer.js, run by node: FORK.md ("The debugger") says how to install it
+# js-debug's dapDebugServer.js, run by node: docs/guide/debugging/adapters.md says how to install it
 command = "js-debug-dap"
 # spectator mode: frames whose path contains these are the runtime's (std) or a library's (lib)
 std-paths = ["node:", "<node_internals>"]

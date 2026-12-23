@@ -67,5 +67,5 @@ The files get an attestation of where they were built.
 To try the workflow without releasing, push a branch named `patch/ci-release-NAME`, or open a pull
 request that changes the workflow. The files are then kept with the run instead of being published.
 
-`CHANGELOG.md` is the changelog of Helix up to the commit that Vortex started from. Releases of
+`CHANGELOG.md` is the changelog of upstream Helix up to the commit that Vortex started from. Releases of
 Vortex are described on their GitHub pages.

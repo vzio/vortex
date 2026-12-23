@@ -1,4 +1,4 @@
-//! The dashboard (see FORK.md, "Dashboard"): the main menu `vx` and `vx <folder>` open on, and
+//! The dashboard (see docs/guide/dashboard.md): the main menu `vx` and `vx <folder>` open on, and
 //! `:dashboard` brings back. A logo, the project's git state and languages, and the actions to
 //! start with, each a key.
 //!

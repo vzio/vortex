@@ -23,8 +23,8 @@ pub struct Decorations {
     pub inlay_hints_outdated: bool,
     /// Jump label overlays for each view.
     pub jump_labels: HashMap<ViewId, Vec<Overlay>>,
-    /// Marks drawn on characters that may hide (in a Folio document's shell blocks, see FORK.md,
-    /// "Running commands"), kept by the application as the text changes.
+    /// Marks drawn on characters that may hide (in a Folio document's shell blocks, see
+    /// docs/guide/codex/running-commands.md), kept by the application as the text changes.
     pub char_marks: CharMarks,
     /// LSP document highlights for each view, stored as char ranges.
     pub document_highlights: HashMap<ViewId, DocumentHighlights>,

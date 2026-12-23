@@ -312,9 +312,9 @@ fn block_text(name: &str, description: Option<&str>, keys: &str) -> String {
 }
 
 const HEADER: &str = "\
-# Vortex's saved macros (see FORK.md, \"Saved macros\"). `:save-macro` and `:delete-macro`
-# add and remove [[macro]] tables; edit them as you like. `keys` are in the keymap's notation;
-# a text pasted from the literal register while recording is <paste_after \"text\">.
+# Vortex's saved macros. `:save-macro` and `:delete-macro` add and remove [[macro]] tables; edit
+# them as you like. `keys` are in the keymap's notation; a text pasted from the literal register
+# while recording is <paste_after \"text\">.
 ";
 
 /// The text of a file with the macro `name` set to `keys` (replacing one of that name, its

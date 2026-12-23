@@ -1,5 +1,5 @@
-//! Markdown links (see FORK.md, "Markdown links"): built in, as Markdown is in every repository and
-//! needs no language server.
+//! Markdown links (see docs/guide/markdown/links.md): built in, as Markdown is in every repository
+//! and needs no language server.
 //!
 //! - [`parse`]: the links and headings of a text (pulldown-cmark: links in code don't count).
 //! - [`resolve`]: the one resolver, from a link to its file and heading.

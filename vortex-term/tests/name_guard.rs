@@ -21,6 +21,14 @@ const ALLOWED_FILES: &[(&str, &str)] = &[
     ),
     ("vortex-term/tests/name_guard.rs", "this test"),
     (
+        "docs/credits.md",
+        "the credits of upstream, its people and its documentation",
+    ),
+    (
+        "docs/getting-started/coming-from-helix.md",
+        "the page for people who come from upstream",
+    ),
+    (
         "helix_theme.toml",
         "upstream's default theme, built in under its own name",
     ),
@@ -32,6 +40,10 @@ const ALLOWED_FILES: &[(&str, &str)] = &[
 
 /// Text that may name upstream wherever it appears (case-sensitive, within a line).
 const ALLOWED_TEXT: &[(&str, &str)] = &[
+    (
+        r"(\[?(Coming from )?Helix\]\()?[\w./-]*\bcoming-from-helix\.md\b",
+        "links to the page for people who come from upstream",
+    ),
     (
         r"\[[^\]]*\]\([A-Za-z][A-Za-z0-9+.-]*://[^)\s]*\)",
         "markdown links to upstream and to other people's projects: their names and URLs",
@@ -54,10 +66,6 @@ const ALLOWED_TEXT: &[(&str, &str)] = &[
          other software's Helix modes",
     ),
     (
-        r"\bhelix[-_]<crate>",
-        "FORK.md's history of the crate rename",
-    ),
-    (
         r#""helix"|`helix`|\bhelix_theme\.toml\b"#,
         "upstream's default theme, built in under its own name, `helix`",
     ),
@@ -65,6 +73,16 @@ const ALLOWED_TEXT: &[(&str, &str)] = &[
 
 /// Lines of some files that may name upstream: (path prefix, line pattern, why).
 const ALLOWED_LINES: &[(&str, &str, &str)] = &[
+    (
+        "docs/reference/files.md",
+        r"`helix-config-hint-given`|\ba Helix one exists\b|^Helix's folders\.$",
+        "the hint for people coming from Helix, and the file that remembers it",
+    ),
+    (
+        "docs/reference/themes.md",
+        r"^\| `helix` \| The default theme of Helix \|$",
+        "upstream's default theme, built in under its own name",
+    ),
     (
         "runtime/themes/",
         r"^#.*(\b(for|to) (the )?Helix\b|Helix('s \w+)? (theme|port)\b|team will update Helix|catppuccin/helix)",

@@ -1,5 +1,5 @@
-//! What render mode draws for a Folio document (see FORK.md, "Folio documents"), and where `Enter`
-//! on its snippets and references goes.
+//! What render mode draws for a Folio document (see docs/guide/codex/folio-documents.md), and where
+//! `Enter` on its snippets and references goes.
 //!
 //! - **The pin** shows as `pinned at a1b2c3d` (`+ uncommitted`).
 //! - **A snippet** shows its caption (the reference and the pin) as a link, its mark (`changed

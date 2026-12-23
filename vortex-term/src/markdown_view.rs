@@ -1,11 +1,10 @@
-//! The Markdown render mode (see FORK.md, "Markdown render mode"): a Markdown buffer shown as a
+//! The Markdown render mode (see docs/guide/markdown/render-mode.md): a Markdown buffer shown as a
 //! rendered, read-only page, one key away from its source.
 //!
-//! It isn't a buffer: it is a screen ([`KIND`], see FORK.md, "Screens") that covers
+//! It isn't a buffer: it is a screen ([`KIND`], see docs/guide/windows-and-screens.md) that covers
 //! the text window of its source, and [`crate::screens`] draws it in that window and routes its
-//! keys. `V`, `Esc` or `ga` close it and the window shows the source again; a key that edits
-//! (`i`, `o`, `c`, `d`...) puts the source's cursor at the reading line, closes the page and runs
-//! there.
+//! keys. `V`, `Esc` or `ga` close it and the window shows the source again; a key that edits (`i`,
+//! `o`, `c`, `d`...) puts the source's cursor at the reading line, closes the page and runs there.
 //!
 //! Keys: watch and debug mode's first (`screens::modes_first`), then its own
 //! ([`MarkdownView::handle_key`]: `]`, `[`, `t`, `Tab`, `Enter`, `?`, `Esc`); then the keymap,

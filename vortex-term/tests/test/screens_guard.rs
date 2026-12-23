@@ -1086,7 +1086,8 @@ fn picker_is_open(rig: &Rig) -> bool {
         .any(|row| row.contains('┌'))
 }
 
-/// `Space b` and `Space f` on a focused screen open the pickers (FORK.md, "The keys on a screen").
+/// `Space b` and `Space f` on a focused screen open the pickers
+/// (docs/guide/windows-and-screens.md).
 async fn pickers_open(rig: &mut Rig) {
     for keys in ["<space>b", "<space>f"] {
         rig.send(keys).await;
