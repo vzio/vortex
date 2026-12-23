@@ -220,6 +220,9 @@ pub fn start_index(editor: &mut Editor, index: usize) -> anyhow::Result<()> {
     let previous = with(editor, |session| {
         session.restore_count = false;
         session.count_before_prompt = None;
+        // the last attempt's, when its buffer was closed before this one started
+        session.count_before_key = 0;
+        session.commands_before_key = 0;
         let previous = session.attempt.replace(Attempt {
             exercise: index,
             doc: doc_id,
