@@ -139,7 +139,7 @@ that one would refuse to. `tab` completes names and arguments.
 | `:tree-sitter-scopes` |  | Show the kinds of the syntax nodes around the cursor. |
 | `:tree-sitter-subtree` | `:ts-subtree` | Display the smallest tree-sitter subtree that spans the primary selection, primarily for debugging queries. |
 | `:tutor` |  | Open the tutorial. |
-| `:update` | `:u` | Write changes only if the file has been modified.<br>`--no-format`: skip auto-formatting |
+| `:update` | `:u` | Write changes only if the file has been modified.<br>`--no-format`: skip auto-formatting<br>`--no-code-actions`: skip code actions on save |
 | `:vortex` |  | Show only the dashboard's vortex, as dashboard-background moves it (off shows it still). |
 | `:vsplit` | `:vs` | Open the file in a vertical split. |
 | `:vsplit-new` | `:vnew` | Open a scratch buffer in a vertical split. |
