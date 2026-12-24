@@ -151,6 +151,18 @@ impl Target {
         Ok(())
     }
 
+    /// Refuses a file that the index doesn't have because it is in a merge conflict that our side
+    /// has no version for: it is no untracked file.
+    fn ensure_untracked(&self) -> Result<()> {
+        ensure!(
+            self.index_entry()?.is_some() || !self.in_conflict()?,
+            "{} has a merge conflict and your side has no version of it: stage the file to keep it, \
+             or delete it and stage that",
+            self.rela.display()
+        );
+        Ok(())
+    }
+
     fn git(&self) -> Result<Command> {
         let work_dir = self.repo.workdir().context("repo has no worktree")?;
         let mut cmd = Command::new("git");
@@ -221,6 +233,12 @@ pub fn index_file(file: &Path, trust_full: bool) -> Result<Option<Vec<u8>>> {
 /// [`reset_index_file`] do.
 pub fn no_conflict(file: &Path, trust_full: bool) -> Result<()> {
     Target::new(file, trust_full)?.ensure_no_conflict()
+}
+
+/// Refuses a file that [`index_file`] finds no version of though it isn't untracked: one in a merge
+/// conflict that our side deleted, or that only theirs added.
+pub fn ensure_untracked(file: &Path, trust_full: bool) -> Result<()> {
+    Target::new(file, trust_full)?.ensure_untracked()
 }
 
 /// Sets the index version of `file` to `contents` (working-tree form), or removes `file` from the

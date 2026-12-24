@@ -3,7 +3,7 @@
 //! nothing contacts a remote and nothing is written.
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
     time::SystemTime,
@@ -459,15 +459,21 @@ impl Repo {
             .index_worktree_rewrites(None);
         let mut changes = Changes::default();
         let mut files = Vec::new();
+        // a file in conflict that our side deleted is found as a conflict, and as a file that the
+        // index doesn't know
+        let (mut conflicts, mut untracked) = (HashSet::new(), HashSet::new());
         for item in platform.into_iter(Vec::new())? {
             let item = item?;
+            let location = item.location().to_owned();
             if let Ok(path) = gix::path::try_from_bstr(item.location()) {
                 files.push(self.work_dir.join(path));
             }
             match item {
                 StatusItem::TreeIndex(_) => changes.staged += 1,
                 StatusItem::IndexWorktree(Item::Modification { status, .. }) => match status {
-                    EntryStatus::Conflict { .. } => {}
+                    EntryStatus::Conflict { .. } => {
+                        conflicts.insert(location);
+                    }
                     EntryStatus::IntentToAdd => changes.untracked += 1,
                     EntryStatus::Change(_) => changes.unstaged += 1,
                     EntryStatus::NeedsUpdate(_) => {}
@@ -475,11 +481,12 @@ impl Repo {
                 StatusItem::IndexWorktree(Item::DirectoryContents { entry, .. })
                     if entry.status == gix::dir::entry::Status::Untracked =>
                 {
-                    changes.untracked += 1
+                    untracked.insert(location);
                 }
                 StatusItem::IndexWorktree(_) => {}
             }
         }
+        changes.untracked += untracked.difference(&conflicts).count();
         let modified = newest(
             files
                 .into_iter()

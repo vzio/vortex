@@ -330,6 +330,31 @@ fn rebase_with_conflicts() {
     assert_eq!(repo.changes().unwrap(), Changes::default());
 }
 
+/// A file in conflict that our side deleted, or that only theirs has, isn't in the index as a file:
+/// it is no untracked one all the same.
+#[test]
+fn conflicts_without_our_version_are_not_untracked() {
+    let tmp = empty_git_repo();
+    let dir = tmp.path();
+    write(dir, "one.txt", "base\n");
+    write(dir, "two.txt", "base\n");
+    create_commit_with_message(dir, true, "base");
+    git(dir, &["checkout", "-b", "side"]);
+    write(dir, "one.txt", "side\n");
+    create_commit_with_message(dir, true, "side");
+    git(dir, &["checkout", "main"]);
+    git(dir, &["rm", "-q", "one.txt"]);
+    create_commit_with_message(dir, true, "main");
+    git_fails(dir, &["merge", "side"]);
+    assert!(dir.join("one.txt").exists());
+    write(dir, "new.txt", "new\n");
+    let changes = open(dir).changes().unwrap();
+    assert_eq!(
+        (changes.staged, changes.unstaged, changes.untracked),
+        (0, 0, 1)
+    );
+}
+
 #[test]
 fn merge_with_conflicts() {
     let tmp = diverged();

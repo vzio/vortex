@@ -1325,6 +1325,7 @@ pub(crate) fn reject(editor: &mut Editor) -> anyhow::Result<Rejection> {
         staging::undo_hunk(&base_text, &text, &line_hunk(hunk))
     });
     if created && reverted.is_empty() {
+        editor.diff_providers.ensure_untracked(&path, trust_full)?;
         return Ok(Rejection::ConfirmDelete(path));
     }
     anyhow::ensure!(reverted != work, "{shown} has nothing to reject there");

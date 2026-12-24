@@ -209,6 +209,7 @@ pub(crate) fn run(
                 if path.symlink_metadata().is_err() {
                     return Ok(is_staged());
                 }
+                editor.diff_providers.ensure_untracked(&path, trust_full)?;
                 if !matches!(scope, Scope::Lines(_)) {
                     // untracked: git has no version of it to go back to
                     return Ok(Outcome::ConfirmDelete(path));
@@ -240,6 +241,9 @@ pub(crate) fn run(
 
 /// Deletes the untracked file at `path`, closing its buffer.
 pub(crate) fn delete_untracked(editor: &mut Editor, path: &Path) -> Result<String> {
+    // a merge may have stopped on it since the question
+    let trust_full = trust_full(editor, path);
+    editor.diff_providers.ensure_untracked(path, trust_full)?;
     if let Some(doc) = editor.document_by_path(path) {
         ensure!(
             !doc.is_modified(),

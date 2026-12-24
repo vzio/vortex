@@ -144,8 +144,11 @@ Delete untracked src/new_idea.rs? (y/n)
 
 In a file with an unresolved merge [conflict](conflicts.md), `s`, `u` and `U` are refused, with
 or without a selection, because git takes a file with a version in the index as resolved. Resolve
-the conflict, then stage the whole file with `S`: that marks it as resolved. `S` is refused while a line of the file starts with
-`<<<<<<<`, `|||||||` or `>>>>>>>`. `r` and `R` go back to the version of your branch.
+the conflict, then stage the whole file with `S`: that marks it as resolved. `S` is refused while a
+line of the file starts with `<<<<<<<`, `|||||||` or `>>>>>>>`. `r` and `R` go back to the version of
+your branch. They are refused, with or without a selection, when your branch has none, because it
+deleted the file or only the other branch added it: stage the file to keep it, or delete it and
+stage that.
 
 The diff is built again after every action. In the commit log it also follows changes made from
 elsewhere, such as `git add` in a shell.

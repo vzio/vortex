@@ -3839,6 +3839,40 @@ async fn rejecting_a_created_file_asks_before_deleting_it() {
     assert!(!cwd().join("fresh.txt").exists());
 }
 
+/// A merge that stops on a file our side deleted brings it back: it is created, and not untracked.
+#[tokio::test(flavor = "multi_thread")]
+async fn rejecting_a_file_in_conflict_that_our_side_deleted_does_not_delete_it() {
+    let Some(_) = enter("rejecting_a_file_in_conflict_that_our_side_deleted_does_not_delete_it")
+    else {
+        return;
+    };
+    write("theirs.txt", &lines("t", 3));
+    commit_all("Add theirs.txt");
+    git(&cwd(), "", &["checkout", "-q", "-b", "other"]);
+    write("theirs.txt", &lines("T", 3));
+    commit_all("Change it there");
+    git(&cwd(), "", &["checkout", "-q", "-"]);
+    git(&cwd(), "", &["rm", "-q", "theirs.txt"]);
+    commit_all("Delete it here");
+    let mut session = Session::new();
+    session.start_watch().await;
+    let merge = std::process::Command::new("git")
+        .current_dir(cwd())
+        .args(["merge", "-q", "other"])
+        .output()
+        .unwrap();
+    assert!(!merge.status.success(), "{merge:?}");
+    session.wait_for_focus("theirs.txt", 0).await;
+    session.keys("x").await;
+    let message = status(&session.app);
+    assert!(
+        message.starts_with("theirs.txt has a merge conflict and your side has no version of it"),
+        "{message}"
+    );
+    session.keys("y").await;
+    assert_eq!(read("theirs.txt"), lines("T", 3));
+}
+
 // 21f. `y` yanks the places of the change
 
 /// `y` yanks the place of the change followed: `file:line`.
