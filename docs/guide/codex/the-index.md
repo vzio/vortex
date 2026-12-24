@@ -42,7 +42,7 @@ Session  src/session.rs > Session  6 loc  0 callers, 1 callee  3 fields
 | `ret` | On a file or a symbol, opens it in the editor at its line. On a folder, goes into it. On an entry of a section, see [The Bibliography](bibliography.md#going-to-an-entry) |
 | `0` to `9` | Goes to the item with that number in the section of the cursor |
 | `m` | Shows or hides the [minimap](minimap.md) |
-| `esc` | Drops the digits typed so far, else goes up a level, and at the top leaves Codex |
+| `esc` | Drops the digits typed so far and goes back to where the cursor was, else goes up a level, and at the top leaves Codex |
 
 The [keys of all of Codex](README.md#keys-everywhere-in-codex) work here too.
 
@@ -70,8 +70,9 @@ same weight are ordered by size on disk, then by name.
 
 Each section numbers its own items, so `1` is always the heaviest of its section. The numbers have
 leading zeros when the section needs them: `01` to `45`. Type a number to move the cursor to that
-item. There is no key to confirm: the cursor moves with the last digit, and the digits typed so far
-show in the statusline as `#1_`. Digits are never counts.
+item. There is no key to confirm: the cursor moves at every digit, `1` to item 1 and then `12` to item
+12, so the next key acts on the item that you see. The leading zeros can be left out. While a longer
+number is possible, the statusline shows the digits typed so far as `#1_`. Digits are never counts.
 
 While Codex is still reading the repository, the order of a section can change. It is fixed as soon
 as you move in the column, or once everything that weighs is known.

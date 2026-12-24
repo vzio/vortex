@@ -302,11 +302,11 @@ async fn the_numbers_of_a_big_folder_are_padded_to_the_same_width() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn typing_the_last_digit_moves_the_cursor_to_that_item() {
+async fn each_digit_moves_the_cursor_to_the_item_with_the_number_so_far() {
     let (_dir, root) = numbered_repo();
     let mut session = open_index(&root, "many", "many/file12.rs").await;
     assert_eq!(codex_status(&session), "index, folder");
-    // the first digit alone: nothing moves, the status shows the number being typed
+    // a leading zero: no item yet, the status shows the number being typed
     session.keys("0").await;
     assert_eq!(place(&session).unwrap().1, "many/file12.rs");
     assert_eq!(codex_status(&session), "#0_");
@@ -317,14 +317,22 @@ async fn typing_the_last_digit_moves_the_cursor_to_that_item() {
     assert_eq!(codex_status(&session), "index, folder");
     assert_eq!(codex(&session).unwrap().digits(), "");
     assert!(codex(&session).is_some());
-    // a two digit number that is the last item
-    session.keys("12").await;
+    // a two digit number that is the last item: by way of the first one
+    session.keys("1").await;
+    session.wait_for_place("many", "many/file12.rs").await;
+    assert_eq!(codex_status(&session), "#1_");
+    session.keys("2").await;
     session.wait_for_place("many", "many/file01.rs").await;
-    // a number past the end moves nothing and clears the digits
-    session.keys("99").await;
-    session.run_for(Duration::from_millis(100)).await;
-    assert_eq!(place(&session).unwrap().1, "many/file01.rs");
+    // no number of two digits starts with 9 here: it ends at once
+    session.keys("9").await;
+    session.wait_for_place("many", "many/file04.rs").await;
     assert_eq!(codex_status(&session), "index, folder");
+    // and the next key acts on the item that was typed
+    session.keys("5<ret>").await;
+    session.run_for(Duration::from_millis(100)).await;
+    assert!(codex(&session).is_none());
+    let (_, doc) = vortex_view::current_ref!(session.app.editor);
+    assert!(doc.path().unwrap().ends_with("many/file08.rs"));
     // the status line of the editor stays empty: the number is shown by Codex's own status
     assert!(status(&session.app).is_empty(), "{}", status(&session.app));
 }
@@ -333,13 +341,15 @@ async fn typing_the_last_digit_moves_the_cursor_to_that_item() {
 async fn esc_after_a_digit_only_cancels_the_number() {
     let (_dir, root) = numbered_repo();
     let mut session = open_index(&root, "many", "many/file12.rs").await;
-    session.keys("1").await;
+    session.keys("j1").await;
+    session.wait_for_place("many", "many/file12.rs").await;
     assert_eq!(codex_status(&session), "#1_");
     session.keys("<esc>").await;
     assert_eq!(codex_status(&session), "index, folder");
+    // back where it was
     assert_eq!(
         place(&session),
-        Some(("many".to_string(), "many/file12.rs".to_string()))
+        Some(("many".to_string(), "many/file11.rs".to_string()))
     );
     assert!(codex(&session).is_some());
     // typing the number again starts from nothing: `1` `2` is item 12, not `1` `1` `2`
@@ -353,12 +363,12 @@ async fn esc_after_a_digit_only_cancels_the_number() {
 #[tokio::test(flavor = "multi_thread")]
 async fn digits_are_numbers_never_counts() {
     let (_dir, root) = numbered_repo();
-    // twelve items, two digits: `3` alone waits for the second and moves nothing; `j` drops it
-    // and moves exactly one
+    // twelve items: `1` goes to the first and waits for a second digit; `j` ends the number and
+    // moves exactly one
     let mut session = open_index(&root, "many", "many/file12.rs").await;
-    session.keys("3").await;
-    assert_eq!(place(&session).unwrap().1, "many/file12.rs");
-    assert_eq!(codex_status(&session), "#3_");
+    session.keys("jj1").await;
+    session.wait_for_place("many", "many/file12.rs").await;
+    assert_eq!(codex_status(&session), "#1_");
     session.keys("j").await;
     session.wait_for_place("many", "many/file11.rs").await;
     assert_eq!(codex_status(&session), "index, folder");

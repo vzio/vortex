@@ -13,7 +13,7 @@
 //!   `ga`), on a dependency into the package, on a reference opens the editor at it, on a part
 //!   of a package shows its documentation, on a file or a symbol opens it in the editor, on a
 //!   folder does what `l` does; `Esc` up a level and out at the top. Digits type an index number of the cursor's
-//!   section: the cursor goes to that item on the last digit (a section's numbers have one
+//!   section: the cursor goes to that item at every digit (a section's numbers have one
 //!   width), `Esc` drops a partial number. `m` shows or hides the minimap.
 //! - **The minimap** follows the cursor and never takes a key: drawn again, with the columns,
 //!   when the map, the size, the cursor or what it shows changed. No debounce: it costs a few
@@ -903,9 +903,13 @@ impl Codex {
         }
         if key.code == KeyCode::Esc && !self.digits.is_empty() {
             self.digits.clear();
+            if let Some((place, text)) = self.before_digits.take() {
+                (self.place, self.text) = (place, text);
+            }
             return Some(KeyResult::Consumed);
         }
-        // any other key drops a partial number, and what `:codex-browse` waited for
+        // any other key ends a partial number (the cursor is where it says), and what
+        // `:codex-browse` waited for
         self.digits.clear();
         self.want_section = None;
         self.package = None;
@@ -1033,6 +1037,8 @@ impl Codex {
         Some(column.sections.get(section)?.kind)
     }
 
+    /// A digit: the cursor on the item with the number typed so far, at once, so that what the
+    /// next key acts on is what is shown. The number goes on while a longer one could be meant.
     fn type_digit(&mut self, editor: &Editor, digit: char) {
         let Some((rows, _)) = self.column(editor) else {
             return;
@@ -1045,14 +1051,17 @@ impl Codex {
         if in_section.is_empty() {
             return;
         }
-        self.digits.push(digit);
-        if self.digits.len() < layout::digits(in_section.len()) {
-            return;
+        if self.digits.is_empty() {
+            self.before_digits = Some((self.place, self.text));
         }
+        self.digits.push(digit);
         let number: usize = self.digits.parse().unwrap_or(0);
-        self.digits.clear();
         if (1..=in_section.len()).contains(&number) {
             self.go_row(editor, in_section[number - 1]);
+        }
+        let width = layout::digits(in_section.len());
+        if self.digits.len() >= width || number * 10 > in_section.len() {
+            self.digits.clear();
         }
     }
 

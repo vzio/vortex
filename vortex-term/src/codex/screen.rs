@@ -83,6 +83,10 @@ struct Place {
     camera: Option<Camera>,
 }
 
+/// A Folio document of the middle column (an entry that isn't a node): the focus it was for, its
+/// section and its index there.
+type TextAt = (NodeId, usize, usize);
+
 /// What a key did.
 pub enum KeyResult {
     Ignored,
@@ -127,6 +131,8 @@ pub struct Codex {
     scroll: usize,
     /// The digits of an index number typed so far.
     digits: String,
+    /// Where the cursor was before them: `Esc` goes back there.
+    before_digits: Option<(Place, Option<TextAt>)>,
     /// The middle column's order, once it holds.
     settle: index::Settle,
     /// The minimap beside the columns, when there is room (`m`).
@@ -138,9 +144,8 @@ pub struct Codex {
     /// A package asked for and not known yet, and the place shown meanwhile: the package's
     /// node once an answer points into it, if the place is still that one.
     package: Option<(String, Place)>,
-    /// The cursor on a Folio document of the middle column (an entry that isn't a node): the
-    /// focus it was for, its section and its index there.
-    text: Option<(NodeId, usize, usize)>,
+    /// The cursor on a Folio document.
+    text: Option<TextAt>,
     /// The first diagram of the document under the cursor, drawn in the minimap's room: for
     /// the documents read, the document and the room's size.
     folio_map: Option<(index::FolioMapKey, vortex_codex_layout::folio::Page)>,
@@ -187,6 +192,7 @@ impl Codex {
             index: None,
             scroll: 0,
             digits: String::new(),
+            before_digits: None,
             settle: index::Settle::default(),
             minimap: true,
             minimap_cache: None,
