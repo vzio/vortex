@@ -108,6 +108,7 @@ mod test {
     mod practice;
     mod practice_daily;
     mod practice_panel;
+    mod quit_servers;
     mod random_keys;
     mod repo_gen;
     mod screen_windows;
