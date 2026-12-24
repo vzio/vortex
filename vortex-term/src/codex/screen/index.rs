@@ -41,7 +41,9 @@ use std::sync::Arc;
 use std::collections::HashSet;
 
 use vortex_codex::lsp::Ask;
-use vortex_codex::model::{History, Load, Model, NodeId, NodeKind, RelatedState, Relation};
+use vortex_codex::model::{
+    History, Incomplete, Load, Model, Node, NodeId, NodeKind, RelatedState, Relation,
+};
 use vortex_codex_layout::index::{self as layout, Index, IndexView, Role};
 use vortex_codex_layout::minimap::{self, Minimap, MinimapView};
 use vortex_codex_layout::sections::{self, Section, SectionKind, Text};
@@ -116,6 +118,14 @@ fn folio_texts(docs: &Documents, runs: &Store, graph: &Graph, id: GraphId) -> Ve
             Text::new(&entry.title, beside)
         })
         .collect()
+}
+
+/// What an empty section of a file's imports says when its server resolved only some of them.
+fn unresolved(node: &Node) -> Option<String> {
+    match node.incomplete {
+        Some(Incomplete::Unresolved { sites }) => Some(format!("none, {sites} not resolved")),
+        _ => None,
+    }
 }
 
 /// The minimap last drawn: for the map's version and the view it was made for.
@@ -195,24 +205,28 @@ impl Codex {
                     no_server("imports")
                 } else {
                     match model.state(id).map(|state| &state.imports) {
-                        Some(Load::Ready { .. }) => return None,
+                        Some(Load::Ready { .. }) => return unresolved(node),
                         Some(Load::Failed(_)) => no_answer(),
                         _ => loading,
                     }
                 }
             }
             SectionKind::ImportedBy | SectionKind::Used => {
-                if session.weights_in() {
+                if !session.weights_in() {
+                    loading
+                } else if file.is_some() && !answers(Ask::Definition) {
+                    // the files that could import it are of its language
+                    no_server("imports")
+                } else {
                     return None;
                 }
-                loading
             }
             SectionKind::Dependencies => {
                 if !answers(Ask::Definition) {
                     no_server("imports")
                 } else {
                     match model.state(id).map(|state| &state.imports) {
-                        Some(Load::Ready { .. }) => return None,
+                        Some(Load::Ready { .. }) => return unresolved(node),
                         Some(Load::Failed(_)) => no_answer(),
                         _ => loading,
                     }

@@ -282,6 +282,27 @@ fn callers(model: &mut Model, file: &str, function: (u32, u32), from: Vec<Caller
 }
 
 #[test]
+fn the_map_knows_what_nobody_answered() {
+    let mut model = model();
+    symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+    let unasked = |model: &Model, path: &str| {
+        let (graph, _) = model.graph();
+        graph.node(graph.find(path).unwrap()).unasked
+    };
+    assert!(unasked(&model, "src/b.rs > go").callers);
+    assert!(unasked(&model, "src/b.rs > go").callees);
+    // a file of its language isn't resolved: it may import this one
+    assert!(unasked(&model, "src/b.rs").importers);
+    // no caller is an answer, and the map is made again for it
+    assert_eq!(
+        callers(&mut model, "src/b.rs", (0, 3), Vec::new()),
+        Changed::Edges
+    );
+    assert!(!unasked(&model, "src/b.rs > go").callers);
+    assert!(unasked(&model, "src/b.rs > go").callees);
+}
+
+#[test]
 fn callers_wait_for_their_files_symbols_and_bind_to_their_functions() {
     let mut model = model();
     symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);

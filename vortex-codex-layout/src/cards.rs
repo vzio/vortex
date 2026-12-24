@@ -355,11 +355,7 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
             }
             let (callers, callees) = facts.calls(id);
             if callers + callees > 0 {
-                lines.push(format!(
-                    "{}, {}",
-                    plural(callers as u64, "caller", "callers"),
-                    plural(callees as u64, "callee", "callees")
-                ));
+                lines.extend(call_line(graph, facts, id));
             }
         }
         Kind::Member => {
@@ -367,12 +363,7 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
                 lines.push(detail.clone());
             }
             if node.callable {
-                let (callers, callees) = facts.calls(id);
-                lines.push(format!(
-                    "{}, {}",
-                    plural(callers as u64, "caller", "callers"),
-                    plural(callees as u64, "callee", "callees")
-                ));
+                lines.extend(call_line(graph, facts, id));
             }
             // a constant or a field says its type; without one, its lines
             if node.lines > 1 || (node.detail.is_none() && !node.callable) {
@@ -415,10 +406,41 @@ pub fn import_line(graph: &Graph, facts: &Facts, file: NodeId) -> Option<String>
         Err(0) => plural(0, "import", "imports"),
         Err(sites) => plural(sites, "import site", "import sites"),
     };
+    if importers == 0 && graph.node(file).unasked.importers {
+        return Some(imports);
+    }
     Some(format!(
         "{imports}, {}",
         plural(importers, "importer", "importers")
     ))
+}
+
+/// `2 callers, 0 callees` of a function or a type; without a side that shows none and that no
+/// server has answered, `None` when that is both.
+pub fn call_line(graph: &Graph, facts: &Facts, id: NodeId) -> Option<String> {
+    let (callers, callees) = facts.calls(id);
+    let (asked_in, asked_out) = calls_asked(graph, id);
+    let sides = [
+        (callers, asked_in, "caller", "callers"),
+        (callees, asked_out, "callee", "callees"),
+    ];
+    let sides: Vec<String> = sides
+        .into_iter()
+        .filter(|(count, asked, ..)| *count > 0 || *asked)
+        .map(|(count, _, one, many)| plural(count as u64, one, many))
+        .collect();
+    (!sides.is_empty()).then(|| sides.join(", "))
+}
+
+/// Whether the callers and the callees of `id`, a function or a type with its methods, were
+/// all answered.
+fn calls_asked(graph: &Graph, id: NodeId) -> (bool, bool) {
+    let node = graph.node(id);
+    let own = (!node.unasked.callers, !node.unasked.callees);
+    node.children.iter().fold(own, |asked, &child| {
+        let below = calls_asked(graph, child);
+        (asked.0 && below.0, asked.1 && below.1)
+    })
 }
 
 /// What a container holds, when it says so: a module its items (`module, 3 items`), a type its
@@ -479,7 +501,11 @@ pub fn block_line(graph: &Graph, facts: &Facts, id: NodeId) -> String {
             .unwrap_or_else(|| kind_and_lines(graph, id)),
         Kind::Member if node.callable => {
             let (callers, _) = facts.calls(id);
-            plural(callers as u64, "caller", "callers")
+            match callers == 0 && node.unasked.callers {
+                true if node.lines == 0 => return cut(&title(graph, id), MAX_BLOCK),
+                true => format!("{} loc", count(node.lines as u64)),
+                false => plural(callers as u64, "caller", "callers"),
+            }
         }
         Kind::Member => format!("{} loc", count(node.lines as u64)),
         Kind::Dependency => "package".to_string(),
@@ -860,6 +886,43 @@ mod tests {
     use super::*;
     use crate::layout::layout;
     use crate::zoom::Weights;
+
+    #[test]
+    fn none_is_said_only_once_it_was_answered() {
+        let mut graph = Graph::new("demo");
+        let file = graph.file("src/lib.rs", 100);
+        let run = graph.symbol(file, Kind::Member, "run", 12);
+        let other = graph.symbol(file, Kind::Member, "other", 5);
+        graph.set_callable(run, true);
+        graph.set_callable(other, true);
+        graph.set_sites(file, 4);
+        let unasked = |callers, callees, importers| crate::Unasked {
+            callers,
+            callees,
+            importers,
+        };
+        graph.set_unasked(run, unasked(true, true, false));
+        graph.set_unasked(file, unasked(false, false, true));
+        let facts = Facts::new(&graph);
+        assert_eq!(call_line(&graph, &facts, run), None);
+        assert_eq!(block_line(&graph, &facts, run), "run() - 12 loc");
+        assert_eq!(import_line(&graph, &facts, file).unwrap(), "4 import sites");
+        let said = |id| crate::describe(&graph, &facts, id);
+        assert!(!said(run).contains("caller"), "{}", said(run));
+        assert!(!said(file).contains("importer"), "{}", said(file));
+        // the callees answered: only they are said
+        graph.set_unasked(run, unasked(true, false, false));
+        let facts = Facts::new(&graph);
+        assert_eq!(call_line(&graph, &facts, run).unwrap(), "0 callees");
+        // a caller seen is one, whatever else there may be
+        graph.edge(other, run, EdgeKind::Calls, 1, false);
+        let facts = Facts::new(&graph);
+        assert_eq!(
+            call_line(&graph, &facts, run).unwrap(),
+            "1 caller, 0 callees"
+        );
+        assert_eq!(block_line(&graph, &facts, run), "run() - 1 caller");
+    }
 
     #[test]
     fn only_one_is_singular() {

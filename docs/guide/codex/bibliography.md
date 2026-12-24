@@ -150,6 +150,7 @@ An empty section says why:
 | Text | Meaning |
 | --- | --- |
 | `none` | The language server answered, and there is nothing |
+| `none, 3 not resolved` | The server did not say where 3 of the file's imports lead |
 | `loading...` | The answer has not come yet |
 | `starting NAME...` | The language server is starting |
 | `no rust server running`, `open a .rs file, or`, `see vx --health rust` | No language server for the language runs. The second line is left out when opening a file would not help |

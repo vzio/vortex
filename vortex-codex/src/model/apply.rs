@@ -410,7 +410,8 @@ impl Model {
                     return Changed::Nothing;
                 }
                 self.callers_pending.insert(symbol, callers);
-                if self.bind_callers() {
+                // that there is none is news too: the map says so only once it is known
+                if self.bind_callers() || self.callers_known(symbol) {
                     Changed::Edges
                 } else {
                     Changed::Nothing

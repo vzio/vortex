@@ -131,6 +131,12 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
     if node.kind == Kind::File {
         // the Bibliography's counts: distinct files, or the import sites until resolved
         match crate::cards::import_links(graph, facts, id) {
+            (0, Ok(imports)) if imports > 0 && node.unasked.importers => {
+                parts.push(format!("imports {imports} out"))
+            }
+            (0, Err(sites)) if sites > 0 && node.unasked.importers => {
+                parts.push(plural(sites, "import site", "import sites"))
+            }
             (importers, Ok(imports)) if imports + importers > 0 => {
                 parts.push(format!("imports {importers} in, {imports} out"))
             }
@@ -149,11 +155,7 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
     }
     let (callers, callees) = facts.calls(id);
     if node.callable || callers + callees > 0 {
-        parts.push(format!(
-            "{}, {}",
-            plural(callers as u64, "caller", "callers"),
-            plural(callees as u64, "callee", "callees")
-        ));
+        parts.extend(crate::cards::call_line(graph, facts, id));
     }
     match (&node.offered, &node.detail) {
         (Some(_), _) => parts.extend(crate::index::offered_lines(graph, id)),
