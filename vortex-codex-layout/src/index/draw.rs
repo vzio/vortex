@@ -276,7 +276,21 @@ fn place(
         } else {
             0
         };
-        keep_visible(from, draft.marked, total, step, count)
+        // what the cursor can't go on, the headings and the notes of empty sections beside its
+        // item, comes into sight with it: else the last ones never would
+        let item =
+            |entry: &usize| matches!(draft.entries.get(*entry), None | Some(Entry::Item(..)));
+        let below = draft
+            .marked
+            .map(|at| (at + 1..).find(item).unwrap_or(at + 1) - 1);
+        let above = draft
+            .marked
+            .map(|at| (0..at).rev().find(item).map_or(0, |entry| entry + 1));
+        [below, above, draft.marked]
+            .into_iter()
+            .fold(from, |from, entry| {
+                keep_visible(from, entry, total, step, count)
+            })
     } else {
         0
     };
