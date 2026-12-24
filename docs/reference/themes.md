@@ -576,6 +576,7 @@ dates in `comment`, authors in `variable`, and uncommitted changes in `diff.delt
 | `ui.modebar.state.paused` | Debug mode, paused | `ui.modebar.state` |
 | `ui.modebar.state.rewind` | Debug mode, looking back | `ui.debug.rewind`, `ui.modebar.state` |
 | `ui.modebar.state.loading` | Debug mode, loading | `ui.modebar.state` |
+| `ui.modebar.state.overwrite` | The `OVERWRITE` badge, shown when a change to a running program is possible | `error`, reversed and bold |
 
 ### Watch mode
 
@@ -600,6 +601,7 @@ Watch mode uses the mode bar, the `diff.watch.*` scopes and these.
 | `ui.debug.name` | Names of variables | `variable` |
 | `ui.debug.value` | Values | `ui.text` |
 | `ui.debug.value.changed` | A value that changed since the last stop. Bold `warning` when unset | `warning` |
+| `ui.debug.value.by-hand` | The mark beside a value changed by hand | `info` |
 | `ui.debug.heading` | Headings, such as scopes; bold | `ui.text` |
 | `ui.debug.console.input` | Expressions that you evaluated | `ui.text.focus` |
 | `ui.debug.console.info` | Messages of the adapter | `ui.text.info` |
@@ -610,6 +612,10 @@ Watch mode uses the mode bar, the `diff.watch.*` scopes and these.
 | `ui.debug.thread.other` | The cursor of another thread | `ui.cursor.insert`, `ui.cursor` or reversed, underlined |
 | `ui.debug.thread.followed` | Added over either for the followed thread | bold |
 | `ui.debug.thread.frozen` | Added over them for a frozen thread | crossed out |
+| `ui.debug.variable.declared` | Added over the code where the followed variable is declared | bold and italic, double underline |
+| `ui.debug.variable.written` | Added over it where the variable is written | bold, underline |
+| `ui.debug.variable.read` | Added over it where the variable is read | dotted underline |
+| `ui.debug.variable.used` | Added over it where the variable is used and the language server does not say whether it is read or written | italic, dashed underline |
 | `ui.debug.carried` | A frame carried over from an earlier stop | `ui.text.inactive`, in italics |
 | `ui.debug.rewind` | The `REWIND` marker | `warning`, bold and reversed |
 | `ui.debug.loading` | The loading spinner and its text | `ui.debug.active`, `ui.text.focus` |
@@ -635,8 +641,8 @@ The [timeline](../guide/debugging/playback.md) on the mode bar has these:
 | `ui.modebar.lineline.switch` | A switch of thread | `info` |
 | `ui.modebar.lineline.end` | The end of the program | `ui.text` |
 | `ui.modebar.lineline.covered` | The point from which playback can stop in every file | `hint`, `ui.text.inactive` |
-| `ui.modebar.lineline.read` | Reserved: nothing uses it | `info` |
-| `ui.modebar.lineline.write` | Reserved: nothing uses it | `warning` |
+| `ui.modebar.lineline.read` | A stop on a line that reads the followed variable | `info` |
+| `ui.modebar.lineline.write` | A stop where the value of the followed variable changed | `warning` |
 
 ### Codex and Folios
 

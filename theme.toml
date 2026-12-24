@@ -238,6 +238,7 @@ hint = { fg = "n_8", bg = "n_1" }
 "ui.modebar.state.paused" = { fg = "n_11", bg = "purple", modifiers = ["bold"] }
 "ui.modebar.state.rewind" = { fg = "background", bg = "red_faded", modifiers = ["bold"] }
 "ui.modebar.state.loading" = { fg = "purple_light", bg = "n_2", modifiers = ["bold"] }
+"ui.modebar.state.overwrite" = { fg = "#ffffff", bg = "red", modifiers = ["bold"] }
 "ui.modebar.lineline" = { fg = "purple_soft", bg = "n_2" }
 "ui.modebar.lineline.playhead" = { fg = "n_11", modifiers = ["bold"] }
 "ui.modebar.lineline.dead" = "red"
@@ -274,6 +275,7 @@ hint = { fg = "n_8", bg = "n_1" }
 "ui.debug.name" = "n_10"
 "ui.debug.value" = "n_9"
 "ui.debug.value.changed" = { fg = "red_light", modifiers = ["bold"] }
+"ui.debug.value.by-hand" = "purple_light"
 "ui.debug.heading" = { fg = "n_11", modifiers = ["bold"] }
 "ui.debug.console.error" = "red"
 "ui.debug.console.info" = "n_7"
@@ -295,6 +297,12 @@ hint = { fg = "n_8", bg = "n_1" }
 "ui.debug.thread.other" = { fg = "background", bg = "n_10", modifiers = ["underlined"] }
 "ui.debug.thread.followed" = { bg = "purple_mid", modifiers = ["bold"] }
 "ui.debug.thread.frozen" = { fg = "n_9", bg = "n_4", modifiers = ["crossed_out"] }
+# the variable that is followed, patched over the code: where it is declared, written,
+# read, and used (read or written, unknown); told apart without colour
+"ui.debug.variable.declared" = { underline = { color = "purple_light", style = "double_line" }, modifiers = ["bold", "italic"] }
+"ui.debug.variable.written" = { underline = { color = "red_faded", style = "line" }, modifiers = ["bold"] }
+"ui.debug.variable.read" = { underline = { color = "n_8", style = "dotted" } }
+"ui.debug.variable.used" = { underline = { color = "purple_soft", style = "dashed" }, modifiers = ["italic"] }
 "ui.virtual.step-time" = { fg = "n_6", modifiers = ["italic"] }
 
 # Hex view

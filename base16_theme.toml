@@ -16,6 +16,16 @@
 "ui.debug.thread.other" = { fg = "blue", modifiers = ["reversed", "underlined"] }
 "ui.debug.thread.followed" = { modifiers = ["bold"] }
 "ui.debug.thread.frozen" = { modifiers = ["crossed_out"] }
+# the variable that is followed, patched over the code: where it is declared, written,
+# read, and used (read or written, unknown); told apart without colour
+"ui.debug.variable.declared" = { underline = { color = "blue", style = "double_line" }, modifiers = ["bold", "italic"] }
+"ui.debug.variable.written" = { underline = { color = "yellow", style = "line" }, modifiers = ["bold"] }
+"ui.debug.variable.read" = { underline = { color = "green", style = "dotted" } }
+"ui.debug.variable.used" = { underline = { color = "gray", style = "dashed" }, modifiers = ["italic"] }
+"ui.modebar.state.overwrite" = { fg = "white", bg = "red", modifiers = ["bold"] }
+"ui.debug.value.by-hand" = "cyan"
+"ui.modebar.lineline.read" = "blue"
+"ui.modebar.lineline.write" = "yellow"
 "variable" = "red"
 "constant.numeric" = "yellow"
 "constant" = "yellow"
