@@ -256,12 +256,21 @@ fn scan_folder_with(
 }
 
 /// What tree-sitter counts in a file.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Counts {
     /// The places that import something.
     pub imports: u32,
     /// The types, functions and other definitions its tags query names.
     pub symbols: u32,
+    /// Their names, to find them by before a server is asked about the file.
+    pub names: Vec<Name>,
+}
+
+/// The name of a definition and where it is (line and column, in the file's text).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Name {
+    pub name: Box<str>,
+    pub at: (u32, u32),
 }
 
 /// The import sites and the symbols of `files` (code files on disk), counted by tree-sitter on

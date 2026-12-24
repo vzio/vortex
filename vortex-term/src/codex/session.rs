@@ -147,6 +147,9 @@ pub struct Session {
     pub failed: Option<String>,
     /// What tree-sitter counted, the first time through.
     counted: reading::Counted,
+    /// The names tree-sitter saw in each code file: what `s` finds in the files that nothing has
+    /// been asked about yet.
+    pub names: HashMap<NodeId, Vec<vortex_codex::scan::Name>>,
     /// Import sites being counted in the background.
     counting: bool,
     /// Some file may lack its import sites: the model changed since the last count.
@@ -403,6 +406,7 @@ impl Session {
             reading: Default::default(),
             failed: None,
             counted: Default::default(),
+            names: HashMap::new(),
             counting: false,
             recount: true,
             loader: None,
@@ -703,6 +707,7 @@ impl Session {
                     for (path, counts) in counts {
                         if let Some(file) = model.file(&path) {
                             model.set_sites(file, counts.imports);
+                            self.names.insert(file, counts.names);
                         }
                     }
                     // a weight, not a node: the layout stays
@@ -985,6 +990,11 @@ impl Session {
         if let Some(task) = &self.task {
             let _ = task.plans.send(plan);
         }
+    }
+
+    /// The code files read so far for the names in them, and how many there are, until all are.
+    pub fn names_read(&self) -> Option<(usize, usize)> {
+        (self.counting || self.recount).then_some((self.counted.done, self.counted.files))
     }
 
     /// Whether the weights are all in: every file's import sites counted, and the imports of

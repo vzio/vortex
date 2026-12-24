@@ -1033,7 +1033,8 @@
 
  In both:
 
-  s              find a node by name
+  s              find a file or a symbol by name, or by the end
+                 of its path (net/http.rs)
   ga             back to the last place
   ?              the keys
 

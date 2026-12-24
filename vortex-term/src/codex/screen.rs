@@ -34,7 +34,7 @@ use tui::buffer::Buffer as Surface;
 use vortex_codex::model::{Load, Model, Nested, NodeId, NodeKind};
 use vortex_codex_layout::{
     describe, nearest, next_group, zoom::STEP, Camera, Cell, Class, Direction, Drawing, Graph,
-    NodeId as GraphId, View,
+    Kind, NodeId as GraphId, View,
 };
 use vortex_view::{
     graphics::{Modifier, Rect, Style},
@@ -47,7 +47,6 @@ use super::animate;
 use super::opening::plain;
 use super::session::{self, Lease, Map, Wants};
 use crate::ui::keyhelp::KeyHelp;
-use find::{find, ranked};
 use vortex_codex_layout::index::{Index, IndexView};
 use vortex_codex_layout::sections::SectionKind;
 
@@ -447,6 +446,7 @@ impl Codex {
         }
         let (width, height) = (area.width as usize, area.height as usize - 2);
         self.size = (width, height);
+        let mut not_found = None;
         let ready = session::with(editor, |session| {
             session.sync(editor);
             session.poll();
@@ -486,7 +486,7 @@ impl Codex {
                 false => self.search.borrow_mut().take(),
             };
             if let Some(query) = search {
-                self.search_for(session, &query);
+                not_found = self.search_for(session, &query).err();
             }
             if !self.expanded {
                 let info = self.update_index(session, editor, width, height)?;
@@ -579,6 +579,9 @@ impl Codex {
             Some((header, header_progress, info))
         })
         .flatten();
+        if let Some(message) = not_found {
+            editor.set_error(message);
+        }
         // one more frame soon while something moves, none otherwise
         if self.animating() {
             self.wake.next_frame();
@@ -851,27 +854,49 @@ impl Codex {
         true
     }
 
-    /// Finds a node by name: the exact name first, then a name starting with the query, then
-    /// one holding it (case aside), the heaviest first; focuses its parent, the cursor on it.
-    fn search_for(&mut self, session: &mut session::Session, query: &str) {
-        let (Some(map), Some(model)) = (&session.map, &session.model) else {
-            return;
+    /// Goes to what `query` names best ([`find`]), the cursor on it. Says why when there is none.
+    fn search_for(&mut self, session: &session::Session, query: &str) -> Result<(), String> {
+        let Some(map) = &session.map else {
+            return Ok(());
         };
-        let Some(found) = find(&map.graph, query) else {
-            return;
+        let Some(found) = find::candidates(session, query).into_iter().next() else {
+            return Err(find::nothing(session, query));
         };
-        let Some(&cursor) = map.to_model.get(&found) else {
-            return;
+        let (focus, cursor) = match found.found {
+            find::Found::Node(id) => {
+                let Some(&cursor) = map.to_model.get(&id) else {
+                    return Ok(());
+                };
+                let package = map.graph.node(id).kind == Kind::Dependency;
+                if package && !self.expanded {
+                    // into it, as `Enter` on a dependency: the Index has no level that lists it
+                    self.want_section = Some(SectionKind::Available);
+                    self.go(Place {
+                        focus: cursor,
+                        cursor,
+                        camera: None,
+                        section: 0,
+                    });
+                    return Ok(());
+                }
+                // the map's: an `impl` block's methods are under their type there
+                let parent = map.graph.node(id).parent.unwrap_or(Graph::ROOT);
+                let focus = map.to_model.get(&parent).copied();
+                (focus.unwrap_or(Model::ROOT), cursor)
+            }
+            // its file's symbols are asked for now
+            find::Found::Name { file, at } => {
+                self.cursor_at = Some((file, at));
+                (file, file)
+            }
         };
-        let parent = map.graph.node(found).parent.unwrap_or(Graph::ROOT);
-        let focus = map.to_model.get(&parent).copied().unwrap_or(Model::ROOT);
-        let _ = model;
         self.go(Place {
             focus,
             cursor,
             camera: None,
             section: 0,
         });
+        Ok(())
     }
 
     /// The node under the cursor and the drawing it is in, in the graph.
@@ -1106,34 +1131,32 @@ impl Codex {
         crate::archive::open_at(editor, self.root.clone(), place);
     }
 
-    /// `s`: a prompt for a node's name, completed from the map's names.
+    /// `s`: a prompt for a node's name, completed from the map's names. When none has what is
+    /// typed, it says so, or how much is read.
     fn search_prompt(&mut self, cx: &mut crate::commands::Context) {
         let shared = self.search.clone();
-        let prompt = crate::ui::Prompt::new(
+        let nothing = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let said = nothing.clone();
+        let mut prompt = crate::ui::Prompt::new(
             "codex:".into(),
             None,
-            |editor, input: &str| {
-                let input = input.to_lowercase();
-                if input.is_empty() {
+            move |editor, input: &str| {
+                *nothing.borrow_mut() = None;
+                if input.trim().is_empty() {
                     return Vec::new();
                 }
-                session::with(editor, |session| {
-                    let map = session.map.as_ref()?;
-                    let mut names: Vec<String> = ranked(&map.graph, &input)
-                        .into_iter()
-                        .take(20)
-                        .map(|id| map.graph.node(id).name.clone())
-                        .collect();
-                    names.dedup();
-                    Some(
-                        names
-                            .into_iter()
-                            .map(|name| (0.., name.into()))
-                            .collect::<Vec<_>>(),
-                    )
-                })
-                .flatten()
-                .unwrap_or_default()
+                let names = session::with(editor, |session| {
+                    let names = find::completions(session, input, 20);
+                    if names.is_empty() {
+                        *nothing.borrow_mut() = Some(find::nothing(session, input));
+                    }
+                    names
+                });
+                names
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|name| (0.., name.into()))
+                    .collect()
             },
             move |_cx, input: &str, event| {
                 if event == crate::ui::PromptEvent::Validate && !input.is_empty() {
@@ -1141,6 +1164,7 @@ impl Codex {
                 }
             },
         );
+        prompt.doc_fn = Box::new(move |_| said.borrow().clone().map(Into::into));
         cx.callback.push(Box::new(move |compositor, _| {
             compositor.push(Box::new(prompt))
         }));

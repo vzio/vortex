@@ -21,7 +21,6 @@ src
                                                         Changes with (1)
                                                         1 ■ args.rs - src/, 4 of 4 commits
 
-
 session.rs  src/session.rs  30 loc  imports 1 in, 3 out
  NOR  codex greeter                                                                   index, folder
 ```
@@ -149,6 +148,12 @@ leaves Codex, and `?` and `s` open at once.
 
 The [Index](the-index.md#keys) and the [Atlas](atlas.md#keys) have keys of their own.
 
+`s` finds folders, files, packages, and the symbols of every code file, also of those that you have
+not looked at. A name is enough: `http` finds `http.rs`. When several have the same name, the
+completion shows their paths. A path, or the end of one, is found too: `net/http.rs`,
+`src/net/http.rs > get`. When nothing has the name, the prompt says so, and how much is
+read if Codex is not done. A package is known once an import of it is resolved.
+
 The line above the statusline describes the item under the cursor: its name and path, its lines of
 code, its imports, or its callers and callees, and its signature. It says
 `possibly incomplete (N sites)` when some calls or imports in the text were not resolved by the
@@ -169,7 +174,8 @@ opens with [the book](#the-book), the minimap and the Atlas move smoothly and th
 - Codex shows one repository at a time.
 - [The book](#the-book) needs a terminal of at least 56 columns by 16 rows.
 - The symbols counted while Codex reads a repository are those that the
-  [tags queries](../../reference/queries/tags.md) name. A language without one counts none.
+  [tags queries](../../reference/queries/tags.md) name. A language without one counts none, and `s`
+  finds the symbols of its files only once you have looked at them.
 - A file inside a [submodule](facts.md#submodules) belongs to the repository of the submodule:
   opening Codex on it opens that repository.
 - `:codex-browse` without a name works from a buffer, not from Codex itself.

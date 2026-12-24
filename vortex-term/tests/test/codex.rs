@@ -263,6 +263,56 @@ async fn in_the_atlas_zoom_search_history_and_toggles() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn s_finds_what_was_never_looked_at_and_tells_namesakes_apart() {
+    let (_dir, root) = repo();
+    std::fs::create_dir_all(root.join("docs/tool")).unwrap();
+    std::fs::write(root.join("docs/tool/http.rs"), "pub fn post() {}\n").unwrap();
+    let mut session = open_at(&root, "README.md", 1);
+    let command = format!(":codex {}/docs<ret>", root.display());
+    session.keys(&command).await;
+    session.wait_for_place("docs", "docs/tool").await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let reading = |session: &Session| {
+        let editor = &session.app.editor;
+        session::with(editor, |session| session.names_read().is_some()).unwrap()
+    };
+    while reading(&session) {
+        assert!(Instant::now() < deadline);
+        session.run_for(Duration::from_millis(30)).await;
+    }
+    // a function of a file that nothing asked about
+    session.keys("ssend<ret>").await;
+    session
+        .wait_for_place("src/net/http.rs", "src/net/http.rs > send")
+        .await;
+    // what several have is offered by its path, and found by it
+    session.keys("shttp").await;
+    let rows = screen_rows(&session.app).join("\n");
+    assert!(
+        rows.contains("src/net/http.rs") && rows.contains("docs/tool/http.rs"),
+        "{rows}"
+    );
+    session.keys("<esc>stool/http.rs<ret>").await;
+    session
+        .wait_for_place("docs/tool", "docs/tool/http.rs")
+        .await;
+    // nothing by that name: said, and the cursor stays
+    session.keys("snowhere").await;
+    let rows = screen_rows(&session.app).join("\n");
+    assert!(
+        rows.contains("No file, symbol or package is called 'nowhere'"),
+        "{rows}"
+    );
+    session.keys("<ret>").await;
+    session.run_for(Duration::from_millis(60)).await;
+    assert_eq!(
+        super::git_log::status(&session.app),
+        "No file, symbol or package is called 'nowhere'"
+    );
+    assert_eq!(place(&session).unwrap().1, "docs/tool/http.rs");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_session_stays_after_closing_and_an_edit_invalidates_its_file() {
     let (_dir, root) = repo();
     let mut session = open_at(&root, "src/net/http.rs", 1);
