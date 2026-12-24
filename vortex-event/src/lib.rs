@@ -36,7 +36,7 @@ pub use cancel::{cancelable_future, TaskController, TaskHandle};
 pub use debounce::{send_blocking, AsyncHook};
 pub use redraw::{
     frame_requested, lock_frame, redraw_requested, request_frame, request_redraw, start_frame,
-    RenderLockGuard, RequestRedrawOnDrop,
+    take_requests, RenderLockGuard, RequestRedrawOnDrop, Requests,
 };
 #[cfg(feature = "integration_test")]
 pub use registry::runs;

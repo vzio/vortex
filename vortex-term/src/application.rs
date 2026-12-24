@@ -278,10 +278,14 @@ impl Application {
 
     #[doc(hidden)]
     pub async fn render(&mut self) {
+        // this frame answers what was asked before it; what a hook asks for from here on is for the
+        // next one
+        let _ = vortex_event::take_requests();
         vortex_event::dispatch(BeforeFrame {
             compositor: &mut self.compositor,
             editor: &mut self.editor,
         });
+        let for_the_next = vortex_event::take_requests();
         if self.compositor.full_redraw {
             self.terminal.clear().expect("Cannot clear the terminal");
             self.compositor.full_redraw = false;
@@ -294,6 +298,7 @@ impl Application {
         };
 
         vortex_event::start_frame();
+        for_the_next.repeat();
         cx.editor.needs_redraw = false;
 
         let area = self

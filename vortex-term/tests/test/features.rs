@@ -3,12 +3,17 @@
 
 use std::{
     collections::HashMap,
-    sync::Arc,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 
 use termina::event::{Event, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 use vortex_dap::{Source, StackFrame};
+use vortex_event::register_hook;
+use vortex_term::events::BeforeFrame;
 use vortex_view::{
     debug::{spectator::StepInFlight, timing::LineTime, ThreadKey},
     doc,
@@ -57,6 +62,36 @@ async fn a_feature_not_in_use_does_nothing() {
     stop_at(&mut session, 2);
     session.app.render().await;
     assert_eq!(vortex_event::runs::count() - before, 1);
+}
+
+/// What a hook asks for while a frame begins comes with the next frame, and only once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_redraw_asked_for_while_a_frame_begins_is_drawn_next() {
+    let repo = repo();
+    let mut session = open_with(&repo.root.join("a.rs"), config(true)).await;
+    let frames = Arc::new(AtomicUsize::new(0));
+    let asks = Arc::new(AtomicUsize::new(0));
+    let (count, ask) = (frames.clone(), asks.clone());
+    register_hook!(move |_event: &mut BeforeFrame<'_>| {
+        count.fetch_add(1, Ordering::Relaxed);
+        if ask.swap(0, Ordering::Relaxed) > 0 {
+            vortex_event::request_redraw();
+        }
+        Ok(())
+    });
+    session.run_for(Duration::from_millis(300)).await;
+    let before = frames.load(Ordering::Relaxed);
+    asks.store(1, Ordering::Relaxed);
+    session.app.render().await;
+    let drawn = || frames.load(Ordering::Relaxed) - before;
+    let start = Instant::now();
+    while drawn() < 2 && start.elapsed() < Duration::from_secs(10) {
+        session.run_for(Duration::from_millis(50)).await;
+    }
+    assert_eq!(drawn(), 2, "the frame that was asked for");
+    // the screen is still again
+    session.run_for(Duration::from_millis(500)).await;
+    assert_eq!(drawn(), 2, "frames nobody asked for");
 }
 
 /// The program stopped at `line` (from 1) of the focused file, and the debugger steps on.
