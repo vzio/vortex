@@ -833,6 +833,16 @@ fn pairs_around_a_selection_of_everything_are_looked_for_once() {
 }
 
 #[test]
+fn a_bookmark_set_after_a_change_is_back_once_it_is_redone() {
+    replay(
+        "a.txt",
+        "",
+        false,
+        "|printf<space>'\\nb'<ret>:reflow<ret><C-s>",
+    );
+}
+
+#[test]
 fn a_few_random_keys() {
     hunt(0..12, 25);
 }

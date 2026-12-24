@@ -32,11 +32,13 @@ pub struct Mark {
 /// The text of a revision of the undo history never changes, so where its bookmarks were is a
 /// place in it for good. They are kept for the revisions that were left by a change that the
 /// bookmarks can't be mapped back through (a line was deleted, or moved, or joined to another):
-/// coming back to the revision puts them where they were.
+/// coming back to the revision puts them where they were. So are those of a revision left by an undo
+/// or a redo.
 #[derive(Debug, Clone, Default)]
 pub struct Marks {
     marks: Vec<Mark>,
-    /// The bookmarks of the revisions left by a change that lost some of them.
+    /// The bookmarks of the revisions left by a change that lost some of them, or by an undo or a
+    /// redo.
     left: HashMap<usize, Vec<Mark>>,
     /// The bookmarks before the changes that aren't a revision yet.
     before: Vec<Mark>,
@@ -103,6 +105,14 @@ impl Marks {
         if std::mem::take(&mut self.lost) {
             self.left.insert(from, before);
         }
+    }
+
+    /// The change made since [`Self::leave`] left the revision `from` for another one there is,
+    /// by an undo or a redo. The way back may lose bookmarks that the way there kept, so they are
+    /// kept in any case.
+    pub(crate) fn moved(&mut self, from: usize) {
+        self.lost = !self.before.is_empty();
+        self.left(from);
     }
 
     /// The text is the one of the revision `to` again: the bookmarks it had are where they were.
@@ -544,6 +554,23 @@ mod tests {
         step_history(&mut text, &mut marks, (0, 1), delete);
         step_history(&mut text, &mut marks, (1, 0), bring_back);
         assert_eq!(lines(&marks, &text), [(1, 2), (7, 0)]);
+    }
+
+    #[test]
+    fn a_bookmark_set_after_a_change_is_back_once_it_is_redone() {
+        let mut text = Rope::from("b");
+        let mut marks = marked(&text, &[0]);
+        // the text before the change had an empty line first, which the bookmark goes to
+        marks.leave();
+        change(&mut text, &mut marks, 0, 1, "\nb");
+        marks.moved(1);
+        marks.arrive(0);
+        assert_eq!(lines(&marks, &text), [(0, 0)]);
+        marks.leave();
+        change(&mut text, &mut marks, 0, 2, "b");
+        marks.moved(0);
+        marks.arrive(1);
+        assert_eq!(lines(&marks, &text), [(0, 0)]);
     }
 
     #[test]
