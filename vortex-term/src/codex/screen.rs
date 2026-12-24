@@ -44,6 +44,7 @@ use vortex_view::{
 };
 
 use super::animate;
+use super::opening::plain;
 use super::session::{self, Lease, Map, Wants};
 use crate::ui::keyhelp::KeyHelp;
 use vortex_codex_layout::index::{Index, IndexView};
@@ -181,7 +182,7 @@ impl Codex {
             size: (80, 24),
             wants: None,
             search: Rc::new(RefCell::new(None)),
-            opened: Instant::now(),
+            opened: animate::now(),
             expanded: false,
             index: None,
             scroll: 0,
@@ -438,7 +439,6 @@ impl Codex {
         }
         let (width, height) = (area.width as usize, area.height as usize - 2);
         self.size = (width, height);
-        let search = self.search.borrow_mut().take();
         let ready = session::with(editor, |session| {
             session.sync(editor);
             session.poll();
@@ -473,6 +473,10 @@ impl Codex {
                     }
                 }
             }
+            let search = match super::waiting::before_search(editor) {
+                true => None,
+                false => self.search.borrow_mut().take(),
+            };
             if let Some(query) = search {
                 self.search_for(session, &query);
             }
@@ -574,12 +578,7 @@ impl Codex {
             self.wake.cancel();
         }
         let Some((header, header_progress, info)) = ready else {
-            let text = format!(
-                "scanning {} ({} s)",
-                self.root.display(),
-                self.opened.elapsed().as_secs()
-            );
-            surface.set_stringn(area.x, area.y, &text, area.width as usize, inactive);
+            self.render_loading(editor, area, surface);
             return;
         };
         let line = format!("{header}  {header_progress}");
@@ -624,6 +623,32 @@ impl Codex {
             }
         }
         info_line(surface);
+    }
+
+    /// What is read so far, while there is nothing to draw of it; nothing at first.
+    fn render_loading(&mut self, editor: &Editor, area: Rect, surface: &mut Surface) {
+        let theme = &editor.theme;
+        session::with(editor, |session| {
+            if let Some(error) = &session.failed {
+                let error = format!("couldn't read {}: {error}", self.root.display());
+                plain::failed(&error, theme, area, surface);
+                return;
+            }
+            let from = self.opened + plain::PATIENCE;
+            if animate::now() < from {
+                self.wake.frame_at(from);
+                return;
+            }
+            plain::draw(&session.loading(editor), theme, area, surface);
+        });
+    }
+
+    /// Whether there is an Index (or an Atlas) on the screen: the keys act on it.
+    pub fn shown(&self) -> bool {
+        match self.expanded {
+            true => self.drawing.is_some(),
+            false => self.index.is_some(),
+        }
     }
 
     fn style(&self, theme: &vortex_view::Theme, cell: Cell) -> Style {

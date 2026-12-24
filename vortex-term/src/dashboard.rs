@@ -39,6 +39,7 @@ use vortex_view::{screen::Content, Editor, ViewId};
 use tui::buffer::Buffer as Surface;
 
 use crate::args::Args;
+use crate::codex::opening;
 use crate::commands::{self, MappableCommand};
 use crate::compositor::{self, Component, Compositor, Event, EventResult};
 use crate::events::Started;
@@ -171,6 +172,20 @@ impl Dashboard {
         dashboard
     }
 
+    /// The same dashboard, to draw it on once this one closed.
+    fn again(&self) -> Self {
+        Self {
+            stats: self.stats.clone(),
+            timeline: self.timeline,
+            dir: self.dir.clone(),
+            hints: self.hints.clone(),
+            under: self.under.clone(),
+            gone: false,
+            vortex_only: self.vortex_only,
+            glitches: Default::default(),
+        }
+    }
+
     /// Reads the stats again, its animations from the start, when the working directory is no
     /// longer the one they were read in (`:cd`, a pick in `:worktrees`): the dashboard always
     /// shows the working directory.
@@ -228,8 +243,14 @@ impl Dashboard {
             }
             // Codex over the editor: the dashboard closes
             KeyCode::Char('c') => {
-                if let Err(error) = crate::codex::open(cx.editor, crate::codex::Target::Repo) {
-                    cx.editor.set_error(error.to_string());
+                match crate::codex::open(cx.editor, crate::codex::Target::Repo) {
+                    // its text goes and its vortex becomes the emblem of a book
+                    Ok(()) => {
+                        let opening = opening::over(cx.editor, Some(self.again()));
+                        cx.callback
+                            .push(Box::new(|compositor, _| opening::show(compositor, opening)));
+                    }
+                    Err(error) => cx.editor.set_error(error.to_string()),
                 }
                 return KeyResult::Close;
             }

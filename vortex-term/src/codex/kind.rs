@@ -3,14 +3,32 @@
 use tui::buffer::Buffer as Surface;
 use vortex_view::{
     graphics::Rect,
+    input::KeyEvent,
     screen::{Screen, ScreenId, ScreenKind, ScreenType},
     tree::ScreenView,
     Editor,
 };
 
-use super::{screen::KeyResult, Codex};
+use super::{screen::KeyResult, waiting, Codex};
 use crate::compositor::{Context, EventResult};
 use crate::screens::{self, Key, ScreenUi};
+
+/// Presses `key` in the Codex `screen`, which has the focus.
+pub(super) fn press(cx: &mut Context, screen: ScreenId, key: KeyEvent) -> Option<EventResult> {
+    let view = cx.editor.tree.focus;
+    let (result, callback) =
+        screens::with_commands_on::<Codex, _>(cx, screen, |codex, cx| codex.handle_key(key, cx))?;
+    match result {
+        KeyResult::Ignored => return None,
+        KeyResult::Consumed => {}
+        KeyResult::Close => screens::close(cx.editor, view),
+        KeyResult::Open(path, line) => {
+            screens::close(cx.editor, view);
+            super::open_file(cx.editor, &path, line);
+        }
+    }
+    Some(EventResult::Consumed(callback))
+}
 
 struct CodexScreen;
 
@@ -53,20 +71,10 @@ impl ScreenUi for CodexUi {
         if !key.idle {
             return None;
         }
-        let view = cx.editor.tree.focus;
-        let (result, callback) = screens::with_commands_on::<Codex, _>(cx, screen, |codex, cx| {
-            codex.handle_key(key.event, cx)
-        })?;
-        match result {
-            KeyResult::Ignored => return None,
-            KeyResult::Consumed => {}
-            KeyResult::Close => screens::close(cx.editor, view),
-            KeyResult::Open(path, line) => {
-                screens::close(cx.editor, view);
-                super::open_file(cx.editor, &path, line);
-            }
+        if waiting::keep(cx.editor, screen, key.event) {
+            return Some(EventResult::Consumed(None));
         }
-        Some(EventResult::Consumed(callback))
+        press(cx, screen, key.event)
     }
 
     /// Codex keeps its own places: `ga` swaps with the last one, while there is one.

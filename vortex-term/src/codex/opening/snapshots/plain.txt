@@ -1,0 +1,105 @@
+── 80: the walk is not finished
+
+               files                            312
+               symbols
+               imports
+
+
+── 80: files are read
+
+               files      ────────────────────  450 of 9,870
+               symbols
+               imports
+
+
+── 80: symbols are counted
+
+               files      ━━━━━━━━━━━━━━━━━━━━  9,870
+               symbols    ━━━━━━━━━━──────────  15,300
+               imports                          4,210
+
+
+── 80: everything is known
+
+               files      ━━━━━━━━━━━━━━━━━━━━  9,870
+               symbols    ━━━━━━━━━━━━━━━━━━━━  61,204
+               imports    ━━━━────────────────  2,114 of 9,870
+
+
+── 80: a server is not ready
+
+               files      ━━━━━━━━━━━━━━━━━━━━  9,870
+               symbols    ━━━━━━━━━━━━━━━━━━━━  61,204
+               imports    ━━━━────────────────  2,114 of 9,870
+                          rust-analyzer is loading the workspace
+
+── 24: the walk is not finished
+
+files      312
+symbols
+imports
+
+
+── 24: files are read
+
+files      450 of 9,870
+symbols
+imports
+
+
+── 24: symbols are counted
+
+files      9,870
+symbols    15,300
+imports    4,210
+
+
+── 24: everything is known
+
+files      9,870
+symbols    61,204
+imports    2,114
+
+
+── 24: a server is not ready
+
+files      9,870
+symbols    61,204
+imports    2,114
+rust-analyzer is loading
+
+── phosphor: the walk is not finished
+
+               files                            312
+               symbols
+               imports
+
+
+── phosphor: files are read
+
+               files      --------------------  450 of 9,870
+               symbols
+               imports
+
+
+── phosphor: symbols are counted
+
+               files      ====================  9,870
+               symbols    ==========----------  15,300
+               imports                          4,210
+
+
+── phosphor: everything is known
+
+               files      ====================  9,870
+               symbols    ====================  61,204
+               imports    ====----------------  2,114 of 9,870
+
+
+── phosphor: a server is not ready
+
+               files      ====================  9,870
+               symbols    ====================  61,204
+               imports    ====----------------  2,114 of 9,870
+                          rust-analyzer is loading the workspace
+
