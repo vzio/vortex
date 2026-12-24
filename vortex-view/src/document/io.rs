@@ -270,7 +270,8 @@ impl Document {
                 Ok(args) => args,
                 Err(err) => {
                     log::error!("Failed to expand formatter arguments: {err}");
-                    return None;
+                    let err = FormatterError::Arguments(err.to_string());
+                    return Some(std::future::ready(Err(err)).boxed());
                 }
             };
 
@@ -815,6 +816,7 @@ impl Document {
 
 #[derive(Clone, Debug)]
 pub enum FormatterError {
+    Arguments(String),
     SpawningFailed {
         command: String,
         error: std::io::ErrorKind,
@@ -830,6 +832,7 @@ impl std::error::Error for FormatterError {}
 impl Display for FormatterError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Arguments(error) => write!(f, "Formatter arguments: {error}"),
             Self::SpawningFailed { command, error } => {
                 write!(f, "Failed to spawn formatter {}: {:?}", command, error)
             }

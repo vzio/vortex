@@ -135,7 +135,8 @@ pub fn expand<'a>(editor: &Editor, token: Token<'a>) -> Result<Cow<'a, str>> {
     }
 }
 
-/// Expand a shell command.
+/// Expands to the standard output of a shell command. One that fails is an error, so that nothing
+/// goes on with half an output.
 pub fn expand_shell<'a>(editor: &Editor, content: Cow<'a, str>) -> Result<Cow<'a, str>> {
     use std::process::{Command, Stdio};
 
@@ -163,14 +164,14 @@ pub fn expand_shell<'a>(editor: &Editor, content: Cow<'a, str>) -> Result<Cow<'a
         }
     };
 
-    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
-
+    ensure!(output.status.success(), shell_failure(&output));
     if !output.stderr.is_empty() {
-        log::warn!(
-            "Shell expansion command `{content}` failed: {}",
+        log::debug!(
+            "Shell expansion command `{content}` printed to stderr: {}",
             String::from_utf8_lossy(&output.stderr)
         );
     }
+    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
 
     // Trim exactly one trailing line ending if it exists.
     if text.ends_with('\n') {
@@ -181,6 +182,21 @@ pub fn expand_shell<'a>(editor: &Editor, content: Cow<'a, str>) -> Result<Cow<'a
     }
 
     Ok(Cow::Owned(text))
+}
+
+/// Why the command failed, in one line: what it wrote to its error output, or its status.
+pub fn shell_failure(output: &std::process::Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let lines = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
+    let message = lines.collect::<Vec<_>>().join(" ");
+    match output.status.code() {
+        _ if !message.is_empty() => message,
+        Some(code) => format!("Shell command failed: status {code}"),
+        None => "Shell command failed".to_string(),
+    }
 }
 
 /// Expand a register's contents
