@@ -307,3 +307,59 @@ async fn what_is_only_offered_is_not_put_on_a_folio() {
     assert!(middle_text(&fixture.harness.app).contains("Available"));
     fixture.finish().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_an_import_names_is_offered_though_the_server_completes_only_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let dep = std::fs::canonicalize(dir.path())
+        .unwrap()
+        .join("queue-like");
+    std::fs::create_dir_all(&dep).unwrap();
+    std::fs::write(dep.join("package.json"), "{}\n").unwrap();
+    std::fs::write(
+        dep.join("index.d.ts"),
+        "export declare class Job {}\nexport declare class Queue {}\nexport declare class Other {}\n",
+    )
+    .unwrap();
+    let script = move |_: &Path| {
+        let class = |line| Fixture::location(&dep, "index.d.ts", line, 21, 24);
+        Script::new()
+            .capabilities(json!({"definitionProvider": true, "completionProvider": {}}))
+            .definition(
+                json!({"uri_suffix": "src/a.ts", "before": "import { "}),
+                class(0),
+            )
+            .definition(
+                json!({"uri_suffix": "src/a.ts", "before": "Job as "}),
+                class(0),
+            )
+            .definition(
+                json!({"uri_suffix": "src/a.ts", "before": "Task, "}),
+                class(1),
+            )
+            .definition(
+                json!({"uri_suffix": "src/a.ts"}),
+                Fixture::location(&dep, "index.d.ts", 0, 0, 0),
+            )
+            .completion("import { ", json!([item("Other", 7, None)]))
+    };
+    let text = "import { Job as Task, Queue } from 'queue-like';\n";
+    let files = [("src/a.ts", text)];
+    let at = Position::new(0, 0);
+    let mut fixture = Fixture::start(&files, Some(&script), "src/a.ts", at).await;
+    open_codex(&mut fixture, "src/a.ts").await;
+    until(&mut fixture, "the package listed", |app| {
+        labels(app, Role::Middle, SectionKind::Dependencies).len() == 1
+    })
+    .await;
+    fixture.keys(":codex-browse queue-like<ret>").await;
+    // by its own names, not by the import's
+    until(&mut fixture, "the imported ones too", |app| {
+        middle_says(app, "Available (3)")
+            && ["1 Job", "2 Other", "3 Queue"]
+                .iter()
+                .all(|name| middle_says(app, name))
+    })
+    .await;
+    fixture.finish().await;
+}

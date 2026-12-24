@@ -440,6 +440,7 @@ impl<S: Fn(Offers)> Asking<S> {
                 }
             }
         }
+        self.add_imported(path, &mut offers).await;
         // where they are
         if offers.iter().any(|offer| offer.place.is_none()) {
             let found = match places {
@@ -611,7 +612,7 @@ impl<S: Fn(Offers)> Asking<S> {
     }
 
     /// Marks what the repository uses under `path`: the parts it imports are offered as
-    /// themselves; what it adds that the server left out is listed too.
+    /// themselves.
     async fn mark(
         &self,
         path: &[String],
@@ -701,6 +702,54 @@ impl<S: Fn(Offers)> Asking<S> {
                     separator: separator.map(str::to_string),
                 });
             }
+        }
+    }
+
+    /// Adds what the repository imports from the package at `path`, named by a string, and the server
+    /// left out: one completes in the braces of an import only what they don't name yet.
+    async fn add_imported(&self, path: &[String], offers: &mut Vec<Offer>) {
+        let before = offers.len();
+        for (site, _) in self.holder.sites.iter().filter(|_| path.len() == 1) {
+            let Some(text) = self.text(&site.path).await else {
+                continue;
+            };
+            let at = self.char(&text, site.at);
+            let Some(at) = at.filter(|&at| written::is_quoted(text.slice(..), at)) else {
+                continue;
+            };
+            if asks::part_name(&quoted(text.slice(..), at)) != path[0] {
+                continue;
+            }
+            let (mut braced, _) = written::beside(text.slice(..), at);
+            braced.retain(|(name, _)| offers.iter().all(|offer| offer.name != *name));
+            if braced.is_empty() {
+                continue;
+            }
+            let Ok((uri, _document)) = self.open(&site.path).await else {
+                continue;
+            };
+            for (name, at) in braced {
+                let Some(place) = self.defined(&uri, self.at(&text, at)).await else {
+                    continue;
+                };
+                let symbols = self.symbols(&place.path).await;
+                // the name that the import gives it (`Job as Task`) isn't the package's
+                let symbol = at_name(&symbols, place.at).filter(|symbol| symbol.name == name);
+                let Some(symbol) = symbol else {
+                    continue;
+                };
+                offers.push(Offer {
+                    path: [path, std::slice::from_ref(&name)].concat(),
+                    name,
+                    what: symbol.what,
+                    place: Some(place),
+                    used: true,
+                    ..Offer::default()
+                });
+            }
+        }
+        if offers.len() > before {
+            order(offers, &mut Vec::new());
         }
     }
 
