@@ -36,6 +36,16 @@ impl Lines {
         self.new.get(line) == Some(&true)
     }
 
+    /// How many new and how many old lines are in.
+    pub fn count(&self) -> (usize, usize) {
+        let count = |lines: &[bool]| lines.iter().filter(|line| **line).count();
+        (count(&self.new), count(&self.old))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.count() == (0, 0)
+    }
+
     fn set(&mut self, hunk: &LineHunk, to: bool) {
         self.old[range(&hunk.before)].fill(to);
         self.new[range(&hunk.after)].fill(to);
@@ -185,6 +195,13 @@ impl<'a> Change<'a> {
         if self.hunks.contains(hunk) {
             lines.set(hunk, true);
         }
+        lines
+    }
+
+    /// The changed lines.
+    pub fn all_lines(&self) -> Lines {
+        let mut lines = self.no_lines();
+        self.hunks.iter().for_each(|hunk| lines.set(hunk, true));
         lines
     }
 

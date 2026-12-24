@@ -62,6 +62,7 @@ mod test {
     mod dashboard;
     mod debug;
     mod diff_layout;
+    mod diff_search;
     mod editing_cost;
     mod editing_fixes;
     mod explorer;
@@ -108,6 +109,7 @@ mod test {
     mod smooth_scrolling;
     mod soft_wrap;
     mod splits;
+    mod stage_lines;
     mod stale_buffers;
     mod terminal;
     mod terminal_line;

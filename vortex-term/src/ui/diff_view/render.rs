@@ -4,7 +4,10 @@ use std::ops::Range;
 use std::path::Path;
 
 use tui::buffer::Buffer as Surface;
+use vortex_core::doc_formatter::{DocumentFormatter, TextFormat};
+use vortex_core::graphemes::Grapheme;
 use vortex_core::syntax::{self, HighlightEvent};
+use vortex_core::text_annotations::TextAnnotations;
 use vortex_core::unicode::width::UnicodeWidthChar;
 use vortex_core::{RopeSlice, Syntax};
 use vortex_view::graphics::{Color, Modifier, Rect, Style};
@@ -109,6 +112,12 @@ pub(super) struct Palette {
     pub(super) staged: Style,
     pub(super) partly_staged: Style,
     pub(super) warning: Style,
+    /// What is said of the whole file under the titles.
+    pub(super) note: Style,
+    pub(super) wrap_indicator: Style,
+    /// The selected rows and the matches of a search, and the one that the keys move.
+    pub(super) selected: Style,
+    pub(super) selected_end: Style,
 }
 
 pub(super) struct ChangeStyle {
@@ -167,6 +176,10 @@ impl Palette {
                 .fg(theme.get("diff.delta").fg.unwrap_or(Color::Reset))
                 .add_modifier(Modifier::BOLD),
             warning: theme.get("warning"),
+            note: theme.get("diff.delta"),
+            wrap_indicator: theme.get("ui.virtual.wrap"),
+            selected: theme.get("ui.selection"),
+            selected_end: theme.get_or("ui.selection.primary", "ui.selection"),
         }
     }
 }
@@ -248,14 +261,14 @@ impl DiffView {
         let word_style = change.map_or(Style::default(), |change| change.word);
         let highlights = &side.highlights[line];
         let mut next_highlight = 0;
-        let (wrap, hscroll) = match self.wrap {
-            true => (Some(text_width), 0),
-            false => (None, self.hscroll),
+        let hscroll = if self.wrap { 0 } else { self.hscroll };
+        let matches = match &self.search {
+            Some(search) => search.in_line(is_left, side, line),
+            None => Vec::new(),
         };
         layout(
             side.line(line),
-            self.tab_width,
-            wrap,
+            &self.format(text_width),
             |byte, symbol, width, row, col| {
                 if row >= skip + height as usize || col >= hscroll + text_width {
                     return false;
@@ -264,6 +277,13 @@ impl DiffView {
                 if row < skip || col < hscroll || col + width > hscroll + text_width {
                     return true;
                 }
+                let x = text_x + (col - hscroll) as u16;
+                let y = y + (row - skip) as u16;
+                let Some(byte) = byte else {
+                    let style = base.patch(palette.wrap_indicator);
+                    surface.set_stringn(x, y, symbol, width, style);
+                    return true;
+                };
                 while next_highlight < highlights.len() && highlights[next_highlight].0.end <= byte
                 {
                     next_highlight += 1;
@@ -277,24 +297,76 @@ impl DiffView {
                 if words.iter().any(|range| range.contains(&byte)) {
                     style = style.patch(word_style);
                 }
-                let x = text_x + (col - hscroll) as u16;
-                surface.set_stringn(x, y + (row - skip) as u16, symbol, width, style);
+                if let Some((_, current)) = matches.iter().find(|(range, _)| range.contains(&byte))
+                {
+                    style = style.patch(match current {
+                        true => palette.selected_end,
+                        false => palette.selected,
+                    });
+                }
+                surface.set_stringn(x, y, symbol, width, style);
                 true
             },
         );
     }
 }
 
-/// Lays out the characters of `line` on screen, wrapping at `wrap` columns if set, and calls
-/// `draw` with the byte offset of each one, what to draw (tabs become spaces), its width and its
-/// screen line and column from the start of the line, until it returns `false`. Returns the screen
-/// lines taken and the width of the last one.
+/// Below this width lines wrap anywhere, as there is no room for words.
+const NARROW: u16 = 10;
+
+/// Lays out the characters of `line` on screen, wrapped between words as a buffer does when
+/// `format` says so, and calls `draw` with the byte offset of each one (`None` for the wrap
+/// indicator), what to draw (tabs become spaces), its width and its screen line and column from
+/// the start of the line, until it returns `false`. Returns the screen lines taken and the width
+/// of the last one.
 pub(super) fn layout(
     line: &str,
-    tab_width: usize,
-    wrap: Option<usize>,
-    mut draw: impl FnMut(usize, &str, usize, usize, usize) -> bool,
+    format: &TextFormat,
+    mut draw: impl FnMut(Option<usize>, &str, usize, usize, usize) -> bool,
 ) -> (usize, usize) {
+    if !format.soft_wrap || format.viewport_width <= NARROW {
+        return layout_anywhere(line, format, draw);
+    }
+    let annotations = TextAnnotations::default();
+    let text = RopeSlice::from(line);
+    let mut chars = line.char_indices();
+    let mut end = (0, 0);
+    for grapheme in DocumentFormatter::new_at_prev_checkpoint(text, format, &annotations, 0) {
+        let at = grapheme.visual_pos;
+        let byte = match grapheme.source {
+            source if source.is_eof() => break,
+            source if source.is_virtual() => None,
+            source => {
+                let byte = chars.next().map(|(byte, _)| byte);
+                chars.by_ref().take(source.doc_chars() - 1).for_each(drop);
+                byte
+            }
+        };
+        let width = grapheme.width();
+        let going = match &grapheme.raw {
+            Grapheme::Tab { width } => {
+                let tab = " ".repeat(*width);
+                draw(byte, &tab, *width, at.row, at.col)
+            }
+            Grapheme::Other { g } => draw(byte, g, width, at.row, at.col),
+            _ => true,
+        };
+        end = (at.row, at.col + width);
+        if !going {
+            break;
+        }
+    }
+    (end.0 + 1, end.1)
+}
+
+/// [`layout`] without words: on one line, or wrapped wherever the width ends.
+fn layout_anywhere(
+    line: &str,
+    format: &TextFormat,
+    mut draw: impl FnMut(Option<usize>, &str, usize, usize, usize) -> bool,
+) -> (usize, usize) {
+    let tab_width = format.tab_width.max(1) as usize;
+    let wrap = format.soft_wrap.then_some(format.viewport_width as usize);
     let mut row = 0;
     let mut col = 0;
     let mut buf = [0; 4];
@@ -325,7 +397,7 @@ pub(super) fn layout(
         } else {
             c.encode_utf8(&mut buf)
         };
-        if !draw(byte, symbol, char_width, row, col) {
+        if !draw(Some(byte), symbol, char_width, row, col) {
             break;
         }
         col += char_width;
@@ -347,6 +419,24 @@ pub(super) fn key_help() -> crate::ui::keyhelp::KeyHelp {
                     ("Enter", "open the file at the hunk"),
                     ("< >", "the file as it was before, after"),
                     ("y", "yank the hunk's file:lines"),
+                ],
+            ),
+            (
+                "lines",
+                vec![
+                    ("v", "select lines, drop the selection"),
+                    ("j k, n N", "move its end by a line, a hunk"),
+                    ("o", "move the other end"),
+                    ("s u r", "stage, unstage, revert the lines"),
+                    ("y", "yank their file:lines"),
+                ],
+            ),
+            (
+                "search",
+                vec![
+                    ("/", "search both sides"),
+                    ("n N", "next, previous match (or file)"),
+                    ("Esc", "end the search"),
                 ],
             ),
             (
