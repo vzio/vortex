@@ -668,7 +668,11 @@ impl Codex {
             self.render_loading(editor, area, surface);
             return;
         };
-        let line = format!("{header}  {header_progress}");
+        // (a package that no import has led to yet: it opens when one does)
+        let line = match &self.package {
+            Some((name, _)) => format!("{header}  looking for {name}: {header_progress}"),
+            None => format!("{header}  {header_progress}"),
+        };
         surface.set_stringn(area.x, area.y, &line, area.width as usize, inactive);
         let info_line = |surface: &mut Surface| {
             surface.set_stringn(

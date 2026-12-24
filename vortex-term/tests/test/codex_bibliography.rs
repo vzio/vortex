@@ -987,6 +987,10 @@ const OTHER_USE: &str = "use serde_like::thing;\n\npub fn second() {\n    thing(
 /// Two files import `thing` of a package outside the repository (two sites and one); hover
 /// answers for any place of the repository.
 async fn package_fixture(dep: &Dependency) -> Fixture {
+    package_fixture_with(dep, |script| script).await
+}
+
+async fn package_fixture_with(dep: &Dependency, slow: fn(Script) -> Script) -> Fixture {
     let dep_root = dep.root.clone();
     let script = move |root: &Path| {
         let here = root.display().to_string();
@@ -1002,10 +1006,10 @@ async fn package_fixture(dep: &Dependency) -> Fixture {
                 );
             }
         }
-        script.hover(
+        slow(script.hover(
             json!({"uri_contains": here}),
             "thing: the documented function",
-        )
+        ))
     };
     Fixture::start(
         &[("src/lib.rs", LIB_USES), ("src/other.rs", OTHER_USE)],
@@ -1145,6 +1149,25 @@ async fn codex_browse_opens_the_package_once_it_is_known_and_the_dependencies_wi
     fixture.keys("V:codex-browse nowhere<ret>").await;
     until(&mut fixture, "that there is none", |app| {
         super::git_log::status(app) == "No import leads to a package called 'nowhere'"
+    })
+    .await;
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn codex_says_that_it_looks_for_a_package_no_import_has_led_to_yet() {
+    let dep = Dependency::new();
+    let slow = |script: Script| script.delay("textDocument/definition", 1000);
+    let mut fixture = package_fixture_with(&dep, slow).await;
+    fixture.keys(":codex-browse serde_like<ret>").await;
+    let says = |app: &Application| {
+        let rows = super::git_log::screen_rows(app);
+        rows.iter()
+            .any(|row| row.contains("looking for serde_like"))
+    };
+    until(&mut fixture, "what it waits for", says).await;
+    until(&mut fixture, "the package, and no more of it", |app| {
+        place_of(app).is_some_and(|(focus, _)| focus == "serde_like") && !says(app)
     })
     .await;
     fixture.finish().await;

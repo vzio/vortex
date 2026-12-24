@@ -115,6 +115,8 @@ out the version, or be the one that an import has: `golang-lru/v2` and
 `github.com/hashicorp/golang-lru/v2` both find `golang-lru/v2@v2.0.7`. If Codex does not
 know it yet, you see the dependencies of the current file until an answer names the package.
 
+While Codex looks for the package, the first line says `looking for PACKAGE`.
+
 ### What a package offers
 
 `l` on an entry of Available goes into the package: a module lists its own contents under Available,
