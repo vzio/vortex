@@ -258,6 +258,8 @@ async fn five_hundred_threads_cost_a_frame_little() -> anyhow::Result<()> {
         let mut best = Duration::MAX;
         for _ in 0..20 {
             let start = Instant::now();
+            // (not for the debugger's tasks, which stay: their wait would be most of the time)
+            e.h.app.settle_from_here();
             e.h.keys(":goto<space>9<ret>").await?;
             e.h.keys(":goto<space>12<ret>").await?;
             best = best.min(start.elapsed() / 2);

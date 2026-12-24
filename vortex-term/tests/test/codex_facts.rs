@@ -679,6 +679,7 @@ async fn vx_codex_dir_opens_codex_on_that_folder() {
         app,
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
+        from_here: false,
     };
     // the Index puts the cursor on the heaviest item of the folder
     session.wait_for_place("src/net", "src/net/http.rs").await;

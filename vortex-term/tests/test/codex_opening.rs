@@ -56,6 +56,7 @@ fn session_of(app: Application) -> Session {
         app,
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
+        from_here: false,
     }
 }
 

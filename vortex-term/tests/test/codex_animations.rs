@@ -91,6 +91,7 @@ fn session_with(root: &Path, minimap: bool, atlas: bool) -> Session {
         app,
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
+        from_here: false,
     }
 }
 

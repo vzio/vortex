@@ -60,6 +60,8 @@ async fn open_past(session: &mut Session) {
 /// The commit log over a buffer of `notes.txt`: there is another buffer to go to.
 async fn open_log_over_work() -> Session {
     let mut session = open_log().await;
+    // (the tests over it send many keys)
+    session.from_here = true;
     session.keys("<esc>:o notes.txt<ret>").await;
     assert!(!picker_shown(&session));
     assert_eq!(focused(&session.app.editor).0, "notes.txt");

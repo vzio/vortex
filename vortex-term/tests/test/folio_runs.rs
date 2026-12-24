@@ -79,6 +79,7 @@ pub(super) async fn open_with(file: &Path, config: Config) -> Session {
         app,
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
+        from_here: false,
     };
     session.first_frame().await;
     session
@@ -1267,6 +1268,7 @@ async fn shell_blocks_wrap_with_soft_wrap_off_and_other_lines_do_not() {
         app,
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
+        from_here: false,
     };
     session.first_frame().await;
     // the whole shell line is on screen, wrapped once with the indicator; the others are cut
@@ -1417,6 +1419,7 @@ async fn a_buffer_saved_as_a_folio_document_is_marked_and_wrapped_at_once() {
         app,
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
+        from_here: false,
     };
     session.first_frame().await;
     assert!(!rows(&session).contains("<U+200B>"), "{}", shown(&session));

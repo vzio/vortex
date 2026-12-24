@@ -15,6 +15,16 @@ use vortex_view::Editor;
 
 use crate::job::Jobs;
 
+impl super::Application {
+    /// For a test: the tasks alive now are at rest, and only the ones that what comes next starts
+    /// make the editor busy. Without it, a task that stays (a shell, a debug adapter, the diff of
+    /// a document) makes every later key wait out the whole of the longer timeout. Jobs, work on
+    /// blocking threads and frames that were asked for are waited for as before.
+    pub fn settle_from_here(&mut self) {
+        self.settling.own_tasks = Handle::current().metrics().num_alive_tasks();
+    }
+}
+
 pub(super) struct Settling {
     last_event: Instant,
     /// The last event but the redraws: a spinner asks for them as long as it turns.

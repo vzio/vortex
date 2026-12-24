@@ -110,6 +110,7 @@ async fn open(file: &Path, rendered: bool) -> Session {
         app,
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
+        from_here: false,
     };
     session.first_frame().await;
     session

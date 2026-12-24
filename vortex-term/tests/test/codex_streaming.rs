@@ -18,7 +18,7 @@ use vortex_term::codex::{session, Codex};
 use super::codex_facts::{range, Fixture};
 use super::codex_minimap::until;
 use super::fake_lsp::Script;
-use super::helpers::kinds;
+use super::helpers::{hasty, kinds};
 
 pub(super) fn codex_of(app: &Application) -> Option<&Codex> {
     let screen = app.editor.focused_screen()?;
@@ -351,6 +351,8 @@ async fn symbols_a_package_and_a_new_file_arrive_while_the_map_is_older() {
 async fn moving_and_entering_while_answers_stream_in_never_loses_the_cursor() {
     let dep = Dependency::new();
     let mut fixture = dependency_fixture(&dep, 250).await;
+    // (the keys are not to wait for the answers: they come while the keys are pressed)
+    hasty(&fixture.harness.app);
     fixture.keys("V").await;
     // every key of the map, a search for each kind of node, and Enter, over and over
     let keys = [
@@ -388,6 +390,8 @@ async fn moving_and_entering_while_answers_stream_in_never_loses_the_cursor() {
                 // Enter on a function went to the editor: back to Codex
                 fixture.keys("V").await;
             }
+            // (not for the server, which stays: the keys come while it answers)
+            fixture.harness.app.settle_from_here();
             fixture.keys(key).await;
             fixture.harness.pump_for(Duration::from_millis(20)).await;
             if codex_of(&fixture.harness.app).is_some() {
