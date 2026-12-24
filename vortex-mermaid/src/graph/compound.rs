@@ -396,8 +396,9 @@ pub fn lay_out(graph: &Graph, options: &Options, fit: Fit) -> Result<Whole, Erro
     let mut hints: HashMap<(usize, usize), i32> = HashMap::new();
     let rounds = match (graph.groups.is_empty(), graph.edges.len()) {
         (true, _) => 1,
-        (_, 0..=200) => 4,
-        _ => 2,
+        (_, 0..=80) => 4,
+        (_, 0..=200) => 2,
+        _ => 1,
     };
     let mut best: Option<(usize, Vec<Laid>, Vec<Measured>)> = None;
     for round in 0..rounds {

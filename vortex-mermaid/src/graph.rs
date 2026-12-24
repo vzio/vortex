@@ -134,6 +134,9 @@ pub struct Graph {
 const MOST_NODES: usize = 1500;
 const MOST_EDGES: usize = 3000;
 
+/// A diagram with more boxes and lines than this is laid out once, not at several widths.
+const LARGE: usize = 400;
+
 /// How tight a drawing is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fit {
@@ -192,7 +195,8 @@ impl Graph {
             )));
         }
         let room = options.width as i32;
-        for fit in FITS {
+        let is_large = self.nodes.len() + self.edges.len() > LARGE;
+        for fit in FITS.into_iter().filter(|_| !is_large) {
             let laid = compound::lay_out(self, options, fit)?;
             let width = laid.width();
             if width <= room {

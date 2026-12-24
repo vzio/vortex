@@ -167,7 +167,7 @@ struct Port {
 }
 
 /// More places than this in layers, and the diagram is given up.
-const LARGEST: usize = 12_000;
+const LARGEST: usize = 5_000;
 
 struct Level<'a> {
     units: &'a [Unit],
