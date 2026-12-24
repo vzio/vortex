@@ -1,0 +1,9 @@
+┌─────────────────────────────┐
+│          CUSTOMER           │
+├─────────────────────────────┤
+│ List<Data>     items        │
+│ string<U>      name         │
+│ Map<K,Option>  settings     │
+│ Box<B>         box       PK │
+│ List<T>        other        │
+└─────────────────────────────┘

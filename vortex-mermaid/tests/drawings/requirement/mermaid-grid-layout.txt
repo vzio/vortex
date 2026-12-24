@@ -1,0 +1,19 @@
+           ┌──────────────────┐
+           │   <<element>>    │
+           │    storefront    │
+           ├──────────────────┤
+           │ type: service    │
+           │ docref: checkout │
+           └────────┬─────────┘
+                    ┆
+              <<satisfies>>
+                    v
+┌───────────────────────────────────────┐
+│            <<requirement>>            │
+│               checkout                │
+├───────────────────────────────────────┤
+│ id: 1                                 │
+│ text: Customers can complete an order │
+│ risk: high                            │
+│ verify: test                          │
+└───────────────────────────────────────┘

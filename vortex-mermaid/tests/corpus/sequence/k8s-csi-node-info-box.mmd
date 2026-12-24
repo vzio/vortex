@@ -1,0 +1,40 @@
+sequenceDiagram
+    box rgba(255,0,0,0.1) Node Side
+        participant kubelet
+        participant csi-node as CSI Node Plugin
+    end
+    box Controller Side
+        participant apiserver as API Server
+        participant attacher as external-attacher
+        participant csi-ctrl as CSI Controller Plugin
+    end
+
+    kubelet->>+csi-node: NodeGetCapabilities
+    csi-node-->>-kubelet: NODE_INFO_FROM_CONTROLLER capability
+
+    attacher->>+csi-ctrl: ControllerGetCapabilities
+    csi-ctrl-->>-attacher: GET_NODE_INFO capability
+
+    kubelet->>+csi-node: NodeGetInfo(controller_get_node_info=true)
+    csi-node->>csi-node: Read instance ID from metadata
+    csi-node-->>-kubelet: node_id (topology/limits omitted)
+
+    kubelet->>apiserver: Update CSINode spec.driverRegistrations
+    apiserver-->>attacher: CSINode watch event
+
+    attacher->>attacher: List VolumeAttachments for node
+    attacher->>+csi-ctrl: ControllerGetNodeInfo(node_id)
+    csi-ctrl->>csi-ctrl: Query cloud APIs
+    csi-ctrl-->>-attacher: topology, max_volumes_per_node, published_volume_ids
+    attacher->>attacher: Calculate effective limit (subtract non-CSI from SP limit)
+    attacher->>apiserver: Update Node labels and CSINode.Spec.Drivers
+
+    Note over attacher,csi-ctrl: RESOURCE_EXHAUSTED scenario
+    attacher->>+csi-ctrl: ControllerPublishVolume
+    csi-ctrl-->>-attacher: RESOURCE_EXHAUSTED
+    attacher->>+csi-ctrl: ControllerGetNodeInfo(node_id)
+    csi-ctrl-->>-attacher: Updated max_volumes_per_node, published_volume_ids
+    attacher->>apiserver: Update CSINode Allocatable
+    attacher->>apiserver: Update VA.status.attachError.errorCode
+    apiserver-->>kubelet:
+    kubelet->>apiserver: fail relevant pods

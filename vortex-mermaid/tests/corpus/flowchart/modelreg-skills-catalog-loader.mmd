@@ -1,0 +1,15 @@
+flowchart TB
+    CFG[/"catalog-sources.yaml, skill_catalogs section<br/>type git-skills-plugin, hot-reloaded"/] --> LOADER
+    DEF[/"default sources (read-only ConfigMap)<br/>repos via file (yamlCatalogPath) or inline"/] --> LOADER
+    USER[/"user-managed sources (ConfigMap)<br/>UI-written, repos inline, merged over defaults"/] --> LOADER
+    subgraph plugin["skill plugin"]
+        LOADER["loader<br/>sync (single leader), stale-entry cleanup, source status<br/>debounced triggers, in-flight-clone cap"]
+        RES["repo resolver<br/>temporary copy per repo and ref<br/>parse-only, deleted; timeout/size/max-refs"]
+        PARSER["SKILL.md parser<br/>THE one parser"]
+        SVC["service<br/>list, get, filterQuery"]
+        MKT["marketplace.json renderer<br/>all refs, pinned to resolvedCommit"]
+    end
+    LOADER --> RES --> PARSER --> DB[("shared GORM DB<br/>skill index")]
+    SVC --> DB
+    UI["Catalog UI<br/>gallery, detail, settings (source management)"] --> BFF["BFF"] --> SVC & MKT
+    BFF -->|"add/edit/delete via existing catalog-settings pattern"| USER

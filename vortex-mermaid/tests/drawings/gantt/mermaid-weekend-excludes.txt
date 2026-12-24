@@ -1,0 +1,9 @@
+A Gantt Diagram Excluding Fri - Sat weekends
+
+2024                  Jan 07        Jan 21        Feb 04         Feb 18        Mar 03
+                ──────┬─────────────┬─────────────┬──────────────┬─────────────┬────────
+Section
+  A task        ███████████████████████████████████████████                              Jan 01  30d
+  Another task                                             ████████████████████████████  Feb 12  20d
+
+excluded: weekends

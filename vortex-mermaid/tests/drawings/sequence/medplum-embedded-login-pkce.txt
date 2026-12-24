@@ -1,0 +1,25 @@
+             ┌───────────────┐                                 ┌────────────────┐
+             │ Browser / App │                                 │ Medplum Server │
+             └───────────────┘                                 └────────────────┘
+┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐                             │
+┆ Generate a PKCE verifier and challenge ┆                             │
+└┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘                             │
+                     │                POST /auth/login                 │
+                     │    email, password, clientId, codeChallenge     │
+                     ├────────────────────────────────────────────────>│
+                     │                         ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+                     │                         ┆   Compare password against the stored hash.   ┆
+                     │                         ┆ Create a Login resource with a one-time code. ┆
+                     │                         └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+                     │                 { login, code }                 │
+                     │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
+                     │               POST /oauth2/token                │
+                     │ grant_type=authorization_code, code, client_id, │
+                     │                  code_verifier                  │
+                     ├────────────────────────────────────────────────>│
+                     │                     ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+                     │                     ┆ Verify code_verifier against the stored codeChallenge ┆
+                     │                     └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+                     │     access_token, id_token, refresh_token?      │
+                     │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
+                     │                                                 │

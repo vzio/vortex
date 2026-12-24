@@ -1,0 +1,83 @@
+                                                              ┌─────────────────┐
+                                                              │ receive request │
+                                                              └────────┬────────┘
+                                                                       ├────────┐
+                                                                    feature  feature
+                                                                    enabled  disable
+                                                       ┌───────────────┘        │
+                                                       v                        │
+                                              /─────────────────\               │
+                                              │  Identify the   │               │
+                                              │ target user via │               │
+                                              │  impersonation  │               │
+                                              │     header      │               │
+                                              \────────┬────────/               │
+                             ┌──────────────┬──────────┴───────────┐            │
+                             │              │                 Impersonate-      │
+                        Impersonate-   Impersonate-          User does not      │
+                        User has the   User has the             have the        │
+                         prefix of      prefix of              prefix of        │
+                        system:node:  system:service         system:service     │
+                             │           account:             account: or       │
+                             │              │                 system:node:      │
+                             v              │                      │            │
+              /──────────────────\          │                      │            │
+              │ The requester is │          │                      │            │
+              │ on the same node │          │                      │            │
+              \────────┬─────────/          │                      │            │
+                   ┌───┤                    │                      │            │
+                  yes  no                   │                      │            │
+                   v   │                    │                      │            │
+/────────────────────\ │                    │                      │            │
+│    Requester is    │ │                    │                      │            │
+│   authorized to    │ │                    │                      │            │
+│  impersonate the   │ │                    │                      │            │
+│ target action with │ │                    │                      │            │
+│  impersonate-on:   │ │                    │                      │            │
+│ associated-node:<  │ │                    │                      │            │
+│       verb >       │ │                    │                      │            │
+\─────────┬──────────/ │                    │                      │            │
+         ┌┴──┐         │                    │                      │            │
+        yes  no        │                    │                      │            │
+         │   └───────┬─┘                    │                      │            │
+         │           v                      v                      v            │
+         │ /────────────────────\ /────────────────────\ /────────────────────\ │
+         │ │    Requester is    │ │    Requester is    │ │    Requester is    │ │
+         │ │   authorized to    │ │   authorized to    │ │   authorized to    │ │
+         │ │  impersonate the   │ │  impersonate the   │ │  impersonate the   │ │
+         │ │ target action with │ │ target action with │ │ target action with │ │
+         │ │  impersonate-on:   │ │  impersonate-on:   │ │  impersonate-on:   │ │
+         │ │  arbitrary-node:<  │ │  serviceaccount:<  │ │ user-info:< verb > │ │
+         │ │       verb >       │ │       verb >       │ \─────────┬──────────/ │
+         │ \─────────┬──────────/ \─────────┬──────────/           │            │
+         │           ├────────────────────┐ └──┬───┐    ┌───┬──────┘            │
+         │          yes                   no  yes  no  yes  no                  │
+         └───────────┴──────────────┬─────│────┴───│────┘   │                   │
+                                    │     └──────┐ │        │                   │
+                                    v            │ │        │                   │
+                          /────────────────────\ │ │        │                   │
+                          │    Requester is    │ │ │        │                   │
+                          │   authorized to    │ │ │        │                   │
+                          │  impersonate the   │ │ │        │                   │
+                          │       target       │ │ │        │                   │
+                          │  user/uid/groups/  │ │ │        │                   │
+                          │     extra with     │ │ │        │                   │
+                          │ impersonate:< mode │ │ │        │                   │
+                          │         >          │ │ │        │                   │
+                          \─────────┬──────────/ │ │        │                   │
+                                    └──┬───┐     │ │        │                   │
+                                      yes  no    │ │        │                   │
+                                       │   └─────┴─┼────────┴───────────────────┘
+                                       │           v
+                                       │ /────────────────────\
+                                       │ │ Requester has the  │
+                                       │ │ legacy impersonate │
+                                       │ │     permission     │
+                                       │ \─────────┬──────────/
+                                       │           │
+                                       │          yes
+                                       └─────┬─────┘
+                                             v
+                                         ┌───────┐
+                                         │ Allow │
+                                         └───────┘

@@ -1,0 +1,10 @@
+Bold and italic title
+
+── Markdown section
+  md task         ███░░ 3  Me
+  No quotes       ████░ 4  Me
+
+── Plain section
+  Plain task tag  █████ 5  Cat
+  Two             ██░░░ 2  Me, Cat
+  lines

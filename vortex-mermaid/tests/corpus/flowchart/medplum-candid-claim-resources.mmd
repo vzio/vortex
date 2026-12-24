@@ -1,0 +1,40 @@
+flowchart TD
+    Claim["<strong>Claim</strong>"]
+
+    Patient["<strong>Patient</strong>"]
+
+    Practitioner["<strong>Practitioner (Rendering Provider)</strong><br/><u>identifier</u>:<br>  system: http://hl7.org/fhir/sid/us-npi<br><u>qualification[0].code</u>:<br>  system: http://nucc.org/provider-taxonomy"]
+
+    BillingOrg["<strong>Organization (Billing Provider)</strong><br/><u>identifier</u>:<br>  system: http://hl7.org/fhir/sid/us-npi<br>  system: http://hl7.org/fhir/sid/us-ein"]
+
+    PayerOrg["<strong>Organization (Payer)</strong><br/><u>identifier</u>:<br>  system: https://www.cms.gov/payer-id"]
+
+    Coverage["<strong>Coverage</strong><br/><u>subscriberId</u>: MEM123456789"]
+
+    Encounter["<strong>Encounter</strong>"]
+
+    Location["<strong>Location (Service Facility)</strong>"]
+
+    Claim -->|patient| Patient
+    Claim -->|provider| BillingOrg
+    Claim -->|"careTeam.provider (role: primary)"| Practitioner
+    Claim -->|insurance.coverage| Coverage
+    Claim -->|item.encounter| Encounter
+    Claim -.->|"facility (optional)"| Location
+
+    Coverage -->|subscriber| Patient
+    Coverage -->|beneficiary| Patient
+    Coverage -->|payor| PayerOrg
+
+    classDef claim fill:#8B57C4,stroke:#333,stroke-width:2px,color:#fff
+    classDef organization fill:#B088E1,stroke:#333,stroke-width:2px,color:#fff
+    classDef patient fill:#D4BCF2,stroke:#333,stroke-width:2px
+    classDef coverage fill:#A5D6A7,stroke:#333,stroke-width:2px
+    classDef encounter fill:#80DEEA,stroke:#333,stroke-width:2px
+
+    class Claim claim
+    class BillingOrg,PayerOrg organization
+    class Patient patient
+    class Coverage coverage
+    class Encounter encounter
+    class Practitioner organization

@@ -1,0 +1,41 @@
+graph TB
+    subgraph "ローカルネットワーク"
+        subgraph "ホスト 1"
+            App1[アプリケーション]
+            Agent1["エージェント 1"]
+        end
+
+        subgraph "ホスト 2"
+            App2[アプリケーション]
+            Agent2["エージェント 2"]
+        end
+
+        subgraph "ホスト N"
+            AppN[アプリケーション]
+            AgentN["エージェント 3"]
+        end
+    end
+
+    subgraph "クラスターネットワーク"
+        subgraph "ゲートウェイ層"
+            Gateway1["ゲートウェイ 1"]
+            Gateway2["ゲートウェイ 2"]
+        end
+    end
+
+    subgraph "外部ネットワーク"
+        Backend["オブザーバビリティ<br/>バックエンド"]
+    end
+
+    App1 -->|"OTLP<br/>(ローカル)"| Agent1
+    App2 -->|"OTLP<br/>(ローカル)"| Agent2
+    AppN -->|"OTLP<br/>(ローカル)"| AgentN
+
+    Agent1 -->|"OTLP/gRPC<br/>(内部)"| Gateway1
+    Agent1 -.->|"ロードバランシング<br/>テイルサンプリング用"| Gateway2
+    Agent2 -->|"OTLP/gRPC<br/>(内部)"| Gateway1
+    Agent2 -.->|"ロードバランシング<br/>テイルサンプリング用"| Gateway2
+    AgentN -->|"OTLP/gRPC<br/>(内部)"| Gateway2
+
+    Gateway1 -->|"OTLP/gRPC<br/>(TLS)"| Backend
+    Gateway2 -->|"OTLP/gRPC<br/>(TLS)"| Backend

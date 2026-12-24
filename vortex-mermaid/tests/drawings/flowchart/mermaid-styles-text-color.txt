@@ -1,0 +1,14 @@
+┌──────┐          ╭──────╮
+│ red  ├── red  ─>│ blue │
+│ text │   text   │ text │
+└──────┘          ╰──────╯
+
+┌──────┐          /──────\
+/ red  /── blue ─>│ blue │
+/ text /   text   │ text │
+└──────┘          \──────/
+
+/─────────\             ╭─────────╮
+{ default }── default ─>( default )
+{  style  }    style    (  style  )
+\─────────/             ╰─────────╯

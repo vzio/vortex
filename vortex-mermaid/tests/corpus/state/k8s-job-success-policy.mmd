@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Running
+    Running --> FailureTarget: Exceeded backoffLimit
+    Running --> FailureTarget: Exceeded activeDeadlineSeconds
+    Running --> FailureTarget: Matched FailurePolicy with action=FailJob
+    FailureTarget --> Failed: All pods are terminated
+    Failed --> [*]
+    Running --> SuccessCriteriaMet: Matched SuccessPolicy
+    Running --> SuccessCriteriaMet: Achieved the expected completions
+    SuccessCriteriaMet --> Complete: All pods are terminated
+    Complete --> [*]

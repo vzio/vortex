@@ -1,0 +1,20 @@
+flowchart TD
+    AA[Pod needs ResourceClaim for ResourceClaimTemplate] --> AB{adminAccess: true?}
+    AB -- No --> A
+    AB -- Yes --> AC{feature enabled?}
+    AC -- No --> AY[refuse to create ResourceClaim, Pod remains pending]
+    AC -- Yes --> A
+    A[Request to API server to Create/Update ResourceClaim or ResourceClaimTemplate] --> B{adminAccess: true and feature enabled?}
+    B -- No --> E
+    B -- Yes --> D[Check Namespace Label]
+    D -- Label Present --> E[Request Allowed]
+    D -- No Label --> F[Request Rejected]
+    E --> G[Resource Created/Updated]
+    G --> H[Kubernetes Scheduler evaluates ResourceClaim]
+    H -- Admin Access Devices --> I[Skip allocation checks; Device is not allocated]
+    H -- Standard Claims --> J[Proceed with standard allocation checks]
+    J --> K
+    I --> K
+    K[kubelet asks DRA driver to prepare the ResourceClaim] --> L
+    L[DRA driver reads full ResourceClaim] --> M
+    M[DRA driver may grant additional permissions for devices with admin access]

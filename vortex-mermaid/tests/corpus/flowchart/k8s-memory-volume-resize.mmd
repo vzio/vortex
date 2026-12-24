@@ -1,0 +1,22 @@
+graph TD
+    User["User / Controller"]
+    API["API Server"]
+    Kubelet["Kubelet Pod Worker"]
+    Alloc["AllocationManager"]
+    KRT["KuberuntimeManager"]
+    VM["Volume Manager"]
+    CRI["CRI"]
+    Kernel["Linux Kernel tmpfs"]
+
+    User -->|1. Updates Spec| API
+    API -->|2. Syncs Pod| Kubelet
+    Kubelet -->|3. Requests Allocation| Alloc
+    Alloc -->|4. Checkpoints State Locally| Alloc
+    Kubelet -->|"5. Updates Status (Container Resources)"| API
+    KRT -->|6. Reads Checkpointed Allocation| Alloc
+    KRT -->|7. Evaluates Resize Direction| KRT
+    KRT -->|"8a. Remounts Volume (Downsize)"| VM
+    KRT -->|8b. Updates Cgroups| CRI
+    KRT -->|"8c. Remounts Volume (Upsize)"| VM
+    VM -->|9. Executes Remount System Call| Kernel
+    KRT -->|"10. Clears PodResizeInProgress Condition"| API

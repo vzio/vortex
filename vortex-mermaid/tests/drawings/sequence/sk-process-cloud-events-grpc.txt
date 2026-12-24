@@ -1,0 +1,31 @@
+                                ┌┄ Server ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+┌─────────────┐                 ┆ ┌─────────────┐                              ┌────────────┐ ┆
+│ gRPC Client │                 ┆ │ gRPC Server │                              │ SK Process │ ┆
+└─────────────┘                 ┆ └─────────────┘                              └────────────┘ ┆
+       │ UserRequestFeatureDocumentation │                                           │        ┆
+       │              gRPC               │                                           │        ┆
+       ├────────────────────────┆───────>│                                           │        ┆
+       │                        ┆        │          StartDocumentGeneration          │        ┆
+       │                        ┆        │                 SK event                  │        ┆
+       │                        ┆        ├──────────────────────────────────────────>│        ┆
+       │                        ┆        │       RequestUserReview (SK Topic)/       │        ┆
+       │                        ┆        │ RequestUserReviewDocumentationFromProcess │        ┆
+       │                        ┆        │                  (gRPC)                   │        ┆
+       │                        ┆        │<──────────────────────────────────────────┤        ┆
+       │ RequestUserReviewDocumentation  │                                           │        ┆
+       │              gRPC               │                                           │        ┆
+       │<───────────────────────┆────────┤                                           │        ┆
+       │    UserReviewedDocumentation    │                                           │        ┆
+       │              gRPC               │                                           │        ┆
+       ├────────────────────────┆───────>│                                           │        ┆
+       │                        ┆        │ UserApprovedDocument/UserRejectedDocument │        ┆
+       │                        ┆        │                 SK event                  │        ┆
+       │                        ┆        ├──────────────────────────────────────────>│        ┆
+       │                        ┆        │     PublishDocumentation (SK Topic)/      │        ┆
+       │                        ┆        │       PublishDocumentation (gRPC)         │        ┆
+       │                        ┆        │<──────────────────────────────────────────┤        ┆
+       │  ReceivePublishedDocumentation  │                                           │        ┆
+       │              gRPC               │                                           │        ┆
+       │<───────────────────────┆────────┤                                           │        ┆
+       │                        ┆        │                                           │        ┆
+                                └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘

@@ -1,0 +1,17 @@
+                                           ┌──────────────┐
+                                           │ PulsarClient │
+                                           └──────┬───────┘
+                                ┌─────────────────┼────────────────────┐
+                        newStreamConsumer  newQueueConsumer  newCheckpointConsumer
+                                v                 v                    v
+                     ┌────────────────┐   ┌───────────────┐   ┌────────────────────┐
+                     │ StreamConsumer │   │ QueueConsumer │   │ CheckpointConsumer │
+                     └───────┬────────┘   └───────┬───────┘   └─────────┬──────────┘
+                             │                    │                     │
+                    Ordered, cumulative  Parallel, individual      Unmanaged,
+                            ack                  ack             checkpoint/seek
+                             v                    v                     v
+┌──────────────────────────────┐   ┌──────────────────────────────┐   ┌─────────────────────────┐
+│ Event sourcing, CDC, ordered │   │ Work queues, task processing │   │ Flink, Spark connectors │
+│          pipelines           │   └──────────────────────────────┘   └─────────────────────────┘
+└──────────────────────────────┘

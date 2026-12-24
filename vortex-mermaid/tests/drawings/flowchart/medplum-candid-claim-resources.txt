@@ -1,0 +1,40 @@
+                                  ┌───────┐
+                                  │ Claim │
+                                  └─┬───┬─┘
+                                    │   └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+   ┌────────────────┬──────────┬────┴─────┬────────────┐           ┆
+   │                │      careTeam.      │            │           ┆
+patient          provider  provider   insurance.  item.encoun   facility
+   │                │       (role:     coverage       ter      (optional)
+   │                │      primary)       │            │           ┆
+   │                │          │          │            └─────────┐ └┄┄┄┄┄┄┄┄┄┄┄┐
+   │                v          v          v                      v             v
+   │ ┌───────────────┐ ┌───────────────┐ ┌───────────────┐ ┌───────────┐ ┌───────────┐
+   │ │ Organization  │ │ Practitioner  │ │   Coverage    │ │ Encounter │ │ Location  │
+   │ │   (Billing    │ │  (Rendering   │ │ subscriberId: │ └───────────┘ │ (Service  │
+   │ │   Provider)   │ │   Provider)   │ │ MEM123456789  │               │ Facility) │
+   │ │  identifier:  │ │  identifier:  │ └───────┬───────┘               └───────────┘
+   │ │    system:    │ │    system:    │         │
+   │ │  http://hl7.  │ │  http://hl7.  │         │
+   │ │ org/fhir/sid/ │ │ org/fhir/sid/ │         │
+   │ │    us-npi     │ │    us-npi     │         │
+   │ │    system:    │ │ qualification │         │
+   │ │  http://hl7.  │ │   [0].code:   │         │
+   │ │ org/fhir/sid/ │ │    system:    │         │
+   │ │    us-ein     │ │ http://nucc.  │         │
+   │ └───────────────┘ │ org/provider- │         │
+   │                   │   taxonomy    │         │
+   │                   └───────────────┘         │
+   │                      ┌────────────┬─────────┤
+   │                  subscriber  beneficiary  payor
+   └──────────────────────┼────────────┘         │
+                          v                      v
+                     ┌─────────┐          ┌──────────────┐
+                     │ Patient │          │ Organization │
+                     └─────────┘          │   (Payer)    │
+                                          │ identifier:  │
+                                          │   system:    │
+                                          │ https://www. │
+                                          │   cms.gov/   │
+                                          │   payer-id   │
+                                          └──────────────┘

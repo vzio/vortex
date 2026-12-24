@@ -1,0 +1,36 @@
+┌───────────────────┐                   ┌────────────────────┐
+│ User / Controller │                   │                    │──┐ 7. Evaluates
+└─────────┬─────────┘                   │ KuberuntimeManager │  │ Resize
+          │                             │                    │<─┘ Direction
+          │                             └─────────┬──────────┘
+          │                                       │
+          │            ┌─────────────┬────────────┼─────────────┬─────────────┐
+          │         6. Reads    10. Clears   8a. Remounts  8c. Remounts       │
+      1. Updates  Checkpointed  PodResizeIn     Volume        Volume     8b. Updates
+         Spec      Allocation    Progress     (Downsize)     (Upsize)      Cgroups
+          │            │         Condition        │             │             │
+          └────────────│─────────┬───┘            └───────┬─────┘             │
+                       │         v                        v                   v
+                       │   ┌────────────┐         ┌────────────────┐       ┌─────┐
+                       │   │ API Server │         │ Volume Manager │       │ CRI │
+                       │   └───┬────────┘         └───────┬────────┘       └─────┘
+                       │       │     ^                    │
+                       │       │     └──────┐             │
+                       │       │        5. Updates   9. Executes
+                       │  2. Syncs Pod    Status    Remount System
+                       │       │        (Container       Call
+                       │       │        Resources)        │
+                       │       v            │             v
+                       │ ┌──────────────────┴─┐ ┌────────────────────┐
+                       │ │ Kubelet Pod Worker │ │ Linux Kernel tmpfs │
+                       │ └─────────┬──────────┘ └────────────────────┘
+                       │           │
+                       │      3. Requests
+                       │      Allocation
+                       └─────┬─────┘
+                             v
+                   ┌───────────────────┐
+                   │                   │──┐ 4. Checkpoints
+                   │ AllocationManager │  │ State Locally
+                   │                   │<─┘
+                   └───────────────────┘

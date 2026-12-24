@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Browser as Browser / App
+    participant Medplum as Medplum Server
+
+    Note over Browser: Generate a PKCE verifier and challenge
+
+    Browser->>Medplum: POST /auth/login<br/>email, password, clientId, codeChallenge
+    Note over Medplum: Compare password against the stored hash.<br/>Create a Login resource with a one-time code.
+    Medplum-->>Browser: { login, code }
+
+    Browser->>Medplum: POST /oauth2/token<br/>grant_type=authorization_code, code, client_id, code_verifier
+    Note over Medplum: Verify code_verifier against the stored codeChallenge
+    Medplum-->>Browser: access_token, id_token, refresh_token?

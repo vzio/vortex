@@ -1,0 +1,15 @@
+flowchart LR
+    subgraph Clients
+        A[Copilot Studio]
+    end
+
+    C[Azure Bot Service]
+    D["SK App<br/>(Azure Container Apps)"]
+
+    A -- "Initiates Request" --> C
+    C -- "Forwards Request" --> D
+    D -- "Processes & Returns Response" --> C
+    C -- "Routes Response" --> A
+
+    %% Una tantum call to fetch manifest directly from SK App
+    A -- "Fetch Manifest" --> D

@@ -1,0 +1,7 @@
+stateDiagram-v2
+KEK
+note right of KEK
+   accessed via plugin
+end note
+KEK --> DEK_seed: encrypts
+DEK_seed --> etcd: Encrypted_DEK_seed stored

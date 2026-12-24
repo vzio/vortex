@@ -1,0 +1,80 @@
+                                ┌─────────────────────────────┐
+                                │ Pod needs ResourceClaim for │
+                                │    ResourceClaimTemplate    │
+                                └──────────────┬──────────────┘
+                                               │
+                                               v
+                                     /────────────────────\
+                                     │ adminAccess: true? │
+                                     \─────────┬──────────/
+                                     ┌─────────┤
+                                     No       Yes
+                                     │         v
+                                     │  /──────────────────\
+                                     │  │ feature enabled? │
+                                     │  \────────┬─────────/
+                                     │         ┌─┴─┐
+                                     │        Yes  No
+                                     ├─────────┘   └────────────────────┐
+                                     v                                  v
+                     ┌────────────────────────────────┐   ┌────────────────────────────┐
+                     │    Request to API server to    │   │      refuse to create      │
+                     │ Create/Update ResourceClaim or │   │ ResourceClaim, Pod remains │
+                     │     ResourceClaimTemplate      │   │          pending           │
+                     └───────────────┬────────────────┘   └────────────────────────────┘
+                                     │
+                                     v
+                     /───────────────────────────────\
+                     │ adminAccess: true and feature │
+                     │           enabled?            │
+                     \───────────────┬───────────────/
+                              ┌──────┤
+                              No    Yes
+                              │      v
+                              │  ┌───────────────────────┐
+                              │  │ Check Namespace Label │
+                              │  └───────────┬───────────┘
+                              │        ┌─────┴─────┐
+                              │  Label Present  No Label
+                              ├────────┘           │
+                              v                    v
+                     ┌─────────────────┐   ┌──────────────────┐
+                     │ Request Allowed │   │ Request Rejected │
+                     └────────┬────────┘   └──────────────────┘
+                              │
+                              v
+                 ┌──────────────────────────┐
+                 │ Resource Created/Updated │
+                 └────────────┬─────────────┘
+                              │
+                              v
+              ┌────────────────────────────────┐
+              │ Kubernetes Scheduler evaluates │
+              │         ResourceClaim          │
+              └───────────────┬────────────────┘
+                       ┌──────┴────────────┐
+              Admin Access Devices  Standard Claims
+                       v                   v
+┌────────────────────────────────┐   ┌───────────────────────┐
+│ Skip allocation checks; Device │   │ Proceed with standard │
+│        is not allocated        │   │   allocation checks   │
+└───────────────┬────────────────┘   └───────────┬───────────┘
+                └───────────────────┬────────────┘
+                                    v
+                      ┌────────────────────────────┐
+                      │ kubelet asks DRA driver to │
+                      │ prepare the ResourceClaim  │
+                      └─────────────┬──────────────┘
+                                    │
+                                    v
+                        ┌───────────────────────┐
+                        │ DRA driver reads full │
+                        │     ResourceClaim     │
+                        └───────────┬───────────┘
+                                    │
+                                    v
+                      ┌────────────────────────────┐
+                      │    DRA driver may grant    │
+                      │ additional permissions for │
+                      │ devices with admin access  │
+                      └────────────────────────────┘

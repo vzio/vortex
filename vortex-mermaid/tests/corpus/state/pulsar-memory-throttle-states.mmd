@@ -1,0 +1,25 @@
+stateDiagram-v2
+    state "Not memory-throttled" as normal
+    state "Memory-throttled" as throttled
+    [*] --> normal
+    normal --> throttled: ENABLED, 0 < L <= 0.6M, G >= 90%, U >= 1.3L
+    throttled --> normal: U < L or G < 70% or L <= 0 or L > 0.6M
+    note left of normal
+        TRACKING: sample U and R every 5 s.
+        ENABLED: check activation every 1 s.
+        L > 0.6M: observation only.
+        DISABLED: no dedicated pool or sampling.
+        R is observation only in either active mode.
+    end note
+    note right of throttled
+        Pause automatic reads.
+        Immediately start recovery checks every 300 ms.
+        Continue delivery of eligible complete messages.
+        Synchronously clear marked entries after ten unsuccessful recovery checks.
+        Clearing may delay subsequent checks.
+        With valid samples, stay throttled while U >= L and G >= 70%.
+        Either U < L or G < 70% permits recovery.
+        L <= 0 or L > 0.6M clears this throttle immediately.
+        On exit: clear only this throttle; stop recovery checks.
+        Keep the normal sampling task running.
+    end note

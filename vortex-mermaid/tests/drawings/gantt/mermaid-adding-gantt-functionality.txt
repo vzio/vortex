@@ -1,0 +1,33 @@
+Adding GANTT diagram functionality to mermaid
+
+2014                                                  Jan 12        Jan 19         Jan 26
+                                         ─────────────┬─────────────┬──────────────┬────
+A section
+  Completed task                         ░░░░                                            Jan 06  2d
+  Active task                                  ▓▓▓▓▓▓▓▓▓▓▓                               Jan 09  3d
+  Future task                                             ██████████████                 Jan 14  5d
+  Future task2                                                          ███████████████  Jan 21  5d
+
+Critical tasks
+  ! Completed task in the critical line  ░░                                              Jan 06  24h
+  ! Implement parser and jison               ░░░░                                        Jan 08  2d
+  ! Create tests for parser                      ▓▓▓▓▓▓▓▓▓▓▓                             Jan 10  3d
+  ! Future task in critical line                            ██████████████               Jan 15  5d
+  Create tests for renderer                                               █████          Jan 22  2d
+  Add to mermaid                                                               ██        Jan 24  24h
+  Functionality added                                                            *       Jan 25
+
+Documentation
+  Describe gantt syntax                      ▓▓▓▓▓▓                                      Jan 08  3d
+  Add gantt diagram to demo page                        █                                Jan 13  20h
+  Add another diagram to demo page                      ████                             Jan 13  48h
+
+Last section
+  Describe gantt syntax                                     ██████                       Jan 15  3d
+  Add gantt diagram to demo page                                      ██                 Jan 20  20h
+  Add another diagram to demo page                                      ████             Jan 20  48h
+                                         ─────────────┬─────────────┬──────────────┬────
+                                                      Jan 12        Jan 19         Jan 26
+
+█ planned   ░ done   ▓ active   ! critical   * milestone
+excluded: weekends

@@ -1,0 +1,19 @@
+flowchart TD
+  A[receive request] --> |feature enabled| B{Identify the target user via impersonation header}
+  B --> |Impersonate-User has the prefix of system:node:|C{The requester is on the same node}
+  C --> |yes| D{Requester is authorized to impersonate the target action with impersonate-on:associated-node:< verb >}
+  C --> |no| E{Requester is authorized to impersonate the target action with impersonate-on:arbitrary-node:< verb >}
+  D --> |yes| F{Requester is authorized to impersonate the target user/uid/groups/extra with impersonate:< mode >}
+  D --> |no| E
+  E --> |yes| F
+  E --> |no| H
+  F -->|yes| G[Allow]
+  A -->|feature disable| H{Requester has the legacy impersonate permission}
+  H -->|yes| G
+  F -->|no| H
+  B --> |Impersonate-User has the prefix of system:serviceaccount:| I{Requester is authorized to impersonate the target action with impersonate-on:serviceaccount:< verb >}
+  I --> |yes| F
+  I --> |no| H
+  B --> |Impersonate-User does not have the prefix of system:serviceaccount: or system:node:| J{Requester is authorized to impersonate the target action with impersonate-on:user-info:< verb >}
+  J --> |yes|F
+  J --> |no|H

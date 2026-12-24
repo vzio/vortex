@@ -1,0 +1,34 @@
+graph TD
+    DR[DiagnosticReport<br/>Lab Results Summary] -->|result| Obs1[Observation<br/>CBC - WBC Count<br/>Value: 7.2 K/uL]
+    DR -->|result| Obs2[Observation<br/>CBC - RBC Count<br/>Value: 4.5 M/uL]
+    DR -->|result| Obs3[Observation<br/>CBC - Hemoglobin<br/>Value: 14.2 g/dL]
+    DR -->|result| CLR[Observation<br/>Clinical Lab Report<br/>Links to branded PDF]
+
+    DR -->|presentedForm| PDF1[DocumentReference<br/>HG Standard PDF]
+    CLR -->|derivedFrom| PDF2[DocumentReference<br/>Quest Branded PDF]
+
+    DR -->|basedOn| SR[ServiceRequest<br/>Original Order]
+
+    Obs1 -->|performer| Lab1[Organization<br/>Quest Lab - Location A]
+    Obs2 -->|performer| Lab1
+    Obs3 -->|performer| Lab1
+
+    DR -->|subject| Patient[Patient]
+
+    DI[DetectedIssue<br/>Critical Value Alert] -->|implicated| Obs1
+
+    classDef report fill:#9C36B5,stroke:#333,stroke-width:2px,color:#fff
+    classDef observation fill:#45bb2a,stroke:#333,stroke-width:2px,color:#fff
+    classDef document fill:#a9722e,stroke:#333,stroke-width:2px,color:#fff
+    classDef organization fill:#684bab,stroke:#333,stroke-width:2px,color:#fff
+    classDef issue fill:#f5a64e,stroke:#333,stroke-width:2px,color:#fff
+    classDef patient fill:#cab6fa,stroke:#333,stroke-width:2px,color:#000
+    classDef serviceRequest fill:#20982e,stroke:#333,stroke-width:2px,color:#fff
+
+    class DR report
+    class Obs1,Obs2,Obs3,CLR observation
+    class PDF1,PDF2 document
+    class Lab1 organization
+    class DI issue
+    class Patient patient
+    class SR serviceRequest

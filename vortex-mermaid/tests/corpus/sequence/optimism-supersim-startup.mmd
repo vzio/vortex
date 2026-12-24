@@ -1,0 +1,42 @@
+sequenceDiagram
+    participant Developer
+    participant Orchestrator
+    participant GenesisApplier
+    participant AnvilL1
+    participant AnvilL2_1
+    participant AnvilL2_2
+    participant L2ForkStateFinder
+    participant ChainConfigLoader
+    participant OpSimulator
+
+    Developer ->> Orchestrator: Start in Vanilla Mode
+    Orchestrator ->> AnvilL1: Start L1 Instance
+    Orchestrator ->> AnvilL2_1: Start L2 Instance (L2-1)
+    Orchestrator ->> AnvilL2_2: Start L2 Instance (L2-2)
+    Orchestrator ->> GenesisApplier: Apply Genesis State
+    GenesisApplier ->> AnvilL1: Apply Genesis
+    GenesisApplier ->> AnvilL2_1: Apply Genesis
+    GenesisApplier ->> AnvilL2_2: Apply Genesis
+    Orchestrator ->> OpSimulator: Start OpSimulator
+    OpSimulator ->> AnvilL1: Interface with L1
+    OpSimulator ->> AnvilL2_1: Interface with L2-1
+    OpSimulator ->> AnvilL2_2: Interface with L2-2
+    Orchestrator ->> Developer: Monitor Anvil Instances
+
+    Developer ->> Orchestrator: Start in Forking Mode
+    Orchestrator ->> L2ForkStateFinder: Acquire L1 Reference Block
+    L2ForkStateFinder ->> Orchestrator: Provide L2 Height
+    Orchestrator ->> ChainConfigLoader: Get Chain Configs
+    ChainConfigLoader ->> Orchestrator: Provide Chain Configs
+    Orchestrator ->> AnvilL1: Start L1 Instance
+    Orchestrator ->> AnvilL2_1: Start L2 Instance at L2 Height
+    Orchestrator ->> AnvilL2_2: Start L2 Instance at L2 Height
+    Orchestrator ->> GenesisApplier: Apply Genesis State
+    GenesisApplier ->> AnvilL1: Apply Genesis
+    GenesisApplier ->> AnvilL2_1: Apply Genesis
+    GenesisApplier ->> AnvilL2_2: Apply Genesis
+    Orchestrator ->> OpSimulator: Start OpSimulator
+    OpSimulator ->> AnvilL1: Interface with L1
+    OpSimulator ->> AnvilL2_1: Interface with L2-1
+    OpSimulator ->> AnvilL2_2: Interface with L2-2
+    Orchestrator ->> Developer: Monitor Anvil Instances

@@ -30,9 +30,9 @@ site. The source is one key away.
       println!("a very long line of code that does not fit into a narrow window at all, >
   }
 
-  ┌──────┐       /─────────────\  yes  ┌────┐
-  │ Plan │──────>│ Weather ok? │──────>│ Go │
-  └──────┘       \─────────────/       └────┘
+  ┌──────┐     /─────────────\         ┌────┐
+  │ Plan ├────>│ Weather ok? ├── yes ─>│ Go │
+  └──────┘     \─────────────/         └────┘
 
  RENDER  README.md                                                      Trail notes  1/39
 ```
@@ -204,8 +204,8 @@ open.
 
 ## Diagrams
 
-A code block of the language `mermaid` is drawn as text: flowcharts, sequence, state, class, entity
-relationship and Gantt diagrams, pie charts and more. It needs no browser or external program.
+A code block of the language `mermaid` is drawn as text. Vortex draws it itself, without a browser
+or an external program.
 
 ````text
 ```mermaid
@@ -216,14 +216,71 @@ flowchart LR
 ````
 
 ```text
-  ┌──────┐       /─────────────\  yes  ┌────┐
-  │ Plan │──────>│ Weather ok? │──────>│ Go │
-  └──────┘       \─────────────/       └────┘
+  ┌──────┐     /─────────────\         ┌────┐
+  │ Plan ├────>│ Weather ok? ├── yes ─>│ Go │
+  └──────┘     \─────────────/         └────┘
 ```
 
-A diagram is a code block: it is never wrapped, and one wider than the window scrolls with `h` and
-`l`. Labels are shown as written. A block that cannot be drawn shows its source, dimmed. The source
-view always shows the source.
+The source view always shows the source.
+
+### Kinds of diagrams
+
+| Kind | What is drawn |
+| --- | --- |
+| Flowchart (`flowchart`, `graph`) | The four directions, node shapes, solid, dotted and thick lines with their ends and labels, chains and `&`, nested subgraphs. A subgraph keeps its own `direction` only when no line joins something inside it to something outside it. |
+| Sequence | Participants and actors with their aliases, every arrow, activations, notes, `loop`, `alt`, `opt`, `par`, `critical` and `break` frames, boxes, `create` and `destroy`, `autonumber` |
+| State | States and transitions, start and end, composite and concurrent states, choices, forks and joins, notes |
+| Class | Classes with annotations, attributes and methods, relations with their labels and cardinalities, namespaces, notes |
+| Entity relationship | Entities with their attributes, keys and comments, relationships with their cardinalities, subgraphs |
+| Requirement | Requirements, elements and the relations between them |
+| Gantt | A date axis and a bar for each task, sections, milestones, markers, excluded days. Today is not marked. |
+| Pie | A bar for each slice with its share, and its value with `showData` |
+| Mindmap | A tree |
+| Timeline | Sections, periods and their events |
+| Journey | Each task with its score and actors |
+| Git graph | Branches, commits with their ids, tags and messages, merges and cherry-picks, always from the top down |
+
+Block, architecture, packet, sankey, quadrant, XY, C4, ZenUML, radar, treemap, kanban and Venn
+diagrams are not drawn.
+
+### Reading the marks
+
+| Mark | Meaning |
+| --- | --- |
+| `(*)`, `((*))` | The start and the end of a state diagram |
+| `/_\`, `\_/`, `<\|`, `\|>` | Inheritance or realization, at the parent's end |
+| `*`, `o` at a class | Composition, aggregation |
+| `─┼─`, `/│\`, `o` between entities | One, many and zero. Sideways, `┼` is one, and `{` or `}` is many |
+| `░`, `▓`, `█` in a Gantt chart | A task that is done, active or planned |
+| `!`, `*` in a Gantt chart | A critical task, a milestone |
+| `o`, `@`, `█`, `x` in a git graph | A commit, a merge, a highlighted commit, a reversed commit |
+
+### Width and characters
+
+To fit a diagram into the page, Vortex first wraps its labels and narrows its gaps. A diagram that
+is still wider keeps its direction: it is a code block, never wrapped, that scrolls with `h` and `l`.
+
+With a theme whose [`dashboard-charset`](../../reference/themes.md#effects) is `"ascii"`, the lines,
+boxes and marks are ASCII characters alone. Labels stay as written.
+
+### What is ignored
+
+Comments, `%%{init}%%` directives, front matter settings other than `title`, `classDef`, `class`,
+`style`, `linkStyle`, `click` and themes change nothing in the drawing. A git graph also reads
+`mainBranchName` and `mainBranchOrder` from its settings.
+
+### When a diagram cannot be drawn
+
+The block shows its source, dimmed, with one line under it that says why:
+
+```text
+  flowchart LR
+    A --> B
+    B -=> C
+  line 3: unknown arrow -=>
+```
+
+The line number counts from the first line of the block after the opening fence.
 
 ### Drawing with a command
 
@@ -244,8 +301,8 @@ You must install the commands yourself. The command:
 - runs in the background, and the page shows the source, dimmed, until its drawing arrives;
 - is stopped after 3 seconds.
 
-If it fails, the source stays, dimmed. The table is empty by default. A repository's own
-configuration applies only in a [trusted workspace](../workspace-trust.md).
+If it fails, the source stays, dimmed, with the reason under it. The table is empty by default. A
+repository's own configuration applies only in a [trusted workspace](../workspace-trust.md).
 
 ## Settings
 
@@ -258,6 +315,10 @@ colours are the `ui.markdown.*` scopes and the `markup.*` scopes, described in
 ## Limitations
 
 - Images are not shown, HTML is not laid out and math is not typeset.
+- Mermaid diagrams are drawn without colours, icons or images.
+- A diagram embedded in a state is not drawn.
+- A very large diagram is not drawn: a source over 200,000 bytes, or too many boxes, lines or
+  messages. The line under its source says so.
 - A bare address in the text, without `<` and `>` or a link's brackets, is not a link.
 - `ret` on a line with several links follows the first unless you selected another with `tab`.
 - Search does not find a match that runs across two lines of the page.

@@ -1,0 +1,68 @@
+            ┌─────────┐              ┌────────────────┐              ┌────────┐
+            │ kubelet │              │ kube-apiserver │              │ signer │
+            └─────────┘              └────────────────┘              └────────┘
+    ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐               │                           │
+    ┆ Begin projected volume ┆               │                           │
+    ┆         setup          ┆               │                           │
+    └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘               │                           │
+                 │          Create           │                           │
+                 │  PodCertificateRequest X  │                           │
+                 ├───────────────────────────┤                           │
+                 │             ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐              │
+                 │             ┆ Enforce node restriction ┆              │
+                 │             └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘              │
+                 │                           │ See PodCertificateRequest │
+                 │                           │             X             │
+                 │                           ├───────────────────────────┤
+                 │                           │             ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+                 │                           │             ┆ Decide whether or not to ┆
+                 │                           │             ┆    issue certificate     ┆
+                 │                           │             └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+                 │                           │      Update /status       │
+                 │                           │   Set CertificateChain,   │
+                 │                           │      BeginRefreshAt       │
+                 │                           ├───────────────────────────┤
+                 │ See PodCertificateRequest │                           │
+                 │         X issued          │                           │
+                 ├───────────────────────────┤                           │
+  ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐             │                           │
+  ┆ Write credential bundle to ┆             │                           │
+  ┆       pod filesystem       ┆             │                           │
+  └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘             │                           │
+          ┌┄┄┄┄┄┄┄┄┄┄┄┄┐                     │                           │
+          ┆ Pod starts ┆                     │                           │
+          └┄┄┄┄┄┄┄┄┄┄┄┄┘                     │                           │
+┌─ loop [While pod is running] ──────────────│───────────────────────────│──────────────┐
+│     ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐                │                           │              │
+│     ┆ BeginRefreshAt time ┆                │                           │              │
+│     ┆       reached       ┆                │                           │              │
+│     └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘                │                           │              │
+│                │          Create           │                           │              │
+│                │  PodCertificateRequest Y  │                           │              │
+│                ├───────────────────────────┤                           │              │
+│                │             ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐              │              │
+│                │             ┆ Enforce node restriction ┆              │              │
+│                │             └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘              │              │
+│                │                           │ See PodCertificateRequest │              │
+│                │                           │             Y             │              │
+│                │                           ├───────────────────────────┤              │
+│                │                           │             ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐ │
+│                │                           │             ┆ Decide whether or not to ┆ │
+│                │                           │             ┆    issue certificate     ┆ │
+│                │                           │             └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘ │
+│                │                           │      Update /status       │              │
+│                │                           │   Set CertificateChain,   │              │
+│                │                           │      BeginRefreshAt       │              │
+│                │                           ├───────────────────────────┤              │
+│                │ See PodCertificateRequest │                           │              │
+│                │         Y issued          │                           │              │
+│                ├───────────────────────────┤                           │              │
+│ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐             │                           │              │
+│ ┆ Write credential bundle to ┆             │                           │              │
+│ ┆       pod filesystem       ┆             │                           │              │
+│ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘             │                           │              │
+└────────────────│───────────────────────────│───────────────────────────│──────────────┘
+                 │                           │                           │
+            ┌─────────┐              ┌────────────────┐              ┌────────┐
+            │ kubelet │              │ kube-apiserver │              │ signer │
+            └─────────┘              └────────────────┘              └────────┘

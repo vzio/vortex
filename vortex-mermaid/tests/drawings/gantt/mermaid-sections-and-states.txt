@@ -1,0 +1,32 @@
+Adding GANTT diagram to mermaid
+
+                                                          12/01              19/01
+                                         ─────────────────┬──────────────────┬───────────
+A section
+  Completed task                         ░░░░░░                                           06/01  2d
+  Active task                                    ▓▓▓▓▓▓▓▓▓▓▓                              09/01  3d
+  Future task                                               ██████████████                13/01  5d
+  Future task2                                                            ██████████████  18/01  5d
+
+Critical tasks
+  ! Completed task in the critical line  ░░░                                              06/01  24h
+  ! Implement parser and jison                 ░░░░░                                      08/01  2d
+  ! Create tests for parser                            ▓▓▓▓▓▓▓▓                           11/01  3d
+  ! Future task in critical line                               ██████████████             14/01  5d
+  Create tests for renderer                                                  █████        19/01  2d
+  Add to mermaid                                                                  ███     21/01  1d
+
+Documentation
+  Describe gantt syntax                        ▓▓▓▓▓▓▓▓▓▓▓                                08/01  3d
+  Add gantt diagram to demo page                          ██                              12/01  20h
+  Add another diagram to demo page                        █████                           12/01  48h
+
+Last section
+  Describe gantt syntax                                        ████████                   14/01  3d
+  Add gantt diagram to demo page                                       ███                17/01  20h
+  Add another diagram to demo page                                        █████           17/01  48h
+                                         ─────────────────┬──────────────────┬───────────
+                                                          12/01              19/01
+
+█ planned   ░ done   ▓ active   ! critical
+excluded: 2014-01-10

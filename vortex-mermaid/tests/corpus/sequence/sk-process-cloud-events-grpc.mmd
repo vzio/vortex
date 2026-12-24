@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant grpcClient as gRPC Client
+    box Server
+        participant grpcServer as gRPC Server
+        participant SKP as SK Process
+    end
+
+    grpcClient->>grpcServer: UserRequestFeatureDocumentation <br/>gRPC
+    grpcServer->>SKP: StartDocumentGeneration <br/>SK event
+    SKP->>grpcServer: RequestUserReview (SK Topic)/<br/>RequestUserReviewDocumentationFromProcess (gRPC)
+    grpcServer->>grpcClient: RequestUserReviewDocumentation <br/>gRPC
+    grpcClient->>grpcServer: UserReviewedDocumentation <br/>gRPC
+    grpcServer->>SKP: UserApprovedDocument/UserRejectedDocument <br/>SK event
+    SKP->>grpcServer: PublishDocumentation (SK Topic)/<br/>PublishDocumentation (gRPC)
+    grpcServer->>grpcClient: ReceivePublishedDocumentation <br/>gRPC

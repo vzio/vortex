@@ -1,0 +1,38 @@
+                ┌───────────────────────────────┐
+                │ In what plugin package should │
+                │        I put my code?         │
+                └───────────────┬───────────────┘
+                                │
+                                v
+                /────────────────────────────────\
+                │   Is the new addition public   │
+                │              API?              │
+                │ i.e. exported from the package │
+                \───────────────┬────────────────/
+                             ┌──┴─┐
+                             No  Yes
+            ┌────────────────┘    │
+            v                     v
+┌───────────────────────┐   /────────────────────────────────\
+│ Put it in the package │   │     Is the export supposed     │
+│     that uses it      │   │ to be used by other plugins or │
+└───────────────────────┘   │   just app/backend packages?   │
+                            \───────────────┬────────────────/
+                                   ┌────────┴─────────┐
+                            Only app/backend  Yes, used by other
+                                   │               plugins
+                                   v                  v
+               ┌───────────────────────────┐   /────────────────────────────\
+               │ Put it in the frontend or │   │    Should the export be    │
+               │  backend plugin package   │   │ usable by both Node.js and │
+               └───────────────────────────┘   │     browser packages?      │
+                                               \─────────────┬──────────────/
+                                                          ┌──┴─┐
+                                                          No  Yes
+                                           ┌──────────────┘    │
+                                           v                   v
+                            ┌─────────────────────────────┐   ┌────────────────────────────────┐
+                            │   Put frontend exports in   │   │ Add it to <plugin>-common, but │
+                            │ <plugin>-react, and backend │   │    be sure to support both     │
+                            │  exports in <plugin>-node   │   │  Node.js and web environments  │
+                            └─────────────────────────────┘   └────────────────────────────────┘

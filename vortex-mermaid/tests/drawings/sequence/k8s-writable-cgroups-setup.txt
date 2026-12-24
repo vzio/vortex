@@ -1,0 +1,71 @@
+                                                      ┌───────────┐
+┌─────────┐               ┌─────────────┐             │ Container │
+│ Kubelet │               │ KubeRuntime │             │  Runtime  │
+└─────────┘               └─────────────┘             └───────────┘
+   ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+   ┆               System & Runtime Validation                ┆
+   └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+     ├──┐ Admit pod against      │                          │
+     │  │ node.status.           │                          │
+     │<─┘ declaredFeatures       │                          │
+     │ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐  │                          │
+     │ ┆       Require        ┆  │                          │
+     │ ┆ CgroupOptions for an ┆  │                          │
+     │ ┆ explicit mount mode  ┆  │                          │
+     │ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘  │                          │
+ ┌─ alt [Node does not declare CgroupOptions] ──────────────│──────────────────────────┐
+ │   ├──┐ Reject pod             │                          │                          │
+ │   │<─┘                        │                          │                          │
+ │   │ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┐           │                          │                          │
+ │   │ ┆   Reason:   ┆           │                          │                          │
+ │   │ ┆ PodFeature  ┆           │                          │                          │
+ │   │ ┆ Unsupported ┆           │                          │                          │
+ │   │ └┄┄┄┄┄┄┄┄┄┄┄┄┄┘           │                          │                          │
+ ├┄ else [Node declares CgroupOptions] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄│┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
+ │ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐                        │
+ │ ┆                     Pod Cgroup Setup                     ┆                        │
+ │ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘                        │
+ │   ├──┐ EnsureExists(pod):     │                          │                          │
+ │   │  │ create Pod-level       │                          │                          │
+ │   │<─┘ cgroup                 │                          │                          │
+ │   │ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐  │                          │                          │
+ │   │ ┆         Set          ┆  │                          │                          │
+ │   │ ┆     cgroup.max.      ┆  │                          │                          │
+ │   │ ┆   descendants and    ┆  │                          │                          │
+ │   │ ┆   cgroup.max.depth   ┆  │                          │                          │
+ │   │ ┆    as part of Pod    ┆  │                          │                          │
+ │   │ ┆ cgroup configuration ┆  │                          │                          │
+ │   │ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘  │                          │                          │
+ │ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐                        │
+ │ ┆                    Container Creation                    ┆                        │
+ │ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘                        │
+ │   │                           ├──┐ convertToRuntime      │                          │
+ │   │                           │<─┘ SecurityContext()     │                          │
+ │   │                           │ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐  │                          │
+ │   │                           │ ┆         Map         ┆  │                          │
+ │   │                           │ ┆ CgroupOptions.Mount ┆  │                          │
+ │   │                           │ ┆     Mode to CRI     ┆  │                          │
+ │   │                           │ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘  │                          │
+ │   │                           │  CreateContainer(Cgroup  │                          │
+ │   │                           │   MountMode=ReadWrite)   │                          │
+ │   │                           ├─────────────────────────>│                          │
+ │   │                           │                          ├──┐ Generate OCI Spec     │
+ │   │                           │                          │  │ with writable         │
+ │   │                           │                          │<─┘ cgroups               │
+ │   │                           │                          │ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐ │
+ │   │                           │                          │ ┆ Mount /sys/fs/cgroup ┆ │
+ │   │                           │                          │ ┆    as read-write     ┆ │
+ │   │                           │                          │ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘ │
+ │   │                           │    Container created     │                          │
+ │   │                           │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤                          │
+ │   │                           │     StartContainer()     │                          │
+ │   │                           ├─────────────────────────>│                          │
+ │   │                           │  Container running with  │                          │
+ │   │                           │     writable cgroups     │                          │
+ │   │                           │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤                          │
+ └───│───────────────────────────│──────────────────────────│──────────────────────────┘
+     │                           │                          │
+┌─────────┐               ┌─────────────┐             ┌───────────┐
+│ Kubelet │               │ KubeRuntime │             │ Container │
+└─────────┘               └─────────────┘             │  Runtime  │
+                                                      └───────────┘

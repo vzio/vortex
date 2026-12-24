@@ -1,0 +1,21 @@
+┌────────────────────┐   ┌─────────────────┐
+│ AgentChannelState  │   │ ChatParticipant │
+├────────────────────┤   ├─────────────────┤
+│ +text ChannelKey   │   │ +text Id        │
+│ +text ChannelState │   │ +text? Name     │
+└─────────┬──────────┘   │ +text Type      │
+          │              └────────┬────────┘
+          └───────────┬───────────┘
+                      *
+  ┌────────────────────────────────────────┐
+  │             AgentChatState             │
+  ├────────────────────────────────────────┤
+  │ ChatHistory History                    │
+  │ Iterable<ChatParticipant> Participants │
+  │ Iterable<AgentChannelState> Channels   │
+  └───────────────────┬────────────────────┘
+                      │
+                      v
+               ┌─────────────┐
+               │ ChatHistory │
+               └─────────────┘

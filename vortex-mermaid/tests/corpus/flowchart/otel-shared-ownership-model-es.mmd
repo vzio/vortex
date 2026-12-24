@@ -1,0 +1,58 @@
+---
+title: "Figura 2: Modelo de propiedad compartida entre los equipos de plataforma y los responsables de las aplicaciones."
+config:
+  flowchart:
+    curve: basis
+---
+flowchart TD
+    subgraph User["Propiedad de la aplicación"]
+        Application["Aplicación"]:::node
+        Config["⚙️<br>Config"]:::node
+    end
+
+    subgraph Platform["Propiedad de la plataforma"]
+        Collector[("🔀️<br>Pipelines<br>del Collector")]:::node
+        BaseConfig["⚙️<br>Config base"]:::node
+    end
+
+    subgraph Application["Aplicación"]
+        AppCode["💼<br>Lógica de negocio"]:::node
+        ThirdParty["👽<br>Bibliotecas de terceros"]:::node
+        subgraph OTel["OpenTelemetry"]
+            InstLibs["📦<br>Instrumentación"]:::node
+            OTelSDK["📦<br>OTel SDK"]:::node
+            OTelAPI["📦<br>OTel API"]:::node
+        end
+    end
+
+    Sink[("🗄️ Backend de observabilidad")]:::node
+
+    AppCode L_AppCode_API@-- Usa --> OTelAPI
+    ThirdParty L_ThirdParty_API@-- Usa --> OTelAPI
+    InstLibs L_InstLibs_API@-- Usa --> OTelAPI
+    OTelAPI L_SDK_API@-. Implementado por .-> OTelSDK
+
+    Config L_Config_InstLibs@-.-> InstLibs
+    Config L_Config_SDK@-.-> OTelSDK
+    OTelSDK L_SDK_Collector@-- Exporta --> Collector
+    Collector L_Collector_Sink@--> Sink
+    BaseConfig L_BaseConfig_Config@-- Extendido por --> Config
+
+    classDef node fill:#ffffff, stroke:#818cf8, stroke-width:2px, color:#6b7280
+    style User fill:#eef2ff, stroke:#818cf8, stroke-width:1px, color:#818cf8
+    style Platform fill:#eef2ff, stroke:#818cf8, stroke-width:1px, color:#818cf8
+    style Application fill:#eef2ff, stroke:#818cf8, stroke-width:1px, color:#818cf8
+    style OTel fill:#dde4ff, stroke:#818cf8, stroke-width:1px, color:#818cf8
+    linkStyle 0,1,2 stroke:#7dd3fc, fill:none, stroke-width:3px
+    linkStyle 3,4,5,8 stroke:#fde68a, fill:none, stroke-width:3px
+    linkStyle 6,7 stroke:#a3e635, fill:none, stroke-width:3px
+
+    L_AppCode_API@{ animation: fast }
+    L_ThirdParty_API@{ animation: fast }
+    L_InstLibs_API@{ animation: fast }
+    L_SDK_API@{ animation: slow }
+    L_Config_InstLibs@{ animation: slow }
+    L_Config_SDK@{ animation: slow }
+    L_SDK_Collector@{ animation: fast }
+    L_Collector_Sink@{ animation: fast }
+    L_BaseConfig_Config@{ animation: slow }

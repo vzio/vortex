@@ -1,0 +1,33 @@
+graph TD
+
+    %% -------- External actor --------
+    User1(User)
+    User2(User)
+
+    %% -------- Ethereum L1 (horizontal flow) --------
+    subgraph "Ethereum L1"
+        direction LR
+        L1Bridge(_L1CGTBridge_)
+        L1Messenger(L1CrossDomainMessenger)
+        OptimismPortal(OptimismPortal)
+    end
+
+    %% -------- CGT Chain L2 (horizontal flow) --------
+    subgraph "CGT Chain L2"
+        direction LR
+        L2Messenger(L2CrossDomainMessenger)
+        L2Bridge(_L2CGTBridge_)
+        LiquidityController(LiquidityController)
+        NativeAssetLiquidity(NativeAssetLiquidity)
+    end
+
+    %% -------- Interactions --------
+    User1 -->|<b>1.</b> depositCGT| L1Bridge
+    L1Bridge -->|<b>2.</b> sendMessage| L1Messenger
+    L1Messenger -->|<b>3.</b> depositTransaction| OptimismPortal
+    OptimismPortal -.->|<b>4.</b> relayMessage| L2Messenger
+    L2Messenger -->|<b>5.</b> mintCGT| L2Bridge
+    L2Bridge -->|<b>6.</b> mint| LiquidityController
+    LiquidityController -->|<b>7.</b> withdraw| NativeAssetLiquidity
+    NativeAssetLiquidity -->|<b>8.</b> send| LiquidityController
+    LiquidityController -->|<b>9.</b> deliver native asset| User2

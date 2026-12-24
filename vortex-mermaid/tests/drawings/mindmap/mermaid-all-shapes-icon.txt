@@ -1,0 +1,10 @@
+╭─────────╮
+│ MindMap │
+╰─┬───────╯
+  ├─ I am a square
+  ├─ I am a rounded square
+  ├─ I am a circle
+  ├─ I am a bang
+  ├─ I am a cloud
+  ├─ I am a hexagon
+  └─ I am the default shape

@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant C as trigger (hot-reload / interval / manual)
+    participant L as Loader (leader)
+    participant R as resolver + parser
+    participant DB as Postgres
+    C->>L: sync
+    L->>L: remove skills from deleted sources
+    loop each source file, each repo and ref
+        L->>R: resolve(repo, ref)
+        R->>R: make a temporary copy at ref (credentialRef token via GIT_ASKPASS, limits)
+        R->>R: find SKILL.md, parse + validate (lenient)
+        R->>R: version = ref, resolvedCommit = SHA
+        R->>R: apply custom metadata (tier, provider, category, labels, overrides)
+        R->>DB: insert or update by (repository, path, version), remove stale entries
+        R->>R: delete the temporary copy
+        L->>DB: status available / partially-available / error
+    end
+    L->>DB: refresh filter options

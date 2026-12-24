@@ -1,0 +1,27 @@
+┌─────────────┐                          ┌──────────┐        ┌─────────┐
+│ op-deployer │                          │ L1 chain │        │ op-node │
+└─────────────┘                          └──────────┘        └─────────┘
+       ├──┐ Step 1: pick anchor block         │                   │
+       │<─┘ (timestamp = T)                   │                   │
+       ├──┐ Step 2: genesis_time = T + X      │                   │
+       │<─┘                                   │                   │
+       ├──┐ Steps 3–8: compute all artifacts  │                   │
+       │<─┘                                   │                   │
+       │   Step 9: OPCM.deploy(outputRoot,    │                   │
+       │            prestateHash)             │                   │
+       ├─────────────────────────────────────>│                   │
+       │                    ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐  │
+       │                    ┆ block.timestamp < genesis_time ✓ ┆  │
+       │                    └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘  │
+       │       ChainContracts deployed        │                   │
+       │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤                   │
+       │                                      │     ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+       │                                      │     ┆ op-node starts, waits for ┆
+       │                                      │     ┆       genesis_time        ┆
+       │                                      │     └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+       │                     ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐  │
+       │                     ┆ wall clock reaches genesis_time ┆  │
+       │                     └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘  │
+       │                                      │                   ├──┐ Block 1 produced cleanly
+       │                                      │                   │<─┘
+       │                                      │                   │

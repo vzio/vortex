@@ -1,0 +1,18 @@
+block-beta
+columns 1
+    Models
+    blockArrowId1<["&nbsp;&nbsp;&nbsp;"]>(y)
+    block:Clients
+        columns 3
+        ConnectorTypeClientA["Instrumented client SDK<br>(i.e. Azure OpenAI client)"]
+        ConnectorTypeClientB["Un-instrumented Client SDK"]
+        ConnectorTypeClientC["Custom client on REST API<br>(i.e. HuggingFaceClient)"]
+    end
+    Connectors["AI Connectors"]
+    blockArrowId2<["&nbsp;&nbsp;&nbsp;"]>(y)
+    SemanticKernel["Semantic Kernel"]
+    block:Kernel
+        Function
+        Planner
+        Agent
+    end

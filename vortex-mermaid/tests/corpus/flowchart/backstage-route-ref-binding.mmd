@@ -1,0 +1,5 @@
+flowchart LR
+  A["Plugin page"] -->|"useRouteRef"| B["ExternalRouteRef"]
+  B -->|"bound at app startup"| C["Target RouteRef"]
+  C -->|"mount path resolved at runtime"| D["Concrete URL"]
+  D --> A

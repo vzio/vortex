@@ -1,0 +1,38 @@
+graph TD
+    TestA["Child ServiceRequest<br>Test"]
+    TestB["Child ServiceRequest<br>Test"]
+    OrderA["Parent ServiceRequest<br>Lab Order A"]
+    OrderB["Parent ServiceRequest<br>Lab Order B"]
+    PracA["Practitioner A"]
+    PracB["Practitioner B"]
+    LocA["Practice Location A<br>Organization<br>type: PRL<br>identifier: tl-..."]
+    LocB["Practice Location B<br>Organization<br>type: PRL<br>identifier: tl-..."]
+    Lab["Performing Lab Organization<br>e.g. Labcorp<br>identifier: f-..."]
+    Subtenant["Subtenant Organization<br>identifier: t-..."]
+
+    TestA -->|basedOn| OrderA
+    TestB -->|basedOn| OrderB
+    OrderA -->|requester| PracA
+    OrderB -->|requester| PracB
+    OrderA -->|"authorizedBy<br>(requestingLocation)"| LocA
+    OrderB -->|"authorizedBy<br>(requestingLocation)"| LocB
+    PracA -->|practitioner-location| LocA
+    PracB -->|practitioner-location| LocB
+    OrderA -->|performer| Lab
+    OrderB -->|performer| Lab
+    PracA -->|"account numbers<br>(AN identifier,<br>lab-org-account)"| Lab
+    PracB -->|"account numbers<br>(AN identifier,<br>lab-org-account)"| Lab
+    LocA -->|partOf| Subtenant
+    LocB -->|partOf| Subtenant
+    LocA ~~~ Lab
+    LocB ~~~ Lab
+
+    classDef org fill:#8B57C4,stroke:#333,stroke-width:2px,color:#fff
+    classDef location fill:#B088E1,stroke:#333,stroke-width:2px,color:#fff
+    classDef practitioner fill:#D4BCF2,stroke:#333,stroke-width:2px
+    classDef order fill:#A5D6A7,stroke:#333,stroke-width:2px
+
+    class Subtenant,Lab org
+    class LocA,LocB location
+    class PracA,PracB practitioner
+    class OrderA,OrderB,TestA,TestB order

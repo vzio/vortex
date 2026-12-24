@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant Target Allocator
+  participant Metrics Targets
+  participant OTel Collectors
+  Target Allocator ->>Metrics Targets: 1. メトリクスターゲットを発見
+  Target Allocator ->>OTel Collectors: 2. 利用可能な Collector を発見
+  Target Allocator ->>Target Allocator: 3. メトリクスターゲットを割り当て
+  OTel Collectors ->>Target Allocator: 4. TA にメトリクスエンドポイントのスクレイプをクエリ
+  OTel Collectors ->>Metrics Targets: 5. メトリクスターゲットをスクレイプ

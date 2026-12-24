@@ -1,0 +1,27 @@
+┌─────────┐             ┌───────────┐        ┌──────────────┐
+│ Relayer │             │ L2toL2CDM │        │ CrossL2Inbox │
+└─────────┘             └───────────┘        └──────────────┘
+     │  tx with access-list:  │                     │
+     │      { "address":      │                     │
+     │ address(CrossL2Inbox), │                     │
+     │     "storageKeys":     │                     │
+     │ [checksum(Identifier,  │                     │
+     │      msgHash)] }       │                     │
+     ├───────────────────────>│                     │
+     │                        │      validate       │
+     │                        │ Message(Identifier, │
+     │                        │      msgHash)       │
+     │                        ├────────────────────>┃
+     │                        │                     ┣┄┄┐ isWarm(
+     │                        │                     ┃  ┆ checksum(Identifier,
+     │                        │                     ┃<┄┘ msgHash) )
+     │                        │          ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+     │                        │          ┆     Gas cost <      ┆
+     │                        │          ┆ WARM_READ_THRESHOLD ┆
+     │                        │          └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+     │                        │                     ┣┄┄┐ emit
+     │                        │                     ┃  ┆ ExecutingMessage(msgHash,
+     │                        │                     ┃<┄┘ Identifier)
+     │                        │       success       ┃
+     │                        │<────────────────────┫
+     │                        │                     ┃

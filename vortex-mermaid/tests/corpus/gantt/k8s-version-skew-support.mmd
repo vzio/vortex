@@ -1,0 +1,35 @@
+gantt
+    dateFormat  YYYY-MM-DD
+    axisFormat  %Y-%m
+
+    section Releases
+
+    v1.40 supported :    140support, 2030-04-01, 2031-06-01
+    v1.41 supported... : 141support, 2030-08-01, 2031-07-01
+    v1.42 supported... : 142support, 2030-12-01, 2031-07-01
+    v1.43 supported... : 143support, 2031-04-01, 2031-07-01
+
+    section with n-3
+    Qualify v1.40                                     : n3_140qual,        2030-04-01,4w
+    Run v1.40                                         : n3_140run,         after n3_140qual, 1y
+    Qualify v1.41/v1.40                               : n3_143qual1,       2031-04-01,4w
+    Qualify v1.42/v1.40                               : n3_143qual2,       2031-04-01,4w
+    Qualify v1.43/v1.40                               : n3_143qual3,       2031-04-01,4w
+    Qualify v1.43                                     : n3_143qual,        2031-04-01,4w
+    Control Plane → v1.41 → v1.42 → v1.43             : n3_143cpupgrade,   after n3_143qual, 1d
+    Nodes → v1.43 (drain/recreate workloads)          : n3_143nodeupgrade, after n3_143cpupgrade,  1w
+    Run v1.43...                                      : n3_143run,         after n3_143nodeupgrade, 2031-07-01
+
+    section with n-2
+    Qualify v1.40                                     : n2_140qual,        2030-04-01,4w
+    Run v1.40                                         : n2_140run,         after n2_140qual, 1y
+    Qualify v1.41/v1.40                               : n3_143qual1,       2031-04-01,4w
+    Qualify v1.42/v1.40                               : n3_143qual2,       2031-04-01,4w
+    Qualify v1.42                                     : n3_143qual3,       2031-04-01,4w
+    Qualify v1.43/v1.42                               : n3_143qual4,       2031-04-01,4w
+    Qualify v1.43                                     : n2_143qual,        2031-04-01,4w
+    Control Plane → v1.41 → v1.42                     : n2_142cpupgrade,   after n2_143qual, 1d
+    Nodes → v1.42 (drain/recreate workloads)          : n2_142nodeupgrade, after n2_142cpupgrade,  1w
+    Control Plane → v1.43                             : n2_143cpupgrade,   after n2_142nodeupgrade,  1d
+    Nodes → v1.43 (drain/recreate workloads)          : n2_143nodeupgrade, after n2_143cpupgrade,  1w
+    Run v1.43...                                      : n2_143run,         after n2_143nodeupgrade, 2031-07-01

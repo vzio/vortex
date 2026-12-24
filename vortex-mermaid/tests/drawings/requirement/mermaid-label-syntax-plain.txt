@@ -1,0 +1,41 @@
+┌────────────────────────────┐   ┌──────────────────────────┐   ┌───────────────────────────┐
+│        <<element>>         │   │       <<element>>        │   │        <<element>>        │
+│  elementName bold _ital_   │   │  elementName bold ital   │   │  elementName a `code` b   │
+├────────────────────────────┤   ├──────────────────────────┤   ├───────────────────────────┤
+│ type: type bold _ital_     │   │ type: type bold ital     │   │ type: type a `code` b     │
+│ docref: docref bold _ital_ │   │ docref: docref bold ital │   │ docref: docref a `code` b │
+└─────────────┬──────────────┘   └────────────┬─────────────┘   └─────────────┬─────────────┘
+              ┆                               ┆                               ┆
+        <<satisfies>>                   <<satisfies>>                   <<satisfies>>
+              v                               v                               v
+  ┌────────────────────────┐       ┌──────────────────────┐       ┌───────────────────────┐
+  │    <<requirement>>     │       │   <<requirement>>    │       │    <<requirement>>    │
+  │  reqName bold _ital_   │       │  reqName bold ital   │       │  reqName a `code` b   │
+  ├────────────────────────┤       ├──────────────────────┤       ├───────────────────────┤
+  │ id: id bold _ital_     │       │ id: id bold ital     │       │ id: id a `code` b     │
+  │ text: text bold _ital_ │       │ text: text bold ital │       │ text: text a `code` b │
+  └────────────────────────┘       └──────────────────────┘       └───────────────────────┘
+
+┌──────────────────────────┐   ┌────────────────────┐
+│       <<element>>        │   │    <<element>>     │
+│  elementName bold ital   │   │  elementName one   │
+│         next H2O         │   │        two         │
+├──────────────────────────┤   ├────────────────────┤
+│ type: type bold ital     │   │ type: type one     │
+│   next H2O               │   │   two              │
+│ docref: docref bold ital │   │ docref: docref one │
+│   next H2O               │   │   two              │
+└────────────┬─────────────┘   └─────────┬──────────┘
+             ┆                           ┆
+       <<satisfies>>               <<satisfies>>
+             v                           v
+  ┌──────────────────────┐      ┌─────────────────┐
+  │   <<requirement>>    │      │ <<requirement>> │
+  │  reqName bold ital   │      │   reqName one   │
+  │       next H2O       │      │       two       │
+  ├──────────────────────┤      ├─────────────────┤
+  │ id: id bold ital     │      │ id: id one      │
+  │   next H2O           │      │   two           │
+  │ text: text bold ital │      │ text: text one  │
+  │   next H2O           │      │   two           │
+  └──────────────────────┘      └─────────────────┘

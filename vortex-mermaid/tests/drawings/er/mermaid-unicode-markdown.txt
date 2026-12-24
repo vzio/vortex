@@ -1,0 +1,11 @@
+┌────────────────────────────────────────────────────┐
+│                 _testẽζ➕Ø😀㌕ぼ_                  │
+├────────────────────────────────────────────────────┤
+│ *__List<List<int>>sdfds__*  **driversLicense**  PK │
+│   *The l😀icense #*                                │
+│ *string(99)<T>~~~~~*        firstName              │
+│   Only 99 characters are a llowed dsfsdfsdfsdfs    │
+│ string                      last*Name*             │
+│ string                      __phone__           UK │
+│ int                         _age_                  │
+└────────────────────────────────────────────────────┘

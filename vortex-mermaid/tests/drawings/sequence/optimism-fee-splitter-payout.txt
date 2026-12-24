@@ -1,0 +1,44 @@
+╭──────╮     ┌─────────────┐              ┌───────────────────┐  ┌──────────────────┐  ┌──────────────┐ ┌───────────────┐
+│ User │     │ FeeSplitter │              │ S/B/O/L1 FeeVault │  │ SharesCalculator │  │ L2 Recipient │ │ L1 Withdrawer │
+╰──────╯     └─────────────┘              └───────────────────┘  └──────────────────┘  └──────────────┘ └───────────────┘
+   │ disburseFees() │                               │                     │                   │                 │
+   ├───────────────>│                               │                     │                   │                 │
+   │                ├──┐ checkDisbursement          │                     │                   │                 │
+   │                │<─┘ Interval()                 │                     │                   │                 │
+   │                ├──┐ validateVaultConfigs()     │                     │                   │                 │
+   │                │<─┘                            │                     │                   │                 │
+   │                │          withdraw()           │                     │                   │                 │
+   │                ├──────────────────────────────>│                     │                   │                 │
+   │              ┌─ alt [No funds / below ──────┐  │                     │                   │                 │
+   │              │  minWithdrawalAmount]        │  │                     │                   │                 │
+   │              │ ├──┐ revert("NoFundsOrBelow  │  │                     │                   │                 │
+   │              │ │<─┘ Threshold")             │  │                     │                   │                 │
+   │              └─│────────────────────────────┘  │                     │                   │                 │
+   │                ├──┐ computePerVault            │                     │                   │                 │
+   │                │<─┘ Revenues()                 │                     │                   │                 │
+   │                │ getSharesRecipients(sequencer, base, operator, l1)  │                   │                 │
+   │                ├───────────────────────────────│────────────────────>│                   │                 │
+   │                │        SharesRecipient[] (recipient, value)         │                   │                 │
+   │                │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄│┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤                   │                 │
+   │                ├──┐ validateOutputs(sum==      │                     │                   │                 │
+   │                │<─┘ total && recipients>0)     │                     │                   │                 │
+   │              ┌─ alt [Calculator revert / ──┐   │                     │                   │                 │
+   │              │  malformed output / sum     │   │                     │                   │                 │
+   │              │  mismatch]                  │   │                     │                   │                 │
+   │              │ ├──┐ revert("BadCalculator  │   │                     │                   │                 │
+   │              │ │<─┘ Output")               │   │                     │                   │                 │
+   │              └─│───────────────────────────┘   │                     │                   │                 │
+   │                │                    send(value) (direct L2 transfer) │                   │                 │
+   │                ├───────────────────────────────│─────────────────────│──────────────────>│                 │
+   │                │                           send(value) (route for L1 withdrawal)         │                 │
+   │                ├───────────────────────────────│─────────────────────│───────────────────│────────────────>│
+   │              ┌─ alt [Recipient rejects ─┐      │                     │                   │                 │
+   │              │  payment / OOG / bad     │      │                     │                   │                 │
+   │              │  logic]                  │      │                     │                   │                 │
+   │              │ ├──┐ revert("Recipient   │      │                     │                   │                 │
+   │              │ │<─┘ Failure")           │      │                     │                   │                 │
+   │              └─│────────────────────────┘      │                     │                   │                 │
+   │                │                               │                     │                   │                 │
+╭──────╮     ┌─────────────┐              ┌───────────────────┐  ┌──────────────────┐  ┌──────────────┐ ┌───────────────┐
+│ User │     │ FeeSplitter │              │ S/B/O/L1 FeeVault │  │ SharesCalculator │  │ L2 Recipient │ │ L1 Withdrawer │
+╰──────╯     └─────────────┘              └───────────────────┘  └──────────────────┘  └──────────────┘ └───────────────┘

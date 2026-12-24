@@ -1,0 +1,83 @@
+---
+title: "Figure 4: Multi-tenant architecture with Trace ID based global load balancing and tail sampling."
+config:
+  flowchart:
+    curve: basis
+---
+flowchart LR
+    subgraph LocalA["Local Gateway"]
+        direction LR
+        LA1["🔀 Collector"]:::node ~~~ LA2["🔀 Collector"]:::node
+    end
+    subgraph ClusterA["Cluster A"]
+        direction TB
+        AppA["📦 OTel SDK"]:::node
+        LocalA
+    end
+
+    subgraph LocalB["Local Gateway"]
+        direction LR
+        LB1["🔀 Collector"]:::node ~~~ LB2["🔀 Collector"]:::node
+    end
+
+    subgraph ClusterB["Cluster B"]
+        direction TB
+        AppB["📦 OTel SDK"]:::node
+        LocalB
+    end
+
+    subgraph LB_Layer["Load Balancing Layer"]
+        direction TD
+        GLB1["🔀 Collector"]:::node ~~~ GLB2["🔀 Collector"]:::node ~~~ GLB3["🔀 Collector"]:::node
+    end
+
+    subgraph SamplingLayer["Tail Sampling Layer"]
+        direction TD
+        TS1["🔀 Collector"]:::node ~~~ TS2["🔀 Collector"]:::node ~~~ TS3["🔀 Collector"]:::node
+    end
+
+    subgraph GlobalTier["Unified Global Gateway"]
+        direction LR
+        LB_Layer
+        SamplingLayer
+    end
+
+    ObsBackend[("🗄️ Observability Backend")]:::node
+
+    AppA L_AppA_LocalA@-- OTLP --> LocalA
+    AppB L_AppB_LocalB@-- OTLP --> LocalB
+
+    LocalA L_LocalA_LBLayer@-- "OTLP (spans)" --> LB_Layer
+    LocalB L_LocalB_LBLayer@-- "OTLP (spans)" --> LB_Layer
+    LB_Layer L_LBLayer_Sampling@-- "Route by<br>Trace ID" --> SamplingLayer
+
+    LocalA L_LocalA_Backend@-- "OTLP (metrics & logs)" --> ObsBackend
+    LocalB L_LocalB_Backend@-- "OTLP (metrics & logs)" --> ObsBackend
+    SamplingLayer L_Sampling_Backend@-- "OTLP (sampled spans)" --> ObsBackend
+
+    AppB -.- n1["Head sampling, aggregation, limits, etc."]:::note
+    LocalA -.- n2["Redaction, enrichment, OTTL, governance, etc."]:::note
+    SamplingLayer -.- n4["Sample traces, post-processing"]:::note
+
+    classDef node fill:#ffffff, stroke:#818cf8, stroke-width:2px, color:#6b7280
+    classDef note fill:#f9fafb, stroke:#c7d2fe, stroke-width:1px, color:#9ca3af
+    style ClusterA fill:#eef2ff, stroke:#818cf8, stroke-width:1px, color:#818cf8
+    style ClusterB fill:#eef2ff, stroke:#818cf8, stroke-width:1px, color:#818cf8
+    style LocalA fill:#dde4ff, stroke:#818cf8, stroke-width:1px, color:#818cf8
+    style LocalB fill:#dde4ff, stroke:#818cf8, stroke-width:1px, color:#818cf8
+    style GlobalTier fill:#eef2ff, stroke:#818cf8, stroke-width:1px, color:#818cf8
+    style LB_Layer fill:#dde4ff, stroke:#818cf8, stroke-width:1px, color:#818cf8
+    style SamplingLayer fill:#dde4ff, stroke:#818cf8, stroke-width:1px, color:#818cf8
+    linkStyle 6,7 stroke:#7dd3fc, fill:none, stroke-width:3px
+    linkStyle 8,9,10,13 stroke:#a3e635, fill:none, stroke-width:3px
+    linkStyle 11,12 stroke:#fde68a, fill:none, stroke-width:3px
+    linkStyle 14,15,16 stroke:#c7d2fe, fill:none, stroke-width:1px
+
+    L_AppA_LocalA@{ animation: fast }
+    L_AppB_LocalB@{ animation: fast }
+    L_LocalA_LBLayer@{ animation: fast }
+    L_LocalB_LBLayer@{ animation: fast }
+    L_LBLayer_Sampling@{ animation: fast }
+    L_LocalA_Backend@{ animation: fast }
+    L_LocalB_Backend@{ animation: fast }
+    L_Sampling_Backend@{ animation: fast }

@@ -1,0 +1,24 @@
+                     ┌─ Gather Ingredients Step ─┐
+                     │     ┌───────────────┐     │
+                     │     │ Gather Potato │     │                                                                                     Fried Potato
+                     │     │   Function    │     │<───────────────────────────────────────────────────────────────────────────────────    Ruined    ─┐
+                     │     └───────────────┘     │                                                                                     _Fried Food   │
+╭────────────────╮   │                           │                       ╭──────────────╮                                                Ruined_     │   ┌──────────┐                        ╭──────────────╮
+( Prepare Potato )──>│     ╭─────────────╮       │                       ( Ingredients  )                                                            └───┤ Fry Food ├── _Fried Food Ready_ ─>( Potato Fries )
+(  Fries Event   )   │     ├─────────────┤       │                       ( Out of Stock )                                                             ┌─>│   Step   │                        ( Ready Event  )
+╰────────────────╯   │     │ Ingredients │       │  ┌───────────────────>(    Event     )                                                             │  └──────────┘                        ╰──────────────╯
+                     │     │    Stock    │       ├──┤  Slice Potatoes    ╰──────────────╯                                                             │
+                     │     │    State    │       │  └─  _Ingredients  ┐                                                                               │
+                     │     ╰─────────────╯       │       Gathered_    │  ┌─ Cut Food Step ─────────────────────────────────────────┐                  │
+                     └───────────────────────────┘                    │  │ ┌────────────┐                        ┌───────────────┐ │                  │
+                                                                      │  │ │ Slice Food ├────── Knife Needs ────>│ Sharpen Knife │ │                  │
+                                                                      │  │ │  Function  │<─┐    Sharpening    ┌──┤   Function    │ │                  │
+                                                                      │  │ └────────────┘  └─ Knife Sharpened ┘  └───────────────┘ │                  │
+                                                                      │  │                                                         │   Potato Sliced  │
+                                                                      └─>│ ╭───────────╮                                           ├──     Ready     ─┘
+                                                                         │ ├───────────┤                                           │   _Food Sliced
+                                                                         │ │   Knife   │                                           │      Ready_
+                                                                         │ │ Sharpness │                                           │
+                                                                         │ │   State   │                                           │
+                                                                         │ ╰───────────╯                                           │
+                                                                         └─────────────────────────────────────────────────────────┘

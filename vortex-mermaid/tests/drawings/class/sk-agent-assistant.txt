@@ -1,0 +1,57 @@
+                                 ┌───────┐
+                                 │ Agent │
+                                 └───────┘
+                                    /_\
+                                     │
+                              ┌──────┴──────┐
+                              │ KernelAgent │
+                              └─────────────┘
+                                    /_\
+                                     │
+                 ┌───────────────────┴────────────────────┐        ┌──────────────┐
+                 │               <<Final>>                │        │ AgentChannel │
+                 │          OpenAIAssistantAgent          │        └──────────────┘
+                 ├────────────────────────────────────────┤              /_\
+                 │ +bool IsDeleted                        │               │
+                 │ +IReadOnlyList<string> FileIds         │               │
+                 │ ~IReadOnlyList<ToolDefinition> Tools   │               │
+                 │ +IReadOnlyDictionary<string,string>    │               │
+                 │   Metadata                             │               │
+                 ├────────────────────────────────────────┤               │
+                 │ +Task<OpenAIAssistantAgent>            │               │
+                 │   CreateAsync(Kernel kernel,           │               │
+                 │   OpenAIAssistantConfiguration config, │               │
+                 │   OpenAIAssistantDefinition            │               │
+                 │   definition)$                         │               │
+                 │ +IAsyncEnumerable<OpenAIAssistant      │               │
+                 │   Definition>                          │               │
+                 │   ListDefinitionsAsync(OpenAIAssistant │               │
+                 │   Configuration config, maxResults =   │               │
+                 │   100, string? lastId = null)$         │               │
+                 │ +Task<OpenAIAssistantAgent>            │               │
+                 │   RetrieveAsync(Kernel kernel,         │               │
+                 │   OpenAIAssistantConfiguration config, │               │
+                 │   string id)$                          │               │
+                 │ +Task DeleteAsync()                    │               │
+                 │ #IEnumerable<String> GetChannelKeys()  │               │
+                 │ #Task<AgentChannel>                    │               │
+                 │   CreateChannelAsync()                 │               │
+                 └───────────────────┬────────────────────┘               │
+                                     │                                    │
+                                     ├────────────────┐                   │
+                                     v                v                   │
+┌───────────────────────────────────────┐   ┌─────────────────────────────┴─────────┐
+│       OpenAIAssistantDefinition       │   │               <<Final>>               │
+├───────────────────────────────────────┤   │        OpenAIAssistantChannel         │
+│ +string? ModelId                      │   ├───────────────────────────────────────┤
+│ +string? Description                  │   │ -string _threadId                     │
+│ +string? Id                           │   ├───────────────────────────────────────┤
+│ +string? Instructions                 │   │ #IAsyncEnumerable<ChatMessageContent> │
+│ +string? Name                         │   │   InvokeAsync(OpenAIAssistantAgent    │
+│ +bool EnableCodeInterpreter           │   │   agent)                              │
+│ +bool EnableRetrieval                 │   │ #IAsyncEnumerable<ChatMessageContent> │
+│ +IEnumerable<string>? FileIds         │   │   GetHistoryAsync()                   │
+│ +IReadOnlyDictionary<string, string>? │   │ #Task                                 │
+│   Metadata                            │   │   ReceiveAsync(IReadOnlyList<Chat     │
+└───────────────────────────────────────┘   │   MessageContent> history)            │
+                                            └───────────────────────────────────────┘

@@ -1,0 +1,102 @@
+ITextSearch
+
+┌─ Connectors_Memory_VectorStoreSearch ─┐
+│    ┌────────────────────────────┐     │
+│    │        VectorStore         │     │
+│    │         Search<T>          │     │
+│    ├────────────────────────────┤     │
+│    │ SearchAsync<string>(query, │     │
+│    │   searchSettings,          │     │
+│    │   cancellationToken) :     │     │
+│    │   Task<KernelSearch        │     │
+│    │   Results<string>>         │     │
+│    │ SearchAsync<TextSearch     │     │
+│    │   Result>(query,           │     │
+│    │   searchSettings,          │     │
+│    │   cancellationToken) :     │     │
+│    │   Task<KernelSearch        │     │
+│    │   Results<TextSearch       │     │
+│    │   Result>>                 │     │
+│    │ SearchAsync<T>(query,      │     │
+│    │   searchSettings,          │     │
+│    │   cancellationToken) :     │     │
+│    │   Task<KernelSearch        │     │
+│    │   Results<T>>              │     │
+│    └────────────────────────────┘     │
+└───────────────────────────────────────┘
+
+┌─ Plugins_Web ─────────────────────────────────────────────────┐ ┌───────────────┐
+│ ┌────────────────────────────┐ ┌────────────────────────────┐ │ │ AzureAISearch │
+│ │       BingTextSearch       │ │      GoogleTextSearch      │ │ └───┬───────┬───┘
+│ ├────────────────────────────┤ ├────────────────────────────┤ │     │       ┆
+│ │ SearchAsync<string>(query, │ │ SearchAsync<string>(query, │ │     │       ┆
+│ │   searchSettings,          │ │   searchSettings,          │ │     │       ┆
+│ │   cancellationToken) :     │ │   cancellationToken) :     │ │     │       ┆
+│ │   Task<KernelSearch        │ │   Task<KernelSearch        │ │     │       ┆
+│ │   Results<string>>         │ │   Results<string>>         │ │     │       ┆
+│ │ SearchAsync<TextSearch     │ │ SearchAsync<TextSearch     │ │     │       ┆
+│ │   Result>(query,           │ │   Result>(query,           │ │     │       ┆
+│ │   searchSettings,          │ │   searchSettings,          │ │     │       ┆
+│ │   cancellationToken) :     │ │   cancellationToken) :     │ │     │       ┆
+│ │   Task<KernelSearch        │ │   Task<KernelSearch        │ │     │       ┆
+│ │   Results<TextSearch       │ │   Results<TextSearch       │ │     │       ┆
+│ │   Result>>                 │ │   Result>>                 │ │     │       ┆
+│ │ SearchAsync<BingWeb        │ │ SearchAsync<Result>(query, │ │     │       ┆
+│ │   Page>(query,             │ │   searchSettings,          │ │     │       ┆
+│ │   searchSettings,          │ │   cancellationToken) :     │ │     │       ┆
+│ │   cancellationToken) :     │ │   Task<KernelSearch        │ │     │       ┆
+│ │   Task<KernelSearch        │ │   Results<Result>>         │ │     │       ┆
+│ │   Results<BingWebPage>>    │ └───────┬─────────────┬──────┘ │     │       ┆
+│ └───────┬─────────────┬──────┘         │             ┆        │     │       ┆
+│         │             ┆                │             ┆        │     │       ┆
+└─────────│─────────────┆────────────────│─────────────┆────────┘     │       ┆
+          │             ┆           ┌────┘             └┄┄┄┄┐         │       ┆
+          │             └┄┄┄┄┄┄┄┄┄┄┄│┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐ ┆         │       ┆
+          └───────────────────────┐ │ ┌───────────────────┆─┆─────────┘       ┆
+                                  │ │ │                   ┆ ┆ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+                                  │ │ │                   ┆ ┆ ┆
+                    ┌─ Search ────│─│─│───────────────────┆─┆─┆──────────────────────────────┐
+                    │             └─┼─┘                   └┄┼┄┘                              │
+                    │              \_/                      v                                │
+                    │   ┌────────────────────────┐ ┌──────────────────┐ ┌──────────────────┐ │
+                    │   │     <<interface>>      │ │ TextSearchResult │ │ FilterClauseType │ │
+                    │   │     ITextSearch<T>     │ ├──────────────────┤ ├──────────────────┤ │
+                    │   ├────────────────────────┤ │ +string? Name    │ │ Equality         │ │
+                    │   │ SearchAsync<T>(query,  │ │ +string? Value   │ └──────────────────┘ │
+                    │   │   searchSettings,      │ │ +string? Link    │                      │
+                    │   │   cancellationToken) : │ └──────────────────┘                      │
+                    │   │   Task<KernelSearch    │                                           │
+                    │   │   Results<T>>          │                                           │
+                    │   └───────────┬────────────┘                                           │
+                    │               ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐                               │
+                    │               v                        v                               │
+                    │    ┌─────────────────────┐ ┌───────────────────────┐                   │
+                    │    │    SearchOptions    │ │     KernelSearch      │                   │
+                    │    ├─────────────────────┤ │      Results<T>       │                   │
+                    │    │ +string Index       │ ├───────────────────────┤                   │
+                    │    │ +int Count          │ │ +long? TotalCount     │                   │
+                    │    │ +int Offset         │ │ +object? InnerContent │                   │
+                    │    │ +BasicFilterOptions │ │ +IReadOnlyDictionary? │                   │
+                    │    │   BasicFilter       │ │   Metadata            │                   │
+                    │    └──────────┬──────────┘ │ +IAsyncEnumerable<T>  │                   │
+                    │               ┆            │   Results             │                   │
+                    │               ┆            └───────────────────────┘                   │
+                    │               ┆                                                        │
+                    │               v                                                        │
+                    │ ┌────────────────────────────┐                                         │
+                    │ │     BasicFilterOptions     │                                         │
+                    │ ├────────────────────────────┤                                         │
+                    │ │ +IEnumerable<FilterClause> │                                         │
+                    │ │   FilterClauses            │                                         │
+                    │ ├────────────────────────────┤                                         │
+                    │ │ Equality(field, value) :   │                                         │
+                    │ │   BasicFilterOptions       │                                         │
+                    │ └─────────────┬──────────────┘                                         │
+                    │               ┆                                                        │
+                    │               v                                                        │
+                    │   ┌────────────────────────┐                                           │
+                    │   │      FilterClause      │                                           │
+                    │   ├────────────────────────┤                                           │
+                    │   │ +FilterClauseType Type │                                           │
+                    │   └────────────────────────┘                                           │
+                    └────────────────────────────────────────────────────────────────────────┘

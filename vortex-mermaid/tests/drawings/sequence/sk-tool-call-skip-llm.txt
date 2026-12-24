@@ -1,0 +1,30 @@
+Tool Call with Auto Invoke Kernel Functions and Skip LLM
+
+┌────────┐  ┌────────┐        ┌────────┐                 ┌────────────┐                  ┌─────┐
+│ Client │  │ Plugin │        │ Kernel │                 │ AI Service │                  │ LLM │
+└────────┘  └────────┘        └────────┘                 └────────────┘                  └─────┘
+    │      Invoke Chat Completion with Auto Function Call      │                            │
+    ├───────────│─────────────────│───────────────────────────>┃                            │
+    │           │                 │                            ┃      Chat Completion       │
+    │           │                 │                            ┣───────────────────────────>┃
+    │           │                 │                            ┃     Tool Call Request      ┃
+    │           │                 │                            ┃<───────────────────────────┫
+    │           │                 │                            ┣──┐ Update Chat History     │
+    │           │                 │                            ┃<─┘                         │
+    │         ┌─ loop [For Each Tool in Tool Call request] ────┃─┐                          │
+    │         │ │                 │       Function Call        ┃ │                          │
+    │         │ │                 ┃<───────────────────────────┫ │                          │
+    │         │ │ Invoke Function ┃                            ┃ │                          │
+    │         │ ┃<────────────────┫                            ┃ │                          │
+    │         │ ┃ Function Result ┃                            ┃ │                          │
+    │         │ ┣────────────────>┃                            ┃ │                          │
+    │         │ │                 ┃ Final Function Call Result ┃ │                          │
+    │         │ │                 ┣───────────────────────────>┃ │                          │
+    │         └─│─────────────────│────────────────────────────┃─┘                          │
+    │           │                 │                            ┣──┐ Update Chat History     │
+    │           │                 │                            ┃<─┘                         │
+    │           │                 │                            ┣──┐ Skip LLM because Final  │
+    │           │                 │                            ┃<─┘ Function                │
+    │           │                 │ Final Function Call Result ┃                            │
+    │<──────────│─────────────────│────────────────────────────┫                            │
+    │           │                 │                            │                            │

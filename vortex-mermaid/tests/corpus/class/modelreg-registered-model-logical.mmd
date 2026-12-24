@@ -1,0 +1,28 @@
+classDiagram
+    class RegisteredModel{
+        +String name
+        +String owner
+        +Map customProperties
+    }
+    class ModelVersion{
+        +String name
+        +String author
+        +Map customProperties
+    }
+    class Artifact{
+        Enum artifactType
+        +String name
+        +String uri
+        +Map customProperties
+    }
+    class ModelArtifact{
+        +String modelFormatName
+        +String modelFormatVersion
+        +String storageKey
+        +String storagePath
+        +String serviceAccountName
+    }
+    RegisteredModel "1" <--> "*" ModelVersion
+    ModelVersion "0..1" -- "*" Artifact
+    ModelArtifact --|> Artifact
+    DocArtifact --|> Artifact

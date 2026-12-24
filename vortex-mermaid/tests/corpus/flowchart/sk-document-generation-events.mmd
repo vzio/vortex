@@ -1,0 +1,20 @@
+graph LR
+    StartDocumentGeneration([StartDocumentGeneration<br/>Event])
+    UserRejectedDocument([UserRejectedDocument<br/>Event])
+    UserApprovedDocument([UserApprovedDocument<br/>Event])
+
+    GatherProductInfo["Gather Product Info <br/> Step"]
+    GenerateDocs["Generate Documentation <br/> Step"]
+    ProofReadDocs["Proof Read Documentation <br/> Step"]
+    Proxy["Proxy <br/> Step"]
+    PublishDocs["Publish Documentation <br/> Step"]
+
+    GatherProductInfo --> GenerateDocs --> |DocumentGenerated| ProofReadDocs --> PublishDocs
+    ProofReadDocs --> |DocumentApproved| Proxy
+    ProofReadDocs -->|DocumentRejected| GenerateDocs
+
+    PublishDocs --> Proxy
+
+    StartDocumentGeneration --> GatherProductInfo
+    UserRejectedDocument --> GenerateDocs
+    UserApprovedDocument --> PublishDocs

@@ -1,0 +1,98 @@
+                                                       ┌──────────────────────────────────┐
+                                                       │          <<Interface>>           │
+                                                       │          CompactedTopic          │
+                                                       ├──────────────────────────────────┤
+                                                       │ +deleteCompactedLedger(long) :   │
+                                                       │   CompletableFuture<Void>        │
+                                                       │ +getCompactionHorizon() :        │
+                                                       │   Optional<Position>             │
+                                                       │ +newCompactedLedger(Position,    │
+                                                       │   long) :                        │
+                                                       │   CompletableFuture<Compacted    │
+                                                       │   TopicContext>                  │
+                                                       │ +asyncReadEntriesOrWait(Managed  │
+                                                       │   Cursor, int, boolean,          │
+                                                       │   ReadEntriesCallback, Consumer) │
+                                                       │   : void                         │
+                                                       │ +readLastEntryOfCompacted        │
+                                                       │   Ledger() :                     │
+                                                       │   CompletableFuture<Entry>       │
+                                                       └──────────────────────────────────┘
+                                                                ^                ^
+                   ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘                └─────────────────────────────────────────────┐
+                   ┆                                                                                                    compactedTopic 1
+                   ┆                                                                                                           1
+                   ┆                                                                                                           │
+                   ┆                                                                                                           │
+  ┌────────────────┴─────────────────┐                                                                                         │
+  │        CompactedTopicImpl        │                                                                                         │
+  ├──────────────────────────────────┤                                                                                         │
+  │ +newCompactedLedger(Position,    │                                                                                         │
+  │   long) :                        │                                                                                         │
+  │   CompletableFuture<Compacted    │                                                                                         │
+  │   TopicContext>                  │                                                                                         │
+  │ +getCompactedTopicContext() :    │                                                                                         │
+  │   Optional<CompactedTopic        │                                                                                         │
+  │   Context>                       │                                                                                         │
+  │ +asyncReadEntriesOrWait(Managed  │                                                                                         │
+  │   Cursor, int, boolean,          │                                                                                         │
+  │   ReadEntriesCallback, Consumer) │ ┌──────────────────────────────────┐                                                    │
+  │   : void                         │ │          <<Interface>>           │                                                    │
+  │ +getCompactionHorizon() :        │ │      TopicCompactionService      │                                                    │
+  │   Optional<Position>             │ ├──────────────────────────────────┤                                                    │
+  │ +deleteCompactedLedger(long) :   │ │ +compact() :                     │                                                    *
+  │   CompletableFuture<Void>        │ │   CompletableFuture<Void>        │                                   ┌─────────────────────────────────┐
+  │ +getCompactedTopicContext        │ │ +readCompactedEntries(Position,  │                                   │         PulsarCompactor         │
+  │   Future() :                     │ │   int) :                         │ ┌───────────────────────────────┐ │          Subscription           │
+  │   CompletableFuture<Compacted    │ │   CompletableFuture<List<Entry>> │ │           Compactor           │ ├─────────────────────────────────┤
+  │   TopicContext>                  │ │ +getCompactedLastPosition() :    │ ├───────────────────────────────┤ │ +acknowledge                    │
+  │ +readLastEntryOfCompacted        │ │   CompletableFuture<Position>    │ │ +getStats() : CompactorMXBean │ │   Message(List<Position>,       │
+  │   Ledger() :                     │ │ +readCompactedLastEntry() :      │ │ +compact(String) :            │ │   AckType, Map<String, Long>) : │
+  │   CompletableFuture<Entry>       │ │   CompletableFuture<Entry>       │ │   CompletableFuture<Long>     │ │   void                          │
+  └──────────────────────────────────┘ └──────────────────────────────────┘ └───────────────────────────────┘ └─────────────────────────────────┘
+           ^                ^                           ^                                   ^
+           ┆                └────────────────┐          ┆                                   │
+           └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐             │          ┆                       ┌───────────┤
+                               ┆      compactedTopic 1  ┆                       │           │
+                            «create»         1          ┆                       │           │
+                               └┄┄┄┄┄┄┄┄┄┄┬┄┄│┄┄┄┄┄┄┄┄┄┄┘                       │           │
+                                          ┆  *                                  │           │
+                                 ┌────────┴─────────────────────────┐           │           │
+                                 │      PulsarTopicCompaction       │           │           │
+                                 │             Service              │           │           │
+                                 ├──────────────────────────────────┤           │           │
+                                 │ +compact() :                     │           │           │
+                                 │   CompletableFuture<Void>        │           │           │
+┌──────────────────────────────┐ │ +readCompactedEntries(Position,  │           │           │
+│        <<Interface>>         │ │   int) :                         │           │           │
+│   CompactionServiceFactory   │ │   CompletableFuture<List<Entry>> │           │           │
+├──────────────────────────────┤ │ +getCompactedLastPosition() :    │           │           │
+│ +newTopicCompaction          │ │   CompletableFuture<Position>    │           │           │
+│   Service(String) :          │ │ +readCompactedLastEntry() :      │           │           │
+│   CompletableFuture<Topic    │ │   CompletableFuture<Entry>       │           │           │
+│   CompactionService>         │ │ +getCompactedTopic() :           │           │           │
+│ +initialize(PulsarService) : │ │   CompactedTopicImpl             │           │ ┌─────────┴─────────┐
+│   CompletableFuture<Void>    │ │ +close() : void                  │           │ │ TwoPhaseCompactor │
+└──────────────────────────────┘ └──────────────────────────────────┘           │ └───────────────────┘
+               ^                                  ^                             │          ^
+               └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐     ┆                             │          ┆
+                                            ┆     ┆                        compactor 1     ┆
+                                            ┆  «create»                         1       «create»
+                                            ┆     ┆              ┌──────────────┘          ┆
+                                            └┄┄┄┄┄┼┄┄┄┄┄┄┄┄┄┄┄┄┄┄│┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+                                                  ┆              *
+                                          ┌───────┴──────────────────────┐
+                                          │   PulsarCompactionService    │
+                                          │           Factory            │
+                                          ├──────────────────────────────┤
+                                          │ +getNullableCompactor() :    │
+                                          │   Compactor?                 │
+                                          │ +getCompactor() : Compactor  │
+                                          │ +newTopicCompaction          │
+                                          │   Service(String) :          │
+                                          │   CompletableFuture<Topic    │
+                                          │   CompactionService>         │
+                                          │ +initialize(PulsarService) : │
+                                          │   CompletableFuture<Void>    │
+                                          │ +close() : void              │
+                                          └──────────────────────────────┘

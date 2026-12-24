@@ -1,0 +1,39 @@
+╭──────────────────╮
+│ root bold _ital_ │
+╰─┬────────────────╯
+  │
+  ├─ square
+  │  ├─ square bold _ital_
+  │  ├─ square bold ital
+  │  ├─ square bold ital
+  │  ├─ square a `code` b
+  │  ├─ square bold ital
+  │  │  next H2O
+  │  └─ square one
+  │     two
+  │
+  ├─ no shape
+  │  ├─ bare bold _ital_
+  │  ├─ bare bold ital
+  │  ├─ bare bold ital
+  │  ├─ bare a `code` b
+  │  ├─ bare bold ital
+  │  │  next H2O
+  │  └─ bare one
+  │     two
+  │
+  └─ shapes
+     ├─ round bold _ital_
+     ├─ round bold ital
+     ├─ round one
+     │  two
+     ├─ circle bold _ital_
+     ├─ circle bold ital
+     ├─ hexagon bold _ital_
+     ├─ hexagon bold ital
+     ├─ hexagon one
+     │  two
+     ├─ cloud bold _ital_
+     ├─ cloud bold ital
+     ├─ bang bold _ital_
+     └─ bang bold ital

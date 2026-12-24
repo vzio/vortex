@@ -1,0 +1,35 @@
+┌───────────────────────┐
+│    RegisteredModel    │
+├───────────────────────┤
+│ +String name          │
+│ +String owner         │
+│ +Map customProperties │
+└───────────────────────┘
+            ^
+            │
+            1
+            *
+            │
+            v
+┌───────────────────────┐   ┌────────────────────────────┐   ┌─────────────┐
+│     ModelVersion      │   │       ModelArtifact        │   │ DocArtifact │
+├───────────────────────┤   ├────────────────────────────┤   └──────┬──────┘
+│ +String name          │   │ +String modelFormatName    │          │
+│ +String author        │   │ +String modelFormatVersion │          │
+│ +Map customProperties │   │ +String storageKey         │          │
+└───────────┬───────────┘   │ +String storagePath        │          │
+            │               │ +String serviceAccountName │          │
+            │               └─────────────┬──────────────┘          │
+            │                             │                         │
+           0..1                           │                         │
+            *                             │                         │
+            └───────────────────┐         ├─────────────────────────┘
+                                │        \_/
+                         ┌──────┴────────────────┐
+                         │       Artifact        │
+                         ├───────────────────────┤
+                         │ Enum artifactType     │
+                         │ +String name          │
+                         │ +String uri           │
+                         │ +Map customProperties │
+                         └───────────────────────┘

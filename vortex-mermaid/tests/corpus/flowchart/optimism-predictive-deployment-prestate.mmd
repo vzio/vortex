@@ -1,0 +1,10 @@
+flowchart TD
+    A["prepare<br/>Steps 1–7 (off-chain)"] --> ART["genesis.json + rollup.json + depsets.json"]
+    ART -.-> BUILD["prestate built externally<br/>(reproducible-prestate-kona recipe)"]
+    BUILD --> B["prestate command<br/>hash via flag or intent override"]
+    OV["prestate override<br/>declared in intent"] -.-> B
+    B -->|"writes"| F["state: prestate"]
+    F --> G{"set?"}
+    G -->|"yes"| C["continue<br/>Steps 9–10: OPCM.deploy + validation"]
+    G -->|"no"| H["halt: deployment does not continue"]
+    C --> J["Permissionless game valid<br/>from L2 block 0"]

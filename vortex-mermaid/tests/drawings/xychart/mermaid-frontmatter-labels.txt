@@ -1,0 +1,1 @@
+line 7: XY charts aren't drawn

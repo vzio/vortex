@@ -1,0 +1,73 @@
+Chat & Text Models
+
+┌─ Microsoft_SemanticKernel ──────────────────────────────────────────┐
+│                                    ┌──────────────────────┐         │
+│                                    │     TextContent      │         │
+│                                    ├──────────────────────┤         │
+│                                 ┌──┤ +Text : String       │         │
+│                                 │  │ +Encoding : Encoding │         │
+│                                 │  ├──────────────────────┤         │
+│                                 │  │ +ToString()          │         │
+│                                 │  └──────────────────────┘         │
+│                                 │                                   │
+│                                 │  ┌──────────────┐                 │
+│                                 │  │ ImageContent │                 │
+│                                 │  ├──────────────┤                 │
+│                                 ├──┤ +Uri : Uri   │                 │
+│                                 │  ├──────────────┤                 │                                                         ┌─ Microsoft_SemanticKernel_Connectors_OpenAI ─┐
+│                                 │  │ +ToString()  │                 │                                                         │  ┌──────────────────────────────┐            │
+│                                 │  └──────────────┘                 │                                                         │  │   OpenAIChatMessageContent   │            │
+│                                 │                                   │                                                         │  ├──────────────────────────────┤            │
+│                                 │  ┌──────────────────────────┐     │ ┌───────────────────────────────────────────────────────│──┤ +FunctionCall : FunctionCall │            │
+│                                 │  │    ChatMessageContent    │     │ │ ┌────────────────────────────────────────────────┐    │  │ +Name : Name                 │            │
+│ ┌─────────────────────────┐     │  ├──────────────────────────┤     │ │ │                                                │    │  ├──────────────────────────────┤            │
+│ │      <<abstract>>       │     │  │ +Role : AuthorRole       │<|─┬─│─┘ │  ┌─ Microsoft_SemanticKernel_ChatCompletion ─┐ │    │  │ +GetOpenAIFunctionResponse() │            │
+│ │      KernelContent      │     │  │ +Content : String        │   │ │   │  │   ┌───────────────────────────┐           │ │    │  └──────────────────────────────┘            │
+│ ├─────────────────────────┤<|───┴──┤ +Items :                 │o──│─│─┐ │  │   │  ChatMessageContentItem   │           │ │    │                                              │
+│ │ +InnerContent : Object  │        │   ChatMessageContentItem │   └─│─│─┘  │   │        Collection         │           │ │    │  ┌─────────────────────────┐                 │
+│ │ +ModelId : String       │        │   Collection             │     │ │┌───│┬──┼───────────────────────────┤           │ │    │  │ AzureOpenAIWithDataChat │                 │
+│ │ +Metadata : IDictionary │        │ +Encoding : Encoding     │     │ └│───│┘  │ +Count                    │           │ └────│──┤     MessageContent      │                 │
+│ ├─────────────────────────┤*────┐  ├──────────────────────────┤     │  │   │   ├───────────────────────────┤           │      │  ├─────────────────────────┤                 │
+│ │ +string(modelContent :  │     │  │ +ToString()              │     │  │   │   │ +Add(item: KernelContent) │           │      │  │ +ToolContent : String   │                 │
+│ │   KernelContent)        │     │  └──────────────────────────┘     │  │   │   └───────────────────────────┘           │      │  └─────────────────────────┘                 │
+│ └─────────────────────────┘     │                                   │  │   │                                           │      │                                              │
+│                                 └───────────────────────────────────│──┘   │                                           │      │  ┌───────────────────┐                       │
+│                                                                     │      │                                           │ ┌────│──┤ OpenAIChatHistory │                       │
+│                                                                     │      │                                           │ │    │  └───────────────────┘                       │
+│                                                                     │      │   ┌──────────────────────────────────┐    │ │    │                                              │
+│                                                                     │      │   │           ChatHistory            │    │ │    │  ┌─────────────────────┐                     │
+│                                                                     │      │   ├──────────────────────────────────┤    │ │    │  │ OpenAIStreamingText │                     │
+│                                                                     │      │   │ +AddMessage(chatMessageContent : │    │ │    │  │       Content       │                     │
+│                                                                     │      │   │   ChatMessageContent)            │    │ │┌───│──┼─────────────────────┤                     │
+│                                    ┌──────────────────────┐         │      │   │ +AddMessage(authorRole :         │    │ ││   │  │ +ToByteArray()      │                     │
+│                                    │ StreamingTextContent │         │      │   │   AuthorRole, content : string,  │    │ ││   │  │ +ToString()         │                     │
+│                                    ├──────────────────────┤         │      │   │   encoding : Encoding, metadata  │<|──│─┘│   │  └─────────────────────┘                     │
+│ ┌───────────────────────────┐      │ +Text : String       │         │      │   │   : IDictionary)                 │    │  │   │                                              │
+│ │       <<abstract>>        │   ┌──┤ +Encoding : Encoding │<|───────│─┐    │   │ +AddUserMessage(content :        │    │  │   │  ┌──────────────────────────────┐            │
+│ │  StreamingKernelContent   │   │  ├──────────────────────┤         │ │    │   │   string)                        │    │  │   │  │     OpenAIStreamingChat      │            │
+│ ├───────────────────────────┤   │  │ +ToString()          │         │ │    │   │ +AddAssistantMessage(content :   │    │  │   │  │        MessageContent        │            │
+│ │ +ChoiceIndex : Integer    │   │  │ +ToByteArray()       │         │ │    │   │   string)                        │    │  │   │  ├──────────────────────────────┤            │
+│ │ +InnerContent : Object    │   │  └──────────────────────┘         │ │    │   │ +AddSystemMessage(content :      │    │  │   │  │ +Name : String               │            │
+│ │ +Metadata : IDictionary   │<|─┤                                   │ │    │   │   string)                        │    │  │   │  │ +FunctionName : String       │            │
+│ ├───────────────────────────┤   │  ┌──────────────────────┐         │ │    │   └──────────────────────────────────┘    │  │   │  │ +FunctionArgument : String   │            │
+│ │ +ToString()               │   │  │ StreamingChatMessage │         │ │    └───────────────────────────────────────────┘  │┌──│──┼──────────────────────────────┤            │
+│ │ +ToByteArray()            │   │  │       Content        │         │ │                                                   ││  │  │ +ToByteArray()               │            │
+│ │ +string(modelContent :    │   │  ├──────────────────────┤         │ └───────────────────────────────────────────────────┘│  │  │ +ToString()                  │            │
+│ │   StreamingKernelContent) │   │  │ +Content : String    │       ┌─│──────────────────────────────────────────────────────┘  │  │ +GetOpenAIStreamingFunction  │            │
+│ └───────────────────────────┘   └──┤ +Role : AuthorRole   │<|─────┴─│────────────────────────────────────────────────────┐    │  │   Response(fullContent :     │            │
+│                                    │ +Encoding : Encoding │         │                                                    │    │  │   OpenAIStreamingChatMessage │            │
+│                                    ├──────────────────────┤         │                                                    │    │  │   Content[])                 │            │
+│                                    │ +ToString()          │         │                                                    │    │  └──────────────────────────────┘            │
+│                                    │ +ToByteArray()       │         │                                                    │    │                                              │
+│                                    └──────────────────────┘         │                                                    │    │  ┌─────────────────────────────────┐         │
+└─────────────────────────────────────────────────────────────────────┘                                                    │    │  │       AzureOpenAIWithData       │         │
+                                                                                                                           │    │  │      StreamingChatMessage       │         │
+                                                                                                                           │    │  │             Content             │         │
+                                                                                                                           │    │  ├─────────────────────────────────┤         │
+                                                                                                                           └────│──┤ +FunctionName : String          │         │
+                                                                                                                                │  │ +FunctionArgument : String      │         │
+                                                                                                                                │  ├─────────────────────────────────┤         │
+                                                                                                                                │  │ -IsValidMessage(message :       │         │
+                                                                                                                                │  │   ChatWithDataStreamingMessage) │         │
+                                                                                                                                │  └─────────────────────────────────┘         │
+                                                                                                                                └──────────────────────────────────────────────┘

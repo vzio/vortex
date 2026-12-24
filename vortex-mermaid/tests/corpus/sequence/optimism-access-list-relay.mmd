@@ -1,0 +1,7 @@
+sequenceDiagram
+    Relayer->>L2toL2CDM: tx with access-list: <br>{ "address": address(CrossL2Inbox), <br>"storageKeys": [checksum(Identifier, msgHash)] }
+    L2toL2CDM->>+CrossL2Inbox: validateMessage(Identifier, msgHash)
+    CrossL2Inbox-->>CrossL2Inbox: isWarm( checksum(Identifier, msgHash) )
+    Note over CrossL2Inbox: Gas cost < WARM_READ_THRESHOLD
+    CrossL2Inbox-->>CrossL2Inbox: emit ExecutingMessage(msgHash, Identifier)
+    CrossL2Inbox->>L2toL2CDM: success

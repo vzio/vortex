@@ -1,0 +1,28 @@
+sequenceDiagram
+    participant Address A as Privileged Actor
+    participant LiquidityController
+    participant Liquidity as NativeAssetLiquidity
+    participant ERC20Converter
+    participant Address B as Regular User
+
+    %% --- Flow A: direct mint of native asset ---
+    Note over Address A,recipient: [Flow A] Mint native asset
+    Address A->>LiquidityController: mint(amount, recipient)
+    LiquidityController->>LiquidityController: isAuthorizedMinter()
+    LiquidityController->>Liquidity: withdraw(amount, recipient)
+    Liquidity-->>recipient: native asset
+
+    %% --- Flow B: lock ERC20 and mint native asset ---
+    Note over LiquidityController,recipient: [Flow B] Convert ERC20 → native asset
+    Address B->>ERC20Converter: getNativeAsset(ERC20, amount, recipient)
+    ERC20Converter->>ERC20Converter: lock / burn ERC20
+    ERC20Converter->>LiquidityController: mint(amount, recipient)
+    LiquidityController->>Liquidity: withdraw(amount, recipient)
+    Liquidity-->>recipient: native asset
+
+    %% --- Flow C: burn native asset and unlock ERC20 ---
+    Note over LiquidityController,recipient: [Flow C] Convert native asset → ERC20
+    Address B->>ERC20Converter: getERC20{msg.value = amount}(recipient)
+    ERC20Converter->>LiquidityController: burn() (payable)
+    LiquidityController->>Liquidity: deposit() (payable)
+    LiquidityController-->>recipient: ERC20

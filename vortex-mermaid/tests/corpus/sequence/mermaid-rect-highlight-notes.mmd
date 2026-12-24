@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Alice
+    participant John
+
+    rect rgba(100, 149, 237, 0.2)
+    note right of Alice: Alice calls John.
+    Alice->>+John: Hello John, how are you?
+    rect rgba(155, 89, 182, 0.2)
+    Alice->>+John: John, can you hear me?
+    John-->>-Alice: Hi Alice, I can hear you!
+    end
+    John-->>-Alice: I feel great!
+    end
+    Alice ->>+ John: Did you want to go to the game tonight?
+    John -->>- Alice: Yeah! See you there.

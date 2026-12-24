@@ -1,0 +1,45 @@
+Tool Call with Filters
+
+┌────────┐  ┌────────┐        ┌────────┐                ┌────────────┐                     ┌─────┐
+│ Client │  │ Plugin │        │ Kernel │                │ AI Service │                     │ LLM │
+└────────┘  └────────┘        └────────┘                └────────────┘                     └─────┘
+    │     Invoke Chat Completion with Auto Function Call      │                               │
+    ├───────────│─────────────────│──────────────────────────>┃                               │
+    │           │                 │                           ┃        Chat Completion        │
+    │           │                 │                           ┣──────────────────────────────>┃
+    │           │                 │                           ┃       Tool Call Request       ┃
+    │           │                 │                           ┃<──────────────────────────────┫
+    │           │                 │ Tool Call Invoking Filter ┃                               │
+    │           │                 ┃<──────────────────────────┫                               │
+    │           │                 ┃ Tool Call Invoking Filter ┃                               │
+    │           │                 ┣──────────────────────────>┃                               │
+    │           │                 │                           ┣──┐ Update Local Chat History  │
+    │           │                 │                           ┃<─┘                            │
+    │         ┌─ loop [For Each Tool in Tool Call request] ───┃─┐                             │
+    │         │ │                 │       Function Call       ┃ │                             │
+    │         │ │                 ┃<──────────────────────────┫ │                             │
+    │         │ │ Invoke Function ┃                           ┃ │                             │
+    │         │ ┃<────────────────┫                           ┃ │                             │
+    │         │ ┃ Function Result ┃                           ┃ │                             │
+    │         │ ┣────────────────>┃                           ┃ │                             │
+    │         │ │                 ┃   Function Call Result    ┃ │                             │
+    │         │ │                 ┣──────────────────────────>┃ │                             │
+    │         └─│─────────────────│───────────────────────────┃─┘                             │
+    │           │                 │ Tool Call Invoked Filter  ┃                               │
+    │           │                 ┃<──────────────────────────┫                               │
+    │           │                 ┃ Tool Call Invoked Filter  ┃                               │
+    │           │                 ┣──────────────────────────>┃                               │
+    │           │                 │                           ┣──┐ Update Local Chat History  │
+    │           │                 │                           ┃<─┘                            │
+    │           │                 │                           ┃      Tool Call Response       │
+    │           │                 │                           ┣──────────────────────────────>┃
+    │           │                 │                           ┃   Chat Completion Response    ┃
+    │           │                 │                           ┃<──────────────────────────────┫
+    │           │                 │                           ┣──┐ Update Local Chat History  │
+    │           │                 │                           ┃<─┘                            │
+    │           │                 │ Chat Completion Response  ┃                               │
+    │<──────────│─────────────────│───────────────────────────┫                               │
+    │           │                 │                           │                               │
+┌────────┐  ┌────────┐        ┌────────┐                ┌────────────┐                     ┌─────┐
+│ Client │  │ Plugin │        │ Kernel │                │ AI Service │                     │ LLM │
+└────────┘  └────────┘        └────────┘                └────────────┘                     └─────┘

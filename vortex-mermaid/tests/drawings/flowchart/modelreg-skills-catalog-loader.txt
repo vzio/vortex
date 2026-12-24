@@ -1,0 +1,72 @@
+                                                          ┌──────────────────┐
+                                                          │    Catalog UI    │
+                                                          │ gallery, detail, │
+                                                          │ settings (source │
+                                                          │   management)    │
+                                                          └────────┬─────────┘
+                                                                   │
+                                                                   v
+                                                                ┌─────┐
+                                                                │ BFF │
+                                                                └──┬──┘
+                                                           ┌───────┼──────────────────┐
+                                                       add/edit/   │                  │
+                                                       delete via  │                  │
+                                                        existing   │                  │
+                                                        catalog-   │                  │
+                                                        settings   │                  │
+                                                        pattern    │                  │
+                                                           v       │                  │
+┌────────────────────┐ ┌───────────────────┐ ┌───────────────────┐ │                  │
+/  catalog-sources.  / /  default sources  / /   user-managed    / │                  │
+/       yaml,        / /    (read-only     / /      sources      / │                  │
+/   skill_catalogs   / /    ConfigMap)     / /    (ConfigMap)    / │                  │
+/      section       / /  repos via file   / / UI-written, repos / │                  │
+/        type        / / (yamlCatalogPath) / /  inline, merged   / │                  │
+/ git-skills-plugin, / /     or inline     / /   over defaults   / │                  │
+/    hot-reloaded    / └─────────┬─────────┘ └─────┬─────────────┘ │                  │
+└─────────┬──────────┘           │                 │               │                  │
+          │                      └───────────────┐ │               │                  │
+          └────────────────────────────────────┐ │ │               │                  │
+                                               │ │ │               │                  │
+                                     ┌─────────│─│─│─ skill plugin │──────────────────│───────────┐
+                                     │         └─┼─┘               │                  │           │
+                                     │           v                 v                  v           │
+                                     │  ┌─────────────────┐ ┌─────────────┐ ┌───────────────────┐ │
+                                     │  │     loader      │ │   service   │ │ marketplace.json  │ │
+                                     │  │  sync (single   │ │ list, get,  │ │     renderer      │ │
+                                     │  │    leader),     │ │ filterQuery │ │ all refs, pinned  │ │
+                                     │  │   stale-entry   │ └──────┬──────┘ │ to resolvedCommit │ │
+                                     │  │ cleanup, source │        │        └───────────────────┘ │
+                                     │  │     status      │        │                              │
+                                     │  │    debounced    │        │                              │
+                                     │  │    triggers,    │        │                              │
+                                     │  │ in-flight-clone │        │                              │
+                                     │  │       cap       │        │                              │
+                                     │  └────────┬────────┘        │                              │
+                                     │           │                 │                              │
+                                     │           v                 │                              │
+                                     │ ┌────────────────────┐      │                              │
+                                     │ │   repo resolver    │      │                              │
+                                     │ │ temporary copy per │      │                              │
+                                     │ │    repo and ref    │      │                              │
+                                     │ │    parse-only,     │      │                              │
+                                     │ │      deleted;      │      │                              │
+                                     │ │ timeout/size/max-  │      │                              │
+                                     │ │        refs        │      │                              │
+                                     │ └─────────┬──────────┘      │                              │
+                                     │           │                 │                              │
+                                     │           v                 │                              │
+                                     │  ┌─────────────────┐        │                              │
+                                     │  │ SKILL.md parser │        │                              │
+                                     │  │ THE one parser  │        │                              │
+                                     │  └────────┬────────┘        │                              │
+                                     │           │                 │                              │
+                                     └───────────│─────────────────│──────────────────────────────┘
+                                                 └────────┬────────┘
+                                                          v
+                                                  ╭────────────────╮
+                                                  ├────────────────┤
+                                                  │ shared GORM DB │
+                                                  │  skill index   │
+                                                  ╰────────────────╯

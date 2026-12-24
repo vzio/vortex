@@ -1,0 +1,87 @@
+┌────────────────────────────┐ ┌─────────────────────────┐
+│        <<Abstract>>        │ │      <<Abstract>>       │
+│         AgentChat          │ │          Agent          │
+├────────────────────────────┤ ├─────────────────────────┤
+│ #ChatHistory History       │ │ +String Id              │
+│ +bool IsActive             │ │ +String? Description    │
+│ +ILoggerFactory            │ │ +String? Name           │
+│   LoggerFactory;           │ ├─────────────────────────┤
+│ #ILogger Logger;           │ │ ~#IEnumerable<String>   │
+├────────────────────────────┤ │   GetChannelKeys()*     │
+│ +void                      │ │ ~#Task<AgentChannel>    │
+│   AddChatMessage(Chat      │ │   CreateChannelAsync()* │
+│   MessageContent message)  │ └─┬───────────────────────┘
+│ +void                      │   │               /_\
+│   AddChatMessages(IRead    │   │                │
+│   Only                     │   │                │
+│   List<ChatMessageContent> │   │                │
+│   messages)                │   │                │
+│ +IAsyncEnumerable<Chat     │   │                │
+│   MessageContent>          │   │                │
+│   GetChatMessagesAsync()   │   │                │
+│ +IAsyncEnumerable<Chat     │   │                │
+│   MessageContent>          │   │                │
+│   GetChatMessages          │   │                │
+│   Async(Agent? agent)      │   │                │
+│ +IAsyncEnumerable<Chat     │   │                │
+│   MessageContent>          │   │                │
+│   InvokeAgentAsync()*      │   │                │
+│ #IAsyncEnumerable<Chat     │   │                │
+│   MessageContent>          │   │                │
+│   InvokeAgentAsync(Agent   │   │                │
+│   agent)                   │   │                │
+└────────────────────────────┘   │                │
+              o                  │                │
+              │                  v                │
+       ┌──────┴─────────────────────┐ ┌───────────┴───────────┐ ┌────────────────────────────┐
+       │        <<Abstract>>        │ │     <<Abstract>>      │ │       <<Interface>>        │
+       │        AgentChannel        │ │      KernelAgent      │ │        IChatHistory        │
+       ├────────────────────────────┤ ├───────────────────────┤ │          Handler           │
+       │ ~#IAsyncEnumerable<Chat    │ │ +String? Instructions │ ├────────────────────────────┤
+       │   MessageContent>          │ │ +Kernel Kernel        │ │ +IAsyncEnumerable<Chat     │
+       │   InvokeAsync(Agent        │ └───────────────────────┘ │   MessageContent>          │
+       │   agent)*                  │            /_\            │   InvokeAsync(IReadOnly    │
+       │ ~#IAsyncEnumerable<Chat    │             │             │   List<ChatMessageContent> │
+       │   MessageContent>          │             │             │   history, )*              │
+       │   GetHistoryAsync()*       │             │             └────────────────────────────┘
+       │ ~#Task                     │             │                          /_\
+       │   ReceiveAsync(IReadOnly   │             │                           │
+       │   List<ChatMessageContent> │             │                           │
+       │   history)*                │             │                           │
+       └────────────────────────────┘             │                           │
+                    /_\                           │                           │
+                     │                            ├───────────────────────────┘
+                     │                            │
+                     │              ┌─────────────┴──────────────┐
+                     │              │     ChatHistoryKernel      │
+                     │              │           Agent            │
+                     │              ├────────────────────────────┤
+                     │              │ #IEnumerable~String        │
+                     │              │   GetChannelKeys()         │
+                     │              │ #Task<AgentChannel>        │
+                     │              │   CreateChannelAsync()     │
+                     │              │ +IAsyncEnumerable<Chat     │
+                     │              │   MessageContent>          │
+                     │              │   InvokeAsync(IReadOnly    │
+                     │              │   List<ChatMessageContent> │
+                     │              │   history, )*              │
+                     │              └────┬───────────────────────┘
+                     │                   │
+                     │                   v
+             ┌───────┴────────────────────┐
+             │         <<Final>>          │
+             │     ChatHistoryChannel     │
+             ├────────────────────────────┤
+             │ -ChatHistory _history      │
+             ├────────────────────────────┤
+             │ ~#IAsyncEnumerable<Chat    │
+             │   MessageContent>          │
+             │   InvokeAsync(Agent agent) │
+             │ ~#IAsyncEnumerable<Chat    │
+             │   MessageContent>          │
+             │   GetHistoryAsync()        │
+             │ ~#Task                     │
+             │   ReceiveAsync(IReadOnly   │
+             │   List<ChatMessageContent> │
+             │   history)                 │
+             └────────────────────────────┘

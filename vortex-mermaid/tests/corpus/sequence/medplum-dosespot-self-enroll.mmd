@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Provider
+    participant Bot as Self-Enroll Bot
+    participant DoseSpot as DoseSpot iFrame
+
+    Provider->>Bot: Opens DoseSpot iFrame (call 1)
+    Bot-->>Provider: Clinician created. nextSteps: "Sign the legal agreement in the iframe."
+
+    Provider->>DoseSpot: Signs legal agreement
+    Provider->>Bot: Opens DoseSpot iFrame (call 2)
+    Bot-->>Provider: IDP initiated. nextSteps: "Complete identity proofing (IDP) in the iframe."
+
+    Provider->>DoseSpot: Completes IDP
+    Provider->>Bot: Opens DoseSpot iFrame (call 3)
+    Bot-->>Provider: TFA initiated. nextSteps: "Complete two-factor authentication (TFA) setup in the iframe."
+
+    Provider->>DoseSpot: Completes TFA
+    Provider->>Bot: Opens DoseSpot iFrame (call 4)
+    Bot-->>Provider: epcsEnabled: true. nextSteps: "EPCS enrollment complete."

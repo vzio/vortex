@@ -1,0 +1,32 @@
+graph TD
+
+    A((Men's Health)) -->|action.definitionCanonical| B(Testosterone Test)
+		A -->|action.definitionCanonical| C(Electrolyte Panel)
+		Z((Women's Health)) --> |action.definitionCanonical| Y(Estradiol E2 measurement)
+		Z -->|action.definitionCanonical|C
+		B --> E(Free Testosterone Level)
+		Y --> W(Estradiol E2 Level)
+		C --> F(Sodium Level)
+		C --> G(Potassium Level)
+		C --> H(Chloride Level)
+		C --> J(Total CO2 Level)
+
+		subgraph PlanDefinition
+      A
+      Z
+    end
+
+    subgraph ActivityDefinition
+      B
+      C
+      Y
+    end
+
+    subgraph ObservationDefinition
+      E
+      F
+      G
+      H
+      J
+      W
+    end

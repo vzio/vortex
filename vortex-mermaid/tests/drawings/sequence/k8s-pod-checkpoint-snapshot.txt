@@ -1,0 +1,80 @@
+╭────────────╮                                            ┌───────────┐
+│   User /   │                          ┌───────────────┐ │  kubelet  │         ┌───────────┐
+│  workload  │   ┌────────────────┐     │ pod-snapshot- │ │ (owns the │         │ container │
+│ controller │   │ kube-apiserver │     │  controller   │ │   Pod)    │         │  runtime  │
+╰────────────╯   └────────────────┘     └───────────────┘ └───────────┘         └───────────┘
+    ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+    ┆                                    Checkpoint                                     ┆
+    └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+      │     create       │                      │               │                     │
+      │  PodCheckpoint   │                      │               │                     │
+      │ (sourcePodName,  │                      │               │                     │
+      │    optional      │                      │               │                     │
+      │  sourcePodUID)   │                      │               │                     │
+      ├─────────────────>│                      │               │                     │
+      │                  │    watch event (kubelet matches      │                     │
+      │                  │    sourcePodName to a local Pod)     │                     │
+      │                  ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄│┄┄┄┄┄┄┄┄┄┄┄┄┄┄>│                     │
+      │                  │                      │               ├──┐ validate         │
+      │                  │                      │               │  │ readiness, pin   │
+      │                  │                      │               │  │ sourcePodUID,    │
+      │                  │                      │               │  │ suspend probes,  │
+      │                  │                      │               │  │ capture          │
+      │                  │                      │               │  │ checkpointedPod  │
+      │                  │                      │               │<─┘ Template         │
+      │                  │                      │               │     Checkpoint      │
+      │                  │                      │               │   Pod(sandboxID,    │
+      │                  │                      │               │      RUNNING)       │
+      │                  │                      │               ├────────────────────>│
+      │                  │                      │               │   archive written   │
+      │                  │                      │               │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
+      │                  │                status                │                     │
+      │                  │   Ready=True/CheckpointCompleted,    │                     │
+      │                  │            nodeName=self             │                     │
+      │                  │ (NodeRestriction: source Pod must be │                     │
+      │                  │            on this node)             │                     │
+      │                  │<─────────────────────│───────────────┤                     │
+      │                  │ watch for lifecycle  │               │                     │
+      │                  │  only (finalizers,   │               │                     │
+      │                  │ GC) — off this path  │               │                     │
+      │                  │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤               │                     │
+    ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+    ┆                                      Restore                                      ┆
+    └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+      │    create Pod    │                      │               │                     │
+      │  (spec.restore   │                      │               │                     │
+      │      From =      │                      │               │                     │
+      │ checkpoint name) │                      │               │                     │
+      ├─────────────────>│                      │               │                     │
+      │                  ├──┐ authorize         │               │                     │
+      │                  │  │ "restore" verb,   │               │                     │
+      │                  │  │ inject            │               │                     │
+      │                  │  │ nodeAffinity=     │               │                     │
+      │                  │  │ status.nodeName,  │               │                     │
+      │                  │  │ validate          │               │                     │
+      │                  │  │ pod-template      │               │                     │
+      │                  │  │ equality          │               │                     │
+      │                  │<─┘ (authoritative)   │               │                     │
+      │                  ├┄┄┐ scheduler binds   │               │                     │
+      │                  │  ┆ Pod to            │               │                     │
+      │                  │  ┆ status.nodeName   │               │                     │
+      │                  │<┄┘ (node affinity)   │               │                     │
+      │                  │    Pod assigned, SyncPod observes    │                     │
+      │                  │           spec.restoreFrom           │                     │
+      │                  ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄│┄┄┄┄┄┄┄┄┄┄┄┄┄┄>│                     │
+      │                  │    read PodCheckpoint (location,     │                     │
+      │                  │              template),              │                     │
+      │                  │   re-validate equality (defense in   │                     │
+      │                  │                depth)                │                     │
+      │                  │<─────────────────────│───────────────┤                     │
+      │                  │                      │               │   RestorePod(...)   │
+      │                  │                      │               ├────────────────────>│
+      │                  │                      │               │      sandbox +      │
+      │                  │                      │               │ containers restored │
+      │                  │                      │               │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
+      │                  │                      │               │                     │
+╭────────────╮   ┌────────────────┐     ┌───────────────┐ ┌───────────┐         ┌───────────┐
+│   User /   │   │ kube-apiserver │     │ pod-snapshot- │ │  kubelet  │         │ container │
+│  workload  │   └────────────────┘     │  controller   │ │ (owns the │         │  runtime  │
+│ controller │                          └───────────────┘ │   Pod)    │         └───────────┘
+╰────────────╯                                            └───────────┘

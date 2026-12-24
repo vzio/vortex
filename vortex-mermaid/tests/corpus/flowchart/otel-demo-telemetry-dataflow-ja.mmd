@@ -1,0 +1,102 @@
+graph TB
+subgraph tdf[テレメトリーデータフロー]
+   subgraph subgraph_padding [ ]
+       style subgraph_padding fill:none,stroke:none;
+       %% タイトルの重複を防ぐためのパディング
+       subgraph od[OpenTelemetryデモ]
+       ms(マイクロサービス)
+       end
+
+       ms -.->|"OTLP<br/>gRPC"| oc-grpc
+       ms -.->|"OTLP<br/>HTTP POST"| oc-http
+
+       subgraph oc[OTelコレクター]
+           style oc fill:#97aef3,color:black;
+           oc-grpc[/"OTLPレシーバー<br/>リッスン先：<br/>grpc://localhost:4317"/]
+           oc-http[/"OTLPレシーバー<br/>リッスン先：<br/>localhost:4318<br/>"/]
+           oc-proc(プロセッサー)
+           oc-spanmetrics[/"Span Metricsコネクター"/]
+           oc-prom[/"OTLP HTTPエクスポーター"/]
+           oc-otlp[/"OTLPエクスポーター"/]
+           oc-opensearch[/"OpenSearchエクスポーター"/]
+
+           oc-grpc --> oc-proc
+           oc-http --> oc-proc
+
+           oc-proc --> oc-prom
+           oc-proc --> oc-otlp
+           oc-proc --> oc-opensearch
+           oc-proc --> oc-spanmetrics
+           oc-spanmetrics --> oc-prom
+
+           oc-opamp[/"OpAMP エクステンション"/]
+
+       end
+
+       oc-prom -->|"localhost:9090/api/v1/otlp"| pr-sc
+       oc-otlp -->|gRPC| ja-col
+       oc-opensearch -->|HTTP| os-http
+
+       subgraph op[OpAMP サーバー]
+           style op fill:#a6ce39,color:black;
+           op-srv["OpAMP サーバー"]
+           op-http[/"OpAMP HTTP<br/>リッスン先：<br/>localhost:8080/opamp/"/]
+
+           op-srv --> op-http
+       end
+
+       oc-opamp -->|"ステータスを報告<br/>WebSocket 経由"| op-srv
+
+       op-b{{"ブラウザ<br/>OpAMP UI"}}
+       op-http -->|"localhost:8080/opamp/"| op-b
+
+       subgraph pr[Prometheus]
+           style pr fill:#e75128,color:black;
+           pr-sc[/"Prometheus OTLP書き込みレシーバー"/]
+           pr-tsdb[(Prometheus TSDB)]
+           pr-http[/"Prometheus HTTP<br/>リッスン先：<br/>localhost:9090"/]
+
+           pr-sc --> pr-tsdb
+           pr-tsdb --> pr-http
+       end
+
+       pr-b{{"ブラウザ<br/>Prometheus UI"}}
+       pr-http ---->|"localhost:9090/graph"| pr-b
+
+       subgraph ja[Jaeger]
+           style ja fill:#60d0e4,color:black;
+           ja-col[/"Jaegerコレクター<br/>リッスン先：<br/>grpc://jaeger:4317"/]
+           ja-db[(Jaeger DB)]
+           ja-http[/"Jaeger HTTP<br/>リッスン先：<br/>localhost:16686"/]
+
+           ja-col --> ja-db
+           ja-db --> ja-http
+       end
+
+       subgraph os[OpenSearch]
+           style os fill:#005eb8,color:black;
+           os-http[/"OpenSearch<br/>リッスン先：<br/>localhost:9200"/]
+           os-db[(OpenSearchインデックス)]
+
+           os-http ---> os-db
+       end
+
+       subgraph gr[Grafana]
+           style gr fill:#f8b91e,color:black;
+           gr-srv["Grafanaサーバー"]
+           gr-http[/"Grafana HTTP<br/>リッスン先：<br/>localhost:3000"/]
+
+           gr-srv --> gr-http
+       end
+
+       pr-http --> |"localhost:9090/api"| gr-srv
+       ja-http --> |"localhost:16686/api"| gr-srv
+       os-http --> |"localhost:9200/api"| gr-srv
+
+       ja-b{{"ブラウザ<br/>Jaeger UI"}}
+       ja-http ---->|"localhost:16686/search"| ja-b
+
+       gr-b{{"ブラウザ<br/>Grafana UI"}}
+       gr-http -->|"localhost:3000/dashboard"| gr-b
+   end
+end

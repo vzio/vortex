@@ -1,0 +1,37 @@
+graph TB
+    subgraph Interactions
+        Proposer([Proposer])
+        Challenger([Challenger])
+        Prover([Prover])
+        Anyone([Anyone])
+
+        DGF[DisputeGameFactory]
+        ZKGame["ZKDisputeGame<br/>(MCP clone)"]
+        IZKVerifier[IZKVerifier]
+        DWETH[DelayedWETH]
+        ASR[AnchorStateRegistry]
+        Portal[OptimismPortal]
+
+        Proposer -->|"extraData {value: initBond}<br/>create(gameType, rootClaim)"| DGF
+        DGF -->|clone with gameArgs| ZKGame
+        Challenger -->|"challenge()<br/>{value: challengerBond}"| ZKGame
+        Prover -->|"prove()"| ZKGame
+        Anyone -->|"resolve(), closeGame(),<br/>claimCredit()"| ZKGame
+
+        ZKGame -->|verify| IZKVerifier
+        ZKGame -->|"deposit / unlock /<br/>withdraw bonds"| DWETH
+        ZKGame -->|"anchor state • finalization<br/>pause checks • blacklist"| ASR
+
+        Portal -->|"proveWithdrawal<br/>finalizeWithdrawal"| ASR
+    end
+
+    subgraph Safety
+        Guardian([Guardian])
+        SC[SuperchainConfig]
+
+        Guardian -->|"blacklistDisputeGame()<br/>setRespectedGameType()<br/>updateRetirementTimestamp()"| ASR
+        Guardian -->|pause| SC
+
+        SC -.->|"paused()<br/>via SystemConfig"| ASR
+        SC -.->|"paused()<br/>via SystemConfig"| DWETH
+    end
