@@ -79,7 +79,11 @@ async fn the_words_of_a_large_text_are_not_collected() {
             .with_file(&path, None)
             .build()
             .unwrap();
-        assert_eq!(doc!(app.editor).has_words_indexed(), collected);
+        let mut session = Session::new(app);
+        session
+            .wait_for("the text", |app| doc!(app.editor).text().len_bytes() > 1)
+            .await;
+        assert_eq!(doc!(session.app.editor).has_words_indexed(), collected);
     }
 }
 
