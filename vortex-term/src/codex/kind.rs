@@ -10,6 +10,7 @@ use vortex_view::{
 };
 
 use super::{screen::KeyResult, waiting, Codex};
+use crate::commands::{self, MappableCommand};
 use crate::compositor::{Context, EventResult};
 use crate::screens::{self, Key, ScreenUi};
 
@@ -75,6 +76,19 @@ impl ScreenUi for CodexUi {
             return Some(EventResult::Consumed(None));
         }
         press(cx, screen, key.event)
+    }
+
+    /// `gg`, `ge` and the paging keys, as the keymap has them.
+    fn before_keymap_command(
+        &self,
+        cx: &mut commands::Context,
+        screen: ScreenId,
+        command: &MappableCommand,
+    ) -> bool {
+        let took = screens::with_state::<Codex, _>(cx.editor, screen, |codex, editor| {
+            codex.command(command.name(), editor)
+        });
+        took != Some(true)
     }
 
     /// Codex keeps its own places: `ga` swaps with the last one, while there is one.

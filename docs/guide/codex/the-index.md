@@ -38,6 +38,8 @@ Session  src/session.rs > Session  6 loc  0 callers, 1 callee  3 fields
 | --- | --- |
 | `j`, `k` | Moves down or up the middle column, from one section into the next |
 | `l` | Goes into the item under the cursor: the right column becomes the middle one |
+| `gg`, `ge` | The first item, the last |
+| `C-d`, `C-u`, `pagedown`, `pageup` | Half a page down or up, a page down or up |
 | `h` | Goes up a level |
 | `ret` | On a file or a symbol, opens it in the editor at its line. On a folder, goes into it. On an entry of a section, see [The Bibliography](bibliography.md#going-to-an-entry) |
 | `0` to `9` | Goes to the item with that number in the section of the cursor |
@@ -110,4 +112,4 @@ or a symbol that a document mentions says so: `in 2 folios`.
 ## Limitations
 
 - A number typed while the order still changes can land on another item than the one that had it.
-- There are no counts and no `gg` or `ge`.
+- There are no counts: digits are the numbers of the items.

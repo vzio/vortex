@@ -361,6 +361,34 @@ async fn esc_after_a_digit_only_cancels_the_number() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_paging_keys_and_gg_ge_move_in_the_index() {
+    let (_dir, root) = numbered_repo();
+    let mut session = open_index(&root, "many", "many/file12.rs").await;
+    session.keys("ge").await;
+    session.wait_for_place("many", "many/file01.rs").await;
+    session.keys("gg").await;
+    session.wait_for_place("many", "many/file12.rs").await;
+    // a page goes on to what was cut off, and never past the end
+    for _ in 0..12 {
+        let before = place(&session).unwrap().1;
+        session.keys("<pagedown>").await;
+        session.run_for(Duration::from_millis(60)).await;
+        // what it leaves is still shown: nothing in between was skipped
+        let name = before.rsplit('/').next().unwrap();
+        let rows = screen_rows(&session.app).join("\n");
+        assert!(rows.contains(name), "{before} isn't in\n{rows}");
+    }
+    session.wait_for_place("many", "many/file01.rs").await;
+    session.keys("<C-u>").await;
+    session.run_for(Duration::from_millis(60)).await;
+    assert_ne!(place(&session).unwrap().1, "many/file01.rs");
+    for _ in 0..12 {
+        session.keys("<C-b>").await;
+    }
+    session.wait_for_place("many", "many/file12.rs").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn digits_are_numbers_never_counts() {
     let (_dir, root) = numbered_repo();
     // twelve items: `1` goes to the first and waits for a second digit; `j` ends the number and

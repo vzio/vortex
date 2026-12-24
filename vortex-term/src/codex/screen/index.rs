@@ -1088,6 +1088,34 @@ impl Codex {
         self.go_row(editor, rows[to]);
     }
 
+    /// The commands of the keymap that mean something in the Index: `gg`, `ge` and the paging
+    /// keys. Returns whether `name` is one.
+    pub fn command(&mut self, name: &str, editor: &Editor) -> bool {
+        if self.expanded {
+            return false;
+        }
+        let index = self.index.as_ref();
+        let page = |down| match index.and_then(|(_, _, index)| index.middle()) {
+            Some(column) => page_rows(column, down) as isize,
+            None => 1,
+        };
+        let half = |down| (page(down) / 2).max(1);
+        let all = u32::MAX as isize;
+        self.step(
+            editor,
+            match name {
+                "goto_file_start" => -all,
+                "goto_last_line" | "goto_file_end" => all,
+                "page_cursor_half_down" | "half_page_down" => half(true),
+                "page_cursor_half_up" | "half_page_up" => -half(false),
+                "page_down" | "page_cursor_down" => page(true),
+                "page_up" | "page_cursor_up" => -page(false),
+                _ => return false,
+            },
+        );
+        true
+    }
+
     /// `h`: up a level, the cursor on where it was.
     fn up(&mut self, editor: &Editor) {
         let Some(parent) = session::with(editor, |session| {
@@ -1354,4 +1382,32 @@ fn relation_of(kind: SectionKind) -> Option<Relation> {
         SectionKind::References => Relation::References,
         _ => return None,
     })
+}
+
+/// How many of the rows that the cursor goes on a page has from the cursor's: the row it leaves
+/// stays in sight, beside the headings and the notes that come into sight with the new one.
+fn page_rows(column: &layout::Column, down: bool) -> usize {
+    let on = |entry: &usize| column.item(*entry).is_some() || column.text(*entry).is_some();
+    let rows: Vec<usize> = (0..column.entries.len()).filter(on).collect();
+    let at = column
+        .marked
+        .and_then(|marked| rows.iter().position(|&row| row == marked));
+    let Some(at) = at else {
+        return 1;
+    };
+    let within = |entries: usize| entries < column.shown.len();
+    let fitting = if down {
+        // up to the row after it, less that
+        let ends = rows[at + 1..].iter().skip(1).copied();
+        ends.chain([column.entries.len()])
+            .take_while(|end| within(end - 1 - rows[at]))
+            .count()
+    } else {
+        let starts = rows[..at].iter().rev().skip(1).map(|row| row + 1);
+        starts
+            .chain([0])
+            .take_while(|start| within(rows[at] - start))
+            .count()
+    };
+    fitting.max(1)
 }
