@@ -1,3 +1,4 @@
+mod bench_editor;
 mod docs;
 mod path;
 
@@ -552,6 +553,9 @@ Usage: Run with `cargo xtask <task>`, eg. `cargo xtask theme-check`.
                                    given themes, or all themes if none are specified.
         docs                       Write the tables of docs/reference/ that come from the code: the
                                    default keys, the commands and what each language supports.
+        bench-editor [--vx PATH]... [--only GROUP|NAME] [--list] [--dir DIR] [--repeat N] [--markdown]
+                                   Time the real `vx` on hard cases: how long each key takes to be
+                                   answered. Several --vx are compared side by side.
 "
         );
     }
@@ -568,6 +572,9 @@ fn main() -> Result<(), DynError> {
             "highlight-check" => tasks::highlightcheck(args)?,
             "theme-check" => tasks::themecheck(args)?,
             "docs" => docs::write()?,
+            "bench-editor" => bench_editor::run(args)?,
+            // the language server of the benchmark's cases
+            "bench-editor-lsp" => bench_editor::lsp::serve(&args.next().unwrap_or_default())?,
             invalid => return Err(format!("Invalid task name: {}", invalid).into()),
         },
     };

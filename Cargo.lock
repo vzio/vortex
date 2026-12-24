@@ -3933,7 +3933,10 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "alacritty_terminal",
+ "portable-pty",
  "ropey",
+ "serde_json",
  "vortex-core",
  "vortex-stdx",
  "vortex-term",

@@ -90,6 +90,14 @@ until a condition holds.
 `git_log.rs` and `folio_runs.rs` make git repositories for tests, `repo_gen.rs` makes big ones, and
 `counter_screen.rs` is a whole screen that exists only in the tests.
 
+### Slow disks and large files
+
+`tests/test/slow_disk.rs` checks that no key waits for the disk. A named pipe stands for a disk that
+does not answer: it takes the name of a file that is read on the way, such as `.gitignore` or
+`.editorconfig`, and opening it waits until the test lets it go. A read on the main thread never
+returns. `tests/test/large_files.rs` checks that the syntax tree of a large text is made after the
+text is shown.
+
 ## Snapshot tests
 
 Some drawings are compared with files in the repository. When a change to the drawing is intended,
@@ -247,3 +255,43 @@ cargo bench -p vortex-vcs --features git --bench blame           # git blame
 ```
 
 The `bench` features expose internals and are for benchmarks only.
+
+### How fast the editor answers
+
+`cargo xtask bench-editor` runs the real `vx` in a pseudo terminal, sends it keys and prints a table
+of how long each one takes to be answered. It is not one of the checks: run it before and after a
+change that may cost time, on a machine that does nothing else.
+
+```sh
+cargo xtask bench-editor                                    # builds vx, and runs every case
+cargo xtask bench-editor --list                             # the cases and their groups
+cargo xtask bench-editor --only tree                        # one group, or one case by its name
+cargo xtask bench-editor --vx OLD/vx --vx target/release/vx # two versions, side by side
+```
+
+| Option | What it does |
+| --- | --- |
+| `--vx PATH` | The binary to measure, instead of a release build of the working tree. Given twice, the versions are compared |
+| `--only GROUP\|NAME` | Runs one group of cases, or one case |
+| `--list` | Lists the cases |
+| `--repeat N` | How often a case runs at most (5). The table has the medians |
+| `--dir DIR` | Where the files of the cases are made (`target/bench-editor`), about 1.5 GB |
+| `--markdown` | Prints the tables as Markdown |
+
+The cases are the hard ones: 200,000 files and 1.1 million, 50,000 commits, 5,000 modified files, a
+Rust file of 20,000 lines with everything on, a million lines, 100 MB of text, a line of 10 MB, 10,000
+cursors, 5,000 diagnostics, and language servers that answer late or never. The start and the memory
+that features leave behind have tables of their own.
+
+| Column | What it is |
+| --- | --- |
+| `frame` | From the key to the first output |
+| `held` | The longest time the next key would have waited: the main thread at work, or waiting for the disk or for a core. Linux only |
+| `done` | Until the output rests, or shows what the step waits for |
+
+A row marked `!` is above 16 ms, a frame at 60 Hz. One marked `?` did not show what the step expects,
+and its times mean nothing.
+
+A time is never a test: a busy machine would fail it. What keeps the editor fast is tested by
+counting: the files read, the frames drawn, the threads started, or that a key is answered while a
+disk is not.
