@@ -79,7 +79,9 @@ async fn a_redraw_asked_for_while_a_frame_begins_is_drawn_next() {
         }
         Ok(())
     });
-    session.run_for(Duration::from_millis(300)).await;
+    // what the start asked for is drawn, and a frame nobody asked more of is the last one
+    session.app.render().await;
+    session.run_for(Duration::from_millis(500)).await;
     let before = frames.load(Ordering::Relaxed);
     asks.store(1, Ordering::Relaxed);
     session.app.render().await;
