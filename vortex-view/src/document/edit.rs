@@ -626,7 +626,11 @@ impl Document {
         );
         self.last_saved_revision = rev;
         self.disk.set_last_saved_time(save_time);
-        self.disk.loaded(disk);
+        match disk {
+            Some(disk) => self.disk.loaded(Some(disk)),
+            // gone again since: one that comes is another program's
+            None => self.refresh_disk_state(),
+        }
     }
 
     /// Get the current revision number

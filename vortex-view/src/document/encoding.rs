@@ -374,6 +374,17 @@ pub async fn to_writer<'a, W: tokio::io::AsyncWriteExt + Unpin + ?Sized>(
     Ok(())
 }
 
+/// The bytes that [`to_writer`] writes.
+pub(super) fn to_bytes(encoding_with_bom_info: (&'static Encoding, bool), rope: &Rope) -> Vec<u8> {
+    use futures_util::FutureExt;
+    let mut bytes = Vec::with_capacity(rope.len_bytes());
+    to_writer(&mut bytes, encoding_with_bom_info, rope)
+        .now_or_never()
+        .expect("memory is always ready")
+        .expect("memory takes every write");
+    bytes
+}
+
 #[cfg(test)]
 mod test {
     use std::path::PathBuf;

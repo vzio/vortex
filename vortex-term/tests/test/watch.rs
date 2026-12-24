@@ -1499,6 +1499,34 @@ async fn a_clean_open_buffer_is_reloaded_and_followed() {
     assert_eq!(doc.watch_diff().expect("a watch gutter").load().len(), 1);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_that_the_agent_creates_is_noticed_in_the_buffers_of_its_path() {
+    let Some(_) = enter("a_file_that_the_agent_creates_is_noticed_in_the_buffers_of_its_path")
+    else {
+        return;
+    };
+    let mut session = Session::new();
+    session
+        .keys(":open typed.txt<ret>imine<esc>:open empty.txt<ret>")
+        .await;
+    session.start_watch().await;
+    std::fs::write("typed.txt", "theirs\n").unwrap();
+    session
+        .wait_watch("the warning", |app| {
+            status(app).contains("typed.txt was created by another program")
+        })
+        .await;
+    std::fs::write("empty.txt", "theirs\n").unwrap();
+    session
+        .wait_watch("the file", |app| {
+            let doc = app.editor.document_by_path(cwd().join("empty.txt"));
+            *doc.unwrap().text() == "theirs\n"
+        })
+        .await;
+    let doc = session.app.editor.document_by_path(cwd().join("typed.txt"));
+    assert_eq!(*doc.unwrap().text(), "mine\n");
+}
+
 // 10. The picker
 
 #[tokio::test(flavor = "multi_thread")]

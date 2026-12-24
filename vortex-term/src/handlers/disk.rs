@@ -5,7 +5,8 @@
 //! and right before writing. A document without unsaved changes is reloaded silently, as an
 //! undoable step. One with unsaved changes is left alone and the user is warned once per
 //! distinct disk content; writing it is refused (see `Document::save_impl`) until `:reload` or
-//! `:write!`. A file that was deleted is ignored. The same goes for the hex views (screens) of
+//! `:write!`. A new file that another program created before the buffer was written is a change like
+//! any other. A file that was deleted is ignored. The same goes for the hex views (screens) of
 //! files, which compare the file's metadata: unwritten bytes keep the view and warn once.
 
 use std::path::PathBuf;
@@ -101,12 +102,14 @@ fn check_doc(editor: &mut Editor, doc_id: DocumentId) {
     let Some(doc) = editor.document_mut(doc_id) else {
         return;
     };
-    if doc.disk_change() != DiskChange::Changed {
-        return;
-    }
+    let what = match doc.disk_change() {
+        DiskChange::Changed => "changed on disk",
+        DiskChange::Created => "was created by another program",
+        DiskChange::Unchanged | DiskChange::Missing => return,
+    };
     if doc.is_modified() {
         if doc.take_disk_change_warning() {
-            let message = format!("{} changed on disk", doc.display_name());
+            let message = format!("{} {what}", doc.display_name());
             editor.set_warning(message);
         }
         return;

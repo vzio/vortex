@@ -250,8 +250,11 @@ checked.
 | Has unsaved changes | You are warned once, `FILE changed on disk`. Writing is refused until you use `:reload`, so that the file wins, or `:write!`, so that the buffer wins |
 
 A change means a change of content. Touching a file, or a checkout that writes the same bytes again,
-changes nothing. A deleted file is left alone, and writing the buffer creates it again. So is a
-buffer whose file did not exist when you opened it.
+changes nothing. A deleted file is left alone, and writing the buffer creates it again.
+
+A buffer whose file did not exist when you opened it follows the same rule once another program
+creates the file: `FILE was created by another program`. A file created with the text of the buffer
+is no change.
 
 The [hex view](hex-view.md) follows the same rule, judging by the modification time and size.
 
