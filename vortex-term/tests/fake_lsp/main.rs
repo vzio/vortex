@@ -41,6 +41,7 @@
 //!   "pull_configuration": false,
 //!   "loading_ms": 0,
 //!   "loading_status": false,
+//!   "loading_on_open_ms": 0,
 //!   "log": "/path/to/log.jsonl"
 //! }
 //! ```
@@ -119,6 +120,8 @@
 //! * `loading_ms`: after `initialized` the server loads for this long: it reports work done
 //!   progress, and answers every request with `[]` until it is over. With `loading_status` it
 //!   says so with `experimental/serverStatus` instead.
+//! * `loading_on_open_ms`: the same, from the first `didOpen` on: the server loads the project of
+//!   the file when it is opened.
 //! * `log`: a file path (truncated at start). Every received message (requests, notifications,
 //!   responses to the server's own requests) is appended as one line
 //!   `{"t_ms": <ms since start>, "message": <the raw JSON-RPC message>}`, flushed at once. When
@@ -148,6 +151,33 @@ struct Server {
     next_id: Mutex<u64>,
     /// It loads the workspace (`loading_ms`).
     loading: AtomicBool,
+    /// A document was opened (`loading_on_open_ms`).
+    opened: AtomicBool,
+}
+
+/// Loads for as long as `field` of the script says, and tells.
+fn load(server: &Arc<Server>, field: &str) {
+    let outright = server.flag("loading_status");
+    let progress = |kind: &str| match outright {
+        true => json!({
+            "jsonrpc": "2.0",
+            "method": "experimental/serverStatus",
+            "params": {"health": "ok", "quiescent": kind == "end"},
+        }),
+        false => json!({
+            "jsonrpc": "2.0",
+            "method": "$/progress",
+            "params": {"token": "loading", "value": {"kind": kind, "title": "Loading"}},
+        }),
+    };
+    server.send(&progress("begin"));
+    let (server, end) = (server.clone(), progress("end"));
+    let ms = server.script[field].as_u64().unwrap_or(0);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(ms));
+        server.loading.store(false, Ordering::SeqCst);
+        server.send(&end);
+    });
 }
 
 impl Server {
@@ -310,6 +340,7 @@ fn main() {
     let loading = script.get("loading_ms").and_then(Value::as_u64);
     let server = Arc::new(Server {
         loading: AtomicBool::new(loading.unwrap_or(0) > 0),
+        opened: AtomicBool::new(false),
         script,
         start: Instant::now(),
         out: Mutex::new(std::io::stdout()),
@@ -351,32 +382,18 @@ fn handle_notification(
         .to_string();
     match method {
         "exit" => return true,
-        "initialized" if server.loading.load(Ordering::SeqCst) => {
-            let outright = server.flag("loading_status");
-            let progress = |kind: &str| match outright {
-                true => json!({
-                    "jsonrpc": "2.0",
-                    "method": "experimental/serverStatus",
-                    "params": {"health": "ok", "quiescent": kind == "end"},
-                }),
-                false => json!({
-                    "jsonrpc": "2.0",
-                    "method": "$/progress",
-                    "params": {"token": "loading", "value": {"kind": kind, "title": "Loading"}},
-                }),
-            };
-            server.send(&progress("begin"));
-            let (server, end) = (server.clone(), progress("end"));
-            let ms = server.script["loading_ms"].as_u64().unwrap_or(0);
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(ms));
-                server.loading.store(false, Ordering::SeqCst);
-                server.send(&end);
-            });
-        }
+        "initialized" if server.loading.load(Ordering::SeqCst) => load(server, "loading_ms"),
         "textDocument/didOpen" => {
             let text = params["textDocument"]["text"].as_str().unwrap_or("");
             documents.insert(uri.clone(), text.to_string());
+            let loads = server
+                .script
+                .get("loading_on_open_ms")
+                .and_then(Value::as_u64);
+            if loads.is_some_and(|ms| ms > 0) && !server.opened.swap(true, Ordering::SeqCst) {
+                server.loading.store(true, Ordering::SeqCst);
+                load(server, "loading_on_open_ms");
+            }
             if server.flag("diagnostics_on_open") {
                 server.send(&json!({
                     "jsonrpc": "2.0",

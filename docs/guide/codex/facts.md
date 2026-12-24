@@ -35,6 +35,9 @@ server has loaded it, for a minute at most, and shows `loading...` meanwhile. Af
 anyway and shows what the server finds. Where the server finds nothing, `loading...` stays. Once the
 server says that it is ready, Codex asks for all of this again.
 
+A server may load a project of the repository only when a file of it is opened, and answer meanwhile
+with less than there is. While its progress says so, Codex waits and asks again.
+
 To use only the servers that already run:
 
 ```toml

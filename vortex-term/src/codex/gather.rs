@@ -19,6 +19,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -277,6 +278,10 @@ impl Gather {
         };
         let early = !client.settling().has_loaded();
         let mut symbols = asks::document_symbols(client, &uri).await?;
+        if symbols.is_empty() && client.settling().is_loading_more() {
+            client.settling().loaded_more().await;
+            symbols = asks::document_symbols(client, &uri).await?;
+        }
         if early && symbols.is_empty() {
             symbols = sites.map(|sites| sites.definitions).unwrap_or_default();
             anyhow::ensure!(!symbols.is_empty(), LOADING);
@@ -321,19 +326,31 @@ impl Gather {
             let settling = client.settling().clone();
             self.send(Message::Early(job.file().to_path_buf(), settling));
         }
-        if self
-            .ask(job, plan, early.is_some(), symbols_of)
-            .await
-            .is_none()
-        {
+        let mut attempt = Attempt {
+            early: early.is_some(),
+            loading: client.map(|client| (client.settling(), false.into())),
+        };
+        let mut asked = self.ask(job, plan, &attempt, symbols_of).await;
+        if let (Some(client), true) = (client, attempt.postponed()) {
+            // open meanwhile, for the server to keep its project
+            let text = self.text(job.file(), &plan.texts).await;
+            let _open = text.map(|text| self.document(client, job.file(), &text, &plan.texts));
+            client.settling().loaded_more().await;
+            attempt.loading = None;
+            asked = self.ask(job, plan, &attempt, symbols_of).await;
+        }
+        if asked.is_none() {
             self.unanswered(job, "unreadable".to_string());
         }
     }
 
     /// Sends what came of `job`: nothing found is no answer when its server hadn't loaded the
-    /// workspace yet (`early`).
-    fn answer(&self, job: &Job, early: bool, update: Update) {
-        match early && is_empty(&update) {
+    /// workspace yet, and nothing is sent when it loads another project: it is asked again.
+    fn answer(&self, job: &Job, attempt: &Attempt<'_>, update: Update) {
+        if !matches!(update, Update::Symbols { .. }) && attempt.postpone() {
+            return;
+        }
+        match attempt.early && is_empty(&update) {
             true => self.unanswered(job, LOADING.to_string()),
             false => self.send(Message::Update(update)),
         }
@@ -373,7 +390,7 @@ impl Gather {
         &self,
         job: &Job,
         plan: &Plan,
-        early: bool,
+        attempt: &Attempt<'_>,
         symbols_of: &mut HashMap<(PathBuf, u64), Vec<Symbol>>,
     ) -> Option<()> {
         let start = Instant::now();
@@ -401,7 +418,7 @@ impl Gather {
                         error: error.to_string(),
                     },
                 };
-                self.answer(job, early, update);
+                self.answer(job, attempt, update);
             }
             Job::Calls {
                 file,
@@ -452,7 +469,7 @@ impl Gather {
                         return Some(());
                     }
                 };
-                self.answer(job, early, update);
+                self.answer(job, attempt, update);
             }
             Job::Callers {
                 file,
@@ -488,7 +505,7 @@ impl Gather {
                 };
                 self.answer(
                     job,
-                    early,
+                    attempt,
                     Update::Callers {
                         file: file.clone(),
                         generation: *generation,
@@ -548,7 +565,7 @@ impl Gather {
                         error: error.to_string(),
                     },
                 };
-                self.answer(job, early, update);
+                self.answer(job, attempt, update);
             }
             Job::Related {
                 file,
@@ -570,7 +587,7 @@ impl Gather {
                     Relation::Definition => asks::definition(client, &uri, at).await,
                     Relation::TypeDefinition => asks::type_definition(client, &uri, at).await,
                     Relation::References => {
-                        self.references(client, &uri, job, at, early).await;
+                        self.references(client, &uri, job, at, attempt).await;
                         return Some(());
                     }
                 };
@@ -583,7 +600,7 @@ impl Gather {
                 };
                 self.answer(
                     job,
-                    early,
+                    attempt,
                     Update::Related {
                         file: file.clone(),
                         generation: *generation,
@@ -638,14 +655,14 @@ impl Gather {
         uri: &lsp::Url,
         job: &Job,
         at: (u32, u32),
-        early: bool,
+        attempt: &Attempt<'_>,
     ) {
         let (file, generation) = (job.file(), job.generation());
         let relation = Relation::References;
         let (mut first, mut any) = (true, false);
         let result = asks::references_streamed(client, uri, at, |locations| {
             let (places, _) = self.split(file, relation, locations);
-            if places.is_empty() && !first {
+            if (places.is_empty() && !first) || attempt.postpone() {
                 return;
             }
             any |= !places.is_empty();
@@ -662,7 +679,10 @@ impl Gather {
             }));
         })
         .await;
-        if early && !any {
+        if attempt.postpone() {
+            return;
+        }
+        if attempt.early && !any {
             self.unanswered(job, LOADING.to_string());
             return;
         }
@@ -775,6 +795,33 @@ async fn yield_to_others(client: &Client) {
             return;
         }
         seen = now;
+    }
+}
+
+/// One time that a job is asked.
+struct Attempt<'a> {
+    /// Its server hadn't loaded the workspace when it was asked.
+    early: bool,
+    /// The server, while the job can be asked once more, and whether it is to be: the server
+    /// loaded another project while it answered, and may have found less than there is.
+    loading: Option<(&'a Arc<Settling>, AtomicBool)>,
+}
+
+impl Attempt<'_> {
+    /// Whether what was answered now is to be asked again.
+    fn postpone(&self) -> bool {
+        match &self.loading {
+            Some((server, again)) if !self.early && server.is_loading_more() => {
+                again.store(true, Ordering::Relaxed);
+                true
+            }
+            _ => self.postponed(),
+        }
+    }
+
+    fn postponed(&self) -> bool {
+        let loading = self.loading.as_ref();
+        loading.is_some_and(|(_, again)| again.load(Ordering::Relaxed))
     }
 }
 

@@ -89,8 +89,25 @@ struct Try {
 impl<S: Fn(Offers)> Asking<S> {
     /// Asks, and sends what comes of it: the last answer isn't loading any more.
     pub async fn run(self) {
-        let holder = &self.holder;
-        let asked = match &holder.offer {
+        let mut asked = self.ask().await;
+        let server = self.client.settling();
+        if server.is_loading_more() {
+            // it answered with what it had of the project; the file stays open, for it to keep it
+            let site = self.holder.sites.first();
+            let path = site.map(|(site, _)| site.path.clone()).unwrap_or_default();
+            let _open = self.open(&path).await;
+            server.loaded_more().await;
+            asked = self.ask().await;
+        }
+        let (offers, state) = match asked {
+            Ok(offers) => (offers, Offering::Ready),
+            Err(error) => (Vec::new(), Offering::Failed(error.to_string())),
+        };
+        self.send(offers, state);
+    }
+
+    async fn ask(&self) -> anyhow::Result<Vec<Offer>> {
+        match &self.holder.offer {
             None => self.package().await,
             Some(offer) if offer.what.has_members() => self.members(offer).await,
             Some(offer) => {
@@ -98,12 +115,7 @@ impl<S: Fn(Offers)> Asking<S> {
                 self.module(&unit, offer.spot.clone(), offer.place.clone(), Vec::new())
                     .await
             }
-        };
-        let (offers, state) = match asked {
-            Ok(offers) => (offers, Offering::Ready),
-            Err(error) => (Vec::new(), Offering::Failed(error.to_string())),
-        };
-        self.send(offers, state);
+        }
     }
 
     fn send(&self, offers: Vec<Offer>, state: Offering) {

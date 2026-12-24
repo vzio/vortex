@@ -113,6 +113,28 @@ async fn a_server_that_loads_is_not_believed_yet() {
     fixture.finish().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_loads_a_project_when_a_file_is_opened_is_not_believed_yet() {
+    let script = |root: &Path| calls_script(root).loading_on_open(1500);
+    let mut fixture = cold_with(&script).await;
+    for symbol in ["src/app.rs <gt> run", "src/one.rs <gt> first"] {
+        fixture.keys(&format!(":folio-add {symbol}<ret>")).await;
+    }
+    until(&mut fixture, "both on the Folio, and the call", |app| {
+        for path in ["src/app.rs > run", "src/one.rs > first"] {
+            assert_ne!(missing(app, path), Some(Missing::Gone), "{path}");
+        }
+        has_link(
+            app,
+            "src/app.rs > run",
+            RelationKind::Calls,
+            "src/one.rs > first",
+        )
+    })
+    .await;
+    fixture.finish().await;
+}
+
 /// Waits for the server to be initialized, and makes it a minute ago: it was waited for long enough.
 pub(super) async fn give_up_waiting(fixture: &mut Fixture) {
     let client = |app: &Application| {
