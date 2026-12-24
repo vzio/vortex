@@ -280,6 +280,77 @@ fn status_lists_staged_renames() {
     assert_eq!(changed_files(repo), [("renamed", "b.txt -> c.txt".into())]);
 }
 
+/// A file that was staged, then moved on disk, is one change compared to HEAD.
+#[test]
+fn status_of_a_staged_file_that_moved_is_one_change() {
+    let text = "one\ntwo\nthree\nfour\n";
+    // new in the index: the name it had there is nowhere now
+    let temp_git = committed_repo();
+    let repo = temp_git.path();
+    write(repo, "new.txt", text);
+    exec_git_cmd("add new.txt", repo);
+    std::fs::rename(repo.join("new.txt"), repo.join("moved.txt")).unwrap();
+    assert_eq!(changed_files(repo), [("untracked", "moved.txt".into())]);
+
+    // changed, or moved, in the index
+    for staged in ["add a.txt", "mv a.txt b.txt"] {
+        let temp_git = empty_git_repo();
+        let repo = temp_git.path();
+        write(repo, "a.txt", text);
+        create_commit(repo, true);
+        write(repo, "a.txt", &format!("{text}five\n"));
+        exec_git_cmd("add a.txt", repo);
+        exec_git_cmd(staged, repo);
+        let name = if staged.starts_with("mv") {
+            "b.txt"
+        } else {
+            "a.txt"
+        };
+        std::fs::rename(repo.join(name), repo.join("c.txt")).unwrap();
+        let changes = changed_files(repo);
+        assert_eq!(changes.len(), 1, "{staged}: {changes:?}");
+        assert_eq!(changes[0].0, "renamed", "{staged}");
+    }
+}
+
+/// `git rm --cached` leaves the file on disk, which isn't the new place of another one that is
+/// gone, however alike they are.
+#[test]
+fn status_of_a_file_removed_from_the_index_isnt_a_rename() {
+    let temp_git = empty_git_repo();
+    let repo = temp_git.path();
+    write(repo, "a.txt", "one\ntwo\nthree\n");
+    write(repo, "b.txt", "one\ntwo\nthree\n");
+    create_commit(repo, true);
+    exec_git_cmd("rm -q --cached b.txt", repo);
+    std::fs::remove_file(repo.join("a.txt")).unwrap();
+    let mut changes = changed_files(repo);
+    changes.sort();
+    assert_eq!(
+        changes,
+        [("deleted", "a.txt".into()), ("modified", "b.txt".into())]
+    );
+}
+
+/// One side of the merge removed the file and the other changed it, which leaves it on disk.
+#[test]
+fn status_lists_a_file_that_one_side_removed_once() {
+    let temp_git = committed_repo();
+    let repo = temp_git.path();
+    exec_git_cmd("checkout -q -b other", repo);
+    write(repo, "a.txt", "changed\n");
+    create_commit(repo, true);
+    exec_git_cmd("checkout -q -", repo);
+    exec_git_cmd("rm -q a.txt", repo);
+    create_commit(repo, false);
+    // it stops at the conflict
+    let mut merge = Command::new("git");
+    merge.arg("-C").arg(repo).args(["merge", "-q", "other"]);
+    assert!(!merge.output().unwrap().status.success());
+    assert!(repo.join("a.txt").exists());
+    assert_eq!(changed_files(repo), [("conflict", "a.txt".into())]);
+}
+
 fn head_id(repo: &Path) -> String {
     let out = Command::new("git")
         .arg("-C")

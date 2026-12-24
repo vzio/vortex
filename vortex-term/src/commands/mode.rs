@@ -302,7 +302,7 @@ pub(super) async fn make_format_callback(
             let id = doc_id;
             if let Err(err) = editor.save(id, path, force) {
                 editor.saving.forget_note(id);
-                editor.set_error(format!("Error saving: {}", err));
+                editor.set_error(err.to_string());
             }
         }
     }));

@@ -34,7 +34,7 @@ the configuration in use stays.
 | --- | --- |
 | `:config-open` | Opens the configuration file |
 | `:config-open-workspace` | Opens the workspace's `.vortex/config.toml` |
-| `:config-reload` | Reads the configuration, the languages and the theme again, but not a [theme of a language](themes.md#a-theme-per-language) |
+| `:config-reload` | Reads the configuration, the languages and the themes again |
 | `:set KEY VALUE` | Changes a setting of `[editor]` until the next reload |
 | `:toggle KEY [VALUES]` | Switches a setting of `[editor]`, or steps through the values given |
 | `:get KEY` | Shows the value of a setting of `[editor]` |
@@ -73,14 +73,15 @@ The workspace's file is applied over yours:
 
 - A single value in the workspace's file replaces yours.
 - Tables are combined key by key.
-- A list is appended to yours. With `rulers = [100]` in your file and `rulers = [80]` in the
-  workspace's, the rulers are `[100, 80]`. This also applies to lists such as `shell` and
-  `statusline.left`.
+- A list in the workspace's file replaces yours. With `rulers = [100]` in your file and
+  `rulers = [80]` in the workspace's, the rulers are `[80]`. This also applies to lists such as
+  `shell` and `statusline.left`. The lists of `languages.toml` are merged instead: see
+  [Languages](languages.md).
 - `theme` in the workspace's file replaces yours, and its `[keys]` are bound after yours.
 - `[editor.workspace-trust]` in a workspace's file is ignored.
 
-An error in either file leaves both unused. The workspace's file is read only when your own
-configuration file exists; it may be empty.
+An error in either file leaves both unused. The workspace's file applies also when you have no
+configuration file of your own.
 
 ## Settings that languages override
 
@@ -594,7 +595,7 @@ is a table with `command`, the program, and optionally `args`, its list of argum
 | --- | --- | --- | --- |
 | `yank` | table | `unset` | The command that reads the clipboard |
 | `paste` | table | `unset` | The command that writes the clipboard |
-| `yank-primary` | table | `unset` | Accepted, but not used: the primary selection (register `*`) is read with `yank` |
+| `yank-primary` | table | `unset` | The command that reads the primary selection (register `*`). Unset, `*` holds what was yanked to it in Vortex |
 | `paste-primary` | table | `unset` | The command that writes the primary selection. Unset, writing it does nothing |
 
 ```toml

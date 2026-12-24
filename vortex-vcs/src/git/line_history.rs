@@ -123,15 +123,21 @@ struct Parent {
 struct Queue {
     heap: BinaryHeap<Queued>,
     lines: HashMap<ObjectId, Lines>,
-    /// The commits looked at: lines that reach one of them late (a commit dated before its
-    /// parent) are dropped.
-    done: HashSet<ObjectId>,
+    /// The commits looked at, with the file and the lines followed in each. Lines that reach one
+    /// of them late (through a commit dated before its parent) are looked at then.
+    done: HashMap<ObjectId, (PathBuf, Vec<Range<u32>>)>,
     seq: u64,
 }
 
 impl Queue {
-    fn push(&mut self, id: ObjectId, time: i64, section: usize, lines: Lines) {
-        if lines.ranges.is_empty() || self.done.contains(&id) {
+    fn push(&mut self, id: ObjectId, time: i64, section: usize, mut lines: Lines) {
+        if let Some((path, done)) = self.done.get(&id) {
+            if *path != lines.path {
+                return;
+            }
+            lines.ranges = without(lines.ranges, done);
+        }
+        if lines.ranges.is_empty() {
             return;
         }
         if let Some(queued) = self.lines.get_mut(&id) {
@@ -167,12 +173,37 @@ impl Queue {
     fn pop(&mut self) -> Option<(Queued, Lines)> {
         while let Some(queued) = self.heap.pop() {
             if let Some(lines) = self.lines.remove(&queued.id) {
-                self.done.insert(queued.id);
+                let done = self
+                    .done
+                    .entry(queued.id)
+                    .or_insert_with(|| (lines.path.clone(), Vec::new()));
+                done.1.extend(lines.ranges.iter().cloned());
+                done.1 = normalize(std::mem::take(&mut done.1));
                 return Some((queued, lines));
             }
         }
         None
     }
+}
+
+/// The lines of `ranges` that aren't in `known` (both normalized).
+pub(super) fn without(ranges: Vec<Range<u32>>, known: &[Range<u32>]) -> Vec<Range<u32>> {
+    let mut left = Vec::with_capacity(ranges.len());
+    for mut range in ranges {
+        for known in known {
+            if known.end <= range.start || range.end <= known.start {
+                continue;
+            }
+            if range.start < known.start {
+                left.push(range.start..known.start);
+            }
+            range.start = known.end.min(range.end);
+        }
+        if !range.is_empty() {
+            left.push(range);
+        }
+    }
+    left
 }
 
 /// The blob of `path` in `tree`, if it has a file there.
@@ -203,6 +234,28 @@ pub(super) fn renamed_from(
     tree: &gix::Tree<'_>,
     path: &Path,
 ) -> Option<PathBuf> {
+    let (from, _) = rename(repo, parent_tree, tree, |_, to| to == path)?;
+    Some(from)
+}
+
+/// The path that `path` of `parent_tree` has in `tree`, when the diff between them renames it.
+pub(super) fn renamed_to(
+    repo: &Repository,
+    parent_tree: &gix::Tree<'_>,
+    tree: &gix::Tree<'_>,
+    path: &Path,
+) -> Option<PathBuf> {
+    let (_, to) = rename(repo, parent_tree, tree, |from, _| from == path)?;
+    Some(to)
+}
+
+/// The first rename of the diff, as its old and new path, that `is` says it is.
+fn rename(
+    repo: &Repository,
+    parent_tree: &gix::Tree<'_>,
+    tree: &gix::Tree<'_>,
+    is: impl Fn(&Path, &Path) -> bool,
+) -> Option<(PathBuf, PathBuf)> {
     let options = gix::diff::Options::default().with_rewrites(Some(Rewrites {
         copies: None,
         percentage: Some(0.5),
@@ -218,7 +271,10 @@ pub(super) fn renamed_from(
             location,
             copy: false,
             ..
-        } if location.to_path().ok()? == path => Some(source_location.to_path().ok()?.to_owned()),
+        } => {
+            let (from, to) = (source_location.to_path().ok()?, location.to_path().ok()?);
+            is(from, to).then(|| (from.to_owned(), to.to_owned()))
+        }
         _ => None,
     })
 }
@@ -320,6 +376,8 @@ pub fn for_each_line_commit(
     let ranges = normalize(lines);
     let start = Lines { path, blob, ranges };
     queue.push(head.id, head.time()?.seconds, sections.of(&head.id), start);
+    // a commit that lines reach late is listed once
+    let mut listed = HashSet::new();
     let mut searched = 0;
     let mut divider = None;
     while let Some((queued, lines)) = queue.pop() {
@@ -356,6 +414,13 @@ pub fn for_each_line_commit(
         }
         match step {
             Step::Follow { parent, lines } => queue.push_parent(&parents[parent], lines),
+            Step::Show {
+                parents: mapped, ..
+            } if !listed.insert(queued.id) => {
+                for (parent, ranges) in parents.iter().zip(mapped) {
+                    queue.push_parent(parent, ranges);
+                }
+            }
             Step::Show {
                 parents: mapped,
                 added,

@@ -21,7 +21,7 @@ impl Syntax {
     /// edits are sorted and don't overlap, with their positions in `old_source`.
     ///
     /// What the edits don't change is only moved: a layer without an edit in its text isn't
-    /// parsed, and the queries run where the trees have new nodes (see [`crate::incremental`]).
+    /// parsed, and the queries run where the trees have new nodes (see `crate::incremental`).
     pub fn update(
         &mut self,
         old_source: RopeSlice,
@@ -109,12 +109,22 @@ impl Syntax {
         })
     }
 
+    /// Whether a query had more matches under way than its cursor follows, and gave some up: another
+    /// way to the same text can find those. For tests.
+    #[doc(hidden)]
+    pub fn gave_up(&self) -> bool {
+        self.layers.iter().any(|(_, data)| data.incomplete)
+    }
+
     /// Reset all `LayerUpdateFlags` and remove all untouched layers
     fn prune_dead_layers(&mut self) {
         self.layers
             .retain(|_, layer| take(&mut layer.flags).touched);
     }
 }
+
+/// The length in bytes up to which an injected text is parsed from its start at every change.
+const PARSED_WHOLE: u32 = 2048;
 
 impl LayerData {
     /// Brings the layer's tree up to date, and says where it changed.
@@ -200,7 +210,15 @@ impl LayerData {
         // total range of `self.ranges`.
         //
         // See <https://github.com/helix-editor/helix/pull/12972#issuecomment-2725410409>.
-        let tree = self.parse_tree.as_ref().filter(|tree| {
+        //
+        // A short text inside another is parsed whole too. Grammars that look far ahead, as that of
+        // Markdown's emphasis does, don't always see from the old tree that what they looked at has
+        // changed, and a parse of it all costs next to nothing.
+        let start = self.ranges.first().map_or(0, |range| range.start_byte);
+        let end = self.ranges.last().map_or(u32::MAX, |range| range.end_byte);
+        let old_tree = self.parse_tree.as_ref();
+        let old_tree = old_tree.filter(|_| end.saturating_sub(start) > PARSED_WHOLE);
+        let tree = old_tree.filter(|tree| {
             let included_ranges_range = self.ranges.first().map(|r| r.start_byte).unwrap_or(0)
                 ..self.ranges.last().map(|r| r.end_byte).unwrap_or(u32::MAX);
             // Allow re-parsing the root layer even though the range is larger. The root always

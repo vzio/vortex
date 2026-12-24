@@ -12,7 +12,7 @@ use vortex_dap::{Source, StackFrame};
 use vortex_view::{
     debug::{spectator::StepInFlight, timing::LineTime, ThreadKey},
     doc,
-    editor::InlineBlameShow,
+    editor::{EditorEvent, InlineBlameShow},
     watch::{Baseline, Flash, Session as WatchSession},
 };
 
@@ -202,4 +202,27 @@ async fn the_time_of_a_line_comes_before_its_blame() {
     let line = line(&session);
     let (time, blame) = (line.find("1.2").unwrap(), line.find("Jane Doe").unwrap());
     assert!(time < blame, "{line}");
+}
+
+/// A frame asked for in the background is drawn 33 ms later, also when the idle timer is shorter
+/// and starts again at every event.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_frame_asked_for_does_not_wait_for_the_idle_timer() {
+    let mut config = super::helpers::test_config();
+    config.editor.idle_timeout = Duration::from_millis(25);
+    let mut app = super::helpers::AppBuilder::new()
+        .with_config(config)
+        .build()
+        .unwrap();
+    app.editor.needs_redraw = false;
+    vortex_event::request_redraw();
+    for _ in 0..20 {
+        app.editor.reset_idle_timer();
+        let event = app.editor.wait_event();
+        let event = tokio::time::timeout(Duration::from_millis(15), event).await;
+        if matches!(event, Ok(EditorEvent::Redraw)) {
+            return;
+        }
+    }
+    panic!("no frame in 300 ms");
 }

@@ -62,6 +62,7 @@ mod test {
     mod debug;
     mod diff_layout;
     mod editing_cost;
+    mod editing_fixes;
     mod explorer;
     #[allow(dead_code)]
     mod fake_lsp;
@@ -88,6 +89,7 @@ mod test {
     mod modes;
     mod move_lines;
     mod movement;
+    mod packaging;
     mod palette;
     mod past_closing;
     mod past_insert;
@@ -97,6 +99,7 @@ mod test {
     mod practice;
     mod practice_daily;
     mod practice_panel;
+    mod random_keys;
     mod repo_gen;
     mod screen_windows;
     mod screens_guard;
@@ -113,6 +116,7 @@ mod test {
     mod watch;
     mod whitespace_fixes;
     mod whitespace_render;
+    mod workspace_config;
     mod worktrees;
     mod x_empty_line;
     mod yank_place;

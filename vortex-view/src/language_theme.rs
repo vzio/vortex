@@ -34,6 +34,11 @@ impl LanguageThemes {
         self.shown.as_deref()
     }
 
+    /// Drops the themes loaded: each is read again when it is next shown.
+    pub fn forget_loaded(&mut self) {
+        self.loaded.clear();
+    }
+
     /// The main theme set anew (`:theme`, the config): the language theme shown is forgotten.
     pub(crate) fn main_set(&mut self) {
         self.main = None;

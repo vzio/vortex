@@ -19,7 +19,7 @@
 //! **At each hit.** Where a hit is comes from its breakpoint id. Hits of threads nobody watches
 //! are continued by the DAP client itself (`vortex_dap::hits`) and only recorded here; the
 //! spectated thread's hits stop and show; your breakpoints go through
-//! [`engine::breakpoint_pauses`].
+//! [`vortex_view::debug::engine::breakpoint_pauses`].
 
 use std::time::Duration;
 

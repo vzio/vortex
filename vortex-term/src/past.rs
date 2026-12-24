@@ -8,7 +8,7 @@
 //! version it is, with the commit's hunks marked against the other side as watch mode marks its
 //! changes. The lists (or the diff) it was opened from wait, set aside: they come back when it
 //! is closed while you look at it (`q`, `:q`, `:q!`, `:bc`), and are dropped when it leaves
-//! every window or closes any other way ([`before_frame`]). It can't be edited, and insert mode is
+//! every window or closes any other way (`before_frame`). It can't be edited, and insert mode is
 //! refused on it ([`refuses_insert`]). Nothing is read before the key is pressed, nothing is
 //! written.
 
@@ -245,7 +245,7 @@ fn read(editor: &Editor, request: &Request) -> anyhow::Result<Read> {
 /// The line of the before version that line `line` of the after version comes from, by the
 /// hunks from before to after: the start of the hunk it is in (or where the hunk removed
 /// lines), else shifted by the lines the hunks above it added and removed.
-fn to_before(line: u32, hunks: &[LineHunk]) -> u32 {
+pub(crate) fn to_before(line: u32, hunks: &[LineHunk]) -> u32 {
     let mut shift: i64 = 0;
     for hunk in hunks {
         if hunk.after.is_empty() && line == hunk.after.start {
@@ -428,7 +428,7 @@ pub fn focused(editor: &Editor) -> Option<DocumentId> {
 }
 
 /// `q`, `:q`, `:q!` and `:bc` on the focused past version: it closes, and what it set aside
-/// comes back ([`before_frame`]).
+/// comes back (`before_frame`).
 pub fn close(editor: &mut Editor, doc: DocumentId) {
     let open = editor.extensions.get_or_default::<Open>();
     open.closed.push(doc);

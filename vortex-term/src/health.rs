@@ -130,14 +130,25 @@ pub fn clipboard() -> std::io::Result<()> {
                 "    {}",
                 "For troubleshooting system clipboard issues, refer".red()
             )?;
-            writeln!(stdout, "    {}",
-                "https://github.com/helix-editor/helix/wiki/Troubleshooting#copypaste-fromto-system-clipboard-not-working"
-            .red().underlined())?;
+            writeln!(
+                stdout,
+                "    {}",
+                "https://github.com/vzio/vortex/blob/main/docs/guide/registers.md#the-clipboard"
+                    .red()
+                    .underlined()
+            )?;
         }
         name => writeln!(stdout, "System clipboard provider: {}", name)?,
     }
 
     Ok(())
+}
+
+/// The trust of the editor, under the user's `[editor.workspace-trust]`: a workspace's
+/// `languages.toml` is read only when it is trusted.
+fn workspace_trust() -> vortex_loader::workspace_trust::WorkspaceTrust {
+    let config = Config::load_default().unwrap_or_default();
+    vortex_loader::workspace_trust::WorkspaceTrust::new((&config.editor.workspace_trust).into())
 }
 
 pub fn languages_all() -> std::io::Result<()> {
@@ -153,7 +164,7 @@ fn languages(selection: Option<HashSet<String>>) -> std::io::Result<()> {
     let stdout = std::io::stdout();
     let mut stdout = stdout.lock();
 
-    let trust = vortex_loader::workspace_trust::WorkspaceTrust::fully_trusted();
+    let trust = workspace_trust();
     let mut syn_loader_conf = match user_lang_config(&trust) {
         Ok(conf) => conf,
         Err(err) => {
@@ -274,7 +285,7 @@ pub fn language(lang_str: String) -> std::io::Result<()> {
     let stdout = std::io::stdout();
     let mut stdout = stdout.lock();
 
-    let trust = vortex_loader::workspace_trust::WorkspaceTrust::fully_trusted();
+    let trust = workspace_trust();
     let syn_loader_conf = match user_lang_config(&trust) {
         Ok(conf) => conf,
         Err(err) => {

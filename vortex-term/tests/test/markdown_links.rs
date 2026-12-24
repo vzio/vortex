@@ -871,3 +871,18 @@ async fn the_workspace_diagnostics_picker_lists_broken_links_of_closed_files() {
     })
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ret_on_a_page_says_that_a_heading_is_missing() {
+    let tree = Tree::new(&[
+        ("docs/setup.md", SETUP),
+        ("index.md", "# Index\n\n[Heading](docs/setup.md#nope)\n"),
+    ]);
+    let mut session = rendered(&tree.path("index.md")).await;
+    session.keys("<tab><ret>").await;
+    wait_until(&mut session, "the error", |s| {
+        let status = status(&s.app);
+        status.starts_with("No heading #nope in ") && status.ends_with("docs/setup.md")
+    })
+    .await;
+}

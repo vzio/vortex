@@ -18,6 +18,36 @@ impl<F: Fn(&char) -> bool> CharMatcher for F {
     }
 }
 
+/// Whether a regular expression has an upper case letter of its own, for smart case: the letters
+/// that belong to an escape (`\W`, `\pL`, `\x{AB}`, ...) don't count.
+pub fn has_uppercase(pattern: &str) -> bool {
+    let mut chars = pattern.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            if c.is_uppercase() {
+                return true;
+            }
+            continue;
+        }
+        let digits = match chars.next() {
+            Some('p' | 'P') => 1,
+            Some('x') => 2,
+            Some('u') => 4,
+            Some('U') => 8,
+            _ => continue,
+        };
+        // `\x{AB}`, `\p{Greek}`, or a fixed number of letters or digits
+        if chars.next_if_eq(&'{').is_some() {
+            chars.by_ref().find(|&c| c == '}');
+        } else {
+            for _ in 0..digits {
+                chars.next_if(char::is_ascii_alphanumeric);
+            }
+        }
+    }
+    false
+}
+
 // Finds the positions of the nth matching character in given direction
 // starting from the pos gap-index (see Range struct for explanation)
 pub fn find_nth_char<M: CharMatcher>(
@@ -83,5 +113,37 @@ mod test {
         assert_eq!(find_nth_char(1, text, 'x', 5, Direction::Forward), None); // Not found
         assert_eq!(find_nth_char(1, text, 'a', 20, Direction::Forward), None); // Beyond text
         assert_eq!(find_nth_char(1, text, 'a', 0, Direction::Backward), None); // At start going backward
+    }
+}
+
+#[cfg(test)]
+mod test_smart_case {
+    use super::has_uppercase;
+
+    #[test]
+    fn escapes_do_not_count_as_upper_case() {
+        for pattern in [
+            r"foo\W",
+            r"\Sfoo",
+            r"\D\B",
+            r"\pLfoo",
+            r"\PL",
+            r"\p{Greek}",
+            r"\x41",
+            r"\x{AB}",
+            r"\u00C9",
+            r"\U0001F600",
+            r"a\\",
+            r"\",
+            r"\x{AB",
+            "foo",
+        ] {
+            assert!(!has_uppercase(pattern), "{pattern}");
+        }
+        for pattern in [
+            "Foo", r"\WFoo", r"\pLA", r"\x41B", r"\p{L}X", r"\\W", r"[A-Z]", "É",
+        ] {
+            assert!(has_uppercase(pattern), "{pattern}");
+        }
     }
 }

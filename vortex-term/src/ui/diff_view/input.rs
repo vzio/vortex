@@ -1,12 +1,14 @@
 //! What a diff does with its keys: stepping through hunks and files, staging, opening the file, closing.
 
+use std::path::Path;
 use std::rc::Rc;
 
 use vortex_core::Selection;
+use vortex_vcs::staging::line_hunks;
 use vortex_view::editor::Action;
 use vortex_view::input::KeyEvent;
 use vortex_view::keyboard::{KeyCode, KeyModifiers};
-use vortex_view::{align_view, current, Align, Editor};
+use vortex_view::{align_view, current, Align, Editor, ViewId};
 
 use crate::commands::hunks;
 use crate::compositor::{Compositor, Context, EventResult};
@@ -216,13 +218,13 @@ impl DiffView {
     }
 
     /// Closes the view (`q`, `Esc`): its window shows what it covered, and the lists it was
-    /// opened from come back (see [`FileNav::closed`]).
+    /// opened from come back (see [`super::FileNav::closed`]).
     pub(super) fn close(&mut self, editor: &Editor) -> EventResult {
         self.leave(editor, true)
     }
 
     /// Closes the view, the lists it was opened from back on the compositor; `tell` calls
-    /// [`FileNav::closed`].
+    /// [`super::FileNav::closed`].
     pub(super) fn leave(&mut self, editor: &Editor, tell: bool) -> EventResult {
         let view = editor.tree.focus;
         let lists = std::mem::take(&mut self.lists);
@@ -241,30 +243,60 @@ impl DiffView {
     }
 
     /// Closes the view and opens the file in its window at the line of the current hunk; the
-    /// lists it was opened from go. `ga` comes back to the diff.
-    pub(super) fn open_file(&mut self, editor: &Editor) -> EventResult {
-        let Some(path) = self.path.clone() else {
-            return self.close(editor);
+    /// lists it was opened from go. `ga` comes back to the diff. The diff of an old commit opens
+    /// the file at its path of today, looked for in the background, at the place of the line in
+    /// today's text.
+    pub(super) fn open_file(&mut self, cx: &mut Context) -> EventResult {
+        // an old commit's path, when no file is there today
+        let old = match &self.past {
+            Some((crate::past::Source::Commits { path, .. }, _)) => Some(path),
+            _ => None,
         };
-        let view = editor.tree.focus;
+        let Some(path) = self.path.as_ref().or(old).cloned() else {
+            return self.close(cx.editor);
+        };
+        let view = cx.editor.tree.focus;
         let line = self.current_right_line().unwrap_or(0);
-        self.lists.clear();
-        EventResult::Consumed(Some(Box::new(move |_: &mut Compositor, cx| {
-            // the diff is where the file was opened from: it goes in the window's history
-            crate::screens::close(cx.editor, view);
-            let opened = cx.editor.without_history(|editor| {
-                editor.open(&path, Action::Replace)?;
-                let (view, doc) = current!(editor);
-                let text = doc.text();
-                let pos = text.line_to_char(line.min(text.len_lines().saturating_sub(1)));
-                doc.set_selection(view.id, Selection::point(pos));
-                align_view(doc, view, Align::Center);
-                anyhow::Ok(())
-            });
-            if let Err(err) = opened {
-                cx.editor.set_error(format!("{err}"));
-            }
-        })))
+        let Some((crate::past::Source::Commits { newest, .. }, cwd)) = self.past.clone() else {
+            self.lists.clear();
+            return EventResult::Consumed(Some(Box::new(move |_: &mut Compositor, cx| {
+                open_at(cx.editor, view, &path, line, None);
+            })));
+        };
+        let shown = self.right.text.clone();
+        if path.exists() {
+            self.lists.clear();
+            return EventResult::Consumed(Some(Box::new(move |_: &mut Compositor, cx| {
+                open_at(cx.editor, view, &path, line, Some(&shown));
+            })));
+        }
+        let trust_full = crate::commands::git_log::trust_full(cx.editor, &cwd);
+        let providers = cx.editor.diff_providers.clone();
+        let screen = cx.editor.tree.screen_view(view).map(|view| view.screen);
+        cx.jobs.callback(async move {
+            let (today, path) = tokio::task::spawn_blocking(move || {
+                let today = providers.path_today(&cwd, trust_full, &newest.id, &path);
+                (today, path)
+            })
+            .await?;
+            let call = move |editor: &mut Editor, _: &mut Compositor| {
+                // the diff was left meanwhile
+                if editor.tree.focus != view
+                    || editor.tree.screen_view(view).map(|view| view.screen) != screen
+                {
+                    return;
+                }
+                match today {
+                    Ok(Some(today)) if today.exists() => {
+                        open_at(editor, view, &today, line, Some(&shown));
+                    }
+                    Ok(_) => editor.set_error(format!("{} is gone", relative(&path))),
+                    Err(err) => editor.set_error(format!("{err}")),
+                }
+            };
+            Ok(crate::job::Callback::EditorCompositor(Box::new(call)))
+        });
+        EventResult::Consumed(None)
     }
 
     /// What only an open diff needs, dropped when history keeps it: the lists it was opened from,
@@ -279,7 +311,12 @@ impl DiffView {
         }
     }
 
-    pub(super) fn handle_key(&mut self, key: &KeyEvent, editor: &mut Editor) -> EventResult {
+    pub(super) fn handle_key(&mut self, key: &KeyEvent, cx: &mut Context) -> EventResult {
+        let asked = self.confirm.is_some() || self.pending.is_some();
+        if key.code == KeyCode::Enter && !asked {
+            return self.open_file(cx);
+        }
+        let editor = &mut *cx.editor;
         let half_page = (self.height / 2).max(1) as isize;
         let page = self.height.max(1) as isize;
 
@@ -309,7 +346,6 @@ impl DiffView {
             // the window menu, the space menu and the command line are the editor's
             KeyCode::Char('w') if ctrl => return EventResult::Ignored(None),
             KeyCode::Char(':' | ' ') => return EventResult::Ignored(None),
-            KeyCode::Enter => return self.open_file(editor),
             KeyCode::Char('>') => return self.open_past(crate::past::Side::After, editor),
             KeyCode::Char('<') => return self.open_past(crate::past::Side::Before, editor),
             KeyCode::Char('t') => {
@@ -350,6 +386,32 @@ impl DiffView {
             _ => {}
         }
         EventResult::Consumed(None)
+    }
+}
+
+/// Closes the diff in `view` and opens `path` there at `line`: a line of `shown`, the version the
+/// diff shows, when that isn't the file of today.
+fn open_at(editor: &mut Editor, view: ViewId, path: &Path, line: usize, shown: Option<&str>) {
+    // the diff is where the file was opened from: it goes in the window's history
+    crate::screens::close(editor, view);
+    let opened = editor.without_history(|editor| {
+        editor.open(path, Action::Replace)?;
+        let (view, doc) = current!(editor);
+        let text = doc.text();
+        let line = match shown {
+            Some(shown) => {
+                let hunks = line_hunks(&text.to_string(), shown);
+                crate::past::to_before(line as u32, &hunks) as usize
+            }
+            None => line,
+        };
+        let pos = text.line_to_char(line.min(text.len_lines().saturating_sub(1)));
+        doc.set_selection(view.id, Selection::point(pos));
+        align_view(doc, view, Align::Center);
+        anyhow::Ok(())
+    });
+    if let Err(err) = opened {
+        editor.set_error(format!("{err}"));
     }
 }
 

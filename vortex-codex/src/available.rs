@@ -3,14 +3,14 @@
 //! Nothing here knows a language or a server. What a server can do decides how a level is asked:
 //!
 //! - **A package or a module** is completed (`textDocument/completion`) at a place where the
-//!   repository names something in it already ([`written`]): the server answers with what can be
+//!   repository names something in it already (`written`): the server answers with what can be
 //!   named from there, re-exports included and private things left out. Nothing is written to
 //!   ask. Where the repository names nothing in a module, its path is a query for
 //!   `workspace/symbol`, for the servers that answer one; else the symbols of its file, the public
 //!   ones.
 //! - **A type**: the symbols of the file that defines it, its members among them.
 //! - **What an entry says**: what the completion says of it, resolved; else a hover where it is
-//!   defined ([`said`]).
+//!   defined (`said`).
 //! - **Where an entry is defined**: the same path query, followed to the definition from a
 //!   re-export; else the definitions that tree-sitter finds in the package's folder.
 //!

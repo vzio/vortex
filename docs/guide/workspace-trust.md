@@ -68,7 +68,8 @@ exclusion.
 Git features otherwise work in an untrusted workspace. Line ending and other built-in conversions
 still apply.
 
-Your own configuration applies everywhere. Debug adapters never start by themselves.
+Your own configuration applies everywhere. Debug adapters never start by themselves. `vx --health`
+reads a workspace's `languages.toml` only when the workspace is trusted.
 
 ## Levels
 
@@ -147,8 +148,3 @@ named after a hash of its path. Moving a workspace therefore loses its trust. Se
 
 [`[editor.workspace-trust]`](../reference/configuration.md#editorworkspace-trust) has `level`,
 `prompt` and `trusted`.
-
-## Limitations
-
-- When Vortex starts in a stale workspace, the message about the changed files can be replaced at
-  once by another one, and only `[⚠]` remains.

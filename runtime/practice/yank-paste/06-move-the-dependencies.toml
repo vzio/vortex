@@ -6,7 +6,7 @@ lesson = """
 Moving lines with `d` and `P` means a trip to the new place, and it overwrites
 your yank. `M` starts move mode instead: `j` and `k` carry the selected lines
 down and up, a count carries them further, and `<esc>` leaves the mode. The
-registers stay untouched. (Move mode is a feature of this fork.)
+registers stay untouched.
 """
 language = "toml"
 start = '''

@@ -8,12 +8,12 @@
 //!   weighted edges (imports, calls, references, implements, changes with, definitions).
 //! - [`commits`]: the commit graph of the Archive, a row per commit and the lines of its branches.
 //! - [`cycles`]: the import cycles between files.
-//! - [`layout`]: an Atlas: one fixed point per node, children on a spiral around their
+//! - [`mod@layout`]: an Atlas: one fixed point per node, children on a spiral around their
 //!   parent, from the hierarchy alone.
 //! - [`zoom`]: the camera (a center and a scale over the fixed world) and the weights.
 //! - [`glide`]: a path of cameras from one to another, for the animated minimap and Atlas.
 //! - [`cards`]: forms by weight (box, block, blip) and what each card says.
-//! - [`render`]: the whole repository drawn into cells (the Atlas, the expanded
+//! - [`mod@render`]: the whole repository drawn into cells (the Atlas, the expanded
 //!   view): tree lines and cards, belonging only. No import or call lines: connections belong
 //!   to the Folio.
 //! - [`index`]: the Index, columns of a folder's (or a file's) children, numbered by weight.

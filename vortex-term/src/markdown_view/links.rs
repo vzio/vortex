@@ -48,14 +48,16 @@ impl MarkdownView {
     /// `Enter`: follows the selected link, or the reading line's first.
     pub(super) fn follow(&mut self, cx: &mut commands::Context) {
         let page = &self.laid.as_ref().unwrap().page;
-        let links = page.lines[self.reading].links();
+        // an empty file's page has no line
+        let line = page.lines.get(self.reading);
+        let links = line.map(|line| line.links()).unwrap_or_default();
         let index = match self.selected {
             Some((line, i)) if line == self.reading => links.get(i).map(|link| link.2),
             _ => links.first().map(|link| link.2),
         };
         // a line of a Folio document's snippet goes where its caption does
         let index = index.or_else(|| {
-            let block = page.lines[self.reading].code?;
+            let block = line?.code?;
             page.code_blocks[block].link
         });
         let Some(link) = index else {
@@ -82,8 +84,17 @@ impl MarkdownView {
             Target::Wiki(dest) => (true, dest),
             Target::Footnote(_) | Target::FootnoteBack(_) | Target::Place(_) => return,
         };
-        if dest.starts_with('#') {
-            cx.editor.set_error(format!("No heading {dest}"));
+        if let Some(anchor) = dest.strip_prefix('#') {
+            let path = cx
+                .editor
+                .document(self.doc)
+                .and_then(|doc| doc.path().map(Path::to_path_buf));
+            match path {
+                Some(path) => {
+                    crate::markdown_links::goto::missing_heading(cx.editor, anchor, &path)
+                }
+                None => cx.editor.set_error(format!("No heading {dest}")),
+            }
             return;
         }
         let Some(link) = crate::markdown_links::parse::Link::of(wiki, &dest) else {
@@ -140,6 +151,16 @@ pub(crate) fn open_link(
     }
     let markdown = is_markdown(vortex_view::doc!(editor));
     if markdown {
+        // the page opens at its top when the heading isn't there: say so, as `gd` does
+        let missing = fragment.clone().filter(|anchor| {
+            let source = vortex_view::doc!(editor).text().to_string();
+            !anchor.is_empty()
+                && crate::markdown_links::parse::find_heading(
+                    &crate::markdown_links::parse::headings(&source),
+                    anchor,
+                )
+                .is_none()
+        });
         let start = match fragment {
             Some(anchor) if !anchor.is_empty() => Start::Anchor(anchor),
             _ => Start::Source,
@@ -150,6 +171,9 @@ pub(crate) fn open_link(
                     screen.arrived = true;
                 }
             }
+        }
+        if let Some(anchor) = missing {
+            crate::markdown_links::goto::missing_heading(editor, &anchor, &path);
         }
     } else if let Some(line) = fragment.as_deref().and_then(fragment_line) {
         let (view, doc) = vortex_view::current!(editor);

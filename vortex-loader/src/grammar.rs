@@ -560,6 +560,9 @@ fn build_tree_sitter_library(
         .first()
         .expect("No runtime directories provided") // guaranteed by post-condition
         .join("grammars");
+    // a grammar with a local source has not been fetched, so nothing made the folder
+    fs::create_dir_all(&parser_lib_path)
+        .context(format!("Could not create {parser_lib_path:?}"))?;
     let mut library_path = parser_lib_path.join(&grammar.grammar_id);
     library_path.set_extension(DYLIB_EXTENSION);
 

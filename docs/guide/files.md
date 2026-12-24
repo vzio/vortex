@@ -86,17 +86,18 @@ To keep the open buffers in a line at the top of the screen, set `editor.bufferl
 | `:write` | Saves the buffer to its file |
 | `:write PATH` | Saves it to `PATH`, which becomes the file of the buffer |
 | `:write!` | Saves it even if the file changed on disk, creating missing directories |
+| `:write! PATH` | Saves it to `PATH`, over a file that is already there |
 | `:write-all` | Saves every modified buffer that has a file |
 | `:write-all!` | The same, even over files that changed on disk, creating missing directories |
 | `:update` | Saves only if the buffer is modified |
 | `:write-buffer-close`, `:wbc` | Saves and closes the buffer |
 
-Without `!`, writing to a directory that does not exist is refused. `:write PATH` replaces a file
-that already exists at `PATH` without asking.
+Without `!`, writing to a directory that does not exist is refused, and so is writing to a `PATH`
+where there is already a file, unless it is the buffer's own. The same holds for every command that
+saves to a path, such as `:write-quit PATH` and `:write-buffer-close PATH`.
 
-`:write-all` saves the buffers it can, and then reports an error if a modified scratch buffer is
-left. With `--no-format`, or when `editor.auto-format` is `false`, it stops at the first buffer that
-cannot be written, and the buffers after it are not saved.
+`:write-all` saves every buffer it can, and then says which it could not save and why: a file that
+changed on disk, for example, or a modified scratch buffer.
 
 A read-only file shows `[readonly]` in the statusline. Writing to it is refused, with `!` too.
 
@@ -127,8 +128,8 @@ after-delay.timeout = 3000
 
 Auto-save writes every modified buffer that has a file. It does not format and does not run code
 actions. When the delay ends while you are in insert mode, the save happens when you leave insert
-mode. It never overwrites a file that changed on disk: it reports it, and buffers that are still to
-be saved in the same pass are left unsaved.
+mode. It never overwrites a file that changed on disk: it saves the other buffers and reports that
+one.
 
 `auto-save = true` under `[editor]` is short for turning on `focus-lost`.
 
@@ -137,10 +138,9 @@ be saved in the same pass are left unsaved.
 `:move PATH` renames the file and the buffer. If `PATH` is a directory, the file moves into it.
 Language servers are told of the move, so that they can update references.
 
-`:move` replaces a file that already exists at `PATH` without asking.
-
-`:move` refuses a bare file name such as `:move new.rs`. Write `:move ./new.rs`, or `:move!`, which
-also creates missing directories. A scratch buffer cannot be moved; write it instead.
+`:move` is refused when there is already a file at `PATH`, or when its directory does not exist.
+`:move!` replaces the file and creates missing directories. A scratch buffer cannot be moved; write
+it instead.
 
 The [file tree](file-tree.md) renames and moves too, and never replaces a file.
 
@@ -195,8 +195,9 @@ To read a file again in another encoding, set it and then reload:
 
 The labels are those of the [Encoding Standard](https://encoding.spec.whatwg.org).
 
-Saving in an encoding that lacks a character writes it as a numeric reference, such as `&#945;`,
-without a warning.
+Saving in an encoding that lacks a character of the buffer is refused. The message names the first
+such character and its line. `:write!` saves, and writes each of them as a numeric reference, such as
+`&#945;`.
 
 The line ending of an existing file is taken from its content, unless `.editorconfig` sets
 `end_of_line`. New files use `editor.default-line-ending`.
@@ -240,13 +241,12 @@ or `vx -w DIR`. Relative paths in commands start from it.
 | --- | --- |
 | `:show-directory`, `:pwd` | Shows the working directory |
 | `:change-current-directory DIR`, `:cd DIR` | Changes it. `~` is your home directory |
-| `:cd -- -` | Goes back to the previous working directory |
+| `:cd -` | Goes back to the previous working directory |
 | `:push-directory DIR`, `:pushd DIR` | Remembers the current directory, then changes to `DIR` |
 | `:pop-directory`, `:popd` | Returns to the directory last pushed |
 | `:show-directory-stack` | Lists the pushed directories |
 
-`:cd` needs a directory, and `:cd -` alone is refused; type `:cd -- -`. The stack keeps the last ten
-directories.
+`:cd` needs a directory. The stack keeps the last ten directories.
 
 The workspace root is the nearest directory, from the working directory upwards, that contains
 `.git`, `.svn`, `.jj` or `.vortex`. If there is none, it is the working directory itself. The file
@@ -273,4 +273,3 @@ Auto-save is in [`[editor.auto-save]`](../reference/configuration.md#editorauto-
   following the files.
 - In a terminal that does not report focus, or in tmux without `focus-events on`, files are checked
   only when you switch buffers and when you write.
-- Writing to another path, as in `:write other.txt`, does not check that path.

@@ -1476,3 +1476,30 @@ async fn practice_try() -> anyhow::Result<()> {
         .collect();
     test_key_sequences(&mut app, inputs, false).await
 }
+
+/// The keys of an attempt whose buffer was closed are not those of the next one.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_attempt_starts_without_the_keys_of_the_last() -> anyhow::Result<()> {
+    let (_dir, mut app) = setup();
+    test_key_sequences(
+        &mut app,
+        vec![
+            (
+                Some(":practice<ret>lll"),
+                Some(&|app| assert_eq!(keys(app), 3)),
+            ),
+            (Some(":bc<ret>"), None),
+            (
+                Some(":practice b<ret>"),
+                Some(&|app| {
+                    assert_eq!(keys(app), 0);
+                    let attempt = practice::attempt(&app.editor).unwrap();
+                    assert!(attempt.commands.is_empty(), "{:?}", attempt.commands);
+                }),
+            ),
+            (Some("l"), Some(&|app| assert_eq!(keys(app), 1))),
+        ],
+        false,
+    )
+    .await
+}

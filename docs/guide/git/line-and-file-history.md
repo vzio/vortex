@@ -146,8 +146,6 @@ colours are [theme scopes](../../reference/themes.md#scopes).
 ## Limitations
 
 - The lines are those of the buffer when the list opens. Later edits do not change the list.
-- A commit with an earlier date than one of its parents can be examined too early, and its lines are
-  then not followed further.
 - When two sides of a merge renamed the file differently, the lines are followed under the path of
   the side that reaches the common ancestor first.
 - In a shallow clone, the oldest commit available is marked `(added)`.
@@ -155,5 +153,3 @@ colours are [theme scopes](../../reference/themes.md#scopes).
   another side.
 - Resuming the list with `space '` after closing it shows what had been found. The search does not
   continue.
-- `ret` in a diff opens the file at the path it had in that commit. If it has been renamed since,
-  that path no longer exists.

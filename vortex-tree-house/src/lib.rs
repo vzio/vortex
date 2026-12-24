@@ -12,6 +12,7 @@ pub use crate::config::{read_query, LanguageConfig, LanguageLoader};
 pub use crate::injections_query::{InjectionLanguageMarker, InjectionsQuery};
 use crate::parse::LayerUpdateFlags;
 pub use crate::query_iter::{CapturedMatch, QueryMatchIter, QueryMatchIterEvent};
+pub use crate::rope_input::RopeInput;
 pub use crate::tree_cursor::TreeCursor;
 pub use tree_sitter;
 
@@ -22,6 +23,7 @@ mod injections_query;
 pub mod locals;
 mod parse;
 pub mod query_iter;
+mod rope_input;
 pub mod text_object;
 mod tree_cursor;
 
@@ -220,8 +222,8 @@ pub struct LayerData {
     /// The pattern of the parent's injections query whose matches are all in this layer, if it
     /// combines them.
     combined: Option<Pattern>,
-    /// A query gave up on matches of the text as it is ([`Cursor`]): the next change of the text has
-    /// all of it looked at again, as there is no telling where they are.
+    /// A query gave up on matches of the text as it is
+    /// ([`Cursor`](crate::incremental::Cursor)): the next change of the text has all of it looked at again, as there is no telling where they are.
     incomplete: bool,
     /// internal flags used during parsing to track incremental invalidation
     flags: LayerUpdateFlags,

@@ -29,7 +29,7 @@
 //!   info line and the export), `hidden` (kept, not drawn).
 //! - `#` starts a comment line.
 //!
-//! [`write`] puts items in slot order and relations sorted, so that a change makes a small diff,
+//! [`write()`] puts items in slot order and relations sorted, so that a change makes a small diff,
 //! and `parse` then `write` gives back what Vortex wrote. A line it doesn't understand is kept as
 //! it is, where it was (after the line before it), and reported ([`Problem`]); never dropped.
 
@@ -125,7 +125,7 @@ impl Diagram {
     }
 
     /// The problems of its kept lines, and of what it says (a relation to a path that isn't
-    /// an item), with their lines in the block as [`write`] writes it.
+    /// an item), with their lines in the block as [`write()`] writes it.
     pub fn problems(&self) -> Vec<Problem> {
         let text = write(self);
         let (_, problems) = parse(&text);

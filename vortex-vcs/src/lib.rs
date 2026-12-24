@@ -382,6 +382,25 @@ impl DiffProviderRegistry {
         })
     }
 
+    /// The path in HEAD of `file` as it was in commit `id`, through the renames since; `None` when
+    /// it was deleted, or HEAD doesn't come from that commit. Not for the main thread.
+    pub fn path_today(
+        &self,
+        cwd: &Path,
+        trust_full: bool,
+        id: &str,
+        file: &Path,
+    ) -> Result<Option<PathBuf>> {
+        self.first_ok(|provider| match provider {
+            #[cfg(feature = "git")]
+            DiffProvider::Git => git::path_today(cwd, trust_full, id, file),
+            DiffProvider::None => {
+                let _ = (cwd, trust_full, id, file);
+                bail!("No diff support compiled in")
+            }
+        })
+    }
+
     /// The versions of `file` from commit `pin` to HEAD (a Folio document's pin): at the pin, then
     /// at each commit of HEAD's first-parent line after it that changed the file; the pin's and
     /// HEAD's alone when the pin isn't on that line.
@@ -426,6 +445,19 @@ impl DiffProviderRegistry {
         self.first_ok(|provider| provider.conflicted_files(cwd, trust_full))
     }
 
+    /// An error that says why when `file` has an unresolved merge conflict: its hunks can't be
+    /// staged or unstaged, nor can it be unstaged.
+    pub fn no_conflict(&self, file: &Path, trust_full: bool) -> Result<()> {
+        self.first_ok(|provider| match provider {
+            #[cfg(feature = "git")]
+            DiffProvider::Git => git::stage::no_conflict(file, trust_full),
+            DiffProvider::None => {
+                let _ = (file, trust_full);
+                bail!("No diff support compiled in")
+            }
+        })
+    }
+
     /// The version of `file` in the index (as it would be checked out), `None` when the file
     /// isn't in the index.
     pub fn index_file(&self, file: &Path, trust_full: bool) -> Result<Option<Vec<u8>>> {
@@ -441,6 +473,12 @@ impl DiffProviderRegistry {
         trust_full: bool,
     ) -> Result<()> {
         self.first_ok(|provider| provider.set_index_file(file, contents, trust_full))
+    }
+
+    /// Stages all of `file` as it is on disk, as `git add` does. Refused for a file with an
+    /// unresolved merge conflict that still has conflict markers.
+    pub fn stage_file(&self, file: &Path, trust_full: bool) -> Result<()> {
+        self.first_ok(|provider| provider.stage_file(file, trust_full))
     }
 
     /// Sets the index version of `file` to its HEAD version, or removes it from the index when
@@ -688,6 +726,14 @@ impl DiffProvider {
         match self {
             #[cfg(feature = "git")]
             Self::Git => git::stage::set_index_file(file, contents, trust_full),
+            Self::None => bail!("no git support"),
+        }
+    }
+
+    fn stage_file(&self, file: &Path, trust_full: bool) -> Result<()> {
+        match self {
+            #[cfg(feature = "git")]
+            Self::Git => git::stage::stage_file(file, trust_full),
             Self::None => bail!("no git support"),
         }
     }

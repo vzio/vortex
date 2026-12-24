@@ -391,7 +391,7 @@ impl Document {
         } else {
             false
         };
-        self.bookmarks.left(from);
+        self.bookmarks.moved(from);
         self.bookmarks.arrive(history.current_revision());
         self.history.set(history);
 
@@ -484,7 +484,7 @@ impl Document {
                 success = true;
             }
         }
-        self.bookmarks.left(from);
+        self.bookmarks.moved(from);
         let to = self.get_current_revision();
         self.bookmarks.arrive(to);
         if success {

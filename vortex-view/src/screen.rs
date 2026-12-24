@@ -741,7 +741,7 @@ impl Editor {
         self.focus_moved(from);
     }
 
-    /// What the window `id` shows, for [`Self::focus_moved`].
+    /// What the window `id` shows, for `Self::focus_moved`.
     pub fn window_content(&self, id: ViewId) -> Option<Content> {
         match self.tree.window(id)? {
             crate::tree::Window::Text(view) => Some(Content::Text(view.doc)),

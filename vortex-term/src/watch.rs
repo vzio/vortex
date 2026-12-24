@@ -31,7 +31,10 @@ use anyhow::{bail, Context as _};
 use tui::text::Span;
 use vortex_core::Selection;
 use vortex_event::register_hook;
-use vortex_vcs::FileChange;
+use vortex_vcs::{
+    staging::{self, LineHunk},
+    FileChange,
+};
 use vortex_view::input::{MouseButton, MouseEventKind};
 use vortex_view::{
     editor::{Action, ChangesConfig},
@@ -1045,7 +1048,7 @@ fn rejected_row(path: &Path, change: &Rejected) -> ChangeRow {
         .iter()
         .map(|line| line.trim_end_matches(['\n', '\r']))
         .collect();
-    let line_hunk = vortex_vcs::staging::LineHunk {
+    let line_hunk = LineHunk {
         before: 0..removed.len() as u32,
         after: 0..added.len() as u32,
     };
@@ -1090,7 +1093,17 @@ pub fn open_changes(editor: &mut Editor, compositor: &mut Compositor) {
     }
     let rows = session_rows(editor, session);
     // the totals on the picker's prompt row, not in the status line
-    let totals = changes::Totals::of(&rows);
+    let mut totals = changes::Totals::of(&rows);
+    // as the bar does: a lockfile or binary file is one of the files and none of the changes
+    totals.changes -= rows
+        .iter()
+        .filter(|row| {
+            row.is_change()
+                && session
+                    .file(row.change.path())
+                    .is_some_and(|file| file.quiet != Quiet::No)
+        })
+        .count();
     let cwd = vortex_stdx::env::current_working_dir();
     let enter = |cx: &mut Context, row: &ChangeRow| {
         if !open_row(cx.editor, row, Action::Replace) {
@@ -1210,11 +1223,24 @@ fn checked_text(
     Ok(text)
 }
 
-fn line_hunk(hunk: &SessionHunk) -> vortex_vcs::staging::LineHunk {
-    vortex_vcs::staging::LineHunk {
+fn line_hunk(hunk: &SessionHunk) -> LineHunk {
+    LineHunk {
         before: hunk.before.clone(),
         after: hunk.after.clone(),
     }
+}
+
+/// The text of `path` when the watch started, `None` when there was no such file.
+fn base_text(editor: &Editor, path: &Path) -> anyhow::Result<Option<String>> {
+    let session = editor.watch.session.as_ref().context("no watch session")?;
+    let Some(bytes) = session.baseline.get(path) else {
+        return Ok(None);
+    };
+    let text = std::str::from_utf8(&bytes).map_err(|_| {
+        let shown = crate::yank_place::shown_path(path, false);
+        anyhow::anyhow!("{shown} was binary")
+    })?;
+    Ok(Some(text.to_string()))
 }
 
 /// `a` in watch mode: accepts the current change: stages its hunks, as staging a hunk in the
@@ -1223,6 +1249,7 @@ pub(crate) fn accept(editor: &mut Editor) {
     let result = current_change(editor).and_then(|(target, hunks)| {
         let work = checked_text(editor, &target, &hunks)?;
         let path = &target.path;
+        let base = base_text(editor, path)?.unwrap_or_default();
         let trust_full = trust_full(editor, path.parent().unwrap_or(path));
         let index = editor
             .diff_providers
@@ -1233,7 +1260,7 @@ pub(crate) fn accept(editor: &mut Editor) {
             .transpose()?;
         let index_text = index.as_deref().unwrap_or("");
         let staged = hunks.iter().fold(index_text.to_string(), |index, hunk| {
-            vortex_vcs::staging::stage_hunk(&index, &work, &line_hunk(hunk))
+            staging::stage_hunk(&base, &index, &work, &line_hunk(hunk))
         });
         if index.is_none() || staged != index_text {
             editor
@@ -1272,20 +1299,9 @@ pub(crate) fn reject(editor: &mut Editor) -> anyhow::Result<Rejection> {
     let work = checked_text(editor, &target, &hunks)?;
     let path = target.path.clone();
     let shown = crate::yank_place::shown_path(&path, false);
-    let baseline = editor
-        .watch
-        .session
-        .as_ref()
-        .context("no watch session")?
-        .baseline
-        .clone();
-    let base = baseline.get(&path);
-    let base_text = match base.as_deref() {
-        Some(bytes) => std::str::from_utf8(bytes)
-            .map_err(|_| anyhow::anyhow!("{shown} was binary"))?
-            .to_string(),
-        None => String::new(),
-    };
+    let base = base_text(editor, &path)?;
+    let created = base.is_none();
+    let base_text = base.unwrap_or_default();
     // staged: the index has those lines
     let trust_full = trust_full(editor, path.parent().unwrap_or(&path));
     let index = editor.diff_providers.index_file(&path, trust_full)?;
@@ -1295,7 +1311,8 @@ pub(crate) fn reject(editor: &mut Editor) -> anyhow::Result<Rejection> {
     {
         let staged = hunks
             .iter()
-            .all(|hunk| vortex_vcs::staging::revert_hunk(index, &work, &line_hunk(hunk)) == work);
+            .map(line_hunk)
+            .all(|hunk| staging::revert_hunk(&base_text, index, &work, &hunk) == work);
         anyhow::ensure!(
             !staged,
             "{} is staged: unstage it first",
@@ -1304,9 +1321,9 @@ pub(crate) fn reject(editor: &mut Editor) -> anyhow::Result<Rejection> {
     }
     // from the last hunk up, so that the lines of those above stay where they are
     let reverted = hunks.iter().rev().fold(work.clone(), |text, hunk| {
-        vortex_vcs::staging::revert_hunk(&base_text, &text, &line_hunk(hunk))
+        staging::undo_hunk(&base_text, &text, &line_hunk(hunk))
     });
-    if base.is_none() && reverted.is_empty() {
+    if created && reverted.is_empty() {
         return Ok(Rejection::ConfirmDelete(path));
     }
     anyhow::ensure!(reverted != work, "{shown} has nothing to reject there");

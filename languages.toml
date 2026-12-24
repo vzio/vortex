@@ -2058,7 +2058,7 @@ indent = { tab-width = 2, unit = "  " }
 
 [[grammar]]
 name = "perl"
-source = { git = "https://github.com/tree-sitter-perl/tree-sitter-perl", rev = "72a08a496a23212f23802490ef6f4700d68cfd0e" }
+source = { git = "https://github.com/tree-sitter-perl/tree-sitter-perl", rev = "67887d64e479493888dba5a4daae4be5a84e8218" }
 
 [[language]]
 name = "embedded-perl"
@@ -4861,7 +4861,7 @@ formatter = {command = "koto", args = ["--format"]}
 
 [[grammar]]
 name = "koto"
-source = { git = "https://github.com/koto-lang/tree-sitter-koto", rev = "633744bca404ae4edb961a3c2d7bc947a987afa4" }
+source = { git = "https://github.com/koto-lang/tree-sitter-koto", rev = "e8d41cbaca867aa1b0213e1fc1caeaf593da7bf7" }
 
 [[language]]
 name = "gpr"
@@ -5022,7 +5022,7 @@ language-servers = ["sourcepawn-studio"]
 
 [[grammar]]
 name = "sourcepawn"
-source = { git = "https://github.com/nilshelmig/tree-sitter-sourcepawn", rev = "5a8fdd446b516c81e218245c12129c6ad4bccfa2" }
+source = { git = "https://github.com/nilshelmig/tree-sitter-sourcepawn", rev = "2ef2d389c29b952f8b23909783f7d3c7972046f5" }
 
 [[grammar]]
 name = "vim"

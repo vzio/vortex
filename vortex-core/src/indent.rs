@@ -6,6 +6,8 @@ use std::{
 use tree_house::TREE_SITTER_MATCH_LIMIT;
 use vortex_stdx::rope::RopeSliceExt;
 
+use tree_house::RopeInput;
+
 use crate::{
     chars::{char_is_line_ending, char_is_whitespace},
     graphemes::{grapheme_width, tab_width_at},
@@ -13,7 +15,7 @@ use crate::{
     tree_sitter::{
         self,
         query::{InvalidPredicateError, UserPredicate},
-        Capture, Grammar, InactiveQueryCursor, Node, Pattern, Query, QueryMatch, RopeInput,
+        Capture, Grammar, InactiveQueryCursor, Node, Pattern, Query, QueryMatch,
     },
     Position, Rope, RopeSlice, Syntax, Tendril,
 };
@@ -842,7 +844,8 @@ fn init_indent_query<'a, 'b>(
             .unwrap_or(byte_pos + 1);
         let query_range = deepest_preceding
             .as_ref()
-            .map(|prec| prec.byte_range().end - 1..upper)
+            // (a node can be empty, at the very start of the text)
+            .map(|prec| prec.byte_range().end.saturating_sub(1)..upper)
             .unwrap_or(byte_pos..upper);
 
         let query_result = query_indents(query, root, text, query_range, new_line_byte_pos);

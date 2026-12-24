@@ -7,7 +7,7 @@
 //!   will name it in a saved Folio) and the [`Link`]s found among them. Each item keeps the last
 //!   facts its card showed and its place on the page ([`Slot`]): automatic for now, kept so that
 //!   a later editor can store places moved by hand. Nothing in it is tied to a screen.
-//! - **Relations** ([`relations`]): every edge of the graph between two items both on the
+//! - **Relations** ([`relations()`]): every edge of the graph between two items both on the
 //!   Folio, and nothing else. An edge counts for the innermost item that holds each of its ends
 //!   (a reference made inside a function on the Folio is the function's, else its file's), as
 //!   `imports` (a file imports a file or a package), `calls` (a function calls a function),
@@ -22,7 +22,7 @@
 //!   new item goes right of what it uses... left of what uses it, near the rows of its
 //!   neighbours; one with no relation, in the column with the fewest cards. Weight comes second:
 //!   new items take their rows heaviest first (relations on the Folio; without any, lines).
-//! - **Drawing** ([`page`], [`view`]): cards of one size (full when there are very few and they
+//! - **Drawing** ([`page`], [`view()`]): cards of one size (full when there are very few and they
 //!   fit, compact otherwise), lines sharp and orthogonal routed around the cards (a search over
 //!   the cells that pays for bends, crossings and running along another line, but not for
 //!   sharing a trunk with a line from the same card or to the same card), an arrow toward what is

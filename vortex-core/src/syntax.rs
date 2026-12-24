@@ -22,9 +22,9 @@ use tree_house::{
     query_iter::QueryIter,
     tree_sitter::{
         query::{InvalidPredicateError, UserPredicate},
-        Capture, Grammar, InactiveQueryCursor, InputEdit, Node, Pattern, Query, RopeInput, Tree,
+        Capture, Grammar, InactiveQueryCursor, InputEdit, Node, Pattern, Query, Tree,
     },
-    Error, InjectionLanguageMarker, LanguageConfig as SyntaxConfig, Layer,
+    Error, InjectionLanguageMarker, LanguageConfig as SyntaxConfig, Layer, RopeInput,
 };
 use vortex_loader::grammar::get_language;
 use vortex_stdx::rope::RopeSliceExt as _;
@@ -554,6 +554,12 @@ impl Syntax {
     pub fn new(source: RopeSlice, language: Language, loader: &Loader) -> Result<Self, Error> {
         let inner = tree_house::Syntax::new(source, language, PARSE_TIMEOUT, loader)?;
         Ok(Self { inner })
+    }
+
+    /// See [`tree_house::Syntax::gave_up`]. For tests.
+    #[doc(hidden)]
+    pub fn gave_up(&self) -> bool {
+        self.inner.gave_up()
     }
 
     pub fn update(

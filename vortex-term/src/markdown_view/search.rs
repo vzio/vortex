@@ -142,7 +142,7 @@ impl MarkdownView {
 }
 
 pub(super) fn compile(query: &str) -> Result<Regex, vortex_core::regex::Error> {
-    let insensitive = !query.chars().any(char::is_uppercase);
+    let insensitive = !vortex_core::search::has_uppercase(query);
     RegexBuilder::new(query)
         .case_insensitive(insensitive)
         .build()

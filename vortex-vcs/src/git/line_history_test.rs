@@ -727,3 +727,74 @@ fn the_file_history_stops_when_asked_to() {
     .unwrap();
     assert_eq!(seen, 2);
 }
+
+/// A commit dated later than one of its children is reached through the other child first: the
+/// lines that come late are followed too, and a commit is listed once.
+#[test]
+fn lines_that_reach_a_commit_late_are_followed() {
+    let repo = Repo::new();
+    let mid = ["a", "b", "c", "d"];
+    let file = |first: &[&'static str], last: &[&'static str]| -> Vec<&'static str> {
+        [first, &mid, last].concat()
+    };
+    repo.commit_lines("base", FILE, &file(&["one"], &["five"]));
+    repo.minute.set(9);
+    repo.commit_lines("change five", FILE, &file(&["one"], &["five v2"]));
+    repo.git(&["checkout", "-q", "-b", "early"]);
+    repo.minute.set(4);
+    repo.commit_lines("drop one, early", FILE, &file(&[], &["five v2"]));
+    repo.git(&["checkout", "-q", "main"]);
+    repo.minute.set(19);
+    repo.commit_lines("drop five", FILE, &file(&["one"], &[]));
+    repo.minute.set(29);
+    repo.git(&["merge", "-q", "--no-ff", "--no-commit", "early"]);
+    repo.commit_lines("keep both", FILE, &file(&["one"], &["five v2"]));
+
+    let walk = repo.walk(FILE, vec![0..1, 5..6]);
+    assert_eq!(walk.summaries(), ["keep both", "change five", "base"]);
+}
+
+#[test]
+fn lines_without_others() {
+    use super::line_history::without;
+    assert_eq!(without(vec![0..10], &[]), [0..10]);
+    assert_eq!(without(vec![0..10], &[0..10]), []);
+    assert_eq!(without(vec![0..10], &[2..4, 6..12]), [0..2, 4..6]);
+    assert_eq!(without(vec![0..3, 5..8], &[2..6]), [0..2, 6..8]);
+    assert_eq!(without(vec![4..6], &[0..4, 6..9]), [4..6]);
+}
+
+#[test]
+fn the_path_of_an_old_file_today() {
+    let repo = Repo::new();
+    let lines = long_lines();
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    repo.commit_lines("add", "old.rs", &lines);
+    let first = repo.git(&["rev-parse", "HEAD"]).trim().to_string();
+    let today = |id: &str, file: &str| {
+        super::path_today(
+            &repo.path().canonicalize().unwrap(),
+            true,
+            id,
+            &repo.abs(file),
+        )
+        .unwrap()
+    };
+    assert_eq!(today(&first, "old.rs"), Some(repo.abs("old.rs")));
+
+    // renamed twice, once on a branch that was merged
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    std::fs::create_dir_all(repo.path().join("src")).unwrap();
+    repo.git(&["mv", "old.rs", "src/new.rs"]);
+    repo.commit("rename");
+    repo.git(&["checkout", "-q", "main"]);
+    repo.commit_lines("unrelated", "other.rs", &["x"]);
+    repo.merge("merge", "side", None);
+    repo.git(&["mv", "src/new.rs", "src/newest.rs"]);
+    repo.commit("rename again");
+    assert_eq!(today(&first, "old.rs"), Some(repo.abs("src/newest.rs")));
+
+    repo.git(&["rm", "-q", "src/newest.rs"]);
+    repo.commit("delete");
+    assert_eq!(today(&first, "old.rs"), None);
+}

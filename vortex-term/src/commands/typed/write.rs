@@ -42,6 +42,9 @@ pub(super) fn write_impl(
     }
     let (view, doc) = current!(cx.editor);
     let (view_id, doc_id) = (view.id, doc.id());
+    // refused before anything of the buffer changes, and before `:wq` goes on to quit
+    doc.check_save(path.map(Path::new), options.force)?;
+    cx.editor.saving.take_error(doc_id);
     vortex_event::dispatch(BeforeSave {
         doc: doc_id,
         view: view_id,
@@ -132,7 +135,7 @@ fn format_and_save(
         }
         if let Err(err) = editor.save(doc_id, path, force) {
             editor.saving.forget_note(doc_id);
-            editor.set_error(format!("Error saving: {}", err));
+            editor.set_error(err.to_string());
         }
     }
     fmt_job
@@ -194,6 +197,8 @@ pub(super) fn write_buffer_close(
         return Ok(());
     }
 
+    // the buffer that is written, whichever path it is written to
+    let doc_id = view!(cx.editor).doc;
     write_impl(
         cx,
         args.first(),
@@ -204,8 +209,7 @@ pub(super) fn write_buffer_close(
         },
     )?;
 
-    let document_ids = buffer_gather_paths_impl(cx.editor, args);
-    buffer_close_by_ids_impl(cx, &document_ids, false)
+    buffer_close_by_ids_impl(cx, &[doc_id], false)
 }
 
 pub(super) fn force_write_buffer_close(
@@ -217,6 +221,8 @@ pub(super) fn force_write_buffer_close(
         return Ok(());
     }
 
+    // the buffer that is written, whichever path it is written to
+    let doc_id = view!(cx.editor).doc;
     write_impl(
         cx,
         args.first(),
@@ -227,8 +233,7 @@ pub(super) fn force_write_buffer_close(
         },
     )?;
 
-    let document_ids = buffer_gather_paths_impl(cx.editor, args);
-    buffer_close_by_ids_impl(cx, &document_ids, false)
+    buffer_close_by_ids_impl(cx, &[doc_id], false)
 }
 
 pub(super) fn write_quit(
@@ -283,11 +288,12 @@ pub struct WriteAllOptions {
     pub code_actions: bool,
 }
 
+/// Writes every buffer it can, then fails with why the others could not be written.
 pub fn write_all_impl(
     cx: &mut compositor::Context,
     options: WriteAllOptions,
 ) -> anyhow::Result<()> {
-    let mut errors: Vec<&'static str> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
     // buffers that are not modified are brought up to date instead of overwritten
     if !options.force {
         crate::handlers::disk::check_all(cx.editor);
@@ -298,8 +304,7 @@ pub fn write_all_impl(
             continue;
         };
         if let Err(err) = file.write_with_all(cx.editor, screen, options.force) {
-            cx.editor.set_error(format!("{name}: {err}"));
-            errors.push("cannot write a hex view");
+            errors.push(format!("{name}: {err}"));
         }
     }
     let config = cx.editor.config();
@@ -317,7 +322,7 @@ pub fn write_all_impl(
             }
             if doc.path().is_none() {
                 if options.write_scratch {
-                    errors.push("cannot write a buffer without a filename");
+                    errors.push("cannot write a buffer without a filename".to_string());
                 }
                 return None;
             }
@@ -328,7 +333,13 @@ pub fn write_all_impl(
         })
         .collect();
 
+    let mut written = Vec::with_capacity(saves.len());
     for (doc_id, target_view) in saves {
+        let doc = doc_mut!(cx.editor, &doc_id);
+        if let Err(err) = doc.check_save(None, options.force) {
+            errors.push(err.to_string());
+            continue;
+        }
         vortex_event::dispatch(BeforeSave {
             doc: doc_id,
             view: target_view,
@@ -367,16 +378,22 @@ pub fn write_all_impl(
 
         if let Some(job) = job {
             cx.jobs.add(job);
-        } else {
-            cx.editor.save::<PathBuf>(doc_id, None, force)?;
+        } else if let Err(err) = cx.editor.save::<PathBuf>(doc_id, None, force) {
+            errors.push(err.to_string());
+            continue;
         }
+        written.push(doc_id);
     }
 
-    if !errors.is_empty() && !options.force {
-        bail!("{:?}", errors);
+    if errors.is_empty() {
+        return Ok(());
     }
-
-    Ok(())
+    let errors = errors.join("; ");
+    // the buffers that are written say so later, which would hide the error
+    for doc_id in written {
+        cx.editor.saving.say_error(doc_id, errors.clone());
+    }
+    bail!(errors)
 }
 
 pub(super) fn write_all(

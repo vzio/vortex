@@ -6,7 +6,7 @@ lesson = """
 `<space>=` shows the changes since the last commit side by side, and `n` and
 `N` jump between its hunks the way they jump between matches. `r` puts the
 hunk you are on back as it was committed (`R` the whole file); a revert is an
-edit, so `u` in the buffer brings it back. This diff view is this fork's.
+edit, so `u` in the buffer brings it back.
 """
 language = "python"
 base = '''

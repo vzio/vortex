@@ -333,6 +333,11 @@ async fn the_session_has_only_the_changes_made_since_the_watch_started() {
         rows.iter().all(|row| !row.contains("before the watch")),
         "{rows:#?}"
     );
+    // its keys say what Enter does here: it goes to the change, there is no diff
+    session.keys("?").await;
+    let help = super::git_log::screen_rows(&session.app).join("\n");
+    assert!(help.contains("go to the change"), "{help}");
+    assert!(!help.contains("the diff"), "{help}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -485,6 +490,19 @@ async fn a_lockfile_is_listed_collapsed_and_neither_followed_nor_counted() {
     assert_eq!(rows.len(), 3, "{rows:#?}");
     assert!(rows[0].contains("Cargo.lock"), "{rows:#?}");
     assert!(rows[1].contains("a.txt"), "{rows:#?}");
+    // and its totals count what the bar counts: a file, but no change
+    // (the end of the line is cut on this narrow list)
+    assert!(session.on_screen("this session: 1 change in 2 file"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn clearing_without_a_watch_session_says_that_there_is_none() {
+    let Some(_) = enter("clearing_without_a_watch_session_says_that_there_is_none") else {
+        return;
+    };
+    let mut session = Session::new();
+    session.keys(":watch-clear<ret>").await;
+    assert_eq!(status(&session.app), "'watch-clear': no watch session");
 }
 
 // 4. Bursts

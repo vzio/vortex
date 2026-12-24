@@ -314,8 +314,9 @@ Each key opens a prompt, with completion on `tab` and a history of its own. `|`,
 the selection to the command as its input. `!` and `A-!` run the command once and give every
 selection the same output.
 
-If the selection does not end with a line break, one at the end of the output is removed. A command
-that fails and prints nothing to its error output stops `|`, `A-|`, `!` and `A-!` with a message.
+The output is the standard output: what the command writes to its error output is left out. If the
+selection does not end with a line break, one at the end of the output is removed. A command that
+fails changes nothing, and its error output is the message.
 
 A command line is [expanded](../reference/commands.md) before it runs: `%{buffer_name}` is the
 file's name. Write `%%` for a percent sign, as in `date +%%F`.
@@ -346,7 +347,4 @@ The tables [`[editor.auto-pairs]`](../reference/configuration.md#editing) and
 - Moving lines does not change their indentation to suit the new place.
 - If a file has no final line ending, a selection that ends on the line break of the line that
   becomes the last one is shortened by it.
-- If a shell command writes anything to its error output, that text is used in place of its normal
-  output, even when the command succeeds. When it fails with such a message, `|`, `!` and `A-!` put
-  the message into your text, and `$` keeps the selection. Use `u` to undo.
 - `=` works with one selection only, and needs a language server that formats ranges.

@@ -1,7 +1,7 @@
 use anyhow::{bail, Context, Result};
 use arc_swap::ArcSwap;
 use gix::filter::plumbing::driver::apply::Delay;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -41,12 +41,14 @@ mod line_history;
 mod log;
 pub mod stage;
 pub mod summary;
+mod today;
 mod trail;
 
 pub use file_history::for_each_file_commit;
 pub use history::{for_each_commit_files, head_id};
 pub use line_history::for_each_line_commit;
 pub use log::for_each_log_entry;
+pub use today::path_today;
 pub use trail::file_trail;
 
 #[inline]
@@ -429,7 +431,9 @@ fn open_repo(path: &Path, trust_full: bool) -> Result<ThreadSafeRepository> {
         dot_git_only: true,
         ..Default::default()
     };
-    let (repo_path, _trust_from_ownership) = gix::discover::upwards_opts(path, discover_options)
+    // the directory of a deleted file may be gone with it
+    let dir = path.ancestors().find(|dir| dir.is_dir()).unwrap_or(path);
+    let (repo_path, _trust_from_ownership) = gix::discover::upwards_opts(dir, discover_options)
         .context("failed to discover git repo")?;
     let (git_dir, _work_dir) = repo_path.into_repository_and_work_tree_directories();
 
@@ -489,6 +493,40 @@ fn status(repo: &Repository, f: impl Fn(Result<FileChange>) -> bool) -> Result<(
             }
         }
     }
+
+    // A file that one side of a merge removed has no version of ours in the index: it is found as
+    // a conflict, and in the working tree as a file the index doesn't know.
+    let conflicts: HashSet<PathBuf> = unstaged
+        .iter()
+        .filter(|change| matches!(change, FileChange::Conflict { .. }))
+        .map(|change| change.path().to_path_buf())
+        .collect();
+    // Nor is a file that HEAD has the new place of another: it was removed from the index only.
+    let mut alone = Vec::with_capacity(unstaged.len());
+    for change in unstaged {
+        match change {
+            FileChange::Untracked { path } if conflicts.contains(&path) => {}
+            FileChange::Renamed { from_path, to_path } if conflicts.contains(&to_path) => {
+                alone.push(FileChange::Deleted { path: from_path });
+            }
+            FileChange::Renamed { from_path, to_path } if staged.contains_key(&to_path) => {
+                alone.push(FileChange::Deleted { path: from_path });
+                alone.push(FileChange::Untracked { path: to_path });
+            }
+            // what was staged of the file before it moved: compared to HEAD, it is one change
+            FileChange::Renamed { from_path, to_path } => {
+                alone.push(match staged.remove(&from_path) {
+                    Some(FileChange::Added { .. }) => FileChange::Untracked { path: to_path },
+                    Some(FileChange::Renamed { from_path, .. }) => {
+                        FileChange::Renamed { from_path, to_path }
+                    }
+                    _ => FileChange::Renamed { from_path, to_path },
+                });
+            }
+            change => alone.push(change),
+        }
+    }
+    let unstaged = alone;
 
     for change in unstaged {
         let change = match staged.remove(change.path()) {

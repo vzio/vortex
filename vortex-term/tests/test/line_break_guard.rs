@@ -1,7 +1,7 @@
 //! Guard for "a line break is a space you can see": every command that inserts or replaces text,
 //! run with the cursor on a line break, on text, on an empty line and on the break of a line that
-//! ends in whitespace. Nothing may land at the start of the next line (`cd` below), except where a
-//! row says otherwise. Run with `--nocapture` to see the table.
+//! ends in whitespace. Nothing may land at the start of the next line (`cd` below), except from the
+//! commands that replace the break. Run with `--nocapture` to see the table.
 //!
 //! Registers: the app is built first and the registers `"` and `+` are filled directly
 //! (`app.editor.registers.write`) before any key is sent, so the cursor and the markup of the
@@ -17,10 +17,8 @@ const PLACES: [(&str, &str); 4] = [
 ];
 
 /// (name, keys, [result at break, text, empty line, ws-break]).
-/// Left as they are, pending the owner's decision (recorded, not endorsed): `c` and `R` on a
-/// break replace the break itself, so the lines are joined (`R` also on an empty line and after
-/// whitespace, `c` after whitespace); see `known` below. `ms(` on a lone break puts an empty
-/// pair before it.
+/// `c` and `R` on a break replace it, which joins the lines, as `d` does (see [`joins`]); `c` on
+/// an empty line keeps its break. `ms(` on a lone break puts an empty pair before it.
 #[rustfmt::skip]
 const ROWS: &[(&str, &str, [&str; 4])] = &[
     ("p",       "p",             ["ab ZZ\ncd\n", "abZZ\ncd\n", "ab\nZZ\ncd\n", "ab ZZ\ncd\n"]),
@@ -35,6 +33,15 @@ const ROWS: &[(&str, &str, [&str; 4])] = &[
     ("space P", "<space>P",      ["abZZ\ncd\n", "aZZb\ncd\n", "ab\nZZ\ncd\n", "ab ZZ\ncd\n"]),
     ("a C-r",   "a<C-r>\"<esc>", ["ab ZZ\ncd\n", "abZZ\ncd\n", "ab\nZZ\ncd\n", "ab ZZ\ncd\n"]),
 ];
+
+/// Whether a command replaces the break it is on, and so joins the lines.
+fn joins(name: &str, place: &str) -> bool {
+    match name {
+        "R" => place != "text",
+        "c X" => matches!(place, "break" | "ws-break"),
+        _ => false,
+    }
+}
 
 async fn run(start: &str, keys: &str) -> anyhow::Result<String> {
     let mut app = AppBuilder::new().with_input_text(start).build()?;
@@ -66,10 +73,8 @@ async fn no_command_puts_text_at_the_start_of_the_next_line() -> anyhow::Result<
             if got != expected[i] {
                 failures.push(format!("{name} @ {place}: {got:?} != {:?}", expected[i]));
             }
-            // recorded behaviour that touches the next line (see ROWS), not asserted as good
-            let known = matches!((*name, i), ("c X", 0 | 3) | ("R", 0 | 2 | 3));
-            if !known && !got.contains("\ncd\n") {
-                failures.push(format!("{name} @ {place}: next line changed: {got:?}"));
+            if got.contains("\ncd\n") == joins(name, place) {
+                failures.push(format!("{name} @ {place}: the next line: {got:?}"));
             }
         }
     }

@@ -9,7 +9,7 @@ use tree_house::{
     tree_sitter::{InputEdit, Point},
     Language, Syntax,
 };
-use vortex_core::{config::default_lang_loader, syntax::Loader, Rope, RopeSlice};
+use vortex_core::{config::default_lang_loader, syntax::Loader, Rope};
 
 /// Doc comments (Markdown in one layer of many pieces), macros and strings with injections.
 const RUST: &str = r##"
@@ -249,17 +249,13 @@ fn check(loader: &Loader, language: &str, source: &str) {
     let language_id = loader.language_for_name(language).unwrap();
     for seed in 1..=4 {
         let mut random = Random(0x9e37_79b9_7f4a_7c15 ^ (seed << 32));
-        let mut rope = Rope::from(source);
-        // In one piece: the predicates of the queries (`#eq?`) don't find a word that is in two
-        // chunks of a rope, and where these end isn't the same from one edit to the next.
-        let mut text = source.to_string();
-        let mut syntax =
-            Syntax::new(RopeSlice::from(&*text), language_id, timeout, loader).unwrap();
-        let mut at = random.below(rope.len_chars());
+        let mut text = Rope::from(source);
+        let mut syntax = Syntax::new(text.slice(..), language_id, timeout, loader).unwrap();
+        let mut at = random.below(text.len_chars());
         for step in 0..60 {
-            let edits = edit(&mut rope, &mut at, &mut random);
-            let before = std::mem::replace(&mut text, rope.to_string());
-            let (old, new) = (RopeSlice::from(&*before), RopeSlice::from(&*text));
+            let before = text.clone();
+            let edits = edit(&mut text, &mut at, &mut random);
+            let (old, new) = (before.slice(..), text.slice(..));
             syntax.update(old, new, timeout, &edits, loader).unwrap();
             if let Some(stale) = syntax.stale(new, loader) {
                 panic!("{language}, seed {seed}, step {step}: {edits:?} in\n{before}\n{stale}");
@@ -459,6 +455,17 @@ fn an_update_forgets_the_old_name_of_a_parameter() {
     edited.edit(&[(10, 10, "z")]);
 }
 
+/// The grammar of Markdown's emphasis looks ahead for its end, and lost it here when it started
+/// from the old tree.
+#[test]
+fn emphasis_stays_while_its_text_is_typed() {
+    let loader = loader_with_scopes();
+    let mut edited = Edited::new(&loader, "markdown", " *d*\n```");
+    edited.edit(&[(2, 3, "")]);
+    edited.edit(&[(2, 2, "{}")]);
+    edited.edit(&[(3, 3, "()")]);
+}
+
 /// The budget of typing: what a key costs must not come back to the size of the file. Times, but
 /// of one run: the trees of the whole file against the median update after a typed character.
 #[test]
@@ -509,4 +516,48 @@ fn a_key_in_a_big_file_costs_a_small_part_of_its_parse() {
         update * FIT < whole,
         "a key takes {update:?}, the parse of the whole file {whole:?}"
     );
+}
+
+/// The queries compare words with the text (`#eq?`, `#any-of?`): a word that begins in one chunk
+/// of the rope and ends in the next is the same word.
+#[test]
+fn a_word_over_the_end_of_a_chunk_is_found() {
+    let loader = loader_with_scopes();
+    loader.set_scopes(vec!["variable.builtin".to_string()]);
+    let source = "self.x = 1\n".repeat(1000);
+    let edited = Edited::new(&loader, "python", &source);
+    assert!(edited.text.chunks().count() > 5);
+    let found = edited.highlights(&edited.syntax);
+    let found = found.iter().filter(|(_, active)| !active.is_empty());
+    assert_eq!(found.count(), 1000);
+}
+
+/// Parses `text`, which a scanner that goes on for ever at its end never finishes. No time limit of
+/// the parser stops one.
+fn ends(language: &'static str, text: &'static str) {
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        Edited::new(&loader_with_scopes(), language, text);
+        done.send(()).unwrap();
+    });
+    let parsed = wait.recv_timeout(Duration::from_secs(30));
+    assert!(
+        parsed.is_ok(),
+        "the {language} grammar doesn't come to an end"
+    );
+}
+
+#[test]
+fn a_comment_at_the_end_of_a_perl_file_ends() {
+    ends("perl", "foo # x");
+}
+
+#[test]
+fn a_quote_at_the_end_of_a_koto_file_ends() {
+    ends("koto", "x =\n  'a");
+}
+
+#[test]
+fn a_comment_at_the_end_of_a_sourcepawn_macro_ends() {
+    ends("sourcepawn", "#define A b /* c");
 }

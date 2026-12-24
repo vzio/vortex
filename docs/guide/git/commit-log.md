@@ -25,7 +25,8 @@ Move to a commit and press `ret` to list its changes, then `ret` on a change to 
 
 `space l` and `:git-log` open the log, in normal mode, with the cursor on the first row, the
 [uncommitted changes](uncommitted-changes.md). The command for a key binding is `commit_picker`.
-Press `?` to list the keys.
+Press `?` to list the keys. Outside a git repository the log does not open, and the message reads
+`Not in a git repository`.
 
 | Keys | What it does |
 | --- | --- |
@@ -187,5 +188,5 @@ controls the diff's layout. The colours are [theme scopes](../../reference/theme
 - A query with a negation (`!word`) also matches dividers. The cursor still skips them.
 - In a shallow clone, the changes of the oldest commit cannot be shown, because its parent is not in
   the repository.
-- A diff of a commit compares versions from history, but `ret` opens the file as it is now: the line
-  may have moved, and a deleted file cannot be opened.
+- A diff of a commit compares versions from history, but `ret` opens the file as it is now: a deleted
+  file cannot be opened.

@@ -3,7 +3,7 @@
 //! What a screen does, it says itself: a kind of screen has a [`ScreenUi`], which draws it, takes
 //! its keys, pastes and mouse, and answers what the editor asks about it. This module asks the
 //! focused screen, or the one under the mouse, and knows none of them. A new screen is a module
-//! with its `ScreenType` and its [`ScreenUi`], and a line in [`SCREENS`].
+//! with its `ScreenType` and its [`ScreenUi`], and a line in `SCREENS`.
 //!
 //! The behaviour is a trait on a type without data, and the state stays in the screen
 //! (`Screen::state`), rather than a trait on the state itself: drawing and keys need the state
@@ -13,7 +13,7 @@
 //!
 //! A screen draws within its window (`ScreenView::inner_area`, the window less its statusline,
 //! which [`render_statusline`] draws unless the screen has its own), never over the rest of the
-//! editor. Its keys come before the keymap ([`handle_event`]); what it leaves goes to the keymap,
+//! editor. Its keys come before the keymap (`handle_event`); what it leaves goes to the keymap,
 //! where only the commands about windows and the editor run on a screen ([`allows`]): a text
 //! command has no text to act on there.
 

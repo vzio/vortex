@@ -88,9 +88,9 @@ async fn test_exit_w_buffer_wo_file() -> anyhow::Result<()> {
     )
     .await?;
     test_key_sequence(
-        // try to write with path succeeds
+        // try to write with path succeeds (`!`: the file exists)
         &mut AppBuilder::new().build()?,
-        Some(format!("iMicCheck<esc>:x {}<ret>", file.path().to_string_lossy()).as_ref()),
+        Some(format!("iMicCheck<esc>:x! {}<ret>", file.path().to_string_lossy()).as_ref()),
         Some(&|app| {
             assert!(!app.editor.is_err());
         }),
@@ -354,7 +354,7 @@ async fn test_write_scratch_to_new_path() -> anyhow::Result<()> {
 
     test_key_sequence(
         &mut AppBuilder::new().build()?,
-        Some(format!("ihello<esc>:w {}<ret>", file.path().to_string_lossy()).as_ref()),
+        Some(format!("ihello<esc>:w! {}<ret>", file.path().to_string_lossy()).as_ref()),
         Some(&|app| {
             assert!(!app.editor.is_err());
 
@@ -521,7 +521,7 @@ async fn test_write_new_path() -> anyhow::Result<()> {
                 }),
             ),
             (
-                Some(&format!(":w {}<ret>", file2.path().to_string_lossy())),
+                Some(&format!(":w! {}<ret>", file2.path().to_string_lossy())),
                 Some(&|app| {
                     let doc = doc!(app.editor);
                     assert!(!app.editor.is_err());
@@ -1028,5 +1028,206 @@ async fn test_write_then_open_does_not_panic_on_closed_scratch() -> anyhow::Resu
     )
     .await?;
 
+    Ok(())
+}
+
+/// The application on `path`, with `keys` typed.
+async fn typed(
+    path: &std::path::Path,
+    keys: &str,
+) -> anyhow::Result<vortex_term::application::Application> {
+    let mut app = helpers::AppBuilder::new().with_file(path, None).build()?;
+    type_keys(&mut app, keys).await?;
+    Ok(app)
+}
+
+/// Types `keys` and leaves the editor open.
+async fn type_keys(
+    app: &mut vortex_term::application::Application,
+    keys: &str,
+) -> anyhow::Result<()> {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut rx = tokio_stream::wrappers::UnboundedReceiverStream::new(rx);
+    for key in vortex_view::input::parse_macro(keys)? {
+        tx.send(Ok(termina::Event::Key(key.into())))?;
+    }
+    app.event_loop_until_idle(&mut rx).await;
+    Ok(())
+}
+
+/// The error in the message area, without the command it is of, or what else is there.
+fn error(app: &vortex_term::application::Application) -> String {
+    match app.editor.get_status() {
+        Some((message, Severity::Error)) => match message.split_once("': ") {
+            Some((_, error)) => error.to_string(),
+            None => message.to_string(),
+        },
+        other => panic!("no error: {other:?}"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn writing_to_another_file_asks_for_force() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (one, two) = (dir.path().join("one.txt"), dir.path().join("two.txt"));
+    let shown = two.display();
+    for command in ["w", "write-quit", "x", "wbc"] {
+        std::fs::write(&one, "one\n")?;
+        std::fs::write(&two, "two\n")?;
+        let app = typed(&one, &format!("ix<esc>:{command} {shown}<ret>")).await?;
+        assert_eq!(
+            error(&app),
+            format!("{shown} already exists: ! overwrites it")
+        );
+        assert_eq!(std::fs::read_to_string(&two)?, "two\n", "{command}");
+        // it stays open, with its own file
+        assert_eq!(doc!(app.editor).path(), Some(one.as_path()), "{command}");
+        assert!(doc!(app.editor).is_modified(), "{command}");
+    }
+    typed(&one, &format!("ix<esc>:w! {shown}<ret>")).await?;
+    assert_eq!(std::fs::read_to_string(&two)?, "xone\n");
+
+    // its own file is no other file, by its name or through a link
+    let link = dir.path().join("link.txt");
+    std::os::unix::fs::symlink(&one, &link)?;
+    for path in [&one, &link] {
+        std::fs::write(&one, "one\n")?;
+        typed(&one, &format!("ix<esc>:w {}<ret>", path.display())).await?;
+        assert_eq!(std::fs::read_to_string(&one)?, "xone\n");
+    }
+    // nor is a directory a file, with `!` too
+    let folder = dir.path().display();
+    let app = typed(&one, &format!(":w! {folder}<ret>")).await?;
+    let message = format!("can't write to {folder}: it is a directory");
+    assert_eq!(error(&app), message);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn moving_onto_another_file_asks_for_force() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (one, two) = (dir.path().join("one.txt"), dir.path().join("two.txt"));
+    std::fs::write(&one, "one\n")?;
+    std::fs::write(&two, "two\n")?;
+    let shown = two.display();
+    let app = typed(&one, &format!(":mv {shown}<ret>")).await?;
+    assert_eq!(
+        error(&app),
+        format!("{shown} already exists: ! overwrites it")
+    );
+    assert_eq!(std::fs::read_to_string(&two)?, "two\n");
+    assert_eq!(std::fs::read_to_string(&one)?, "one\n");
+    let app = typed(&one, &format!(":mv! {shown}<ret>")).await?;
+    assert_eq!(std::fs::read_to_string(&two)?, "one\n");
+    assert!(!one.exists());
+    assert_eq!(doc!(app.editor).path(), Some(two.as_path()));
+    Ok(())
+}
+
+/// A name without a directory is in the working directory.
+#[tokio::test(flavor = "multi_thread")]
+async fn moving_to_a_bare_name() -> anyhow::Result<()> {
+    let cwd = vortex_stdx::env::current_working_dir();
+    let file = tempfile::NamedTempFile::new_in(&cwd)?;
+    let name = format!(
+        "{}-moved",
+        file.path().file_name().unwrap().to_str().unwrap()
+    );
+    let moved = cwd.join(&name);
+    let app = typed(file.path(), &format!(":mv {name}<ret>")).await?;
+    let exists = moved.exists();
+    let _ = std::fs::remove_file(&moved);
+    assert!(exists, "{:?}", app.editor.get_status());
+    assert_eq!(doc!(app.editor).path(), Some(moved.as_path()));
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn write_buffer_close_with_a_path_closes_the_buffer() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (one, two) = (dir.path().join("one.txt"), dir.path().join("two.txt"));
+    std::fs::write(&one, "one\n")?;
+    let app = typed(&one, &format!("ix<esc>:wbc {}<ret>", two.display())).await?;
+    assert_eq!(std::fs::read_to_string(&two)?, "xone\n");
+    let open: Vec<_> = app
+        .editor
+        .documents()
+        .filter_map(|doc| doc.path())
+        .collect();
+    assert!(open.is_empty(), "{open:?}");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_character_that_the_encoding_lacks_refuses_the_save() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("greek.txt");
+    std::fs::write(&path, "first\nab α\n")?;
+    let app = typed(&path, ":encoding windows-1252<ret>ix<esc>:w<ret>").await?;
+    assert_eq!(
+        error(&app),
+        format!(
+            "can't save {}: windows-1252 has no 'α' (line 2), ! saves it as &#945;",
+            path.display()
+        )
+    );
+    assert_eq!(std::fs::read_to_string(&path)?, "first\nab α\n");
+    typed(&path, ":encoding windows-1252<ret>ix<esc>:w!<ret>").await?;
+    assert_eq!(std::fs::read_to_string(&path)?, "xfirst\nab &#945;\n");
+    Ok(())
+}
+
+/// `:write-all` writes every buffer it can and says which it couldn't, formatting or not, and so
+/// does auto-save.
+#[tokio::test(flavor = "multi_thread")]
+async fn write_all_writes_what_it_can_and_reports_the_rest() -> anyhow::Result<()> {
+    for (keys, auto_save) in [
+        (":wa<ret>", false),
+        (":wa --no-format<ret>", false),
+        ("", true),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let paths: Vec<_> = (0..6)
+            .map(|n| dir.path().join(format!("{n}.txt")))
+            .collect();
+        for path in &paths {
+            std::fs::write(path, "text\n")?;
+        }
+        let mut config = helpers::test_config();
+        config.editor.auto_save.focus_lost = auto_save;
+        let mut app = helpers::AppBuilder::new()
+            .with_config(config)
+            .with_file(&paths[0], None)
+            .build()?;
+        let open: String = paths
+            .iter()
+            .map(|path| format!(":o {}<ret>ix<esc>", path.display()))
+            .collect();
+        type_keys(&mut app, &open).await?;
+        for n in [1, 4] {
+            std::fs::write(&paths[n], "changed outside\n")?;
+        }
+        if auto_save {
+            let (_tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            let mut rx = tokio_stream::wrappers::UnboundedReceiverStream::new(rx);
+            app.handle_terminal_events(Ok(termina::Event::FocusOut))
+                .await;
+            app.event_loop_until_idle(&mut rx).await;
+        } else {
+            type_keys(&mut app, keys).await?;
+        }
+        for (n, path) in paths.iter().enumerate() {
+            let text = match n {
+                1 | 4 => "changed outside\n",
+                _ => "xtext\n",
+            };
+            assert_eq!(std::fs::read_to_string(path)?, text, "{keys} {n}");
+        }
+        let said = error(&app);
+        for (n, path) in paths.iter().enumerate() {
+            let named = said.contains(&format!("{} changed on disk", path.display()));
+            assert_eq!(named, matches!(n, 1 | 4), "{keys} {n}: {said}");
+        }
+    }
     Ok(())
 }

@@ -4,7 +4,7 @@ kind = "combine"
 feature = "Resolving git merge conflicts by deleting their marker lines"
 lesson = """
 After a merge, git marks what it couldn't merge between `<<<<<<<`, `=======`
-and `>>>>>>>` lines, and this fork shows each block as a conflict diagnostic
+and `>>>>>>>` lines, and Vortex shows each block as a conflict diagnostic
 (`]d` goes to the next). When both sides are wanted, a conflict is resolved by
 deleting its three marker lines: select them all with `%s`, then `xd`.
 """

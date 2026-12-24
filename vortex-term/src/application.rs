@@ -213,11 +213,15 @@ impl Application {
                 if nr_of_files == 0 {
                     editor.new_file(Action::VerticalSplit);
                 } else {
-                    editor.set_status(format!(
-                        "Loaded {} file{}.",
-                        nr_of_files,
-                        if nr_of_files == 1 { "" } else { "s" } // avoid "Loaded 1 files." grammo
-                    ));
+                    // a warning of opening them stays
+                    if !matches!(editor.get_status(), Some((_, severity)) if *severity >= Severity::Warning)
+                    {
+                        editor.set_status(format!(
+                            "Loaded {} file{}.",
+                            nr_of_files,
+                            if nr_of_files == 1 { "" } else { "s" } // avoid "Loaded 1 files." grammo
+                        ));
+                    }
                     // align the view to center after all files are loaded,
                     // does not affect views without pos since it is at the top
                     let (view, doc) = current!(editor);
@@ -383,6 +387,9 @@ impl Application {
                 event = self.editor.wait_event() => {
                     #[cfg(feature = "integration")]
                     let is_redraw = matches!(event, EditorEvent::Redraw);
+                    // the next frame of an animation, which nothing else asked to draw
+                    #[cfg(feature = "integration")]
+                    let is_frame = is_redraw && !self.editor.needs_redraw;
                     #[cfg(feature = "integration")]
                     if matches!(event, EditorEvent::IdleTimer)
                         && self.settling.is_busy(&self.editor, &self.jobs)
@@ -406,6 +413,9 @@ impl Application {
                             && self.editor.macros.playback.is_none()
                         {
                             return true;
+                        }
+                        if is_frame {
+                            continue;
                         }
                         if is_redraw {
                             self.settling.redrawn();
@@ -481,6 +491,7 @@ impl Application {
             // the sake of locals highlighting.
             let lang_loader = vortex_core::config::user_lang_loader(&self.editor.workspace_trust)?;
             self.editor.syn_loader.store(Arc::new(lang_loader));
+            self.editor.themes.languages.forget_loaded();
             Self::load_configured_theme(
                 &mut self.editor,
                 &default_config,
@@ -525,9 +536,10 @@ impl Application {
         terminal: &mut Terminal,
         mode: Option<theme::Mode>,
     ) {
-        let true_color = terminal.backend().supports_true_color()
-            || config.editor.true_color
-            || crate::true_color();
+        // kept for `:theme`, which has no terminal to ask
+        editor.themes.true_color = terminal.backend().supports_true_color();
+        let true_color =
+            editor.themes.true_color || config.editor.true_color || crate::true_color();
         let theme = config
             .theme
             .as_ref()
@@ -664,7 +676,10 @@ impl Application {
         doc.set_last_saved_revision(doc_save_event.revision, doc_save_event.save_time);
         let old_path = doc.path().map(ToOwned::to_owned);
 
-        let lines = doc_save_event.text.len_lines();
+        // the rope counts an empty line after the last line ending, which isn't a line of the file
+        let text = &doc_save_event.text;
+        let lines =
+            text.len_lines() - usize::from(text.line(text.len_lines() - 1).len_chars() == 0);
         let size = doc_save_event.text.len_bytes();
 
         enum Size {
@@ -713,7 +728,10 @@ impl Application {
         if let Some(note) = self.editor.saving.take_note(doc_save_event.doc_id) {
             message = format!("{message} ({note})");
         }
-        self.editor.set_status(message);
+        match self.editor.saving.take_error(doc_save_event.doc_id) {
+            Some(error) => self.editor.set_error(error),
+            None => self.editor.set_status(message),
+        }
     }
 
     #[inline(always)]
