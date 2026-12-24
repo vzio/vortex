@@ -687,7 +687,7 @@ See [Codex](../guide/codex/README.md).
 | --- | --- | --- | --- |
 | `history-commits` | integer | `5000` | The newest commits that the Bibliography's "Changes with" counts. `0` turns it off |
 | `start-servers` | boolean | `true` | Starts the language servers of the repository's code languages when Codex opens |
-| `animations` | table | `see below` | Camera movements and the play of the Archive: see [`[editor.codex.animations]`](#editorcodexanimations) |
+| `animations` | table | `see below` | The opening book, camera movements and the play of the Archive: see [`[editor.codex.animations]`](#editorcodexanimations) |
 
 ## `[editor.codex.animations]`
 
@@ -695,6 +695,7 @@ Each value is `true`, `false` or `"auto"`, which is on except under SSH and on t
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
+| `opening` | boolean or string | `"auto"` | [The book](../guide/codex/README.md#the-book) that opens while Codex first reads a repository; `false` shows [the plain screen](../guide/codex/README.md#the-plain-screen) |
 | `minimap` | boolean or string | `"auto"` | Glides and cross-fades of the minimap |
 | `atlas` | boolean or string | `"auto"` | Glides of the Atlas |
 | `archive` | boolean or string | `"auto"` | The play of the history when the [Archive](../guide/codex/archive.md) opens |

@@ -54,7 +54,7 @@ has none, so the dashboard opens there.
 | `l` | The [commit log](git/commit-log.md) (`space l`), in a git repository |
 | `t` | The [worktrees](git/worktrees.md) (`:worktrees`), when the repository has others |
 | `w` | [Watch mode](watch-mode.md) (`:watch`), in a git repository |
-| `c` | [Codex](codex/README.md) (`:codex`) |
+| `c` | [Codex](codex/README.md) (`:codex`); the first time, it opens with [a book](codex/README.md#the-book) |
 | `q` | Quits (`:q`) |
 | `:` | The command line; what the command opens closes the dashboard |
 

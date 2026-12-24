@@ -67,6 +67,74 @@ Codex covers the focused window, and the window comes back as it was when Codex 
 The repository is the nearest folder, from the file upwards, that contains `.git`, `.svn`, `.jj` or
 `.vortex`.
 
+## The first time
+
+The first time in a session that Codex opens on a repository, it has to read it. What it shows
+meanwhile depends on where you come from. Afterwards Codex keeps what it has read, and opening it
+again shows the Index at once.
+
+The Index appears as soon as its first map can be drawn: the folders, the files, their lines of
+code, and their [order](the-index.md#order-and-numbers) by the weights known so far. Symbols and
+imports go on being read, and the first line of Codex says how far they are.
+
+A repository that cannot be read shows `couldn't read ROOT: ERROR` in the middle of the window.
+
+### The book
+
+`c` on the [dashboard](../dashboard.md) and `vx --codex` open Codex with a book:
+
+1. The text of the dashboard dissolves, and its vortex draws itself together into the emblem on the
+   cover of a closed book, which carries the name of the repository. With `vx --codex` the vortex
+   first grows from the middle. With `dashboard-background = "off"` there is no vortex, and the
+   emblem fades in on the cover.
+2. The cover opens, and pages turn while files are read. A page lists files that have been read,
+   with their lines of code. Once all of them are read, it lists files whose symbols have been
+   counted, with their number. A page turns only when something has been read since the one before
+   it.
+3. The last page that turns is the Index.
+
+Below the book are the numbers of files, symbols and resolved imports. The book lasts at least about
+1.5 seconds. When the repository takes longer to read, the last page turns as soon as the Index can
+be drawn.
+
+Any key, click, scroll or paste ends the book and also does what it does in Codex: `j` moves the
+cursor of the Index at once, if the Index is there. See
+[Keys before the Index](#keys-before-the-index) otherwise.
+
+In the ASCII character set (`dashboard-charset = "ascii"` in the theme's
+[effects](../../reference/themes.md#effects)), and in a theme whose colours are not all true
+colours, the pages and the cover are drawn by their outlines.
+
+### The plain screen
+
+Everywhere else Codex shows what it reads in numbers and bars, in the middle of the window:
+
+```text
+files      ━━━━━━━━━━━━━━━━━━━━  1,204
+symbols    ━━━━━━━━━━━━────────  8,310
+imports    ━━━━────────────────  2,114 of 9,870
+           rust-analyzer is loading the workspace
+```
+
+This is the case:
+
+- from a buffer (`V`, `space V`, `:codex`);
+- over SSH and on the Linux console, unless `editor.codex.animations.opening = true`;
+- with `vx --plain`;
+- with `editor.codex.animations.opening = false`;
+- in a terminal smaller than 56 columns by 16 rows.
+
+Nothing is shown during the first 200 milliseconds, so a small repository goes straight to the
+Index. A bar appears only where the end is known; otherwise there is only a count. The last line
+names a language server that is not ready yet. The screen gives way to the Index as soon as that can
+be drawn.
+
+### Keys before the Index
+
+A key that acts on the Index, typed before there is one, is kept. The kept keys are pressed in order
+once the Index is there. `esc` leaves Codex, or takes back a level or a number typed before it. `V`
+leaves Codex, and `?` and `s` open at once.
+
 ## Keys everywhere in Codex
 
 | Key | What it does |
@@ -91,13 +159,17 @@ loading.
 
 [`[editor.codex]`](../../reference/configuration.md#editorcodex) decides whether Codex starts
 language servers and how much history it reads, and
-[`[editor.codex.animations]`](../../reference/configuration.md#editorcodexanimations) whether the
-minimap and the Atlas move smoothly and the [Archive](archive.md#playing-the-history) plays. The
-colours are the `ui.codex.*` [scopes](../../reference/themes.md#scopes).
+[`[editor.codex.animations]`](../../reference/configuration.md#editorcodexanimations) whether Codex
+opens with [the book](#the-book), the minimap and the Atlas move smoothly and the
+[Archive](archive.md#playing-the-history) plays. The colours are the `ui.codex.*`
+[scopes](../../reference/themes.md#scopes).
 
 ## Limitations
 
 - Codex shows one repository at a time.
+- [The book](#the-book) needs a terminal of at least 56 columns by 16 rows.
+- The symbols counted while Codex reads a repository are those that the
+  [tags queries](../../reference/queries/tags.md) name. A language without one counts none.
 - A file inside a [submodule](facts.md#submodules) belongs to the repository of the submodule:
   opening Codex on it opens that repository.
 - `:codex-browse` without a name works from a buffer, not from Codex itself.
