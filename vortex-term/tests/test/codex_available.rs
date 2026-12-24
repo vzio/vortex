@@ -188,6 +188,47 @@ async fn a_package_lists_what_it_offers_and_marks_what_is_used() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn what_the_code_uses_is_offered_where_the_server_completes_only_types_first() {
+    let dep = package();
+    let root = dep.root.clone();
+    let script = move |_: &Path| {
+        let capabilities = json!({"definitionProvider": true, "completionProvider": {}});
+        Script::new()
+            .capabilities(capabilities)
+            .definition(
+                json!({"uri_suffix": "src/lib.rs"}),
+                Fixture::location(&root, "src/lib.rs", 0, 0, 0),
+            )
+            .completion(
+                "shape: serde_like::",
+                json!([item("Shape", STRUCT, Some("Shape"))]),
+            )
+            .completion(
+                "{ serde_like::",
+                json!([
+                    item("Shape", STRUCT, Some("Shape")),
+                    item("thing(…)", FUNCTION, Some("fn()")),
+                ]),
+            )
+    };
+    let text = "use serde_like;\n\nfn here(shape: serde_like::Shape) { serde_like::thing() }\n";
+    let files = [("src/lib.rs", text)];
+    let at = Position::new(0, 0);
+    let mut fixture = Fixture::start(&files, Some(&script), "src/lib.rs", at).await;
+    open_codex(&mut fixture, "src/lib.rs").await;
+    until(&mut fixture, "the package listed", |app| {
+        labels(app, Role::Middle, SectionKind::Dependencies).len() == 1
+    })
+    .await;
+    fixture.keys(":codex-browse serde_like<ret>").await;
+    until(&mut fixture, "the function too", |app| {
+        middle_says(app, "Available (2)") && middle_says(app, "thing()")
+    })
+    .await;
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn going_in_shows_a_modules_contents_and_a_types_members() {
     let dep = package();
     let mut fixture = offered(&dep).await;

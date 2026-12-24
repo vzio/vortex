@@ -47,6 +47,8 @@ const HOVERS: usize = 200;
 const BATCH: usize = 32;
 /// An answer of so many symbols may have been cut: servers send only so many.
 const CUT: usize = 100;
+/// How many more times a level is completed, where a name that the answer lacks is written.
+const AGAIN: usize = 3;
 /// How long a server may take to parse a file opened for a request, before it is asked again.
 const PARSE: Duration = Duration::from_secs(2);
 
@@ -341,26 +343,49 @@ impl<S: Fn(Offers)> Asking<S> {
                 documents::parsed(&self.hidden, &uri, PARSE).await;
                 found = asks::completion(client, &uri, spot.place.at).await?;
             }
-            for item in found {
-                let Some((name, what)) = said::named(&item) else {
-                    continue;
+            let text = self.text(&spot.place.path).await.unwrap_or_default();
+            // the names it was asked at again, whether they helped or not
+            let mut asked: Vec<String> = Vec::new();
+            loop {
+                for item in std::mem::take(&mut found) {
+                    let Some((name, what)) = said::named(&item) else {
+                        continue;
+                    };
+                    if offers
+                        .iter()
+                        .any(|old| old.name == name && old.what == what)
+                    {
+                        continue;
+                    }
+                    let (signature, doc) = said::of_item(&item);
+                    let signature = signature.filter(|said| !only_names(said, &name, what));
+                    offers.push(Offer {
+                        name,
+                        what,
+                        signature,
+                        doc,
+                        ..Offer::default()
+                    });
+                    items.push(item);
+                }
+                // a server may complete only what fits the place (types, where one is written):
+                // it is asked again at a name of the package that it left out
+                let known = |name: &str| {
+                    asked.iter().any(|asked| asked == name)
+                        || offers.iter().any(|offer| offer.name == name)
                 };
-                if offers
-                    .iter()
-                    .any(|old| old.name == name && old.what == what)
-                {
+                if offers.is_empty() || asked.len() == AGAIN {
+                    break;
+                }
+                let Some((name, at)) = left_out(&text, path, known) else {
+                    break;
+                };
+                asked.push(name);
+                let at = self.at(&text, at);
+                if self.defined(&uri, at).await.is_none() {
                     continue;
                 }
-                let (signature, doc) = said::of_item(&item);
-                let signature = signature.filter(|said| !only_names(said, &name, what));
-                offers.push(Offer {
-                    name,
-                    what,
-                    signature,
-                    doc,
-                    ..Offer::default()
-                });
-                items.push(item);
+                found = asks::completion(client, &uri, at).await.unwrap_or_default();
             }
         }
         let mut places = None;
@@ -785,6 +810,18 @@ fn outside(sites: Sites) -> Vec<Symbol> {
 fn only_names(said: &str, name: &str, what: SymbolKind) -> bool {
     let rest = said.strip_prefix(name);
     what.has_members() && rest.is_some_and(|rest| !rest.starts_with(written::is_word))
+}
+
+/// The first name of the module at `path` that `text` writes and isn't `known`, and where.
+fn left_out(text: &Rope, path: &[String], known: impl Fn(&str) -> bool) -> Option<(String, usize)> {
+    let written = written::paths_from(text.slice(..), path.first()?);
+    written.into_iter().find_map(|written| {
+        let mut names = written.names.into_iter();
+        let within = path
+            .iter()
+            .all(|part| names.next().is_some_and(|(name, _)| name == *part));
+        names.next().filter(|(name, _)| within && !known(name))
+    })
 }
 
 /// Modules, then types, then the rest, each by name; `items`, one for each if any, the same.
