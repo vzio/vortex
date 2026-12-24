@@ -68,7 +68,7 @@ One hue on pure black. Brightness and weight carry the meaning: functions and he
 and bold, code is the middle green, comments are dim and italic, and punctuation recedes below them.
 Strings and constants stand on a green shade. The one other colour is red, for errors.
 
-It sets these [effects](#effects): the ASCII character set and the `classic` title on the dashboard,
+It sets these [effects](#effects): the ASCII character set, the `classic` title on the dashboard,
 glitches on the title, the dashboard's background and the text of error diagnostics, and a phosphor
 filter on terminals.
 
@@ -214,7 +214,7 @@ terminal-phosphor = "#33dd66"
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `dashboard-charset` | `"blocks"` or `"ascii"` | `"blocks"` | The characters of the [dashboard](../guide/dashboard.md)'s picture, of the title as it appears, of [Codex's opening](../guide/codex/README.md#the-first-time), and of the timeline in [debug mode](../guide/debugging/debug-mode.md) |
+| `dashboard-charset` | `"blocks"` or `"ascii"` | `"blocks"` | The characters of the [dashboard](../guide/dashboard.md)'s picture, of the title as it appears, of [Codex's opening](../guide/codex/README.md#the-first-time), of the timeline in [debug mode](../guide/debugging/debug-mode.md), and of [Mermaid diagrams](../guide/markdown/render-mode.md#diagrams) |
 | `dashboard-logo` | `"runes"` or `"classic"` | `"runes"` | The large title: a runic wordmark, or block letters with a shadow |
 | `glitch-logo` | Number, 0 to 10 | `0` | How often the letters of the title glitch (not their shadow) |
 | `glitch-background` | Number, 0 to 10 | `0` | How often the cells of the dashboard's picture glitch |
@@ -227,7 +227,7 @@ Rules:
   default.
 - A theme that inherits takes its parent's effects and replaces the keys that it sets.
 - With `"blocks"` the characters are `·░▒▓█`, and with `"ascii"` they are `.:=#&@`. The marks of the
-  debug timeline are ASCII too.
+  debug timeline are ASCII too, and so are the lines, boxes and marks of Mermaid diagrams.
 
 ### Glitches
 
@@ -386,10 +386,13 @@ mode](../guide/markdown/render-mode.md).
 | `markup.raw.inline` | Inline code, and code blocks in popups | |
 | `markup.raw.block` | Code blocks | |
 | `ui.markdown.border` | Table borders, quote bars and rules in render mode | † `ui.virtual` |
-| `ui.markdown.dim` | Images and raw HTML in render mode | † `ui.virtual` |
+| `ui.markdown.dim` | Images, raw HTML and the source of a diagram that is not drawn, in render mode | † `ui.virtual` |
 | `ui.markdown.reading` | The reading line | † `ui.cursorline.primary` |
 | `ui.markdown.match` | Search matches in render mode | † `ui.selection` |
 | `ui.markdown.link.selected` | The selected link | † `ui.selection.primary` |
+
+A Mermaid diagram is a code block in `markup.raw.block`. Its lines and boxes add
+`ui.markdown.border`, and its arrow tips and other line ends add `markup.list.unnumbered`.
 
 ### Diffs and changes
 

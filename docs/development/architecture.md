@@ -21,11 +21,12 @@ it never names a feature, a screen or a mode.** A new one is a module that regis
 | `vortex-dap-types`, `vortex-dap` | The debug adapter protocol, its client | stdx, core |
 | `vortex-vcs` | Git: diffs, blame, the log, the index, worktrees (a feature: `git`) | stdx, core, event |
 | `vortex-terminal` | A shell behind a pseudo terminal: its grid, its scrollback, its input | |
+| `vortex-mermaid` | Mermaid diagrams parsed, laid out and drawn as runs of text; no editor, no I/O | |
 | `vortex-codex-layout` | Codex's pictures: layouts, the cameras, drawing into a grid of its own | |
 | `vortex-codex` | Codex's model of a repository, from the language servers and tree-sitter | codex-layout, core, lsp |
 | `vortex-view` | The editor without a user interface: documents, views, the tree of windows, screens, themes, the configuration | stdx, core, event, loader, lsp, dap, vcs, terminal |
 | `vortex-tui` | Cells, buffers, widgets, the terminal's backend | view, core |
-| `vortex-term` | The event loop, the keymap, the commands, the UI, the features, and `vx` itself | stdx, core, event, loader, lsp, dap, vcs, codex, codex-layout, view, tui |
+| `vortex-term` | The event loop, the keymap, the commands, the UI, the features, and `vx` itself | stdx, core, event, loader, lsp, dap, vcs, codex, codex-layout, mermaid, view, tui |
 
 A crate uses only the ones above it. The view knows nothing of the UI, and the layouts and the model
 of Codex nothing of the editor, so each can be tested alone.

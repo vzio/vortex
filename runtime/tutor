@@ -181,7 +181,8 @@
 
  Mermaid diagrams (a code block of the language mermaid) are
  drawn on the page as text: flowcharts, sequences, states. The
- source shows them as the code they are.
+ source shows them as the code they are. One that can't be
+ drawn shows its source on the page, and why.
 
  Links work in the source too. A link is [text](file.md#heading)
  or a wiki link [[note]], [[note#heading]]:

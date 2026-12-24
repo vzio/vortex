@@ -88,7 +88,8 @@ it.
 | Feature or concern | Where it lives |
 | --- | --- |
 | Render mode | `vortex-term/src/markdown_view.rs`, `vortex-term/src/markdown_view/`, `vortex-term/src/commands/views.rs`, `vortex-term/src/commands/typed/views.rs`; `vortex-view/src/editor/config/startup.rs`; `vortex-term/tests/test/markdown_view.rs` |
-| Mermaid and other diagrams | `vortex-term/src/diagram.rs`, `vortex-term/src/markdown_view/parse.rs`; `markdown_diagrams` in `vortex-view/src/editor/config.rs` |
+| Mermaid and other diagrams | `vortex-term/src/diagram.rs` (styles, the drawings kept, diagram commands), `vortex-term/src/markdown_view/parse.rs`; `markdown_diagrams` in `vortex-view/src/editor/config.rs` |
+| The Mermaid renderer | `vortex-mermaid/src/`: `source.rs`, `text.rs`, `canvas.rs`, `graph.rs`, `graph/` (layout: `layered`, `compound`, `channel`, `shape`), `kinds/` (a parser per kind; a new kind goes here); `vortex-mermaid/tests/`, `vortex-mermaid/examples/draw.rs` |
 | Links, backlinks and broken links | `vortex-term/src/markdown_links.rs`, `vortex-term/src/markdown_links/`, `vortex-term/src/commands/lsp/locations.rs`, `vortex-term/src/commands/lsp/diagnostics.rs`; `vortex-core/src/diagnostic.rs`, `vortex-core/src/completion.rs`; `vortex-term/tests/test/markdown_links.rs` |
 | Writing helpers | `vortex-term/src/markdown_writing.rs`, `vortex-term/src/markdown_writing/`, `vortex-term/src/builtin_actions.rs`, `vortex-term/src/commands/insert.rs`, `vortex-term/src/commands/lines.rs`, `vortex-term/src/commands/typed/text.rs`; `vortex-term/tests/test/markdown_writing.rs` |
 

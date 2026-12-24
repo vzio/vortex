@@ -40,6 +40,20 @@ Helix](https://docs.helix-editor.com), under the same license.
 
 The libraries that Vortex depends on are listed in the `Cargo.toml` files.
 
+## Test diagrams
+
+The Mermaid diagrams that the tests draw, in `vortex-mermaid/tests/corpus/`, are copied from public
+repositories, each under the licence of its source:
+
+| Licence | Repositories |
+| --- | --- |
+| MIT | mermaid-js/mermaid, microsoft/semantic-kernel, ethereum-optimism/design-docs |
+| Apache-2.0 | kubernetes/enhancements, backstage/backstage, apache/pulsar, medplum/medplum, kubeflow/model-registry |
+| MIT or Apache-2.0 | rust-lang/rustc-dev-guide |
+| CC-BY-4.0 | open-telemetry/opentelemetry.io |
+
+[`SOURCES.md`](../vortex-mermaid/tests/corpus/SOURCES.md) names each file's origin and copyright.
+
 ## Themes
 
 | Theme | From |

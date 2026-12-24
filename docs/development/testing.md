@@ -101,10 +101,18 @@ write them again and read the difference before you commit it:
 | Markdown pages and diagrams | `cargo test -p vortex-term markdown_view` | `vortex-term/src/markdown_view/snapshots/` |
 | The dashboard | `cargo test -p vortex-term dashboard` | `vortex-term/src/dashboard/snapshots/` |
 | Codex's opening | `cargo test -p vortex-term codex::opening` | `vortex-term/src/codex/opening/snapshots/` |
+| Mermaid diagrams | `cargo test -p vortex-mermaid` | `vortex-mermaid/tests/drawings/` |
 
 ```sh
 UPDATE_SNAPSHOTS=1 cargo test -p vortex-codex-layout
+UPDATE_SNAPSHOTS=1 cargo test -p vortex-mermaid
 ```
+
+The Mermaid drawings are those of the diagrams in `vortex-mermaid/tests/corpus/`, one folder for each
+kind. To add a diagram, put it there as a `.mmd` file, record where it comes from and its licence in
+[`SOURCES.md`](../../vortex-mermaid/tests/corpus/SOURCES.md), write the drawings again and read the
+new one. `vortex-mermaid/tests/properties.rs` checks what holds for any diagram, made at random and
+from any text. `cargo run -p vortex-mermaid --example draw -- FILE.mmd` draws one diagram.
 
 `PRINT_SNAPSHOTS=1` prints Codex's drawings. To look at the dashboard while you work on it,
 `PREVIEW_DIR=/tmp/p cargo test -p vortex-term dashboard::render::tests::preview -- --ignored` writes
