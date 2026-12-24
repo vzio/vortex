@@ -92,7 +92,7 @@ pub fn toggle(editor: &mut Editor) {
         return;
     }
     if let Some(why) = unavailable(editor) {
-        mode::say(editor, why);
+        mode::answer(editor, why);
         return;
     }
     let caps = editor.debug.adapters.get_active_client();
@@ -133,7 +133,7 @@ pub fn off(editor: &mut Editor) {
 /// Starts typing the value at `path` in its row, from the current one.
 pub fn edit(editor: &mut Editor, path: VarPath) {
     let Some(node) = editor.debug.node(&path).filter(|node| !node.error) else {
-        mode::say(editor, "no value to overwrite");
+        mode::answer(editor, "no value to overwrite");
         return;
     };
     let Some(frame) = load::selected_frame(editor) else {
@@ -378,7 +378,7 @@ pub fn set_value(editor: &mut Editor, path: VarPath, value: String) -> anyhow::R
             if editor.debug.by_hand.moves == moves {
                 send(editor, path, value);
             } else {
-                mode::say(editor, "the program went on: nothing was written");
+                mode::answer(editor, "the program went on: nothing was written");
             }
         })
         .await;

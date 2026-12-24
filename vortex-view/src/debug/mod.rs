@@ -490,6 +490,8 @@ pub struct DebugMode {
     pub viewing: bool,
     /// What the last key did, or why it waited, for the bar.
     pub note: Option<String>,
+    /// The note says why the last key did nothing.
+    pub answer: bool,
 }
 
 /// The threads of one session.
@@ -584,10 +586,20 @@ impl DebugState {
         self.mode.as_ref().is_some_and(|mode| mode.viewing)
     }
 
+    /// Sets the note on debug mode's bar to why the last key did nothing, which the bar makes room
+    /// for (nothing outside debug mode).
+    pub fn answer(&mut self, note: impl Into<String>) {
+        self.note(note);
+        if let Some(mode) = &mut self.mode {
+            mode.answer = true;
+        }
+    }
+
     /// Sets the note on debug mode's bar (nothing outside debug mode).
     pub fn note(&mut self, note: impl Into<String>) {
         if let Some(mode) = &mut self.mode {
             mode.note = Some(note.into());
+            mode.answer = false;
         }
     }
 
@@ -1454,7 +1466,7 @@ mod tests {
     #[test]
     fn watches_are_marked_by_expression() {
         let mut state = DebugState::default();
-        state.watches.push(Watch::new("p.x".into()));
+        state.watches.push(Watch::new("p.x"));
         state.apply_values(Some("f"), vec![], vec![Some(var("p.x", "1"))]);
         state.apply_values(Some("g"), vec![], vec![Some(var("p.x", "2"))]);
         assert!(!state.watches[0].node.as_ref().unwrap().changed);

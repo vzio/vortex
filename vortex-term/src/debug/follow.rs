@@ -554,7 +554,7 @@ pub fn go_to_change(editor: &mut Editor, forward: bool) {
             true => format!("{name}: no change recorded after this"),
             false => format!("{name}: no change recorded before this"),
         };
-        mode::say(editor, note);
+        mode::answer(editor, note);
         return;
     };
     rewind::seek(editor, stop);

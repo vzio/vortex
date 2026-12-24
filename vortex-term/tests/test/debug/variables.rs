@@ -489,6 +489,10 @@ async fn ret_in_the_code_goes_to_the_variable() -> anyhow::Result<()> {
         e.h.keys("<ret>").await?;
         assert_note(&mut e, "total: not in scope here (count)").await;
     }
+    // a type isn't a variable
+    e.look_at(1, 13).await?;
+    e.h.keys("<ret>").await?;
+    assert_note(&mut e, "no variable under the cursor").await;
     // what the adapter doesn't know
     e.look_at(9, 6).await?;
     e.h.keys("<ret>").await?;

@@ -894,6 +894,35 @@ async fn overwriting_then_w_sends_the_changed_bytes_and_u_writes_the_old_ones_ba
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn debug_modes_overwriting_is_the_memory_views_too() -> anyhow::Result<()> {
+    let mut e = env(program).await?;
+    open_read(&mut e, 0x1010).await?;
+    let overwriting = |app: &Application| {
+        let (view, hex) = focused_hex(app);
+        hex.buffer.cursor(view.id).overwrite
+    };
+    if !e.h.app.editor.debug.mode_on() {
+        e.h.keys(":debug-mode<ret>").await?;
+    }
+    e.h.keys("O").await?;
+    assert!(debug::overwrite::is_on(&e.h.app.editor));
+    assert!(overwriting(&e.h.app));
+    e.h.keys("ab").await?;
+    e.cells_are(0x1010, &bytes(&[0xab])).await;
+    // `esc` ends the view's own, then the mode's; the bytes wait for `:w`
+    e.h.keys("<esc><esc>").await?;
+    assert!(!overwriting(&e.h.app));
+    assert!(!debug::overwrite::is_on(&e.h.app.editor));
+    assert!(e.h.app.editor.debug.mode_on());
+    assert!(e.fake.requests_named("writeMemory").is_empty());
+    e.h.keys(":w<ret>").await?;
+    e.h.until("the write", |_| !e.fake.memory_writes().is_empty())
+        .await;
+    assert_eq!(e.fake.memory_writes(), [(0x1010, vec![0xab])]);
+    e.h.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_overwrite_not_written_yet_is_undone_without_a_request() -> anyhow::Result<()> {
     let mut e = env(program).await?;
     open_read(&mut e, 0x1010).await?;

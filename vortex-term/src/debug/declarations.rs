@@ -195,7 +195,7 @@ fn declaration(
                 declared = Some(place.0.start);
             }
             // (nothing at all, without highlights)
-            None => declared = Some(range.from()).filter(|_| any),
+            None => declared = any.then(|| range.from()),
         }
     }
     Declaration {
@@ -206,9 +206,12 @@ fn declaration(
     }
 }
 
+/// Where each declaration is, with the lines it holds for.
+pub type Scopes = Vec<(usize, Range<usize>)>;
+
 /// The declarations whose place is known, each with the lines it holds for: its block, or with
 /// `function` the whole function.
-pub fn scopes(doc: &Document, found: &[Declaration], function: bool) -> Vec<(usize, Range<usize>)> {
+pub fn scopes(doc: &Document, found: &[Declaration], function: bool) -> Scopes {
     found
         .iter()
         .filter_map(|declaration| {
@@ -220,11 +223,7 @@ pub fn scopes(doc: &Document, found: &[Declaration], function: bool) -> Vec<(usi
 
 /// The index in `found` of the declaration the name means on `line`, and the scopes that say so.
 /// `None` when that isn't known.
-pub fn meant(
-    doc: &Document,
-    found: &[Declaration],
-    line: usize,
-) -> Option<(usize, Vec<(usize, Range<usize>)>)> {
+pub fn meant(doc: &Document, found: &[Declaration], line: usize) -> Option<(usize, Scopes)> {
     if found.len() == 1 {
         return Some((0, scopes(doc, found, false)));
     }

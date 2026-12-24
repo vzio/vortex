@@ -578,15 +578,17 @@ fn hidden_threads(editor: &Editor) -> Option<String> {
 }
 
 /// What the keys row shows on its right: the note, else where the spectated thread is.
-fn note(editor: &Editor) -> String {
-    if let Some(note) = editor
-        .debug
-        .mode
-        .as_ref()
-        .and_then(|mode| mode.note.clone())
-    {
-        return note;
+fn note(editor: &Editor) -> Segment {
+    let mode = editor.debug.mode.as_ref();
+    match mode.and_then(|mode| Some((mode.note.clone()?, mode.answer))) {
+        Some((note, true)) => Segment::answer(note),
+        Some((note, false)) => Segment::note(note),
+        None => Segment::note(place(editor)),
     }
+}
+
+/// Where the spectated thread is.
+fn place(editor: &Editor) -> String {
     let Some(key) = shown_thread(editor) else {
         return String::new();
     };
@@ -694,7 +696,7 @@ pub fn bar(editor: &Editor, keys: &ReverseKeymap, width: u16) -> Bar {
             },
             Row {
                 left: keys_row(editor, keys),
-                right: vec![Segment::note(note(editor))],
+                right: vec![note(editor)],
                 ..Row::default()
             },
         ],

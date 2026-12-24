@@ -50,7 +50,7 @@ pub fn at_cursor(editor: &mut Editor) {
     let text = doc.text().slice(..);
     let cursor = doc.selection(view.id).primary().cursor(text);
     let Some((expression, at)) = names::expression_at(doc, cursor) else {
-        mode::say(editor, "no variable under the cursor");
+        mode::answer(editor, "no variable under the cursor");
         return;
     };
     let (id, path, line) = (
@@ -59,7 +59,7 @@ pub fn at_cursor(editor: &mut Editor) {
         text.char_to_line(cursor),
     );
     if !super::bar::has_session(editor) && !editor.debug.is_rewinding() {
-        mode::say(editor, format!("{expression}: no session"));
+        mode::answer(editor, format!("{expression}: no session"));
         return;
     }
     let history = &editor.debug.spectator.history;
@@ -68,13 +68,13 @@ pub fn at_cursor(editor: &mut Editor) {
         None if !matches!(editor.debug.status, Status::Stopped { .. })
             || editor.debug.spectator.is_playing() =>
         {
-            mode::say(editor, format!("{expression}: the program is running"));
+            mode::answer(editor, format!("{expression}: the program is running"));
             return;
         }
         None => editor.debug.adapters.current_stack_frame(),
     };
     let Some(frame) = frame else {
-        mode::say(editor, format!("{expression}: no frame to look in"));
+        mode::answer(editor, format!("{expression}: no frame to look in"));
         return;
     };
     let frame_line = frame.line.saturating_sub(1);
@@ -112,7 +112,7 @@ fn first_name(expression: &str) -> String {
 }
 
 fn say(editor: &mut Editor, wanted: &Wanted, why: impl std::fmt::Display) {
-    mode::say(editor, format!("{}: {why}", wanted.expression));
+    mode::answer(editor, format!("{}: {why}", wanted.expression));
 }
 
 /// The declarations of the name are known, as far as a server can tell: looks for the variable of

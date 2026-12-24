@@ -84,8 +84,15 @@ pub fn expression_at(doc: &Document, at: usize) -> Option<(String, usize)> {
         return Some((name, start));
     };
     let mut node = leaf(syntax, text, at)?;
-    // a keyword is a node whose kind is its text
-    if is_prose(&node) || (!node.is_named() && node.kind() != "self" && node.kind() != "this") {
+    // a type has no value, and a keyword is a node whose kind is its text
+    let kind = node.kind();
+    if is_prose(&node)
+        || matches!(
+            kind,
+            "primitive_type" | "predefined_type" | "type_identifier"
+        )
+        || (!node.is_named() && kind != "self" && kind != "this")
+    {
         return None;
     }
     let mut from = node.start_byte();
