@@ -47,7 +47,7 @@ pub use status::FileChange;
 
 mod commit;
 
-pub use commit::{CommitInfo, Divider, LogEntry};
+pub use commit::{CommitDetails, CommitInfo, Divider, LogEntry, Mention, Person};
 
 /// Where a repository is, and its HEAD.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -378,6 +378,18 @@ impl DiffProviderRegistry {
             }
         }
         Err(first_err.unwrap_or_else(|| anyhow!("no diff provider returns success")))
+    }
+
+    /// The whole of the commit `id` (its full hex id). Not for the main thread.
+    pub fn commit_details(&self, cwd: &Path, trust_full: bool, id: &str) -> Result<CommitDetails> {
+        self.first_ok(|provider| match provider {
+            #[cfg(feature = "git")]
+            DiffProvider::Git => git::commit_details(cwd, trust_full, id),
+            DiffProvider::None => {
+                let _ = (cwd, trust_full, id);
+                bail!("No diff support compiled in")
+            }
+        })
     }
 
     /// `file` as it was in commit `id` (`HEAD` for HEAD), or in its first parent with `parent`
