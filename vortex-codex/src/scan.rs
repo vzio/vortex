@@ -7,7 +7,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use vortex_core::syntax::Loader;
 use vortex_core::Language;
@@ -37,10 +38,60 @@ pub fn is_repository(dir: &Path) -> bool {
     dir.join(".git").exists()
 }
 
+/// How far a scan is, for a screen to say so while it runs: the files found so far, then the
+/// list of them, and how many of it were read, from the first.
+#[derive(Debug, Default)]
+pub struct Reading {
+    found: AtomicUsize,
+    files: OnceLock<Vec<ReadFile>>,
+    read: AtomicUsize,
+}
+
+/// A file of a [`Reading`].
+#[derive(Debug)]
+pub struct ReadFile {
+    /// Its path in the repository.
+    pub path: PathBuf,
+    /// Its lines of code, once it was read; 0 for one that isn't code.
+    lines: AtomicU32,
+}
+
+impl ReadFile {
+    pub fn new(path: PathBuf, lines: u32) -> Self {
+        let lines = AtomicU32::new(lines);
+        Self { path, lines }
+    }
+
+    pub fn lines(&self) -> u32 {
+        self.lines.load(Ordering::Relaxed)
+    }
+}
+
+impl Reading {
+    /// The files found so far: all there are once [`Self::files`] has them.
+    pub fn found(&self) -> usize {
+        self.found.load(Ordering::Relaxed)
+    }
+
+    /// The files, sorted, once they are all found.
+    pub fn files(&self) -> Option<&[ReadFile]> {
+        self.files.get().map(Vec::as_slice)
+    }
+
+    /// How many of [`Self::files`] were read.
+    pub fn read(&self) -> usize {
+        self.read.load(Ordering::Acquire)
+    }
+}
+
 /// The files under `folder` the ignore files keep (hidden ones skipped), sorted, and the
 /// folders below it holding another repository, which the walk doesn't enter unless `descend`
-/// lists them (their files are that repository's).
-fn walk(folder: &Path, descend: &HashSet<PathBuf>) -> (Vec<(PathBuf, Stamp)>, Vec<PathBuf>) {
+/// lists them (their files are that repository's). `found_file` hears of each file.
+fn walk(
+    folder: &Path,
+    descend: &HashSet<PathBuf>,
+    found_file: impl Fn(),
+) -> (Vec<(PathBuf, Stamp)>, Vec<PathBuf>) {
     let nested = Arc::new(Mutex::new(Vec::new()));
     let found = nested.clone();
     let descend = descend.clone();
@@ -70,6 +121,7 @@ fn walk(folder: &Path, descend: &HashSet<PathBuf>) -> (Vec<(PathBuf, Stamp)>, Ve
                 modified: metadata.as_ref().and_then(|data| data.modified().ok()),
                 bytes: metadata.map_or(0, |data| data.len()),
             };
+            found_file();
             (entry.into_path(), stamp)
         })
         .collect();
@@ -132,29 +184,60 @@ impl Found {
 /// keep (hidden ones skipped), with its language, lines of code, size and modification time;
 /// the repositories inside it are found but not entered.
 pub fn scan_folder(folder: &Path, loader: &Loader) -> Found {
+    scan_folder_with(folder, loader, &Reading::default(), &|| ())
+}
+
+/// [`scan_folder`], which says how far it is in `reading`, and calls `went_on` after each file.
+fn scan_folder_with(
+    folder: &Path,
+    loader: &Loader,
+    reading: &Reading,
+    went_on: &dyn Fn(),
+) -> Found {
     let mut reader = Reader {
         loader,
         code: HashMap::new(),
     };
-    let (files, nested) = walk(folder, &HashSet::new());
+    let (files, nested) = walk(folder, &HashSet::new(), || {
+        reading.found.fetch_add(1, Ordering::Relaxed);
+        went_on();
+    });
+    let list = reading.files.get_or_init(|| {
+        let file =
+            |path: &Path| ReadFile::new(path.strip_prefix(folder).unwrap_or(path).to_path_buf(), 0);
+        files.iter().map(|(path, _)| file(path)).collect()
+    });
     let files = files
         .into_iter()
-        .map(|(path, stamp)| {
+        .zip(list)
+        .map(|((path, stamp), listed)| {
             let (language, code, lines) = reader.read(&path);
+            listed.lines.store(lines, Ordering::Relaxed);
+            reading.read.fetch_add(1, Ordering::Release);
+            went_on();
             (path, language, code, lines, stamp)
         })
         .collect();
     Found { files, nested }
 }
 
-/// The import sites of `files` (code files on disk), counted by tree-sitter on `threads`
-/// threads; a file that can't be read or parsed counts none. Each batch of results goes to
-/// `found` as soon as it is counted.
+/// What tree-sitter counts in a file.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// The places that import something.
+    pub imports: u32,
+    /// The types, functions and other definitions its tags query names.
+    pub symbols: u32,
+}
+
+/// The import sites and the symbols of `files` (code files on disk), counted by tree-sitter on
+/// `threads` threads; a file that can't be read or parsed counts none. Each batch of results goes
+/// to `found` as soon as it is counted.
 pub fn count_sites(
     files: &[PathBuf],
     loader: &Loader,
     threads: usize,
-    found: &(dyn Fn(Vec<(PathBuf, u32)>) + Sync),
+    found: &(dyn Fn(Vec<(PathBuf, Counts)>) + Sync),
 ) {
     const BATCH: usize = 32;
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -172,9 +255,9 @@ pub fn count_sites(
                             .ok()
                             .and_then(|text| {
                                 let rope = vortex_core::Rope::from(text.as_str());
-                                crate::syntax::import_sites(loader, path, &rope)
+                                crate::syntax::counts(loader, path, &rope)
                             })
-                            .unwrap_or(0);
+                            .unwrap_or_default();
                         (path.clone(), count)
                     })
                     .collect();
@@ -191,6 +274,20 @@ pub fn scan(root: &Path, loader: &Loader) -> Model {
     model
 }
 
+/// [`scan`], which says how far it is in `reading`, and calls `went_on` after each file; the
+/// error of a `root` that can't be listed.
+pub fn scan_with(
+    root: &Path,
+    loader: &Loader,
+    reading: &Reading,
+    went_on: &dyn Fn(),
+) -> std::io::Result<Model> {
+    std::fs::read_dir(root)?;
+    let mut model = Model::new(root.to_path_buf());
+    scan_folder_with(root, loader, reading, went_on).add_to(&mut model);
+    Ok(model)
+}
+
 /// What changed on disk since `model` was made or last brought up to date: files created,
 /// changed (another modification time or size) and deleted, with their new lines of code and
 /// stamps; and repositories inside it that are new. One walk of the disk (into the nested
@@ -202,7 +299,7 @@ pub fn changes(model: &Model, loader: &Loader) -> Changes {
     };
     let mut seen = HashSet::new();
     let mut out = Vec::new();
-    let (files, nested) = walk(&model.root, &model.scanned_nested());
+    let (files, nested) = walk(&model.root, &model.scanned_nested(), || ());
     for (path, stamp) in files {
         match model.file(&path) {
             Some(id) => {
@@ -282,6 +379,34 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_scan_says_how_far_it_is() {
+        let dir = std::env::temp_dir().join(format!("vortex_codex_reading_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src/a.txt"), "one\n").unwrap();
+        std::fs::write(dir.join("src/b.txt"), "two\n").unwrap();
+        let config = vortex_loader::config::default_lang_config();
+        let loader = Loader::new(config.try_into().unwrap());
+        let reading = Reading::default();
+        let seen = std::cell::RefCell::new(Vec::new());
+        let model = scan_with(&dir, &loader, &reading, &|| {
+            let listed = reading.files().map(<[ReadFile]>::len);
+            seen.borrow_mut()
+                .push((reading.found(), listed, reading.read()));
+        });
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(model.unwrap().files().count(), 2);
+        // the number of files is known only once all are found
+        assert_eq!(
+            seen.into_inner(),
+            [(1, None, 0), (2, None, 0), (2, Some(2), 1), (2, Some(2), 2)]
+        );
+        assert_eq!(reading.files().unwrap()[1].path, Path::new("src/b.txt"));
+        // it is gone now: no model, and why
+        assert!(scan_with(&dir, &loader, &Reading::default(), &|| ()).is_err());
     }
 
     #[test]
