@@ -256,7 +256,7 @@ async fn in_the_atlas_zoom_search_history_and_toggles() {
     session.keys("?").await;
     let rows = screen_rows(&session.app);
     assert!(
-        rows.iter().any(|row| row.contains("tree lines on / off")),
+        rows.iter().any(|row| row.contains("tree lines on, off")),
         "{rows:#?}"
     );
     assert!(super::git_log::status(&session.app).is_empty());

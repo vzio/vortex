@@ -1071,7 +1071,7 @@ impl Codex {
                 return KeyResult::Consumed;
             }
             KeyCode::Char('?') => {
-                cx.callback.push(help().push());
+                cx.callback.push(help(self.expanded).push());
                 return KeyResult::Consumed;
             }
             KeyCode::Char(c @ ('f' | 'b' | 'F' | 'U' | 'C' | 'O' | 'I')) => {
@@ -1233,71 +1233,81 @@ fn progress(session: &session::Session) -> String {
     parts.join(", ")
 }
 
-/// The keys of Codex, for `?`.
-pub fn help() -> KeyHelp {
+/// The keys of Codex, for `?`: those of the view shown (the Atlas when `expanded`), few enough
+/// for a terminal of 24 lines.
+pub fn help(expanded: bool) -> KeyHelp {
+    let view = match expanded {
+        false => (
+            "the Index",
+            vec![
+                ("j k", "down, up; also gg ge and the paging keys"),
+                ("h l", "up a level; into the item under the cursor"),
+                ("Enter", "open the file or the symbol in the editor"),
+                ("", "an entry of a section: go there (ga comes back)"),
+                ("", "a package: into it; a reference: the editor there"),
+                ("0-9", "the item with that number in its section"),
+                ("m", "the minimap on, off"),
+                ("Esc", "drop the number; up a level; out at the top"),
+            ],
+        ),
+        true => (
+            "the Atlas",
+            vec![
+                ("h j k l", "to the nearest card"),
+                ("H J K L", "to the next group"),
+                ("Enter", "into the card; on a function, the editor"),
+                ("+ -", "closer, farther"),
+                ("t", "tree lines on, off"),
+                ("c", "tints per top folder on, off"),
+                ("Esc", "out one level; out of Codex at the top"),
+            ],
+        ),
+    };
+    let other = match expanded {
+        false => "the Atlas: the same place on the map",
+        true => "the Index: the same place as a list",
+    };
     KeyHelp::new(
         "Codex",
         &[
             (
-                "index",
+                "find and go",
                 vec![
-                    ("j k", "the cursor down / up the middle column"),
-                    ("h", "up a level (the left column)"),
-                    ("l", "into the item under the cursor (the right column)"),
-                    ("Enter", "an entry of a section: go to that node (ga back)"),
-                    (
-                        "Enter",
-                        "a dependency: into the package; a used part: its docs",
-                    ),
-                    (
-                        "Enter",
-                        "a reference: the editor there; a file or symbol: the editor",
-                    ),
-                    ("0-9", "the item with that number in its section"),
-                    ("Esc", "drop a partial number; up a level; out at the top"),
-                    ("m", "the minimap on / off (when there is room)"),
+                    ("s", "find a file or a symbol by name or path"),
+                    ("ga", "back to the last place"),
+                    ("e", other),
+                    ("a", "the Archive: the history of the repository"),
+                    ("V", "out of Codex"),
                 ],
             ),
-            (
-                "atlas",
-                vec![
-                    ("h j k l", "the cursor to the nearest card"),
-                    ("H J K L", "the cursor to the next group"),
-                    ("Enter", "into the cursor's node; on a function, the editor"),
-                    ("Esc", "out one level; out of Codex at the top"),
-                    ("+ / -", "closer / farther, around the focus"),
-                    ("t", "tree lines on / off"),
-                    ("c", "tints per top folder on / off"),
-                ],
-            ),
+            view,
             (
                 "the Folio",
                 vec![
-                    ("f", "send the item under the cursor to the Folio"),
-                    (
-                        "b",
-                        "on an entry of a section: send both ends of the relation",
-                    ),
-                    ("U", "send a symbol with its users (the functions using it)"),
-                    ("C", "send a symbol with its callers"),
-                    ("O", "send a symbol with its callees"),
-                    ("I", "send an interface with its implementations"),
+                    ("f", "send the item under the cursor"),
+                    ("b", "send an entry of a section with what it relates to"),
+                    ("U C O I", "send it with its users, callers, callees or"),
+                    ("", "implementations"),
                     ("F", "show the Folio"),
-                ],
-            ),
-            (
-                "both",
-                vec![
-                    ("e", "the Index / the Atlas"),
-                    ("s", "find a node by name"),
-                    (
-                        "a",
-                        "the Archive: the history, at the cursor's file or folder",
-                    ),
-                    ("ga", "back to the last place"),
-                    ("V", "out of Codex"),
                 ],
             ),
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_keys_fit_in_a_small_terminal() {
+        for expanded in [false, true] {
+            let help = super::help(expanded);
+            // with the box's borders and margins
+            let rows = help.text().lines().count() + 2;
+            let columns = help.text().lines().map(|line| line.chars().count());
+            assert!(rows <= 24, "{rows}");
+            assert!(columns.max().unwrap() + 4 <= 80, "{}", help.text());
+            assert!(help.text().contains("find a file or a symbol"));
+        }
+        assert!(!super::help(false).text().contains("nearest card"));
+    }
 }
