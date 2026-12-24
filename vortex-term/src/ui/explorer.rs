@@ -40,7 +40,7 @@ use crate::ui::{self, Picker, PickerColumn, Prompt, PromptEvent};
 use crate::{alt, commands, ctrl, key, shift};
 
 mod filter;
-mod git_status;
+pub(crate) mod git_status;
 mod gitignore;
 mod row;
 mod tree;
@@ -76,6 +76,7 @@ fn key_help() -> crate::ui::keyhelp::KeyHelp {
                     ("l h", "expand, collapse"),
                     ("Enter", "open"),
                     ("C-s C-v", "open in a split"),
+                    ("V", "in Codex"),
                 ],
             ),
             (
@@ -215,10 +216,13 @@ impl Drop for ExplorerPicker {
     }
 }
 
-/// Opens the tree on the workspace root. With `reveal`, the file of the current buffer is
-/// expanded to and selected.
+/// Opens the tree on the workspace root. With `reveal`, the file of the current buffer, or the
+/// item under the cursor of the focused screen, is expanded to and selected.
 pub fn open(cx: &mut commands::Context, reveal: bool) {
-    let explorer = ExplorerPicker::new(cx.editor, reveal);
+    let explorer = match crate::screens::place(cx.editor).filter(|_| reveal) {
+        Some(place) => ExplorerPicker::at(cx.editor, &place),
+        None => ExplorerPicker::new(cx.editor, reveal),
+    };
     cx.push_layer(Box::new(overlaid(explorer)));
 }
 
@@ -230,6 +234,18 @@ fn workspace_root() -> PathBuf {
 
 impl ExplorerPicker {
     pub fn new(editor: &Editor, reveal: bool) -> Self {
+        let current = doc!(editor).path().filter(|_| reveal);
+        Self::rooted(editor, workspace_root(), current)
+    }
+
+    /// The tree with `place` selected, on the workspace that it is in.
+    fn at(editor: &Editor, place: &Path) -> Self {
+        let root = Some(workspace_root()).filter(|root| place.starts_with(root));
+        let of_place = || vortex_loader::find_workspace_in(place.parent().unwrap_or(place)).0;
+        Self::rooted(editor, root.unwrap_or_else(of_place), Some(place))
+    }
+
+    fn rooted(editor: &Editor, root: PathBuf, current: Option<&Path>) -> Self {
         let columns = [PickerColumn::new("tree", |row: &Row, _: &()| {
             Cell::from(row.line())
         })];
@@ -242,7 +258,7 @@ impl ExplorerPicker {
             .truncate_start(false);
         let mut explorer = Self {
             picker,
-            tree: Tree::new(workspace_root()),
+            tree: Tree::new(root),
             entries: Vec::new(),
             git: GitStatus::default(),
             query: String::new(),
@@ -257,7 +273,6 @@ impl ExplorerPicker {
             confirm_delete: None,
         };
         explorer.git.request(&explorer.tree.root, editor);
-        let current = doc!(editor).path().filter(|_| reveal);
         if let Some(path) = current {
             explorer.tree.reveal(path, true);
         } else {
@@ -650,6 +665,15 @@ impl ExplorerPicker {
             alt!(Enter) => return self.open_selected(cx.editor, Action::Replace, false),
             ctrl!('s') => return self.open_selected(cx.editor, Action::HorizontalSplit, true),
             ctrl!('v') => return self.open_selected(cx.editor, Action::VerticalSplit, true),
+            key!('V') => {
+                if let Some(entry) = self.selected() {
+                    let place = crate::codex::Target::Folder(entry.node.path.clone());
+                    match crate::codex::open(cx.editor, place) {
+                        Ok(()) => return close_callback(),
+                        Err(error) => cx.editor.set_error(error.to_string()),
+                    }
+                }
+            }
             key!('a') => return self.prompt_create(),
             key!('r') => return self.prompt_rename(),
             key!('x') => {

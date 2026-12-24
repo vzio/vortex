@@ -344,6 +344,9 @@ impl Codex {
             session.want_history();
         }
         let docs = session.folio_docs.clone().unwrap_or_default();
+        if session.map.is_some() {
+            self.marks.update(&self.root, session.looks, editor);
+        }
         let runs = store::of(editor);
         let version = session.version;
         let asked = session.epoch();
@@ -563,7 +566,16 @@ impl Codex {
             }
             None => hovered
                 .map(|(_, cursor)| {
-                    let said = describe(&map.graph, &map.facts, cursor);
+                    let mut said = describe(&map.graph, &map.facts, cursor);
+                    let node = map.graph.node(cursor);
+                    let path = map.graph.path(cursor);
+                    if node.kind == Kind::File && node.lines > 0 {
+                        let path = model.root.join(path);
+                        if let Some(missing) = super::marks::missing_server(editor, session, &path)
+                        {
+                            said = format!("{said} · {missing}");
+                        }
+                    }
                     match docs.mentioning(&map.graph.path(cursor)).len() {
                         0 => said,
                         count => format!("{said} · {}", layout::in_folios(count)),
@@ -1008,7 +1020,7 @@ impl Codex {
     }
 
     /// The document the cursor is on, if it is on one: its index among `docs`.
-    fn document(&self, docs: &Documents, map: &Map) -> Option<usize> {
+    pub(super) fn document(&self, docs: &Documents, map: &Map) -> Option<usize> {
         let (focus, _, index) = self.text?;
         let focus = map.to_graph.get(&focus)?;
         documents_below(docs, &map.graph, *focus)

@@ -44,6 +44,8 @@ Session  src/session.rs > Session  6 loc  0 callers, 1 callee  3 fields
 | `ret` | On a file or a symbol, opens it in the editor at its line. On a folder, goes into it. On an entry of a section, see [The Bibliography](bibliography.md#going-to-an-entry) |
 | `0` to `9` | Goes to the item with that number in the section of the cursor |
 | `m` | Shows or hides the [minimap](minimap.md) |
+| `space E` | Shows the item under the cursor in the [file tree](../file-tree.md), where `V` opens Codex on an entry |
+| `space L` | Lists the commits that changed the file under the cursor, its [file history](../git/line-and-file-history.md). `esc` returns to Codex |
 | `esc` | Drops the digits typed so far and goes back to where the cursor was, else goes up a level, and at the top leaves Codex |
 
 The [keys of all of Codex](README.md#keys-everywhere-in-codex) work here too.
@@ -144,6 +146,22 @@ What is in a test is a test too, and so is a folder with nothing else in it.
 The item under the cursor has the background `ui.codex.cursor`. Items on the [Folio](folios.md) are
 bold in the colour `ui.codex.folio`. Kinds have no colours. See
 [Themes](../../reference/themes.md#scopes).
+
+## Marks
+
+A file with changes that are not committed has a letter at the end of its first line, and a folder
+that holds one a dot, in the letters and the colours of [the file tree](../file-tree.md#what-the-tree-shows):
+
+```text
+1 ■ src/ - 3 files, 420 loc                 ●
+2 ■ main.rs - 120 loc, 2 days ago           M
+```
+
+They are read in the background when Codex opens, when a buffer is saved and when the terminal gets
+the focus again. `editor.explorer.git-status` turns them off here too.
+
+The info line of a file whose sections are empty because no language server runs for it says what to
+run: `no rust server: vx --health rust`.
 
 ## Folio documents
 

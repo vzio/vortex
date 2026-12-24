@@ -19,7 +19,7 @@ use std::time::Duration;
 use tui::buffer::Buffer as Surface;
 use vortex_vcs::line_history::{map_back, normalize, touching, LineCommit, LineEvent};
 use vortex_vcs::staging::{line_hunks, LineHunk};
-use vortex_vcs::{CommitInfo, FileChange};
+use vortex_vcs::{CommitInfo, DiffProviderRegistry, FileChange};
 use vortex_view::{graphics::Rect, Editor};
 
 use super::changes::{self, HunkPreview};
@@ -371,6 +371,75 @@ pub(crate) fn open_in(editor: &mut Editor, mode: Option<Mode>) -> Option<CommitL
     Some(build(editor, Arc::new(spec), mode))
 }
 
+/// Opens the file history of `path`, the file under a screen's cursor, over that screen: read in
+/// the background, as the file isn't open.
+pub(crate) fn open_place(editor: &mut Editor, jobs: &mut crate::job::Jobs, path: PathBuf) {
+    if path.is_dir() {
+        let name = relative(&path);
+        let name = if name.is_empty() { "this" } else { &name };
+        editor.set_error(format!("{name} is a folder: the file history is a file's"));
+        return;
+    }
+    let dir = path.parent().unwrap_or(&path).to_path_buf();
+    let trust_full = git_log::trust_full(editor, &dir);
+    let providers = editor.diff_providers.clone();
+    let read = tokio::task::spawn_blocking(move || {
+        let buffer = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
+        let Some(base) = providers.get_diff_base(&path, trust_full) else {
+            anyhow::bail!(no_history(&providers, &path, trust_full));
+        };
+        let base = String::from_utf8_lossy(&base).into_owned();
+        let hunks = line_hunks(&base, &buffer);
+        let cwd = shown_from(&providers, &path, trust_full);
+        let every_line = 0..changes::lines(&buffer).len() as u32;
+        Ok(Spec {
+            path,
+            dir,
+            cwd,
+            trust_full,
+            lines: vec![every_line],
+            base,
+            buffer,
+            hunks,
+            requests: git_log::Requests::default(),
+            pickers: Mutex::default(),
+        })
+    });
+    jobs.callback(async move {
+        let spec = read.await??;
+        let call = move |editor: &mut Editor, compositor: &mut Compositor| {
+            let picker = build(editor, Arc::new(spec), Mode::File);
+            compositor.push(Box::new(crate::ui::overlay::overlaid(picker)));
+        };
+        Ok(Callback::EditorCompositor(Box::new(call)))
+    });
+}
+
+/// Why git has no history of the file at `path`.
+fn no_history(providers: &DiffProviderRegistry, path: &Path, trust_full: bool) -> String {
+    let name = relative(path);
+    let dir = path.parent().unwrap_or(path);
+    if providers.repo_state(dir, trust_full).is_err() {
+        format!("{name} isn't in a git repository")
+    } else if matches!(providers.index_file(path, trust_full), Ok(Some(_))) {
+        format!("{name} has no commits yet")
+    } else {
+        format!("{name} isn't tracked by git")
+    }
+}
+
+/// Where paths are shown from: the working directory, or the working tree of the file at `path`
+/// outside of it.
+fn shown_from(providers: &DiffProviderRegistry, path: &Path, trust_full: bool) -> PathBuf {
+    let cwd = vortex_stdx::env::current_working_dir();
+    if path.starts_with(&cwd) {
+        return cwd;
+    }
+    let dir = path.parent().unwrap_or(path);
+    let state = providers.repo_state(dir, trust_full);
+    state.map_or(dir.to_path_buf(), |state| state.work_dir)
+}
+
 /// What the histories of the current buffer follow, or why there is none (in the status line).
 fn read_spec(editor: &mut Editor) -> Option<Spec> {
     let doc = vortex_view::doc!(editor);
@@ -405,30 +474,11 @@ fn read_spec(editor: &mut Editor) -> Option<Spec> {
         Some((base, hunks))
     });
     let Some((base, hunks)) = diff else {
-        let name = relative(&path);
-        let why = if editor.diff_providers.repo_state(&dir, trust_full).is_err() {
-            format!("{name} isn't in a git repository")
-        } else if matches!(
-            editor.diff_providers.index_file(&path, trust_full),
-            Ok(Some(_))
-        ) {
-            format!("{name} has no commits yet")
-        } else {
-            format!("{name} isn't tracked by git")
-        };
+        let why = no_history(&editor.diff_providers, &path, trust_full);
         editor.set_error(why);
         return None;
     };
-    // paths are shown from the working directory, or the file's working tree outside of it
-    let cwd = vortex_stdx::env::current_working_dir();
-    let cwd = if path.starts_with(&cwd) {
-        cwd
-    } else {
-        editor
-            .diff_providers
-            .repo_state(&dir, trust_full)
-            .map_or(dir.clone(), |state| state.work_dir)
-    };
+    let cwd = shown_from(&editor.diff_providers, &path, trust_full);
     Some(Spec {
         path,
         dir,

@@ -135,6 +135,10 @@ fn open_history(
     if event != PromptEvent::Validate {
         return Ok(());
     }
+    if let Some(place) = crate::screens::place(cx.editor) {
+        super::line_history::open_place(cx.editor, cx.jobs, place);
+        return Ok(());
+    }
     cx.jobs.callback(async move {
         let call = move |editor: &mut Editor, compositor: &mut Compositor| {
             if let Some(picker) = super::line_history::open_in(editor, mode) {

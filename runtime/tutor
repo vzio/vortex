@@ -993,6 +993,9 @@
                  cursor goes along at every digit (digits are
                  numbers here, not counts)
   m              show or hide the minimap
+  space E        the item in the file tree; V there opens Codex
+                 on an entry of the tree
+  space L        the commits that changed the file; Esc comes back
   Esc            back from a half-typed number; else up a level;
                  at the top, leave Codex
 
@@ -1039,6 +1042,9 @@
  Then press l twice more on a file's Dependencies, Enter on a
  package, and Enter on a used part. Below, go into a module of
  Available, then into a type of it, and Enter on a method.
+
+ Files with changes that aren't committed have the letters of the
+ file tree (M, U, A), and the folders that hold them a dot.
 
  The minimap and the Atlas glide: the camera pans and zooms to
  where you move, and the minimap fades between the folder and

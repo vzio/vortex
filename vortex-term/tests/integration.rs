@@ -59,6 +59,7 @@ mod test {
     mod codex_servers;
     mod codex_streaming;
     mod codex_submodules;
+    mod codex_tree;
     mod command_line;
     mod commands;
     mod commit_message;

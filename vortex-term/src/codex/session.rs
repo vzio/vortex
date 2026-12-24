@@ -140,6 +140,8 @@ pub struct Session {
     expanding: HashSet<PathBuf>,
     /// The disk being walked for what changed, in the background.
     walking: bool,
+    /// How many times the files on disk may have changed: what is read of them is read again.
+    pub looks: u64,
     /// The first scan is running, and how far it is.
     scanning: bool,
     reading: Arc<vortex_codex::scan::Reading>,
@@ -374,6 +376,7 @@ pub fn folio_docs_changed(editor: &Editor) {
 pub fn disk_changed(editor: &Editor) {
     folio_docs_changed(editor);
     with(editor, |session| {
+        session.looks += 1;
         if session.is_running() && !session.walking {
             session.walk();
         }
@@ -406,6 +409,7 @@ impl Session {
             redraw_pending: false,
             versions: HashMap::new(),
             walking: false,
+            looks: 0,
             scanning: false,
             reading: Default::default(),
             failed: None,
