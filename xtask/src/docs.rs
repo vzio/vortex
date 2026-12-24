@@ -405,7 +405,7 @@ fn bindable_commands() -> String {
                 }
             }
         }
-        for map in ["insert", "watch", "debug"] {
+        for map in ["insert", "watch", "debug", "hex"] {
             let keys = keys_of(name, map);
             cells.extend((!keys.is_empty()).then(|| format!("{map}: {}", keys.join(", "))));
         }

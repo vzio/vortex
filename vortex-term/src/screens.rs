@@ -31,6 +31,7 @@ use vortex_view::{
 
 use crate::commands::{self, Effect, MappableCommand};
 use crate::compositor::{self, Compositor, EventResult};
+use crate::keymap::Layer;
 
 /// The screens there are.
 const SCREENS: &[&dyn ScreenUi] = &[
@@ -146,6 +147,17 @@ pub trait ScreenUi: Sync {
         _key: Key,
     ) -> Option<EventResult> {
         None
+    }
+
+    /// The layer of the keymap its keys are in, if they can be changed ([`Layer`]): a key of it
+    /// comes after [`Self::handle_key`], and before the modes and the keymap.
+    fn layer(&self, _editor: &Editor) -> Option<Layer> {
+        None
+    }
+
+    /// A key that its layer doesn't have: whether it stops there, or goes to the keymap.
+    fn refuse(&self, _editor: &mut Editor, _key: KeyEvent) -> bool {
+        false
     }
 
     /// Whether watch mode's and debug mode's keys come before its own: on the screens that only
@@ -538,6 +550,16 @@ pub fn keeps_main_theme(editor: &Editor) -> bool {
 pub fn handle_key(cx: &mut compositor::Context, key: Key) -> Option<EventResult> {
     let (screen, ui) = focused(cx.editor)?;
     ui.handle_key(cx, screen, key)
+}
+
+/// The layer of the keymap that the focused screen's keys are in ([`ScreenUi::layer`]).
+pub fn layer(editor: &Editor) -> Option<Layer> {
+    focused_window(editor)?.1.layer(editor)
+}
+
+/// A key that the layer of the focused screen doesn't have: whether it stops there.
+pub fn refuse(editor: &mut Editor, key: KeyEvent) -> bool {
+    focused_window(editor).is_some_and(|(_, ui)| ui.refuse(editor, key))
 }
 
 /// Whether watch mode's and debug mode's keys come before the focused screen's own

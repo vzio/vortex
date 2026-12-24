@@ -701,9 +701,81 @@ on.
 
 <!-- end -->
 
+## Hex view
+
+These are the keys of the [hex view](../guide/hex-view.md) and of the memory view while it has the
+focus, outside overwrite mode. They take [counts](../guide/hex-view.md#counts), and `[keys.hex]`
+[changes them](../guide/key-bindings.md#keys-of-the-hex-view).
+
+<!-- generated: keys hex -->
+
+**Move**
+
+| Key | What it does | Command |
+| --- | --- | --- |
+| `h`, `left` | Hex view: the previous byte | `hex_prev_byte` |
+| `l`, `right` | Hex view: the next byte | `hex_next_byte` |
+| `j`, `down` | Hex view: the next row | `hex_next_row` |
+| `k`, `up` | Hex view: the previous row | `hex_prev_row` |
+| `w` | Hex view: the next 4 byte word | `hex_next_word` |
+| `b` | Hex view: the previous 4 byte word | `hex_prev_word` |
+| `home` | Hex view: the start of the row | `hex_row_start` |
+| `end` | Hex view: the end of the row | `hex_row_end` |
+| `C-d` | Hex view: half a page down | `hex_half_page_down` |
+| `C-u` | Hex view: half a page up | `hex_half_page_up` |
+| `C-f`, `pagedown` | Hex view: a page down | `hex_page_down` |
+| `C-b`, `pageup` | Hex view: a page up | `hex_page_up` |
+| `G` | Hex view: go to an offset (a count) | `hex_goto_offset` |
+
+**Search and select**
+
+| Key | What it does | Command |
+| --- | --- | --- |
+| `/` | Hex view: search hex bytes or "text" | `hex_search` |
+| `n` | Hex view: the next match | `hex_next_match` |
+| `N` | Hex view: the previous match | `hex_prev_match` |
+| `v` | Hex view: select bytes, or stop | `hex_select` |
+| `;` | Hex view: drop the selection | `hex_collapse_selection` |
+| `y` | Hex view: yank as hex text | `hex_yank` |
+
+**Overwrite**
+
+| Key | What it does | Command |
+| --- | --- | --- |
+| `i` | Hex view: overwrite bytes | `hex_overwrite` |
+| `u` | Hex view: undo | `hex_undo` |
+| `U` | Hex view: redo | `hex_redo` |
+
+**View**
+
+| Key | What it does | Command |
+| --- | --- | --- |
+| `tab` | Hex view: the other column | `hex_switch_column` |
+| `~` | Hex view: hex or bin | `hex_switch_bits` |
+| `?` | Hex view: its keys | `hex_help` |
+| `esc` | Hex view: stop, or close the view | `hex_close` |
+
+<!-- end -->
+
+After `g`:
+
+<!-- generated: keys hex g -->
+
+| Key | What it does | Command |
+| --- | --- | --- |
+| `gg` | Hex view: the first byte | `hex_first_byte` |
+| `ge` | Hex view: the last byte | `hex_last_byte` |
+| `gh` | Hex view: the start of the row | `hex_row_start` |
+| `gl` | Hex view: the end of the row | `hex_row_end` |
+| `ga` | Go to the last place in history, and back | `history_toggle` |
+| `gA` | Open the history picker: the jumps, newest first | `history_picker` |
+
+<!-- end -->
+
 ## Screens and lists
 
-The keys of a screen or of a list are fixed, and `?` shows them there. They are listed on its page:
+Apart from those of the hex view, the keys of a screen or of a list are fixed, and `?` shows them
+there. They are listed on its page:
 
 | Where | Page |
 | --- | --- |
@@ -713,7 +785,6 @@ The keys of a screen or of a list are fixed, and `?` shows them there. They are 
 | The dashboard | [Dashboard](../guide/dashboard.md) |
 | The file tree | [The file tree](../guide/file-tree.md) |
 | History and bookmarks | [History and bookmarks](../guide/history-and-bookmarks.md) |
-| The hex view and the memory view | [Hex view](../guide/hex-view.md) |
 | A Markdown page | [Render mode](../guide/markdown/render-mode.md) |
 | The files that a link can lead to, and backlinks | [Links](../guide/markdown/links.md) |
 | A diff | [Diff view](../guide/git/diff-view.md) |

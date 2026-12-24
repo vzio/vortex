@@ -466,7 +466,8 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
     )
 }
 
-/// The keys of the fork's modes (see [`Layer`]): one key per command, shown on the mode bar.
+/// The keys of the fork's modes, one key per command, shown on the mode bar, and those of the hex
+/// view (see [`Layer`]).
 pub fn layers() -> HashMap<Layer, KeyTrie> {
     let watch = keymap!({ "Watch mode"
         "v" => watch_look,
@@ -533,8 +534,50 @@ pub fn layers() -> HashMap<Layer, KeyTrie> {
         "?" => debug_help,
         "esc" => debug_leave,
     });
+    // the groups are the `?` box's
+    let hex = keymap!({ "Hex view"
+        ["move"]
+        "h" | "left" => hex_prev_byte,
+        "l" | "right" => hex_next_byte,
+        "j" | "down" => hex_next_row,
+        "k" | "up" => hex_prev_row,
+        "w" => hex_next_word,
+        "b" => hex_prev_word,
+        "home" => hex_row_start,
+        "end" => hex_row_end,
+        "C-d" => hex_half_page_down,
+        "C-u" => hex_half_page_up,
+        "C-f" | "pagedown" => hex_page_down,
+        "C-b" | "pageup" => hex_page_up,
+        "g" => { "Goto"
+            "g" => hex_first_byte,
+            "e" => hex_last_byte,
+            "h" => hex_row_start,
+            "l" => hex_row_end,
+            "a" => history_toggle,
+            "A" => history_picker,
+        },
+        "G" => hex_goto_offset,
+        ["search and select"]
+        "/" => hex_search,
+        "n" => hex_next_match,
+        "N" => hex_prev_match,
+        "v" => hex_select,
+        ";" => hex_collapse_selection,
+        "y" => hex_yank,
+        ["overwrite"]
+        "i" => hex_overwrite,
+        "u" => hex_undo,
+        "U" => hex_redo,
+        ["view"]
+        "tab" => hex_switch_column,
+        "~" => hex_switch_bits,
+        "?" => hex_help,
+        "esc" => hex_close,
+    });
     hashmap!(
         Layer::Watch => watch,
         Layer::Debug => debug,
+        Layer::Hex => hex,
     )
 }

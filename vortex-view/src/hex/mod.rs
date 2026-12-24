@@ -10,17 +10,19 @@
 //! document keeps its selections.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell as Count, RefCell},
     collections::{BTreeMap, HashMap},
     fs::File,
     io,
     ops::Range,
     path::Path,
+    sync::Arc,
 };
 
 use crate::{editor::BytesPerRow, ViewId};
 
 pub mod memory;
+pub mod search;
 mod view;
 pub use memory::{Cell, MemorySource};
 pub use view::{HexView, KIND};
@@ -254,11 +256,17 @@ pub struct Undone {
 
 /// Where the bytes come from.
 enum Source {
-    File(File),
-    /// Bytes held by the buffer, for previews and tests. They can't be written.
-    Bytes(Vec<u8>),
+    Held(Held),
     /// The memory of a debugged program, read through its debug adapter.
     Debuggee(Box<MemorySource>),
+}
+
+/// Bytes that are there for as long as something holds them, on any thread.
+#[derive(Clone)]
+enum Held {
+    File(Arc<File>),
+    /// Bytes in memory, for previews and tests. They can't be written.
+    Bytes(Arc<Vec<u8>>),
 }
 
 /// The last window of the file read, which drawing and moving mostly read again.
@@ -270,13 +278,13 @@ struct Window {
 
 /// The size of the window cache. A screen of rows is a few KiB.
 const WINDOW: u64 = 64 * 1024;
-/// The size of the chunks a search reads.
-const SEARCH_CHUNK: usize = 1024 * 1024;
 
 pub struct HexBuffer {
     source: Source,
     len: u64,
     window: RefCell<Window>,
+    /// The bytes read from the file so far by the view itself, on the main thread.
+    read: Count<u64>,
     /// The bytes overwritten and not yet written, by offset: only those that differ from the
     /// file, so the buffer is modified exactly when this isn't empty.
     edits: BTreeMap<u64, u8>,
@@ -305,13 +313,13 @@ impl HexBuffer {
     pub fn open(path: &Path) -> io::Result<Self> {
         let file = File::open(path)?;
         let len = file.metadata()?.len();
-        Ok(Self::new(Source::File(file), len))
+        Ok(Self::new(Source::Held(Held::File(Arc::new(file))), len))
     }
 
     /// A buffer of bytes in memory, which can't be written.
     pub fn from_bytes(bytes: Vec<u8>) -> Self {
         let len = bytes.len() as u64;
-        Self::new(Source::Bytes(bytes), len)
+        Self::new(Source::Held(Held::Bytes(Arc::new(bytes))), len)
     }
 
     /// The memory of a debugged program: the whole address space, its offsets the addresses.
@@ -343,6 +351,7 @@ impl HexBuffer {
             source,
             len,
             window: RefCell::default(),
+            read: Count::new(0),
             edits: BTreeMap::new(),
             undo: Vec::new(),
             redo: Vec::new(),
@@ -477,7 +486,7 @@ impl HexBuffer {
         let want = buf.len().min((self.len - offset) as usize);
         let buf = &mut buf[..want];
         match &self.source {
-            Source::Bytes(bytes) => {
+            Source::Held(Held::Bytes(bytes)) => {
                 let start = offset as usize;
                 buf.copy_from_slice(&bytes[start..start + want]);
                 want
@@ -492,9 +501,11 @@ impl HexBuffer {
                 }
                 want
             }
-            Source::File(file) => {
+            Source::Held(Held::File(file)) => {
                 if want as u64 > WINDOW / 2 {
-                    return read_at(file, offset, buf);
+                    let n = read_at(file, offset, buf);
+                    self.read.set(self.read.get() + n as u64);
+                    return n;
                 }
                 let mut window = self.window.borrow_mut();
                 let cached = offset >= window.start
@@ -505,6 +516,7 @@ impl HexBuffer {
                     let len = WINDOW.min(self.len - start) as usize;
                     window.bytes.resize(len, 0);
                     let n = read_at(file, start, &mut window.bytes);
+                    self.read.set(self.read.get() + n as u64);
                     window.bytes.truncate(n);
                     window.start = start;
                 }
@@ -514,6 +526,29 @@ impl HexBuffer {
                 n
             }
         }
+    }
+
+    /// The bytes read from the file so far by the view itself, on the main thread: what is on
+    /// screen, whatever a search reads (for tests).
+    pub fn bytes_read(&self) -> u64 {
+        self.read.get()
+    }
+
+    /// The bytes that are there without reading the file, overwritten bytes included, and the
+    /// offset of the first.
+    fn read_already(&self) -> (u64, Vec<u8>) {
+        let (start, mut bytes) = match &self.source {
+            Source::Held(Held::Bytes(bytes)) => (0, bytes.to_vec()),
+            Source::Held(Held::File(_)) => {
+                let window = self.window.borrow();
+                (window.start, window.bytes.clone())
+            }
+            Source::Debuggee(_) => (0, Vec::new()),
+        };
+        for (&at, &byte) in self.edits.range(start..start + bytes.len() as u64) {
+            bytes[(at - start) as usize] = byte;
+        }
+        (start, bytes)
     }
 
     // Overwriting
@@ -652,8 +687,8 @@ impl HexBuffer {
     /// history stays, so writing can be undone like in a text buffer.
     pub fn write_in_place(&mut self, path: &Path) -> io::Result<usize> {
         match self.source {
-            Source::File(_) => (),
-            Source::Bytes(_) => {
+            Source::Held(Held::File(_)) => (),
+            Source::Held(Held::Bytes(_)) => {
                 return Err(io::Error::other("these bytes have no file to write to"))
             }
             Source::Debuggee(_) => {
@@ -692,105 +727,6 @@ impl HexBuffer {
     }
 
     // Searching
-
-    /// The first match of `pattern` from `from` on (forward) or before `from` (backward),
-    /// wrapping around the end of the file. Returns its offset and whether the search wrapped.
-    pub fn find(&self, pattern: &[u8], from: u64, forward: bool) -> Option<(u64, bool)> {
-        if pattern.is_empty() || pattern.len() as u64 > self.len {
-            return None;
-        }
-        if let Source::Debuggee(memory) = &self.source {
-            return self.find_in_memory(memory, pattern, from, forward);
-        }
-        let from = from.min(self.len);
-        if forward {
-            self.find_forward(pattern, from, self.len)
-                .map(|at| (at, false))
-                .or_else(|| {
-                    let end = (from + pattern.len() as u64 - 1).min(self.len);
-                    self.find_forward(pattern, 0, end).map(|at| (at, true))
-                })
-        } else {
-            self.find_backward(pattern, 0, from)
-                .map(|at| (at, false))
-                .or_else(|| {
-                    self.find_backward(pattern, from, self.len)
-                        .map(|at| (at, true))
-                })
-        }
-    }
-
-    /// [`Self::find`] in a debugged program's memory: the address space is too big to read
-    /// through, so it looks through the bytes read so far (around where the view has been).
-    fn find_in_memory(
-        &self,
-        memory: &MemorySource,
-        pattern: &[u8],
-        from: u64,
-        forward: bool,
-    ) -> Option<(u64, bool)> {
-        let mut matches: Vec<u64> = Vec::new();
-        for (start, mut bytes) in memory.runs() {
-            for (i, byte) in bytes.iter_mut().enumerate() {
-                if let Some(&edited) = self.edits.get(&(start + i as u64)) {
-                    *byte = edited;
-                }
-            }
-            matches.extend(memchr::memmem::find_iter(&bytes, pattern).map(|at| start + at as u64));
-        }
-        if forward {
-            matches
-                .iter()
-                .find(|&&at| at >= from)
-                .map(|&at| (at, false))
-                .or_else(|| matches.first().map(|&at| (at, true)))
-        } else {
-            matches
-                .iter()
-                .rev()
-                .find(|&&at| at < from)
-                .map(|&at| (at, false))
-                .or_else(|| matches.last().map(|&at| (at, true)))
-        }
-    }
-
-    /// The first match that lies entirely in `start..end`.
-    fn find_forward(&self, pattern: &[u8], start: u64, end: u64) -> Option<u64> {
-        let finder = memchr::memmem::Finder::new(pattern);
-        let overlap = pattern.len() - 1;
-        let mut chunk = vec![0; SEARCH_CHUNK + overlap];
-        let mut at = start;
-        while at + pattern.len() as u64 <= end {
-            let want = ((end - at) as usize).min(chunk.len());
-            let n = self.read(at, &mut chunk[..want]);
-            if let Some(found) = finder.find(&chunk[..n]) {
-                return Some(at + found as u64);
-            }
-            if n < pattern.len() {
-                return None;
-            }
-            at += (n - overlap) as u64;
-        }
-        None
-    }
-
-    /// The last match that starts in `start..end` (and may end after it).
-    fn find_backward(&self, pattern: &[u8], start: u64, end: u64) -> Option<u64> {
-        let finder = memchr::memmem::FinderRev::new(pattern);
-        let overlap = pattern.len() as u64 - 1;
-        let mut chunk = vec![0; SEARCH_CHUNK + overlap as usize];
-        let mut chunk_end = end;
-        while chunk_end > start {
-            let chunk_start = chunk_end.saturating_sub(SEARCH_CHUNK as u64).max(start);
-            let read_end = (chunk_end + overlap).min(self.len);
-            let n = self.read(chunk_start, &mut chunk[..(read_end - chunk_start) as usize]);
-            if let Some(found) = finder.rfind(&chunk[..n]) {
-                return Some(chunk_start + found as u64);
-            }
-            chunk_end = chunk_start;
-        }
-        None
-    }
 
     /// The matches of `pattern` that overlap `range`, for highlighting them.
     pub fn matches_in(&self, pattern: &[u8], range: Range<u64>) -> Vec<Range<u64>> {
@@ -1135,27 +1071,10 @@ mod test {
     }
 
     #[test]
-    fn finds_forward_and_backward_with_wrapping() {
-        let mut bytes = vec![0u8; 3 * SEARCH_CHUNK];
-        // across a chunk boundary
-        bytes[SEARCH_CHUNK - 2..SEARCH_CHUNK + 2].copy_from_slice(b"IHDR");
-        bytes[10..14].copy_from_slice(b"IHDR");
-        let buffer = HexBuffer::from_bytes(bytes);
-        let at = (SEARCH_CHUNK - 2) as u64;
-        assert_eq!(buffer.find(b"IHDR", 0, true), Some((10, false)));
-        assert_eq!(buffer.find(b"IHDR", 11, true), Some((at, false)));
-        assert_eq!(buffer.find(b"IHDR", at + 1, true), Some((10, true)));
-        assert_eq!(buffer.find(b"IHDR", at, false), Some((10, false)));
-        assert_eq!(buffer.find(b"IHDR", 10, false), Some((at, true)));
-        assert_eq!(buffer.find(b"nope", 0, true), None);
-    }
-
-    #[test]
     fn finds_overwritten_bytes() {
         let mut buffer = HexBuffer::from_bytes(vec![0; 32]);
         buffer.overwrite(20, 0xbe);
         buffer.overwrite(21, 0xef);
-        assert_eq!(buffer.find(&[0xbe, 0xef], 0, true), Some((20, false)));
         assert_eq!(
             buffer.matches_in(&[0xbe, 0xef], 21..30),
             vec![20..22],

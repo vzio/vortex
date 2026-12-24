@@ -116,6 +116,7 @@ These typed commands are new, apart from those of Codex and Folios: `:dashboard`
 | Theme | Its own | `vortex` |
 | Whitespace fixes on save | The whole file | [The lines that you changed](../guide/whitespace.md#only-the-lines-you-changed) |
 | A file that changes on disk | Noticed when you save | [Reloaded](../guide/files.md) when you return to it, if you have not changed it |
+| [Large files](../guide/files.md#large-files) | The editor waits while they are read | Read in the background |
 | Binary files | Opened as text | Opened in the [hex view](../guide/hex-view.md) |
 | Markdown | Opened as text | Opened as a page from the command line and the file tree, with soft wrap, and formatted when you save |
 | Merge conflicts | Text | [Diagnostics](../guide/git/conflicts.md) with a severity of their own, `conflict` |
@@ -139,7 +140,8 @@ All settings of Helix exist, with the same names. These are new in `[editor]`: `
   whitespace character may be a string of up to four columns.
 - `diagnostics` of the statusline takes the severity `conflict`, and the elements `shell`, `debug`
   and `watch` are new.
-- `[keys.watch]` and `[keys.debug]` hold the keys of the two modes.
+- `[keys.watch]` and `[keys.debug]` hold the keys of the two modes, and `[keys.hex]` those of the
+  hex view.
 
 In `languages.toml`, a language can have a `theme`, and a debugger `takes`, `std-paths`,
 `lib-paths`, `own-paths` and `capabilities`. In a theme, the table `[effects]` is new. See

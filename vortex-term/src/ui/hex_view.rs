@@ -115,7 +115,8 @@ pub fn render_screen(editor: &Editor, view: &ScreenView, surface: &mut Surface, 
 }
 
 /// What the screen's statusline says on its right: the cursor's offset and the byte under it, the
-/// size (or, for memory, where it is and what stop it shows), the percentage through the file.
+/// size (or, for memory, where it is and what stop it shows), the percentage through the file; and
+/// how much a search under way has read.
 pub fn status(editor: &Editor, screen: ScreenId) -> String {
     let Some(hex) = editor.screens.state::<HexView>(screen) else {
         return String::new();
@@ -133,6 +134,9 @@ pub fn status(editor: &Editor, screen: ScreenId) -> String {
     if !hex.buffer.is_memory() {
         let percent = (cursor.offset + 1) * 100 / hex.buffer.len().max(1);
         text = format!("{text}  {}%", percent.min(100));
+    }
+    if let Some(searching) = &hex.searching {
+        text = format!("searched {}  {text}", size(searching.progress.read()));
     }
     text
 }

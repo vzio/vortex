@@ -78,6 +78,8 @@ mod test {
     mod git_log;
     mod git_log_rev;
     mod goto_word;
+    mod hex_keys;
+    mod hex_search;
     mod hex_view;
     mod history;
     mod hunks;

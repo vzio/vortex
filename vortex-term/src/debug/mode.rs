@@ -346,6 +346,7 @@ fn held(effect: Effect) -> Held {
         Effect::Nothing
         | Effect::Marks
         | Effect::Terminal
+        | Effect::Bytes
         | Effect::NextMatch
         | Effect::Focuses
         | Effect::Debugs => Held::Never,

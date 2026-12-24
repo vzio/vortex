@@ -126,6 +126,7 @@ to write them, and [Keymap](keymap.md) lists the defaults.
 | `[keys.select]` | Select mode |
 | `[keys.watch]` | [Watch mode](../guide/watch-mode.md) |
 | `[keys.debug]` | [Debug mode](../guide/debugging/debug-mode.md) |
+| `[keys.hex]` | The [hex view](../guide/hex-view.md) |
 
 `[keys.terminal]` and `[keys.terminal-view]` are accepted and ignored: in a terminal's normal mode,
 the keys of `[keys.normal]` apply.

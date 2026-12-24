@@ -13,6 +13,8 @@ pub enum Effect {
     Marks,
     /// Acts on the focused terminal's lines.
     Terminal,
+    /// Acts on the bytes of the focused hex view.
+    Bytes,
     /// Moves the cursor, the selections or the view, or copies: the text stays, and nothing opens.
     Moves,
     /// Moves the focus to another window.
@@ -46,6 +48,7 @@ impl Effect {
             Self::Nothing | Self::Focuses | Self::Opens | Self::Debugs => true,
             Self::Marks
             | Self::Terminal
+            | Self::Bytes
             | Self::Moves
             | Self::Searches
             | Self::NextMatch
@@ -96,6 +99,7 @@ mod tests {
             (&["swap_view_"], Effect::Opens, &[]),
             (&["dap_", "debug_"], Effect::Debugs, &["debug_mode"]),
             (&["terminal_"], Effect::Terminal, &[]),
+            (&["hex_"], Effect::Bytes, &[]),
             (&["watch_"], Effect::Nothing, &[]),
         ];
         for command in MappableCommand::STATIC_COMMAND_LIST {

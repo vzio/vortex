@@ -24,6 +24,7 @@ j = { k = "normal_mode" }
 | `[keys.insert]` | Insert mode |
 | `[keys.watch]` | [Watch mode](watch-mode.md) |
 | `[keys.debug]` | [Debug mode](debugging/debug-mode.md) |
+| `[keys.hex]` | The [hex view](hex-view.md) |
 
 Your bindings are added to the default ones; every key that you do not name keeps its binding. The
 defaults are listed in [Keymap](../reference/keymap.md).
@@ -148,6 +149,29 @@ q = "watch_leave"
 s = "dap_next"
 ```
 
+## Keys of the hex view
+
+`[keys.hex]` changes the keys of the [hex view](hex-view.md) and of the memory view. They are looked
+up before the keys of normal mode while the view has the focus, and `?` lists them as they are
+bound. As in normal mode, they take counts and can open menus.
+
+```toml
+[keys.hex]
+x = "hex_next_byte"
+l = "no_op"
+
+[keys.hex.g]
+t = "hex_first_byte"
+```
+
+- The commands that act on bytes start with `hex_`. A key may also run a typed command, or a command
+  about windows and the editor; commands that act on text do not run in the view.
+- `"no_op"` removes a default binding. A character that is left without one is refused with
+  `read-only`, except `:`, `space` and `"`, which the keys of normal mode take.
+- Overwrite mode does not use this table: what you type there is data.
+- While watch mode or debug mode is on, its keys come first, unless the view is overwriting or
+  selecting. `esc` belongs to the view.
+
 ## Keys for one workspace
 
 A `.vortex/config.toml` in a workspace can hold `[keys]` too. It is applied after yours, and only in
@@ -157,11 +181,12 @@ configuration](../reference/configuration.md#workspace-configuration).
 ## Keys that cannot be bound
 
 - `.` in normal and select mode always repeats the last insertion, whatever you bind to it. `.` can
-  still be the second key of a menu.
+  still be the second key of a menu, and `[keys.hex]` can bind it in the hex view.
 - A digit from `1` to `9` that you bind no longer starts a count.
 - The keys of pickers, prompts, completion and other popups, and of full-window views such as the
   file tree, are fixed. In the window of such a view, the commands of your keymap that concern
-  windows and the editor still work.
+  windows and the editor still work. The hex view is the exception: its keys are in `[keys.hex]`,
+  apart from those of its overwrite mode.
 - Mouse actions cannot be bound.
 
 The key bound to `toggle_terminal` in normal mode is also the key that leaves a terminal's insert

@@ -40,6 +40,8 @@
   :wq  or  :x    write, then quit
   :wa  :qa       write all files, quit all windows
 
+ A file over 4 MiB opens once it is read: keys work meanwhile.
+
  This tutor is a buffer without a file. Try :w /tmp/tutor.txt,
  then :q, and open it again with vx /tmp/tutor.txt.
 
@@ -838,14 +840,26 @@
   ~              show bits instead of hex digits, and back
   G              go to an offset: 0x1a4 in hex, 420 in decimal
                  (:goto 0x1a4 does the same)
-  / ?  n N       search hex bytes (de ad be ef) or "text"
+  /  n N         search hex bytes (de ad be ef) or "text"
   v  y           select bytes, yank them as hex text
+  ?              list the keys
 
- It is read-only: typing only reminds you that i overwrites.
- After i, typing overwrites the byte under the cursor, a hex
- digit, a bit or a character at a time, depending on the column
- (the file never grows or shrinks), until Esc. u undoes, and :w
- writes back only the bytes that changed.
+ It is read-only: a character with no use says so, and changes
+ nothing. After i, typing overwrites the byte under the cursor,
+ a hex digit, a bit or a character at a time, depending on the
+ column (the file never grows or shrinks), until Esc. u undoes,
+ and :w writes back only the bytes that changed.
+
+ A number before a key repeats it: 5j goes down 5 rows, 10l 10
+ bytes on, 3n to the third match; 420G goes to offset 420.
+
+ A search never holds you up: what is not found at once is read
+ in the background, and every key works meanwhile. The line under
+ the view counts how much it has searched, n goes one match
+ further, and Esc stops it. Esc ends one thing at a time: the
+ count, the search, the selection, then the view.
+
+ The keys can be changed in [keys.hex] of your configuration.
 
 
 

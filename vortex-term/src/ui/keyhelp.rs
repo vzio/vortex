@@ -12,6 +12,9 @@ use crate::compositor::{Component, Context, Event, EventResult};
 /// The id of the overlay in the compositor.
 pub const ID: &str = "key-help";
 
+/// The narrowest column when there are two: the keys and the start of what they do.
+const COLUMN: u16 = 40;
+
 /// A box of keys, in groups.
 pub struct KeyHelp {
     info: Info,
@@ -74,9 +77,9 @@ impl Component for KeyHelp {
             vortex_core::unicode::width::UnicodeWidthStr::width(self.info.title.as_ref()) as u16;
         let lines: Vec<&str> = self.info.text.lines().collect();
         // too tall for the screen (debug mode's keys): two columns, split at the group nearest the
-        // middle, when they fit side by side
-        let split = (self.info.height + 2 > area.height
-            && self.info.width * 2 + 3 + 4 <= area.width)
+        // middle, when they fit side by side: a description that is too long is cut
+        let half = (area.width.saturating_sub(3 + 4) / 2).min(self.info.width);
+        let split = (self.info.height + 2 > area.height && half >= COLUMN)
             .then(|| {
                 let middle = lines.len() / 2;
                 self.info
@@ -96,7 +99,12 @@ impl Component for KeyHelp {
             .map(|(column, _)| column.len())
             .max()
             .unwrap_or(0) as u16;
-        let body_width = self.info.width * columns.len() as u16 + 3 * (columns.len() as u16 - 1);
+        let column_width = if columns.len() > 1 {
+            half
+        } else {
+            self.info.width
+        };
+        let body_width = column_width * columns.len() as u16 + 3 * (columns.len() as u16 - 1);
         let width = (body_width.max(title_width) + 4).min(area.width);
         let height = (body_height + 2).min(area.height);
         let box_area = Rect::new(
@@ -112,11 +120,11 @@ impl Component for KeyHelp {
         let inner = block.inner(box_area).inner(Margin::horizontal(1));
         block.render(box_area, surface);
         for (index, (column, first)) in columns.iter().enumerate() {
-            let x = inner.x + index as u16 * (self.info.width + 3);
+            let x = inner.x + index as u16 * (column_width + 3);
             let area = Rect::new(
                 x,
                 inner.y,
-                self.info.width.min(inner.right().saturating_sub(x)),
+                column_width.min(inner.right().saturating_sub(x)),
                 inner.height,
             );
             Paragraph::new(&Text::from(column.join("\n")))

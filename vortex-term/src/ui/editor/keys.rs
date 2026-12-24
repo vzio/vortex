@@ -23,7 +23,41 @@ use vortex_view::{
 
 use super::{EditorView, InsertEvent};
 
+/// What a key is to the focused screen's layer of the keymap ([`crate::screens::layer`]).
+pub(super) enum ScreenKey {
+    /// One of its keys: the keymap runs it, before the keys of the modes.
+    Its,
+    /// It takes no such key: the key is spent.
+    Refused,
+    /// None of its business.
+    None,
+}
+
 impl EditorView {
+    /// Looks `key` up in the layer of the focused screen, if its keys are in one.
+    pub(super) fn screen_layer(&mut self, key: KeyEvent, editor: &mut Editor) -> ScreenKey {
+        self.keymaps.screen = crate::screens::layer(editor);
+        if self.keymaps.screen.is_none()
+            || self.keymaps.sticky().is_some()
+            || !self.pseudo_pending.is_empty()
+            || self.on_next_key.is_some()
+        {
+            return ScreenKey::None;
+        }
+        if self.keymaps.is_screens(key) {
+            return ScreenKey::Its;
+        }
+        let counts = matches!(key, key!('1'..='9'))
+            || (editor.count.is_some() && matches!(key, key!('0'..='9')));
+        if !self.keymaps.pending().is_empty() || counts || !crate::screens::refuse(editor, key) {
+            return ScreenKey::None;
+        }
+        // a count or a register given to it is spent, as a command spends it
+        editor.count = None;
+        editor.selected_register = None;
+        ScreenKey::Refused
+    }
+
     /// The key of the layer of the fork's mode that is on (watch mode, debug mode), run before
     /// the keymap: `None` when it isn't one of the layer's. A focused screen (a terminal, the
     /// debug panel) took its own keys before.
@@ -176,7 +210,9 @@ impl EditorView {
                 cxt.editor.count = NonZeroUsize::new(i);
             }
             // special handling for repeat operator
-            (key!('.'), _) if self.keymaps.pending().is_empty() => {
+            (key!('.'), _)
+                if self.keymaps.pending().is_empty() && !self.keymaps.is_screens(event) =>
+            {
                 for _ in 0..cxt.editor.count.map_or(1, NonZeroUsize::into) {
                     // first execute whatever put us into insert mode
                     self.last_insert.0.execute(cxt);

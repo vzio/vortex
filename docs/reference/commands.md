@@ -376,10 +376,38 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `goto_word` | Jump to a two-character label | normal: `gw` |
 | `half_page_down` | Move half page down |  |
 | `half_page_up` | Move half page up |  |
+| `hex_close` | Hex view: stop, or close the view | hex: `esc` |
+| `hex_collapse_selection` | Hex view: drop the selection | hex: `;` |
+| `hex_first_byte` | Hex view: the first byte | hex: `gg` |
+| `hex_goto_offset` | Hex view: go to an offset (a count) | hex: `G` |
+| `hex_half_page_down` | Hex view: half a page down | hex: `C-d` |
+| `hex_half_page_up` | Hex view: half a page up | hex: `C-u` |
+| `hex_help` | Hex view: its keys | hex: `?` |
+| `hex_last_byte` | Hex view: the last byte | hex: `ge` |
+| `hex_next_byte` | Hex view: the next byte | hex: `l`, `right` |
+| `hex_next_match` | Hex view: the next match | hex: `n` |
+| `hex_next_row` | Hex view: the next row | hex: `j`, `down` |
+| `hex_next_word` | Hex view: the next 4 byte word | hex: `w` |
+| `hex_overwrite` | Hex view: overwrite bytes | hex: `i` |
+| `hex_page_down` | Hex view: a page down | hex: `C-f`, `pagedown` |
+| `hex_page_up` | Hex view: a page up | hex: `C-b`, `pageup` |
+| `hex_prev_byte` | Hex view: the previous byte | hex: `h`, `left` |
+| `hex_prev_match` | Hex view: the previous match | hex: `N` |
+| `hex_prev_row` | Hex view: the previous row | hex: `k`, `up` |
+| `hex_prev_word` | Hex view: the previous 4 byte word | hex: `b` |
+| `hex_redo` | Hex view: redo | hex: `U` |
+| `hex_row_end` | Hex view: the end of the row | hex: `gl`, `end` |
+| `hex_row_start` | Hex view: the start of the row | hex: `gh`, `home` |
+| `hex_search` | Hex view: search hex bytes or "text" | hex: `/` |
+| `hex_select` | Hex view: select bytes, or stop | hex: `v` |
+| `hex_switch_bits` | Hex view: hex or bin | hex: `~` |
+| `hex_switch_column` | Hex view: the other column | hex: `tab` |
+| `hex_undo` | Hex view: undo | hex: `u` |
+| `hex_yank` | Hex view: yank as hex text | hex: `y` |
 | `history_back` | Go one place back in history, one at a time; a count goes further | `C-o` |
 | `history_forward` | Go one place forward in history, after going back; the newest ends the walk |  |
-| `history_picker` | Open the history picker: the jumps, newest first | `gA` |
-| `history_toggle` | Go to the last place in history, and back | `ga` |
+| `history_picker` | Open the history picker: the jumps, newest first | `gA`; hex: `gA` |
+| `history_toggle` | Go to the last place in history, and back | `ga`; hex: `ga` |
 | `hover` | Show docs for item under cursor | `space k` |
 | `hsplit` | Split the window, the new one below | `C-w s`, `C-w C-s`, `space w s`, `space w C-s` |
 | `hsplit_new` | Open an empty buffer in a split below | `C-w n s`, `C-w n C-s`, `space w n s`, `space w n C-s` |
