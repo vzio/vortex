@@ -10,7 +10,7 @@
 //!   on its own; an empty one says why (`loading...`, given by the screen) or `none`.
 //! - **Order by weight** ([`weight`]): lines of code plus links out (import sites) and in
 //!   (importers); folders first, then files, then symbols, each heaviest first (then the
-//!   largest on disk, then by name). The middle column may be given a settled order instead,
+//!   largest on disk, then by name), and last what stands aside ([`crate::standing`]). The middle column may be given a settled order instead,
 //!   for its numbers not to shift while facts stream in.
 //! - **Tiers**: every item of a column has the same form, the richest that lets the whole column
 //!   fit: a *full* card (its name and everything [`crate::cards::contents`] says), a *compact* card (its
@@ -101,6 +101,8 @@ pub enum Paint {
     Heading,
     /// The line between the columns and the minimap.
     Separator,
+    /// The name of an item that stands aside ([`crate::standing`]).
+    Aside,
     /// The name and square of an item that is on the Folio.
     Folio,
 }

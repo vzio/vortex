@@ -160,7 +160,7 @@ fn import_sites_and_importers_weigh_too() {
     // a: 10 lines + 2 importers beats b's 12 lines; c: 1 line + 3 import sites beats d;
     // calls don't weigh
     assert_eq!(order(&graph, &facts, Graph::ROOT), vec![a, b, c, d]);
-    assert_eq!(weight(&graph, &facts, a), 12);
+    assert_eq!(weight(&facts, a), 12);
 }
 
 #[test]
@@ -463,4 +463,50 @@ fn an_entry_a_package_offers_has_its_signature_and_its_documentation_on_the_card
     }
     let block = text(6);
     assert!(block.contains("spawn() - used, fn spawn(F)"), "{block}");
+}
+
+#[test]
+fn what_stands_aside_comes_last_and_faded_and_keeps_its_number() {
+    let mut graph = files(3);
+    let src = graph.find("src").unwrap();
+    let big = graph.file("src/big/big.rs", 5000);
+    let small = graph.file("src/small.rs", 40);
+    graph.set_aside(big, true);
+    graph.set_aside(small, true);
+    let facts = Facts::new(&graph);
+    // the folder holds nothing else: after the files, before the shorter one
+    let order = names(&graph, &order(&graph, &facts, src));
+    assert_eq!(order[3..], ["big", "small.rs"]);
+    let drawn = index(&graph, &facts, &IndexView::new(src, 160, 44));
+    let column = drawn.middle().unwrap();
+    assert_eq!(column.number(0, 3), "4");
+    for entry in column.shown.clone() {
+        let (Some((_, id)), Some(rect)) = (column.item(entry), column.rect(entry)) else {
+            continue;
+        };
+        let name = &graph.node(id).name;
+        let paints: Vec<Paint> = (rect.x..rect.right())
+            .map(|x| drawn.sheet.get(x as usize, rect.y as usize).paint)
+            .collect();
+        let faded = paints.contains(&Paint::Aside);
+        assert_eq!(faded, facts.standing.is_aside(id), "{name}");
+        assert_ne!(faded, paints.contains(&Paint::Name), "{name}");
+        assert!(paints.contains(&Paint::Number), "{name}");
+    }
+}
+
+#[test]
+fn references_from_what_stands_aside_come_after_the_others() {
+    let mut graph = files(1);
+    let file = graph.find("src/f000.rs").unwrap();
+    let used = graph.symbol(file, Kind::Member, "used", 3);
+    let (test, code) = (graph.file("t/a.rs", 9), graph.file("b.rs", 1));
+    graph.set_aside(test, true);
+    graph.edge_at(test, used, EdgeKind::References, 40, 1);
+    graph.edge_at(code, used, EdgeKind::References, 1, 1);
+    let sections = crate::sections::sections(&graph, &Facts::new(&graph), used);
+    let mut references = sections
+        .iter()
+        .filter(|s| s.kind == SectionKind::References);
+    assert_eq!(references.next().unwrap().items, [code, test]);
 }

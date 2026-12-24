@@ -19,10 +19,7 @@ fn member(name: &str, start: u32, end: u32) -> Symbol {
         callable: true,
         span: span(start, end),
         name_at: (start, 3),
-        detail: None,
-        public: None,
-        interface: false,
-        children: Vec::new(),
+        ..Symbol::default()
     }
 }
 

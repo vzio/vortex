@@ -436,8 +436,21 @@ async fn imports_fixture(delay_ms: u64) -> Fixture {
     .await
 }
 
-fn settled(app: &Application) -> bool {
+pub(super) fn settled(app: &Application) -> bool {
     codex_of(app).is_some_and(Codex::order_settled)
+}
+
+/// The names of the items of the middle column, in their order.
+pub(super) fn column(app: &Application) -> Vec<String> {
+    let names = || {
+        let column = codex_of(app)?.index()?.middle()?;
+        session::with(&app.editor, |session| {
+            let graph = &session.map.as_ref()?.graph;
+            let items = column.items();
+            Some(items.map(|(_, id)| graph.node(id).name.clone()).collect())
+        })?
+    };
+    names().unwrap_or_default()
 }
 
 fn weights_in(app: &Application) -> bool {
@@ -467,8 +480,11 @@ async fn the_order_settles_once_the_weights_are_in() {
         fixture.edges()
     );
     // and it holds
+    let before = column(&fixture.harness.app);
+    assert_eq!(before.len(), 2);
     fixture.harness.pump_for(Duration::from_millis(200)).await;
     assert!(settled(&fixture.harness.app));
+    assert_eq!(column(&fixture.harness.app), before);
     fixture.finish().await;
 }
 

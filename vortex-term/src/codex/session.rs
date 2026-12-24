@@ -40,6 +40,7 @@ use vortex_view::Editor;
 
 use super::gather::{Gather, Job, Message, Plan};
 
+mod aside;
 pub mod available;
 pub mod early;
 pub mod reading;
@@ -458,7 +459,8 @@ impl Session {
                 }
             });
         }
-        match &self.model {
+        let rules = aside::rules(editor);
+        match &mut self.model {
             // closed and opened again before the first scan was done: it goes on
             None if self.scanning => {}
             None => {
@@ -469,13 +471,19 @@ impl Session {
                 tokio::task::spawn_blocking(move || {
                     let tell = reading::tell();
                     let scanned = vortex_codex::scan::scan_with(&root, &loader, &reading, &tell);
-                    let _ = sender.send(Message::Scanned(
-                        scanned.map(Box::new).map_err(|error| error.to_string()),
-                    ));
+                    let scanned = scanned.map(|mut model| {
+                        model.set_rules(&rules);
+                        Box::new(model)
+                    });
+                    let _ =
+                        sender.send(Message::Scanned(scanned.map_err(|error| error.to_string())));
                     vortex_event::request_redraw();
                 });
             }
-            Some(_) => self.walk(),
+            Some(model) => {
+                self.dirty_edges |= model.set_rules(&rules);
+                self.walk();
+            }
         }
         let (plans, receiver) = watch::channel(Arc::new(Plan::default()));
         let gather = Gather {
@@ -713,10 +721,10 @@ impl Session {
                         let list = self.map.is_none().then_some(self.root.as_path());
                         self.counted.add(&counts, list);
                     }
-                    for (path, counts) in counts {
+                    for (path, mut counts) in counts {
                         if let Some(file) = model.file(&path) {
-                            model.set_sites(file, counts.imports);
-                            self.names.insert(file, counts.names);
+                            self.names.insert(file, std::mem::take(&mut counts.names));
+                            model.set_counted(file, counts);
                         }
                     }
                     // a weight, not a node: the layout stays
@@ -1016,6 +1024,15 @@ impl Session {
     /// Whether a server answered every import that one can, and the map has it all.
     pub fn all_imports_answered(&self) -> bool {
         self.plan.imports.0 > 0 && self.weights_in() && self.maps_behind() == 0
+    }
+
+    /// Whether everything that orders the Index is in.
+    pub fn order_in(&self) -> bool {
+        let pending = [
+            // every file's sites and importers
+            !self.weights_in(),
+        ];
+        !pending.contains(&true)
     }
 
     /// Whether the plan still has a job, not done, for a file under `under` (a path on disk):

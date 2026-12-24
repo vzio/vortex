@@ -160,20 +160,38 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     definitions.dedup_by(|later, earlier| later.range == earlier.range);
     let mut definitions = definitions.into_iter().peekable();
     sites.definitions = nest(&mut definitions, None);
-    if let Some(public) = &sites.public {
-        mark_public(&mut sites.definitions, public);
-    }
+    let mut definitions = std::mem::take(&mut sites.definitions);
+    sites.mark(&mut definitions);
+    sites.definitions = definitions;
     sites.imports.dedup();
     Some(sites)
+}
+
+impl Sites {
+    /// Says of `symbols`, a server's or the query's own definitions, what the query says of the
+    /// names at their positions.
+    pub fn mark(&self, symbols: &mut [Symbol]) {
+        let public = self.public.as_ref();
+        if let Some(public) = public {
+            mark_public(symbols, public);
+        }
+    }
 }
 
 /// Sets each symbol's visibility from the positions of the public names: a symbol whose name
 /// starts at one is public, any other private (a server's symbols, matched by their names'
 /// positions, or the query's own definitions).
 pub fn mark_public(symbols: &mut [Symbol], public: &std::collections::HashSet<(u32, u32)>) {
-    for symbol in symbols {
+    each(symbols, &|symbol| {
         symbol.public = Some(public.contains(&symbol.name_at));
-        mark_public(&mut symbol.children, public);
+    });
+}
+
+/// Runs `f` on each of `symbols` and everything in them.
+fn each(symbols: &mut [Symbol], f: &impl Fn(&mut Symbol)) {
+    for symbol in symbols {
+        f(symbol);
+        each(&mut symbol.children, f);
     }
 }
 
@@ -214,10 +232,9 @@ fn nest(
             callable,
             span: definition.span,
             name_at: definition.name_at,
-            detail: None,
-            public: None,
             interface: definition.kind == "interface",
             children,
+            ..Symbol::default()
         });
     }
     symbols

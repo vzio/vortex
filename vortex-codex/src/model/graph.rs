@@ -209,6 +209,7 @@ impl Model {
             graph.set_unscanned(new, node.nested == Nested::Unscanned);
             graph.set_interface(new, node.interface);
             graph.set_what(new, node.what);
+            graph.set_aside(new, node.aside);
             ids.insert(child, new);
             self.add_to_graph(child, new, unresolved, graph, ids);
         }

@@ -3086,6 +3086,7 @@ dependencies = [
  "arc-swap",
  "futures-util",
  "ignore",
+ "log",
  "parking_lot",
  "serde_json",
  "tokio",

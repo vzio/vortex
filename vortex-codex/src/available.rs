@@ -1017,10 +1017,9 @@ mod tests {
             callable: matches!(what, SymbolKind::Method | SymbolKind::Function),
             span: Span::default(),
             name_at: (0, 0),
-            detail: None,
             public: Some(public),
-            interface: false,
             children,
+            ..Symbol::default()
         }
     }
 

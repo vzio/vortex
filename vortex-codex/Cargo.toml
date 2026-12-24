@@ -14,15 +14,16 @@ repository.workspace = true
 [dependencies]
 vortex-codex-layout = { path = "../vortex-codex-layout" }
 vortex-core = { path = "../vortex-core" }
+vortex-loader = { path = "../vortex-loader" }
 vortex-lsp = { path = "../vortex-lsp" }
 anyhow = "1"
 ignore = "0.4"
+log = "0.4"
 futures-util.workspace = true
 tokio = { version = "1", features = ["fs", "time"] }
 serde_json = "1.0"
 
 [dev-dependencies]
-vortex-loader = { path = "../vortex-loader" }
 arc-swap.workspace = true
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "macros", "sync"] }
 parking_lot.workspace = true

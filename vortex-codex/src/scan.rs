@@ -19,12 +19,21 @@ use crate::model::{Model, Stamp, Why};
 
 /// Whether files of `language` are code: its tags query names functions or methods. Data
 /// (TOML, JSON) and prose (Markdown) don't, so their lines don't count.
+///
+/// It reads the query's text: compiling it takes longer than the rest of the scan, and what needs it
+/// compiled comes later, in the background.
 pub fn is_code(loader: &Loader, language: Language) -> bool {
-    loader.tag_query(language).is_some_and(|tags| {
-        let query = &tags.query;
-        query.get_capture("definition.function").is_some()
-            || query.get_capture("definition.method").is_some()
-    })
+    let config = loader.language(language).config();
+    let name = &config.language_id;
+    let text = vortex_core::syntax::read_query(name, "tags.scm");
+    let code = text
+        .lines()
+        .map(|line| line.split(';').next().unwrap_or(""));
+    let mut words = code.flat_map(|line| line.split(|c: char| c.is_whitespace() || c == ')'));
+    let names_functions =
+        words.any(|word| matches!(word, "@definition.function" | "@definition.method"));
+    let grammar = config.grammar.as_deref().unwrap_or(name);
+    names_functions && matches!(vortex_loader::grammar::get_language(grammar), Ok(Some(_)))
 }
 
 /// Non-blank lines.

@@ -17,11 +17,14 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 pub use offers::{Holder, Offer, Offering, Offers, Spot};
 pub use vortex_codex_layout::EdgeKind;
 use vortex_codex_layout::{Kind as GraphKind, SymbolKind};
+
+use crate::rules::Rules;
 
 mod access;
 mod apply;
@@ -124,6 +127,8 @@ pub struct Node {
     pub interface: bool,
     /// What a symbol is (a module, a constant...), kept when it becomes a type for its members.
     pub what: SymbolKind,
+    /// The settings' patterns name it: it stands aside ([`crate::rules`]).
+    pub aside: bool,
 }
 
 /// Whether a folder holds another repository (a submodule, or a repository cloned inside this
@@ -226,7 +231,7 @@ pub struct Caller {
 }
 
 /// A symbol of a file, as a server (or the tags query) gives it, with its members.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Symbol {
     pub name: String,
     /// What it is, as the server's symbol kind or the tags query's capture says (`container`
@@ -510,6 +515,8 @@ pub struct Model {
     history: History,
     coupled: HashMap<NodeId, Vec<(NodeId, u32)>>,
     commits: HashMap<NodeId, u32>,
+    /// Which files and folders stand aside by their paths.
+    rules: Arc<Rules>,
 }
 
 /// Where to ask for the docs of a used part of a package: a site in a file of the repository

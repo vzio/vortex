@@ -3,13 +3,11 @@
 use crate::cards::{self, Facts, NOT_SCANNED};
 use crate::graph::{Graph, Kind, NodeId};
 
-/// A node's weight: its lines of code plus its links out and in, with everything under it.
-/// Links out are its import sites as tree-sitter counts them (known at once); links in are its
-/// importers from outside it, as the language servers resolve the repository's imports (they
-/// arrive in the background, and the order settles once they have).
-pub fn weight(graph: &Graph, facts: &Facts, id: NodeId) -> u64 {
-    let (importers, _) = facts.imports(id);
-    graph.total_lines(id) + graph.total_sites(id) + importers as u64
+/// A node's weight, with everything under it ([`crate::standing`]). Links out are import sites as
+/// tree-sitter counts them; links in are importers, as the language servers resolve the
+/// repository's imports: they arrive in the background, and the order settles once they have.
+pub fn weight(facts: &Facts, id: NodeId) -> u64 {
+    facts.standing.weight(id)
 }
 
 /// Folders, then files, then symbols.
@@ -34,18 +32,22 @@ pub fn items_of(graph: &Graph, id: NodeId) -> Vec<NodeId> {
 }
 
 /// `ids` in the Index's order: folders, files, then symbols, each heaviest first, then the
-/// largest on disk, then by name.
+/// largest on disk, then by name. What stands aside comes after everything else, the longest
+/// first.
 pub fn sort(graph: &Graph, facts: &Facts, ids: &mut [NodeId]) {
     use std::cmp::Reverse;
-    type Key<'a> = (u8, Reverse<u64>, Reverse<u64>, &'a str, NodeId);
+    type Key<'a> = (bool, u8, Reverse<[u64; 3]>, &'a str, NodeId);
+    let standing = &facts.standing;
     let mut keyed: Vec<Key> = ids
         .iter()
         .map(|&id| {
             let node = graph.node(id);
+            let aside = standing.is_aside(id);
+            let lines = if aside { standing.lines(id) } else { 0 };
             (
+                aside,
                 kind_rank(node.kind),
-                Reverse(weight(graph, facts, id)),
-                Reverse(node.bytes),
+                Reverse([weight(facts, id), lines, node.bytes]),
                 node.name.as_str(),
                 id,
             )
@@ -162,10 +164,12 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
 /// knows (its signature, methods and lines: calls are not gathered for it).
 pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     let node = graph.node(id);
-    if !node.kind.is_inside_file() {
-        return cards::contents(graph, facts, id);
-    }
     let mut lines = Vec::new();
+    if !node.kind.is_inside_file() {
+        let contents = cards::contents(graph, facts, id);
+        lines.extend(contents);
+        return lines;
+    }
     if let Some(detail) = &node.detail {
         lines.push(detail.clone());
     }

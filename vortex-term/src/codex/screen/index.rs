@@ -581,7 +581,7 @@ impl Codex {
             .is_some_and(|(_, place, _)| place.focus == self.place.focus);
         if self.settle.order.is_none() && planned {
             let under = model.root.join(model.path(self.place.focus));
-            if !session.weights_in() || session.pending_under(&under) {
+            if !session.order_in() || session.pending_under(&under) {
                 self.settle.wait = None;
             } else {
                 let wait = *self.settle.wait.get_or_insert(version + behind);

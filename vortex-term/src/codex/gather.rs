@@ -287,8 +287,8 @@ impl Gather {
             anyhow::ensure!(!symbols.is_empty(), LOADING);
             return Ok(symbols);
         }
-        if let Some(public) = sites.as_ref().and_then(|sites| sites.public.as_ref()) {
-            vortex_codex::syntax::mark_public(&mut symbols, public);
+        if let Some(sites) = &sites {
+            sites.mark(&mut symbols);
         }
         Ok(symbols)
     }
@@ -867,10 +867,8 @@ mod tests {
             callable: children.is_empty(),
             span: Span::default(),
             name_at: (0, 0),
-            detail: None,
-            public: None,
-            interface: false,
             children,
+            ..Symbol::default()
         }
     }
 

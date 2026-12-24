@@ -2,7 +2,11 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use vortex_codex_layout::SymbolKind;
+
+use crate::rules::Rules;
+use crate::scan::Counts;
 
 use super::{FileState, History, Model, Nested, Node, NodeId, NodeKind, Stamp};
 
@@ -30,6 +34,7 @@ impl Model {
                 sites: None,
                 interface: false,
                 what: SymbolKind::Unknown,
+                aside: false,
             }],
             edges: Vec::new(),
             edge_index: None,
@@ -51,6 +56,7 @@ impl Model {
             history: History::NotAsked,
             coupled: HashMap::new(),
             commits: HashMap::new(),
+            rules: Default::default(),
         }
     }
 
@@ -80,6 +86,7 @@ impl Model {
             sites: None,
             interface: false,
             what: SymbolKind::Unknown,
+            aside: false,
         });
         self.nodes[parent.index()].children.push(id);
         id
@@ -99,6 +106,7 @@ impl Model {
         let parent = self.folder(path.parent().unwrap_or(Path::new("")));
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let id = self.push(parent, NodeKind::Folder, &name, 0);
+        self.nodes[id.index()].aside = self.rules.matches(path, true);
         self.by_path.insert(path.to_path_buf(), id);
         id
     }
@@ -125,9 +133,46 @@ impl Model {
             &name,
             if code { lines } else { 0 },
         );
+        self.nodes[id.index()].aside = self.rules.matches(&path, false);
         self.by_path.insert(path, id);
         self.files.insert(id, FileState::default());
         id
+    }
+
+    /// Which files and folders stand aside from now on, by their paths. Returns whether the rules
+    /// are others than before.
+    pub fn set_rules(&mut self, rules: &Arc<Rules>) -> bool {
+        if self.rules == *rules {
+            return false;
+        }
+        self.rules = rules.clone();
+        // a great many paths against a few dozen patterns, before the first map: on all cores
+        let paths: Vec<(&PathBuf, NodeId)> = self.by_path.iter().map(|(p, &id)| (p, id)).collect();
+        let threads = std::thread::available_parallelism().map_or(1, |threads| threads.get());
+        let share = paths.len().div_ceil(threads).max(1000);
+        let nodes = &self.nodes;
+        let asides = std::thread::scope(|scope| {
+            let look = |paths: &[(&PathBuf, NodeId)]| -> Vec<(NodeId, bool)> {
+                let is_folder = |id: NodeId| matches!(nodes[id.index()].kind, NodeKind::Folder);
+                let aside =
+                    |&(path, id): &(&PathBuf, NodeId)| (id, rules.matches(path, is_folder(id)));
+                paths.iter().map(aside).collect()
+            };
+            let mut shares = paths.chunks(share);
+            let first = shares.next().unwrap_or_default();
+            let others: Vec<_> = shares
+                .map(|share| scope.spawn(move || look(share)))
+                .collect();
+            let mut asides = look(first);
+            for other in others {
+                asides.extend(other.join().expect("matching patterns doesn't panic"));
+            }
+            asides
+        });
+        for (id, aside) in asides {
+            self.nodes[id.index()].aside = aside;
+        }
+        true
     }
 
     /// Adds a folder holding another repository (a path under the root, or relative to it),
@@ -176,9 +221,10 @@ impl Model {
         self.stamps.insert(file, stamp);
     }
 
-    /// Records a code file's import sites (see [`Node::sites`]).
-    pub fn set_sites(&mut self, file: NodeId, sites: u32) {
-        self.nodes[file.index()].sites = Some(sites);
+    /// Records what was counted in a code file (see [`Node::sites`]).
+    pub fn set_counted(&mut self, file: NodeId, counted: Counts) {
+        let node = &mut self.nodes[file.index()];
+        node.sites = Some(counted.imports);
     }
 
     /// The code files whose import sites are not counted yet, as paths on disk.

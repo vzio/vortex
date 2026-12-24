@@ -167,7 +167,13 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
             height as i32,
         )
     });
-    mark_folio(&mut sheet, &columns, &view.on_folio);
+    let aside = |id: NodeId| facts.standing.is_aside(id).then_some(Paint::Aside);
+    repaint(&mut sheet, &columns, &[Paint::Name, Paint::Folder], aside);
+    let names = [Paint::Name, Paint::Folder, Paint::Aside, Paint::Mark];
+    let on_folio = |id: NodeId| view.on_folio.contains(&id).then_some(Paint::Folio);
+    if !view.on_folio.is_empty() {
+        repaint(&mut sheet, &columns, &names, on_folio);
+    }
     Index {
         sheet,
         columns,
@@ -175,17 +181,23 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
     }
 }
 
-/// The rows of the items on the Folio: their names and squares in [`Paint::Folio`].
-fn mark_folio(sheet: &mut Sheet, columns: &[Column], on_folio: &[NodeId]) {
-    if on_folio.is_empty() {
-        return;
-    }
+/// Paints the cells of `from` in the rows of the items that `paint` has a paint for. The path in the
+/// breadcrumbs is left alone, but for the Folio's.
+fn repaint(
+    sheet: &mut Sheet,
+    columns: &[Column],
+    from: &[Paint],
+    paint: impl Fn(NodeId) -> Option<Paint>,
+) {
     for column in columns {
         for entry in column.shown.clone() {
             let (Some((_, id)), Some(rect)) = (column.item(entry), column.rect(entry)) else {
                 continue;
             };
-            if !on_folio.contains(&id) {
+            let Some(paint) = paint(id) else {
+                continue;
+            };
+            if column.role == Role::Crumbs && paint == Paint::Aside {
                 continue;
             }
             for y in rect.y.max(0)..rect.bottom() {
@@ -195,8 +207,8 @@ fn mark_folio(sheet: &mut Sheet, columns: &[Column], on_folio: &[NodeId]) {
                         continue;
                     }
                     let glyph = sheet.get(x, y);
-                    if matches!(glyph.paint, Paint::Name | Paint::Folder | Paint::Mark) {
-                        sheet.put(x, y, glyph.ch, Paint::Folio);
+                    if from.contains(&glyph.paint) {
+                        sheet.put(x, y, glyph.ch, paint);
                     }
                 }
             }

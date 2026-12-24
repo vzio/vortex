@@ -215,6 +215,9 @@ pub struct Node {
     /// It isn't there now, though it has its place: a file at a commit before it was made, in the
     /// Archive ([`Graph::show`]). Not drawn, and not among its parent's children.
     pub absent: bool,
+    /// It is not what the repository is about: it weighs nothing, and comes last and faded with
+    /// everything in it ([`crate::standing`]).
+    pub aside: bool,
     /// A package, or something in one: what it offers from outside, in its order
     /// ([`Graph::offer`]). Not its children: they are no place on the map.
     pub offers: Vec<NodeId>,
@@ -293,6 +296,7 @@ impl Graph {
                 unasked: Unasked::default(),
                 commits: 0,
                 absent: false,
+                aside: false,
                 offers: Vec::new(),
                 offered: None,
             }],
@@ -332,6 +336,7 @@ impl Graph {
             unasked: Unasked::default(),
             commits: 0,
             absent: false,
+            aside: false,
             offers: Vec::new(),
             offered: None,
         });
@@ -499,6 +504,10 @@ impl Graph {
         self.nodes[id.index()].commits = commits;
     }
 
+    pub fn set_aside(&mut self, id: NodeId, aside: bool) {
+        self.nodes[id.index()].aside = aside;
+    }
+
     pub fn set_incomplete(&mut self, id: NodeId, incomplete: bool) {
         self.nodes[id.index()].incomplete = incomplete;
     }
@@ -642,7 +651,7 @@ impl Graph {
     ///
     /// Folders come from the files' paths; a file's lines may be followed by its size in bytes
     /// and its import sites (`120/4100/7`); the flags are `?` possibly incomplete (`?3`: 3 sites missing), `+` public, `-` not public, `f`
-    /// callable; a node's detail comes after its flags.
+    /// callable, `x` aside; a node's detail comes after its flags.
     pub fn to_text(&self) -> String {
         let mut text = format!("repo\t{}\n", self.node(Self::ROOT).name);
         for (id, node) in self.nodes().skip(1) {
@@ -666,6 +675,9 @@ impl Graph {
             }
             if node.interface {
                 flags.push('i');
+            }
+            if node.aside {
+                flags.push('x');
             }
             if node.commits > 0 {
                 let _ = write!(flags, "#{}", node.commits);
@@ -780,6 +792,7 @@ impl Graph {
                     graph.set_missing(id, missing.parse().unwrap_or(0));
                     graph.set_callable(id, flags.contains('f'));
                     graph.set_interface(id, flags.contains('i'));
+                    graph.set_aside(id, flags.contains('x'));
                     graph.set_commits(id, number_after(flags, '#').unwrap_or(0));
                     graph.set_public(
                         id,
@@ -856,6 +869,7 @@ mod tests {
         graph.edge(run, b, EdgeKind::Calls, 2, true);
         graph.edge(a, serde, EdgeKind::Imports, 1, false);
         graph.set_interface(t, true);
+        graph.set_aside(readme, true);
         graph.set_commits(b, 12);
         graph.edge(b, a, EdgeKind::ChangesWith, 7, false);
         graph.edge_at(b, run, EdgeKind::References, 1, 40);
