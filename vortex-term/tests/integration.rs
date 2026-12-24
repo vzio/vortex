@@ -51,6 +51,7 @@ mod test {
     mod codex_facts;
     mod codex_folio;
     mod codex_folios_index;
+    mod codex_history;
     mod codex_index;
     mod codex_minimap;
     mod codex_opening;

@@ -1024,7 +1024,8 @@
 
  :codex-browse [package] opens Codex on a package, or, without
  one, on the file's Dependencies. Changes with reads git's
- newest commits in the background the first time it is needed;
+ newest commits in the background, and what changed often in the
+ last 90 days weighs more: "hot: 41 commits in 90 days".
  [editor.codex] history-commits sets how many (0 turns it off).
 
  Try it: put the cursor on a function and press V. The Index

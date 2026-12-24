@@ -45,6 +45,8 @@ pub mod early;
 mod history;
 pub mod reading;
 
+pub use history::Walked;
+
 /// The least time between two rebuilds of the graph while answers stream in.
 pub const REBUILD: Duration = Duration::from_millis(150);
 
@@ -150,6 +152,8 @@ pub struct Session {
     pub names: HashMap<NodeId, Vec<vortex_codex::scan::Name>>,
     /// Import sites being counted in the background.
     counting: bool,
+    /// The walk of the history hasn't come to the end of its last 90 days, which weigh.
+    recent_pending: bool,
     /// Some file may lack its import sites: the model changed since the last count.
     recount: bool,
     /// The syntax loader, from the last start of the task.
@@ -406,6 +410,7 @@ impl Session {
             counted: Default::default(),
             names: HashMap::new(),
             counting: false,
+            recent_pending: false,
             recount: true,
             loader: None,
             done: HashSet::new(),
@@ -795,16 +800,27 @@ impl Session {
                         }
                     }
                 }
+                Message::Recent(recent) => {
+                    let (recent, workdir) = *recent;
+                    if let Some(model) = &mut self.model {
+                        model.set_recent(&recent, &workdir);
+                        self.dirty_edges = true;
+                    }
+                    self.recent_pending = false;
+                }
                 Message::Walked(walked) => {
+                    self.recent_pending = false;
                     let Some(model) = &mut self.model else {
                         continue;
                     };
                     match *walked {
-                        Ok((coupling, head, workdir)) => {
-                            model.set_coupling(&coupling, &workdir);
+                        Ok(walked) => {
+                            model.set_coupling(&walked.coupling, &walked.workdir);
+                            model.set_recent(&walked.recent, &walked.workdir);
                             model.set_history(History::Done {
-                                walked: coupling.walked,
-                                head,
+                                walked: walked.coupling.walked,
+                                head: walked.head,
+                                cut: walked.cut,
                             });
                         }
                         Err(error) => model.set_history(History::Failed(error)),
@@ -812,7 +828,7 @@ impl Session {
                     self.dirty_edges = true;
                 }
                 Message::HeadMoved => {
-                    // walked again when a file's Bibliography shows it; the counts stay meanwhile
+                    // walked again when the Index is drawn; the counts stay meanwhile
                     if let Some(model) = &mut self.model {
                         model.set_history(History::NotAsked);
                     }
@@ -988,6 +1004,8 @@ impl Session {
     /// Whether everything that orders the Index is in.
     pub fn order_in(&self) -> bool {
         let pending = [
+            // what changed lately
+            self.recent_pending,
             // every file's sites and importers
             !self.weights_in(),
         ];

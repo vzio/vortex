@@ -26,7 +26,7 @@
 //! - **Asked on demand**: the symbols of what the columns show, the callers and calls of the
 //!   functions shown (the focus's, the cursor's, then the middle column's nearest the cursor),
 //!   the Bibliography's relations of the focus and the cursor (implementations, definitions,
-//!   references), the history when a file's Bibliography shows, and every file's imports in the
+//!   references), the history once, and every file's imports in the
 //!   background (they weigh).
 //! - **Folio documents** (see docs/guide/codex/folio-documents.md): read as text when the Index
 //!   first draws and again after `session::folio_docs_changed` (a save of one, the disk looked at
@@ -339,6 +339,10 @@ impl Codex {
             };
             session.folio_docs = Some(Arc::new(Documents::read(&session.root, &open)));
         }
+        // it weighs: the order waits for its last 90 days, but the first map doesn't
+        if session.map.is_some() {
+            session.want_history();
+        }
         let docs = session.folio_docs.clone().unwrap_or_default();
         let runs = store::of(editor);
         let version = session.version;
@@ -591,13 +595,6 @@ impl Codex {
             }
         }
 
-        // the history, the first time a file's Bibliography shows
-        let file_shown = [self.place.focus, Self::alive(model, self.place.cursor)]
-            .iter()
-            .any(|&id| matches!(model.node(id).kind, NodeKind::File { .. }));
-        if file_shown {
-            session.want_history();
-        }
         // what packages offer, once its section shows
         let index = self.index.as_ref().map(|(_, _, index)| index);
         for id in available::shown(index?, session.map.as_ref()?) {

@@ -157,6 +157,9 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
         }
         Kind::Dependency => parts.push("package".to_string()),
     }
+    if !node.age.is_empty() {
+        parts.push(node.age.clone());
+    }
     parts.join(", ")
 }
 
@@ -166,7 +169,11 @@ pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     let node = graph.node(id);
     let mut lines = Vec::new();
     if !node.kind.is_inside_file() {
-        let contents = cards::contents(graph, facts, id);
+        let mut contents = cards::contents(graph, facts, id);
+        // a file's age beside its lines or its size
+        if let Some(first) = contents.first_mut().filter(|_| !node.age.is_empty()) {
+            *first += &format!(", {}", node.age);
+        }
         lines.extend(contents);
         return lines;
     }

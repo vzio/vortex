@@ -3095,6 +3095,7 @@ dependencies = [
  "vortex-core",
  "vortex-loader",
  "vortex-lsp",
+ "vortex-stdx",
 ]
 
 [[package]]

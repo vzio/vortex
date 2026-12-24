@@ -144,7 +144,7 @@ means that 7 of the 12 commits that changed this file also changed the other.
   So a file can list another that does not list it back.
 - A renamed file starts a new history.
 
-The history is read in the background the first time you look at a file, with its progress in the
+The history is read in the background when the Index opens, with its progress in the
 section, and again when HEAD has moved.
 
 ## Empty sections

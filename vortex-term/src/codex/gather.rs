@@ -191,9 +191,10 @@ pub enum Message {
     Built(Box<super::session::Map>),
     /// The history walk is this many commits in.
     Walking(usize),
-    /// The history walk is done: the coupling, HEAD's id and the working tree its paths are
-    /// relative to; or why there is no history.
-    Walked(Box<Result<(vortex_codex::coupling::Coupling, String, PathBuf), String>>),
+    /// The history walk is past the last 90 days, with its paths' working tree: what weighs is in.
+    Recent(Box<(vortex_codex::recent::Recent, PathBuf)>),
+    /// The history walk is done, or why there is no history.
+    Walked(Box<Result<super::session::Walked, String>>),
     /// HEAD moved since the history was walked.
     HeadMoved,
 }

@@ -24,8 +24,8 @@ pub struct ExplorerConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default, deny_unknown_fields)]
 pub struct CodexConfig {
-    /// The newest commits of HEAD the Bibliography's "Changes with" counts, walked in the
-    /// background the first time a file's Bibliography shows it; 0 turns it off. Defaults to
+    /// The newest commits of HEAD that are walked, once in the background when the Index opens: for
+    /// what changes often and for the Bibliography's "Changes with"; 0 turns both off. Defaults to
     /// 5000.
     pub history_commits: usize,
     /// Files and folders that are tests, as patterns of `.gitignore`: they weigh nothing in the

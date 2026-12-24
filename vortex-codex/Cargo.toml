@@ -16,6 +16,7 @@ vortex-codex-layout = { path = "../vortex-codex-layout" }
 vortex-core = { path = "../vortex-core" }
 vortex-loader = { path = "../vortex-loader" }
 vortex-lsp = { path = "../vortex-lsp" }
+vortex-stdx = { path = "../vortex-stdx" }
 anyhow = "1"
 ignore = "0.4"
 log = "0.4"

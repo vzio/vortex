@@ -79,6 +79,24 @@ number is possible, the statusline shows the digits typed so far as `#1_`. Digit
 While Codex is still reading the repository, the order of a section can change. It is fixed as soon
 as you move in the column, or once everything that weighs is known.
 
+## What changes often
+
+What changes often weighs more. Each commit of the last 90 days that changed a file adds to its
+weight, up to twice its own weight at 30 commits. The days are counted back from the newest commit,
+so a repository in which nobody works keeps its order. A commit that changed a large part of the
+repository counts for nothing: more than 100 files, or more than 20 files and a quarter of them all.
+
+Two things say so:
+
+- The card of a file says when it last changed: `120 loc, 2 days ago`.
+- The info line of an item that comes before another because of its commits says how many there are,
+  from five on: `hot: 41 commits in 90 days`. Those of a folder are the commits that changed something
+  in it.
+
+The history is that of [Changes with](bibliography.md#files-that-change-together), read once, in the background.
+With `history-commits = 0` nothing of it counts. A file that did not change in the commits read says
+`not in the last 5000 commits`.
+
 ## How much an item shows
 
 All items of a column have the same form, the richest one that fits the whole column:

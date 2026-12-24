@@ -157,6 +157,9 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
             parts.push(format!("imports {imports_in} in, {imports_out} out"));
         }
     }
+    if let Some(commits) = facts.standing.hot(graph, id) {
+        parts.push(format!("hot: {commits} commits in 90 days"));
+    }
     let (callers, callees) = facts.calls(id);
     if node.callable || callers + callees > 0 {
         parts.extend(crate::cards::call_line(graph, facts, id));

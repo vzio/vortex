@@ -338,8 +338,12 @@ pub enum History {
     NotAsked,
     /// Under way: how many commits so far.
     Walking { walked: usize },
-    /// Done, over `walked` commits from HEAD at `head`.
-    Done { walked: usize, head: String },
+    /// Done, over `walked` commits from HEAD at `head`; `cut` when there may be older ones.
+    Done {
+        walked: usize,
+        head: String,
+        cut: bool,
+    },
     /// No history (no repository, no git support).
     Failed(String),
 }
@@ -520,6 +524,11 @@ pub struct Model {
     history: History,
     coupled: HashMap<NodeId, Vec<(NodeId, u32)>>,
     commits: HashMap<NodeId, u32>,
+    /// Each file's and folder's commits in the last 90 days of the history, and when each file
+    /// last changed ([`crate::recent`]).
+    recent: HashMap<NodeId, u32>,
+    touched: HashMap<NodeId, i64>,
+
     /// Which files and folders stand aside by their paths.
     rules: Arc<Rules>,
 }

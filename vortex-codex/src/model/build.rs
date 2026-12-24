@@ -57,6 +57,8 @@ impl Model {
             history: History::NotAsked,
             coupled: HashMap::new(),
             commits: HashMap::new(),
+            recent: HashMap::new(),
+            touched: HashMap::new(),
             rules: Default::default(),
         }
     }

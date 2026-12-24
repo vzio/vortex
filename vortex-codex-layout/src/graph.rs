@@ -214,6 +214,11 @@ pub struct Node {
     /// A file's commits in the history's window, when it is coupled to another (see
     /// [`EdgeKind::ChangesWith`]).
     pub commits: u32,
+    /// The commits that changed a file, or something in a folder, in the last 90 days of the
+    /// history.
+    pub recent: u32,
+    /// When a file last changed, in words: `2 days ago`. Empty while unknown.
+    pub age: String,
     /// It isn't there now, though it has its place: a file at a commit before it was made, in the
     /// Archive ([`Graph::show`]). Not drawn, and not among its parent's children.
     pub absent: bool,
@@ -298,6 +303,8 @@ impl Graph {
                 interface: false,
                 unasked: Unasked::default(),
                 commits: 0,
+                recent: 0,
+                age: String::new(),
                 absent: false,
                 aside: false,
                 offers: Vec::new(),
@@ -339,6 +346,8 @@ impl Graph {
             interface: false,
             unasked: Unasked::default(),
             commits: 0,
+            recent: 0,
+            age: String::new(),
             absent: false,
             aside: false,
             offers: Vec::new(),
@@ -506,6 +515,14 @@ impl Graph {
 
     pub fn set_commits(&mut self, id: NodeId, commits: u32) {
         self.nodes[id.index()].commits = commits;
+    }
+
+    pub fn set_recent(&mut self, id: NodeId, recent: u32) {
+        self.nodes[id.index()].recent = recent;
+    }
+
+    pub fn set_age(&mut self, id: NodeId, age: String) {
+        self.nodes[id.index()].age = age;
     }
 
     pub fn set_aside(&mut self, id: NodeId, aside: bool) {
