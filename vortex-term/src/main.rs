@@ -21,11 +21,16 @@ fn main() -> Result<()> {
     if let Some(code) = vortex_term::terminal::shim::client_main() {
         std::process::exit(code)
     }
-    let exit_code = main_impl()?;
-    std::process::exit(exit_code);
+    let runtime = tokio::runtime::Runtime::new()?;
+    let exit_code = runtime.block_on(main_impl());
+    // What runs in the background may be writing a file, or waiting for a disk that never answers.
+    runtime.shutdown_timeout(LEAVING);
+    std::process::exit(exit_code?);
 }
 
-#[tokio::main]
+/// How long quitting waits for what still runs in the background.
+const LEAVING: std::time::Duration = std::time::Duration::from_secs(5);
+
 async fn main_impl() -> Result<i32> {
     let args = Args::parse_args().context("could not parse arguments")?;
 

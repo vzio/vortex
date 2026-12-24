@@ -159,12 +159,17 @@ impl Application {
             // If there are any more files specified, open them
             if files_it.peek().is_some() {
                 let mut nr_of_files = 0;
+                let alone = files_it.len() == 1;
                 for (file, pos) in files_it {
                     nr_of_files += 1;
                     if file.is_dir() {
                         return Err(anyhow::anyhow!(
                             "expected a path to file, but found a directory: {file:?}. (to open a directory pass it as first argument)"
                         ));
+                    } else if alone && crate::opening::is_large(&editor, &file) {
+                        // the first frame doesn't wait for it
+                        editor.new_file(Action::VerticalSplit);
+                        crate::opening::open_at(&mut editor, &file, pos)?;
                     } else {
                         // If the user passes in either `--vsplit` or
                         // `--hsplit` as a command line argument, all the given
@@ -673,7 +678,7 @@ impl Application {
             doc_save_event.revision
         );
 
-        doc.set_last_saved_revision(doc_save_event.revision, doc_save_event.save_time);
+        doc.saved(&doc_save_event);
         let old_path = doc.path().map(ToOwned::to_owned);
 
         // the rope counts an empty line after the last line ending, which isn't a line of the file

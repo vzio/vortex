@@ -131,6 +131,10 @@ pub struct Document {
     pub line_ending: LineEnding,
 
     pub syntax: Option<Syntax>,
+    /// See [`Self::has_words_indexed`].
+    has_words_indexed: bool,
+    /// See [`Self::is_unparsed`].
+    unparsed: bool,
     /// Corresponding language scope name. Usually `source.<lang>`.
     pub language: Option<Arc<LanguageConfiguration>>,
 
@@ -286,13 +290,13 @@ mod language;
 mod past;
 pub use decorations::Decorations;
 use diffs::Diffs;
-use disk::DiskState;
+use disk::ContentHash;
 pub use edit::*;
 pub use encoding::*;
 pub use io::*;
 pub use past::{Past, ReadOnly};
 mod wrapping;
-pub use disk::{DiskChange, OnDisk};
+pub use disk::{DiskChange, DiskState, OnDisk};
 use wrapping::Wrapping;
 
 use std::fmt;
@@ -346,6 +350,9 @@ impl Editor {
 use vortex_lsp::{lsp, Client, LanguageServerId, LanguageServerName};
 use vortex_stdx::Url;
 
+/// The largest text whose words complete in other buffers, in bytes.
+const WORDS_INDEXED: usize = 4 * 1024 * 1024;
+
 impl Document {
     pub fn from(
         text: Rope,
@@ -358,6 +365,7 @@ impl Document {
         let line_ending = config.load().default_line_ending.into();
         let changes = ChangeSet::new(text.slice(..));
         let old_state = None;
+        let has_words_indexed = text.len_bytes() <= WORDS_INDEXED;
 
         Self {
             id: DocumentId::default(),
@@ -376,6 +384,8 @@ impl Document {
             restore_cursor: false,
             line_end_spaces: None,
             syntax: None,
+            has_words_indexed,
+            unparsed: false,
             language: None,
             changes,
             old_state,

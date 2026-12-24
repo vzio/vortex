@@ -84,6 +84,7 @@ mod test {
     mod inlay_hints;
     mod inline_blame;
     mod language_theme;
+    mod large_files;
     mod line_break_guard;
     mod line_history;
     mod macros;

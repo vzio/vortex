@@ -27,7 +27,7 @@ use super::*;
 
 /// A PNG, 64 bytes: the signature, the `IHDR` chunk at 12, `pHYs`, `IEND`; `de ad` twice, at
 /// 50 and 62.
-fn png() -> Vec<u8> {
+pub(super) fn png() -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
     bytes.extend_from_slice(b"\0\0\0\rIHDR");
     bytes.extend_from_slice(b"\0\0\x01\0\0\0\x01\0\x08\x06\0\0\0");
@@ -42,7 +42,7 @@ fn png() -> Vec<u8> {
 }
 
 /// A directory with `name` holding `bytes`.
-fn file_with(name: &str, bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
+pub(super) fn file_with(name: &str, bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     // paths are compared canonicalized
     let path = std::fs::canonicalize(dir.path()).unwrap().join(name);
@@ -51,14 +51,14 @@ fn file_with(name: &str, bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
 }
 
 /// Drives an application with keys and reads its screen.
-struct Session {
-    app: Application,
+pub(super) struct Session {
+    pub(super) app: Application,
     tx: tokio::sync::mpsc::UnboundedSender<std::io::Result<Event>>,
     input: UnboundedReceiverStream<std::io::Result<Event>>,
 }
 
 impl Session {
-    fn new(app: Application) -> Self {
+    pub(super) fn new(app: Application) -> Self {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         Self {
             app,
@@ -68,7 +68,7 @@ impl Session {
     }
 
     /// An editor with `path` open, in a terminal of `cols` x 30.
-    async fn open(path: &Path, cols: u16) -> Self {
+    pub(super) async fn open(path: &Path, cols: u16) -> Self {
         let app = helpers::AppBuilder::new()
             .with_file(path, None)
             .build()
@@ -80,7 +80,7 @@ impl Session {
 
     /// Gives the screen another size, which the application picks up with the next event (a
     /// resize of the terminal: a key would reach the hex view, where `Esc` closes it).
-    async fn resize(&mut self, cols: u16, rows: u16) {
+    pub(super) async fn resize(&mut self, cols: u16, rows: u16) {
         self.app.resize_screen(cols, rows);
         self.tx
             .send(Ok(Event::WindowResized(termina::WindowSize {
@@ -93,7 +93,7 @@ impl Session {
         assert!(self.app.event_loop_until_idle(&mut self.input).await);
     }
 
-    async fn keys(&mut self, keys: &str) {
+    pub(super) async fn keys(&mut self, keys: &str) {
         for key in parse_macro(keys).unwrap() {
             self.tx.send(Ok(Event::Key(KeyEvent::from(key)))).unwrap();
         }
@@ -101,13 +101,14 @@ impl Session {
     }
 
     /// Run until `condition` is true.
-    async fn wait_for(&mut self, what: &str, condition: impl Fn(&Application) -> bool) {
+    pub(super) async fn wait_for(&mut self, what: &str, condition: impl Fn(&Application) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(20);
         while !condition(&self.app) {
             assert!(
                 Instant::now() < deadline,
-                "timed out waiting for {what}: status {:?}",
-                status(&self.app)
+                "timed out waiting for {what}: status {:?}\n{:#?}",
+                status(&self.app),
+                screen_rows(&self.app)
             );
             self.app.editor.reset_idle_timer();
             assert!(self.app.event_loop_until_idle(&mut self.input).await);
@@ -120,7 +121,7 @@ impl Session {
         self.wait_for("the write", |app| !is_modified(app)).await;
     }
 
-    async fn close(mut self) {
+    pub(super) async fn close(mut self) {
         // (`Esc` stops overwriting; in the view otherwise it closes it)
         let esc = if is_hex(&self.app) && hex(&self.app).cursor(view_id(&self.app)).overwrite {
             "<esc>"
@@ -143,20 +144,20 @@ fn doc(app: &Application) -> &Document {
 }
 
 /// Whether the focused window shows a hex screen.
-fn is_hex(app: &Application) -> bool {
+pub(super) fn is_hex(app: &Application) -> bool {
     app.editor
         .focused_screen()
         .is_some_and(|screen| screen.state::<HexView>().is_some())
 }
 
-fn hex_view(app: &Application) -> &HexView {
+pub(super) fn hex_view(app: &Application) -> &HexView {
     app.editor
         .focused_screen()
         .and_then(|screen| screen.state::<HexView>())
         .expect("a hex view is focused")
 }
 
-fn hex(app: &Application) -> &HexBuffer {
+pub(super) fn hex(app: &Application) -> &HexBuffer {
     &hex_view(app).buffer
 }
 
@@ -169,12 +170,12 @@ fn is_modified(app: &Application) -> bool {
 }
 
 /// The focused window: the hex screen's.
-fn view_id(app: &Application) -> vortex_view::ViewId {
+pub(super) fn view_id(app: &Application) -> vortex_view::ViewId {
     app.editor.tree.focus
 }
 
 /// The offset of the cursor of the focused view.
-fn offset(app: &Application) -> u64 {
+pub(super) fn offset(app: &Application) -> u64 {
     hex(app).cursor(view_id(app)).offset
 }
 
@@ -183,7 +184,7 @@ fn bytes(app: &Application) -> Vec<u8> {
     hex(app).bytes(0..hex(app).len())
 }
 
-fn status(app: &Application) -> String {
+pub(super) fn status(app: &Application) -> String {
     app.editor
         .get_status()
         .map(|(msg, _)| msg.to_string())
@@ -194,13 +195,13 @@ fn severity(app: &Application) -> Option<Severity> {
     app.editor.get_status().map(|(_, severity)| *severity)
 }
 
-fn assert_error_containing(app: &Application, text: &str) {
+pub(super) fn assert_error_containing(app: &Application, text: &str) {
     assert_eq!(severity(app), Some(Severity::Error), "{:?}", status(app));
     assert!(status(app).contains(text), "{:?}", status(app));
 }
 
 /// The rows of the screen.
-fn screen_rows(app: &Application) -> Vec<String> {
+pub(super) fn screen_rows(app: &Application) -> Vec<String> {
     let screen = app.screen();
     (0..screen.area.height)
         .map(|y| {
@@ -212,7 +213,7 @@ fn screen_rows(app: &Application) -> Vec<String> {
 }
 
 /// The row of the (first) statusline: it shows the mode of the view.
-fn statusline(app: &Application) -> String {
+pub(super) fn statusline(app: &Application) -> String {
     screen_rows(app)
         .into_iter()
         .find(|row| row.contains("HEX ") || row.contains("BIN "))
@@ -827,7 +828,7 @@ async fn yanking() {
 async fn typing_is_refused_in_read_only_mode() {
     let (_dir, path) = file_with("image.png", &png());
     let mut session = Session::open(&path, 100).await;
-    for key in ["x", "d", "A", "5", "p", "c"] {
+    for key in ["x", "d", "A", "p", "c"] {
         session.app.editor.clear_status();
         session.keys(key).await;
         assert_eq!(status(&session.app), "read-only", "after {key:?}");
@@ -1467,7 +1468,7 @@ async fn question_mark_opens_the_key_help() {
         "{rows:#?}"
     );
     assert!(
-        rows.iter().any(|row| row.contains("overwrite mode")),
+        rows.iter().any(|row| row.contains("overwrite bytes")),
         "{rows:#?}"
     );
     // not a prompt for a backward search

@@ -2,29 +2,62 @@
 //! they stand for, and finding them.
 
 use crate::{
-    document::DocumentOpenError,
+    document::{DocumentOpenError, FileRead, FileReader},
     events::{DocumentDidClose, DocumentDidOpen, DocumentPathDidChange},
     Document, DocumentId, View, ViewId,
 };
 use vortex_loader::workspace_trust::TrustQuery;
+use vortex_vcs::DiffProviderRegistry;
 
 use std::{
     fs,
     io::{self, stdin},
     num::NonZeroUsize,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use anyhow::Error;
 
 use vortex_core::{
-    diagnostic::DiagnosticProvider, syntax::config::LanguageServerFeature, Selection,
+    diagnostic::DiagnosticProvider, syntax::config::LanguageServerFeature, syntax::PARSED_AT_ONCE,
+    Selection,
 };
 use vortex_lsp::lsp;
 use vortex_stdx::path::canonicalize;
 
 use super::{Action, CloseError, Diagnostics, Editor};
-use arc_swap::access::DynAccess;
+use arc_swap::{access::DynAccess, ArcSwap};
+
+/// Reads a text file and what git has of it, on any thread: all that opening it waits for the disk
+/// for.
+pub struct Opener {
+    path: PathBuf,
+    reader: FileReader,
+    diff_providers: DiffProviderRegistry,
+    trust_full: bool,
+}
+
+/// What an [`Opener`] read.
+pub struct OpenedFile {
+    path: PathBuf,
+    file: FileRead,
+    diff_base: Option<Vec<u8>>,
+    head: Option<Arc<ArcSwap<Box<str>>>>,
+}
+
+impl Opener {
+    pub fn read(self) -> Result<OpenedFile, DocumentOpenError> {
+        let file = self.reader.read(&self.path, None)?;
+        let (path, trust_full) = (self.path, self.trust_full);
+        Ok(OpenedFile {
+            diff_base: self.diff_providers.get_diff_base(&path, trust_full),
+            head: self.diff_providers.get_current_head_name(&path, trust_full),
+            file,
+            path,
+        })
+    }
+}
 
 impl Editor {
     /// moves/renames a path, invoking any event handlers (currently only lsp)
@@ -291,43 +324,63 @@ impl Editor {
             if crate::hex::file_is_binary(&path) {
                 return self.open_binary(&path, action);
             }
-            let mut doc = Document::open(
-                &path,
-                None,
-                true,
-                self.config.clone(),
-                self.syn_loader.clone(),
-            )?;
-
-            let diagnostics =
-                Editor::doc_diagnostics(&self.language_servers, &self.diagnostics, &doc);
-            doc.replace_diagnostics(diagnostics, &[], None);
-
-            let trust_full = self
-                .workspace_trust
-                .query(doc.workspace_root(), TrustQuery::Git)
-                .is_trusted();
-            if let Some(diff_base) = self.diff_providers.get_diff_base(&path, trust_full) {
-                doc.set_diff_base(diff_base);
-            }
-            doc.set_version_control_head(
-                self.diff_providers.get_current_head_name(&path, trust_full),
-            );
-
-            let id = self.new_document(doc);
-            self.launch_language_servers(id);
-
-            vortex_event::dispatch(DocumentDidOpen {
-                editor: self,
-                doc: id,
-            });
-
-            id
+            let read = self.opener(path).read()?;
+            self.add_read(read)
         };
 
         self.switch(id, action);
 
         Ok(id)
+    }
+
+    /// What opening the text file at `path`, which is canonical, reads from the disk.
+    pub fn opener(&self, path: PathBuf) -> Opener {
+        Opener {
+            reader: FileReader::new(&self.config()),
+            trust_full: self
+                .workspace_trust
+                .query_for_file(&path, TrustQuery::Git)
+                .is_trusted(),
+            diff_providers: self.diff_providers.clone(),
+            path,
+        }
+    }
+
+    /// Opens a file that was read, as [`Self::open`] does.
+    pub fn open_read(&mut self, read: OpenedFile, action: Action) -> DocumentId {
+        let id = match self.document_id_by_path(&read.path) {
+            Some(id) => id,
+            None => self.add_read(read),
+        };
+        self.switch(id, action);
+        id
+    }
+
+    /// The document of a file that was read, which no window shows yet.
+    fn add_read(&mut self, read: OpenedFile) -> DocumentId {
+        let mut doc = Document::from_read(
+            &read.path,
+            read.file,
+            true,
+            self.config.clone(),
+            self.syn_loader.clone(),
+        );
+        let diagnostics = Editor::doc_diagnostics(&self.language_servers, &self.diagnostics, &doc);
+        doc.replace_diagnostics(diagnostics, &[], None);
+        if let Some(diff_base) = read.diff_base {
+            doc.set_diff_base(diff_base);
+        }
+        doc.set_version_control_head(read.head);
+
+        let id = self.new_document(doc);
+        self.launch_language_servers(id);
+
+        vortex_event::dispatch(DocumentDidOpen {
+            editor: self,
+            doc: id,
+        });
+
+        id
     }
 
     pub fn close_document(&mut self, doc_id: DocumentId, force: bool) -> Result<(), CloseError> {
@@ -381,7 +434,7 @@ impl Editor {
         }
 
         // closing a window above may have closed the document already (a screen's lines)
-        let Some(doc) = self.documents.remove(&doc_id) else {
+        let Some(mut doc) = self.documents.remove(&doc_id) else {
             return Ok(());
         };
 
@@ -436,7 +489,15 @@ impl Editor {
 
         self._refresh();
 
+        // (freeing a large text takes longer than a frame: this is the last to hold it)
+        let large = doc.text().len_bytes() > PARSED_AT_ONCE;
+        let held = large.then(|| (doc.text().clone(), doc.syntax.take()));
+
         vortex_event::dispatch(DocumentDidClose { editor: self, doc });
+
+        if let Some(held) = held {
+            std::thread::spawn(move || drop(held));
+        }
 
         Ok(())
     }

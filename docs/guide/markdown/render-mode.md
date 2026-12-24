@@ -71,7 +71,8 @@ The setting `editor.markdown-view` decides:
 | `"never"` | Never by itself |
 
 With `"browse"`, a file opened any other way, such as with the file picker, `:open` or a search
-result, shows as text.
+result, shows as text. So does a [large file](../files.md#large-files) that is
+not open yet.
 
 `V`, `C-w V` and `:markdown-view` work with every value. A Markdown file opened by following a link
 on a page always opens as a page.
