@@ -342,6 +342,7 @@ pub fn test_editor_config() -> vortex_view::editor::Config {
         // animation tests turn them on.
         codex: vortex_view::editor::CodexConfig {
             animations: vortex_view::editor::CodexAnimations {
+                opening: vortex_view::animations::Animation::Off,
                 minimap: vortex_view::animations::Animation::Off,
                 atlas: vortex_view::animations::Animation::Off,
                 archive: vortex_view::animations::Animation::Off,
