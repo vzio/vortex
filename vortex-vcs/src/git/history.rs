@@ -18,7 +18,7 @@ pub fn head_id(cwd: &Path, trust_full: bool) -> Result<String> {
 
 /// Calls `f` with the paths (relative to the working tree) each commit reachable from HEAD
 /// changed, newest first, for at most `most` commits; merge commits are skipped (their changes
-/// are their parents'). Stops when `f` returns `false`. Returns HEAD's id, in hex, and the
+/// are their parents'), and so are those where a shallow clone is cut. Stops when `f` returns `false`. Returns HEAD's id, in hex, and the
 /// working tree the paths are relative to.
 pub fn for_each_commit_files(
     cwd: &Path,
@@ -37,9 +37,14 @@ pub fn for_each_commit_files(
         .sorting(Sorting::ByCommitTime(CommitTimeOrder::NewestFirst))
         .all()?;
     let empty = repo.empty_tree();
+    // where a shallow clone is cut: what these commits changed can't be known
+    let cut: Vec<gix::ObjectId> = repo
+        .shallow_commits()?
+        .map(|commits| commits.iter().copied().collect())
+        .unwrap_or_default();
     for info in walk.take(most) {
         let info = info?;
-        if info.parent_ids.len() > 1 {
+        if info.parent_ids.len() > 1 || cut.contains(&info.id) {
             continue;
         }
         let commit = info.object()?;
