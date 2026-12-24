@@ -278,6 +278,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "L" => line_history,
             "=" => git_diff_view,
             "B" => toggle_inline_blame,
+            "O" => line_commit_diff,
             ["LSP"]
             "a" => code_action,
             "k" => hover,

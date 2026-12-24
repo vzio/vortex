@@ -399,6 +399,24 @@ pub(crate) fn open_lines_in_commits(
     Ok(())
 }
 
+/// Opens the diff of `change` in `commit` over the window, with `line` of its right side (from 0)
+/// on the screen. `n`/`N` go through the hunks of this file only.
+pub(crate) fn open_line_in_commit(
+    editor: &mut Editor,
+    compositor: &mut Compositor,
+    cwd: &Path,
+    commit: &CommitInfo,
+    change: &FileChange,
+    line: u32,
+) -> anyhow::Result<()> {
+    let mut view = commit_view(editor, cwd, commit, commit, change)?;
+    let lines = line..line + 1;
+    view.go_to_lines(std::slice::from_ref(&lines));
+    view.show_right_line(line as usize);
+    crate::ui::diff_view::open(compositor, editor, view);
+    Ok(())
+}
+
 /// Opens the diff of the uncommitted changes of `path` on top of the line history, at the first
 /// hunk that touches `lines` of the buffer.
 pub(crate) fn open_lines_uncommitted(

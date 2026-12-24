@@ -141,6 +141,10 @@ fn finish(editor: &mut Editor, doc_id: DocumentId, generation: u64, computed: Co
             if let Some(line) = doc.blame_mut().take_status_line() {
                 crate::commands::blame::show_in_statusline(editor, doc_id, line);
             }
+            let doc = editor.document_mut(doc_id);
+            if let Some(line) = doc.and_then(|doc| doc.blame_mut().take_commit_line()) {
+                crate::commands::blame::open_commit_of(editor, doc_id, line);
+            }
             if rerun {
                 request_unconditionally(editor, doc_id);
             }

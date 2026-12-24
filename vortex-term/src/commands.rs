@@ -773,6 +773,7 @@ impl MappableCommand {
         move_selection_left, Edits, "Move selections left in the line",
         move_selection_right, Edits, "Move selections right in the line",
         blame_line, OpensHere, "Show the git blame of the current line",
+        line_commit_diff, OpensHere, "Open the diff of the commit that last changed the line",
         toggle_inline_blame, OpensHere, "Toggle inline git blame",
         toggle_inlay_hints, OpensHere, "Toggle inlay hints",
         yank_diagnostic, OpensHere, "Yank the diagnostic under the cursor, or else the line's commit hash, to the clipboard",

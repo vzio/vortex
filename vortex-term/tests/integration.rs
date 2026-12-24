@@ -38,6 +38,7 @@ mod test {
 
     mod archive;
     mod auto_pairs;
+    mod blame_commit;
     mod change_lists;
     mod change_lists_live;
     mod codex;

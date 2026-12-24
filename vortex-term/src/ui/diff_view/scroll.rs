@@ -179,6 +179,15 @@ impl DiffView {
         }
     }
 
+    /// Scrolls on from the start of the hunk to a line of the right side that is far below it.
+    pub fn show_right_line(&mut self, line: usize) {
+        const FAR: usize = 10;
+        let row = self.rows.iter().position(|row| row.right == Some(line));
+        if let Some(row) = row.filter(|row| *row > self.scroll + FAR) {
+            self.set_position(row.saturating_sub(FAR / 2), 0);
+        }
+    }
+
     /// The hunk `row` is part of.
     pub(super) fn hunk_of_row(&self, row: usize) -> Option<usize> {
         let hunk = self
