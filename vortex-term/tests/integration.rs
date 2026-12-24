@@ -51,6 +51,7 @@ mod test {
     mod codex_folios_index;
     mod codex_index;
     mod codex_minimap;
+    mod codex_opening;
     mod codex_servers;
     mod codex_streaming;
     mod codex_submodules;
