@@ -57,6 +57,41 @@
 ; Codex (this fork): imported packages, to resolve to files.
 (import_spec path: (interpreted_string_literal) @import)
 
+; `@entry`: where the program starts: `func main()` of `package main`, and the exported
+; functions with the parameters of an HTTP handler.
+(source_file
+  (package_clause
+    (package_identifier) @_package)
+  (function_declaration
+    name: (identifier) @entry
+    !type_parameters
+    parameters: (parameter_list) @_parameters
+    !result)
+  (#eq? @_package "main")
+  (#eq? @entry "main")
+  (#eq? @_parameters "()"))
+
+; each parameter alone in its declaration: `a, b http.ResponseWriter` is two of them
+(source_file
+  (function_declaration
+    name: (identifier) @entry
+    !type_parameters
+    parameters: (parameter_list
+      .
+      (parameter_declaration
+        type: (qualified_type) @_writer) @_first
+      .
+      (parameter_declaration
+        type: (pointer_type
+          (qualified_type) @_request)) @_second
+      .)
+    !result)
+  (#match? @entry "^[A-Z]")
+  (#eq? @_writer "http.ResponseWriter")
+  (#eq? @_request "http.Request")
+  (#not-match? @_first ",")
+  (#not-match? @_second ","))
+
 ; The API browser (this fork): exported names start with an uppercase letter.
 (function_declaration
   name: (identifier) @public

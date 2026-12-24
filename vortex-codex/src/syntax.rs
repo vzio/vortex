@@ -6,6 +6,7 @@
 //! - **`@import`**: the names a file imports, where a language server's go-to-definition tells
 //!   which file (or package) they come from;
 //! - **`@reference.call`**: call sites, to count the calls a call hierarchy didn't resolve;
+//! - **`@entry`**: where the program starts, mostly names of functions (`main`);
 //! - **`@public`**: the names visible outside their file or module (patterns without a
 //!   definition, so other users of the query skip them). A query with the capture says that
 //!   every other name is private; without it, visibility is unknown.
@@ -37,6 +38,8 @@ pub struct Sites {
     pub test_names: std::collections::HashSet<(u32, u32)>,
     pub imports: Vec<Site>,
     pub calls: Vec<Site>,
+    /// Where the program starts (`@entry`): the positions of names, or of what says it without one.
+    pub entries: std::collections::HashSet<(u32, u32)>,
     /// The positions of the public names, when the query knows (`@public`).
     pub public: Option<std::collections::HashSet<(u32, u32)>>,
     /// Those of them that are public only inside their package (`@public.package`).
@@ -68,6 +71,7 @@ pub fn counts(loader: &Loader, path: &Path, text: &Rope) -> Option<Counts> {
     add(&sites.definitions, &mut names);
     names.shrink_to_fit();
     Some(Counts {
+        entry: !sites.entries.is_empty(),
         imports: sites.imports.len() as u32,
         symbols: names.len() as u32,
         names,
@@ -88,6 +92,8 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     let mut sites = Sites::default();
     let mut definitions = Vec::new();
     let mut matches = syntax.tags(text.slice(..), loader, ..);
+    // the layer of the file itself, before any injection
+    let file_layer = matches.current_layer();
     while let Some(event) = matches.next() {
         let QueryMatchIterEvent::Match(found) = event else {
             continue;
@@ -132,6 +138,9 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
                 if let Some(public) = &mut sites.public {
                     public.insert(position(range.start));
                 }
+            } else if capture == "entry" && matches.current_layer() == file_layer {
+                // quoted code (a macro's tokens, a documentation example) starts nothing
+                sites.entries.insert(position(range.start));
             } else if capture == "public.package" {
                 sites.internal.insert(position(range.start));
             } else if Some(node.capture) == name_capture {
@@ -199,6 +208,9 @@ impl Sites {
         if let Some(public) = public {
             mark_public(symbols, public);
         }
+        each(symbols, &|symbol| {
+            symbol.entry = self.entries.contains(&symbol.name_at);
+        });
     }
 }
 

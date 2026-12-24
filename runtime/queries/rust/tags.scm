@@ -71,6 +71,12 @@
   (visibility_modifier)
   name: (_) @public)
 
+; `@entry`: where the program starts, the `main` at the top level of the file.
+(source_file
+  (function_item
+    name: (identifier) @entry)
+  (#eq? @entry "main"))
+
 ; Of those, the ones that other packages don't see (`pub(crate)`, `pub(super)`).
 ((_
   (visibility_modifier) @_visibility

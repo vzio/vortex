@@ -70,6 +70,11 @@ Folders come first, then files, then symbols, and each kind starts with the heav
 an item is the number of its lines of code, its imports, and the files that import it. Items of the
 same weight are ordered by size on disk, then by name.
 
+Where the program starts weighs five times as much, and its card says `entry point`: a file or a
+function that is a `main`, a script with a `#!` line, or an exported handler of requests. An entry
+point with logic in it comes out on top, and one that only calls the rest stays where its size puts
+it. The languages are those whose [query](../../reference/queries/tags.md) has the capture `@entry`.
+
 Each section numbers its own items, so `1` is always the heaviest of its section. The numbers have
 leading zeros when the section needs them: `01` to `45`. Type a number to move the cursor to that
 item. There is no key to confirm: the cursor moves at every digit, `1` to item 1 and then `12` to item

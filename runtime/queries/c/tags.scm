@@ -27,6 +27,32 @@
     (field_expression field: (field_identifier) @name)
   ]) @reference.call
 
+; `@entry`: where the program starts, a definition of `main` or of its Windows forms, outside
+; every class and namespace.
+([
+  (translation_unit
+    (function_definition
+      declarator: (function_declarator
+        declarator: (identifier) @entry)))
+  (preproc_if
+    (function_definition
+      declarator: (function_declarator
+        declarator: (identifier) @entry)))
+  (preproc_ifdef
+    (function_definition
+      declarator: (function_declarator
+        declarator: (identifier) @entry)))
+  (preproc_else
+    (function_definition
+      declarator: (function_declarator
+        declarator: (identifier) @entry)))
+  (preproc_elif
+    (function_definition
+      declarator: (function_declarator
+        declarator: (identifier) @entry)))
+]
+  (#any-of? @entry "main" "wmain" "WinMain" "wWinMain"))
+
 ; The API browser (this fork): functions that are not `static` (a declaration in a header
 ; counts the same). The name is the function declarator's identifier, the definition itself.
 (

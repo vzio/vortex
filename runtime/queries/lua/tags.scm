@@ -43,6 +43,18 @@
     (method_index_expression method: (identifier) @name)
   ]) @reference.call
 
+; `@entry`: where the program starts: a `#!` line, and LÖVE's `love.load` and `love.run`.
+(chunk
+  (hash_bang_line) @entry)
+
+(chunk
+  (function_declaration
+    name: (dot_index_expression
+      table: (identifier) @_love
+      field: (identifier) @entry))
+  (#eq? @_love "love")
+  (#any-of? @entry "load" "run"))
+
 ; The API browser (this fork): global and module functions are public, `local function` is not.
 (
   (function_declaration

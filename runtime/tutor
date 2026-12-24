@@ -952,7 +952,8 @@
 
  Codex is the book of the repository: its folders, files, types
  and functions. It opens on the Index, three columns of what is
- where, each item numbered from the heaviest (lines, imports)
+ where, each item numbered from the heaviest (lines, imports;
+ what says entry point, such as a main, weighs five times)
  down. The left column is the way down from the repository's
  root to where you are; the middle one the current level (a
  folder's files, a file's symbols and its Bibliography); the

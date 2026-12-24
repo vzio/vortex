@@ -41,6 +41,30 @@
   (modifiers "public")
   name: (identifier) @public)
 
+; `@entry`: where the program starts, `public static void main(String...)`.
+(method_declaration
+  (modifiers) @_modifiers
+  type: (void_type)
+  name: (identifier) @entry
+  parameters: (formal_parameters
+    .
+    [
+      (formal_parameter
+        type: (array_type
+          element: (type_identifier) @_string
+          dimensions: (dimensions) @_dimensions))
+      (formal_parameter
+        type: (type_identifier) @_string
+        dimensions: (dimensions) @_dimensions)
+      (spread_parameter
+        (type_identifier) @_string)
+    ]
+    .)
+  (#match? @_modifiers "\\bpublic\\b")
+  (#match? @_modifiers "\\bstatic\\b")
+  (#eq? @entry "main")
+  (#eq? @_string "String"))
+
 (interface_declaration
   (modifiers "public")
   name: (identifier) @public)

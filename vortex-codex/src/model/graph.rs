@@ -228,6 +228,7 @@ impl Model {
             graph.set_bytes(new, node.bytes);
             graph.set_tests(new, node.tests);
             graph.set_sites(new, node.sites.unwrap_or(0));
+            graph.set_entry(new, node.entry);
             graph.set_callable(
                 new,
                 matches!(node.kind, NodeKind::Member { callable: true }),

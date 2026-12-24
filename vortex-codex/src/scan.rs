@@ -267,6 +267,8 @@ fn scan_folder_with(
 /// What tree-sitter counts in a file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Counts {
+    /// The program starts there.
+    pub entry: bool,
     /// The places that import something.
     pub imports: u32,
     /// The types, functions and other definitions its tags query names.

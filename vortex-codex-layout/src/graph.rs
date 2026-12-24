@@ -201,6 +201,8 @@ pub struct Node {
     pub public: Option<bool>,
     /// A function or method: it has callers and callees.
     pub callable: bool,
+    /// A file or a function where the program starts: it weighs more.
+    pub entry: bool,
     /// With `incomplete`: how many sites (imports, calls) tree-sitter saw that the server
     /// resolved to nothing; 0 when unknown.
     pub missing: u32,
@@ -298,6 +300,7 @@ impl Graph {
                 tests: 0,
                 public: None,
                 callable: false,
+                entry: false,
                 missing: 0,
                 unscanned: false,
                 interface: false,
@@ -341,6 +344,7 @@ impl Graph {
             tests: 0,
             public: None,
             callable: false,
+            entry: false,
             missing: 0,
             unscanned: false,
             interface: false,
@@ -541,6 +545,10 @@ impl Graph {
     pub fn set_missing(&mut self, id: NodeId, missing: u32) {
         self.nodes[id.index()].missing = missing;
         self.nodes[id.index()].incomplete |= missing > 0;
+    }
+
+    pub fn set_entry(&mut self, id: NodeId, entry: bool) {
+        self.nodes[id.index()].entry = entry;
     }
 
     pub fn set_bytes(&mut self, id: NodeId, bytes: u64) {

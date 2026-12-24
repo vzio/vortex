@@ -122,6 +122,9 @@ pub struct Node {
     /// captures): its links out before, and without, a language server; `None` until counted
     /// (and again once the file changes).
     pub sites: Option<u32>,
+    /// The program starts there, as the language's tags query says: a function, or a code file,
+    /// counted with its sites.
+    pub entry: bool,
     /// A trait or an interface (the server's symbol kind says so): it has implementations, and
     /// so do its methods.
     pub interface: bool,
@@ -246,6 +249,8 @@ pub struct Symbol {
     /// Its name's position: where to ask the server about it.
     pub name_at: (u32, u32),
     pub detail: Option<String>,
+    /// The program starts there, when the language's tags query says (`@entry`).
+    pub entry: bool,
     /// Whether it is visible outside its file or module (`pub`, exported, capitalized...), when
     /// the language's tags query says (`@public`).
     pub public: Option<bool>,

@@ -32,6 +32,7 @@ impl Model {
                 gone: false,
                 nested: Nested::No,
                 sites: None,
+                entry: false,
                 interface: false,
                 what: SymbolKind::Unknown,
                 aside: false,
@@ -87,6 +88,7 @@ impl Model {
             gone: false,
             nested: Nested::No,
             sites: None,
+            entry: false,
             interface: false,
             what: SymbolKind::Unknown,
             aside: false,
@@ -228,6 +230,7 @@ impl Model {
     /// Records what was counted in a code file (see [`Node::sites`]).
     pub fn set_counted(&mut self, file: NodeId, counted: Counts) {
         let node = &mut self.nodes[file.index()];
+        node.entry = counted.entry;
         node.sites = Some(counted.imports);
         node.tests = counted.tests;
     }

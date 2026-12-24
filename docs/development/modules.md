@@ -119,6 +119,7 @@ it.
 | Codex: the pictures and layouts | `vortex-codex-layout/`, with its `tests/` and `examples/` |
 | Codex: what is a test | `@test` in `runtime/queries/`; `vortex-codex/tests/what_is_a_test.rs`, `vortex-term/tests/test/codex_aside.rs` |
 | Codex: the model of a repository | `vortex-codex/`: scanning, syntax, language server requests; `vortex-codex/tests/measure.rs`; `vortex-vcs/src/git/history.rs`; `vortex-lsp/` |
+| Codex: entry points | `@entry` in `runtime/queries/`; `vortex-codex/tests/entry_points.rs` |
 | Codex: the screens | `vortex-term/src/codex/`, `vortex-term/src/commands/views.rs`, `vortex-term/src/commands/typed/views.rs`; `vortex-view/src/editor/config/startup.rs`, `vortex-view/src/theme.rs`; `vortex-term/tests/test/codex.rs`, `vortex-term/tests/test/codex_index.rs`, `vortex-term/tests/test/codex_folio.rs`, `vortex-term/tests/test/codex_minimap.rs`, `vortex-term/tests/test/codex_bibliography.rs`, `vortex-term/tests/test/codex_facts.rs`, `vortex-term/tests/test/codex_servers.rs`, `vortex-term/tests/test/codex_streaming.rs`, `vortex-term/tests/test/codex_submodules.rs`, `vortex-term/tests/test/codex_animations.rs`, `vortex-term/tests/test/codex_animation_settings.rs` |
 | Codex: how it opens the first time | `vortex-term/src/codex/opening.rs`, `vortex-term/src/codex/opening/`: `book.rs` (the clock and which pages turn), `draw.rs` (the book), `paper.rs` (colours and turning leaves), `plain.rs` (the plain screen); `vortex-term/tests/test/codex_opening.rs` |
 | Codex: keys typed before the Index | `vortex-term/src/codex/waiting.rs` |

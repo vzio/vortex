@@ -19,12 +19,16 @@ pub struct Standing {
     still: Vec<u64>,
 }
 
+/// How many times its own weight an entry point weighs: one with logic comes out on top, a thin
+/// one stays modest.
+const ENTRY: u64 = 5;
+
 /// What a file or a symbol weighs by itself, without its importers.
 /// Tests don't weigh: only the lines that aren't.
 fn own(node: &Node) -> u64 {
     let code = node.lines.saturating_sub(node.tests) as u64;
     let sites = node.sites as u64;
-    code + sites
+    (code + sites) * if node.entry { ENTRY } else { 1 }
 }
 
 /// The commits in 90 days that double a file's own weight: more don't make it heavier.
@@ -122,6 +126,20 @@ mod tests {
     use super::*;
     use crate::cards::Facts;
     use crate::graph::EdgeKind;
+
+    #[test]
+    fn an_entry_point_with_logic_comes_out_on_top_and_a_thin_one_stays_modest() {
+        let mut graph = Graph::new("repo");
+        let logic = graph.file("main.rs", 200);
+        let thin = graph.file("bin/run.rs", 12);
+        for entry in [logic, thin] {
+            graph.set_entry(entry, true);
+        }
+        let big = graph.file("big.rs", 900);
+        let standing = Facts::new(&graph).standing;
+        assert!(standing.weight(logic) > standing.weight(big));
+        assert_eq!(standing.weight(thin), 60);
+    }
 
     #[test]
     fn a_folder_weighs_its_files_and_its_importers_from_outside() {

@@ -92,6 +92,9 @@ fn plural(n: u64, one: &str, many: &str) -> String {
     format!("{} {}", cards::count(n), if n == 1 { one } else { many })
 }
 
+/// What the card of a file or a function says where the program starts.
+const ENTRY: &str = "entry point";
+
 /// A compact card's one line: the most useful facts of a node. A folder: its folders, files
 /// and lines of code; a code file: its lines of code, functions and types; a data file: its
 /// size; a type: its methods and lines; a function: its lines and signature.
@@ -99,6 +102,9 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
     let node = graph.node(id);
     let mut parts = Vec::new();
     let loc = |n: u64| format!("{} loc", cards::count(n));
+    if node.entry {
+        parts.push(ENTRY.to_string());
+    }
     match node.kind {
         Kind::Folder if node.unscanned => parts.push(NOT_SCANNED.to_string()),
         Kind::Repo | Kind::Folder => {
@@ -168,6 +174,9 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
 pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     let node = graph.node(id);
     let mut lines = Vec::new();
+    if node.entry {
+        lines.push(ENTRY.to_string());
+    }
     if !node.kind.is_inside_file() {
         let mut contents = cards::contents(graph, facts, id);
         // a file's age beside its lines or its size

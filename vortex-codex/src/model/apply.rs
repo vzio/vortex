@@ -587,6 +587,7 @@ impl Model {
         self.nodes[id.index()].span = Some(symbol.span);
         self.nodes[id.index()].detail = symbol.detail.clone();
         self.nodes[id.index()].public = symbol.public;
+        self.nodes[id.index()].entry = symbol.entry;
         self.nodes[id.index()].interface = symbol.interface;
         self.nodes[id.index()].what = symbol.what;
         self.nodes[id.index()].aside = symbol.test;

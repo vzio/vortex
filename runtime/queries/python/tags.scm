@@ -58,6 +58,12 @@
   name: (identifier) @public
   (#match? @public "^([^_]|__.*__$)"))
 
+; `@entry`: where the program starts, the `if __name__ == "__main__":` of a module.
+(module
+  (if_statement
+    condition: (comparison_operator) @entry)
+  (#match? @entry "^(__name__\\s*==\\s*[\"']__main__[\"']|[\"']__main__[\"']\\s*==\\s*__name__)$"))
+
 (function_definition
   name: (identifier) @public
   (#match? @public "^([^_]|__.*__$)"))
