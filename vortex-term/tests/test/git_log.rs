@@ -893,7 +893,7 @@ async fn enter_on_one_commit_is_what_it_was() {
     assert_eq!(session.list(), new_files(&["m3.txt"]));
     session
         .assert_info(&format!(
-            "{}: 1 change in 1 file, +1 · against parent 1/2 {} · {}",
+            "{} vs parent 1/2 {}: 1 change in 1 file, +1 · {}",
             id(COMMITS[1]),
             id("WIP: more feature"),
             COMMITS[1]
@@ -916,8 +916,9 @@ async fn enter_on_one_commit_is_what_it_was() {
         .await;
     session
         .assert_info(&format!(
-            "{}: 1 change in 1 file, +1 · {}",
+            "{} vs parent 1/2 {}: 1 change in 1 file, +1 · {}",
             id(COMMITS[1]),
+            id("WIP: more feature"),
             COMMITS[1]
         ))
         .await;

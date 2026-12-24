@@ -1227,7 +1227,6 @@ pub(crate) fn open_commit_files(
 ) {
     let request = requests.start();
     let requests = requests.clone();
-    let range = Arc::new(range);
     let trust_full = trust_full(cx.editor, &cwd);
     let providers = cx.editor.diff_providers.clone();
     let config = cx.editor.config().changes.clone();
@@ -1251,8 +1250,23 @@ pub(crate) fn open_commit_files(
     });
 
     tokio::task::spawn_blocking(move || {
-        let rows = read_commit_rows(&providers, &cwd, trust_full, &range, &config, &request);
         let parents = parents::read(&providers, &cwd, trust_full, &range);
+        let mut range = range;
+        let mut rows = read_commit_rows(&providers, &cwd, trust_full, &range, &config, &request);
+        // a merge that is the same as its first parent: against the next one
+        if !parents.is_empty() && matches!(&rows, Ok(Some(rows)) if rows.is_empty()) {
+            let numbers = 2..=parents.len();
+            let commit = &range.newest;
+            match parents::read_rows(
+                &providers, &cwd, trust_full, commit, numbers, &config, &request,
+            ) {
+                Ok(Some(Some(found))) => (range, rows) = (found.0, Ok(Some(found.1))),
+                Ok(Some(None)) => (),
+                Ok(None) => rows = Ok(None),
+                Err(err) => rows = Err(err),
+            }
+        }
+        let range = Arc::new(range);
         done.store(true, Ordering::Relaxed);
         job::dispatch_blocking(move |editor, compositor| {
             if !request.is_current(compositor) {
@@ -1268,11 +1282,7 @@ pub(crate) fn open_commit_files(
                 Err(err) => return editor.set_error(format!("{err}")),
             };
             if rows.is_empty() {
-                let first = match parents.is_empty() {
-                    true => "",
-                    false => " against its first parent",
-                };
-                return editor.set_status(format!("{} changes no files{first}", range.label()));
+                return editor.set_status(format!("{} changes no files", range.label()));
             }
             let picker = commit_list(editor, cwd, range, rows, parents, requests);
             compositor.push(Box::new(overlaid(picker)));
@@ -1291,10 +1301,11 @@ fn commit_list(
     requests: Requests,
 ) -> Picker<changes::ChangeRow, changes::RowData> {
     let totals = changes::Totals::of(&rows).describe();
-    let mut info = format!("{}: {totals}", range.label());
-    if let Some(parent) = parents::describe(&range, &parents) {
-        info.push_str(&format!(" · {parent}"));
-    }
+    // (the parent first: a narrow list has no room for more)
+    let mut info = match parents::describe(&range, &parents) {
+        Some(parent) => format!("{} {parent}: {totals}", range.label()),
+        None => format!("{}: {totals}", range.label()),
+    };
     if range.count == 1 {
         info.push_str(&format!(" · {}", range.newest.summary));
     }

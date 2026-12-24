@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use vortex_vcs::{CommitInfo, DiffProviderRegistry};
+use vortex_view::editor::ChangesConfig;
 
-use super::{changes, commit_list, read_commit_rows, trust_full, CommitRange, Requests};
+use super::{changes, commit_list, read_commit_rows, trust_full, CommitRange, Request, Requests};
 use crate::compositor;
 use crate::job;
 use crate::ui::{overlay::Overlay, Picker};
@@ -35,12 +36,38 @@ pub(super) fn read(
     }
 }
 
-/// Which parent the merge is compared with: `parent 2/2 d4e5f6a`.
+/// Which parent the merge is compared with: `vs parent 2/2 d4e5f6a`.
 pub(super) fn describe(range: &CommitRange, parents: &[CommitInfo]) -> Option<String> {
     let number = range.oldest.parent_number();
     let parent = parents.get(number - 1)?;
     let of = parents.len();
-    Some(format!("against parent {number}/{of} {}", parent.short_id))
+    Some(format!("vs parent {number}/{of} {}", parent.short_id))
+}
+
+/// The changes of the merge `commit` against the first of its `numbers` of parents that a file
+/// differs from; `None` when there is none. The outer `None`: something else was asked for.
+#[allow(clippy::type_complexity)]
+pub(super) fn read_rows(
+    providers: &DiffProviderRegistry,
+    cwd: &Path,
+    trust_full: bool,
+    commit: &CommitInfo,
+    numbers: impl Iterator<Item = usize>,
+    config: &ChangesConfig,
+    request: &Request,
+) -> anyhow::Result<Option<Option<(CommitRange, Vec<changes::ChangeRow>)>>> {
+    for number in numbers {
+        let range = CommitRange {
+            oldest: commit.against_parent(number),
+            ..CommitRange::single(commit)
+        };
+        match read_commit_rows(providers, cwd, trust_full, &range, config, request)? {
+            Some(rows) if rows.is_empty() => (),
+            Some(rows) => return Ok(Some(Some((range, rows)))),
+            None => return Ok(None),
+        }
+    }
+    Ok(Some(None))
 }
 
 /// `p`: puts the changes against the next parent in the place of the list, which stays until they
@@ -60,21 +87,9 @@ pub(super) fn switch(
     let shown = range.oldest.parent_number();
     tokio::task::spawn_blocking(move || {
         let others = (1..parents.len()).map(|step| (shown - 1 + step) % parents.len() + 1);
-        let mut found = Ok(None);
-        for number in others {
-            let range = CommitRange {
-                oldest: commit.against_parent(number),
-                ..CommitRange::single(&commit)
-            };
-            match read_commit_rows(&providers, &cwd, trust_full, &range, &config, &request) {
-                Ok(Some(rows)) if rows.is_empty() => continue,
-                Ok(Some(rows)) => found = Ok(Some((range, rows))),
-                // something else was asked for
-                Ok(None) => return,
-                Err(err) => found = Err(err),
-            }
-            break;
-        }
+        let found = read_rows(
+            &providers, &cwd, trust_full, &commit, others, &config, &request,
+        );
         job::dispatch_blocking(move |editor, compositor| {
             if !request.is_latest() {
                 return;
@@ -84,7 +99,7 @@ pub(super) fn switch(
                 return;
             };
             match found {
-                Ok(Some((range, rows))) => {
+                Ok(Some(Some((range, rows)))) => {
                     let mode = list.content.mode();
                     let query = list.content.query_line().to_string();
                     let range = Arc::new(range);
@@ -94,7 +109,8 @@ pub(super) fn switch(
                         list.content.set_query_line(query, editor);
                     }
                 }
-                Ok(None) => editor.set_status(format!(
+                Ok(None) => (),
+                Ok(Some(None)) => editor.set_status(format!(
                     "{} changes no files against its other parents",
                     commit.short_id
                 )),

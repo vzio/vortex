@@ -12,8 +12,8 @@ async fn a_merge_is_compared_with_its_other_parent() {
     let merge = id("Merge main into feature");
     let mut session = Session::open_log().await;
     session.keys("<down><ret>").await;
-    let first = format!("against parent 1/2 {}", id("WIP: more feature"));
-    let second = format!("against parent 2/2 {}", id("Fix a crash on empty input"));
+    let first = format!("vs parent 1/2 {}", id("WIP: more feature"));
+    let second = format!("vs parent 2/2 {}", id("Fix a crash on empty input"));
     session
         .wait_for_screen("the changes", |rows| {
             on_screen(rows, &first) && on_screen(rows, "m3.txt")
@@ -65,7 +65,7 @@ async fn a_merge_is_compared_with_its_other_parent() {
     session
         .wait_for_screen("a commit", |rows| on_screen(rows, "f3.txt"))
         .await;
-    assert!(!on_screen(&session.rows(), "against parent"));
+    assert!(!on_screen(&session.rows(), "vs parent"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -86,15 +86,35 @@ async fn a_parent_without_differences_is_passed_over() {
     let mut session = Session::open_log().await;
     session.keys("<ret>").await;
     session
-        .wait_for_screen("the changes", |rows| on_screen(rows, "against parent 1/2"))
+        .wait_for_screen("the changes", |rows| on_screen(rows, "vs parent 1/2"))
         .await;
     session.keys("p").await;
     for _ in 0..200 {
         if status(&session.app).ends_with("changes no files against its other parents") {
-            assert!(on_screen(&session.rows(), "against parent 1/2"));
+            assert!(on_screen(&session.rows(), "vs parent 1/2"));
             return;
         }
         session.run_for(std::time::Duration::from_millis(20)).await;
     }
     panic!("{:?}", status(&session.app));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_that_is_its_first_parent_opens_against_the_next() {
+    let Some(work) = Repo::enter_in(
+        module_path!(),
+        "a_merge_that_is_its_first_parent_opens_against_the_next",
+    ) else {
+        return;
+    };
+    git(&work, "", &["checkout", "-q", "main"]);
+    let args = ["merge", "-q", "--no-ff", "-s", "ours", "-m", "Not it"];
+    git(&work, "", &[&args[..], &["feature"]].concat());
+    let mut session = Session::open_log().await;
+    session.keys("<ret>").await;
+    session
+        .wait_for_screen("the changes", |rows| {
+            on_screen(rows, "vs parent 2/2") && on_screen(rows, "f1.txt")
+        })
+        .await;
 }
