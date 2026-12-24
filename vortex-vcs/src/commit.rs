@@ -13,6 +13,47 @@ pub struct CommitInfo {
     pub date: String,
 }
 
+impl CommitInfo {
+    /// The same commit where it is the oldest of a range, for comparing the range with parent
+    /// `number` of it, from 1: `id^2` for a merge's second one, which whatever takes the oldest
+    /// commit of a range understands. The first parent is what it is compared with anyway.
+    pub fn against_parent(&self, number: usize) -> Self {
+        let suffix = match number {
+            0 | 1 => String::new(),
+            number => format!("^{number}"),
+        };
+        let with = |id: &str| format!("{}{suffix}", id.split('^').next().unwrap_or_default());
+        Self {
+            id: with(&self.id),
+            short_id: with(&self.short_id),
+            ..self.clone()
+        }
+    }
+
+    /// The number of the parent it is compared with, from 1.
+    pub fn parent_number(&self) -> usize {
+        let number = self.id.split_once('^').map(|(_, number)| number.parse());
+        number.and_then(Result::ok).unwrap_or(1)
+    }
+
+    /// The parent it is compared with, as git takes it: `id^`, `id^2`.
+    pub fn parent_id(&self) -> String {
+        parent_of(&self.id)
+    }
+
+    /// [`Self::parent_id`] with the short id.
+    pub fn parent_label(&self) -> String {
+        parent_of(&self.short_id)
+    }
+}
+
+fn parent_of(id: &str) -> String {
+    match id.contains('^') {
+        true => id.to_string(),
+        false => format!("{id}^"),
+    }
+}
+
 /// A row of the commit log: a commit, or the divider that starts a section of the log (the
 /// commits of a branch).
 #[derive(Clone)]

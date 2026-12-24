@@ -12,7 +12,7 @@ use tui::buffer::Buffer as Surface;
 use tui::widgets::{Block, Widget};
 use vortex_core::unicode::width::UnicodeWidthStr;
 use vortex_core::Position;
-use vortex_vcs::{CommitDetails, Person};
+use vortex_vcs::{CommitDetails, CommitInfo, Person};
 use vortex_view::graphics::{Color, CursorKind, Margin, Rect, Style};
 use vortex_view::input::{KeyEvent, MouseEvent, MouseEventKind};
 use vortex_view::keyboard::{KeyCode, KeyModifiers};
@@ -273,14 +273,15 @@ impl CommitMessage {
     pub(crate) fn of_range(
         editor: &mut Editor,
         cwd: PathBuf,
-        oldest: &str,
-        newest: &str,
+        oldest: &CommitInfo,
+        newest: &CommitInfo,
     ) -> Option<Self> {
-        if oldest != newest {
+        // (whichever parent a merge is compared with)
+        if oldest.against_parent(1).id != newest.id {
             editor.set_error("A range of commits has no one message");
             return None;
         }
-        let shown = Rc::new(RefCell::new(Subject::Commit(newest.to_string())));
+        let shown = Rc::new(RefCell::new(Subject::Commit(newest.id.clone())));
         Some(Self::new(editor, cwd, shown))
     }
 

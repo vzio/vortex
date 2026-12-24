@@ -111,7 +111,7 @@ impl DiffView {
             editor.set_error("These changes aren't committed yet");
             return EventResult::Consumed(None);
         };
-        let popup = CommitMessage::of_range(editor, cwd.clone(), &oldest.id, &newest.id);
+        let popup = CommitMessage::of_range(editor, cwd.clone(), oldest, newest);
         EventResult::Consumed(popup.map(CommitMessage::push))
     }
 

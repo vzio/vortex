@@ -33,6 +33,7 @@ use crate::ui::{
 };
 use crate::{alt, ctrl, key, shift};
 
+mod parents;
 pub(crate) mod rev;
 
 pub(crate) fn trust_full(editor: &Editor, cwd: &Path) -> bool {
@@ -1225,6 +1226,7 @@ pub(crate) fn open_commit_files(
     requests: &Requests,
 ) {
     let request = requests.start();
+    let requests = requests.clone();
     let range = Arc::new(range);
     let trust_full = trust_full(cx.editor, &cwd);
     let providers = cx.editor.diff_providers.clone();
@@ -1250,6 +1252,7 @@ pub(crate) fn open_commit_files(
 
     tokio::task::spawn_blocking(move || {
         let rows = read_commit_rows(&providers, &cwd, trust_full, &range, &config, &request);
+        let parents = parents::read(&providers, &cwd, trust_full, &range);
         done.store(true, Ordering::Relaxed);
         job::dispatch_blocking(move |editor, compositor| {
             if !request.is_current(compositor) {
@@ -1265,21 +1268,45 @@ pub(crate) fn open_commit_files(
                 Err(err) => return editor.set_error(format!("{err}")),
             };
             if rows.is_empty() {
-                return editor.set_status(format!("{} changes no files", range.label()));
+                let first = match parents.is_empty() {
+                    true => "",
+                    false => " against its first parent",
+                };
+                return editor.set_status(format!("{} changes no files{first}", range.label()));
             }
-            let totals = changes::Totals::of(&rows).describe();
-            let info = if range.count == 1 {
-                format!(
-                    "{}: {totals} · {}",
-                    range.newest.short_id, range.newest.summary
-                )
-            } else {
-                format!("{}: {totals}", range.label())
-            };
-            let picker = commit_changes_picker(editor, cwd, range, rows).with_info(info);
+            let picker = commit_list(editor, cwd, range, rows, parents, requests);
             compositor.push(Box::new(overlaid(picker)));
         });
     });
+}
+
+/// The list of the changes of `range`, with what it is of on the prompt's row. With the `parents`
+/// of a merge, `p` compares it with another one of them.
+fn commit_list(
+    editor: &Editor,
+    cwd: PathBuf,
+    range: Arc<CommitRange>,
+    rows: Vec<changes::ChangeRow>,
+    parents: Vec<CommitInfo>,
+    requests: Requests,
+) -> Picker<changes::ChangeRow, changes::RowData> {
+    let totals = changes::Totals::of(&rows).describe();
+    let mut info = format!("{}: {totals}", range.label());
+    if let Some(parent) = parents::describe(&range, &parents) {
+        info.push_str(&format!(" · {parent}"));
+    }
+    if range.count == 1 {
+        info.push_str(&format!(" · {}", range.newest.summary));
+    }
+    let picker = commit_changes_picker(editor, cwd.clone(), range.clone(), rows).with_info(info);
+    if parents.is_empty() {
+        return picker;
+    }
+    picker
+        .with_normal_key_handler(key!('p'), move |cx, _| {
+            parents::switch(cx, cwd.clone(), &range, parents.clone(), requests.clone())
+        })
+        .with_help_key("p", "compare the merge with its other parent")
 }
 
 /// The rows of the changes of `range`: the hunks of each file, under its divider. Read off the
@@ -1385,7 +1412,7 @@ fn commit_changes_picker(
             old_path,
         }
     };
-    let ids = (past_ids.oldest.id.clone(), past_ids.newest.id.clone());
+    let ids = (past_ids.oldest.clone(), past_ids.newest.clone());
     let message = {
         let cwd = picker_cwd.clone();
         move |cx: &mut compositor::Context, _: &changes::ChangeRow| {

@@ -303,12 +303,12 @@ fn commit_view(
     };
 
     let (base_path, path) = paths_of(change);
-    let (base_short, short) = (&oldest.short_id, &newest.short_id);
+    let (base_short, short) = (oldest.parent_label(), &newest.short_id);
     let current = read(&newest.id, &path, None)?;
-    let base = read(&format!("{}^", oldest.id), &base_path, current.as_ref())?;
+    let base = read(&oldest.parent_id(), &base_path, current.as_ref())?;
     let left_title = match &base {
-        Some(_) => format!("{base_short}^: {}", relative(&base_path)),
-        None => format!("{base_short}^: (new file)"),
+        Some(_) => format!("{base_short}: {}", relative(&base_path)),
+        None => format!("{base_short}: (new file)"),
     };
     let right_title = match &current {
         Some(_) => format!("{short}: {}", relative(&path)),
@@ -528,7 +528,7 @@ fn read_commits(
     let providers = editor.diff_providers.clone();
     let trust_full = super::git_log::trust_full(editor, cwd);
     let cwd = cwd.to_path_buf();
-    let (oldest, newest) = (format!("{}^", oldest.id), newest.id.clone());
+    let (oldest, newest) = (oldest.parent_id(), newest.id.clone());
     Arc::new(move |change| {
         let (base_path, path) = paths_of(change);
         let read =

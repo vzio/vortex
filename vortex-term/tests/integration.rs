@@ -76,6 +76,7 @@ mod test {
     mod folio_repin;
     mod folio_runs;
     mod git_log;
+    mod git_log_rev;
     mod goto_word;
     mod hex_view;
     mod history;
@@ -90,6 +91,7 @@ mod test {
     mod markdown_view;
     mod markdown_writing;
     mod menus;
+    mod merge_parents;
     mod modes;
     mod move_lines;
     mod movement;

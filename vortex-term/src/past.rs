@@ -197,7 +197,7 @@ fn read(editor: &Editor, request: &Request) -> anyhow::Result<Read> {
             },
             Side::Before,
         ) => {
-            let at = format!("{}^", oldest.short_id);
+            let at = oldest.parent_label();
             let (id, short_id, data) = match version(&oldest.id, true, old_path)? {
                 Version::File { id, short_id, data } => (id, short_id, data),
                 Version::NoParent => anyhow::bail!(
