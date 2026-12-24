@@ -102,3 +102,34 @@
   (#any-of? @entry "createRoot" "hydrateRoot" "render" "hydrate"))
 
 ; A capture that starts with `_` is only for a predicate.
+
+; Codex: `@branches` is a function with a body, `@branch` a decision in it.
+(function_declaration name: (identifier) @name) @branches
+(generator_function_declaration name: (identifier) @name) @branches
+(function_expression name: (identifier) @name) @branches
+(generator_function name: (identifier) @name) @branches
+(method_definition name: (property_identifier) @name) @branches
+(variable_declarator
+  name: (identifier) @name
+  value: [(arrow_function) (function_expression) (generator_function)]) @branches
+(assignment_expression
+  left: [
+    (identifier) @name
+    (member_expression property: (property_identifier) @name)
+  ]
+  right: [(arrow_function) (function_expression)]) @branches
+(pair
+  key: (property_identifier) @name
+  value: [(arrow_function) (function_expression)]) @branches
+
+(if_statement "if" @branch)
+; not `for (;;)`, whose condition is an empty statement
+((for_statement "for" @branch condition: (_) @_condition)
+  (#not-eq? @_condition ";"))
+(for_in_statement "for" @branch)
+(while_statement "while" @branch)
+(do_statement "do" @branch)
+(switch_case "case" @branch)
+(catch_clause "catch" @branch)
+(ternary_expression "?" @branch)
+(binary_expression ["&&" "||" "??"] @branch)

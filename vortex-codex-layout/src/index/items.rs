@@ -156,7 +156,7 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
             }
         }
         Kind::Member => {
-            parts.push(loc(node.lines as u64));
+            parts.push(cards::length(graph, id));
             if let Some(detail) = &node.detail {
                 parts.push(detail.clone());
             }
@@ -197,7 +197,7 @@ pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
         None => {}
     }
     if node.lines > 0 {
-        lines.push(format!("{} loc", cards::count(node.lines as u64)));
+        lines.push(cards::length(graph, id));
     }
     lines
 }

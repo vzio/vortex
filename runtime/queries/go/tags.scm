@@ -112,3 +112,15 @@
 (type_alias
   name: (type_identifier) @public
   (#match? @public "^[A-Z]"))
+
+; Codex: `@branches` is a function with a body, `@branch` a decision in it.
+(function_declaration name: (identifier) @name body: (block)) @branches
+(method_declaration name: (field_identifier) @name body: (block)) @branches
+
+(if_statement "if" @branch)
+; not a bare `for {}`
+(for_statement "for" @branch . (_) . (block))
+(expression_case "case" @branch)
+(type_case "case" @branch)
+(communication_case "case" @branch)
+(binary_expression ["&&" "||"] @branch)

@@ -178,6 +178,8 @@ pub struct Node {
     pub kind: Kind,
     /// What a symbol is (unknown for anything else, and for a symbol whose source didn't say).
     pub what: SymbolKind,
+    /// A function's branches, when they are counted.
+    pub branches: Option<u32>,
     /// Its own name: a path segment, a symbol's name.
     pub name: String,
     pub parent: Option<NodeId>,
@@ -289,6 +291,7 @@ impl Graph {
             nodes: vec![Node {
                 kind: Kind::Repo,
                 what: SymbolKind::Unknown,
+                branches: None,
                 name: name.to_string(),
                 parent: None,
                 children: Vec::new(),
@@ -333,6 +336,7 @@ impl Graph {
         self.nodes.push(Node {
             kind,
             what: SymbolKind::Unknown,
+            branches: None,
             name: name.to_string(),
             parent: Some(parent),
             children: Vec::new(),
@@ -507,6 +511,10 @@ impl Graph {
         let index = self.edge_index[&(from, to, kind)];
         let edge = &mut self.edges[index];
         edge.line = Some(edge.line.map_or(line, |first| first.min(line)));
+    }
+
+    pub fn set_branches(&mut self, id: NodeId, branches: Option<u32>) {
+        self.nodes[id.index()].branches = branches;
     }
 
     pub fn set_what(&mut self, id: NodeId, what: SymbolKind) {

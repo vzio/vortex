@@ -35,6 +35,7 @@ impl Model {
                 entry: false,
                 interface: false,
                 what: SymbolKind::Unknown,
+                branches: None,
                 aside: false,
                 tests: 0,
             }],
@@ -91,6 +92,7 @@ impl Model {
             entry: false,
             interface: false,
             what: SymbolKind::Unknown,
+            branches: None,
             aside: false,
             tests: 0,
         });

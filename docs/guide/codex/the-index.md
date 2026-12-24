@@ -115,6 +115,11 @@ All items of a column have the same form, the richest one that fits the whole co
 `loc` is lines of code: the lines that are not blank. Only files in a language with functions or
 methods have lines of code. Other files, such as Markdown or JSON, and binary files show their size.
 
+The card of a function says how long it is and how many ways there are through it, its branches and
+one more: `120 loc, 34 branches`. A branch is a condition, a loop, a case, a `catch` or a boolean
+operator. Those of a function inside the function are not counted. It does not weigh. The languages
+are those whose [query](../../reference/queries/tags.md) has the capture `@branch`.
+
 A file that says `6 import sites` has not had its imports resolved yet. Once they are, it says
 `3 imports, 1 importer`, counted in files.
 

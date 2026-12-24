@@ -970,6 +970,9 @@
                  cursor
   space V        Codex at the file's folder
 
+ The card of a function says its length and its branches: "120
+ loc, 34 branches".
+
  On a Markdown buffer V still shows the rendered page. :codex
  [path] opens it at a file or folder, or at the repository, and
  vx --codex [path] starts in it.

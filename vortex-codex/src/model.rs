@@ -111,6 +111,8 @@ pub struct Node {
     pub detail: Option<String>,
     /// A symbol's visibility, when known (see [`Symbol::public`]).
     pub public: Option<bool>,
+    /// A function's branches, as tree-sitter counts them.
+    pub branches: Option<u32>,
     /// A file's size on disk (what a file without lines of code shows).
     pub bytes: u64,
     pub incomplete: Option<Incomplete>,
@@ -245,6 +247,8 @@ pub struct Symbol {
     pub what: SymbolKind,
     pub container: bool,
     pub callable: bool,
+    /// A function's branches, when the language's tags query counts them (`@branch`).
+    pub branches: Option<u32>,
     pub span: Span,
     /// Its name's position: where to ask the server about it.
     pub name_at: (u32, u32),

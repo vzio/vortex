@@ -13,6 +13,27 @@
 (concept_definition
   name: (identifier) @definition.interface)
 
+; Codex: the functions and decisions that C++ has on top of C's.
+(function_definition
+  declarator: (function_declarator declarator: (qualified_identifier name: (identifier) @name))
+  body: (compound_statement)) @branches
+(function_definition
+  declarator: (function_declarator declarator: (qualified_identifier name: (qualified_identifier name: (identifier) @name)))
+  body: (compound_statement)) @branches
+(function_definition
+  declarator: (pointer_declarator declarator: (function_declarator declarator: (qualified_identifier name: (identifier) @name)))
+  body: (compound_statement)) @branches
+(function_definition
+  declarator: (reference_declarator (function_declarator declarator: [(identifier) (field_identifier)] @name))
+  body: (compound_statement)) @branches
+(function_definition
+  declarator: (reference_declarator (function_declarator declarator: (qualified_identifier name: (identifier) @name)))
+  body: (compound_statement)) @branches
+
+(for_range_loop "for" @branch)
+(catch_clause "catch" @branch)
+(binary_expression ["and" "or"] @branch)
+
 (alias_declaration
   name: (type_identifier) @definition.type)
 

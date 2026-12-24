@@ -73,3 +73,19 @@
     (assignment
       left: (identifier) @public
       (#match? @public "^([^_]|__.*__$)"))))
+
+; Codex: `@branches` is a function with a body, `@branch` a decision in it.
+(function_definition name: (identifier) @name) @branches
+
+(if_statement "if" @branch)
+(elif_clause "elif" @branch)
+(for_statement "for" @branch)
+(while_statement "while" @branch)
+(for_in_clause "for" @branch)
+; a comprehension's condition, and a case's guard
+(if_clause "if" @branch)
+(conditional_expression "if" @branch)
+(boolean_operator ["and" "or"] @branch)
+(except_clause "except" @branch)
+((case_clause "case" @branch (case_pattern) @_pattern)
+  (#not-eq? @_pattern "_"))

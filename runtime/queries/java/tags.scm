@@ -89,3 +89,19 @@
   (modifiers "public")
   declarator: (variable_declarator
     name: (identifier) @public))
+
+; Codex: `@branches` is a function with a body, `@branch` a decision in it.
+(method_declaration name: (identifier) @name body: (block)) @branches
+(constructor_declaration name: (identifier) @name) @branches
+(compact_constructor_declaration name: (identifier) @name) @branches
+
+(if_statement "if" @branch)
+(for_statement "for" @branch condition: (_))
+(enhanced_for_statement "for" @branch)
+(while_statement "while" @branch)
+(do_statement "do" @branch)
+(switch_label "case" @branch)
+(guard "when" @branch)
+(catch_clause "catch" @branch)
+(ternary_expression "?" @branch)
+(binary_expression ["&&" "||"] @branch)

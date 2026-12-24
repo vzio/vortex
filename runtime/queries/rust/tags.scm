@@ -112,3 +112,17 @@
         (field_expression field: (field_identifier) @name)
       ])
   ]) @reference.call
+
+; Codex: `@branches` is a function with a body, `@branch` a decision in it.
+(function_item name: (identifier) @name) @branches
+
+(if_expression "if" @branch)
+(while_expression "while" @branch)
+(for_expression "for" @branch)
+; arms but `_`; an arm's guard is a decision of its own
+((match_arm pattern: (match_pattern) @_pattern "=>" @branch)
+  (#not-match? @_pattern "^_(\\s|$)"))
+(match_pattern "if" @branch)
+(let_declaration "else" @branch)
+(binary_expression ["&&" "||"] @branch)
+(let_chain "&&" @branch)

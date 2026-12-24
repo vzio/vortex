@@ -9,7 +9,9 @@
 //! - **`@entry`**: where the program starts, mostly names of functions (`main`);
 //! - **`@public`**: the names visible outside their file or module (patterns without a
 //!   definition, so other users of the query skip them). A query with the capture says that
-//!   every other name is private; without it, visibility is unknown.
+//!   every other name is private; without it, visibility is unknown;
+//! - **`@branches`** and **`@branch`**: a function whose branches the query counts, whole, with its
+//!   `@name`, and each branch.
 
 use std::path::Path;
 
@@ -44,6 +46,8 @@ pub struct Sites {
     pub public: Option<std::collections::HashSet<(u32, u32)>>,
     /// Those of them that are public only inside their package (`@public.package`).
     pub internal: std::collections::HashSet<(u32, u32)>,
+    /// The branches of each function that the query counts them of, by its name's position.
+    pub branches: std::collections::HashMap<(u32, u32), u32>,
 }
 
 struct Definition {
@@ -91,6 +95,7 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     };
     let mut sites = Sites::default();
     let mut definitions = Vec::new();
+    let (mut functions, mut branches) = (Vec::new(), Vec::new());
     let mut matches = syntax.tags(text.slice(..), loader, ..);
     // the layer of the file itself, before any injection
     let file_layer = matches.current_layer();
@@ -110,6 +115,7 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
         let mut definition = None;
         let mut call = None;
         let mut name = None;
+        let mut counted = None;
         for node in found.nodes.iter() {
             let capture = query.capture_name(node.capture);
             let range = node.node.byte_range();
@@ -143,9 +149,17 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
                 sites.entries.insert(position(range.start));
             } else if capture == "public.package" {
                 sites.internal.insert(position(range.start));
+            } else if capture == "branch" {
+                branches.push(range.start);
+            } else if capture == "branches" {
+                counted = Some(range);
             } else if Some(node.capture) == name_capture {
                 name = Some(range);
             }
+        }
+        if let (Some(range), Some(name)) = (counted, &name) {
+            functions.push((range, position(name.start)));
+            continue;
         }
         let slice = |range: &std::ops::Range<u32>| {
             let start = text.byte_to_char(range.start as usize);
@@ -190,6 +204,7 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     definitions.dedup_by(|later, earlier| later.range == earlier.range);
     let mut definitions = definitions.into_iter().peekable();
     sites.definitions = nest(&mut definitions, None);
+    sites.branches = branches_of(functions, branches);
     let mut definitions = std::mem::take(&mut sites.definitions);
     sites.mark(&mut definitions);
     sites.definitions = definitions;
@@ -205,6 +220,9 @@ impl Sites {
             symbol.test = self.test_names.contains(&symbol.name_at);
         });
         let public = self.public.as_ref();
+        each(symbols, &|symbol| {
+            symbol.branches = self.branches.get(&symbol.name_at).copied();
+        });
         if let Some(public) = public {
             mark_public(symbols, public);
         }
@@ -229,6 +247,33 @@ fn each(symbols: &mut [Symbol], f: &impl Fn(&mut Symbol)) {
         f(symbol);
         each(&mut symbol.children, f);
     }
+}
+
+/// How many of `branches` are in each of `functions` and in no function inside it, by the position
+/// of its name.
+fn branches_of(
+    mut functions: Vec<(std::ops::Range<u32>, (u32, u32))>,
+    mut branches: Vec<u32>,
+) -> std::collections::HashMap<(u32, u32), u32> {
+    functions.sort_by_key(|(range, _)| (range.start, std::cmp::Reverse(range.end)));
+    branches.sort_unstable();
+    branches.dedup();
+    let mut counts: std::collections::HashMap<_, _> =
+        functions.iter().map(|&(_, name)| (name, 0)).collect();
+    // the functions around the place reached, the innermost last
+    let mut around: Vec<&(std::ops::Range<u32>, (u32, u32))> = Vec::new();
+    let mut functions = functions.iter().peekable();
+    for branch in branches {
+        while let Some(function) = functions.next_if(|(range, _)| range.start <= branch) {
+            around.retain(|(range, _)| range.end > function.0.start);
+            around.push(function);
+        }
+        around.retain(|(range, _)| range.end > branch);
+        if let Some(count) = around.last().and_then(|(_, name)| counts.get_mut(name)) {
+            *count += 1;
+        }
+    }
+    counts
 }
 
 /// What a tags query's `definition.<kind>` capture says a definition is.

@@ -64,3 +64,26 @@
       (method_index_expression method: (identifier) @public)
     ]) @_def
   (#not-match? @_def "^local"))
+
+; Codex: `@branches` is a function with a body, `@branch` a decision in it.
+(function_declaration
+  name: [
+    (identifier) @name
+    (dot_index_expression field: (identifier) @name)
+    (method_index_expression method: (identifier) @name)
+  ]) @branches
+(assignment_statement
+  (variable_list
+    name: [
+      (identifier) @name
+      (dot_index_expression field: (identifier) @name)
+    ])
+  (expression_list
+    value: (function_definition))) @branches
+
+(if_statement "if" @branch)
+(elseif_statement "elseif" @branch)
+(while_statement "while" @branch)
+(repeat_statement "repeat" @branch)
+(for_statement "for" @branch)
+(binary_expression ["and" "or"] @branch)

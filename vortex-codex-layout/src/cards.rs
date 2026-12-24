@@ -374,7 +374,7 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
             }
             // a constant or a field says its type; without one, its lines
             if node.lines > 1 || (node.detail.is_none() && !node.callable) {
-                lines.push(format!("{} loc", count(node.lines as u64)));
+                lines.push(length(graph, id));
             }
         }
         Kind::Dependency => {
@@ -477,6 +477,18 @@ pub fn kind_and_lines(graph: &Graph, id: NodeId) -> String {
         "" => lines,
         what => format!("{what}, {lines}"),
     }
+}
+
+/// A symbol's lines, and of a function how many ways there are through it, its branches and one
+/// more: `120 loc, 34 branches`. The branches only where the language's query counts them.
+pub fn length(graph: &Graph, id: NodeId) -> String {
+    let node = graph.node(id);
+    let mut length = format!("{} loc", count(node.lines as u64));
+    if let Some(branches) = node.branches.filter(|_| node.callable) {
+        let branches = plural(branches as u64 + 1, "branch", "branches");
+        length += &format!(", {branches}");
+    }
+    length
 }
 
 /// A block's one line: the name and the one thing that says most of it.

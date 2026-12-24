@@ -585,6 +585,7 @@ impl Model {
         };
         let id = self.push(parent, kind, &symbol.name, lines);
         self.nodes[id.index()].span = Some(symbol.span);
+        self.nodes[id.index()].branches = symbol.branches;
         self.nodes[id.index()].detail = symbol.detail.clone();
         self.nodes[id.index()].public = symbol.public;
         self.nodes[id.index()].entry = symbol.entry;

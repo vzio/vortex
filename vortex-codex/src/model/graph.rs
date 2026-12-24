@@ -224,6 +224,7 @@ impl Model {
                 other => graph.set_incomplete(new, other.is_some()),
             }
             graph.set_detail(new, node.detail.clone());
+            graph.set_branches(new, node.branches);
             graph.set_public(new, node.public);
             graph.set_bytes(new, node.bytes);
             graph.set_tests(new, node.tests);

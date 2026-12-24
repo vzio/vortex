@@ -65,3 +65,22 @@
         declarator: [(identifier) (field_identifier)] @public))
   ] @_def
   (#not-match? @_def "^static"))
+
+; Codex: `@branches` is a function with a body, `@branch` a decision in it.
+(function_definition
+  declarator: (function_declarator declarator: [(identifier) (field_identifier)] @name)
+  body: (compound_statement)) @branches
+(function_definition
+  declarator: (pointer_declarator declarator: (function_declarator declarator: [(identifier) (field_identifier)] @name))
+  body: (compound_statement)) @branches
+(function_definition
+  declarator: (pointer_declarator declarator: (pointer_declarator declarator: (function_declarator declarator: [(identifier) (field_identifier)] @name)))
+  body: (compound_statement)) @branches
+
+(if_statement "if" @branch)
+(for_statement "for" @branch condition: (_))
+(while_statement "while" @branch)
+(do_statement "do" @branch)
+(case_statement "case" @branch)
+(conditional_expression "?" @branch)
+(binary_expression ["&&" "||"] @branch)
