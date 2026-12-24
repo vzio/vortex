@@ -54,7 +54,7 @@ without one, and what it costs.
 | `:codex PATH` | At a file or a folder |
 | `:archive`, or `a` in Codex | The [Archive](archive.md), the history of the repository |
 | `:codex-browse` | At the file of the buffer, in its [dependencies](bibliography.md#dependencies) |
-| `:codex-browse PACKAGE` | At a package outside the repository. The name is completed from those that Codex knows |
+| `:codex-browse PACKAGE` | At a package outside the repository. The name is completed from those that Codex knows. When no import leads to it, Codex says so |
 | `c` on the [dashboard](../dashboard.md) | At the repository |
 | `vx --codex`, `vx -C`, with or without a path | The same, at startup |
 

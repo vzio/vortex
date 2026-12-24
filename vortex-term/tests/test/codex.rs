@@ -450,3 +450,16 @@ async fn t_hides_and_shows_the_tree_lines() {
     session.run_for(Duration::from_millis(60)).await;
     assert!(tree_cells(&session) > 0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_path_that_codex_leaves_out_is_said() {
+    let (_dir, root) = repo();
+    let mut session = open_at(&root, "README.md", 1);
+    let command = format!(":codex {}/.git<ret>", root.display());
+    session.keys(&command).await;
+    session.wait_for_place("", "src").await;
+    assert_eq!(
+        super::git_log::status(&session.app),
+        "Codex leaves out .git: hidden or ignored"
+    );
+}

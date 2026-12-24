@@ -1104,6 +1104,12 @@ async fn codex_browse_opens_the_package_once_it_is_known_and_the_dependencies_wi
         place_of(app).is_some_and(|(focus, _)| focus == "serde_like")
     })
     .await;
+    // one that nothing imports: said, once every import was answered
+    fixture.keys("V:codex-browse nowhere<ret>").await;
+    until(&mut fixture, "that there is none", |app| {
+        super::git_log::status(app) == "No import leads to a package called 'nowhere'"
+    })
+    .await;
     fixture.finish().await;
 }
 

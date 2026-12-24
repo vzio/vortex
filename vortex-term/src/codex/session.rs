@@ -1004,6 +1004,11 @@ impl Session {
         !self.counting && !self.recount && answered >= answerable
     }
 
+    /// Whether a server answered every import that one can, and the map has it all.
+    pub fn all_imports_answered(&self) -> bool {
+        self.plan.imports.0 > 0 && self.weights_in() && self.maps_behind() == 0
+    }
+
     /// Whether the plan still has a job, not done, for a file under `under` (a path on disk):
     /// its facts are not all in yet.
     /// Calls and callers don't weigh: only symbols and imports count.

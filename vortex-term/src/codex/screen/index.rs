@@ -392,6 +392,9 @@ impl Codex {
                 // what it offers, once it is there
                 self.want_section = Some(SectionKind::Available);
                 self.package = None;
+            } else if session.all_imports_answered() {
+                self.missing = Some(format!("No import leads to a package called '{name}'"));
+                self.package = None;
             }
         }
         // a section the cursor goes to once it has an item

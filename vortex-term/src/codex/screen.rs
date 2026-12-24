@@ -124,6 +124,8 @@ pub struct Codex {
     wants: Option<((u64, u64), Place, Wants)>,
     search: Rc<RefCell<Option<String>>>,
     opened: Instant,
+    /// What was asked for and isn't there, to say after the frame.
+    missing: Option<String>,
     /// The Atlas (`e`) in place of the Index.
     expanded: bool,
     /// The last Index: the map's version, the view it was made for, the columns.
@@ -189,6 +191,7 @@ impl Codex {
             wants: None,
             search: Rc::new(RefCell::new(None)),
             opened: animate::now(),
+            missing: None,
             expanded: false,
             index: None,
             scroll: 0,
@@ -346,7 +349,11 @@ impl Codex {
             Target::Repo => place(Model::ROOT, Model::ROOT),
             Target::Path(path) => match model.find(&path) {
                 Some(id) => place(id, id),
-                None => place(Model::ROOT, Model::ROOT),
+                None => {
+                    let path = path.strip_prefix(&model.root).unwrap_or(&path).display();
+                    self.missing = Some(format!("Codex leaves out {path}: hidden or ignored"));
+                    place(Model::ROOT, Model::ROOT)
+                }
             },
             Target::Place { file, at } => match model.file(&file) {
                 Some(id) => {
@@ -587,6 +594,9 @@ impl Codex {
             self.wake.next_frame();
         } else {
             self.wake.cancel();
+        }
+        if let Some(message) = self.missing.take() {
+            editor.set_error(message);
         }
         let Some((header, header_progress, info)) = ready else {
             self.render_loading(editor, area, surface);
