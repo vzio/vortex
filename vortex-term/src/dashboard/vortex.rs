@@ -101,7 +101,7 @@ fn mix(a: (f64, f64, f64), b: (f64, f64, f64), f: f64) -> (f64, f64, f64) {
 
 impl Colors {
     /// The color at `t`, from the eye (0) to the rim (1), at `glow`, from dim (0) to full (1).
-    fn at(&self, t: f64, glow: f64) -> Option<Color> {
+    pub(crate) fn at(&self, t: f64, glow: f64) -> Option<Color> {
         let stops = &self.gradient;
         let t = ((t.clamp(0.0, 1.0) * SHADES).round() / SHADES).min(1.0);
         let glow = (glow.clamp(0.0, 1.0) * GLOWS).round() / GLOWS;
@@ -197,6 +197,20 @@ fn geometry(width: u16, height: u16) -> Geometry {
         *cache = Some((width, height, cells.clone()));
         cells
     })
+}
+
+/// The light of the current alone at a point `dx`, `dy` cells' widths from the eye, for a vortex
+/// that goes on past the area whose corners are at `rim` ([`geometry`] has the same for the
+/// area's cells).
+pub(crate) fn current(dx: f64, dy: f64, rim: f64, spin: f64) -> f32 {
+    let r = (dx * dx + dy * dy).sqrt().max(0.5);
+    let (theta, wound) = (dy.atan2(dx), (rim / r).ln());
+    let arms = 0.5 + 0.5 * (ARMS * (theta - wound / PITCH) - POUR * spin).cos();
+    let ripples = 0.5 + 0.5 * (RIPPLES * (theta - wound / RIPPLE_PITCH) - RIPPLE_POUR * spin).cos();
+    let near = r / rim;
+    let eye = ((near - EYE) / (EYE * 2.0)).clamp(0.0, 1.0);
+    let weight = (0.7 + 0.45 * (1.0 - near)) * eye;
+    ((0.22 + 0.50 * arms * arms + 0.20 * ripples * arms + 0.14 * ripples) * weight) as f32
 }
 
 /// The light of the vortex at phase `spin` in each cell of an area of `width` × `height`

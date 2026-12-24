@@ -103,7 +103,7 @@ pub struct Styles {
     other: Style,
     /// What the panels under the text are filled with.
     panel: Style,
-    vortex: vortex::Colors,
+    pub(crate) vortex: vortex::Colors,
 }
 
 /// The first of `scopes` the theme has (exactly), else the default style.

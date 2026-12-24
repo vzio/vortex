@@ -42,6 +42,7 @@ use super::gather::{Gather, Job, Message, Plan};
 
 pub mod available;
 pub mod early;
+pub mod reading;
 
 /// The least time between two rebuilds of the graph while answers stream in.
 pub const REBUILD: Duration = Duration::from_millis(150);
@@ -139,6 +140,13 @@ pub struct Session {
     expanding: HashSet<PathBuf>,
     /// The disk being walked for what changed, in the background.
     walking: bool,
+    /// The first scan is running, and how far it is.
+    scanning: bool,
+    reading: Arc<vortex_codex::scan::Reading>,
+    /// Why the repository can't be read.
+    pub failed: Option<String>,
+    /// What tree-sitter counted, the first time through.
+    counted: reading::Counted,
     /// Import sites being counted in the background.
     counting: bool,
     /// Some file may lack its import sites: the model changed since the last count.
@@ -391,6 +399,10 @@ impl Session {
             redraw_pending: false,
             versions: HashMap::new(),
             walking: false,
+            scanning: false,
+            reading: Default::default(),
+            failed: None,
+            counted: Default::default(),
             counting: false,
             recount: true,
             loader: None,
@@ -443,11 +455,19 @@ impl Session {
             });
         }
         match &self.model {
+            // closed and opened again before the first scan was done: it goes on
+            None if self.scanning => {}
             None => {
-                let loader = loader.clone();
+                self.scanning = true;
+                self.failed = None;
+                self.reading = Default::default();
+                let (loader, reading) = (loader.clone(), self.reading.clone());
                 tokio::task::spawn_blocking(move || {
-                    let model = vortex_codex::scan::scan(&root, &loader);
-                    let _ = sender.send(Message::Scanned(Box::new(model)));
+                    let tell = reading::tell();
+                    let scanned = vortex_codex::scan::scan_with(&root, &loader, &reading, &tell);
+                    let _ = sender.send(Message::Scanned(
+                        scanned.map(Box::new).map_err(|error| error.to_string()),
+                    ));
                     vortex_event::request_redraw();
                 });
             }
@@ -635,7 +655,12 @@ impl Session {
     pub fn poll(&mut self) {
         while let Ok(message) = self.messages.try_recv() {
             match message {
-                Message::Scanned(model) => {
+                Message::Scanned(Err(error)) => {
+                    self.scanning = false;
+                    self.failed = Some(error);
+                }
+                Message::Scanned(Ok(model)) => {
+                    self.scanning = false;
                     self.model = Some(*model);
                     self.dirty_nodes = true;
                     self.recount = true;
@@ -671,9 +696,13 @@ impl Session {
                     let Some(model) = &mut self.model else {
                         continue;
                     };
-                    for (path, sites) in counts {
+                    if self.counted.done < self.counted.files {
+                        let list = self.map.is_none().then_some(self.root.as_path());
+                        self.counted.add(&counts, list);
+                    }
+                    for (path, counts) in counts {
                         if let Some(file) = model.file(&path) {
-                            model.set_sites(file, sites);
+                            model.set_sites(file, counts.imports);
                         }
                     }
                     // a weight, not a node: the layout stays
@@ -848,6 +877,9 @@ impl Session {
             return;
         }
         self.counting = true;
+        if self.counted.files == 0 {
+            self.counted.files = files.len();
+        }
         let loader = loader.clone();
         let sender = self.sender.clone();
         let threads = std::thread::available_parallelism()

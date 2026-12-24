@@ -45,7 +45,7 @@ does when you name a file, or give `--plain`, `--tutor`, `--debug` or `--codex`.
 | `-w FOLDER`, `--working-dir FOLDER` | Sets the working folder, which must exist |
 | `--vsplit` | Opens each file in a window of its own, side by side |
 | `--hsplit` | Opens each file in a window of its own, one above the other |
-| `-p`, `--plain` | Starts without the dashboard |
+| `-p`, `--plain` | Starts without the dashboard. [Codex](../guide/codex/README.md#the-first-time) opens without its book |
 | `--tutor` | Opens the tutor, see [First steps](../getting-started/first-steps.md). Files named with it are not opened |
 | `--watch [FOLDER]` | Starts in [watch mode](../guide/watch-mode.md), in the folder if one is given |
 | `-C [PATH]`, `--codex [PATH]` | Starts in [Codex](../guide/codex/README.md), at the path if one is given |

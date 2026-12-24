@@ -163,8 +163,8 @@ impl PartialEq for Plan {
 
 /// What the session's tasks send it.
 pub enum Message {
-    /// The repository, scanned (the first time Codex opens on it).
-    Scanned(Box<vortex_codex::model::Model>),
+    /// The repository, scanned (the first time Codex opens on it), or why it can't be read.
+    Scanned(Result<Box<vortex_codex::model::Model>, String>),
     /// What changed on disk since the model was made (each time Codex opens again).
     Changes(vortex_codex::scan::Changes),
     /// The contents of a repository inside this one (a submodule), scanned when focused.
@@ -176,8 +176,9 @@ pub enum Message {
     /// The server that answers next about this file hasn't loaded the workspace (see
     /// [`super::session::early`]).
     Early(PathBuf, Arc<Settling>),
-    /// Import sites counted by tree-sitter, by file (a batch of the background count).
-    Sites(Vec<(PathBuf, u32)>),
+    /// Import sites and symbols counted by tree-sitter, by file (a batch of the background
+    /// count).
+    Sites(Vec<(PathBuf, vortex_codex::scan::Counts)>),
     /// The background count of import sites is done.
     Counted,
     /// A job of a plan of this round is done (answered, failed or dropped): for the header's

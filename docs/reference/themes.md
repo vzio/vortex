@@ -214,7 +214,7 @@ terminal-phosphor = "#33dd66"
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `dashboard-charset` | `"blocks"` or `"ascii"` | `"blocks"` | The characters of the [dashboard](../guide/dashboard.md)'s picture, of the title as it appears, and of the timeline in [debug mode](../guide/debugging/debug-mode.md) |
+| `dashboard-charset` | `"blocks"` or `"ascii"` | `"blocks"` | The characters of the [dashboard](../guide/dashboard.md)'s picture, of the title as it appears, of [Codex's opening](../guide/codex/README.md#the-first-time), and of the timeline in [debug mode](../guide/debugging/debug-mode.md) |
 | `dashboard-logo` | `"runes"` or `"classic"` | `"runes"` | The large title: a runic wordmark, or block letters with a shadow |
 | `glitch-logo` | Number, 0 to 10 | `0` | How often the letters of the title glitch (not their shadow) |
 | `glitch-background` | Number, 0 to 10 | `0` | How often the cells of the dashboard's picture glitch |
@@ -702,6 +702,8 @@ Two groups of scopes are numbered from 1, without gaps, and only their foregroun
 
 - `ui.dashboard.vortex.1`, `ui.dashboard.vortex.2` and so on are the colours of the picture from the
   centre outwards. They replace `ui.dashboard.vortex`.
+- [Codex's book](../guide/codex/README.md#the-book) uses `ui.dashboard.logo` and the colours of the
+  picture too.
 - `ui.dashboard.language.1`, `ui.dashboard.language.2` and so on are the colours of the languages.
   Without them, the colours of `function`, `string`, `keyword`, `type` and `constant` are used.
 

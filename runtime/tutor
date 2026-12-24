@@ -925,6 +925,10 @@
  [path] opens it at a file or folder, or at the repository, and
  vx --codex [path] starts in it.
 
+ The first time, c on the dashboard shows a book while Codex
+ reads the repository. Any key goes straight to the Index and
+ does what it does there.
+
  In the Index:
 
   j k            the cursor down, up the middle column

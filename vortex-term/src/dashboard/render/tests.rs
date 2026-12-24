@@ -1014,7 +1014,7 @@ fn css(color: Color, fallback: &str) -> String {
     }
 }
 
-fn html(buffer: &Surface) -> String {
+pub fn html(buffer: &Surface) -> String {
     let area = buffer.area;
     let mut out = String::from(
             "<html><body style='margin:0;background:#1d1d1d'><pre style='font: 14px/17px \"DejaVu Sans Mono\", monospace; margin:8px'>",

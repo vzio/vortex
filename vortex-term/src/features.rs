@@ -111,6 +111,8 @@ pub(crate) fn register_hooks() {
     // A frame
     hooks!(BeforeFrame<'_>:
         past::any => past::before_frame;
+        // the keys typed before there was an Index
+        codex::waiting::any => codex::waiting::before_frame;
     );
     hooks!(BeforeWindows<'_>:
         debug::memory::any => debug::memory::before_windows;
