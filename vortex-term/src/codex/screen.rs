@@ -1196,12 +1196,18 @@ impl Codex {
         let view = if self.expanded { "atlas" } else { "index" };
         session::with(editor, |session| {
             let model = session.model.as_ref()?;
-            let kind = match model.node(Self::alive(model, self.place.focus)).kind {
+            let node = model.node(Self::alive(model, self.place.focus));
+            let kind = match node.kind {
                 NodeKind::Repo => "repository",
                 NodeKind::Folder => "folder",
                 NodeKind::File { .. } => "file",
                 NodeKind::Type => "type",
-                NodeKind::Member { .. } => "function",
+                NodeKind::Member { callable: true } => "function",
+                // (a struct without methods is no container)
+                NodeKind::Member { callable: false } => match node.what.label() {
+                    "" => "symbol",
+                    what => what,
+                },
                 NodeKind::Dependency => "dependency",
             };
             Some(match self.place.camera {
