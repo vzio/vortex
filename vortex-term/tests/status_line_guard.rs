@@ -141,7 +141,7 @@ fn what_a_key_hint_looks_like() {
         assert!(is_hint(hint), "not caught: {hint}");
     }
     for fine in [
-        "Watch ended: 3 changes",
+        "Watch ended: 3 changes in 2 files",
         "no watch session",
         "The hunk is staged: unstage it first",
         "Cut main.rs",

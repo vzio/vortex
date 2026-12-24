@@ -326,16 +326,13 @@ impl Session {
     }
 
     /// Where the hunk followed or gone to last is among the hunks `n`/`N` go through: its
-    /// number (from 1) and their count. The number is `None` before any.
-    pub fn position(&self) -> (Option<usize>, usize) {
-        let hunks = self.hunks_in_order();
-        let at = self.at.as_ref().and_then(|(path, seq)| {
-            hunks
-                .iter()
-                .position(|hunk| hunk.seq == *seq && &hunk.path == path)
-                .map(|i| i + 1)
-        });
-        (at, hunks.len())
+    /// number (from 1), `None` before any.
+    pub fn position(&self) -> Option<usize> {
+        let (path, seq) = self.at.as_ref()?;
+        self.hunks_in_order()
+            .iter()
+            .position(|hunk| hunk.seq == *seq && &hunk.path == path)
+            .map(|i| i + 1)
     }
 
     /// The files changed during the session.
@@ -706,17 +703,14 @@ impl Session {
         self.watcher.is_some()
     }
 
-    /// The number of changes of the session: hunks of text files, and other files whole.
+    /// The number of changes of the session, wherever it is said: the hunks `n`/`N` go through.
+    /// A lockfile, a binary file and a deleted one are files of [`Self::file_count`] without a
+    /// change.
     pub fn change_count(&self) -> usize {
         self.files
             .values()
-            .map(|file| {
-                if file.navigable() {
-                    file.hunks.len()
-                } else {
-                    1
-                }
-            })
+            .filter(|file| file.navigable())
+            .map(|file| file.hunks.len())
             .sum()
     }
 }
@@ -854,7 +848,7 @@ mod tests {
         assert_eq!(applied.changed.len(), 2);
         assert_eq!(session.new_count(), 0);
         assert!(session.step(None, true).is_none());
-        assert_eq!(session.change_count(), 2);
+        assert_eq!((session.change_count(), session.file_count()), (0, 2));
         assert_eq!(
             session.files_newest_first()[0].0,
             &PathBuf::from("/repo/old.rs")
