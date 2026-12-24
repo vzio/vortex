@@ -447,18 +447,22 @@ pub(crate) struct Totals {
 impl Totals {
     pub(crate) fn of(rows: &[ChangeRow]) -> Totals {
         let mut totals = Totals::default();
+        totals.add(rows);
+        totals
+    }
+
+    pub(crate) fn add(&mut self, rows: &[ChangeRow]) {
         for row in rows {
             if let What::File(summary) = &row.what {
-                totals.files += 1;
-                totals.added += summary.added;
-                totals.removed += summary.removed;
+                self.files += 1;
+                self.added += summary.added;
+                self.removed += summary.removed;
             }
             if row.is_change() {
-                totals.changes += 1;
-                totals.unsaved += row.marks.is_some_and(|marks| marks.unsaved) as usize;
+                self.changes += 1;
+                self.unsaved += row.marks.is_some_and(|marks| marks.unsaved) as usize;
             }
         }
-        totals
     }
 
     /// `12 changes in 4 files, +80 -31`.

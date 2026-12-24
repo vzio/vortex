@@ -77,6 +77,14 @@ Uncommitted changes: 6 changes in 4 files, +8 -4, 1 unsaved
 
 A file without hunk rows counts as one change.
 
+The list opens at once and is filled file by file as the changes are read, and the cursor stays on
+its row. Until all are read, the prompt row says `Reading the uncommitted changes`, followed by the
+totals of the files that are there:
+
+```text
+Reading the uncommitted changes: 2 changes in 1 file, +3 -2
+```
+
 ## Which changes are listed
 
 The hunks are those of the [diff view](diff-view.md): from HEAD to the buffer of the file when it is
@@ -166,4 +174,3 @@ the files to collapse.
 - Symbolic links to directories are not followed.
 - On Linux, a directory that you stop ignoring in `.gitignore` is not watched until it is created
   again, and neither is a nested repository whose `.git` you remove until you reopen the log.
-- Opening the list of a repository with very many changes can take a moment.
