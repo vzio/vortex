@@ -17,6 +17,8 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use anyhow::bail;
 use tui::buffer::Buffer as Surface;
@@ -30,9 +32,10 @@ use vortex_view::{doc, DocumentId, Editor};
 
 use crate::compositor::{self, Component, Compositor, Context, Event, EventResult};
 use crate::job::Callback;
+use crate::live::Pending;
 use crate::ui::editor::canonicalize_key;
 use crate::ui::overlay::{overlaid, Overlay};
-use crate::ui::picker::PickerMode;
+use crate::ui::picker::{Filled, PickerMode};
 use crate::ui::{self, Picker, PickerColumn, Prompt, PromptEvent};
 use crate::{alt, commands, ctrl, key, shift};
 
@@ -42,10 +45,10 @@ mod gitignore;
 mod row;
 mod tree;
 
-use filter::{Found, Hit, Walk};
-use git_status::GitStatus;
+use filter::{Found, Walk};
+use git_status::{GitStatus, Marks};
 use row::{Entry, Look, Row};
-use tree::Tree;
+use tree::{Shown, Tree};
 
 pub const ID: &str = "explorer";
 
@@ -88,13 +91,92 @@ fn key_help() -> crate::ui::keyhelp::KeyHelp {
     )
 }
 
+/// How many entries `rebuild` lists at once. More are listed in the background.
+const FEW: usize = 2_000;
+
 /// What `rebuild` selects once the rows have changed.
+#[derive(Clone)]
 enum Select {
     /// The entry that was selected, or the row at the same place if it is gone.
     Keep,
     Path(PathBuf),
     /// The entry that matches the filter best.
     Best,
+}
+
+/// What the rows are listed from, on any thread.
+struct Listed {
+    from: Source,
+    look: Look,
+    marks: Arc<Marks>,
+    /// The file of the current buffer.
+    current: Option<PathBuf>,
+    cut: Option<PathBuf>,
+}
+
+enum Source {
+    Tree {
+        tree: Shown,
+        hide_ignored: bool,
+    },
+    Filter {
+        root: PathBuf,
+        found: Arc<Vec<Found>>,
+        query: String,
+        collapsed: HashSet<PathBuf>,
+        /// The number of the last listing started, and of this one: it stops when it is no longer
+        /// the last.
+        last: Arc<AtomicUsize>,
+        number: usize,
+    },
+}
+
+impl Listed {
+    fn is_small(&self) -> bool {
+        FEW >= match &self.from {
+            Source::Tree { tree, .. } => tree.len(),
+            Source::Filter { found, .. } => found.len(),
+        }
+    }
+
+    /// The entries to show: the hits of the query when filtering, the tree otherwise. With the
+    /// index of the best hit, and their rows.
+    fn list(self) -> (Vec<Entry>, Option<usize>, Vec<Row>) {
+        let (entries, best) = match &self.from {
+            Source::Tree { tree, hide_ignored } => (tree.entries(*hide_ignored), None),
+            Source::Filter {
+                root,
+                found,
+                query,
+                collapsed,
+                last,
+                number,
+            } => {
+                let stop = || last.load(Ordering::Relaxed) != *number;
+                let hits = filter::search(found, query, stop);
+                filter::tree(root, &hits, collapsed)
+            }
+        };
+        let rows = entries
+            .iter()
+            .map(|entry| {
+                let path = &entry.node.path;
+                let mark = self.marks.get(path).copied();
+                let current = self.current.as_ref() == Some(path);
+                let cut = self.cut.as_ref() == Some(path);
+                Row::new(entry, mark, current, cut, &self.look)
+            })
+            .collect();
+        (entries, best, rows)
+    }
+}
+
+/// The rows listed in the background, for the tree to show.
+struct Built {
+    entries: Vec<Entry>,
+    best: Option<usize>,
+    rows: Filled<Row>,
+    select: Select,
 }
 
 pub struct ExplorerPicker {
@@ -108,9 +190,13 @@ pub struct ExplorerPicker {
     /// The walk of the workspace that filtering needs, started with the first query.
     walk: Option<Walk>,
     /// What the walk found, kept until the tree is read again.
-    found: Option<Vec<Found>>,
-    /// What matches the query, when `found` is there.
-    hits: Vec<Hit>,
+    found: Option<Arc<Vec<Found>>>,
+    /// The rows being listed.
+    building: Pending<Built>,
+    /// The number of the last listing started.
+    listing: Arc<AtomicUsize>,
+    /// The path to select once it is read, unless the cursor moves before.
+    wanted: Option<PathBuf>,
     /// Directories folded in the filtered tree, whose hits are hidden.
     collapsed: HashSet<PathBuf>,
     /// Path marked with `x`, moved by `p`.
@@ -119,6 +205,14 @@ pub struct ExplorerPicker {
     flip_hidden: bool,
     /// Path waiting for the `y` that confirms its deletion.
     confirm_delete: Option<PathBuf>,
+}
+
+impl Drop for ExplorerPicker {
+    fn drop(&mut self) {
+        let made = (std::mem::take(&mut self.entries), self.found.take());
+        let found = made.1.as_ref().map_or(0, |found| found.len());
+        tree::free(made.0.len() + found, made);
+    }
 }
 
 /// Opens the tree on the workspace root. With `reveal`, the file of the current buffer is
@@ -154,7 +248,9 @@ impl ExplorerPicker {
             query: String::new(),
             walk: None,
             found: None,
-            hits: Vec::new(),
+            building: Pending::default(),
+            listing: Arc::default(),
+            wanted: None,
             collapsed: HashSet::new(),
             cut: None,
             flip_hidden: false,
@@ -164,6 +260,8 @@ impl ExplorerPicker {
         let current = doc!(editor).path().filter(|_| reveal);
         if let Some(path) = current {
             explorer.tree.reveal(path, true);
+        } else {
+            explorer.tree.read();
         }
         let select = current.map_or(Select::Keep, |path| Select::Path(path.to_path_buf()));
         explorer.rebuild(editor, select);
@@ -184,78 +282,110 @@ impl ExplorerPicker {
     }
 
     fn position(&self, path: &Path) -> Option<usize> {
+        // (as strings: comparing paths parses them)
         self.entries
             .iter()
-            .position(|entry| entry.node.path == path)
+            .position(|entry| entry.node.path.as_os_str() == path.as_os_str())
     }
 
-    /// The entries to show: the hits of the query when filtering, the tree otherwise. With the
-    /// index of the best hit.
-    fn compute(&mut self, editor: &Editor) -> (Vec<Entry>, Option<usize>) {
-        if self.filtering() {
-            return filter::tree(&self.tree.root, &self.hits, &self.collapsed);
-        }
-        let nodes = self.tree.nodes(self.hide_ignored(editor));
-        let entries = nodes
-            .into_iter()
-            .map(|node| {
-                let expanded = node.is_dir && self.tree.expanded.contains(&node.path);
-                Entry::new(node, expanded)
-            })
-            .collect();
-        (entries, None)
-    }
-
-    /// Computes the entries again and gives them to the picker.
+    /// Lists the rows again and gives them to the picker, later if there are many.
     fn rebuild(&mut self, editor: &Editor, select: Select) {
+        let number = self.listing.fetch_add(1, Ordering::Relaxed) + 1;
+        let from = match &self.found {
+            Some(found) if self.filtering() => Source::Filter {
+                root: self.tree.root.clone(),
+                found: found.clone(),
+                query: self.query.clone(),
+                collapsed: self.collapsed.clone(),
+                last: self.listing.clone(),
+                number,
+            },
+            _ => Source::Tree {
+                tree: self.tree.shown(),
+                hide_ignored: self.hide_ignored(editor),
+            },
+        };
+        let show_git = editor.config().explorer.git_status;
+        let listed = Listed {
+            from,
+            look: Look::new(&editor.theme),
+            marks: if show_git {
+                self.git.marks()
+            } else {
+                Arc::default()
+            },
+            current: doc!(editor).path().map(Path::to_path_buf),
+            cut: self.cut.clone(),
+        };
+        if listed.is_small() && !self.building.is_running() {
+            let (entries, best, rows) = listed.list();
+            let selected = self.show(entries, best, select);
+            self.picker.replace_items(rows, selected);
+            return;
+        }
+        let filler = self.picker.filler();
+        let built = self.building.glance(move || {
+            let (entries, best, rows) = listed.list();
+            Built {
+                entries,
+                best,
+                rows: filler.fill(rows),
+                select,
+            }
+        });
+        if let Some(built) = built {
+            self.show_built(built);
+        }
+    }
+
+    fn show_built(&mut self, built: Built) {
+        let selected = self.show(built.entries, built.best, built.select);
+        self.picker.show(built.rows, selected);
+    }
+
+    /// Takes new entries. Returns the index of the one to select.
+    fn show(&mut self, entries: Vec<Entry>, best: Option<usize>, select: Select) -> u32 {
         let previous = self.selected().map(|entry| entry.node.path.clone());
         let index = self.picker.cursor_index() as usize;
-        let (entries, best) = self.compute(editor);
-        self.entries = entries;
+        let old = std::mem::replace(&mut self.entries, entries);
+        if old.len() > FEW {
+            std::thread::spawn(move || drop(old));
+        }
+        if let Select::Path(path) = &select {
+            self.wanted = Some(path.clone());
+        }
+        let wanted = self.wanted.as_ref().and_then(|path| self.position(path));
+        if wanted.is_some() || !self.tree.is_reading() {
+            self.wanted = None;
+        }
         let selected = match select {
             Select::Best => best,
-            Select::Path(path) => self.position(&path),
-            Select::Keep => None,
+            Select::Path(_) | Select::Keep => wanted,
         }
         .or_else(|| previous.and_then(|path| self.position(&path)))
         .unwrap_or(index);
-
-        let look = Look::new(&editor.theme);
-        let current = doc!(editor).path();
-        let show_git = editor.config().explorer.git_status;
-        let rows: Vec<Row> = self
-            .entries
-            .iter()
-            .map(|entry| {
-                let path = &entry.node.path;
-                let mark = show_git.then(|| self.git.get(path)).flatten();
-                let cut = self.cut.as_ref() == Some(path);
-                Row::new(entry, mark, current == Some(path.as_path()), cut, &look)
-            })
-            .collect();
-        self.picker.replace_items(rows, selected as u32);
+        selected as u32
     }
 
-    /// Catches up with what happened in the background since the last render: the git status and
-    /// the walk of the workspace.
+    /// Catches up with what happened in the background since the last render: the directories
+    /// read, the rows listed, the git status and the walk of the workspace.
     fn update(&mut self, editor: &Editor) {
+        if let Some(built) = self.building.take() {
+            self.show_built(built);
+        }
+        let read = self.tree.take();
+        if read {
+            // what was expanded meanwhile in a directory that is only there now
+            self.tree.read();
+        }
         let git_changed = self.git.update(&self.tree.root, editor);
         if let Some(found) = self.walk.as_ref().and_then(Walk::take) {
-            self.found = Some(found);
-            self.refilter();
+            self.found = Some(Arc::new(found));
+            self.collapsed.clear();
             self.rebuild(editor, Select::Best);
-        } else if git_changed {
+        } else if git_changed || (read && !self.filtering()) {
             self.rebuild(editor, Select::Keep);
         }
-    }
-
-    /// Matches the query against what the walk found.
-    fn refilter(&mut self) {
-        self.hits = match &self.found {
-            Some(found) if !self.query.trim().is_empty() => filter::search(found, &self.query),
-            _ => Vec::new(),
-        };
-        self.collapsed.clear();
     }
 
     /// Reacts to an edit of the query of the picker.
@@ -271,14 +401,13 @@ impl ExplorerPicker {
         if self.walk.is_none() {
             self.walk = Some(Walk::start(&self.tree.root));
         }
-        self.refilter();
+        self.collapsed.clear();
         self.rebuild(editor, Select::Best);
     }
 
     /// Back to the tree: the selected entry is shown in it, with its directories expanded.
     fn leave_filter(&mut self, editor: &Editor) {
         let selected = self.selected().map(|entry| entry.node.path.clone());
-        self.hits.clear();
         self.collapsed.clear();
         if let Some(path) = &selected {
             self.tree.reveal(path, true);
@@ -297,7 +426,6 @@ impl ExplorerPicker {
     fn forget_walk(&mut self) {
         self.walk = None;
         self.found = None;
-        self.hits.clear();
         if !self.query.trim().is_empty() {
             self.walk = Some(Walk::start(&self.tree.root));
         }
@@ -306,7 +434,7 @@ impl ExplorerPicker {
     /// Reads the tree from disk again after a change, keeping the expanded directories and the
     /// selection.
     fn refresh(&mut self, editor: &Editor) {
-        self.tree.refresh();
+        self.tree.refresh(None);
         self.forget_walk();
         self.rebuild(editor, Select::Keep);
         self.git.request(&self.tree.root, editor);
@@ -316,7 +444,9 @@ impl ExplorerPicker {
     /// coarse modification times).
     fn reload(&mut self, editor: &Editor) {
         self.tree.reload();
-        self.refresh(editor);
+        self.forget_walk();
+        self.rebuild(editor, Select::Keep);
+        self.git.request(&self.tree.root, editor);
     }
 
     /// Shows `path` after it was created or moved (from `moved_from`): the filter is dropped, so
@@ -325,11 +455,10 @@ impl ExplorerPicker {
         if let Some(old) = moved_from {
             follow_rename(&mut self.cut, old, path);
         }
-        self.tree.refresh();
         self.forget_walk();
         self.git.request(&self.tree.root, editor);
         self.clear_query(editor);
-        self.tree.reveal(path, true);
+        self.tree.refresh(Some((path, true)));
         self.rebuild(editor, Select::Path(path.to_path_buf()));
     }
 
@@ -368,13 +497,14 @@ impl ExplorerPicker {
                 // Nothing in it matches (it matched by its name): show what it holds in the
                 // tree, which the filter would hide.
                 self.clear_query(editor);
-                self.tree.reveal(&path, true);
                 self.tree.expanded.insert(path.clone());
+                self.tree.reveal(&path, true);
                 self.rebuild(editor, Select::Path(path));
                 return;
             }
         } else if !self.tree.expanded.remove(&path) {
             self.tree.expanded.insert(path);
+            self.tree.read();
         }
         self.rebuild(editor, Select::Keep);
     }
@@ -405,9 +535,9 @@ impl ExplorerPicker {
             return EventResult::Consumed(None);
         };
         let path = entry.node.path.clone();
-        match editor.open(&path, action) {
-            // browsing: a Markdown file opens rendered
-            Ok(_) if crate::markdown_view::opens_rendered(editor, doc!(editor), true) => {
+        match crate::opening::open(editor, &path, action, |_, _| ()) {
+            // browsing: a Markdown file opens rendered (not one so large that it isn't here yet)
+            Ok(Some(_)) if crate::markdown_view::opens_rendered(editor, doc!(editor), true) => {
                 EventResult::Consumed(Some(Box::new(move |compositor: &mut Compositor, cx| {
                     if close {
                         compositor.remove(ID);
@@ -449,6 +579,8 @@ impl ExplorerPicker {
 
     fn handle_key(&mut self, mut key: KeyEvent, cx: &mut Context) -> EventResult {
         canonicalize_key(&mut key);
+        // the cursor is where the user puts it
+        self.wanted = None;
         match self.picker.mode() {
             PickerMode::Normal => self.tree_key(key, cx),
             PickerMode::Filter => self.filter_key(key, cx),
@@ -843,7 +975,7 @@ pub mod bench {
         pub fn new(root: &Path, expanded: &[PathBuf]) -> Self {
             let mut tree = Tree::new(root.to_path_buf());
             tree.expanded.extend(expanded.iter().cloned());
-            tree.nodes(false);
+            tree.settle();
             Self(tree)
         }
 
@@ -856,8 +988,9 @@ pub mod bench {
         /// What opening the tree again does: the visible entries, reading only the directories
         /// that changed.
         pub fn refresh(&mut self) -> usize {
-            self.0.refresh();
-            self.0.nodes(false).len()
+            self.0.refresh(None);
+            self.0.settle();
+            self.0.shown().entries(false).len()
         }
 
         /// Reads every directory again, like `R`.
@@ -871,7 +1004,8 @@ pub mod bench {
     pub fn reveal(root: &Path, path: &Path) -> usize {
         let mut tree = Tree::new(root.to_path_buf());
         tree.reveal(path, false);
-        tree.nodes(false).len()
+        tree.settle();
+        tree.shown().entries(false).len()
     }
 
     /// Everything the filter finds below `root`.
@@ -893,7 +1027,7 @@ pub mod bench {
 
         /// Matches `query` and builds the filtered tree, like each key typed in the filter.
         pub fn filter(&self, root: &Path, query: &str) -> usize {
-            let hits = filter::search(&self.0, query);
+            let hits = filter::search(&self.0, query, || false);
             filter::tree(root, &hits, &HashSet::new()).0.len()
         }
     }
@@ -916,23 +1050,24 @@ mod tests {
     ) -> Vec<String> {
         let theme = Theme::default();
         let look = Look::new(&theme);
-        tree.nodes(hide_ignored)
-            .into_iter()
-            .map(|node| {
-                let expanded = node.is_dir && tree.expanded.contains(&node.path);
+        tree.settle();
+        tree.shown()
+            .entries(hide_ignored)
+            .iter()
+            .map(|entry| {
+                let path = &entry.node.path;
                 let mark = marks
                     .iter()
-                    .find(|(path, _)| *path == node.path)
+                    .find(|(marked, _)| marked == path)
                     .map(|(_, mark)| *mark);
-                let current = current == Some(node.path.as_path());
-                Row::new(&Entry::new(node, expanded), mark, current, false, &look).text()
+                Row::new(entry, mark, current == Some(path), false, &look).text()
             })
             .collect()
     }
 
     fn filtered_rows(root: &Path, query: &str, collapsed: &HashSet<PathBuf>) -> Vec<String> {
         let found = filter::walk(root, &Default::default());
-        let hits = filter::search(&found, query);
+        let hits = filter::search(&found, query, || false);
         let theme = Theme::default();
         let look = Look::new(&theme);
         let (entries, _) = filter::tree(root, &hits, collapsed);
@@ -1072,7 +1207,7 @@ mod tests {
         let dir = repo();
         let root = dir.path();
         let found = filter::walk(root, &Default::default());
-        let hits = filter::search(&found, "main");
+        let hits = filter::search(&found, "main", || false);
         let (entries, best) = filter::tree(root, &hits, &HashSet::new());
         let best = best.unwrap();
         assert_eq!(entries[best].node.name, "main.rs");

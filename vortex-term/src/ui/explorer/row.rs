@@ -15,6 +15,8 @@ pub struct Entry {
     pub node: Node,
     /// Whether the entries below the directory are shown.
     pub expanded: bool,
+    /// Whether the directory is expanded and what is in it isn't known yet: a slow disk.
+    pub reading: bool,
     /// Positions (in characters) in the name of the characters the filter matched.
     pub matched: Vec<u32>,
 }
@@ -24,6 +26,7 @@ impl Entry {
         Self {
             node,
             expanded,
+            reading: false,
             matched: Vec::new(),
         }
     }
@@ -46,7 +49,7 @@ impl Row {
         };
         if let Some(mark) = mark {
             // The color of the change, but not its background or modifiers.
-            style.fg = mark.style(look.theme).fg.or(style.fg);
+            style.fg = look.mark(mark).fg.or(style.fg);
         }
         if node.ignored {
             style = style.patch(look.ignored);
@@ -92,9 +95,12 @@ impl Row {
         if node.is_dir {
             spans.push(Span::styled("/", style));
         }
+        if entry.reading {
+            spans.push(Span::styled(" …", look.ignored));
+        }
         if let Some(mark) = mark {
             let letter = if node.is_dir { "●" } else { mark.letter() };
-            spans.push(Span::styled(format!(" {letter}"), mark.style(look.theme)));
+            spans.push(Span::styled(format!(" {letter}"), look.mark(mark)));
         }
         Self {
             path: node.path.clone(),
@@ -114,18 +120,18 @@ impl Row {
 }
 
 /// The styles of the theme the rows are drawn with.
-pub struct Look<'a> {
-    theme: &'a Theme,
+pub struct Look {
+    marks: [Style; Mark::ALL.len()],
     directory: Style,
     text: Style,
     ignored: Style,
     matched: Style,
 }
 
-impl<'a> Look<'a> {
-    pub fn new(theme: &'a Theme) -> Self {
+impl Look {
+    pub fn new(theme: &Theme) -> Self {
         Self {
-            theme,
+            marks: Mark::ALL.map(|mark| mark.style(theme)),
             directory: theme.get("ui.text.directory"),
             text: theme.get("ui.text"),
             ignored: theme
@@ -134,5 +140,9 @@ impl<'a> Look<'a> {
                 .unwrap_or_else(|| Style::default().add_modifier(Modifier::DIM)),
             matched: theme.picker_match(),
         }
+    }
+
+    fn mark(&self, mark: Mark) -> Style {
+        self.marks[mark as usize]
     }
 }

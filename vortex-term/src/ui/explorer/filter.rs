@@ -109,14 +109,16 @@ pub struct Hit {
     pub indices: Vec<u32>,
 }
 
-/// The entries of `found` that match `query`, in the order they were found.
-pub fn search(found: &[Found], query: &str) -> Vec<Hit> {
+/// The entries of `found` that match `query`, in the order they were found. None once `stop` says
+/// so.
+pub fn search(found: &[Found], query: &str, stop: impl Fn() -> bool) -> Vec<Hit> {
     let pattern = Pattern::parse(query, CaseMatching::Smart, Normalization::Smart);
     let mut matcher = Matcher::new(Config::DEFAULT.match_paths());
     let mut buffer = Vec::new();
     let mut indices = Vec::new();
     found
         .iter()
+        .take_while(|_| !stop())
         .filter_map(|entry| {
             let text = entry.path.to_string_lossy();
             let haystack = Utf32Str::new(&text, &mut buffer);

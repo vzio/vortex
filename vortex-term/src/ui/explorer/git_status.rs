@@ -25,6 +25,16 @@ pub enum Mark {
 }
 
 impl Mark {
+    /// Each at its own index.
+    pub const ALL: [Self; 6] = [
+        Self::Untracked,
+        Self::Added,
+        Self::Renamed,
+        Self::Deleted,
+        Self::Modified,
+        Self::Conflict,
+    ];
+
     fn of(change: &FileChange) -> Self {
         match change {
             FileChange::Untracked { .. } => Self::Untracked,
@@ -60,7 +70,7 @@ impl Mark {
     }
 }
 
-type Marks = HashMap<PathBuf, Mark>;
+pub type Marks = HashMap<PathBuf, Mark>;
 
 /// Result of a request, tagged with its number so that a late answer to an older request doesn't
 /// replace a newer one.
@@ -68,7 +78,7 @@ type Slot = Arc<Mutex<Option<(u64, Marks)>>>;
 
 #[derive(Default)]
 pub struct GitStatus {
-    marks: Marks,
+    marks: Arc<Marks>,
     slot: Slot,
     /// Number of the last request.
     requested: u64,
@@ -78,8 +88,8 @@ pub struct GitStatus {
 }
 
 impl GitStatus {
-    pub fn get(&self, path: &Path) -> Option<Mark> {
-        self.marks.get(path).copied()
+    pub fn marks(&self) -> Arc<Marks> {
+        self.marks.clone()
     }
 
     /// Runs `git status` on `root` in the background. Without the `git-status` option, or outside
@@ -88,7 +98,7 @@ impl GitStatus {
         self.requested += 1;
         let handle = tokio::runtime::Handle::try_current();
         let (true, Ok(handle)) = (editor.config().explorer.git_status, handle) else {
-            self.marks.clear();
+            self.marks = Arc::default();
             return;
         };
         let trust_full = editor
@@ -122,8 +132,8 @@ impl GitStatus {
         let mut changed = false;
         if let Some((id, marks)) = self.slot.lock().unwrap().take() {
             if id == self.requested {
-                changed = self.marks != marks;
-                self.marks = marks;
+                changed = *self.marks != marks;
+                self.marks = Arc::new(marks);
             }
         }
         let modified: HashSet<DocumentId> = editor
