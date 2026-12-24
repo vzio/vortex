@@ -68,6 +68,23 @@ fn calls(model: &mut Model, from: &str, at: u32, to: &str, to_at: u32, count: u3
 }
 
 #[test]
+fn a_function_known_by_its_name_alone_has_no_length() {
+    let mut model = model();
+    let mut named = member("run", 4, 4);
+    named.name_at = (4, 0);
+    named.span = Span {
+        start: (4, 0),
+        end: (4, 3),
+    };
+    symbols(&mut model, "src/b.rs", vec![named, member("go", 9, 9)]);
+    let lines = |at| {
+        let file = model.file(Path::new("src/b.rs")).unwrap();
+        model.node(model.symbol_at(file, at).unwrap()).lines
+    };
+    assert_eq!((lines((4, 0)), lines((9, 0))), (0, 1));
+}
+
+#[test]
 fn prose_has_no_lines_of_code() {
     let model = model();
     assert_eq!(

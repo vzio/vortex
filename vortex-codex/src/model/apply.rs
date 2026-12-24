@@ -531,7 +531,16 @@ impl Model {
                 callable: symbol.callable,
             }
         };
-        let id = self.push(parent, kind, &symbol.name, symbol.span.lines());
+        // a query that names a function without its body doesn't say how long it is
+        let bare = symbol.span.start == symbol.name_at
+            && symbol.span.end.0 == symbol.name_at.0
+            && symbol.span.end.1.saturating_sub(symbol.name_at.1)
+                == symbol.name.encode_utf16().count() as u32;
+        let lines = match symbol.callable && bare {
+            true => 0,
+            false => symbol.span.lines(),
+        };
+        let id = self.push(parent, kind, &symbol.name, lines);
         self.nodes[id.index()].span = Some(symbol.span);
         self.nodes[id.index()].detail = symbol.detail.clone();
         self.nodes[id.index()].public = symbol.public;
