@@ -145,6 +145,21 @@ pub fn beside(text: RopeSlice, at: usize) -> (Vec<Name>, Vec<Name>) {
     (inside, outside)
 }
 
+/// The names in the braces of every import of `text` that names its package as the string
+/// `package`.
+pub fn imported_from(text: RopeSlice, package: &str) -> Vec<String> {
+    let whole = text.to_string();
+    let found = whole.match_indices(package).filter_map(|(byte, _)| {
+        let at = text.byte_to_char(byte);
+        let after = char_at(text, at + package.chars().count())?;
+        (is_quoted(text, at) && is_quote(after)).then_some(at)
+    });
+    found
+        .flat_map(|at| beside(text, at).0)
+        .map(|(name, _)| name)
+        .collect()
+}
+
 /// Every path of `text` that starts with `unit` and names something in it: `tokio::sync::Mutex`,
 /// `fmt.Println`.
 pub fn paths_from(text: RopeSlice, unit: &str) -> Vec<Written> {
@@ -245,6 +260,17 @@ mod tests {
             |names: Vec<Name>| -> Vec<String> { names.into_iter().map(|(name, _)| name).collect() };
         assert_eq!(names(inside), ["Router", "json", "as", "j"]);
         assert_eq!(names(outside), ["import", "express", "from"]);
+    }
+
+    #[test]
+    fn every_import_of_a_package_names_what_it_takes() {
+        let text = Rope::from(
+            "import { Queue } from 'mq';\nimport { Other } from 'mq/other';\nimport {\n  Job,\n  Worker,\n} from \"mq\";\n",
+        );
+        assert_eq!(
+            imported_from(text.slice(..), "mq"),
+            ["Queue", "Job", "Worker"]
+        );
     }
 
     #[test]

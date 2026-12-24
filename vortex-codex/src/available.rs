@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use vortex_codex_layout::SymbolKind;
 use vortex_core::syntax::Loader;
-use vortex_core::Rope;
+use vortex_core::{Rope, RopeSlice};
 use vortex_lsp::util::{lsp_pos_to_pos, pos_to_lsp_pos};
 use vortex_lsp::{lsp, Client, HiddenDocuments};
 
@@ -206,11 +206,7 @@ impl<S: Fn(Offers)> Asking<S> {
             return paths.map(|path| inside(&unit, path)).collect();
         }
         // a package named by a string: the names imported from it, or what they lead to
-        let end = slice
-            .chars_at(at)
-            .position(|c| matches!(c, '"' | '\'' | '`'));
-        let string = slice.slice(at..at + end.unwrap_or(0)).to_string();
-        let unit = asks::part_name(&string);
+        let unit = asks::part_name(&quoted(slice, at));
         let (braced, beside) = written::beside(slice, at);
         let mut tries: Vec<Try> = braced
             .first()
@@ -615,10 +611,28 @@ impl<S: Fn(Offers)> Asking<S> {
             .into_iter()
             .map(|name| [path, &[name]].concat())
             .collect();
+        // the package as the imports that name it by a string do
+        let mut packages: Vec<String> = Vec::new();
+        for (site, _) in self.holder.sites.iter().filter(|_| path.len() == 1) {
+            let Some(text) = self.text(&site.path).await else {
+                continue;
+            };
+            let at = self.char(&text, site.at);
+            if let Some(at) = at.filter(|&at| written::is_quoted(text.slice(..), at)) {
+                let package = quoted(text.slice(..), at);
+                if asks::part_name(&package) == path[0] && !packages.contains(&package) {
+                    packages.push(package);
+                }
+            }
+        }
         for file in self.holder.importers.iter().take(FILES) {
             let Some(text) = self.text(file).await else {
                 continue;
             };
+            for package in &packages {
+                let names = written::imported_from(text.slice(..), package);
+                uses.extend(names.into_iter().map(|name| [path, &[name]].concat()));
+            }
             for unit in written::paths_from(text.slice(..), &path[0]) {
                 uses.push(unit.names.into_iter().map(|(name, _)| name).collect());
             }
@@ -840,6 +854,14 @@ fn order(offers: &mut Vec<Offer>, items: &mut Vec<lsp::CompletionItem>) {
         *items = at.iter().map(|&at| items[at].clone()).collect();
     }
     *offers = at.iter().map(|&at| offers[at].clone()).collect();
+}
+
+/// What the string that starts at `at` says.
+fn quoted(text: RopeSlice, at: usize) -> String {
+    let end = text
+        .chars_at(at)
+        .position(|c| matches!(c, '"' | '\'' | '`'));
+    text.slice(at..at + end.unwrap_or(0)).to_string()
 }
 
 /// Whether `text` names `name`, as a whole word.
