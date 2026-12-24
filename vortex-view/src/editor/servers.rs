@@ -117,6 +117,9 @@ impl Editor {
     /// Closes language servers with timeout. The default timeout is 10000 ms, use
     /// `timeout` parameter to override this.
     pub async fn close_language_servers(&self, timeout: Option<u64>) {
+        if self.language_servers.iter_clients().next().is_none() {
+            return;
+        }
         let cap = Duration::from_millis(timeout.unwrap_or(1000));
         // The files saved last reach the servers that watch them before `shutdown` does: a server
         // takes no notification after it. This waits for a task of ours, not for a server.
