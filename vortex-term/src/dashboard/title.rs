@@ -163,7 +163,7 @@ fn columns(row: &str) -> u16 {
 }
 
 /// Ease in and out: slow at both ends.
-fn ease(t: f64) -> f64 {
+pub(crate) fn ease(t: f64) -> f64 {
     if t < 0.5 {
         4.0 * t * t * t
     } else {
@@ -172,7 +172,7 @@ fn ease(t: f64) -> f64 {
 }
 
 /// A number from 0 to 1 that looks random for a cell, the same every frame.
-fn noise(x: u16, y: u16) -> f64 {
+pub(crate) fn noise(x: u16, y: u16) -> f64 {
     let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77);
     h ^= h >> 15;
     h = h.wrapping_mul(0x2C1B_3C6D);

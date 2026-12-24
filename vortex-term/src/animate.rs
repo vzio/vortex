@@ -52,12 +52,16 @@ impl Wake {
     /// Outside a tokio runtime (unit tests), or on a clock a test set (the test draws the
     /// frames), the wake-up is only remembered.
     pub fn next_frame(&mut self) {
-        if let Some(clock) = CLOCK.with(Cell::get) {
+        self.frame_at(now() + FRAME);
+    }
+
+    /// [`Self::next_frame`], at `at`: for something that shows later, and doesn't move until then.
+    pub fn frame_at(&mut self, at: Instant) {
+        if CLOCK.with(Cell::get).is_some() {
             self.cancel();
-            self.at = Some(clock + FRAME);
+            self.at = Some(at);
             return;
         }
-        let at = Instant::now() + FRAME;
         let pending = self.at.is_some_and(|pending| pending > Instant::now())
             && self.task.as_ref().is_none_or(|task| !task.is_finished());
         if pending {
