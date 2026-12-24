@@ -711,11 +711,27 @@ fn dependency_name(root: &Path, path: &Path, roots: Roots) -> (String, Option<Pa
         .take_while(|&dir| dir != root)
         .find(|dir| roots.is_root(dir))
         .or_else(|| path.parent());
+    let named = |dir: &Path| Some(dir.file_name()?.to_string_lossy().into_owned());
     let name = package
-        .and_then(|dir| dir.file_name())
-        .map(|name| name.to_string_lossy().into_owned())
+        .and_then(|dir| {
+            let name = named(dir)?;
+            // `golang-lru/v2@v2.0.7`: the folder's name alone says no package
+            match is_version(&name).then(|| named(dir.parent()?)).flatten() {
+                Some(of) => Some(format!("{of}/{name}")),
+                None => Some(name),
+            }
+        })
         .unwrap_or_else(|| path.display().to_string());
     (name, package.map(Path::to_path_buf))
+}
+
+/// Whether a folder's name is a version and nothing else: `v2`, `v2@v2.0.7`, `1.4.0`.
+fn is_version(name: &str) -> bool {
+    let number = name.strip_prefix('v').unwrap_or(name);
+    number.starts_with(|c: char| c.is_ascii_digit())
+        && number
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, '.' | '@' | 'v'))
 }
 
 /// A file's imports resolved, one request per import site: the files (or packages) they lead
@@ -894,6 +910,15 @@ mod tests {
         };
         assert_eq!(name(&file, &markers(&["Cargo.toml"])), "serde-1.0.0");
         assert_eq!(name(&file.with_file_name("x.rs"), &markers(&[])), "de");
+        // a folder that only says the version: the one it is in says which package
+        let versioned = dir.join("golang-lru/v2@v2.0.7/simplelru/lru.go");
+        std::fs::create_dir_all(versioned.parent().unwrap()).unwrap();
+        std::fs::write(dir.join("golang-lru/v2@v2.0.7/go.mod"), "").unwrap();
+        assert_eq!(
+            name(&versioned, &markers(&["go.mod"])),
+            "golang-lru/v2@v2.0.7"
+        );
+        assert!(!is_version("v8-compile"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
