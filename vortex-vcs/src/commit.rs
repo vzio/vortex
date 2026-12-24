@@ -67,3 +67,25 @@ pub struct Mention {
     /// The commit's full hex id.
     pub id: String,
 }
+
+/// A branch, tag or commit whose log is asked for: what it was called, and the id of the commit
+/// it stood for (see [`crate::DiffProviderRegistry::resolve_rev`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LogRev {
+    pub name: String,
+    pub id: String,
+}
+
+/// A branch or a tag, by the short name it is asked for by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ref {
+    pub name: String,
+    pub kind: RefKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefKind {
+    Branch,
+    Remote,
+    Tag,
+}

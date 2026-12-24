@@ -49,7 +49,7 @@ pub use details::commit_details;
 pub use file_history::for_each_file_commit;
 pub use history::{for_each_commit_files, head_id};
 pub use line_history::for_each_line_commit;
-pub use log::for_each_log_entry;
+pub use log::{for_each_log_entry, for_each_rev_entry, refs, resolve_rev};
 pub use today::path_today;
 pub use trail::file_trail;
 

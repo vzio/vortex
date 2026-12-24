@@ -47,7 +47,9 @@ pub use status::FileChange;
 
 mod commit;
 
-pub use commit::{CommitDetails, CommitInfo, Divider, LogEntry, Mention, Person};
+pub use commit::{
+    CommitDetails, CommitInfo, Divider, LogEntry, LogRev, Mention, Person, Ref, RefKind,
+};
 
 /// Where a repository is, and its HEAD.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,19 +147,25 @@ impl DiffProviderRegistry {
         Err(first_err.unwrap_or_else(|| anyhow!("no diff provider returns success")))
     }
 
-    /// Fire-and-forget iteration over the commit log of HEAD in sections, see [`LogEntry`]. Runs
+    /// Fire-and-forget iteration over the commit log of HEAD (or of `rev`) in sections, see
+    /// [`LogEntry`]. Runs
     /// everything in a background task. Keeps iterating until `f` returns `false`.
     pub fn for_each_log_entry(
         self,
         cwd: PathBuf,
         trust_full: bool,
+        rev: Option<LogRev>,
         f: impl Fn(Result<LogEntry>) -> bool + Send + 'static,
     ) {
         tokio::task::spawn_blocking(move || {
             if self
                 .providers
                 .iter()
-                .find_map(|provider| provider.for_each_log_entry(&cwd, trust_full, &f).ok())
+                .find_map(|provider| {
+                    provider
+                        .for_each_log_entry(&cwd, trust_full, rev.as_ref(), &f)
+                        .ok()
+                })
                 .is_none()
             {
                 f(Err(anyhow!("no diff provider returns success")));
@@ -201,9 +209,14 @@ impl DiffProviderRegistry {
         Err(first_err.unwrap_or_else(|| anyhow!("no diff provider returns success")))
     }
 
-    /// The whole commit log of HEAD in sections, like `for_each_log_entry` but blocking until it
-    /// is all read.
-    pub fn log_entries(&self, cwd: &Path, trust_full: bool) -> Result<Vec<LogEntry>> {
+    /// The whole commit log of HEAD (or of `rev`) in sections, like `for_each_log_entry` but
+    /// blocking until it is all read.
+    pub fn log_entries(
+        &self,
+        cwd: &Path,
+        trust_full: bool,
+        rev: Option<&LogRev>,
+    ) -> Result<Vec<LogEntry>> {
         // report the error of the first provider, not the fallback's "no diff support"
         let mut first_err = None;
         for provider in &self.providers {
@@ -218,7 +231,7 @@ impl DiffProviderRegistry {
                     false
                 }
             };
-            match provider.for_each_log_entry(cwd, trust_full, collect) {
+            match provider.for_each_log_entry(cwd, trust_full, rev, collect) {
                 Ok(()) => return Ok(entries.into_inner()),
                 Err(err) => {
                     first_err.get_or_insert(err);
@@ -226,6 +239,31 @@ impl DiffProviderRegistry {
             }
         }
         Err(first_err.unwrap_or_else(|| anyhow!("no diff provider returns success")))
+    }
+
+    /// The id of the commit `name` stands for: a branch, a tag, a hash, or what else git takes
+    /// for a revision.
+    pub fn resolve_rev(&self, cwd: &Path, trust_full: bool, name: &str) -> Result<String> {
+        self.first_ok(|provider| match provider {
+            #[cfg(feature = "git")]
+            DiffProvider::Git => git::resolve_rev(cwd, trust_full, name),
+            DiffProvider::None => {
+                let _ = (cwd, trust_full, name);
+                bail!("No diff support compiled in")
+            }
+        })
+    }
+
+    /// The branches and tags: local branches, then remote ones, then tags.
+    pub fn refs(&self, cwd: &Path, trust_full: bool) -> Result<Vec<Ref>> {
+        self.first_ok(|provider| match provider {
+            #[cfg(feature = "git")]
+            DiffProvider::Git => git::refs(cwd, trust_full),
+            DiffProvider::None => {
+                let _ = (cwd, trust_full);
+                bail!("No diff support compiled in")
+            }
+        })
     }
 
     /// The files changed by the commits from `oldest` to `newest`: the difference between the
@@ -613,12 +651,19 @@ impl DiffProvider {
         &self,
         cwd: &Path,
         trust_full: bool,
+        rev: Option<&LogRev>,
         f: impl Fn(Result<LogEntry>) -> bool,
     ) -> Result<()> {
         match self {
             #[cfg(feature = "git")]
-            Self::Git => git::for_each_log_entry(cwd, trust_full, f),
-            Self::None => bail!("No diff support compiled in"),
+            Self::Git => match rev {
+                Some(rev) => git::for_each_rev_entry(cwd, trust_full, rev, f),
+                None => git::for_each_log_entry(cwd, trust_full, f),
+            },
+            Self::None => {
+                let _ = (cwd, trust_full, rev, f);
+                bail!("No diff support compiled in")
+            }
         }
     }
 
