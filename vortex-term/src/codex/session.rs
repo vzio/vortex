@@ -541,6 +541,15 @@ impl Session {
         }
     }
 
+    /// What no server answered about `ids` is to be asked again: the person came back to them.
+    pub fn forget_failures_of(&mut self, ids: &[NodeId]) {
+        if let Some(model) = &mut self.model {
+            if model.forget_failures_of(ids) {
+                self.restarts += 1;
+            }
+        }
+    }
+
     /// The files whose symbols came from the tags query are to be asked again, if their server
     /// answers now: it knows more of them, and names them as its other answers do.
     fn ask_untold(&mut self, editor: &Editor) {

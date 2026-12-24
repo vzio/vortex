@@ -198,6 +198,8 @@ pub struct Codex {
     atlas_weights: Option<(u64, GraphId, vortex_codex_layout::Weights)>,
     /// The next frame asked for while something moves.
     wake: animate::Wake,
+    /// The person just came to the place: what failed about it is asked again.
+    arrived: bool,
 }
 
 impl Codex {
@@ -243,6 +245,7 @@ impl Codex {
             atlas_frame: None,
             atlas_weights: None,
             wake: animate::Wake::default(),
+            arrived: true,
         }
     }
 
@@ -555,6 +558,9 @@ impl Codex {
             if let Some(query) = search {
                 not_found = self.search_for(session, &query).err();
             }
+            if std::mem::take(&mut self.arrived) {
+                session.forget_failures_of(&[self.place.focus, self.place.cursor]);
+            }
             if !self.expanded {
                 let info = self.update_index(session, editor, width, height)?;
                 let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
@@ -849,6 +855,7 @@ impl Codex {
         if place != self.place {
             self.back.push(self.place);
             self.place = place;
+            self.arrived = true;
         }
     }
 
@@ -923,6 +930,7 @@ impl Codex {
         };
         self.back.push(self.place);
         self.place = last;
+        self.arrived = true;
         true
     }
 

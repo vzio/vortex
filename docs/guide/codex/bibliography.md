@@ -160,7 +160,7 @@ An empty section says why:
 | `NAME doesn't answer calls` | The server runs, but does not offer this |
 | `the workspace isn't trusted` | Language servers do not start in an [untrusted workspace](../workspace-trust.md) |
 | `language servers are off` | `editor.lsp.enable` is `false` |
-| `no answer` | The request failed |
+| `no answer` | The request failed. Codex asks again when you go into the item, or come back to it |
 | `NAME doesn't answer completions` | The server cannot list what a package offers |
 | `no place in the repository`, `to ask at` | No import of the package leads the server to it, so it cannot be asked what the package offers |
 | `its place in the package`, `isn't known` | The source of the type was not found, so its members are not listed |

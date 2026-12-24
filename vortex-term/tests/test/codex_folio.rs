@@ -12,6 +12,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde_json::json;
+use vortex_codex::model::{RelatedState, Relation, Update};
 use vortex_codex_layout::folio::{self as layout, Ink, ItemKind, RelationKind, Slot};
 use vortex_codex_layout::index::Paint;
 use vortex_codex_layout::layout as layout_rect;
@@ -1010,6 +1011,53 @@ async fn users_story(strict: bool) {
     assert_links_among_items(&fixture.harness.app);
     until_drawn(&mut fixture).await;
     assert_drawing_sane(&fixture.harness.app);
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_failed_is_asked_again_when_the_person_comes_back() {
+    let mut fixture = users_fixture(0).await;
+    open_codex(&mut fixture, "src/lib.rs").await;
+    cursor_to(&mut fixture, "src/lib.rs > target").await;
+    let state = |app: &Application| {
+        session::with(&app.editor, |session| {
+            let model = session.model.as_ref().unwrap();
+            let file = model.file(&model.root.join("src/lib.rs")).unwrap();
+            let target = model.symbol_at(file, (0, 8)).unwrap();
+            model.related_state(target, Relation::References)
+        })
+        .unwrap()
+    };
+    until(&mut fixture, "the references", |app| {
+        state(app) == RelatedState::Ready
+    })
+    .await;
+    // the server was too busy
+    session::with(&fixture.harness.app.editor, |session| {
+        let model = session.model.as_mut().unwrap();
+        let path = model.root.join("src/lib.rs");
+        let generation = model.state(model.file(&path).unwrap()).unwrap().generation;
+        model.apply(Update::Related {
+            file: path,
+            generation,
+            symbol: (0, 7),
+            relation: Relation::References,
+            places: Vec::new(),
+            outside: Vec::new(),
+            first: true,
+            done: true,
+            error: Some("request 7 timed out".into()),
+        });
+    });
+    let failed = |app: &Application| matches!(state(app), RelatedState::Failed(_));
+    assert!(failed(&fixture.harness.app));
+    settle(&mut fixture, 100).await;
+    assert!(failed(&fixture.harness.app), "nothing asks by itself");
+    fixture.keys("l").await;
+    until(&mut fixture, "the references again", |app| {
+        state(app) == RelatedState::Ready
+    })
+    .await;
     fixture.finish().await;
 }
 

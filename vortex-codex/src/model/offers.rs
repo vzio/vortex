@@ -171,6 +171,16 @@ impl Model {
         }
     }
 
+    /// What `holder` offers is to be asked again if asking failed: whether it had.
+    pub(super) fn forget_failed_offers(&mut self, holder: NodeId) -> bool {
+        let held = self.offers.get(&holder);
+        let failed = held.is_some_and(|held| matches!(held.state, Offering::Failed(_)));
+        if failed {
+            self.offers.remove(&holder);
+        }
+        failed
+    }
+
     /// Forgets the levels without an answer: nobody answers any more, and what failed is asked
     /// again the next time.
     pub(super) fn reset_offers(&mut self) {
