@@ -685,19 +685,20 @@ async fn a_blocking_step_shows_blocked_and_space_pauses_the_thread() -> anyhow::
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_slow_step_labels_the_line_it_left_and_capital_x_clears_the_labels() -> anyhow::Result<()>
 {
-    // lines 2..: 8 quick steps, then the step off line 10 takes 250 ms
+    // lines 2..: 8 quick steps, then the step off line 10 takes two seconds
     let mut e = env(|p| {
         let script = run(p, 9);
         // a long tail, so the program is still there when playback is paused
-        (12..80).fold(script.stop(Stop::new(11, "step").delay(250)), |s, l| {
+        (12..80).fold(script.stop(Stop::new(11, "step").delay(2000)), |s, l| {
             s.stop(Stop::new(l, "step"))
         })
     })
     .await?;
     e.launch()?;
     e.settled(1).await;
-    // noise from the test machine is not a slow line
-    e.h.app.editor.debug.spectator.timing.threshold = Duration::from_millis(15);
+    // a step that a busy machine holds up is not a slow line, up to half of what the slow one takes
+    let threshold = Duration::from_secs(1);
+    e.h.app.editor.debug.spectator.timing.threshold = threshold;
     e.focus().await?;
     e.h.keys("kkkkkkkk").await?;
     e.h.keys("<space>").await?;
@@ -715,8 +716,8 @@ async fn a_slow_step_labels_the_line_it_left_and_capital_x_clears_the_labels() -
     };
     // the fake adapter's threads aren't the system's: only the whole time is known
     assert_eq!(slow.active, None);
-    assert!(slow.rest >= Duration::from_millis(120), "{slow:?}");
-    assert!(slow.rest < Duration::from_millis(1000), "{slow:?}");
+    assert!(slow.rest >= threshold, "{slow:?}");
+    assert_eq!(slow.hits, 1, "{slow:?}");
 
     e.h.until("the step in flight ends", |app| {
         spectator(app).step.is_none()

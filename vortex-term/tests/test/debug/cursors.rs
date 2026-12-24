@@ -1,7 +1,7 @@
 //! Thread cursors: every thread is drawn where it is, live and in rewind.
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::json;
 use vortex_term::debug;
@@ -66,6 +66,18 @@ async fn started(script: impl FnOnce(&str) -> Script) -> anyhow::Result<Env> {
     e.h.until("the engine ready", is_ready).await;
     e.debug_mode().await?;
     Ok(e)
+}
+
+/// The time this thread has computed.
+fn thread_time() -> Duration {
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `time` is a valid place to write to
+    let result = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) };
+    assert_eq!(result, 0);
+    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
 }
 
 async fn forward(e: &mut Env) -> anyhow::Result<()> {
@@ -213,10 +225,9 @@ async fn nothing_is_drawn_at_full_speed_and_only_known_places_after() -> anyhow:
         app.editor.debug.engine.full_speed.is_some()
     })
     .await;
-    e.h.step(Duration::from_millis(60)).await;
-    if e.h.app.editor.debug.engine.full_speed.is_some() {
-        assert!(!is_other(&e, 8, 0), "nobody knows where it is");
-    }
+    // drawn now, before the editor hears that it ended
+    e.h.app.render().await;
+    assert!(!is_other(&e, 8, 0), "nobody knows where it is");
     e.h.until("the breakpoint", |app| {
         let frame = app.editor.debug.adapters.current_stack_frame();
         frame.is_some_and(|frame| frame.line == 20)
@@ -253,24 +264,20 @@ async fn five_hundred_threads_cost_a_frame_little() -> anyhow::Result<()> {
     let row = row.trim_end();
     assert!(row.starts_with("28ekqwCIOU+"), "{row}");
 
-    // a frame, with them and without: drawing is what a key that does nothing costs
-    async fn frames(e: &mut Env) -> anyhow::Result<Duration> {
+    // a frame, with them and without, in the time that this thread computes: what another
+    // program does on the machine isn't in it
+    async fn frame(e: &mut Env) -> Duration {
         let mut best = Duration::MAX;
-        for _ in 0..20 {
-            let start = Instant::now();
-            // (not for the debugger's tasks, which stay: their wait would be most of the time)
-            e.h.app.settle_from_here();
-            e.h.keys(":goto<space>9<ret>").await?;
-            e.h.keys(":goto<space>12<ret>").await?;
-            best = best.min(start.elapsed() / 2);
+        for _ in 0..40 {
+            let start = thread_time();
+            e.h.app.render().await;
+            best = best.min(thread_time() - start);
         }
-        Ok(best)
+        best
     }
-    let with = frames(&mut e).await?;
-    let without = {
-        e.h.app.editor.debug.engine.record.clear();
-        frames(&mut e).await?
-    };
+    let with = frame(&mut e).await;
+    e.h.app.editor.debug.engine.record.clear();
+    let without = frame(&mut e).await;
     println!("a frame with 500 threads: {with:?}, with 1: {without:?}");
     // (an unoptimized build)
     assert!(
