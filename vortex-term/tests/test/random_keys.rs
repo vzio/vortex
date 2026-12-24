@@ -512,8 +512,9 @@ async fn play(case: &Case) -> Result<Played, String> {
     if redone != text {
         return Err(format!("redone: {redone:?}, not {text:?}"));
     }
+    // (one whose line was deleted and made again in one insertion is back too)
     let again = bookmarks(&app);
-    if again != marks {
+    if marks.iter().any(|mark| !again.contains(mark)) {
         return Err(format!("bookmarks: {again:?}, not {marks:?} in {text:?}"));
     }
     check_syntax(vortex_view::current_ref!(app.editor).1, &loader)
