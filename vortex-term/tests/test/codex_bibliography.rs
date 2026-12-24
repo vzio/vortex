@@ -347,6 +347,43 @@ async fn changes_with_lists_the_files_changed_in_the_same_commits() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_symbol_found_by_name_has_the_cursor_and_not_a_file_that_changes_with_its() {
+    // no server, and the symbols of a.rs not asked yet: its only item is b.rs, below them
+    let mut fixture = Fixture::start_with(
+        &[
+            ("src/a.rs", "pub fn f() {}\n\npub fn wanted() {}\n"),
+            ("src/b.rs", FILE),
+            ("src/c.rs", FILE),
+            ("src/d.rs", FILE),
+            ("docs/x.md", "# X\n"),
+        ],
+        None,
+        "docs/x.md",
+        Position::new(0, 0),
+        make_history,
+    )
+    .await;
+    open_codex(&mut fixture, "docs").await;
+    until(&mut fixture, "the names read", |app| {
+        let read = |session: &mut vortex_term::codex::session::Session| {
+            session.names_read().is_none() && !session.names.is_empty()
+        };
+        vortex_term::codex::session::with(&app.editor, read).unwrap()
+    })
+    .await;
+    fixture.keys("swanted<ret>").await;
+    until(&mut fixture, "the files coupled to a.rs", |app| {
+        middle_has(app, SectionKind::ChangesWith, 1)
+    })
+    .await;
+    until(&mut fixture, "the cursor on the symbol", |app| {
+        cursor_is(app, "src/a.rs > wanted")
+    })
+    .await;
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn enter_on_a_changes_with_entry_goes_to_that_file_and_ga_comes_back() {
     let mut fixture = history_fixture().await;
     open_codex(&mut fixture, "src").await;

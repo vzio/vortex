@@ -98,6 +98,38 @@ pub enum KeyResult {
     Open(PathBuf, Option<usize>),
 }
 
+/// How the symbol that the cursor waits for is told, once its file's symbols are known.
+#[derive(Debug, Clone)]
+enum Sought {
+    /// By a line and a column in it.
+    At((u32, u32)),
+    /// By its path in the file ([`Model::symbol_path`]), and the line it was on.
+    Path(String, u32),
+}
+
+impl Sought {
+    fn line(&self) -> u32 {
+        match self {
+            Sought::At((line, _)) | Sought::Path(_, line) => *line,
+        }
+    }
+
+    fn find(&self, model: &Model, file: NodeId) -> Option<NodeId> {
+        match self {
+            Sought::At(at) => model.symbol_at(file, *at),
+            // several can have one path (an overload, a `cfg`): the nearest to where it was
+            Sought::Path(path, line) => model
+                .symbols(file)
+                .into_iter()
+                .filter(|&id| model.symbol_path(id).as_ref() == Some(path))
+                .min_by_key(|&id| {
+                    let start = model.node(id).span.map(|span| span.start.0);
+                    start.map_or(u32::MAX, |start| start.abs_diff(*line))
+                }),
+        }
+    }
+}
+
 pub struct Codex {
     root: PathBuf,
     /// `None` once history keeps the closed screen: it takes one again when shown.
@@ -105,8 +137,8 @@ pub struct Codex {
     /// Where to open, until the scan is done.
     target: Option<Target>,
     place: Place,
-    /// A place in the focused file to put the cursor on, once its symbols are known.
-    cursor_at: Option<(NodeId, (u32, u32))>,
+    /// A symbol of the focused file to put the cursor on, once the file's are known.
+    cursor_at: Option<(NodeId, Sought)>,
     back: Vec<Place>,
     tree_lines: bool,
     /// Colors by top folder.
@@ -357,7 +389,7 @@ impl Codex {
             },
             Target::Place { file, at } => match model.file(&file) {
                 Some(id) => {
-                    self.cursor_at = Some((id, at));
+                    self.cursor_at = Some((id, Sought::At(at)));
                     place(id, id)
                 }
                 None => place(Model::ROOT, Model::ROOT),
@@ -413,6 +445,24 @@ impl Codex {
         id
     }
 
+    /// The symbols of a file are new nodes when it changed, or when its server answered after
+    /// tree-sitter did: the cursor on one that is gone goes to the one that stands for it.
+    fn keep_symbol(&mut self, model: &Model) {
+        if self.cursor_at.is_some() {
+            return;
+        }
+        // inside a symbol that is gone, the cursor's item was one of its sections': the symbol
+        // itself comes first
+        self.cursor_at = [self.place.focus, self.place.cursor]
+            .into_iter()
+            .filter(|&id| model.node(id).gone)
+            .find_map(|id| {
+                let line = model.node(id).span.map_or(0, |span| span.start.0);
+                let path = model.symbol_path(id)?;
+                Some((model.file_of(id)?, Sought::Path(path, line)))
+            });
+    }
+
     /// The node's card in the map; a node not in the map yet (it arrived after the map was
     /// made) stands for its nearest ancestor that is, until the next map places it.
     ///
@@ -462,6 +512,7 @@ impl Codex {
                 return None;
             };
             self.resolve_target(model, map);
+            self.keep_symbol(model);
             self.place.focus = Self::alive(model, self.place.focus);
             self.place.cursor = Self::alive(model, self.place.cursor);
             // (a package still waited for isn't given up because a node was told again)
@@ -474,17 +525,26 @@ impl Codex {
             if model.node(focus).nested == Nested::Unscanned {
                 session.expand(focus, editor);
             }
-            let model = session.model.as_mut()?;
-            if let Some((file, at)) = self.cursor_at {
+            let maps_behind = session.maps_behind();
+            let (model, map) = (session.model.as_ref()?, session.map.as_ref()?);
+            if let Some((file, sought)) = &self.cursor_at {
+                let file = *file;
                 if model.file(&model.root.join(model.path(file))) != Some(file) {
                     self.cursor_at = None;
                 } else if matches!(
                     model.state(file).map(|state| &state.symbols),
                     Some(Load::Ready { .. } | Load::Failed(_))
                 ) {
-                    self.cursor_at = None;
-                    if let Some(symbol) = model.symbol_at(file, at) {
+                    // the map drawn may be older than the answer: without the symbol, the Index
+                    // would put the cursor on another section's item
+                    let symbol = sought.find(model, file);
+                    let drawn = symbol.is_some_and(|symbol| map.to_graph.contains_key(&symbol));
+                    if drawn || symbol.is_none() || maps_behind == 0 {
+                        self.cursor_at = None;
+                    }
+                    if let Some(symbol) = symbol.filter(|_| drawn) {
                         self.place.cursor = symbol;
+                        self.place.section = 0;
                     }
                 }
             }
@@ -759,7 +819,8 @@ impl Codex {
             let line = |id: NodeId| model.node(id).span.map(|span| span.start.0);
             let from = self
                 .cursor_at
-                .map(|(_, at)| at.0)
+                .as_ref()
+                .map(|(_, sought)| sought.line())
                 .or_else(|| line(cursor))
                 .unwrap_or(0);
             let mut rest: Vec<NodeId> = model
@@ -784,6 +845,7 @@ impl Codex {
     /// Moves to a new place, recording the one it leaves.
     fn go(&mut self, place: Place) {
         self.text = None;
+        self.cursor_at = None;
         if place != self.place {
             self.back.push(self.place);
             self.place = place;
@@ -872,6 +934,7 @@ impl Codex {
         let Some(found) = find::candidates(session, query).into_iter().next() else {
             return Err(find::nothing(session, query));
         };
+        let mut sought = None;
         let (focus, cursor) = match found.found {
             find::Found::Node(id) => {
                 let Some(&cursor) = map.to_model.get(&id) else {
@@ -896,7 +959,7 @@ impl Codex {
             }
             // its file's symbols are asked for now
             find::Found::Name { file, at } => {
-                self.cursor_at = Some((file, at));
+                sought = Some((file, Sought::At(at)));
                 (file, file)
             }
         };
@@ -906,6 +969,7 @@ impl Codex {
             camera: None,
             section: 0,
         });
+        self.cursor_at = sought;
         Ok(())
     }
 
@@ -918,6 +982,7 @@ impl Codex {
 
     /// Moves the cursor to `to`, scrolling the map when its card is at the canvas's edge.
     fn move_cursor(&mut self, editor: &Editor, to: GraphId) {
+        self.cursor_at = None;
         let Some((view, drawing)) = self.current() else {
             return;
         };

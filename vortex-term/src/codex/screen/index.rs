@@ -996,6 +996,8 @@ impl Codex {
     /// Puts the cursor on `row`.
     fn go_row(&mut self, editor: &Editor, row: Row) {
         self.settle_order(editor);
+        // the person moved it: it waits for no symbol any more
+        self.cursor_at = None;
         match row {
             Row::Node(section, id) => {
                 self.text = None;

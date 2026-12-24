@@ -364,6 +364,49 @@ async fn the_session_stays_after_closing_and_an_edit_invalidates_its_file() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_cursor_stays_on_its_symbol_when_the_file_is_asked_again() {
+    let (_dir, root) = repo();
+    let mut session = open_at(&root, "src/net/http.rs", 1);
+    session.keys("V").await;
+    session
+        .wait_for_place("src/net/http.rs", "src/net/http.rs > get")
+        .await;
+    session.keys("j").await;
+    let (focus, cursor) = place(&session).unwrap();
+    assert_ne!(cursor, "src/net/http.rs > get");
+    let first = |session: &Session| {
+        session::with(&session.app.editor, |s| {
+            let model = s.model.as_ref().unwrap();
+            model
+                .symbols(model.file(&root.join("src/net/http.rs")).unwrap())
+                .first()
+                .copied()
+        })
+        .flatten()
+    };
+    let before = first(&session);
+    // its symbols are new nodes, a line further down
+    let path = root.join("src/net/http.rs");
+    let editor = &mut session.app.editor;
+    let (doc, view) = editor
+        .documents()
+        .map(|doc| (doc.id(), *doc.selections().keys().next().unwrap()))
+        .next()
+        .unwrap();
+    let doc = editor.document_mut(doc).unwrap();
+    assert_eq!(doc.path().unwrap(), &path);
+    let line = [(0, 0, Some("\n".into()))].into_iter();
+    let edit = vortex_core::Transaction::change(doc.text(), line);
+    doc.apply(&edit, view);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while first(&session).is_none_or(|now| Some(now) == before) {
+        assert!(Instant::now() < deadline, "the symbols weren't asked again");
+        session.run_for(Duration::from_millis(30)).await;
+    }
+    session.wait_for_place(&focus, &cursor).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn files_without_code_show_their_size() {
     let (_dir, root) = repo();
     let mut session = open_at(&root, "src/main.rs", 1);
