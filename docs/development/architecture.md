@@ -69,7 +69,8 @@ What a kind of screen does is said by the kind, in two traits whose methods have
   ask: its label, whether it can be covered, where its window goes, whether closing only hides it,
   whether it holds changes.
 - **`ScreenUi`** (`vortex-term/src/screens.rs`), what drawing and input ask: drawing, the cursor,
-  the statusline, keys, the mouse, a paste, which commands are its own (`takes`, by their
+  the statusline, keys (its own handling, and the layer of the keymap that holds them: `layer`,
+  `refuse`), the mouse, a paste, which commands are its own (`takes`, by their
   [effect](#commands-say-what-they-do)), what it does before a command and after a key, the file
   `:w` and `:goto` act on (`ScreenFile`), what history keeps of it.
 
@@ -91,6 +92,14 @@ Beside normal, select and insert, two modes stay on until they are left: watch m
 Each is an `EditorMode` (`vortex-term/src/modes.rs`): whether it is on, its layer of the keymap
 (`[keys.watch]`, `[keys.debug]`), its bar, the commands it holds, what a click in the gutter does.
 The list `MODES` has them in the order they are asked; one is on at a time.
+
+A `Layer` (`vortex-term/src/keymap.rs`) is a table of keys over those of the modes, configured under
+`[keys]`: `watch`, `debug` and `hex`. A mode's layer holds single keys, which count only while the
+mode is on. A screen's layer, such as the hex view's, has menus and takes counts as normal mode
+does.
+The screen names it in `ScreenUi::layer`, which returns `None` while what is typed is data
+(overwriting), and `ScreenUi::refuse` says whether a key that the layer does not have stops at the
+screen or goes on to the keymap.
 
 ## Events, hooks and features
 
@@ -141,8 +150,10 @@ there: most own a background task, which is made there with them.
    the top (pickers, prompts, popups) down to `EditorView`.
 5. In `EditorView` (`ui/editor.rs`, `ui/editor/keys.rs`): the keys of the mode that is on, if the
    focused screen lets them go first (`ScreenUi::modes_first`); the focused screen's own
-   (`handle_key`); the mode's; the pending `on_next_key`; the completion menu in insert mode; the
-   keymap.
+   (`handle_key`); its layer of the keymap (`ScreenUi::layer`), where a key of the layer goes to the
+   keymap, past the mode's keys, and one that it does not have may stop (`ScreenUi::refuse`); the
+   mode's; the pending `on_next_key`; the completion menu in insert mode; the keymap, which looks a
+   key of the screen's layer up there instead of in the editor's mode.
 6. A command of the keymap: the focused screen's own version of it (`before_keymap_command`), then
    `MappableCommand::execute`, which asks in this order: does the focused screen allow its effect
    (`screens::allows`)? does a hook take it (`BeforeCommand`)? what does the screen say
@@ -206,7 +217,10 @@ them would hear each other's document events. `vx` makes one editor.)
   from any thread.
 - A view that reads something slow (git, a directory): `live::Pending` runs it on a blocking thread
   and redraws; the view takes the result when it next draws. A newer job drops an older one's
-  result.
+  result. With `Pending::glance` the view also waits for the result, at most `live::GLANCE`, so that
+  what the disk answers at once is in the first frame.
+- A large file: `Editor::opener` gives an `Opener`, which reads on any thread all that opening the
+  file waits for the disk for, and `Editor::open_read` opens what it read (`opening.rs`).
 - Debounced work after events: an `AsyncHook`.
 - Changes of a work tree: `live::RepoWatch`. All who follow a repository (watch mode, the log, the
   lists of changes) share one watch on it, which ends with the last of them. A view that opens has
@@ -298,6 +312,9 @@ editor.open_screen(screen, Placement::Cover);
 
 If it does something that no other screen does, the question is a new method of the trait, whose
 default keeps the other screens as they are, never a comparison with its kind.
+
+A screen whose keys can be changed also has a `Layer`: its default keys in `keymap::layers`, its
+table in `config.rs`, and `ScreenUi::layer`.
 
 ### Adding a mode
 

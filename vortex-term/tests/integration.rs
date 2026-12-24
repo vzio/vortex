@@ -113,6 +113,7 @@ mod test {
     mod screen_windows;
     mod screens_guard;
     mod selective_wrap;
+    mod slow_disk;
     mod smooth_scrolling;
     mod soft_wrap;
     mod splits;

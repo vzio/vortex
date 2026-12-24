@@ -11,7 +11,7 @@ it.
 | --- | --- |
 | The event loop and the application | `vortex-term/src/application.rs`, `vortex-term/src/application/`, `vortex-term/src/main.rs`, `vortex-term/src/args.rs`, `vortex-term/src/job.rs`, `vortex-term/src/compositor.rs` |
 | What features do at each moment | `vortex-term/src/features.rs`, `vortex-term/src/events.rs`; `vortex-view/src/events.rs`; `vortex-event/` |
-| Background tasks and hooks | `vortex-term/src/handlers.rs`, `vortex-term/src/handlers/`, `vortex-term/src/live.rs` |
+| Background tasks and hooks | `vortex-term/src/handlers.rs`, `vortex-term/src/handlers/`, `vortex-term/src/live.rs`; `vortex-term/tests/test/slow_disk.rs` |
 | Commands and their effects | `vortex-term/src/commands.rs`, `vortex-term/src/commands/`, `vortex-term/src/commands/effect.rs`, `vortex-term/src/commands/typed.rs`, `vortex-term/src/commands/typed/` |
 | Keymap | `vortex-term/src/keymap.rs`, `vortex-term/src/keymap/default.rs`, `vortex-term/src/keymap/macros.rs`, `vortex-term/src/config.rs` |
 | Modes | `vortex-term/src/modes.rs`; `vortex-term/tests/test/modes.rs` |
@@ -19,11 +19,11 @@ it.
 | The editor, documents and views | `vortex-view/src/editor.rs`, `vortex-view/src/editor/`, `vortex-view/src/document.rs`, `vortex-view/src/document/`, `vortex-view/src/view.rs`, `vortex-view/src/extensions.rs` |
 | Settings | `vortex-view/src/editor/config.rs`, `vortex-view/src/editor/config/`; reading them: `vortex-term/src/config.rs`, `vortex-loader/src/config.rs` |
 | Text, selections, transactions and undo | `vortex-core/src/selection.rs`, `vortex-core/src/transaction.rs`, `vortex-core/src/history.rs`, `vortex-core/src/movement.rs`, `vortex-core/src/textobject.rs`, `vortex-core/src/surround.rs`, `vortex-core/src/search.rs` |
-| Syntax trees and their update | `vortex-tree-house/`; `vortex-core/src/syntax.rs`, `vortex-core/src/syntax/`; `vortex-core/tests/syntax_update.rs` |
+| Syntax trees and their update | `vortex-tree-house/`; `vortex-core/src/syntax.rs`, `vortex-core/src/syntax/`; `vortex-term/src/handlers/parse.rs`; `vortex-core/tests/syntax_update.rs`; `vortex-term/tests/test/large_files.rs` |
 | Languages, grammars and runtime files | `languages.toml`, `vortex-loader/`, `runtime/queries/` |
 | Language servers | `vortex-lsp/`, `vortex-lsp-types/`; `vortex-term/src/commands/lsp.rs`, `vortex-term/src/commands/lsp/`, `vortex-term/src/handlers/completion.rs`, `vortex-term/src/handlers/diagnostics.rs`, `vortex-term/src/handlers/signature_help.rs` |
 | Terminal interface: drawing and widgets | `vortex-tui/`; `vortex-term/src/ui/editor.rs`, `vortex-term/src/ui/editor/`, `vortex-term/src/ui/document.rs`, `vortex-term/src/ui/statusline.rs`, `vortex-term/src/ui/text_decorations/` |
-| Pickers, prompts, popups and menus | `vortex-term/src/ui/picker.rs`, `vortex-term/src/ui/picker/`, `vortex-term/src/ui/prompt.rs`, `vortex-term/src/ui/popup.rs`, `vortex-term/src/ui/menu.rs`, `vortex-term/src/ui/select.rs`, `vortex-term/src/ui/mod.rs` |
+| Pickers, prompts, popups and menus | `vortex-term/src/ui/picker.rs`, `vortex-term/src/ui/picker/`, `vortex-term/src/ui/prompt.rs`, `vortex-term/src/ui/popup.rs`, `vortex-term/src/ui/menu.rs`, `vortex-term/src/ui/select.rs`, `vortex-term/src/ui/path_completion.rs`, `vortex-term/src/ui/mod.rs` |
 | Workspace trust | `vortex-loader/src/workspace_trust.rs`; `vortex-term/src/handlers/workspace_trust.rs` |
 | Health check and logging | `vortex-term/src/health.rs`, `vortex-term/src/logging.rs` |
 | Shape of the core, checked | `vortex-term/tests/core_guard.rs`, `vortex-term/tests/still.rs`, `vortex-term/tests/startup.rs` |
@@ -62,10 +62,10 @@ it.
 
 | Feature or concern | Where it lives |
 | --- | --- |
-| Opening, saving and closing | `vortex-view/src/editor/files.rs`, `vortex-view/src/editor/saving.rs`, `vortex-view/src/document/io.rs`, `vortex-view/src/document/encoding.rs`; `vortex-term/src/commands/typed/write.rs`, `vortex-term/src/commands/typed/buffers.rs` |
+| Opening, saving and closing | `vortex-view/src/editor/files.rs`, `vortex-view/src/editor/saving.rs`, `vortex-view/src/document/io.rs`, `vortex-view/src/document/encoding.rs`; `vortex-term/src/opening.rs`, `vortex-term/src/commands/typed/write.rs`, `vortex-term/src/commands/typed/buffers.rs` |
 | Files changed on disk | `vortex-term/src/handlers/disk.rs`, `vortex-term/src/handlers/diff_base.rs`; `vortex-view/src/document/disk.rs`, `vortex-view/src/document/io.rs`, `vortex-view/src/watcher.rs`; `vortex-term/tests/test/stale_buffers.rs` |
 | File tree | `vortex-term/src/ui/explorer.rs`, `vortex-term/src/ui/explorer/`; `vortex-term/benches/explorer.rs`; `vortex-term/tests/test/explorer.rs` |
-| Hex view | `vortex-view/src/editor/config/hex.rs`, `vortex-view/src/hex/view.rs`, `vortex-view/src/hex/mod.rs`, `vortex-view/src/hex/memory.rs`; `vortex-term/src/ui/hex_view.rs`, `vortex-term/src/commands/hex.rs`, `vortex-term/src/commands/typed/buffers.rs`, `vortex-term/src/commands/typed/goto.rs`, `vortex-term/src/ui/picker/preview.rs`; `vortex-term/tests/test/hex_view.rs` |
+| Hex view | `vortex-view/src/editor/config/hex.rs`, `vortex-view/src/hex/view.rs`, `vortex-view/src/hex/mod.rs`, `vortex-view/src/hex/memory.rs`, `vortex-view/src/hex/search.rs`; `vortex-term/src/ui/hex_view.rs`, `vortex-term/src/commands/hex.rs`, `vortex-term/src/commands/hex/bound.rs`, `vortex-term/src/commands/hex/search.rs`, `vortex-term/src/keymap/default.rs`, `vortex-term/src/commands/typed/buffers.rs`, `vortex-term/src/commands/typed/goto.rs`, `vortex-term/src/ui/picker/preview.rs`; `vortex-term/tests/test/hex_view.rs`, `vortex-term/tests/test/hex_keys.rs`, `vortex-term/tests/test/hex_search.rs` |
 
 ## Git
 
