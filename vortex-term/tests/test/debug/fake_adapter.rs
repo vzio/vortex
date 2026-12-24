@@ -32,7 +32,21 @@
 //!   Scope and variable references are non-zero only for scopes and for variables with children.
 //! * `setVariable`/`setExpression` (answered "unsupported" unless the script enables them) change
 //!   the value in the current stop; the new value is also kept for the same scope/name path in
-//!   every later stop of that session.
+//!   every later stop of that session whose script has there the value it had at the stop where
+//!   it was set. Another value there is the program writing it: the stop shows its own, and
+//!   (without thread mode) the set value is forgotten.
+//! * `Script::refuse_set(name, message)`: `setVariable`/`setExpression` of `name` (the variable,
+//!   or the expression) fails as in lldb-dap 18: `success: false` without a `message`, with
+//!   `body: {"message": message}`. Nothing changes.
+//! * `Script::round_set(name, stored)`: setting `name` succeeds, but the program stores `stored`
+//!   whatever was sent. The response's `value` repeats what was sent.
+//! * `Script::alias(name, other)`: two names of one value (`x`, or `p.a`): setting one of them
+//!   sets both (the other one in the same frame, else in the first frame that has it).
+//! * `Script::evaluate_result(expression, value)` / `Script::evaluate_error(expression,
+//!   message)`: `evaluate` of exactly this expression, in any context and frame, answers `value`
+//!   or fails with `message`. Breakpoint conditions don't use these answers.
+//! * `Script::one_frame()`: as lldb-dap, every frame numbers its scopes 1, 2, …, and the numbers
+//!   stand for the frame whose `scopes` were asked last.
 //! * `evaluate`: `1+2` -> `3`; otherwise the expression is a name (`a.b` for children) looked up
 //!   in the scopes of the frame (frame 0 without `frameId`); else error "cannot evaluate". The
 //!   request (with its `context`) is in the request log like every other request.
@@ -417,6 +431,14 @@ pub struct Script {
     hold: usize,
     /// `setBreakpoints` answers delayed by this many ms, except for the paths with these parts.
     slow_breakpoints: Option<(u64, Vec<String>)>,
+    /// Names that cannot be set, with the message.
+    refused_sets: HashMap<String, String>,
+    /// Names that store this value whatever is sent.
+    rounded_sets: HashMap<String, String>,
+    one_frame: bool,
+    aliases: Vec<(String, String)>,
+    /// Scripted `evaluate` answers: the value, or the error's message.
+    evaluations: HashMap<String, Result<String, String>>,
 }
 
 impl Script {
@@ -458,6 +480,11 @@ impl Script {
             pending_breakpoints: false,
             hold: 0,
             slow_breakpoints: None,
+            refused_sets: HashMap::new(),
+            rounded_sets: HashMap::new(),
+            one_frame: false,
+            aliases: Vec::new(),
+            evaluations: HashMap::new(),
         }
     }
     /// The answers to `scopes` and `variables` wait until `k` are held, then go out reversed.
@@ -680,6 +707,61 @@ impl Script {
         self.set_expression = true;
         self
     }
+    /// Setting `name` fails with `message` in the response's body (lldb-dap 18).
+    pub fn refuse_set(mut self, name: impl Into<String>, message: impl Into<String>) -> Script {
+        self.refused_sets.insert(name.into(), message.into());
+        self
+    }
+    /// Setting `name` stores `stored`, while the response repeats the value sent.
+    pub fn round_set(mut self, name: impl Into<String>, stored: impl Into<String>) -> Script {
+        self.rounded_sets.insert(name.into(), stored.into());
+        self
+    }
+    /// The references of the scopes are those of the frame whose `scopes` were asked last.
+    pub fn one_frame(mut self) -> Script {
+        self.one_frame = true;
+        self
+    }
+    /// `name` and `other` are two names of the same value.
+    pub fn alias(mut self, name: impl Into<String>, other: impl Into<String>) -> Script {
+        self.aliases.push((name.into(), other.into()));
+        self
+    }
+    /// `evaluate` of `expression` answers `value`.
+    pub fn evaluate_result(
+        mut self,
+        expression: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Script {
+        self.evaluations.insert(expression.into(), Ok(value.into()));
+        self
+    }
+    /// `evaluate` of `expression` fails with `message`.
+    pub fn evaluate_error(
+        mut self,
+        expression: impl Into<String>,
+        message: impl Into<String>,
+    ) -> Script {
+        self.evaluations
+            .insert(expression.into(), Err(message.into()));
+        self
+    }
+    /// `name` and every other name of its value.
+    fn names_of(&self, name: String) -> Vec<String> {
+        let mut names = vec![name];
+        let mut next = 0;
+        while next < names.len() {
+            for (a, b) in &self.aliases {
+                for (from, to) in [(a, b), (b, a)] {
+                    if *from == names[next] && !names.contains(to) {
+                        names.push(to.clone());
+                    }
+                }
+            }
+            next += 1;
+        }
+        names
+    }
     pub fn conditional_breakpoints(mut self) -> Script {
         self.conditional_breakpoints = true;
         self
@@ -773,6 +855,8 @@ struct Shared {
     memory: Mutex<BTreeMap<u64, u8>>,
     /// The threads suspended through `evaluate` (`like_lldb`).
     suspended: Mutex<BTreeSet<i64>>,
+    /// With `one_frame`, what the references 1, 2, … stand for.
+    last_scopes: Mutex<Vec<i64>>,
     /// Held `scopes`/`variables` answers: (connection, request, body).
     held: Mutex<Vec<(Arc<Out>, Req, Value)>>,
     in_flight: AtomicUsize,
@@ -810,6 +894,7 @@ impl FakeAdapter {
             parent_out: Mutex::new(None),
             sent: Mutex::new(Vec::new()),
             suspended: Mutex::new(BTreeSet::new()),
+            last_scopes: Mutex::default(),
             memory: Mutex::new(memory),
             held: Mutex::new(Vec::new()),
             in_flight: AtomicUsize::new(0),
@@ -1151,7 +1236,18 @@ struct Bp {
     log: Option<String>,
 }
 
+/// A value that was set.
+struct Override {
+    /// The script's value at the stop where it was set.
+    scripted: String,
+    value: String,
+}
+
 struct Current {
+    /// The script's values, before the set ones.
+    scripted: HashMap<Target, String>,
+    /// The set values that this stop's script has overwritten.
+    rewritten: Vec<String>,
     stop: Stop,
     epoch: i64,
     refs: HashMap<i64, Target>,
@@ -1162,7 +1258,11 @@ struct Allocator<'a> {
     n: i64,
     refs: HashMap<i64, Target>,
     ref_of: HashMap<Target, i64>,
-    overrides: &'a HashMap<String, String>,
+    overrides: &'a HashMap<String, Override>,
+    scripted: HashMap<Target, String>,
+    /// The overrides met with their scripted value, and with another one.
+    kept: BTreeSet<String>,
+    changed: BTreeSet<String>,
 }
 
 impl Allocator<'_> {
@@ -1182,8 +1282,16 @@ impl Allocator<'_> {
     ) {
         for (i, v) in vars.iter_mut().enumerate() {
             let key = format!("{prefix}/{}", v.name);
+            let mut at = path.clone();
+            at.push(i);
+            self.scripted.insert((fi, si, at), v.value.clone());
             if let Some(o) = self.overrides.get(&key) {
-                v.value = o.clone();
+                if o.scripted == v.value {
+                    v.value = o.value.clone();
+                    self.kept.insert(key.clone());
+                } else {
+                    self.changed.insert(key.clone());
+                }
             }
             if !v.children.is_empty() {
                 path.push(i);
@@ -1196,13 +1304,16 @@ impl Allocator<'_> {
 }
 
 impl Current {
-    fn build(stop: &Stop, epoch: i64, overrides: &HashMap<String, String>) -> Current {
+    fn build(stop: &Stop, epoch: i64, overrides: &HashMap<String, Override>) -> Current {
         let mut stop = stop.clone();
         let mut a = Allocator {
             n: epoch * 10_000,
             refs: HashMap::new(),
             ref_of: HashMap::new(),
             overrides,
+            scripted: HashMap::new(),
+            kept: BTreeSet::new(),
+            changed: BTreeSet::new(),
         };
         for (fi, f) in stop.frames.iter_mut().enumerate() {
             for (si, sc) in f.scopes.iter_mut().enumerate() {
@@ -1212,6 +1323,8 @@ impl Current {
             }
         }
         Current {
+            scripted: a.scripted,
+            rewritten: a.changed.difference(&a.kept).cloned().collect(),
             stop,
             epoch,
             refs: a.refs,
@@ -1293,14 +1406,49 @@ impl Current {
         Ok((v.value.clone(), v.ty.clone(), r, v.memory_reference.clone()))
     }
 
-    /// Sets the value at `full`; returns (override key, value, type, reference).
+    /// The dotted name (`a.b`) of the variable at `full`.
+    fn name_of(&self, fi: usize, si: usize, full: &[usize]) -> Option<String> {
+        let mut vars = &self.stop.frames.get(fi)?.scopes.get(si)?.vars;
+        let mut names = Vec::new();
+        for &i in full {
+            let v = vars.get(i)?;
+            names.push(v.name.as_str());
+            vars = &v.children;
+        }
+        Some(names.join("."))
+    }
+
+    /// Sets `value` at `full` and under the other names of that variable; returns what is kept
+    /// for later stops, and the type and reference of the variable at `full`.
+    fn set(
+        &mut self,
+        script: &Script,
+        (fi, si, full): (usize, usize, &[usize]),
+        value: &str,
+    ) -> Option<Stored> {
+        let names = script.names_of(self.name_of(fi, si, full)?);
+        let (kept, ty, r) = self.set_at(fi, si, full, value)?;
+        let mut overrides = vec![kept];
+        for name in &names[1..] {
+            let frames = std::iter::once(fi).chain(0..self.stop.frames.len());
+            let found = frames
+                .filter_map(|f| self.find(f, name).map(|(s, path)| (f, s, path)))
+                .next();
+            if let Some((f, s, path)) = found {
+                overrides.extend(self.set_at(f, s, &path, value).map(|set| set.0));
+            }
+        }
+        Some((overrides, ty, r))
+    }
+
+    /// Sets the value at `full`; returns (override, type, reference).
     fn set_at(
         &mut self,
         fi: usize,
         si: usize,
         full: &[usize],
         value: &str,
-    ) -> Option<(String, String, Option<String>, i64)> {
+    ) -> Option<((String, Override), Option<String>, i64)> {
         let (last, container) = full.split_last()?;
         let ctarget = (fi, si, container.to_vec());
         let var = self.vars_at_mut(&ctarget)?.get_mut(*last)?;
@@ -1322,9 +1470,16 @@ impl Current {
             .get(&(fi, si, full.to_vec()))
             .copied()
             .unwrap_or(0);
-        Some((key, value.to_string(), ty, r))
+        let kept = Override {
+            scripted: self.scripted.get(&(fi, si, full.to_vec()))?.clone(),
+            value: value.to_string(),
+        };
+        Some(((key, kept), ty, r))
     }
 }
+
+/// What a `setVariable`/`setExpression` did: the values to keep, the type and the reference.
+type Stored = (Vec<(String, Override)>, Option<String>, i64);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
@@ -1378,7 +1533,7 @@ struct Program {
     exited: bool,
     bps: HashMap<String, Vec<Bp>>,
     bp_ids: HashMap<(String, u64), i64>,
-    overrides: HashMap<String, String>,
+    overrides: HashMap<String, Override>,
     /// `like_lldb`: the stopped threads.
     halted: BTreeMap<i64, Halt>,
     /// `like_lldb`: the thread the last `continue`/step named.
@@ -1694,6 +1849,19 @@ impl Session {
             "stackTrace" => self.stack_trace(&req),
             "scopes" => self.scopes(&req),
             "variables" => self.variables(&req),
+            "evaluate"
+                if req.args["expression"]
+                    .as_str()
+                    .is_some_and(|e| script.evaluations.contains_key(e)) =>
+            {
+                match &script.evaluations[req.args["expression"].as_str().unwrap_or("")] {
+                    Ok(value) => self.respond(
+                        &req,
+                        Some(json!({"result": value, "variablesReference": 0})),
+                    ),
+                    Err(message) => self.fail(&req, message),
+                }
+            }
             "evaluate" if script.lldb && freeze_request(&req.args).is_some() => {
                 let (thread, suspend) = freeze_request(&req.args).unwrap();
                 let result = if script.no_freeze {
@@ -2058,20 +2226,39 @@ impl Session {
             return self.fail(req, &format!("unknown frameId {id}"));
         };
         let fi = c.frame_index(Some(id)).unwrap_or(0);
+        let one_frame = self.shared.script.one_frame;
+        if one_frame {
+            *self.shared.last_scopes.lock().unwrap() = (0..c.stop.frames[fi].scopes.len())
+                .map(|si| c.ref_of[&(fi, si, Vec::new())])
+                .collect();
+        }
         let scopes: Vec<Value> = c.stop.frames[fi]
             .scopes
             .iter()
             .enumerate()
             .map(|(si, sc)| {
+                let reference = if one_frame {
+                    si as i64 + 1
+                } else {
+                    c.ref_of[&(fi, si, Vec::new())]
+                };
                 json!({"name": sc.name, "expensive": sc.expensive,
-                    "variablesReference": c.ref_of[&(fi, si, Vec::new())]})
+                    "variablesReference": reference})
             })
             .collect();
         self.respond(req, Some(json!({ "scopes": scopes })));
     }
 
-    fn variables(&self, req: &Req) {
+    /// The `variablesReference` of the request, as the program numbers it.
+    fn reference(&self, req: &Req) -> i64 {
         let r = req.args["variablesReference"].as_i64().unwrap_or(0);
+        let last = self.shared.last_scopes.lock().unwrap();
+        let shared = usize::try_from(r - 1).ok().and_then(|at| last.get(at));
+        shared.copied().unwrap_or(r)
+    }
+
+    fn variables(&self, req: &Req) {
+        let r = self.reference(req);
         let Some((c, t)) = self
             .prog
             .find(None, Some(r))
@@ -2161,10 +2348,11 @@ impl Session {
         self.respond(req, Some(json!({ "bytesWritten": written })));
     }
 
-    fn answer_set(&mut self, req: &Req, done: Option<(String, String, Option<String>, i64)>) {
+    /// Answers a `setVariable`/`setExpression` that sent `value`.
+    fn answer_set(&mut self, req: &Req, value: &str, done: Option<Stored>) {
         match done {
-            Some((key, value, ty, r)) => {
-                self.prog.overrides.insert(key, value.clone());
+            Some((overrides, ty, r)) => {
+                self.prog.overrides.extend(overrides);
                 let mut b = json!({"value": value, "variablesReference": r});
                 if let Some(t) = ty {
                     b["type"] = t.into();
@@ -2175,30 +2363,52 @@ impl Session {
         }
     }
 
+    /// Fails the request when the script refuses to set `name`: the message is in the body only.
+    fn refused(&self, req: &Req, name: &str) -> bool {
+        let Some(message) = self.shared.script.refused_sets.get(name) else {
+            return false;
+        };
+        self.out.send(|seq| {
+            json!({"seq": seq, "type": "response", "request_seq": req.seq,
+                "success": false, "command": req.command, "body": {"message": message}})
+        });
+        true
+    }
+
     fn set_variable(&mut self, req: &Req) {
-        let r = req.args["variablesReference"].as_i64().unwrap_or(0);
+        let r = self.reference(req);
         let name = req.args["name"].as_str().unwrap_or("");
         let value = req.args["value"].as_str().unwrap_or("");
+        if self.refused(req, name) {
+            return;
+        }
+        let script = &self.shared.script;
+        let stored = script.rounded_sets.get(name).map_or(value, String::as_str);
         let done = self.prog.find_mut(None, Some(r)).and_then(|c| {
             let t = c.refs.get(&r)?.clone();
             let idx = c.vars_at(&t)?.iter().position(|v| v.name == name)?;
             let mut full = t.2.clone();
             full.push(idx);
-            c.set_at(t.0, t.1, &full, value)
+            c.set(script, (t.0, t.1, &full), stored)
         });
-        self.answer_set(req, done);
+        self.answer_set(req, value, done);
     }
 
     fn set_expression(&mut self, req: &Req) {
         let expr = req.args["expression"].as_str().unwrap_or("").trim();
         let value = req.args["value"].as_str().unwrap_or("");
         let frame = req.args["frameId"].as_i64();
+        if self.refused(req, expr) {
+            return;
+        }
+        let script = &self.shared.script;
+        let stored = script.rounded_sets.get(expr).map_or(value, String::as_str);
         let done = self.prog.find_mut(frame, None).and_then(|c| {
             let fi = c.frame_index(frame).ok()?;
             let (si, path) = c.find(fi, expr)?;
-            c.set_at(fi, si, &path, value)
+            c.set(script, (fi, si, &path), stored)
         });
-        self.answer_set(req, done);
+        self.answer_set(req, value, done);
     }
 
     /// The stops of a queue.
@@ -2537,6 +2747,11 @@ impl Session {
             }
         }
         let cur = Current::build(stop, self.prog.epoch, &self.prog.overrides);
+        if !shared.script.thread_mode {
+            for key in &cur.rewritten {
+                self.prog.overrides.remove(key);
+            }
+        }
         let ids = if reason == "breakpoint" {
             self.bp_hits(stop, &cur, false)
         } else {
@@ -2913,6 +3128,55 @@ async fn fake_adapter_single_session_to_a_stop_and_to_exit() -> Result<()> {
     assert_eq!(fake.requests_named("evaluate")[0].1["context"], "repl");
     fake.wait_for_request("disconnect", Duration::from_secs(1))
         .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn fake_adapter_refused_rounded_aliased_and_scripted_values() -> Result<()> {
+    let scope = |x: &str| demo_scope(x).var(Var::new("r", x));
+    let script = Script::new("/tmp/prog.js")
+        .stop(Stop::new(3, "entry").scope(scope("1")))
+        .stop(Stop::new(4, "entry").scope(scope("1")))
+        .stop(Stop::new(5, "entry").scope(scope("8")))
+        .stop(Stop::new(6, "entry").scope(scope("1")))
+        .set_variable()
+        .set_expression()
+        .refuse_set("p.a", "no")
+        .round_set("p.inner.z", "10")
+        .alias("x", "r")
+        .evaluate_result("len(p)", "2")
+        .evaluate_error("boom()", "it broke");
+    let fake = FakeAdapter::start(script).await?;
+    let (mut c, _) = launched(&fake, &[]).await?;
+    let set = |name: &str, value: &str| json!({"expression": name, "value": value});
+    let eval = |expression: &str| json!({ "expression": expression });
+
+    let r = c.call("setExpression", set("p.a", "6")).await?;
+    assert_eq!(r["success"], false);
+    assert!(r.get("message").is_none(), "{r}");
+    assert_eq!(r["body"]["message"], "no");
+    let r = c.call("evaluate", eval("p.a")).await?;
+    assert_eq!(r["body"]["result"], "5");
+    let r = c.call("setExpression", set("p.inner.z", "9.6")).await?;
+    assert_eq!(r["body"]["value"], "9.6");
+    let r = c.call("evaluate", eval("p.inner.z")).await?;
+    assert_eq!(r["body"]["result"], "10");
+    c.call("setExpression", set("r", "42")).await?;
+    let r = c.call("evaluate", eval("len(p)")).await?;
+    assert_eq!(r["body"]["result"], "2");
+    let r = c.call("evaluate", eval("boom()")).await?;
+    assert_eq!(r["message"], "it broke");
+
+    // kept, then overwritten by the program, and forgotten
+    for expected in ["42", "8", "1"] {
+        run(&mut c, "next", 1).await?;
+        c.expect_event("continued").await?;
+        c.expect_event("stopped").await?;
+        for name in ["x", "r"] {
+            let r = c.call("evaluate", eval(name)).await?;
+            assert_eq!(r["body"]["result"], expected, "{name}");
+        }
+    }
     Ok(())
 }
 

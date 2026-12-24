@@ -33,6 +33,9 @@
 //!                         "result": [ { "from": { <CallHierarchyItem> }, "fromRanges": [ ... ] } ] } ],
 //!   "code_actions": [ { "uri_suffix": "..", "uri_contains": "..", "result": [ { "title": "Fix it" } ] } ],
 //!   "inlay_hints": [ { "uri_suffix": "lib.rs", "result": [ <InlayHint>, .. ] } ],
+//!   "document_highlights": [ { "uri_suffix": "..", "uri_contains": "..", "line": 3,
+//!                              "character": 4, "before": "..",
+//!                              "result": [ <DocumentHighlight>, .. ] } ],
 //!   "diagnostics_on_open": false,
 //!   "delays_ms": { "workspace/symbol": 500 },
 //!   "pull_configuration": false,
@@ -71,6 +74,9 @@
 //! * `textDocument/inlayHint`: the `result` (verbatim, an array of `InlayHint`) of the first
 //!   `inlay_hints` entry whose `uri_suffix` the request's uri ends with, whatever the range;
 //!   no match: `[]`.
+//! * `textDocument/documentHighlight`: the `result` (verbatim, an array of `DocumentHighlight`)
+//!   of the first `document_highlights` entry that matches (same fields as `hover`); no match:
+//!   `[]`.
 //! * `textDocument/hover`: the first `hover` entry that matches answers
 //!   `{"contents": {"kind": "markdown", "value": <result>}}`; no match: `null`.
 //! * `textDocument/definition`: the first `definition` entry that matches answers its `result`
@@ -492,6 +498,11 @@ fn handle_request(
             .map_or(params.clone(), |e| e["result"].clone())),
         "textDocument/inlayHint" => Ok(server
             .list("inlay_hints")
+            .into_iter()
+            .find(|e| entry_matches(e, uri, line, character, before.as_deref()))
+            .map_or(json!([]), |e| e["result"].clone())),
+        "textDocument/documentHighlight" => Ok(server
+            .list("document_highlights")
             .into_iter()
             .find(|e| entry_matches(e, uri, line, character, before.as_deref()))
             .map_or(json!([]), |e| e["result"].clone())),
