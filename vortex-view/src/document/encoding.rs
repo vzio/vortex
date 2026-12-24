@@ -523,6 +523,8 @@ mod test {
     /// The characters of the first planes that `encoding` can save.
     fn savable(encoding: &'static Encoding) -> Vec<char> {
         ('\0'..='\u{2ffff}')
+            // (most have no bytes in most encodings, which is quick to see)
+            .filter(|char| !encoding.encode(char.encode_utf8(&mut [0; 4])).2)
             .filter(|char| first_lost(encoding, &Rope::from(char.to_string())).is_none())
             .collect()
     }
@@ -536,6 +538,16 @@ mod test {
 
     #[test]
     fn what_is_saved_reads_back_the_same_in_every_encoding() {
+        // a thread for each: the characters of an encoding take a while to find
+        std::thread::scope(|scope| {
+            for &encoding in WRITTEN {
+                scope.spawn(|| reads_back_the_same(encoding));
+            }
+        });
+    }
+
+    /// Random texts of the characters that `encoding` can save.
+    fn reads_back_the_same(encoding: &'static Encoding) {
         // xorshift: the same texts in each run
         let mut state = 0x9e37_79b9_7f4a_7c15_u64;
         let mut random = move |below: usize| {
@@ -544,45 +556,43 @@ mod test {
             state ^= state << 17;
             (state % below as u64) as usize
         };
-        for &encoding in WRITTEN {
-            let savable = savable(encoding);
-            assert!(savable.len() >= 128, "{}", encoding.name());
-            let (ascii, other) = savable.split_at(savable.partition_point(char::is_ascii));
-            for round in 0..40 {
-                // short ones, and ones past the buffer, whose end falls anywhere
-                let len = match round % 4 {
-                    0 => BUF_SIZE - 40 + random(80),
-                    _ => random(12),
+        let savable = savable(encoding);
+        assert!(savable.len() >= 128, "{}", encoding.name());
+        let (ascii, other) = savable.split_at(savable.partition_point(char::is_ascii));
+        for round in 0..40 {
+            // short ones, and ones past the buffer, whose end falls anywhere
+            let len = match round % 4 {
+                0 => BUF_SIZE - 40 + random(80),
+                _ => random(12),
+            };
+            // runs of one kind, as a text has them, and ending in any
+            let mut text = String::new();
+            while text.chars().count() < len {
+                let kind = match random(2) {
+                    1 if !other.is_empty() => other,
+                    _ => ascii,
                 };
-                // runs of one kind, as a text has them, and ending in any
-                let mut text = String::new();
-                while text.chars().count() < len {
-                    let kind = match random(2) {
-                        1 if !other.is_empty() => other,
-                        _ => ascii,
-                    };
-                    text.extend((0..=random(9)).map(|_| kind[random(kind.len())]));
-                }
-                // the reader takes these bytes for a byte order mark, whatever the encoding
-                let bytes = to_bytes((encoding, false), &Rope::from_str(&text));
-                if encoding::Encoding::for_bom(&bytes).is_some() {
-                    continue;
-                }
-                assert_eq!(first_lost(encoding, &Rope::from_str(&text)), None);
+                text.extend((0..=random(9)).map(|_| kind[random(kind.len())]));
+            }
+            // the reader takes these bytes for a byte order mark, whatever the encoding
+            let bytes = to_bytes((encoding, false), &Rope::from_str(&text));
+            if encoding::Encoding::for_bom(&bytes).is_some() {
+                continue;
+            }
+            assert_eq!(first_lost(encoding, &Rope::from_str(&text)), None);
+            assert_eq!(
+                round_trip(encoding, false, &text),
+                text,
+                "{}, round {round}",
+                encoding.name()
+            );
+            if [encoding::UTF_8, encoding::UTF_16BE, encoding::UTF_16LE].contains(&encoding) {
                 assert_eq!(
-                    round_trip(encoding, false, &text),
+                    round_trip(encoding, true, &text),
                     text,
-                    "{}, round {round}",
+                    "{}",
                     encoding.name()
                 );
-                if [encoding::UTF_8, encoding::UTF_16BE, encoding::UTF_16LE].contains(&encoding) {
-                    assert_eq!(
-                        round_trip(encoding, true, &text),
-                        text,
-                        "{}",
-                        encoding.name()
-                    );
-                }
             }
         }
     }

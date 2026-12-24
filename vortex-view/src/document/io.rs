@@ -946,7 +946,7 @@ mod test {
         let mut doc = open_doc(path);
         let view = View::new(doc.id(), Default::default());
         doc.ensure_view_init(view.id);
-        let typed = Transaction::insert(doc.text(), doc.selection(view.id), text.into());
+        let typed = Transaction::insert(doc.text(), &vortex_core::Selection::point(0), text.into());
         doc.apply(&typed, view.id);
         doc
     }
