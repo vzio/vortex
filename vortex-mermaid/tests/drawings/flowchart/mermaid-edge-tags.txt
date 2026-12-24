@@ -1,0 +1,3 @@
+┌───┐           ┌───┐                 ┌───┐            ┌───┐           ┌───┐            ┌───┐
+│ A ├── plain ─>│ B ├── first line  ─>│ C ├── styled ─>│ D ├━━ thick ━>│ E ├┄┄ dotted ┄>│ F │
+└───┘           └───┘   second line   └───┘            └───┘           └───┘            └───┘

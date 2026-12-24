@@ -1,0 +1,26 @@
+          ┌─────────────────┐
+          │   Appointment   │   ┌───────────────┐   ┌───────────┐
+          │  Homer Simpson  │   │    Patient    │   │ Condition │
+          │ Fall Assessment │   │ Homer Simpson │   │ Arthritis │
+          └─────────────────┘   └───────────────┘   └───────────┘
+                   ^                    ^            ^
+                   └─────────┐          │            │
+                        appointment  subject  reasonReference
+                             └──────────┼────────────┘
+                          ┌─────────────┴─────────────┐
+                          │         Encounter         │
+                          │       Homer Simpson       │
+                          │ Fall Assessment Encounter │
+                          └───────────────────────────┘
+                                        ^
+             ┌──────────────────────────┼──────────────────────┐
+         encounter                  encounter              encounter
+             │                          │                      │
+┌─ Results ──│──────────────────────────│──────────────────────│──────────┐
+│            │                          │                      │          │
+│ ┌──────────┴───────────┐              │                      │          │
+│ │ Clinical Impression  │   ┌──────────┴──────────┐   ┌───────┴────────┐ │
+│ │    Homer Simpson     │   │     Observation     │   │ RiskAssessment │ │
+│ │ Fall Assessment Note │   │ Heart Rate: 150 bpm │   │ Fall Risk: 80% │ │
+│ └──────────────────────┘   └─────────────────────┘   └────────────────┘ │
+└─────────────────────────────────────────────────────────────────────────┘

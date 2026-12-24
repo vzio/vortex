@@ -1,0 +1,18 @@
+Adding GANTT diagram to mermaid
+
+                             07/01     14/01      21/01      28/01     04/02      11/02
+                     ────────┬─────────┬──────────┬──────────┬─────────┬──────────┬──────
+team's critical event
+  ! deadline A                                                     *                      01/02
+  ! deadline B                                                                         *  15/02
+  boss on leave                                              █████████████████████        28/01  14d
+
+new intern
+  onboarding         ███████████                                                          02/01  1w
+  literature review  ███████████████                                                      02/01  10d
+  project A                         █████████████████████████                             12/01  16d
+  chilling                                                   ██████                       28/01  4d
+  project B                                                        █████████████████████  01/02  14d
+
+█ planned   ! critical   * milestone
+excluded: 2014-01-10

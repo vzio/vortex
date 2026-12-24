@@ -1,0 +1,30 @@
+      ┌──────────────┐     ┌─────────────────────────────────────┐    ┌──────────────┐
+      │ Practitioner │     │          HealthcareService          │    │ Practitioner │
+      │  Dr. Smith   │     │       Initial Visit Defaults        │    │ Dr. Johnson  │
+      └──────┬───────┘     │                                     │    └──────┬───────┘
+             │             │       Service-level defaults        │           │
+             │             │ ex. 1hr slot duration, 10min buffer │           │
+             │             │    Mon–Fri 9am–5pm availability     │           │
+             │             └──────────────────┬──────────────────┘           │
+             │                         ┌┄┄┄┄┄┄┴┄┄┄┄┄┄┐                       │
+             │                    inherited by  inherited by                 │
+             v                         v             v                       v
+         ┌────────────────────────────────┐        ┌───────────────────────────┐
+         │            Schedule            │        │         Schedule          │
+         │      Dr. Smith's Schedule      │        │  Dr. Johnson's Schedule   │
+         │                                │        │                           │
+         │     Actor-level overrides      │        │       no overrides        │
+         │ ex. availability: Mon–Wed only │        │ uses all service defaults │
+         └───────────────┬────────────────┘        └─────────────┬─────────────┘
+        ┌────────────────┤                                       ├─────────────────┐
+        v                v                                       v                 v
+ ┌──────────────┐   ┌──────────────────────────┐   ┌──────────────┐   ┌──────────────────────────┐
+ │     Slot     │   │           Slot           │   │     Slot     │   │           Slot           │
+ │ status: busy │   │ status: busy-unavailable │   │ status: busy │   │ status: busy-unavailable │
+ └──────┬───────┘   └──────────────────────────┘   └──────┬───────┘   └──────────────────────────┘
+        │                                                 │
+        v                                                 v
+┌────────────────┐                                ┌────────────────┐
+│ Appointment 1  │                                │ Appointment 2  │
+│ status: booked │                                │ status: booked │
+└────────────────┘                                └────────────────┘

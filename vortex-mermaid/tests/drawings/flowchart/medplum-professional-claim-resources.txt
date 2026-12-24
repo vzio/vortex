@@ -1,0 +1,21 @@
+                                     ┌──────────────────────────┐
+                                     │      ClaimResponse       │
+                                     │       (submission)       │
+                                     │     status: active ·     │
+                                     │    outcome: complete     │
+                                     │ identifier: stedi/claims │
+                                     │     = correlationId      │
+                                     │   disposition, total,    │
+                                     │         created          │
+                                     └──────┬─────────────────┬─┘
+                              ┌────────┬────┴───┐             ┆
+                           request  patient  insurer  best-effort report
+                              │        │        │            link
+             ┌────────────────┘   ┌────┘        │             └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+             v                    v             v                              v
+┌──────────────────────────┐ ┌─────────┐ ┌──────────────────────┐ ┌──────────────────────────┐
+│          Claim           │ │ Patient │ │ Organization (Payer) │ │ DocumentReference (277CA │
+│      status: active      │ └─────────┘ └──────────────────────┘ │      / 835 reports)      │
+│ identifier: stedi/claims │                                      │   stored later by the    │
+│     = correlationId      │                                      │   claim-response flow    │
+└──────────────────────────┘                                      └──────────────────────────┘

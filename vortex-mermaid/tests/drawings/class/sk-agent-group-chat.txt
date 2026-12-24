@@ -1,0 +1,58 @@
+                      ┌───────────┐
+                      │ AgentChat │
+                      └───────────┘
+                           /_\
+                            │
+        ┌───────────────────┴───────────────────┐
+        │               <<Final>>               │
+        │            AgentGroupChat             │
+        ├───────────────────────────────────────┤
+        │ +IReadOnlyList<Agent> Agents          │
+        │ +AgentGroupChatSettings               │
+        │   ExecutionSettings                   │
+        │ +bool IsComplete                      │
+        ├───────────────────────────────────────┤
+        │ +void AddAgent(Agent agent)           │
+        │ +IAsyncEnumerable<ChatMessageContent> │
+        │   InvokeAgentAsync()                  │
+        │ +IAsyncEnumerable<ChatMessageContent> │
+        │   InvokeAgentAsync(Agent agent)       │
+        │ +IAsyncEnumerable<ChatMessageContent> │
+        │   InvokeAgentAsync(Agent agent, bool  │
+        │   isJoining)                          │
+        └──────────────────────────────┬────────┘
+                o                      │
+                │                      v
+          ┌─────┴─┐   ┌──────────────────────────────────────┐
+          │ Agent │   │              <<Final>>               │
+          └───────┘   │        AgentGroupChatSettings        │
+                      ├──────────────────────────────────────┤
+                      │ +SelectionStrategy SelectionStrategy │
+                      │ +TerminationStrategy                 │
+                      │   TerminationStrategy                │
+                      └──────────────────┬───────────────────┘
+                   ┌─────────────────────┴────────────────────┐
+                   v                                          v
+┌─────────────────────────────────────┐   ┌────────────────────────────────────────┐
+│            <<Abstract>>             │   │              <<Abstract>>              │
+│          SelectionStrategy          │   │          TerminationStrategy           │
+├─────────────────────────────────────┤   ├────────────────────────────────────────┤
+│ #ILogger Logger                     │   │ +bool AutomaticReset                   │
+├─────────────────────────────────────┤   │ +int MaximumIterations                 │
+│ +Task<Agent>                        │   │ +IReadOnlyList<Agent>? Agents          │
+│   NextAsync(IReadOnlyList<Agent>    │   │ #ILogger Logger                        │
+│   agents,                           │   ├────────────────────────────────────────┤
+│   IReadOnlyList<ChatMessageContent> │   │ +Task<bool> ShouldTerminateAsync(Agent │
+│   history)*                         │   │   agent,                               │
+└─────────────────────────────────────┘   │   IReadOnlyList<ChatMessageContent>    │
+                                          │   history)                             │
+                                          │ #Task<bool>                            │
+                                          │   ShouldAgentTerminateAsync(Agent      │
+                                          │   agent,                               │
+                                          │   IReadOnlyList<ChatMessageContent>    │
+                                          │   history)*                            │
+                                          └────────────────────────────────────────┘
+
+┌──────────────┐
+│ AgentChannel │
+└──────────────┘

@@ -1,0 +1,36 @@
+  ┌─────────────────────┐            ┌─────────────────────────────────────────────────┐
+  │    <<internal>>     │            │      OpenAIServiceConfigurationExtensions       │
+  │ OpenAIClientFactory │            ├─────────────────────────────────────────────────┤
+  └──────────┬──────────┘            │ +FileClient CreateFileClient(this               │
+             ┆                       │   OpenAIServiceConfiguration config)$           │
+             ┆                       │ +VectorStoreClient CreateVectorStoreClient(this │
+             ┆                       │   OpenAIServiceConfiguration config)$           │
+             ┆                       └────────────────────────┬────────────────────────┘
+             ┆                         ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┼┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+             v                         v                      v                    v
+┌───────────────────────────────────────────────────┐   ┌────────────┐   ┌───────────────────┐
+│            OpenAIServiceConfiguration             │   │ <<OpenAI>> │   │    <<OpenAI>>     │
+├───────────────────────────────────────────────────┤   │ FileClient │   │ VectorStoreClient │
+│ -string? ApiKey                                   │   └────────────┘   └───────────────────┘
+│ -TokenCredential? TokenCredential                 │
+│ -Uri? Endpoint                                    │
+│ -HttpClient? HttpClient                           │
+│ -OpenAIServiceType ServiceType                    │
+├───────────────────────────────────────────────────┤
+│ OpenAIServiceConfiguration ForAzureOpenAI(string? │
+│   apiKey, Uri? endpoint, HttpClient httpClient)$  │
+│ OpenAIServiceConfiguration                        │
+│   ForAzureOpenAI(TokenCredential credential, Uri? │
+│   endpoint, HttpClient httpClient)$               │
+│ OpenAIServiceConfiguration OpenAI(string? apiKey, │
+│   Uri? endpoint, HttpClient httpClient)$          │
+└─────────────────────────┬─────────────────────────┘
+                          │
+                          v
+                ┌───────────────────┐
+                │  <<enumeration>>  │
+                │ OpenAIServiceType │
+                ├───────────────────┤
+                │ AzureOpenAI       │
+                │ OpenAI            │
+                └───────────────────┘

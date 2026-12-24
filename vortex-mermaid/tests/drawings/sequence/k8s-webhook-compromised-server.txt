@@ -1,0 +1,120 @@
+                                                     ┌─────────────┐
+  ┌────────────────┐                                 │  Admission  │
+  │ kube-apiserver │          ┌─────────────┐        │   Webhook   │
+  │    (issuer,    │          │ Compromised │        │ (splinter-  │
+  │  authorizer)   │          │     AAS     │        │ validation) │
+  └────────────────┘          └─────────────┘        └─────────────┘
+          │   Delegate request to    │                      │
+          │  aggregated API server   │                      │
+          ├─────────────────────────>│                      │
+          │                          ├──┐ Needs admission   │
+          │                          │<─┘ review            │
+          │      List webhooks       │                      │
+          │<─────────────────────────┤                      │
+          │           #%20           │                      │
+          ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄>│                      │
+          │                          ├──┐ Check JWT cache   │
+          │                          │<─┘                   │
+┌─ alt [Cache miss] ─────────────────│───────────────┐      │
+│       ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐             │      │
+│       ┆      Token Acquisition       ┆             │      │
+│       └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘             │      │
+│         │       TokenRequest       │               │      │
+│         │   SA:"turtles-webhook-   │               │      │
+│         │          auth"           │               │      │
+│         │     BoundObjectRef:      │               │      │
+│         │    ValidatingWebhook     │               │      │
+│         │      Configuration       │               │      │
+│         │   "splinter-validate"    │               │      │
+│         │    Audience:"https://    │               │      │
+│         │    splinter-validate.    │               │      │
+│         │  default.svc/admission/  │               │      │
+│         │         review"          │               │      │
+│         │   AttestationClaims: {   │               │      │
+│         │ "webhook-authentication. │               │      │
+│         │ k8s.io/allowedAPIGroup": │               │      │
+│         │  ["ninja.turtles.ai"] }  │               │      │
+│         │<─────────────────────────┤               │      │
+│ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐                  │               │      │
+│ ┆ Authorization ┆                  │               │      │
+│ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘                  │               │      │
+│         ├──┐ Can AAS principal     │               │      │
+│         │  │ "create"              │               │      │
+│         │  │ tokens for            │               │      │
+│         │  │ turtles-webhook-      │               │      │
+│         │<─┘ auth?                 │               │      │
+│         ├──┐ Is there a            │               │      │
+│         │  │ registered            │               │      │
+│         │  │ APIService with       │               │      │
+│         │  │ APIGroup              │               │      │
+│         │<─┘ "ninja.turtles.ai"?   │               │      │
+│         ├──┐ Does                  │               │      │
+│         │  │ turtles-webhook-auth  │               │      │
+│         │  │ have                  │               │      │
+│         │  │ "attest" on APIGroup  │               │      │
+│         │<─┘ "ninja.turtles.ai"?   │               │      │
+│         │        Issue JWT         │               │      │
+│         ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄>│               │      │
+│         │                          ├──┐ Cache JWT  │      │
+│         │                          │<─┘            │      │
+└─────────│──────────────────────────│───────────────┘      │
+          │                        ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+          │                        ┆     AdmissionReview      ┆
+          │                        └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+          │                        ┌─ alt [Disallowed AdmissionReview resource] ─────┐
+          │                        │ │   AdmissionReview    │                        │
+          │                        │ │    Authorization:    │                        │
+          │                        │ │     Bearer <JWT>     │                        │
+          │                        │ │ AdmissionReview: can │                        │
+          │                        │ │ "ben" write Secrets  │                        │
+          │                        │ │    (APIGroup "")?    │                        │
+          │                        │ ├─────────────────────>│                        │
+          │                        │ │               ┌┄┄┄┄┄┄┄┄┄┄┄┄┐                  │
+          │                        │ │               ┆ Verify JWT ┆                  │
+          │                        │ │               └┄┄┄┄┄┄┄┄┄┄┄┄┘                  │
+          │                        │ │                      ├──┐ Signature (OIDC     │
+          │                        │ │                      │<─┘ discovery)? - OK    │
+          │                        │ │                      ├──┐ Audience? - OK      │
+          │                        │ │                      │<─┘                     │
+          │                        │ │                      ├┄┄┐ APIGroup/Admission  │
+          │                        │ │                      │  ┆ Review coherence?   │
+          │                        │ │                      │  ┆ "ninja.turtles.ai"  │
+          │                        │ │                      │<┄┘ =/= "" - NO         │
+          │                        │ │    403 Forbidden     │                        │
+          │                        │ │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤                        │
+          │                        └─│──────────────────────│────────────────────────┘
+          │                        ┌─ alt [Successful flow] │────────────────────────┐
+          │                        │ │   AdmissionReview    │                        │
+          │                        │ │    Authorization:    │                        │
+          │                        │ │     Bearer <JWT>     │                        │
+          │                        │ │ AdmissionReview: can │                        │
+          │                        │ │     "ben" create     │                        │
+          │                        │ │     NinjaTurtles     │                        │
+          │                        │ │      (APIGroup       │                        │
+          │                        │ │ "ninja.turtles.ai")? │                        │
+          │                        │ ├─────────────────────>│                        │
+          │                        │ │              ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐                 │
+          │                        │ │              ┆ Verify Token ┆                 │
+          │                        │ │              └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘                 │
+          │                        │ │                      ├──┐ Check signature     │
+          │                        │ │                      │<─┘ (OIDC discovery)    │
+          │                        │ │                      ├──┐ Check audience      │
+          │                        │ │                      │<─┘                     │
+          │                        │ │                      ├──┐ Check               │
+          │                        │ │                      │  │ allowedAPIGroup     │
+          │                        │ │                      │  │ claim               │
+          │                        │ │                      │  │ is AdmissionReview  │
+          │                        │ │                      │  │ about               │
+          │                        │ │                      │<─┘ ninja.turtles.ai?   │
+          │                        │ │        200 OK        │                        │
+          │                        │ │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤                        │
+          │                        └─│──────────────────────│────────────────────────┘
+          │          200 OK          │                      │
+          │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤                      │
+          │                          │                      │
+  ┌────────────────┐          ┌─────────────┐        ┌─────────────┐
+  │ kube-apiserver │          │ Compromised │        │  Admission  │
+  │    (issuer,    │          │     AAS     │        │   Webhook   │
+  │  authorizer)   │          └─────────────┘        │ (splinter-  │
+  └────────────────┘                                 │ validation) │
+                                                     └─────────────┘

@@ -1,0 +1,34 @@
+IPromptTemplateFactory
+
+                                                 ┌─ TemplateEngine_Handlebars ───┐
+┌─ TemplateEngine_Basic ───────────────────────┐ │ ┌────────────┐                │
+│ ┌─────────────┐                 ┌──────────┐ │ │ │ Handlebars │ ┌────────────┐ │
+│ │ BasicPrompt │ ┌─────────────┐ │ FString  │ │ │ │   Prompt   │ │ Handlebars │ │
+│ │  Template   │ │ BasicPrompt │ │  Prompt  │ │ │ │  Template  │ │   Prompt   │ │
+│ │   Factory   │ │  Template   │ │ Template │ │ │ │  Factory   │ │  Template  │ │
+│ └──────┬──────┘ └──────┬──────┘ └────┬─────┘ │ │ └─────┬──────┘ └─────┬──────┘ │
+│        ┆               ┆             ┆       │ │       ┆              ┆        │
+└────────┆───────────────┆─────────────┆───────┘ └───────┆──────────────┆────────┘
+         ┆               ┆             ┆                 ┆              ┆
+         ┆               └┄┐ ┌┄┄┄┄┄┄┄┄┄┘                 ┆              ┆
+         └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┆┄┆┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐ ┆              ┆
+                           ┆ ┆ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┆┄┆┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+              ┌────────────┆─┆─┆─ SemanticKernel ──────┆─┆─────────────┐
+              │            └┄┼┄┘                       └┬┘             │
+              │             \_/                         ┆              │
+              │ ┌─────────────────────────┐             ┆              │
+              │ │      <<interface>>      │            \_/             │
+              │ │         IPrompt         │ ┌────────────────────────┐ │
+              │ │        Template         │ │     <<interface>>      │ │
+              │ ├─────────────────────────┤ │        IPrompt         │ │
+              │ │ IReadOnlyList<Parameter │ │        Template        │ │
+              │ │   View> Parameters;     │ │        Factory         │ │
+              │ ├─────────────────────────┤ ├────────────────────────┤ │
+              │ │ public Task<string>     │ │ IPromptTemplate        │ │
+              │ │   RenderAsync(SKContext │ │   CreatePrompt         │ │
+              │ │   executionContext,     │ │   Template(string      │ │
+              │ │   CancellationToken     │ │   template,            │ │
+              │ │   cancellationToken =   │ │   PromptTemplateConfig │ │
+              │ │   default) : ;          │ │   config)              │ │
+              │ └─────────────────────────┘ └────────────────────────┘ │
+              └────────────────────────────────────────────────────────┘

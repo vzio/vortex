@@ -1,0 +1,45 @@
+                      ┌──────────────────────┐              ┌──────────────────────┐
+                      │ Child ServiceRequest │              │ Child ServiceRequest │
+                      │         Test         │              │         Test         │
+                      └──────────┬───────────┘              └──────────┬───────────┘
+                                 │                                     │
+                              basedOn                               basedOn
+                                 v                                     v
+                     ┌───────────────────────┐             ┌───────────────────────┐
+                     │ Parent ServiceRequest │             │ Parent ServiceRequest │
+                     │      Lab Order A      │             │      Lab Order B      │
+                     └───────────┬───────────┘             └───────────┬───────────┘
+                     ┌───────────┼────────────┐           ┌────────────┼────────────┐
+                     │      authorizedBy      │      authorizedBy      │            │
+                 requester  (requesting   performer  (requesting   requester    performer
+                     │       Location)        │       Location)        │            │
+                     v           │            │           │            v            │
+             ┌────────────────┐  │            │           │    ┌────────────────┐   │
+             │ Practitioner A │  │            │           │    │ Practitioner B │   │
+             └───────┬────────┘  │            │           │    └───────┬────────┘   │
+      ┌──────────────┴┐          │            │ ┌─────────┘            │            │
+      │               │          │            │ │        ┌─────────────┴─┐          │
+practitioner-  account numbers   │            │ │  practitioner-  account numbers   │
+  location     (AN identifier,   │            │ │    location     (AN identifier,   │
+      │        lab-org-account)  │            │ │        │        lab-org-account)  │
+      │               └──────────│──────────┐ │ └────────┴─┐             │          │
+      └────────────────────────┬─┘          │ │            │             │          │
+                               v            │ │            v             │          │
+                    ┌─────────────────────┐ │ │ ┌─────────────────────┐  │          │
+                    │ Practice Location A │ │ │ │ Practice Location B │  │          │
+                    │    Organization     │ │ │ │    Organization     │  │          │
+                    │      type: PRL      │ │ │ │      type: PRL      │  │          │
+                    │ identifier: tl-...  │ │ │ │ identifier: tl-...  │  │          │
+                    └─────┬───────────────┘ │ │ └─────┬───────────────┘  │          │
+                          │                 │ │       │                  │          │
+                        partOf              │ │     partOf               │          │
+                          └───────┬─────────│─│───────┘                  │          │
+                                  │         │ │                          │          │
+                                  │         └─┴─────────────────┬────────┴──────────┘
+                                  v                             v
+                      ┌────────────────────────┐ ┌───────────────────┐
+                      │ Subtenant Organization │ │  Performing Lab   │
+                      │   identifier: t-...    │ │   Organization    │
+                      └────────────────────────┘ │   e.g. Labcorp    │
+                                                 │ identifier: f-... │
+                                                 └───────────────────┘

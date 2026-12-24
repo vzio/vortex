@@ -1,0 +1,16 @@
+Label markup
+
+── Tags
+  2002 ─┬─ bold and italic
+        ├─ under struck
+        └─ H2O x2
+  2003 ─┬─ first
+        │  second
+        ├─ a <b> b & c
+        └─ span as text
+
+── Markdown string
+  2004 ─┬─ bold and italic
+        └─ backticks only
+  2005 ─┬─ stays literal
+        └─ List<T> stays text

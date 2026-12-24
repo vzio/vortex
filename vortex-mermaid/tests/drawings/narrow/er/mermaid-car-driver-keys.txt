@@ -1,0 +1,42 @@
+                                    +--------------+
+                                    | MANUFACTURER |
+                                    +--------------+
+                                          -+-
+                                          -+-
+                                           |
+                                           |
+                                         makes
+                                           |
+                                           |
+                                           o
+                                          /|\
++--------------------------+ +---------------------------+
+|          PERSON          | |            CAR            |
++--------------------------+ +---------------------------+
+| string driversLicense PK | | string registrationNumber |
+|   The license #          | |   PK                      |
+| string(99)  firstName    | | string    make            |
+|   Only 99 characters are | | string    model           |
+|   allowed                | | string[]  parts           |
+| string      lastName     | +---------------------------+
+| string phone UK          |              -+-
+| int         age          |              -+-
++--------------------------+               |
+            -+-                            |
+            -+-                            |
+             |                             |
+             |                             |
+             is                          allows
+             +--------------+--------------+
+                            |
+                            o
+                           /|\
+               +--------------------------+
+               |       NAMED-DRIVER       |
+               +--------------------------+
+               | string                   |
+               |   carRegistrationNumber  |
+               |   PK, FK                 |
+               | string driverLicence PK, |
+               |   FK                     |
+               +--------------------------+

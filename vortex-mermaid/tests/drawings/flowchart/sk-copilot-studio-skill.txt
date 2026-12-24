@@ -1,0 +1,8 @@
+┌─ Clients ──────┐                 ┌───────────┐                    ┌───────────┐
+│ ┌─────────┐    │ ┌─ Initiates ──>│ Azure Bot ├───── Forwards ──┐  │  SK App   │
+│ │ Copilot ├──┬─│─┘   Request  ┌──┤  Service  │<─┐   Request    ├─>│  (Azure   │
+│ │ Studio  │<─│─│───  Routes  ─┘  └───────────┘  │  Processes & │  │ Container │
+│ └─────────┘  └─│─┐  Response                    └─   Returns   │──┤   Apps)   │
+└────────────────┘ │                                  Response   │  └───────────┘
+                   └─  Fetch   ──────────────────────────────────┘
+                      Manifest

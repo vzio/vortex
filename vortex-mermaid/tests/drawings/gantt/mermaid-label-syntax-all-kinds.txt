@@ -1,0 +1,37 @@
+title bold _ital_ and bold ital
+next H2O
+
+                              01-07        01-21       02-04       02-18       03-03
+                         ─────┬────────────┬───────────┬───────────┬───────────┬─────────
+                                              ┆vert bold ital        ┆vert bold _ital_ tag next
+section bold _ital_
+  task bold _ital_       ███████████          ┆                      ┆                    01-01  12d
+  milestone bold _ital_             *         ┆                      ┆                    01-13
+
+section bold ital
+  task bold ital                    ██████████┆                      ┆                    01-13  12d
+  milestone bold ital                         *                      ┆                    01-25
+
+section bold ital
+  task bold ital                              ███████████            ┆                    01-25  12d
+  milestone bold ital                         ┆          *           ┆                    02-06
+
+section a `code` b
+  task a `code` b                             ┆          ██████████  ┆                    02-06  12d
+  milestone a `code` b                        ┆                    * ┆                    02-18
+
+section bold ital
+next H2O
+  task bold ital                              ┆                    ███████████            02-18  12d
+  next H2O
+  milestone bold ital                         ┆                      ┆        *           03-01
+  next H2O
+
+section one
+two
+  task one                                    ┆                      ┆        ██████████  03-01  12d
+  two
+  milestone one                               ┆                      ┆                 *  03-13
+  two
+
+* milestone

@@ -1,0 +1,37 @@
+                                                                   ┌──────────────┐
+                                                                   │ MANUFACTURER │
+                                                                   └──────────────┘
+                                                                         ─┼─
+                                                                         ─┼─
+                                                                          │
+                                                                          │
+                                                                        makes
+                                                                          │
+                                                                          │
+                                                                          o
+                                                                         /│\
+┌────────────────────────────────────────────────────┐   ┌──────────────────────────────────┐
+│                       PERSON                       │   │               CAR                │
+├────────────────────────────────────────────────────┤   ├──────────────────────────────────┤
+│ string      driversLicense  PK  The license #      │   │ string    registrationNumber  PK │
+│ string(99)  firstName           Only 99 characters │   │ string    make                   │
+│                                 are allowed        │   │ string    model                  │
+│ string      lastName                               │   │ string[]  parts                  │
+│ string      phone           UK                     │   └──────────────────────────────────┘
+│ int         age                                    │                   ─┼─
+└────────────────────────────────────────────────────┘                   ─┼─
+                         ─┼─                                              │
+                         ─┼─                                              │
+                          │                                               │
+                          │                                               │
+                          is                                            allows
+                          └───────────────────────┬───────────────────────┘
+                                                  │
+                                                  o
+                                                 /│\
+                              ┌───────────────────────────────────────┐
+                              │             NAMED-DRIVER              │
+                              ├───────────────────────────────────────┤
+                              │ string  carRegistrationNumber  PK, FK │
+                              │ string  driverLicence          PK, FK │
+                              └───────────────────────────────────────┘

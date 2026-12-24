@@ -1,0 +1,29 @@
+┬            main
+o
+├─╮          hotfix
+│ o
+│ ├─╮        develop
+│ │ o        ash
+│ │ ├─╮      featureB
+│ │ │ █
+│ o │ │
+│ │ x │
+│ │ │ o
+├─┤ │ │
+@ │ │ │      merge hotfix
+│ │ │ o
+│ │ ├─│─╮    featureA
+│ │ │ │ o
+│ ╰─┤ │ │
+│   @ │ │    merge hotfix
+│   │ │ o
+│   │ o │
+│   ├───╯
+│   @        merge featureA
+│   ├─────╮  release
+│   │     o
+o   │     │
+╰───│─────┤
+    │     @  merge main
+    ├─────╯
+    @        merge release

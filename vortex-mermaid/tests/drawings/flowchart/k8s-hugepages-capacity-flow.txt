@@ -1,0 +1,61 @@
+                        ┌─────────────────────┐           ┌─────────────────────┐
+                        │ CapacityFromMachine │           │ parseResourceList() │
+                        │       Info()        │           │      server.go      │
+                        │  cadvisor/util.go   │           └──────────┬──────────┘
+                        └──────────┬──────────┘                      │
+                                   │                                 │
+                                   v                                 v
+                            ┌─────────────┐             ┌─────────────────────────┐
+                            │ cm.capacity │             │    NodeConfig.System    │
+                            └──────┬──────┘             │        Reserved         │
+                                   │                    │ NodeConfig.KubeReserved │
+                                   │                    └────────────┬────────────┘
+                                   ├──────────────────────┐          │
+                                   │       ┌──────────────│──────────┼─────┐
+                                   v       v              v          v     │
+                       ┌──────────────────────────┐ ┌────────────────────┐ │
+                       │    GetNodeAllocatable    │ │ GetNodeAllocatable │ │
+                       │      Reservation()       │ │     Absolute()     │ │
+                       │   SystemReserved[k] +    │ │     capacity -     │ │
+                       │     KubeReserved[k]      │ │   SystemReserved   │ │
+                       │            +             │ │ - KubeReserved (no │ │
+                       │       hardEviction       │ │     eviction)      │ │
+                       │      Reservation[k]      │ └─────────┬──────────┘ │
+                       │ (hugepages eviction = 0) │           │            │
+                       └────────────┬─────────────┘           │            │
+             ┌──────────────────────┤                         │            │
+             v                      v                         v            │
+┌─────────────────────────┐ ┌─────────────────────┐ ┌────────────────────┐ │
+│ node.status.allocatable │ │    validateNode     │ │ getNodeAllocatable │ │
+│  scheduler accounting   │ │    Allocatable()    │ │ InternalAbsolute() │ │
+└─────────────────────────┘ │    capacity[k] -    │ └───────┬────────────┘ │
+                            │ reservation[k] >= 0 │         │              │
+                            │  (kubelet startup)  │         │              │
+                            └─────────────────────┘         │              │
+                                                            │              │
+                                                            v              │
+                                              ┌────────────────────────┐   │
+                                              │ enforceNodeAllocatable │   │
+                                              │       Cgroups()        │   │
+                                              └───────────┬────────────┘   │
+                                                      ┌───┤                │
+                                                      │   v                v
+                                                      │ ┌─────────────────────────┐
+                                                      │ │ enforceExistingCgroup() │
+                                                      │ └────────────┬────────────┘
+                                                      ├──────────────┘
+                                                      v
+                                          ┌────────────────────────┐
+                                          │   getCgroupConfig()    │
+                                          │    getCgroupConfig     │
+                                          │       Internal()       │
+                                          │ └─► HugePageLimits(rl) │
+                                          │    no change needed    │
+                                          └───────────┬────────────┘
+                                           ┌──────────┴──────────┐
+                                           v                     v
+                                  ┌─────────────────┐ ┌──────────────────────┐
+                                  │ kubepods cgroup │ │ system/kube-reserved │
+                                  │  hugetlb limit  │ │       cgroups        │
+                                  └─────────────────┘ │    hugetlb limit     │
+                                                      └──────────────────────┘

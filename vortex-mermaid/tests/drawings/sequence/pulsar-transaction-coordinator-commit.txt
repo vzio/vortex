@@ -1,0 +1,34 @@
+            ┌────────────────┐                                ┌─────────────┐
+┌────────┐  │  Transaction   │       ┌────────────────┐       │ Participant │
+│ Client │  │ Coordinator V5 │       │ Metadata Store │       │   brokers   │
+└────────┘  └────────────────┘       └────────────────┘       └─────────────┘
+    │ commit(txnId) │                        │                       │
+    ├──────────────>│                        │                       │
+    │               │ CAS /txn/<txnId>.state │                       │
+    │               │  OPEN→COMMITTED, set   │                       │
+    │               │      finalized_ms      │                       │
+    │               ├───────────────────────>│                       │
+    │               │          ack           │                       │
+    │               │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤                       │
+    │      ack      │                        │                       │
+    │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤                        │                       │
+    │               │                      ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+    │               │                      ┆      Independently,       ┆
+    │               │                      ┆      asynchronously:      ┆
+    │               │                      └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+    │               │                        │  header watch fires   │
+    │               │                        ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄>│
+    │               │                        │                       ├──┐ materialize (cursor
+    │               │                        │                       │<─┘ advance / cache evict)
+    │               │                        │     delete owned      │
+    │               │                        │ /txn-op/<txnId>/<seq> │
+    │               │                        │        records        │
+    │               │                        │<──────────────────────┤
+    │             ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐                     │
+    │             ┆      Later, GC sweep:      ┆                     │
+    │             └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘                     │
+    │               │ list /txn-op/<txnId>/* │                       │
+    │               │  (empty? then delete   │                       │
+    │               │        header)         │                       │
+    │               ├───────────────────────>│                       │
+    │               │                        │                       │

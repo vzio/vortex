@@ -1,0 +1,20 @@
+Life cycle of a web service request
+
+                             000 ms            050 ms           100 ms            150 ms
+                             ┬─────────────────┬────────────────┬─────────────────┬────
+Client-side
+  ...code                    ███████                                                    000 ms  20ms
+  svc request                       █                                                   020 ms  1ms
+  svc response                                                                       █  161 ms  1ms
+
+Network
+  send                              ████                                                021 ms  10ms
+  rcv                                                                             ████  151 ms  10ms
+
+Server-side (kernel)
+  connect/read                          ███                                             031 ms  10ms
+  write/close                                                                  ███      141 ms  10ms
+
+Server-side (user)
+  Runtime enqueuing                        ██████████████████                           041 ms  50ms
+  Service handler execution                                  ██████████████████         091 ms  50ms

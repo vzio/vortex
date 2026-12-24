@@ -1,0 +1,95 @@
+                      +-------------------+
+                      |     Pod needs     |
+                      | ResourceClaim for |
+                      |   ResourceClaim   |
+                      |     Template      |
+                      +---------+---------+
+                                |
+                                v
+                      /--------------------\
+                      | adminAccess: true? |
+                      \---------+----------/
+                         +------+
+                         No    Yes
+                         |      v
+                         | /------------------\
+                         | | feature enabled? |
+                         | \--------+---------/
+                         |        +-+-+
+                         |       Yes  No
+                         +--------+   |
+                         v            v
+                +------------------+ +--------------------+
+                |  Request to API  | |  refuse to create  |
+                |    server to     | | ResourceClaim, Pod |
+                |  Create/Update   | |  remains pending   |
+                | ResourceClaim or | +--------------------+
+                |  ResourceClaim   |
+                |     Template     |
+                +--------+---------+
+                         |
+                         v
+               /-------------------\
+               | adminAccess: true |
+               |    and feature    |
+               |     enabled?      |
+               \---------+---------/
+                   +-----+
+                   No   Yes
+                   |     v
+                   | +-----------------+
+                   | | Check Namespace |
+                   | |      Label      |
+                   | +--------+--------+
+                   |        +-+---------+
+                   |  Label Present  No Label
+                   ++-------+           |
+                    v                   v
+           +-----------------+ +------------------+
+           | Request Allowed | | Request Rejected |
+           +--------+--------+ +------------------+
+                    |
+                    v
+           +-----------------+
+           |    Resource     |
+           | Created/Updated |
+           +--------+--------+
+                    |
+                    v
+            +---------------+
+            |  Kubernetes   |
+            |   Scheduler   |
+            |   evaluates   |
+            | ResourceClaim |
+            +-------+-------+
+               +----+------+
+          Admin Access  Standard
+            Devices      Claims
+               v           v
++-------------------+ +-------------------+
+|  Skip allocation  | |   Proceed with    |
+| checks; Device is | |     standard      |
+|   not allocated   | | allocation checks |
++---------+---------+ +-+-----------------+
+          +-------------+
+                        v
+              +-------------------+
+              | kubelet asks DRA  |
+              | driver to prepare |
+              | the ResourceClaim |
+              +---------+---------+
+                        |
+                        v
+              +--------------------+
+              |  DRA driver reads  |
+              | full ResourceClaim |
+              +---------+----------+
+                        |
+                        v
+              +--------------------+
+              |   DRA driver may   |
+              |  grant additional  |
+              |  permissions for   |
+              | devices with admin |
+              |       access       |
+              +--------------------+

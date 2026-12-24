@@ -1,0 +1,75 @@
+                                                                           ┌─────────────┐
+                                                           ┌────────────┐  │    Model    │
+                      ┌──────────┐  ┌────────────┐         │   Model    │  │  Registry   │
+╭──────╮              │  Model   │  │   KServe   │         │ Deployment │  │   Storage   │
+│ User │              │ Registry │  │ Controller │         │   (Pod)    │  │ Initializer │
+╰──────╯              └──────────┘  └────────────┘         └────────────┘  └─────────────┘
+   │   Register ML Model   │              │                      │                │
+   ├──────────────────────>┃              │                      │                │
+   │     Indexed Model     ┃              │                      │                │
+   │<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┫              │                      │                │
+   ├──┐ Create             │              │                      │                │
+   │  │ InferenceService   │              │                      │                │
+   │<─┘ CR                 │              │                      │                │
+   │ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐  │              │                      │                │
+   │ ┆       The        ┆  │              │                      │                │
+   │ ┆ InferenceService ┆  │              │                      │                │
+   │ ┆      should      ┆  │              │                      │                │
+   │ ┆   point to the   ┆  │              │                      │                │
+   │ ┆  model registry  ┆  │              │                      │                │
+   │ ┆  indexed model,  ┆  │              │                      │                │
+   │ ┆      e.g.,:      ┆  │              │                      │                │
+   │ ┆ model-registry:/ ┆  │              │                      │                │
+   │ ┆ /<model-registry ┆  │              │                      │                │
+   │ ┆  -url>/<model>/  ┆  │              │                      │                │
+   │ ┆    <version>     ┆  │              │                      │                │
+   │ └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘  │              │                      │                │
+   │                       │              ├──┐ React to          │                │
+   │                       │              │  │ InferenceService  │                │
+   │                       │              │<─┘ creation          │                │
+   │                       │              │     Create Model     │                │
+   │                       │              │      Deployment      │                │
+   │                       │              ├─────────────────────>┃                │
+   │                       │              │                      ┃ Initialization │
+   │                       │              │                      ┃   (Download    │
+   │                       │              │                      ┃     Model)     │
+   │                       │              │                      ┣───────────────>┃
+   │                       │              │                      ┃                ┣──┐ Parse URI
+   │                       │              │                      ┃                ┃<─┘
+   │                       │              │ Fetch Model Metadata ┃                ┃
+   │                       ┃<─────────────│──────────────────────┃────────────────┫
+   │                       ┃              │     Model Metadata   ┃                ┃
+   │                       ┣┄┄┄┄┄┄┄┄┄┄┄┄┄┄│┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┃┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄>┃
+   │                     ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+   │                     ┆ The main information that is fetched is the artifact URI ┆
+   │                     ┆     which specifies the real model location, e.g.,:      ┆
+   │                     ┆                  https://.. or s3://...                  ┆
+   │                     └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+   │                       │              │                      ┃                ┣──┐ Download
+   │                       │              │                      ┃                ┃<─┘ Model
+   │                       │              │                      ┃                ┃ ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+   │                       │              │                      ┃                ┃ ┆ The storage ┆
+   │                       │              │                      ┃                ┃ ┆ initializer ┆
+   │                       │              │                      ┃                ┃ ┆  will use   ┆
+   │                       │              │                      ┃                ┃ ┆ the KServe  ┆
+   │                       │              │                      ┃                ┃ ┆   default   ┆
+   │                       │              │                      ┃                ┃ ┆  providers  ┆
+   │                       │              │                      ┃                ┃ ┆ to download ┆
+   │                       │              │                      ┃                ┃ ┆  the model  ┆
+   │                       │              │                      ┃                ┃ ┆  based on   ┆
+   │                       │              │                      ┃                ┃ ┆     the     ┆
+   │                       │              │                      ┃                ┃ ┆  artifact   ┆
+   │                       │              │                      ┃                ┃ ┆     URI     ┆
+   │                       │              │                      ┃                ┃ └┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+   │                       │              │                      ┃   Downloaded   ┃
+   │                       │              │                      ┃     Model      ┃
+   │                       │              │                      ┃<┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┫
+   │                       │              │                      ┣──┐ Deploy      │
+   │                       │              │                      ┃<─┘ Model       │
+   │                       │              │                      │                │
+╭──────╮              ┌──────────┐  ┌────────────┐         ┌────────────┐  ┌─────────────┐
+│ User │              │  Model   │  │   KServe   │         │   Model    │  │    Model    │
+╰──────╯              │ Registry │  │ Controller │         │ Deployment │  │  Registry   │
+                      └──────────┘  └────────────┘         │   (Pod)    │  │   Storage   │
+                                                           └────────────┘  │ Initializer │
+                                                                           └─────────────┘

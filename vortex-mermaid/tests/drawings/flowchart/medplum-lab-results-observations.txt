@@ -1,0 +1,23 @@
+┌──────────────────────┐                                     ┌─────────────────────┐
+│    DetectedIssue     │                                     │  DiagnosticReport   │
+│ Critical Value Alert │                                     │ Lab Results Summary │
+└──────────┬───────────┘                                     └──────────┬──────────┘
+           │                                    ┌───────┬───────┬───────┼───────────┬───────────┬────────┐
+       implicated                             result  result  result  result  presentedForm  basedOn  subject
+         ┌─│────────────────────────────────────┘       │       │       │           │           │        └──────────────────────────┐
+         │ └─────────────────┬──────────────────────────┘       │       │           │           └───────────────────┐               │
+         │                   │                   ┌──────────────┘       │           └───────────┐                   │               │
+         v                   v                   v                      v                       v                   v               v
+┌─────────────────┐ ┌─────────────────┐ ┌──────────────────┐ ┌──────────────────────┐ ┌───────────────────┐ ┌────────────────┐ ┌─────────┐
+│   Observation   │ │   Observation   │ │   Observation    │ │     Observation      │ │ DocumentReference │ │ ServiceRequest │ │ Patient │
+│ CBC - RBC Count │ │ CBC - WBC Count │ │ CBC - Hemoglobin │ │ Clinical Lab Report  │ │  HG Standard PDF  │ │ Original Order │ └─────────┘
+│ Value: 4.5 M/uL │ │ Value: 7.2 K/uL │ │ Value: 14.2 g/dL │ │ Links to branded PDF │ └───────────────────┘ └────────────────┘
+└────────┬────────┘ └────────┬────────┘ └────────┬─────────┘ └──────────┬───────────┘
+         │                   │                   │                      │
+     performer           performer           performer             derivedFrom
+         └───────────────────┼───────────────────┘                      │
+                             v                                          v
+                 ┌────────────────────────┐                   ┌───────────────────┐
+                 │      Organization      │                   │ DocumentReference │
+                 │ Quest Lab - Location A │                   │ Quest Branded PDF │
+                 └────────────────────────┘                   └───────────────────┘

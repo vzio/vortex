@@ -1,0 +1,8 @@
+Structure of a server-side trace from the eBPF auto-instrument
+
+                                000 ms     020 ms    040 ms     060 ms    080 ms     100 ms
+                                ┬──────────┬─────────┬──────────┬─────────┬──────────┬
+Server trace
+  trace name (e.g. /users/add)  █████████████████████████████████████████████████████  000 ms  100ms
+  in queue                      ███████████████████████████                            000 ms  50ms
+  processing                                               ██████████████████████████  050 ms  50ms

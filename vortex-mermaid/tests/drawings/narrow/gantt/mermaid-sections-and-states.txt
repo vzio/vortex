@@ -1,0 +1,41 @@
+Adding GANTT diagram to mermaid
+
+                                    12/01       19/01
+                          ----------+-----------+-------
+A section
+  Completed task          ---                            2d
+  Active task                  =======                   3d
+  Future task                         ########           5d
+  Future task2                                #########  5d
+
+Critical tasks
+  ! Completed task in     --                             24h
+  the critical line
+  ! Implement parser and     ----                        2d
+  jison
+  ! Create tests for               =====                 3d
+  parser
+  ! Future task in                      ########         5d
+  critical line
+  Create tests for                              ####     2d
+  renderer
+  Add to mermaid                                    #    1d
+
+Documentation
+  Describe gantt syntax      =======                     3d
+  Add gantt diagram to              ##                   20h
+  demo page
+  Add another diagram to            ####                 48h
+  demo page
+
+Last section
+  Describe gantt syntax                 #####            3d
+  Add gantt diagram to                       #           20h
+  demo page
+  Add another diagram to                      ####       48h
+  demo page
+                          ----------+-----------+-------
+                                    12/01       19/01
+
+# planned   - done   = active   ! critical
+excluded: 2014-01-10

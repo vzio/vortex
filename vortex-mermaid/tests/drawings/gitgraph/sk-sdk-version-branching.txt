@@ -1,0 +1,31 @@
+┬      SemanticKernel
+o      SK 1.21
+├─╮    OpenAI
+│ o    OAI 2.0-beta.12
+│ ├─╮  AzureOpenAI
+│ │ o  AOAI 2.0-beta.6
+├─┤ │
+@ │ │  SK OAI 1.22-beta  merge OpenAI
+├─│─┤
+@ │ │  SK AOAI 1.22-beta  merge AzureOpenAI
+│ o │  OAI 2.0 GA
+│ ├─┤
+│ │ @  AOAI 2.0 GA  merge OpenAI
+├─┤ │
+@ │ │  SK OAI 1.23  merge OpenAI
+├─│─┤
+@ │ │  SK AOAI 1.23  merge AzureOpenAI
+│ o │  OAI 2.1-beta.1
+│ ├─┤
+│ │ @  AOAI 2.1-beta.1  merge OpenAI
+├─┤ │
+@ │ │  SK OAI 1.23-beta  merge OpenAI
+├─│─┤
+@ │ │  SK AOAI 1.23-beta  merge AzureOpenAI
+│ o │  OAI 2.1-beta.2
+│ ├─┤
+│ │ @  AOAI 2.1-beta.2  merge OpenAI
+├─╯ │
+@   │  SK OAI 1.24-beta  merge OpenAI
+├───╯
+@      SK AOAI 1.24-beta  merge AzureOpenAI

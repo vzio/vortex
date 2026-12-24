@@ -1,0 +1,9 @@
+┌─────────────────────────────┐   ┌──────────────────┐
+│       <<requirement>>       │   │   <<element>>    │
+│          test_req           │   │   test_entity    │
+├─────────────────────────────┤   ├──────────────────┤
+│ id: 1                       │   │ type: simulation │
+│ text: class styling example │   └──────────────────┘
+│ risk: low                   │
+│ verify: test                │
+└─────────────────────────────┘

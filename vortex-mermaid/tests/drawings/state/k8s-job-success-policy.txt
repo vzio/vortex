@@ -1,0 +1,25 @@
+                                     (*)
+                                      │
+                                      v
+                                 ╭─────────╮
+                                 │ Running │
+                                 ╰────┬────╯
+     ┌──────────────┬─────────────────┼─────────────────┬─────────────┐
+  Exceeded       Exceeded          Matched           Matched     Achieved the
+backoffLimit  activeDeadline  FailurePolicy with  SuccessPolicy    expected
+     │           Seconds        action=FailJob          │        completions
+     └──────────────┴───┬─────────────┘                 ├─────────────┘
+                        v                               v
+                ╭───────────────╮             ╭────────────────────╮
+                │ FailureTarget │             │ SuccessCriteriaMet │
+                ╰───────┬───────╯             ╰─────────┬──────────╯
+                        │                               │
+                   All pods are                    All pods are
+                    terminated                      terminated
+                        v                               v
+                    ╭────────╮                     ╭──────────╮
+                    │ Failed │                     │ Complete │
+                    ╰───┬────╯                     ╰────┬─────╯
+                        └───────────────┬───────────────┘
+                                        v
+                                      ((*))

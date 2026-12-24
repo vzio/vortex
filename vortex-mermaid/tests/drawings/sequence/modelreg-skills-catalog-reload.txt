@@ -1,0 +1,45 @@
+┌───────────────┐
+│    trigger    │
+│ (hot-reload / │  ┌──────────┐            ┌────────────┐
+│  interval /   │  │  Loader  │            │ resolver + │              ┌──────────┐
+│    manual)    │  │ (leader) │            │   parser   │              │ Postgres │
+└───────────────┘  └──────────┘            └────────────┘              └──────────┘
+        │     sync      │                        │                          │
+        ├──────────────>│                        │                          │
+        │               ├──┐ remove skills from  │                          │
+        │               │<─┘ deleted sources     │                          │
+        │             ┌─ loop [each source file, each repo and ref] ────────│─┐
+        │             │ │   resolve(repo, ref)   │                          │ │
+        │             │ ├───────────────────────>│                          │ │
+        │             │ │                        ├──┐ make a temporary      │ │
+        │             │ │                        │  │ copy at ref           │ │
+        │             │ │                        │  │ (credentialRef token  │ │
+        │             │ │                        │  │ via GIT_ASKPASS,      │ │
+        │             │ │                        │<─┘ limits)               │ │
+        │             │ │                        ├──┐ find SKILL.md, parse  │ │
+        │             │ │                        │<─┘ + validate (lenient)  │ │
+        │             │ │                        ├──┐ version = ref,        │ │
+        │             │ │                        │<─┘ resolvedCommit = SHA  │ │
+        │             │ │                        ├──┐ apply custom          │ │
+        │             │ │                        │  │ metadata (tier,       │ │
+        │             │ │                        │  │ provider, category,   │ │
+        │             │ │                        │<─┘ labels, overrides)    │ │
+        │             │ │                        │   insert or update by    │ │
+        │             │ │                        │    (repository, path,    │ │
+        │             │ │                        │  version), remove stale  │ │
+        │             │ │                        │         entries          │ │
+        │             │ │                        ├─────────────────────────>│ │
+        │             │ │                        ├──┐ delete the temporary  │ │
+        │             │ │                        │<─┘ copy                  │ │
+        │             │ │  status available / partially-available / error   │ │
+        │             │ ├────────────────────────│─────────────────────────>│ │
+        │             └─│────────────────────────│──────────────────────────│─┘
+        │               │                        │ refresh filter options   │
+        │               ├────────────────────────│─────────────────────────>│
+        │               │                        │                          │
+┌───────────────┐  ┌──────────┐            ┌────────────┐              ┌──────────┐
+│    trigger    │  │  Loader  │            │ resolver + │              │ Postgres │
+│ (hot-reload / │  │ (leader) │            │   parser   │              └──────────┘
+│  interval /   │  └──────────┘            └────────────┘
+│    manual)    │
+└───────────────┘

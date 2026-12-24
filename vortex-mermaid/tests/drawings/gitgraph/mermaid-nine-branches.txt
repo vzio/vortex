@@ -1,0 +1,36 @@
+┬                    main
+o                    1-abcdefg
+├─╮                  branch1
+│ o                  2-abcdefg
+├─╯
+@                    merge branch1
+├───╮                branch2
+│   o                3-abcdefg
+├───╯
+@                    merge branch2
+├─────╮              branch3
+│     o              4-abcdefg
+├─────╯
+@                    merge branch3
+├───────╮            branch4
+│       o            5-abcdefg
+├───────╯
+@                    merge branch4
+├─────────╮          branch5
+│         o          6-abcdefg
+├─────────╯
+@                    merge branch5
+├───────────╮        branch6
+│           o        7-abcdefg
+├───────────╯
+@                    merge branch6
+├─────────────╮      branch7
+│             o      8-abcdefg
+├─────────────╯
+@                    merge branch7
+├───────────────╮    branch8
+│               o    9-abcdefg
+├───────────────╯
+@                    merge branch8
+╰─────────────────╮  branch9
+                  o  10-abcdefg

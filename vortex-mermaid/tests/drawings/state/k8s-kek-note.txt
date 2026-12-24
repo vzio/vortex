@@ -1,0 +1,15 @@
+         ╭─────╮   ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+         │ KEK │┄┄┄┆ accessed via plugin ┆
+         ╰──┬──╯   └┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+            │
+         encrypts
+            v
+       ╭──────────╮
+       │ DEK_seed │
+       ╰────┬─────╯
+            │
+Encrypted_DEK_seed stored
+            v
+         ╭──────╮
+         │ etcd │
+         ╰──────╯
