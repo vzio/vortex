@@ -59,6 +59,18 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         self
     }
 
+    /// Adds a key to the first group of the help given with [`Self::with_help`].
+    pub fn with_help_key(mut self, keys: &'static str, does: &'static str) -> Self {
+        if let Some((_, group)) = self
+            .help
+            .as_mut()
+            .and_then(|(_, groups)| groups.first_mut())
+        {
+            group.push((keys, does));
+        }
+        self
+    }
+
     /// The key help overlay of the picker: its own keys, then those of every list.
     pub fn key_help(&self) -> crate::ui::keyhelp::KeyHelp {
         let (title, mut groups) = self

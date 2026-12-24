@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -26,6 +26,7 @@ use crate::compositor::{self, Component, Compositor, Event, EventResult};
 use crate::job::{self, Callback};
 use crate::live::{Live, Pending, RepoWatch};
 use crate::ui::{
+    commit_message::{CommitMessage, Shown, Subject},
     overlay::{overlaid, Overlay},
     picker::PickerMode,
     Picker, PickerColumn,
@@ -369,6 +370,8 @@ pub(crate) struct CommitLog {
     lines: Option<LineHistory>,
     /// Where the cursor goes once the rows it wants arrive, after `%` switched the history.
     want: Option<Want>,
+    /// What the popup of the commit's message (`m`) shows, for as long as it is open.
+    message: Option<std::rc::Weak<RefCell<Subject>>>,
 }
 
 /// The commits the cursor and the range were on in the other history, for `%`: the cursor goes
@@ -469,6 +472,7 @@ impl CommitLog {
                     ("S-↓ S-↑", "extend by one commit"),
                     ("A-s", "the whole section"),
                     ("Esc", "collapse the range"),
+                    ("m", "the commit's message"),
                 ];
                 if let Some(history) = &lines {
                     let file = history.mode() == super::line_history::Mode::File;
@@ -539,6 +543,7 @@ impl CommitLog {
             requests,
             lines,
             want: None,
+            message: None,
         };
         log.update_info();
         log
@@ -561,6 +566,7 @@ impl CommitLog {
                 .map(|commit| commit.id.clone()),
             extend: self.selection.extend,
         };
+        let message = self.message.take();
         let query = self.picker.query_line().to_string();
         let mode = self.picker.mode();
         let history = self.lines.as_mut().expect("checked above");
@@ -573,6 +579,7 @@ impl CommitLog {
             .expect("a history switches to a history");
         history.set_shown(true);
         history.keep_other(other);
+        self.message = message;
         self.picker.set_mode(mode);
         if self.picker.query_line() != query {
             self.picker.set_query_line(query, editor);
@@ -876,6 +883,34 @@ impl CommitLog {
         }
     }
 
+    /// What the message of the row under the cursor is about.
+    fn subject(&self) -> Option<Subject> {
+        match &self.picker.selection()?.kind {
+            RowKind::Uncommitted => Some(Subject::Uncommitted),
+            RowKind::Commit(commit) => Some(Subject::Commit(commit.id.clone())),
+            RowKind::Divider(_) => None,
+        }
+    }
+
+    /// `m`: the popup with the message of the commit under the cursor, which follows it.
+    fn open_message(&mut self, editor: &Editor) -> EventResult {
+        let Some(subject) = self.subject() else {
+            return EventResult::Consumed(None);
+        };
+        let shown: Shown = Rc::new(RefCell::new(subject));
+        self.message = Some(Rc::downgrade(&shown));
+        let popup = CommitMessage::new(editor, self.source.cwd.clone(), shown);
+        EventResult::Consumed(Some(popup.push()))
+    }
+
+    /// Tells the popup, which is drawn after the log, where the cursor is.
+    fn update_message(&self) {
+        let shown = self.message.as_ref().and_then(std::rc::Weak::upgrade);
+        if let (Some(shown), Some(subject)) = (shown, self.subject()) {
+            *shown.borrow_mut() = subject;
+        }
+    }
+
     /// Enter on a range of commits: the list of their combined change, or in the line history,
     /// the diff of the file over the range at the lines.
     fn open_range(&self, cx: &mut compositor::Context) {
@@ -977,6 +1012,7 @@ impl Component for CommitLog {
         // the first commit gets the cursor when it arrives
         self.follow_cursor();
         self.update_info();
+        self.update_message();
     }
 
     fn handle_event(&mut self, event: &Event, cx: &mut compositor::Context) -> EventResult {
@@ -991,6 +1027,7 @@ impl Component for CommitLog {
         // a key moves the cursor before the commit it wanted after `%` came
         self.want = None;
         match key {
+            key!('m') if normal => return self.open_message(cx.editor),
             alt!('v') => self.toggle_extend(),
             key!('v') if normal => self.toggle_extend(),
             key!('w') | key!('e') if normal => self.extend_to_section_end(Direction::Forward),
@@ -1236,6 +1273,7 @@ fn commit_changes_picker(
 ) -> Picker<changes::ChangeRow, changes::RowData> {
     let picker_cwd = cwd.clone();
     let past_range = range.clone();
+    let past_ids = range.clone();
     let files = Arc::new(changes::nav_files(&rows));
     let enter = move |cx: &mut compositor::Context, row: &changes::ChangeRow| {
         let cwd = cwd.clone();
@@ -1291,6 +1329,21 @@ fn commit_changes_picker(
             old_path,
         }
     };
+    let ids = (past_ids.oldest.id.clone(), past_ids.newest.id.clone());
+    let message = {
+        let cwd = picker_cwd.clone();
+        move |cx: &mut compositor::Context, _: &changes::ChangeRow| {
+            let (cwd, (oldest, newest)) = (cwd.clone(), ids.clone());
+            cx.jobs.callback(async move {
+                let call = move |editor: &mut Editor, compositor: &mut Compositor| {
+                    if let Some(popup) = CommitMessage::of_range(editor, cwd, &oldest, &newest) {
+                        compositor.replace_or_push(crate::ui::commit_message::ID, popup);
+                    }
+                };
+                Ok(Callback::EditorCompositor(Box::new(call)))
+            });
+        }
+    };
     changes::picker(
         editor,
         picker_cwd,
@@ -1300,4 +1353,6 @@ fn commit_changes_picker(
         open,
         Some(Box::new(source)),
     )
+    .with_normal_key_handler(key!('m'), message)
+    .with_help_key("m", "the commit's message")
 }

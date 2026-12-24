@@ -453,6 +453,7 @@ pub(super) fn key_help() -> crate::ui::keyhelp::KeyHelp {
                 "view",
                 vec![
                     ("t", "side by side or stacked"),
+                    ("m", "the commit's message"),
                     ("q Esc", "close, back to the list"),
                     ("ga", "close, kept in the window's history"),
                     ("?", "these keys"),

@@ -14,6 +14,7 @@ use vortex_view::{align_view, current, Align, Editor, ViewId};
 
 use crate::commands::hunks;
 use crate::compositor::{Compositor, Context, EventResult};
+use crate::ui::commit_message::CommitMessage;
 
 use super::{relative, render::key_help, Confirm, DiffView, Side};
 
@@ -102,6 +103,16 @@ impl DiffView {
             return EventResult::Consumed(None);
         }
         self.step_hunk(forward, editor)
+    }
+
+    /// `m`: the popup with the message of the commit the diff is of.
+    fn open_message(&self, editor: &mut Editor) -> EventResult {
+        let Some((crate::past::Source::Commits { oldest, newest, .. }, cwd)) = &self.past else {
+            editor.set_error("These changes aren't committed yet");
+            return EventResult::Consumed(None);
+        };
+        let popup = CommitMessage::of_range(editor, cwd.clone(), &oldest.id, &newest.id);
+        EventResult::Consumed(popup.map(CommitMessage::push))
     }
 
     /// `n`/`N`: the next or previous hunk. Past the last or first one, the first hunk of the next
@@ -517,6 +528,7 @@ impl DiffView {
             KeyCode::Home => self.scroll_to(0),
             KeyCode::Char('G') | KeyCode::End => self.scroll_to(usize::MAX),
             KeyCode::Char('y') => self.yank_place(editor),
+            KeyCode::Char('m') => return self.open_message(editor),
             KeyCode::Char('n') => return self.step_hunks(count, true, editor),
             KeyCode::Char('N') => return self.step_hunks(count, false, editor),
             KeyCode::Char('s') => self.act(hunks::Op::Stage, false, editor),
