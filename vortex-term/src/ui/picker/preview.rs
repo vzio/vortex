@@ -2,6 +2,7 @@
 
 use crate::{
     compositor::Context,
+    live::Pending,
     ui::{
         document::{render_document, LinePos, TextRenderer},
         text_decorations::DecorationManager,
@@ -12,10 +13,12 @@ use tui::{buffer::Buffer as Surface, widgets::Block};
 
 use tui::widgets::Widget;
 
-use std::{cell::Cell, collections::HashMap, io::Read, path::Path, sync::Arc};
+use std::{cell::Cell, collections::HashMap, io::Read as _, path::Path, sync::Arc};
 
 use vortex_core::{char_idx_at_visual_offset, text_annotations::TextAnnotations};
 use vortex_view::{
+    document::{FileRead, FileReader},
+    editor::FileExplorerConfig,
     graphics::{Margin, Rect},
     view::ViewPosition,
     Document, DocumentId, Editor,
@@ -96,7 +99,78 @@ pub enum CachedPreview {
 pub enum Preview<'picker, 'editor> {
     Cached(&'picker CachedPreview),
     EditorDocument(&'editor Document),
+    /// The disk hasn't answered yet.
+    Reading,
 }
+
+/// What the disk says of a path, read in the background.
+enum Read {
+    File(Box<FileRead>),
+    Directory(Vec<(String, bool)>),
+    /// The start of a binary file.
+    Binary(Vec<u8>),
+    LargeFile,
+    NotFound,
+}
+
+impl Read {
+    fn of(path: &Path, files: FileReader, directories: &FileExplorerConfig) -> Self {
+        Self::try_of(path, files, directories).unwrap_or(Read::NotFound)
+    }
+
+    fn try_of(
+        path: &Path,
+        files: FileReader,
+        directories: &FileExplorerConfig,
+    ) -> std::io::Result<Self> {
+        let metadata = std::fs::metadata(path)?;
+        if metadata.is_dir() {
+            let names = super::super::directory_content(path, directories)
+                .iter()
+                .filter_map(|(file_path, is_dir)| {
+                    let name = file_path
+                        .strip_prefix(path)
+                        .map(|p| Some(p.as_os_str()))
+                        .unwrap_or_else(|_| file_path.file_name())?
+                        .to_string_lossy();
+                    if *is_dir {
+                        Some((format!("{}/", name), true))
+                    } else {
+                        Some((name.into_owned(), false))
+                    }
+                })
+                .collect();
+            return Ok(Read::Directory(names));
+        }
+        if !metadata.is_file() {
+            return Ok(Read::NotFound);
+        }
+        // Up to 1kb tells the content type
+        let mut start = Vec::with_capacity(1024);
+        let mut file = std::fs::File::open(path)?;
+        std::io::Read::by_ref(&mut file)
+            .take(1024)
+            .read_to_end(&mut start)?;
+        if crate::is_binary(&start) {
+            // its start in the hex view, whatever the size (read now, so that the cache keeps no
+            // file open)
+            let rest = BINARY_PREVIEW_BYTES - start.len() as u64;
+            file.take(rest).read_to_end(&mut start)?;
+            return Ok(Read::Binary(start));
+        }
+        if metadata.len() > MAX_FILE_SIZE_FOR_PREVIEW {
+            return Ok(Read::LargeFile);
+        }
+        Ok(files
+            .read(path, None)
+            .map_or(Read::NotFound, |file| Read::File(Box::new(file))))
+    }
+}
+
+/// The file being read for the preview: one at a time, so that going through a list on a slow disk
+/// asks it for what is shown, not for everything passed over.
+#[derive(Default)]
+pub(super) struct PreviewReader(Pending<(Arc<Path>, Read)>);
 
 impl Preview<'_, '_> {
     fn document(&self) -> Option<&Document> {
@@ -133,16 +207,83 @@ impl Preview<'_, '_> {
                 CachedPreview::LargeFile => "<File too large to preview>",
                 CachedPreview::NotFound => "<File not found>",
             },
+            Self::Reading => "<Reading>",
         }
     }
 }
 impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
+    /// Takes the preview that was read, and has the selected item's read if it wasn't.
+    fn read_preview(&mut self, editor: &Editor) {
+        if let Some((path, read)) = self.preview_reader.0.take() {
+            self.add_preview(editor, path, read);
+        }
+        if self.preview_reader.0.is_running() {
+            return;
+        }
+        let path: Arc<Path> = {
+            let Some(current) = self.selection() else {
+                return;
+            };
+            let location = self.file_fn.as_ref().and_then(|file| file(editor, current));
+            let Some((PathOrId::Path(path), _)) = location else {
+                return;
+            };
+            if self.preview_cache.previews.contains_key(path)
+                || editor.document_by_path(path).is_some()
+            {
+                return;
+            }
+            path.into()
+        };
+        let config = editor.config();
+        let files = FileReader::new(&config);
+        let directories = config.file_explorer.clone();
+        let read = self.preview_reader.0.glance(move || {
+            let read = Read::of(&path, files, &directories);
+            (path, read)
+        });
+        if let Some((path, read)) = read {
+            self.add_preview(editor, path, read);
+        }
+    }
+
+    fn add_preview(&mut self, editor: &Editor, path: Arc<Path>, read: Read) {
+        let preview = match read {
+            Read::Directory(names) => CachedPreview::Directory(names),
+            Read::Binary(start) => {
+                let hex = vortex_view::hex::HexBuffer::from_bytes(start);
+                CachedPreview::Binary(Box::new(hex))
+            }
+            Read::LargeFile => CachedPreview::LargeFile,
+            Read::NotFound => CachedPreview::NotFound,
+            Read::File(file) => {
+                let mut doc = Document::from_read(
+                    &path,
+                    *file,
+                    false,
+                    editor.config.clone(),
+                    editor.syn_loader.clone(),
+                );
+                let loader = editor.syn_loader.load();
+                if let Some(language_config) = doc.detect_language_config(&loader) {
+                    doc.language = Some(language_config);
+                    // Asynchronously highlight the new document
+                    vortex_event::send_blocking(&self.preview_highlight_handler, path.clone());
+                }
+                vortex_event::dispatch(crate::events::PreviewDidOpen { doc: &mut doc });
+                CachedPreview::Document(Box::new(doc))
+            }
+        };
+        self.preview_cache.insert(path, preview);
+    }
+
     /// Get (cached) preview for the currently selected item. If a document corresponding
     /// to the path is already open in the editor, it is used instead.
     fn get_preview<'picker, 'editor>(
         &'picker mut self,
         editor: &'editor Editor,
     ) -> Option<(Preview<'picker, 'editor>, Option<(usize, usize)>)> {
+        self.read_preview(editor);
         let current = self.selection()?;
         let (path_or_id, range) = (self.file_fn.as_ref()?)(editor, current)?;
 
@@ -165,81 +306,7 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
                     return Some((Preview::Cached(preview), range));
                 }
 
-                let path: Arc<Path> = path.into();
-                let preview = std::fs::metadata(&path)
-                    .and_then(|metadata| {
-                        if metadata.is_dir() {
-                            let files = super::super::directory_content(&path, editor)?;
-                            let file_names: Vec<_> = files
-                                .iter()
-                                .filter_map(|(file_path, is_dir)| {
-                                    let name = file_path
-                                        .strip_prefix(&path)
-                                        .map(|p| Some(p.as_os_str()))
-                                        .unwrap_or_else(|_| file_path.file_name())?
-                                        .to_string_lossy();
-                                    if *is_dir {
-                                        Some((format!("{}/", name), true))
-                                    } else {
-                                        Some((name.into_owned(), false))
-                                    }
-                                })
-                                .collect();
-                            Ok(CachedPreview::Directory(file_names))
-                        } else if metadata.is_file() {
-                            let is_binary = std::fs::File::open(&path).and_then(|file| {
-                                // Read up to 1kb to detect the content type
-                                let n = file.take(1024).read_to_end(&mut self.read_buffer)?;
-                                let is_binary = crate::is_binary(&self.read_buffer[..n]);
-                                self.read_buffer.clear();
-                                Ok(is_binary)
-                            })?;
-                            // its start in the hex view, whatever the size (read now, so that
-                            // the cache keeps no file open)
-                            if is_binary {
-                                let mut start = Vec::new();
-                                std::fs::File::open(&path)?
-                                    .take(BINARY_PREVIEW_BYTES)
-                                    .read_to_end(&mut start)?;
-                                let hex = vortex_view::hex::HexBuffer::from_bytes(start);
-                                return Ok(CachedPreview::Binary(Box::new(hex)));
-                            }
-                            if metadata.len() > MAX_FILE_SIZE_FOR_PREVIEW {
-                                return Ok(CachedPreview::LargeFile);
-                            }
-                            let mut doc = Document::open(
-                                &path,
-                                None,
-                                false,
-                                editor.config.clone(),
-                                editor.syn_loader.clone(),
-                            )
-                            .or(Err(std::io::Error::new(
-                                std::io::ErrorKind::NotFound,
-                                "Cannot open document",
-                            )))?;
-                            let loader = editor.syn_loader.load();
-                            if let Some(language_config) = doc.detect_language_config(&loader) {
-                                doc.language = Some(language_config);
-                                // Asynchronously highlight the new document
-                                vortex_event::send_blocking(
-                                    &self.preview_highlight_handler,
-                                    path.clone(),
-                                );
-                            }
-                            vortex_event::dispatch(crate::events::PreviewDidOpen { doc: &mut doc });
-                            Ok(CachedPreview::Document(Box::new(doc)))
-                        } else {
-                            Err(std::io::Error::new(
-                                std::io::ErrorKind::NotFound,
-                                "Neither a dir, nor a file",
-                            ))
-                        }
-                    })
-                    .unwrap_or(CachedPreview::NotFound);
-                self.preview_cache.insert(path.clone(), preview);
-                let (_, preview) = self.preview_cache.show(&path).unwrap();
-                Some((Preview::Cached(preview), range))
+                Some((Preview::Reading, range))
             }
             PathOrId::Id(id) => {
                 let doc = editor.documents.get(&id).unwrap();

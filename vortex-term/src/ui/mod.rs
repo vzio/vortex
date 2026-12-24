@@ -14,6 +14,7 @@ pub mod markdown;
 pub mod menu;
 pub mod modebar;
 pub mod overlay;
+mod path_completion;
 pub mod picker;
 pub mod popup;
 pub mod prompt;
@@ -44,18 +45,6 @@ use vortex_view::Editor;
 
 use std::path::Path;
 use std::{error::Error, path::PathBuf};
-
-struct Utf8PathBuf {
-    path: String,
-    is_dir: bool,
-    is_symlink: bool,
-}
-
-impl AsRef<str> for Utf8PathBuf {
-    fn as_ref(&self) -> &str {
-        &self.path
-    }
-}
 
 pub fn prompt(
     cx: &mut crate::commands::Context,
@@ -225,45 +214,11 @@ pub struct FilePickerData {
 type FilePicker = Picker<PathBuf, FilePickerData>;
 
 pub fn file_picker(editor: &Editor, root: PathBuf) -> FilePicker {
-    use ignore::WalkBuilder;
-    use std::time::Instant;
-
-    let config = editor.config();
+    let config = editor.config().file_picker.clone();
     let data = FilePickerData {
         root: root.clone(),
         directory_style: editor.theme.get("ui.text.directory"),
     };
-
-    let now = Instant::now();
-
-    let dedup_symlinks = config.file_picker.deduplicate_links;
-    let absolute_root = root.canonicalize().unwrap_or_else(|_| root.clone());
-
-    let mut walk_builder = WalkBuilder::new(&root);
-
-    let mut files = walk_builder
-        .hidden(config.file_picker.hidden)
-        .parents(config.file_picker.parents)
-        .ignore(config.file_picker.ignore)
-        .follow_links(config.file_picker.follow_symlinks)
-        .git_ignore(config.file_picker.git_ignore)
-        .git_global(config.file_picker.git_global)
-        .git_exclude(config.file_picker.git_exclude)
-        .sort_by_file_name(|name1, name2| name1.cmp(name2))
-        .max_depth(config.file_picker.max_depth)
-        .filter_entry(move |entry| filter_picker_entry(entry, &absolute_root, dedup_symlinks))
-        .add_custom_ignore_filename(vortex_loader::config_dir().join("ignore"))
-        .add_custom_ignore_filename(".vortex/ignore")
-        .types(get_excluded_types())
-        .build()
-        .filter_map(|entry| {
-            let entry = entry.ok()?;
-            if !entry.path().is_file() {
-                return None;
-            }
-            Some(entry.into_path())
-        });
-    log::debug!("file_picker init {:?}", Instant::now().duration_since(now));
 
     let columns = [PickerColumn::new(
         "path",
@@ -285,7 +240,7 @@ pub fn file_picker(editor: &Editor, root: PathBuf) -> FilePicker {
         },
     )];
     let picker = Picker::new(columns, 0, [], data, move |cx, path: &PathBuf, action| {
-        if let Err(e) = cx.editor.open(path, action) {
+        if let Err(e) = crate::opening::open(cx.editor, path, action, |_, _| ()) {
             let err = if let Some(err) = e.source() {
                 format!("{}", err)
             } else {
@@ -296,35 +251,69 @@ pub fn file_picker(editor: &Editor, root: PathBuf) -> FilePicker {
     })
     .with_preview(|_editor, path| Some((path.as_path().into(), None)));
     let injector = picker.injector();
-    let timeout = std::time::Instant::now() + std::time::Duration::from_millis(30);
-
-    let mut hit_timeout = false;
-    for file in &mut files {
-        if injector.push(file).is_err() {
-            break;
-        }
-        if std::time::Instant::now() >= timeout {
-            hit_timeout = true;
-            break;
-        }
-    }
-    if hit_timeout {
-        std::thread::spawn(move || {
-            for file in files {
-                if injector.push(file).is_err() {
-                    break;
-                }
-            }
-        });
-    }
+    fill(injector, move || files_of(&root, &config));
     picker
+}
+
+/// Fills a picker in the background, a disk may be slow. The items of a small folder are there
+/// when this returns.
+fn fill<T, D, I>(injector: picker::Injector<T, D>, items: impl FnOnce() -> I + Send + 'static)
+where
+    T: Send + Sync + 'static,
+    D: Send + Sync + 'static,
+    I: Iterator<Item = T>,
+{
+    let (filling, filled) = std::sync::mpsc::channel::<()>();
+    tokio::task::spawn_blocking(move || {
+        let _filling = filling;
+        for item in items() {
+            if injector.push(item).is_err() {
+                break;
+            }
+        }
+    });
+    // (an error: it is done, or it takes longer)
+    let _ = filled.recv_timeout(crate::live::GLANCE);
+}
+
+/// The files of the file picker in `root`, read as they are taken.
+fn files_of(
+    root: &Path,
+    config: &vortex_view::editor::FilePickerConfig,
+) -> impl Iterator<Item = PathBuf> {
+    let dedup_symlinks = config.deduplicate_links;
+    let absolute_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+
+    ignore::WalkBuilder::new(root)
+        .hidden(config.hidden)
+        .parents(config.parents)
+        .ignore(config.ignore)
+        .follow_links(config.follow_symlinks)
+        .git_ignore(config.git_ignore)
+        .git_global(config.git_global)
+        .git_exclude(config.git_exclude)
+        .sort_by_file_name(|name1, name2| name1.cmp(name2))
+        .max_depth(config.max_depth)
+        .filter_entry(move |entry| filter_picker_entry(entry, &absolute_root, dedup_symlinks))
+        .add_custom_ignore_filename(vortex_loader::config_dir().join("ignore"))
+        .add_custom_ignore_filename(".vortex/ignore")
+        .types(get_excluded_types())
+        .build()
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            if !entry.path().is_file() {
+                return None;
+            }
+            Some(entry.into_path())
+        })
 }
 
 type FileExplorer = Picker<(PathBuf, bool), (PathBuf, Style)>;
 
-pub fn file_explorer(root: PathBuf, editor: &Editor) -> Result<FileExplorer, std::io::Error> {
+pub fn file_explorer(root: PathBuf, editor: &Editor) -> FileExplorer {
     let directory_style = editor.theme.get("ui.text.directory");
-    let directory_content = directory_content(&root, editor)?;
+    let config = editor.config().file_explorer.clone();
+    let read = root.clone();
 
     let columns = [PickerColumn::new(
         "path",
@@ -340,7 +329,7 @@ pub fn file_explorer(root: PathBuf, editor: &Editor) -> Result<FileExplorer, std
     let picker = Picker::new(
         columns,
         0,
-        directory_content,
+        [],
         (root, directory_style),
         move |cx, (path, is_dir): &(PathBuf, bool), action| {
             if *is_dir {
@@ -348,14 +337,13 @@ pub fn file_explorer(root: PathBuf, editor: &Editor) -> Result<FileExplorer, std
                 let callback = Box::pin(async move {
                     let call: Callback =
                         Callback::EditorCompositor(Box::new(move |editor, compositor| {
-                            if let Ok(picker) = file_explorer(new_root, editor) {
-                                compositor.push(Box::new(overlay::overlaid(picker)));
-                            }
+                            let picker = file_explorer(new_root, editor);
+                            compositor.push(Box::new(overlay::overlaid(picker)));
                         }));
                     Ok(call)
                 });
                 cx.jobs.callback(callback);
-            } else if let Err(e) = cx.editor.open(path, action) {
+            } else if let Err(e) = crate::opening::open(cx.editor, path, action, |_, _| ()) {
                 let err = if let Some(err) = e.source() {
                     format!("{}", err)
                 } else {
@@ -366,25 +354,28 @@ pub fn file_explorer(root: PathBuf, editor: &Editor) -> Result<FileExplorer, std
         },
     )
     .with_preview(|_editor, (path, _is_dir)| Some((path.as_path().into(), None)));
-
-    Ok(picker)
+    fill(picker.injector(), move || {
+        directory_content(&read, &config).into_iter()
+    });
+    picker
 }
 
-fn directory_content(root: &Path, editor: &Editor) -> Result<Vec<(PathBuf, bool)>, std::io::Error> {
+fn directory_content(
+    root: &Path,
+    config: &vortex_view::editor::FileExplorerConfig,
+) -> Vec<(PathBuf, bool)> {
     use ignore::WalkBuilder;
-
-    let config = editor.config();
 
     let mut walk_builder = WalkBuilder::new(root);
 
     let mut content: Vec<(PathBuf, bool)> = walk_builder
-        .hidden(config.file_explorer.hidden)
-        .parents(config.file_explorer.parents)
-        .ignore(config.file_explorer.ignore)
-        .follow_links(config.file_explorer.follow_symlinks)
-        .git_ignore(config.file_explorer.git_ignore)
-        .git_global(config.file_explorer.git_global)
-        .git_exclude(config.file_explorer.git_exclude)
+        .hidden(config.hidden)
+        .parents(config.parents)
+        .ignore(config.ignore)
+        .follow_links(config.follow_symlinks)
+        .git_ignore(config.git_ignore)
+        .git_global(config.git_global)
+        .git_exclude(config.git_exclude)
         .max_depth(Some(1))
         .add_custom_ignore_filename(vortex_loader::config_dir().join("ignore"))
         .add_custom_ignore_filename(".vortex/ignore")
@@ -396,7 +387,7 @@ fn directory_content(root: &Path, editor: &Editor) -> Result<Vec<(PathBuf, bool)
                     let path = entry.path();
                     let is_dir = path.is_dir();
                     let mut path = path.to_path_buf();
-                    if is_dir && path != root && config.file_explorer.flatten_dirs {
+                    if is_dir && path != root && config.flatten_dirs {
                         while let Some(single_child_directory) = get_child_if_single_dir(&path) {
                             path = single_child_directory;
                         }
@@ -414,7 +405,7 @@ fn directory_content(root: &Path, editor: &Editor) -> Result<Vec<(PathBuf, bool)
         content.insert(0, (root.join(".."), true));
     }
 
-    Ok(content)
+    content
 }
 
 fn get_child_if_single_dir(path: &Path) -> Option<PathBuf> {
@@ -429,7 +420,7 @@ fn get_child_if_single_dir(path: &Path) -> Option<PathBuf> {
 }
 
 pub mod completers {
-    use super::Utf8PathBuf;
+    use super::path_completion::{self, Wanted};
     use crate::ui::prompt::Completion;
     use std::borrow::Cow;
     use std::collections::BTreeSet;
@@ -566,13 +557,7 @@ pub mod completers {
         input: &str,
         git_ignore: bool,
     ) -> Vec<Completion> {
-        filename_impl(editor, input, git_ignore, |entry| {
-            if entry.path().is_dir() {
-                FileMatch::AcceptIncomplete
-            } else {
-                FileMatch::Accept
-            }
-        })
+        path_completion::complete(editor, input, git_ignore, Wanted::File)
     }
 
     pub fn language(editor: &Editor, input: &str) -> Vec<Completion> {
@@ -615,144 +600,7 @@ pub mod completers {
         input: &str,
         git_ignore: bool,
     ) -> Vec<Completion> {
-        filename_impl(editor, input, git_ignore, |entry| {
-            if entry.path().is_dir() {
-                FileMatch::Accept
-            } else {
-                FileMatch::Reject
-            }
-        })
-    }
-
-    #[derive(Copy, Clone, PartialEq, Eq)]
-    enum FileMatch {
-        /// Entry should be ignored
-        Reject,
-        /// Entry is usable but can't be the end (for instance if the entry is a directory and we
-        /// try to match a file)
-        AcceptIncomplete,
-        /// Entry is usable and can be the end of the match
-        Accept,
-    }
-
-    // TODO: we could return an iter/lazy thing so it can fetch as many as it needs.
-    fn filename_impl<F>(
-        editor: &Editor,
-        input: &str,
-        git_ignore: bool,
-        filter_fn: F,
-    ) -> Vec<Completion>
-    where
-        F: Fn(&ignore::DirEntry) -> FileMatch,
-    {
-        // Rust's filename handling is really annoying.
-
-        use ignore::WalkBuilder;
-        use std::path::Path;
-
-        let is_tilde = input == "~";
-        let path = vortex_stdx::path::expand_tilde(Path::new(input));
-
-        let (dir, file_name) = if input.ends_with(std::path::MAIN_SEPARATOR) {
-            (path, None)
-        } else {
-            let is_period = (input.ends_with((format!("{}.", std::path::MAIN_SEPARATOR)).as_str())
-                && input.len() > 2)
-                || input == ".";
-            let file_name = if is_period {
-                Some(String::from("."))
-            } else {
-                path.file_name()
-                    .and_then(|file| file.to_str().map(|path| path.to_owned()))
-            };
-
-            let path = if is_period {
-                path
-            } else {
-                match path.parent() {
-                    Some(path) if !path.as_os_str().is_empty() => Cow::Borrowed(path),
-                    // Path::new("h")'s parent is Some("")...
-                    _ => Cow::Owned(vortex_stdx::env::current_working_dir()),
-                }
-            };
-
-            (path, file_name)
-        };
-
-        let end = input.len()..;
-
-        let files = WalkBuilder::new(&dir)
-            .hidden(false)
-            .follow_links(false) // We're scanning over depth 1
-            .git_ignore(git_ignore)
-            .max_depth(Some(1))
-            .build()
-            .filter_map(|file| {
-                file.ok().and_then(|entry| {
-                    let fmatch = filter_fn(&entry);
-
-                    if fmatch == FileMatch::Reject {
-                        return None;
-                    }
-
-                    let path = entry.path();
-                    let is_dir = path.is_dir();
-                    let file_type = entry.file_type();
-                    let is_symlink = file_type.is_some_and(|ft| ft.is_symlink());
-                    let mut path = if is_tilde {
-                        // if it's a single tilde an absolute path is displayed so that when `TAB` is pressed on
-                        // one of the directories the tilde will be replaced with a valid path not with a relative
-                        // home directory name.
-                        // ~ -> <TAB> -> /home/user
-                        // ~/ -> <TAB> -> ~/first_entry
-                        path.to_path_buf()
-                    } else {
-                        path.strip_prefix(&dir).unwrap_or(path).to_path_buf()
-                    };
-
-                    if fmatch == FileMatch::AcceptIncomplete {
-                        path.push("");
-                    }
-
-                    let path = path.into_os_string().into_string().ok()?;
-                    Some(Utf8PathBuf {
-                        path,
-                        is_dir,
-                        is_symlink,
-                    })
-                })
-            }) // TODO: unwrap or skip
-            .filter(|path| !path.path.is_empty());
-
-        let directory_color = editor.theme.get("ui.text.directory");
-        let symlink_color = editor.theme.get("ui.text.symlink");
-
-        let style_from_file = |file: Utf8PathBuf| {
-            if file.is_symlink {
-                Span::styled(file.path, symlink_color)
-            } else if file.is_dir {
-                Span::styled(file.path, directory_color)
-            } else {
-                Span::raw(file.path)
-            }
-        };
-
-        // if empty, return a list of dirs and files in current dir
-        if let Some(file_name) = file_name {
-            let range = (input.len().saturating_sub(file_name.len()))..;
-            fuzzy_match(&file_name, files, true)
-                .into_iter()
-                .map(|(name, _)| (range.clone(), style_from_file(name)))
-                .collect()
-
-            // TODO: complete to longest common match
-        } else {
-            let mut files: Vec<_> = files
-                .map(|file| (end.clone(), style_from_file(file)))
-                .collect();
-            files.sort_unstable_by(|(_, path1), (_, path2)| path1.content.cmp(&path2.content));
-            files
-        }
+        path_completion::complete(editor, input, git_ignore, Wanted::Directory)
     }
 
     pub fn register(editor: &Editor, input: &str) -> Vec<Completion> {

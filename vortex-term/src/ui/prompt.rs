@@ -1,6 +1,8 @@
 use crate::compositor::{Component, Compositor, Context, Event, EventResult};
+use crate::ui::path_completion::{Listing, Listings};
 use crate::{alt, ctrl, key, shift, ui};
 use arc_swap::ArcSwap;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::{borrow::Cow, ops::RangeFrom};
 use tui::buffer::Buffer as Surface;
@@ -39,6 +41,8 @@ pub struct Prompt {
     truncate_end: bool,
     // ---
     completion: Vec<Completion>,
+    /// The directory whose names the completions are.
+    listing: Option<Rc<Listing>>,
     selection: Option<usize>,
     history_register: Option<char>,
     history_pos: Option<usize>,
@@ -95,6 +99,7 @@ impl Prompt {
             truncate_start: false,
             truncate_end: false,
             completion: Vec::new(),
+            listing: None,
             selection: None,
             history_register,
             history_pos: None,
@@ -157,6 +162,7 @@ impl Prompt {
     pub fn recalculate_completion(&mut self, editor: &Editor) {
         self.exit_selection();
         self.completion = (self.completion_fn)(editor, &self.line);
+        self.listing = Listings::keep(editor);
     }
 
     /// Compute the cursor position after applying movement
@@ -402,6 +408,10 @@ const BASE_WIDTH: u16 = 30;
 
 impl Prompt {
     pub fn render_prompt(&mut self, area: Rect, surface: &mut Surface, cx: &mut Context) {
+        // (not under a completion that is chosen)
+        if self.selection.is_none() && self.listing.as_ref().is_some_and(|of| of.changed()) {
+            self.recalculate_completion(cx.editor);
+        }
         let theme = &cx.editor.theme;
         let prompt_color = theme.get("ui.text");
         let completion_color = theme.get("ui.menu");

@@ -11,6 +11,12 @@ use std::{
     },
 };
 
+/// How many threads match the items of a picker, or find them. A core is left for the editor:
+/// matching hundreds of thousands of items would otherwise hold it up at every key.
+pub fn threads() -> usize {
+    std::thread::available_parallelism().map_or(1, |cores| cores.get().max(2) - 1)
+}
+
 /// What the matcher calls from its own threads when it has new results.
 pub(super) fn redraw_notifier() -> Arc<dyn Fn() + Sync + Send> {
     // With the `integration` feature the event system keeps one set of globals for each Tokio
@@ -64,6 +70,31 @@ impl<I, D> Clone for Injector<I, D> {
             picker_version: self.picker_version.clone(),
             _redraw: vortex_event::RequestRedrawOnDrop,
         }
+    }
+}
+
+/// Makes the items of a picker on any thread, for [`super::Picker::show`]: what
+/// [`super::Picker::replace_items`] does at once, when there are too many for a frame.
+pub struct Filler<T, D> {
+    pub(super) columns: Arc<[Column<T, D>]>,
+    pub(super) editor_data: Arc<D>,
+}
+
+/// Items ready to be shown in a picker, see [`Filler`].
+pub struct Filled<T: Send + Sync + 'static>(pub(super) nucleo::Nucleo<T>);
+
+impl<T: Send + Sync + 'static, D> Filler<T, D> {
+    pub fn fill(&self, items: impl IntoIterator<Item = T>) -> Filled<T> {
+        let columns = self.columns.iter().filter(|column| column.filter).count();
+        let config = nucleo::Config::DEFAULT;
+        let mut matcher =
+            nucleo::Nucleo::new(config, redraw_notifier(), Some(threads()), columns as u32);
+        let injector = matcher.injector();
+        for item in items {
+            inject_nucleo_item(&injector, &self.columns, item, &self.editor_data);
+        }
+        while matcher.tick(100).running {}
+        Filled(matcher)
     }
 }
 

@@ -122,12 +122,17 @@ workspace](search.md#searching-the-workspace).
 server provides symbols. With a language server, `space S` sends what you type for the name to the
 server, which decides what matches.
 
+## Reading in the background
+
+The files of a file picker and the directory of `space .` are read in the background. The picker
+opens at once, rows appear as they are read, and you can type meanwhile.
+
 ## The preview
 
 The preview shows the selected entry, at the line it refers to. It is shown when the picker is more
 than 72 columns wide, and `C-t` hides it. An open buffer is previewed with its unsaved changes, a
 folder as its list of entries, and a binary file as a hex dump of its start. Files over 10 MiB are
-not previewed.
+not previewed. A preview is read in the background, and shows `<Reading>` until it is there.
 
 ## Which files the file picker lists
 
@@ -177,7 +182,8 @@ commands. A count or a register typed before `space ?` applies to the command yo
 `:` opens the command line, where typed commands such as `:write` and `:open` run. Searches and
 other commands that ask for text use the same kind of prompt. While you type a command, its
 description, short names and options are shown above the line. `tab` completes command names,
-options, file names and more.
+options, file names and more. The directory of a path is read in the background, and its names
+appear when they are there.
 
 ```text
 :write --no-format notes.txt
@@ -275,4 +281,5 @@ reads the arguments after the command name as JSON values.
 ## Limitations
 
 - The preview cannot be scrolled.
-- A picker with more than a million entries is not reopened by `space '`.
+- A picker that you close while its files are still being listed has only the entries that it had by
+  then when you reopen it with `space '`.

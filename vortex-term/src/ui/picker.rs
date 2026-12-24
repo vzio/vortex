@@ -1,3 +1,4 @@
+mod free;
 mod handlers;
 mod injector;
 mod options;
@@ -23,6 +24,7 @@ use vortex_event::AsyncHook;
 
 use std::{
     borrow::Cow,
+    mem::ManuallyDrop,
     path::Path,
     sync::{
         atomic::{self, AtomicUsize},
@@ -40,12 +42,14 @@ use vortex_view::{
     Editor,
 };
 
+use self::free::{free, Retired};
 pub use self::handlers::PickerLookup;
 use self::handlers::{DynamicQueryChange, PreviewHighlightHandler};
+pub use self::injector::threads;
 use self::injector::{inject_nucleo_item, redraw_notifier};
-pub use self::injector::{Column, Injector, InjectorShutdown, ShutdownWatch};
-use self::preview::PreviewCache;
+pub use self::injector::{Column, Filled, Filler, Injector, InjectorShutdown, ShutdownWatch};
 pub use self::preview::{CachedPreview, FileLocation, PathOrId, Preview};
+use self::preview::{PreviewCache, PreviewReader};
 use self::rows::{ListedRow, Preferred};
 
 /// The mode of a picker that has modes, see [`Picker::with_modes`].
@@ -77,7 +81,10 @@ pub struct Picker<T: 'static + Send + Sync, D: 'static> {
     primary_column: usize,
     editor_data: Arc<D>,
     version: Arc<AtomicUsize>,
-    matcher: Nucleo<T>,
+    /// Dropped by [`Drop`], in the background if it has many items.
+    matcher: ManuallyDrop<Nucleo<T>>,
+    /// The items it was restarted without.
+    retired: Retired<T>,
 
     /// Current height of the completions box
     completion_height: u16,
@@ -102,7 +109,7 @@ pub struct Picker<T: 'static + Send + Sync, D: 'static> {
     pub truncate_start: bool,
     /// Caches paths to documents
     preview_cache: PreviewCache,
-    read_buffer: Vec<u8>,
+    preview_reader: PreviewReader,
     /// Given an item in the picker, return the file path and line number to display.
     file_fn: Option<FileCallback<T>>,
     /// Draws the preview instead of showing a file, see [`Picker::with_drawn_preview`].
@@ -166,7 +173,12 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         let columns: Arc<[_]> = columns.into_iter().collect();
         let matcher_columns = columns.iter().filter(|col| col.filter).count() as u32;
         assert!(matcher_columns > 0);
-        let matcher = Nucleo::new(Config::DEFAULT, redraw_notifier(), None, matcher_columns);
+        let matcher = Nucleo::new(
+            Config::DEFAULT,
+            redraw_notifier(),
+            Some(threads()),
+            matcher_columns,
+        );
         let streamer = Injector {
             dst: matcher.injector(),
             columns,
@@ -196,7 +208,12 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
             .filter(|col: &&Column<T, D>| col.filter)
             .count() as u32;
         assert!(matcher_columns > 0);
-        let matcher = Nucleo::new(Config::DEFAULT, redraw_notifier(), None, matcher_columns);
+        let matcher = Nucleo::new(
+            Config::DEFAULT,
+            redraw_notifier(),
+            Some(threads()),
+            matcher_columns,
+        );
         let injector = matcher.injector();
         for item in options {
             inject_nucleo_item(&injector, &columns, item, &editor_data);
@@ -238,7 +255,8 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         Self {
             columns,
             primary_column: default_column,
-            matcher,
+            matcher: ManuallyDrop::new(matcher),
+            retired: Retired::default(),
             editor_data,
             version,
             cursor: 0,
@@ -253,7 +271,7 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
             completion_height: 0,
             widths,
             preview_cache: PreviewCache::default(),
-            read_buffer: Vec::with_capacity(1024),
+            preview_reader: PreviewReader::default(),
             file_fn: None,
             draw_preview: None,
             preview_highlight_handler: PreviewHighlightHandler::<T, D>::default().spawn(),
@@ -291,6 +309,7 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
     /// than a frame.
     pub fn replace_items(&mut self, items: impl IntoIterator<Item = T>, selected: u32) {
         // Not clearing the snapshot here would keep the old items on screen until the matcher ran.
+        self.retired.hold(&self.matcher);
         self.matcher.restart(true);
         if let Some(dividers) = &mut self.dividers {
             dividers.scanned = 0;
@@ -304,7 +323,27 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         }
         self.cursor = selected.min(count.saturating_sub(1));
         self.matcher.tick(10);
+        self.retired.free(&self.matcher);
         // the rows of the new items, for the owner looking for one of them right away
+        self.update_order();
+    }
+
+    /// What makes many items on another thread, for [`Self::show`].
+    pub fn filler(&self) -> Filler<T, D> {
+        Filler {
+            columns: self.columns.clone(),
+            editor_data: self.editor_data.clone(),
+        }
+    }
+
+    /// Like [`Self::replace_items`], with items that a [`Filler`] made.
+    pub fn show(&mut self, Filled(matcher): Filled<T>, selected: u32) {
+        if let Some(dividers) = &mut self.dividers {
+            dividers.scanned = 0;
+            dividers.count = 0;
+        }
+        self.cursor = selected.min(matcher.snapshot().item_count().saturating_sub(1));
+        free(std::mem::replace(&mut *self.matcher, matcher));
         self.update_order();
     }
 
@@ -450,25 +489,15 @@ impl<I: 'static + Send + Sync, D: 'static + Send + Sync> Component for Picker<I,
         };
 
         let close_fn = |picker: &mut Self| {
-            // if the picker is very large don't store it as last_picker to avoid
-            // excessive memory consumption
-            let callback: compositor::Callback =
-                if picker.matcher.snapshot().item_count() > 1_000_000 {
-                    Box::new(|compositor: &mut Compositor, _ctx| {
-                        // remove the layer
-                        compositor.pop();
-                    })
-                } else {
-                    // stop streaming in new items in the background, really we should
-                    // be restarting the stream somehow once the picker gets
-                    // reopened instead (like for an FS crawl) that would also remove the
-                    // need for the special case above but that is pretty tricky
-                    picker.version.fetch_add(1, atomic::Ordering::Relaxed);
-                    Box::new(|compositor: &mut Compositor, _ctx| {
-                        // remove the layer
-                        compositor.last_picker = compositor.pop();
-                    })
-                };
+            // Stop streaming in new items in the background: really we should be restarting the
+            // stream somehow once the picker gets reopened instead (like for an FS crawl) but
+            // that is pretty tricky.
+            picker.version.fetch_add(1, atomic::Ordering::Relaxed);
+            let callback: compositor::Callback = Box::new(|compositor: &mut Compositor, _ctx| {
+                // remove the layer, and keep it for `last_picker`, whatever its size: the next
+                // picker takes its place
+                compositor.last_picker = compositor.pop();
+            });
             let Some(queue) = picker.after_close.clone() else {
                 return EventResult::Consumed(Some(callback));
             };
@@ -637,10 +666,13 @@ impl<I: 'static + Send + Sync, D: 'static + Send + Sync> Component for Picker<I,
         Some(ID)
     }
 }
+
 impl<T: 'static + Send + Sync, D> Drop for Picker<T, D> {
     fn drop(&mut self) {
         // ensure we cancel any ongoing background threads streaming into the picker
         self.version.fetch_add(1, atomic::Ordering::Relaxed);
+        // SAFETY: the matcher isn't used after this, the picker is being dropped.
+        free(unsafe { ManuallyDrop::take(&mut self.matcher) });
     }
 }
 
