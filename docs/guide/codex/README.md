@@ -153,7 +153,8 @@ The [Index](the-index.md#keys) and the [Atlas](atlas.md#keys) have keys of their
 not looked at. A name is enough: `http` finds `http.rs`. When several have the same name, the
 completion shows their paths. A path, or the end of one, is found too: `net/http.rs`,
 `src/net/http.rs > get`. When nothing has the name, the prompt says so, and how much is
-read if Codex is not done. A package is known once an import of it is resolved.
+read if Codex is not done. A package is known once an import of it is resolved, and is found by the
+name that the import has, too.
 
 The line above the statusline describes the item under the cursor: its name and path, its lines of
 code, its imports, or its callers and callees, and its signature. It says

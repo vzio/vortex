@@ -796,3 +796,36 @@ fn a_package_asked_again_keeps_what_it_has_until_the_answer_is_better() {
     assert_eq!(docs(&model), [Some("A map.".to_string())]);
     assert_eq!(model.offering(serde), &Offering::Ready);
 }
+
+#[test]
+fn a_package_is_found_by_the_name_that_the_code_gives_it() {
+    let mut model = model();
+    symbols(&mut model, "src/a.rs", vec![member("config", 0, 1)]);
+    let a = model.file(Path::new("src/a.rs")).unwrap();
+    let names = ["lru/v2@v2.0.7", "some-diff-0.2.0", "two@1.0.0", "two@2.0.0"];
+    let package = |name: &str| Target::Dependency {
+        name: name.into(),
+        part: None,
+    };
+    model.apply(Update::Related {
+        file: PathBuf::from("src/a.rs"),
+        generation: model.state(a).unwrap().generation,
+        symbol: (0, 3),
+        relation: Relation::TypeDefinition,
+        places: Vec::new(),
+        outside: names.into_iter().map(package).collect(),
+        first: true,
+        done: true,
+        error: None,
+    });
+    let found = |name: &str| Some(model.node(model.package(name)?).name.clone());
+    for name in ["lru/v2@v2.0.7", "lru/v2", "lru", "host.org/some/lru/v2"] {
+        assert_eq!(found(name).as_deref(), Some("lru/v2@v2.0.7"), "{name}");
+    }
+    assert_eq!(found("some-diff").as_deref(), Some("some-diff-0.2.0"));
+    assert_eq!(found("two@1.0.0").as_deref(), Some("two@1.0.0"));
+    // either: not a guess
+    assert_eq!(found("two"), None);
+    assert_eq!(found("lr"), None);
+    assert_eq!(found("glru/v2"), None);
+}

@@ -108,6 +108,18 @@ pub(super) fn candidates(session: &Session, query: &str) -> Vec<Candidate> {
             }
         }
     }
+    // a package as the code imports it
+    if let Some(&id) = model.package(&query).and_then(|id| map.to_graph.get(&id)) {
+        if !found.iter().any(|(_, _, one)| one.found == Found::Node(id)) {
+            let name = map.graph.node(id).name.clone();
+            let candidate = Candidate {
+                found: Found::Node(id),
+                name,
+                path: map.graph.path(id),
+            };
+            found.push((0, std::cmp::Reverse(0), candidate));
+        }
+    }
     // (the hash map gives the files in any order: the path decides between equals)
     found.sort_by(|a, b| {
         (a.0, a.1, a.2.path.len(), &a.2.path).cmp(&(b.0, b.1, b.2.path.len(), &b.2.path))

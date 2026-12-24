@@ -110,7 +110,9 @@ Available (16)
 ```
 
 `ret` on a used part asks the language server for its documentation. No network is used.
-`:codex-browse PACKAGE` opens a package directly, with the cursor in Available. If Codex does not
+`:codex-browse PACKAGE` opens a package directly, with the cursor in Available. The name may leave
+out the version, or be the one that an import has: `golang-lru/v2` and
+`github.com/hashicorp/golang-lru/v2` both find `golang-lru/v2@v2.0.7`. If Codex does not
 know it yet, you see the dependencies of the current file until an answer names the package.
 
 ### What a package offers
