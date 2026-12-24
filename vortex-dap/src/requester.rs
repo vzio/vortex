@@ -16,7 +16,10 @@ use std::{
     },
     time::Duration,
 };
-use tokio::{sync::mpsc::UnboundedSender, time::timeout};
+use tokio::{
+    sync::{mpsc::UnboundedSender, Mutex, OwnedMutexGuard},
+    time::timeout,
+};
 use vortex_dap_types::*;
 
 /// The answer to `readMemory`: `data` starts at `address`, and `unreadable` bytes after it
@@ -65,6 +68,8 @@ pub struct Requester {
     supports_configuration_done: bool,
     /// The program was last resumed by a step, not by a `continue`.
     stepping: Arc<AtomicBool>,
+    /// Held by who reads or writes the variables of a frame: [`Requester::hold_frame`].
+    frame: Arc<Mutex<()>>,
 }
 
 /// Deserializes the body of a response.
@@ -94,6 +99,7 @@ impl Requester {
         request_counter: Arc<AtomicU64>,
         supports_configuration_done: bool,
         stepping: Arc<AtomicBool>,
+        frame: Arc<Mutex<()>>,
     ) -> Self {
         Self {
             id,
@@ -101,7 +107,16 @@ impl Requester {
             request_counter,
             supports_configuration_done,
             stepping,
+            frame,
         }
+    }
+
+    /// Waits until nobody else reads the variables of a frame, and keeps them out while the guard
+    /// lives. The references of a frame's scopes may stand for the frame whose `scopes` were asked
+    /// last (lldb-dap numbers them the same in every frame), so `scopes` and what is asked of its
+    /// references go together, with nothing about another frame in between.
+    pub async fn hold_frame(&self) -> OwnedMutexGuard<()> {
+        self.frame.clone().lock_owned().await
     }
 
     /// Whether the program was last resumed by a step.
@@ -665,6 +680,7 @@ mod tests {
             tx,
             Arc::new(AtomicU64::new(0)),
             true,
+            Arc::default(),
             Arc::default(),
         );
         (requester, rx)

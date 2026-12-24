@@ -32,6 +32,28 @@ pub struct Response {
     pub body: Option<Value>,
 }
 
+impl Response {
+    /// Why the request failed, in the adapter's words: its message, the error of the body with its
+    /// variables filled in, or the body's own message (lldb-dap's).
+    fn reason(&self) -> Option<String> {
+        if let Some(message) = self.message.as_ref().filter(|message| !message.is_empty()) {
+            return Some(message.clone());
+        }
+        let body = self.body.as_ref()?;
+        if let Some(format) = body.pointer("/error/format").and_then(Value::as_str) {
+            let mut text = format.to_owned();
+            let variables = body.pointer("/error/variables").and_then(Value::as_object);
+            for (name, value) in variables.into_iter().flatten() {
+                let value = value.as_str().unwrap_or_default();
+                text = text.replace(&format!("{{{name}}}"), value);
+            }
+            return Some(text);
+        }
+        let message = body.get("message").and_then(Value::as_str)?;
+        Some(message.to_owned())
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Clone, Deserialize, Serialize)]
 pub struct Event {
     pub event: String,
@@ -199,8 +221,7 @@ impl Transport {
             );
 
             let message = res
-                .message
-                .clone()
+                .reason()
                 .unwrap_or_else(|| format!("{} failed", res.command));
             Err(Error::Other(anyhow::format_err!("{message}")))
         }

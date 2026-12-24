@@ -932,6 +932,7 @@ pub mod requests {
     #[derive(Debug, PartialEq, Eq, Clone, Deserialize, Serialize)]
     #[serde(rename_all = "camelCase")]
     pub struct SetExpressionResponse {
+        #[serde(default, alias = "result")]
         pub value: String,
         #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
         pub ty: Option<String>,
