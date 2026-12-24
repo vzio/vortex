@@ -111,6 +111,20 @@ impl Model {
         held.map_or(&Offering::NotAsked, |held| &held.state)
     }
 
+    /// Whether what `holder` lists is only the parts that the repository imports by strings of
+    /// their own: it may offer others, which no server lists.
+    pub fn offers_only_imported(&self, holder: NodeId) -> bool {
+        let items = self.offers.get(&holder).map(|held| &held.items);
+        items.is_some_and(|items| {
+            let imported = |id| {
+                self.offered
+                    .get(id)
+                    .is_some_and(|offer| offer.part.is_some())
+            };
+            !items.is_empty() && items.iter().all(imported)
+        })
+    }
+
     /// What to ask to know what `id` offers (a package, or something offered); `None` when it
     /// needn't be: it was asked, and no more of the repository's places are known since.
     pub fn ask_offers(&mut self, id: NodeId) -> Option<Holder> {

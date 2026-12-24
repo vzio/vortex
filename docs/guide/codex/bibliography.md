@@ -162,6 +162,7 @@ An empty section says why:
 | `language servers are off` | `editor.lsp.enable` is `false` |
 | `no answer` | The request failed. Codex asks again when you go into the item, or come back to it |
 | `NAME doesn't answer completions` | The server cannot list what a package offers |
+| `only the imported` | Available lists the modules that the repository imports. The package may have others |
 | `no place in the repository`, `to ask at` | No import of the package leads the server to it, so it cannot be asked what the package offers |
 | `its place in the package`, `isn't known` | The source of the type was not found, so its members are not listed |
 | `no git history`, `off (history-commits = 0)` | Changes with has no history to read |
@@ -174,7 +175,7 @@ Implementations and References are left out altogether when no running server an
   from](facts.md#what-the-language-server-does-not-know).
 - Available lists what the server completes after the package's name in a file that imports it. A
   package whose modules are imported by strings of their own, such as the standard library of Go,
-  lists only the modules that the repository imports.
+  lists only the modules that the repository imports, and says `only the imported`.
 - The members of a type of a package are those that the file of its definition gives it. Methods that
   come from an interface, or are written in another file, are not listed.
 - References can take long in a large repository. They are asked for one symbol at a time, and only

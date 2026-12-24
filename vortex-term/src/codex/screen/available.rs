@@ -45,6 +45,7 @@ pub(super) fn note(
 ) -> Option<String> {
     let loading = "loading...".to_string();
     Some(match model.offering(id) {
+        Offering::Ready if model.offers_only_imported(id) => "only the imported".to_string(),
         Offering::Ready => return None,
         Offering::Failed(why) => why.clone(),
         Offering::Loading => loading,

@@ -736,6 +736,55 @@ fn a_definition_outside_the_repository_is_a_used_part_of_its_package() {
 }
 
 #[test]
+fn a_package_that_lists_only_what_is_imported_of_it_is_told() {
+    let mut model = model();
+    symbols(&mut model, "src/a.rs", vec![member("config", 0, 1)]);
+    let a = model.file(Path::new("src/a.rs")).unwrap();
+    model.apply(Update::Related {
+        file: PathBuf::from("src/a.rs"),
+        generation: model.state(a).unwrap().generation,
+        symbol: (0, 3),
+        relation: Relation::TypeDefinition,
+        places: Vec::new(),
+        outside: vec![Target::Dependency {
+            name: "lru".into(),
+            part: Some(Part {
+                name: "simple".into(),
+                file: "simple/lru.go".into(),
+                path: PathBuf::from("/go/lru/simple/lru.go"),
+                at: (1, 8),
+                site: None,
+            }),
+        }],
+        first: true,
+        done: true,
+        error: None,
+    });
+    let lru = model.package("lru").unwrap();
+    assert!(model.ask_offers(lru).is_some());
+    assert!(!model.offers_only_imported(lru), "nothing yet");
+    let simple = model.node(lru).children[0];
+    let answer = |parts: &[Option<NodeId>]| Offers {
+        holder: lru,
+        offers: parts
+            .iter()
+            .enumerate()
+            .map(|(at, part)| Offer {
+                name: format!("part{at}"),
+                what: SymbolKind::Module,
+                part: *part,
+                ..Offer::default()
+            })
+            .collect(),
+        state: Offering::Ready,
+    };
+    model.set_offers(answer(&[Some(simple)]));
+    assert!(model.offers_only_imported(lru));
+    model.set_offers(answer(&[Some(simple), None]));
+    assert!(!model.offers_only_imported(lru));
+}
+
+#[test]
 fn a_package_asked_again_keeps_what_it_has_until_the_answer_is_better() {
     let mut model = model();
     symbols(&mut model, "src/a.rs", vec![member("config", 0, 1)]);
