@@ -131,6 +131,12 @@ impl<'a> DecorationManager<'a> {
         }
     }
 
+    /// The next char any decoration asks for.
+    pub fn next_anchor(&self) -> usize {
+        let anchors = self.decorations.iter().map(|(_, anchor)| *anchor);
+        anchors.min().unwrap_or(usize::MAX)
+    }
+
     pub fn decorate_line(&mut self, renderer: &mut TextRenderer, pos: LinePos) {
         for (decoration, _) in &mut self.decorations {
             decoration.decorate_line(renderer, pos);

@@ -100,6 +100,20 @@ pub fn render_text(
     let mut reached_view_top = false;
 
     loop {
+        // the text of a long line that isn't in the window
+        let next = formatter.next_visual_pos();
+        if next.row < row_off {
+            formatter.skip_plain(usize::MAX, usize::MAX);
+        } else if (next.row - row_off) as u16 == last_line_pos.visual_line && !is_in_indent_area {
+            let start = renderer.offset.col;
+            let is_after = next.col >= start + renderer.viewport.width as usize;
+            if next.col < start || is_after {
+                let end = if is_after { usize::MAX } else { start };
+                if formatter.skip_plain(decorations.next_anchor(), end) {
+                    last_line_end = formatter.next_visual_pos().col;
+                }
+            }
+        }
         let Some(mut grapheme) = formatter.next() else {
             break;
         };

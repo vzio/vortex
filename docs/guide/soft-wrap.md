@@ -123,7 +123,10 @@ drawn with the scope `ui.virtual.wrap`; see [Themes](../reference/themes.md#scop
   the whole line from wrapping.
 - Only nodes of the file's own language count. In Markdown, `except` of a language inside a code
   block has no effect.
-- A very large file may have no syntax tree, and then every line wraps.
+- A line over 256 KiB does not wrap. It stays on one row, and the view scrolls sideways with the
+  cursor.
+- A [large text](files.md#highlighting-large-texts) may have no syntax tree, and then every line
+  wraps.
 - You cannot scroll the unwrapped lines sideways without moving the cursor, and the mouse wheel
   scrolls only up and down.
 - `:reflow` on a single comment line puts the comment marker on the first new line only.

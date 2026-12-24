@@ -22,6 +22,7 @@ use unicode_segmentation::{Graphemes, UnicodeSegmentation};
 use vortex_stdx::rope::{RopeGraphemes, RopeSliceExt};
 
 use crate::graphemes::{Grapheme, GraphemeStr};
+use crate::long_lines::{plain_run, SHORTEST_RUN};
 use crate::selective_wrap::UnwrappedLines;
 use crate::syntax::Highlight;
 use crate::text_annotations::TextAnnotations;
@@ -238,6 +239,7 @@ impl Default for TextFormat {
 
 #[derive(Debug)]
 pub struct DocumentFormatter<'t> {
+    text: RopeSlice<'t>,
     text_fmt: &'t TextFormat,
     annotations: &'t TextAnnotations<'t>,
 
@@ -249,6 +251,8 @@ pub struct DocumentFormatter<'t> {
     /// The line pos of the `graphemes` iter used for inserting annotations
     line_pos: usize,
     exhausted: bool,
+    /// Where [`Self::skip_plain`] may look for text to skip again.
+    skip_from: usize,
     /// Whether the current document line wraps: `soft_wrap`, unless the line is one of the
     /// format's unwrapped lines (selective soft wrap).
     wraps: bool,
@@ -281,22 +285,23 @@ impl<'t> DocumentFormatter<'t> {
         annotations: &'t TextAnnotations,
         char_idx: usize,
     ) -> Self {
-        // TODO divide long lines into blocks to avoid bad performance for long lines
         let block_line_idx = text.char_to_line(char_idx.min(text.len_chars()));
         let block_char_idx = text.line_to_char(block_line_idx);
         annotations.reset_pos(block_char_idx);
 
         DocumentFormatter {
+            text,
             text_fmt,
             annotations,
             visual_pos: Position { row: 0, col: 0 },
             graphemes: text.slice(block_char_idx..).graphemes(),
             char_pos: block_char_idx,
             exhausted: false,
+            skip_from: block_char_idx,
             wraps: text_fmt.wraps(block_line_idx),
             indent_level: None,
             peeked_grapheme: None,
-            word_buf: Vec::with_capacity(64),
+            word_buf: Vec::new(),
             word_i: 0,
             line_pos: block_line_idx,
             inline_annotation_graphemes: None,
@@ -512,6 +517,44 @@ impl<'t> DocumentFormatter<'t> {
                 return;
             }
         }
+    }
+
+    /// Skips the graphemes before the char `char_idx` and the column `col` that can be skipped
+    /// without looking at them one by one: a long run of plain text on a line that doesn't wrap, up
+    /// to the next annotation. Returns whether it skipped any; what is left is yielded as ever.
+    pub fn skip_plain(&mut self, char_idx: usize, col: usize) -> bool {
+        if self.wraps || self.char_pos < self.skip_from {
+            return false;
+        }
+        // (the rest costs more, for the many positions close by)
+        let limit = char_idx
+            .saturating_sub(self.char_pos)
+            .min(col.saturating_sub(self.visual_pos.col));
+        if limit < SHORTEST_RUN {
+            return false;
+        }
+        let limit = limit.min(self.annotations.next_anchor().saturating_sub(self.char_pos));
+        let in_annotation = self
+            .inline_annotation_graphemes
+            .as_ref()
+            .is_some_and(|(graphemes, _)| !graphemes.as_str().is_empty());
+        if limit < SHORTEST_RUN || in_annotation {
+            return false;
+        }
+        let run = plain_run(self.text.slice(self.char_pos..), limit);
+        if run < SHORTEST_RUN {
+            self.skip_from = self.char_pos + SHORTEST_RUN;
+            return false;
+        }
+        self.char_pos += run;
+        self.visual_pos.col += run;
+        self.graphemes = self.text.slice(self.char_pos..).graphemes();
+        true
+    }
+
+    /// The document line of the next grapheme.
+    pub fn next_line_idx(&self) -> usize {
+        self.line_pos
     }
 
     /// returns the char index at the end of the last yielded grapheme
