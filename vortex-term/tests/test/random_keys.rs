@@ -528,10 +528,17 @@ impl Disk {
     }
 }
 
+/// Whether a picker opened a file of the working directory: that one is not to be typed in.
+fn elsewhere(app: &Application, root: &std::path::Path) -> bool {
+    let (_, doc) = vortex_view::current_ref!(app.editor);
+    doc.path().is_some_and(|open| !open.starts_with(root))
+}
+
 /// Types the keys of `case`, one step after the other, and checks.
 async fn play(case: &Case) -> Result<Played, String> {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join(&case.name);
+    let root = vortex_stdx::path::canonicalize(dir.path());
+    let path = root.join(&case.name);
     if !case.name.starts_with("new.") {
         std::fs::write(&path, &case.text).unwrap();
     }
@@ -564,6 +571,9 @@ async fn play(case: &Case) -> Result<Played, String> {
             continue;
         }
         for key in parse_macro(step).map_err(|err| format!("{step}: {err}"))? {
+            if elsewhere(&app, &root) {
+                return Ok(Played::default());
+            }
             let name = key.key_sequence_format();
             if OUTSIDE.contains(&name.as_str()) {
                 // spent already when nothing came since it was idle last
@@ -597,6 +607,9 @@ async fn play(case: &Case) -> Result<Played, String> {
             .await;
     }
     if !app.event_loop_until_idle(&mut nothing).await {
+        return Ok(Played::default());
+    }
+    if elsewhere(&app, &root) {
         return Ok(Played::default());
     }
     check_selections(&app)?;
