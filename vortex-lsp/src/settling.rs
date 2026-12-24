@@ -5,9 +5,9 @@
 //! What a server says about it, the best first:
 //!
 //! - `experimental/serverStatus` with `quiescent`: loaded once it is true;
-//! - its work done progress: loaded once none has run for [`QUIET`].
+//! - its work done progress: loaded once none has run for `QUIET`.
 //!
-//! It has settled once it has loaded, or after [`MOST`]: a server that never says so would be
+//! It has settled once it has loaded, or after `MOST`: a server that never says so would be
 //! waited for without end, and one that indexes in the background answers meanwhile. Until it has
 //! loaded, what it finds may not be all there is ([`Settling::has_loaded`]).
 //!
