@@ -70,21 +70,31 @@ async fn a_text_too_large_to_highlight_says_so() {
 /// large text opened and closed meanwhile.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_words_of_a_large_text_are_not_collected() {
-    for (mib, collected) in [(1, true), (5, false)] {
-        let (_dir, path) = rust_file(mib * 1024 * 1024);
-        let mut config = helpers::test_config();
-        config.editor.word_completion.enable = true;
-        let app = helpers::AppBuilder::new()
-            .with_config(config)
-            .with_file(&path, None)
-            .build()
-            .unwrap();
-        let mut session = Session::new(app);
-        session
-            .wait_for("the text", |app| doc!(app.editor).text().len_bytes() > 1)
-            .await;
-        assert_eq!(doc!(session.app.editor).has_words_indexed(), collected);
-    }
+    assert!(!collects_words(5 * 1024 * 1024).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_words_of_other_texts_are_collected() {
+    assert!(collects_words(1024 * 1024).await);
+}
+
+/// Whether the words of a text of this size are collected. (Once per test: an application takes the
+/// jobs of its runtime.)
+async fn collects_words(size: usize) -> bool {
+    let (_dir, path) = rust_file(size);
+    let mut config = helpers::test_config();
+    config.editor.word_completion.enable = true;
+    let app = helpers::AppBuilder::new()
+        .with_config(config)
+        .with_file(&path, None)
+        .build()
+        .unwrap();
+    let mut session = Session::new(app);
+    session
+        .wait_for("the text", |app| doc!(app.editor).text().len_bytes() > 1)
+        .await;
+    let collects = doc!(session.app.editor).has_words_indexed();
+    collects
 }
 
 /// A line too long to wrap and to highlight: one row, drawn right wherever the view is on it.
