@@ -1,5 +1,5 @@
-                                  ╭──────────────────╮                                                                      ╭──────────────╮
-╭────────╮                        ├──────────────────┤                       ┌───────────────────────┐  ┌─ Submits after ──>( External API )
-( Portal )── Overall submission ─>│   Data store:    ├─── Pending records ──>│ Worker: polls every 5 ├──┘     checks     ┌──(              )
-╰────────╯          flow          │ records.instance │<── Stores the reply ──┤        minutes        │<──── API status ──┘  ╰──────────────╯
-                                  ╰──────────────────╯    or retry status    └───────────────────────┘
+                                  ╭──────────────────╮
+╭────────╮                        ├──────────────────┤                       ┌───────────────────────┐                      ╭──────────────╮
+( Portal )── Overall submission ─>│   Data store:    ├─── Pending records ──>│ Worker: polls every 5 ├──── Submits after ──>( External API )
+╰────────╯          flow          │ records.instance │<── Stores the reply ──┤        minutes        │<─┐     checks     ┌──(              )
+                                  ╰──────────────────╯    or retry status    └───────────────────────┘  └── API status ──┘  ╰──────────────╯

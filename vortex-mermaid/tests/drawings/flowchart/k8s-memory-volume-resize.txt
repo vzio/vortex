@@ -9,13 +9,13 @@
       1. Updates  Checkpointed  PodResizeIn     Volume        Volume     8b. Updates
          Spec      Allocation    Progress     (Downsize)     (Upsize)      Cgroups
           │            │         Condition        │             │             │
-          └────────────│───────────┬─┘            └───────┬─────┘             │
-                       │           v                      v                   v
-                       │     ┌────────────┐       ┌────────────────┐       ┌─────┐
-                       │     │ API Server │       │ Volume Manager │       │ CRI │
-                       │     └─┬──────────┘       └───────┬────────┘       └─────┘
-                       │       │       ^                  │
-                       │       │       └────┐             │
+          └────────────│─────────┬───┘            └───────┬─────┘             │
+                       │         v                        v                   v
+                       │   ┌────────────┐         ┌────────────────┐       ┌─────┐
+                       │   │ API Server │         │ Volume Manager │       │ CRI │
+                       │   └───┬────────┘         └───────┬────────┘       └─────┘
+                       │       │     ^                    │
+                       │       │     └──────┐             │
                        │       │        5. Updates   9. Executes
                        │  2. Syncs Pod    Status    Remount System
                        │       │        (Container       Call

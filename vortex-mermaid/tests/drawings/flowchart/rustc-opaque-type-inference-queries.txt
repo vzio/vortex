@@ -1,39 +1,39 @@
-                                                         ┌──────────────────────┐
-                                                         │ type checking `main` │
-                                                         └──────────┬───────────┘
-                                                                    │
-                                                              trait code for
-                                                               auto traits
-                                                                    v
-┌──────────────┬─ type_of(Seq<T>) query ─────────────────────────────────────────────────────────┐
-│              v                                                                                 │
-│ ┌──────────────────────────┐ ┌─────────────────────────┐ ┌──────────────────────────┐          │
-│ │   Walk the HIR for the   │ │   `produce_singleton`   │ │   `produce_doubleton`    │          │
-│ │        module `m`        │ │ hidden type is `Vec<T>` │ │   hidden type is also    │          │
-│ │ to find the hidden types │ │     keep searching      │ │          Vec<T>          │          │
-│ │        from each         │ └──────────────────┬──────┘ │ this matches what we saw │          │
-│ │  function/const/static   │        ^           │        │        before ✅         │          │
-│ │          within          │        │           │        └────────────────────┬─────┘          │
-│ └────────────┬─────────────┘        │           │               ^             │                │
-│              │                      │           │               │             │                │
-│              v                      │           v               │             v                │
-│   ┌─────────────────────┐           │ ┌─────────────────────┐   │ ┌──────────────────────────┐ │
-│   │        visit        │           │ │        visit        │   │ │ No more items to look at │ │
-│   │ `produce_singleton` │           │ │ `produce_doubleton` │   │ │         in scope         │ │
-│   └──────────┬──────────┘           │ └──────────┬──────────┘   │ │     Return `Vec<T>`      │ │
-│              │                      │            │              │ └────────────┬─────────────┘ │
-│              │                      │            │              │              │               │
-└──────────────│──────────────────────│────────────│──────────────│──────────────│───────────────┘
-               │                      │            │              │              │
-               v                      │            v              │              v
-   ┌───────────────────────┐          │ ┌───────────────────────┐ │  ┌────────────────────────┐
-   │ borrow_check(produce_ │          │ │ borrow_check(produce_ │ │  │ Substitute `T => u32`, │
-   │      singleton)       │          │ │      doubleton)       │ │  │ yielding `Vec<i32>` as │
-   └───────────────────┬───┘          │ └────────────┬──────────┘ │  │    the hidden type     │
-                       │              │              │            │  └────────────┬───────────┘
-                       │              │              │            │               │
-                       v              │              v            │               v
-                      ┌───────────────┴─────┐   ┌─────────────────┴───┐ ┌───────────────────────┐
-                      │ type_check(produce_ │   │ type_check(produce_ │ │ Check that `Vec<i32>: │
-                      │     singleton)      │   │     doubleton)      │ │       Send` ✅        │
-                      └─────────────────────┘   └─────────────────────┘ └───────────────────────┘
+                                                        ┌──────────────────────┐
+                                                        │ type checking `main` │
+                                                        └──────────┬───────────┘
+                                                                   │
+                                                             trait code for
+                                                              auto traits
+                                                                   v
+┌──────────────┬─ type_of(Seq<T>) query ───────────────────────────────────────────────────────┐
+│              v                                                                               │
+│ ┌──────────────────────────┐ ┌─────────────────────────┐ ┌──────────────────────────┐        │
+│ │   Walk the HIR for the   │ │   `produce_singleton`   │ │   `produce_doubleton`    │        │
+│ │        module `m`        │ │ hidden type is `Vec<T>` │ │   hidden type is also    │        │
+│ │ to find the hidden types │ │     keep searching      │ │          Vec<T>          │        │
+│ │        from each         │ └──────────────────┬──────┘ │ this matches what we saw │        │
+│ │  function/const/static   │       ^            │        │        before ✅         │        │
+│ │          within          │       │            │        └───────────────────┬──────┘        │
+│ └────────────┬─────────────┘       │            │             ^              │               │
+│              │                     │            │             │              │               │
+│              v                     │            v             │              v               │
+│   ┌─────────────────────┐          │ ┌─────────────────────┐  │ ┌──────────────────────────┐ │
+│   │        visit        │          │ │        visit        │  │ │ No more items to look at │ │
+│   │ `produce_singleton` │          │ │ `produce_doubleton` │  │ │         in scope         │ │
+│   └──────────┬──────────┘          │ └──────────┬──────────┘  │ │     Return `Vec<T>`      │ │
+│              │                     │            │             │ └────────────┬─────────────┘ │
+│              │                     │            │             │              │               │
+└──────────────│─────────────────────│────────────│─────────────│──────────────│───────────────┘
+               │               ┌─────┘            │             │              │
+               v               │                  v             │              v
+   ┌───────────────────────┐   │      ┌───────────────────────┐ │  ┌────────────────────────┐
+   │ borrow_check(produce_ │   │      │ borrow_check(produce_ │ │  │ Substitute `T => u32`, │
+   │      singleton)       │   │      │      doubleton)       │ │  │ yielding `Vec<i32>` as │
+   └───────────┬───────────┘   │      └───────────┬───────────┘ │  │    the hidden type     │
+               │               │                  │             │  └───────────┬────────────┘
+               │         ┌─────┘                  │             │              │
+               v         │                        v             │              v
+         ┌───────────────┴─────┐            ┌───────────────────┴─┐ ┌───────────────────────┐
+         │ type_check(produce_ │            │ type_check(produce_ │ │ Check that `Vec<i32>: │
+         │     singleton)      │            │     doubleton)      │ │       Send` ✅        │
+         └─────────────────────┘            └─────────────────────┘ └───────────────────────┘

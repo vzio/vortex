@@ -71,6 +71,8 @@ pub struct Link {
     /// Links with the same key at a unit may share a port there.
     pub from_key: u32,
     pub to_key: u32,
+    /// It goes back, against the flow: it bends rather than those that go on.
+    pub back: bool,
 }
 
 /// The blanks between things.
@@ -778,7 +780,11 @@ impl<'a> Level<'a> {
                         .into_iter()
                         .filter(|&end| !matches!(self.vertices[end].what, What::Unit(_)))
                         .count();
-                    let weight = [2, 4, 16][lines] + i32::from(chained && own == 1);
+                    let weight = if self.links[segment.link].back {
+                        [1, 1, 16][lines]
+                    } else {
+                        [2, 4, 16][lines] + i32::from(chained && own == 1)
+                    };
                     wish.push((self.x[other.vertex] + other.offset - mine - at, weight));
                 }
             };

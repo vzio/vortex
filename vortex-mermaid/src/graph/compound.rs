@@ -836,6 +836,7 @@ impl Layouter<'_> {
                 to_tip: tip(to),
                 from_key: key(from),
                 to_key: key(to),
+                back: part.turned,
             });
             labels.push(rows);
         }

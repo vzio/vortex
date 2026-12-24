@@ -1,77 +1,77 @@
-                                          ┌─────────────┐
-                                          │ KernelAgent │
-                                          └─────────────┘
-                                                /_\
-                                                 │
-                                    ┌────────────┴─────────────┐
-                                    │          OpenAI          │
-                                    │        Assistant         │
-                                    │          Agent           │
-                                    ├──────────────────────────┤
-                                    │ +OpenAIAssistant         │
-                                    │   Definition Definition  │
-                                    │ +bool IsDeleted          │
-                                    │ +RunPollingConfiguration │
-                                    │   Polling                │
-                                    ├──────────────────────────┤
-                                    │ +Task<OpenAIAssistant    │
-                                    │   Agent> Create(Kernel   │
-                                    │   kernel, OpenAIService  │
-                                    │   Configuration config,  │
-                                    │   OpenAIAssistant        │
-                                    │   Definition             │
-                                    │   definition)$           │
-                                    │ +AsyncEnumerable<OpenAI  │
-                                    │   AssistantDefinition>   │
-                                    │   ListDefinitions(OpenAI │
-                                    │   ServiceConfiguration   │
-                                    │   config)$               │
-                                    │ +Task<OpenAIAssistant    │
-                                    │   Agent> Retrieve(Kernel │
-                                    │   kernel, OpenAIService  │
-                                    │   Configuration config,  │
-                                    │   string id)$            │
-                                    │ +Task<string>            │
-                                    │   CreateThread()         │
-                                    │ +Task<string>            │
-                                    │   CreateThread(OpenAI    │
-                                    │   ThreadCreationOptions? │
-                                    │   Options)               │
-                                    │ +Task<bool>              │
-                                    │   DeleteThread(string    │
-                                    │   threadId)              │
-                                    │ +Task                    │
-                                    │   AddChatMessage(string  │
-                                    │   threadId,              │
-                                    │   ChatMessageContent     │
-                                    │   message)               │
-                                    │ +AsyncEnumerable<Chat    │
-                                    │   MessageContent>        │
-                                    │   GetThread              │
-                                    │   Messages(string        │
-                                    │   threadId)              │
-                                    │ +Task<bool> Delete()     │
-                                    │ +AsyncEnumerable<Chat    │
-                                    │   MessageContent>        │
-                                    │   Invoke(string          │
-                                    │   threadId)              │
-                                    │ +AsyncEnumerable<Chat    │
-                                    │   MessageContent>        │
-                                    │   Invoke(string          │
-                                    │   threadId,              │
-                                    │   OpenAIAssistant        │
-                                    │   InvocationOptions?     │
-                                    │   Options)               │
-                                    │ #AsyncEnumerable<string> │
-                                    │   GetChannelKeys()       │
-                                    │ #Task<AgentChannel>      │
-                                    │   CreateChannel()        │
-                                    └─────────────┬───────┬────┘
-                                       ^          │       ┆
-        ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┆┄┄┄┄┄┄┄┄┄┄│┄┄┄┄┄┄┄┴┄┄┄┄┄┄┄┄┄┬┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
-        ┆                ┌─────────────┆──────────┤                 ┆               ┆
-        v                │             ┆          v                 v               v
-┌───────────────┐ ┌──────┴─────────────┴─────┐ ┌────────────┐ ┌────────────┐ ┌──────────────┐
+                                             ┌─────────────┐
+                                             │ KernelAgent │
+                                             └─────────────┘
+                                                   /_\
+                                                    │
+                                       ┌────────────┴─────────────┐
+                                       │          OpenAI          │
+                                       │        Assistant         │
+                                       │          Agent           │
+                                       ├──────────────────────────┤
+                                       │ +OpenAIAssistant         │
+                                       │   Definition Definition  │
+                                       │ +bool IsDeleted          │
+                                       │ +RunPollingConfiguration │
+                                       │   Polling                │
+                                       ├──────────────────────────┤
+                                       │ +Task<OpenAIAssistant    │
+                                       │   Agent> Create(Kernel   │
+                                       │   kernel, OpenAIService  │
+                                       │   Configuration config,  │
+                                       │   OpenAIAssistant        │
+                                       │   Definition             │
+                                       │   definition)$           │
+                                       │ +AsyncEnumerable<OpenAI  │
+                                       │   AssistantDefinition>   │
+                                       │   ListDefinitions(OpenAI │
+                                       │   ServiceConfiguration   │
+                                       │   config)$               │
+                                       │ +Task<OpenAIAssistant    │
+                                       │   Agent> Retrieve(Kernel │
+                                       │   kernel, OpenAIService  │
+                                       │   Configuration config,  │
+                                       │   string id)$            │
+                                       │ +Task<string>            │
+                                       │   CreateThread()         │
+                                       │ +Task<string>            │
+                                       │   CreateThread(OpenAI    │
+                                       │   ThreadCreationOptions? │
+                                       │   Options)               │
+                                       │ +Task<bool>              │
+                                       │   DeleteThread(string    │
+                                       │   threadId)              │
+                                       │ +Task                    │
+                                       │   AddChatMessage(string  │
+                                       │   threadId,              │
+                                       │   ChatMessageContent     │
+                                       │   message)               │
+                                       │ +AsyncEnumerable<Chat    │
+                                       │   MessageContent>        │
+                                       │   GetThread              │
+                                       │   Messages(string        │
+                                       │   threadId)              │
+                                       │ +Task<bool> Delete()     │
+                                       │ +AsyncEnumerable<Chat    │
+                                       │   MessageContent>        │
+                                       │   Invoke(string          │
+                                       │   threadId)              │
+                                       │ +AsyncEnumerable<Chat    │
+                                       │   MessageContent>        │
+                                       │   Invoke(string          │
+                                       │   threadId,              │
+                                       │   OpenAIAssistant        │
+                                       │   InvocationOptions?     │
+                                       │   Options)               │
+                                       │ #AsyncEnumerable<string> │
+                                       │   GetChannelKeys()       │
+                                       │ #Task<AgentChannel>      │
+                                       │   CreateChannel()        │
+                                       └─────────────┬───────┬────┘
+                                         ^           │       ┆
+        ┌┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┆┄┄┄┄┄┄┄┄┄┄┄│┄┄┄┄┄┄┄┴┄┄┄┄┄┄┬┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┐
+        ┆                ┌───────────────┆───────────┤              ┆               ┆
+        v                │               ┆           v              v               v
+┌───────────────┐ ┌──────┴───────────────┴───┐ ┌────────────┐ ┌────────────┐ ┌──────────────┐
 │    OpenAI     │ │          OpenAI          │ │   OpenAI   │ │   OpenAI   │ │ OpenAIThread │
 │    Service    │ │        Assistant         │ │ Assistant  │ │ Assistant  │ │   Creation   │
 │ Configuration │ │         Channel          │ │ Definition │ │ Invocation │ │   Options    │
