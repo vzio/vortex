@@ -217,7 +217,8 @@ says `OVERWRITE`. `O` or `esc` turns it off.
   sends it and `esc` drops it. `left`, `right`, `home`, `end`, `C-w`, `C-u` and `C-k` work as on the
   command line. `l` and `h` still open and close a value.
 - `ret` on a variable in the code, in view mode, edits it at its place in the panel.
-- A [memory view](#writing-memory) overwrites from the start, and its bytes are sent with `:write`.
+- A [memory view](#writing-memory) overwrites from the start, and its bytes are sent with `:write`. In
+  it `esc` first ends the typing, and then the mode.
 
 It can be on only while the program is paused at the present. It cannot be turned on in a rewind or
 while the program runs, and it turns itself off when the program continues.

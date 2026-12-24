@@ -107,6 +107,9 @@ it.
 | Debugger: thread cursors | `vortex-term/src/debug/cursors.rs`; `vortex-term/tests/test/debug/cursors.rs` |
 | Debugger: the thread picker | `vortex-term/src/debug/thread_picker.rs`; `vortex-term/tests/test/debug/thread_picker.rs` |
 | Debugger: the order of the stops | `vortex-view/src/debug/stops.rs`; `vortex-term/tests/test/debug/stops.rs` |
+| Debugger: following a variable, and going to it from the code | `vortex-term/src/debug/follow.rs`, `vortex-term/src/debug/declarations.rs`, `vortex-term/src/debug/names.rs`, `vortex-term/src/debug/reveal.rs`; `vortex-term/tests/test/debug/variables.rs` |
+| Debugger: overwriting | `vortex-term/src/debug/overwrite.rs`; `vortex-view/src/debug/by_hand.rs`; `vortex-term/tests/test/debug/variables.rs` |
+| Debugger: time per line | `vortex-view/src/debug/timing.rs`; `vortex-term/src/debug/cpu.rs`, `vortex-term/src/debug/counters.rs`, `vortex-term/src/debug/lines.rs`, `vortex-term/src/ui/text_decorations/step_times.rs` |
 | Debugger: the events of one stop | `vortex-dap/src/burst.rs` |
 
 ## Codex
