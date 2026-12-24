@@ -1072,7 +1072,8 @@ impl Codex {
                 self.wants = None;
                 return KeyResult::Consumed;
             }
-            KeyCode::Char('s') => {
+            // (`/` searches everywhere else)
+            KeyCode::Char('s' | '/') => {
                 self.search_prompt(cx);
                 return KeyResult::Consumed;
             }

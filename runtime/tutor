@@ -1037,6 +1037,7 @@
                  of its path (net/http.rs)
   ga             back to the last place
   ?              the keys
+  /              as s
 
  The line at the bottom says what the cursor is on. "possibly
  incomplete" means the server could not resolve every call or

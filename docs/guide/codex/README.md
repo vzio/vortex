@@ -145,6 +145,7 @@ leaves Codex, and `?` and `s` open at once.
 | `f`, `b`, `U`, `C`, `O`, `I`, `F` | Send to the [Folio](folios.md#sending-items) and show it |
 | `V` | Leaves Codex |
 | `?` | Lists the keys |
+| `/` | The same as `s` |
 
 The [Index](the-index.md#keys) and the [Atlas](atlas.md#keys) have keys of their own.
 

@@ -207,6 +207,14 @@ async fn in_the_atlas_moving_the_cursor_moves_neither_the_focus_nor_the_zoom() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn slash_finds_as_s_does() {
+    let (_dir, root) = repo();
+    let mut session = open_src(&root).await;
+    session.keys("/tcp<ret>").await;
+    session.wait_for_place("src/net", "src/net/tcp.rs").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn enter_on_a_function_opens_the_editor_at_its_line() {
     let (_dir, root) = repo();
     let mut session = open_at(&root, "src/net/http.rs", 13);
