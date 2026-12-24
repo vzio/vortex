@@ -53,6 +53,7 @@ mod test {
     mod codex_folios_index;
     mod codex_history;
     mod codex_index;
+    mod codex_left_out;
     mod codex_minimap;
     mod codex_opening;
     mod codex_servers;

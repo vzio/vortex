@@ -156,6 +156,8 @@ pub struct Session {
     recent_pending: bool,
     /// Some file may lack its import sites: the model changed since the last count.
     recount: bool,
+    /// Git's attributes haven't said yet which files are generated.
+    attributes_pending: bool,
     /// The syntax loader, from the last start of the task.
     loader: Option<Arc<vortex_core::syntax::Loader>>,
     built: Instant,
@@ -412,6 +414,7 @@ impl Session {
             counting: false,
             recent_pending: false,
             recount: true,
+            attributes_pending: false,
             loader: None,
             done: HashSet::new(),
             plan: Arc::default(),
@@ -685,6 +688,8 @@ impl Session {
                 Message::Scanned(Ok(model)) => {
                     self.scanning = false;
                     self.model = Some(*model);
+                    // asked once there is a map to look at
+                    self.attributes_pending = true;
                     self.dirty_nodes = true;
                     self.recount = true;
                 }
@@ -712,6 +717,7 @@ impl Session {
                             model.set_stamp(file, stamp);
                         }
                     }
+                    self.ask_attributes();
                     self.dirty_nodes = true;
                     self.recount = true;
                 }
@@ -731,6 +737,12 @@ impl Session {
                     }
                     // a weight, not a node: the layout stays
                     self.dirty_edges = true;
+                }
+                Message::Generated(files) => {
+                    self.attributes_pending = false;
+                    if let Some(model) = &mut self.model {
+                        self.dirty_edges |= model.set_generated(&files);
+                    }
                 }
                 Message::Counted => {
                     // what changed while counting is counted next
@@ -846,6 +858,9 @@ impl Session {
                     }
                 }
                 Message::Built(map) => {
+                    if self.map.is_none() {
+                        self.ask_attributes();
+                    }
                     self.map = Some(*map);
                     self.version += 1;
                     self.building = false;
@@ -1008,6 +1023,8 @@ impl Session {
             self.recent_pending,
             // every file's sites and importers
             !self.weights_in(),
+            // which files are generated
+            self.attributes_pending,
         ];
         !pending.contains(&true)
     }

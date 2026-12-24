@@ -1045,6 +1045,10 @@
  the relations pictures. :set codex.animations.minimap false
  and :set codex.animations.atlas false turn it off.
 
+ Generated and vendored code weighs nothing and comes last in the
+ Index: [editor.codex] generated lists it, and what git's
+ attributes call linguist-generated or linguist-vendored counts.
+
  The expanded view, the Atlas, shows the whole
  repository as cards:
 

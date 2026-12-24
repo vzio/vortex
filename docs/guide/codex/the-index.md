@@ -153,6 +153,19 @@ and, once their shell blocks have run, the results (`4 ok · 1 failed`). `ret` o
 column shows its headings, diagrams, snippets and tasks, and the minimap its first diagram. A file
 or a symbol that a document mentions says so: `in 2 folios`.
 
+## Generated and vendored code
+
+Code that was not written in the repository weighs nothing either. It comes last and is drawn as
+tests are, in the colour `ui.codex.aside`. It is:
+
+- what the patterns of `editor.codex.generated` match, such as `vendor/`, `*.pb.go` and `*.min.js`, in
+  the syntax of `.gitignore`. A list of your own replaces the default one;
+- the lockfiles of `editor.changes.lockfiles`;
+- the files of which git's attributes set `linguist-generated` or `linguist-vendored`. An attribute
+  that is unset or `false` does not bring back what a pattern matches.
+
+Files that git ignores are not in Codex at all.
+
 ## Limitations
 
 - A number typed while the order still changes can land on another item than the one that had it.

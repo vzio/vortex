@@ -470,3 +470,33 @@ fn commit_log_lists_changes_and_contents() {
     summaries.sort();
     assert_eq!(summaries, ["message", "second", "third"]);
 }
+
+#[test]
+fn attributes_say_what_is_generated_or_vendored() {
+    let repo = empty_git_repo();
+    let root = vortex_stdx::path::canonicalize(repo.path());
+    let write = |path: &str, text: &str| {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    write(
+        ".gitattributes",
+        "*.rs text\napi/*.rs linguist-generated=true\nlib/** linguist-vendored\n\
+         lib/own.rs -linguist-vendored\nno.rs linguist-generated=false\n",
+    );
+    // a folder has attributes of its own, not committed either
+    write("deep/.gitattributes", "made.rs linguist-generated\n");
+    let files = [
+        "api/a.rs",
+        "lib/b.rs",
+        "lib/own.rs",
+        "no.rs",
+        "deep/made.rs",
+        "src.rs",
+    ]
+    .map(|path| write(path, ""));
+    let aside = git::set_aside(&root, true, &files).unwrap();
+    assert_eq!(aside, [&files[0], &files[1], &files[4]].map(Clone::clone));
+}

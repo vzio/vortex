@@ -36,9 +36,44 @@ pub struct CodexConfig {
     /// and workspace trust), so that its sections fill without opening a file first. Defaults
     /// to true.
     pub start_servers: bool,
+    /// Files and folders that are generated or vendored, as patterns of `.gitignore`: they weigh
+    /// nothing either, nor do the lockfiles of `[editor.changes]` and what git's attributes call
+    /// generated or vendored.
+    pub generated: Vec<String>,
     /// Codex's animations.
     pub animations: CodexAnimations,
 }
+
+/// The default of `[editor.codex] generated`: what tools say of themselves by a file's name, and the
+/// folders that package managers fill.
+const GENERATED: [&str; 26] = [
+    "vendor/",
+    "node_modules/",
+    "third_party/",
+    "Pods/",
+    "*.pb.go",
+    "*.pb.gw.go",
+    "*.pb.cc",
+    "*.pb.h",
+    "*_pb2.py",
+    "*_pb2.pyi",
+    "*_pb2_grpc.py",
+    "*_pb.js",
+    "*_pb.ts",
+    "*_pb.d.ts",
+    "zz_generated.*",
+    "*_generated.go",
+    "*.gen.go",
+    "*.gen.ts",
+    "*.generated.*",
+    "*.g.cs",
+    "*.g.dart",
+    "*.freezed.dart",
+    "*.designer.cs",
+    "*.min.js",
+    "*.min.css",
+    "*.map",
+];
 
 impl Default for CodexConfig {
     fn default() -> Self {
@@ -46,6 +81,7 @@ impl Default for CodexConfig {
             history_commits: 5000,
             tests: TESTS.map(String::from).to_vec(),
             start_servers: true,
+            generated: GENERATED.map(String::from).to_vec(),
             animations: CodexAnimations::default(),
         }
     }

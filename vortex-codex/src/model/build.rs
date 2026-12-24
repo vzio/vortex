@@ -62,6 +62,7 @@ impl Model {
             recent: HashMap::new(),
             touched: HashMap::new(),
             rules: Default::default(),
+            generated: Default::default(),
         }
     }
 
@@ -145,6 +146,14 @@ impl Model {
         self.by_path.insert(path, id);
         self.files.insert(id, FileState::default());
         id
+    }
+
+    /// The files, as paths on disk, that git's attributes call generated or vendored. Returns
+    /// whether they weren't those already.
+    pub fn set_generated(&mut self, files: &[PathBuf]) -> bool {
+        let generated = files.iter().filter_map(|path| self.file(path)).collect();
+        let before = std::mem::replace(&mut self.generated, generated);
+        before != self.generated
     }
 
     /// Which files and folders stand aside from now on, by their paths. Returns whether the rules

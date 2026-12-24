@@ -540,6 +540,8 @@ pub struct Model {
 
     /// Which files and folders stand aside by their paths.
     rules: Arc<Rules>,
+    /// The files that git's attributes call generated or vendored: they stand aside.
+    generated: std::collections::HashSet<NodeId>,
 }
 
 /// Where to ask for the docs of a used part of a package: a site in a file of the repository

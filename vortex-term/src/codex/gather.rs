@@ -187,6 +187,8 @@ pub enum Message {
     Done(Job, u64),
     /// What a level of a package offers, so far (see [`vortex_codex::available`]).
     Offered(vortex_codex::model::Offers),
+    /// The files that git's attributes call generated or vendored.
+    Generated(Vec<PathBuf>),
     /// The map, made again from the model in the background.
     Built(Box<super::session::Map>),
     /// The history walk is this many commits in.

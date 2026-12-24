@@ -567,6 +567,15 @@ impl DiffProviderRegistry {
         self.first_ok(|provider| provider.index_file(file, trust_full))
     }
 
+    /// Those of `files` that git's attributes call generated or vendored (`linguist-generated`,
+    /// `linguist-vendored`), blocking.
+    pub fn set_aside(&self, cwd: &Path, trust_full: bool, files: &[PathBuf]) -> Vec<PathBuf> {
+        let mut providers = self.providers.iter();
+        providers
+            .find_map(|provider| provider.set_aside(cwd, trust_full, files).ok())
+            .unwrap_or_default()
+    }
+
     /// Sets the index version of `file` to `contents` (working-tree form), or removes `file`
     /// from the index with `None`.
     pub fn set_index_file(
@@ -828,6 +837,14 @@ impl DiffProvider {
         match self {
             #[cfg(feature = "git")]
             Self::Git => git::stage::index_file(file, trust_full),
+            Self::None => bail!("no git support"),
+        }
+    }
+
+    fn set_aside(&self, cwd: &Path, trust_full: bool, files: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        match self {
+            #[cfg(feature = "git")]
+            Self::Git => git::set_aside(cwd, trust_full, files),
             Self::None => bail!("no git support"),
         }
     }
