@@ -15,3 +15,23 @@
 
 (alias_declaration
   name: (type_identifier) @definition.type)
+
+; Tests of GoogleTest, which parse as functions without a return type, and of Catch2, which parse
+; as a call followed by a block.
+((function_definition
+  !type
+  declarator: (function_declarator
+    declarator: (identifier) @name)) @test
+  (#any-of? @name "TEST" "TEST_F" "TEST_P" "TYPED_TEST" "TYPED_TEST_P"))
+
+(
+  (expression_statement
+    (call_expression
+      function: (identifier) @_macro
+      arguments: [
+        (argument_list . (string_literal (string_content) @name))
+        (argument_list . (identifier) . (string_literal (string_content) @name))
+      ])) @test
+  .
+  (compound_statement) @test
+  (#any-of? @_macro "TEST_CASE" "TEST_CASE_METHOD" "TEMPLATE_TEST_CASE" "SCENARIO"))

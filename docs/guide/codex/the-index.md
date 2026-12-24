@@ -95,6 +95,22 @@ methods have lines of code. Other files, such as Markdown or JSON, and binary fi
 A file that says `6 import sites` has not had its imports resolved yet. Once they are, it says
 `3 imports, 1 importer`, counted in files.
 
+## Tests
+
+Tests weigh nothing. They come last in their column, the longest first, with their names in the
+colour `ui.codex.aside`, and keep their numbers. Everything else about them works as for any other
+item.
+
+- **Files and folders** are tests by their paths: `editor.codex.tests` lists patterns in the syntax
+  of `.gitignore`, such as `tests/`, `*_test.go` and `*.spec.ts`. A list of your own replaces the
+  default one.
+- **Functions, classes and modules** are tests by the syntax of their language, such as `#[test]` and
+  `#[cfg(test)]` in Rust. A file with code and tests in it weighs what its code weighs, and its info
+  line says how many of its lines are tests: `380 loc of tests`. The languages are those whose
+  [query](../../reference/queries/tags.md) has the capture `@test`.
+
+What is in a test is a test too, and so is a folder with nothing else in it.
+
 ## Colours
 
 The item under the cursor has the background `ui.codex.cursor`. Items on the [Folio](folios.md) are

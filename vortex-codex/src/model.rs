@@ -129,6 +129,9 @@ pub struct Node {
     pub what: SymbolKind,
     /// The settings' patterns name it: it stands aside ([`crate::rules`]).
     pub aside: bool,
+    /// How many of a code file's lines are tests, as tree-sitter counts them with its sites; the
+    /// last count until it is counted again. A symbol that is a test stands aside.
+    pub tests: u32,
 }
 
 /// Whether a folder holds another repository (a submodule, or a repository cloned inside this
@@ -248,6 +251,8 @@ pub struct Symbol {
     pub public: Option<bool>,
     /// A trait or an interface (`SymbolKind::INTERFACE`).
     pub interface: bool,
+    /// A test, or a module of tests, when the language's tags query says (`@test`).
+    pub test: bool,
     pub children: Vec<Symbol>,
 }
 

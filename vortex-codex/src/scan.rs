@@ -11,11 +11,11 @@ use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use vortex_core::syntax::Loader;
-use vortex_core::Language;
+use vortex_core::{Language, Rope};
 
 #[cfg(test)]
 use crate::model::Nested;
-use crate::model::{Model, Stamp, Why};
+use crate::model::{Model, Span, Stamp, Why};
 
 /// Whether files of `language` are code: its tags query names functions or methods. Data
 /// (TOML, JSON) and prose (Markdown) don't, so their lines don't count.
@@ -273,6 +273,8 @@ pub struct Counts {
     pub symbols: u32,
     /// Their names, to find them by before a server is asked about the file.
     pub names: Vec<Name>,
+    /// Its lines of code that are tests.
+    pub tests: u32,
 }
 
 /// The name of a definition and where it is (line and column, in the file's text).
@@ -280,6 +282,22 @@ pub struct Counts {
 pub struct Name {
     pub name: Box<str>,
     pub at: (u32, u32),
+}
+
+/// The lines of `text` that are not blank and are in one of `spans`.
+pub(crate) fn lines_in(text: &Rope, spans: &[Span]) -> u32 {
+    let mut spans: Vec<(u32, u32)> = spans.iter().map(|s| (s.start.0, s.end.0)).collect();
+    spans.sort_unstable();
+    let mut spans = spans.into_iter().peekable();
+    // where the spans that started so far end
+    let mut end = None;
+    let lines = text.lines().zip(0u32..).filter(|&(line, at)| {
+        while let Some((_, last)) = spans.next_if(|&(start, _)| start <= at) {
+            end = end.max(Some(last));
+        }
+        end.is_some_and(|end| at <= end) && !line.chars().all(char::is_whitespace)
+    });
+    lines.count() as u32
 }
 
 /// The import sites and the symbols of `files` (code files on disk), counted by tree-sitter on
@@ -306,7 +324,7 @@ pub fn count_sites(
                         let count = std::fs::read_to_string(path)
                             .ok()
                             .and_then(|text| {
-                                let rope = vortex_core::Rope::from(text.as_str());
+                                let rope = Rope::from(text.as_str());
                                 crate::syntax::counts(loader, path, &rope)
                             })
                             .unwrap_or_default();
@@ -396,6 +414,19 @@ impl Changes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_lines_of_tests_are_counted_once() {
+        let text = &Rope::from("a\n\nb\nc\nd\ne\n");
+        let span = |start, end| Span {
+            start: (start, 0),
+            end: (end, 1),
+        };
+        assert_eq!(lines_in(text, &[]), 0);
+        // the one inside another, and the blank line, don't count
+        assert_eq!(lines_in(text, &[span(1, 3), span(2, 2)]), 2);
+        assert_eq!(lines_in(text, &[span(5, 5), span(0, 0)]), 2);
+    }
 
     #[test]
     fn changes_on_disk_are_found_by_their_stamps() {

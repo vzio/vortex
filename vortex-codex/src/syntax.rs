@@ -2,6 +2,7 @@
 //!
 //! - **definitions**, nested by their ranges: the file's skeleton before (or without) its
 //!   document symbols;
+//! - **`@test`**: the tests, functions and whole modules, with their `@name`;
 //! - **`@import`**: the names a file imports, where a language server's go-to-definition tells
 //!   which file (or package) they come from;
 //! - **`@reference.call`**: call sites, to count the calls a call hierarchy didn't resolve;
@@ -31,6 +32,9 @@ pub struct Site {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Sites {
     pub definitions: Vec<Symbol>,
+    /// The tests (`@test`), whole, and the positions of their names.
+    pub tests: Vec<Span>,
+    pub test_names: std::collections::HashSet<(u32, u32)>,
     pub imports: Vec<Site>,
     pub calls: Vec<Site>,
     /// The positions of the public names, when the query knows (`@public`).
@@ -67,6 +71,7 @@ pub fn counts(loader: &Loader, path: &Path, text: &Rope) -> Option<Counts> {
         imports: sites.imports.len() as u32,
         symbols: names.len() as u32,
         names,
+        tests: crate::scan::lines_in(text, &sites.tests),
     })
 }
 
@@ -95,6 +100,7 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
         if query.get_capture("public").is_some() && sites.public.is_none() {
             sites.public = Some(Default::default());
         }
+        let mut test: Option<std::ops::Range<u32>> = None;
         let mut definition = None;
         let mut call = None;
         let mut name = None;
@@ -103,6 +109,12 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
             let range = node.node.byte_range();
             if let Some(kind) = capture.strip_prefix("definition.") {
                 definition = Some((kind.to_string(), range));
+            } else if capture == "test" {
+                // with its attributes, when the query captures them too
+                test = Some(match test {
+                    Some(test) => test.start.min(range.start)..test.end.max(range.end),
+                    None => range,
+                });
             } else if capture == "reference.call" {
                 call = Some(range);
             } else if capture == "import" {
@@ -131,6 +143,15 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
             let end = text.byte_to_char(range.end as usize);
             text.slice(start..end).to_string()
         };
+        if let Some(range) = test {
+            sites.tests.push(Span {
+                start: position(range.start),
+                end: position(range.end),
+            });
+            let name = name.map(|name| position(name.start));
+            sites.test_names.extend(name);
+            continue;
+        }
         if let Some(range) = call {
             let at = name.clone().unwrap_or(range);
             sites.calls.push(Site {
@@ -171,6 +192,9 @@ impl Sites {
     /// Says of `symbols`, a server's or the query's own definitions, what the query says of the
     /// names at their positions.
     pub fn mark(&self, symbols: &mut [Symbol]) {
+        each(symbols, &|symbol| {
+            symbol.test = self.test_names.contains(&symbol.name_at);
+        });
         let public = self.public.as_ref();
         if let Some(public) = public {
             mark_public(symbols, public);

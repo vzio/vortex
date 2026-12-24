@@ -689,6 +689,7 @@ See [Codex](../guide/codex/README.md).
 | --- | --- | --- | --- |
 | `history-commits` | integer | `5000` | The newest commits that the Bibliography's "Changes with" counts. `0` turns it off |
 | `start-servers` | boolean | `true` | Starts the language servers of the repository's code languages when Codex opens |
+| `tests` | list of strings | `["tests/", "test/", "__tests__/", "__snapshots__/", "testdata/", "tests.rs", "*_test.rs", "*_tests.rs", "*_test.go", "test_*.py", "*_test.py", "tests.py", "conftest.py", "*.test.[jt]s", "*.test.[jt]sx", "*.test.[cm][jt]s", "*.spec.[jt]s", "*.spec.[jt]sx", "*.spec.[cm][jt]s", "*Test.java", "*Tests.java", "*Test.kt", "*_test.c", "*_test.cc", "*_test.cpp", "*_unittest.cc", "*_test.lua", "*_spec.lua", "*_spec.rb", "*_test.rb", "*_test.exs", "*_test.dart", "*Tests.cs", "*Tests.swift", "*Test.php"]` | Files and folders that are tests, as patterns of `.gitignore`: they [weigh nothing](../guide/codex/the-index.md#tests) in the Index |
 | `animations` | table | `see below` | The opening book, camera movements and the play of the Archive: see [`[editor.codex.animations]`](#editorcodexanimations) |
 
 ## `[editor.codex.animations]`

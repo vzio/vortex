@@ -35,6 +35,25 @@
 
 (type_identifier) @name @reference.type
 
+; Tests: the functions that `go test` runs, told by their names and what they take.
+((function_declaration
+  name: (identifier) @name
+  parameters: (parameter_list
+    (parameter_declaration
+      type: (pointer_type
+        (qualified_type
+          package: (package_identifier) @_package
+          name: (type_identifier) @_type))))) @test
+  (#match? @name "^(Test|Benchmark|Fuzz)($|[^a-z])")
+  (#eq? @_package "testing")
+  (#any-of? @_type "T" "B" "F" "M"))
+
+((function_declaration
+  name: (identifier) @name
+  parameters: (parameter_list) @_parameters) @test
+  (#match? @name "^Example($|[^a-z])")
+  (#match? @_parameters "^\\(\\s*\\)$"))
+
 ; Codex (this fork): imported packages, to resolve to files.
 (import_spec path: (interpreted_string_literal) @import)
 

@@ -17,8 +17,9 @@ pub struct Standing {
 }
 
 /// What a file or a symbol weighs by itself, without its importers.
+/// Tests don't weigh: only the lines that aren't.
 fn own(node: &Node) -> u64 {
-    let code = node.lines as u64;
+    let code = node.lines.saturating_sub(node.tests) as u64;
     let sites = node.sites as u64;
     code + sites
 }
@@ -108,6 +109,19 @@ mod tests {
         );
         assert_eq!(standing.weight(main), 7);
         assert_eq!(standing.weight(Graph::ROOT), 37);
+    }
+
+    #[test]
+    fn a_file_with_tests_weighs_its_code() {
+        let mut graph = Graph::new("repo");
+        let tested = graph.file("a.rs", 300);
+        graph.set_tests(tested, 260);
+        let code = graph.file("b.rs", 100);
+        let standing = Facts::new(&graph).standing;
+        assert_eq!(standing.weight(tested), 40);
+        assert_eq!(standing.weight(code), 100);
+        assert_eq!(standing.lines(tested), 300);
+        assert!(!standing.is_aside(tested));
     }
 
     #[test]

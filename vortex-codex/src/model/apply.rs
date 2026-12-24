@@ -589,6 +589,7 @@ impl Model {
         self.nodes[id.index()].public = symbol.public;
         self.nodes[id.index()].interface = symbol.interface;
         self.nodes[id.index()].what = symbol.what;
+        self.nodes[id.index()].aside = symbol.test;
         for child in &symbol.children {
             self.add_symbol(id, child);
         }

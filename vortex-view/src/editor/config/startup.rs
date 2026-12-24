@@ -28,6 +28,9 @@ pub struct CodexConfig {
     /// background the first time a file's Bibliography shows it; 0 turns it off. Defaults to
     /// 5000.
     pub history_commits: usize,
+    /// Files and folders that are tests, as patterns of `.gitignore`: they weigh nothing in the
+    /// Index, and come last and faded.
+    pub tests: Vec<String>,
     /// When Codex opens on a repository, start the language servers of the code languages its
     /// scan found, in the background, as opening a file of each would (its configuration, roots
     /// and workspace trust), so that its sections fill without opening a file first. Defaults
@@ -41,11 +44,51 @@ impl Default for CodexConfig {
     fn default() -> Self {
         Self {
             history_commits: 5000,
+            tests: TESTS.map(String::from).to_vec(),
             start_servers: true,
             animations: CodexAnimations::default(),
         }
     }
 }
+
+/// The default of `[editor.codex] tests`.
+const TESTS: [&str; 35] = [
+    "tests/",
+    "test/",
+    "__tests__/",
+    "__snapshots__/",
+    "testdata/",
+    "tests.rs",
+    "*_test.rs",
+    "*_tests.rs",
+    "*_test.go",
+    "test_*.py",
+    "*_test.py",
+    "tests.py",
+    "conftest.py",
+    "*.test.[jt]s",
+    "*.test.[jt]sx",
+    "*.test.[cm][jt]s",
+    "*.spec.[jt]s",
+    "*.spec.[jt]sx",
+    "*.spec.[cm][jt]s",
+    "*Test.java",
+    "*Tests.java",
+    "*Test.kt",
+    "*_test.c",
+    "*_test.cc",
+    "*_test.cpp",
+    "*_unittest.cc",
+    "*_test.lua",
+    "*_spec.lua",
+    "*_spec.rb",
+    "*_test.rb",
+    "*_test.exs",
+    "*_test.dart",
+    "*Tests.cs",
+    "*Tests.swift",
+    "*Test.php",
+];
 
 /// Codex's animations (fork feature): each `"auto"` (on where
 /// [`crate::animations::fit`] says they belong, as the dashboard's `"auto"`), `true` or `false`.

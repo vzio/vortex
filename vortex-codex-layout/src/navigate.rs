@@ -128,6 +128,10 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
             }
         }
     }
+    if node.tests > 0 && !facts.standing.is_aside(id) {
+        // why it weighs less than its lines
+        parts.push(format!("{} loc of tests", count(node.tests as u64)));
+    }
     if node.kind == Kind::File {
         // the Bibliography's counts: distinct files, or the import sites until resolved
         match crate::cards::import_links(graph, facts, id) {

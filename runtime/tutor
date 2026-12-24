@@ -992,6 +992,10 @@
   Esc            back from a half-typed number; else up a level;
                  at the top, leave Codex
 
+ Tests weigh nothing: they come last in their column, with their
+ names faded. [editor.codex] tests says which files and folders
+ are tests.
+
  The Bibliography is what a file or a symbol cites and is cited
  by, as numbered sections after its own children. A file has
  Symbols, Imports, Imported by, Dependencies (the packages it

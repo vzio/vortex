@@ -194,6 +194,8 @@ pub struct Node {
     /// A code file's import sites as tree-sitter counts them: its links out, known before any
     /// language server answers.
     pub sites: u32,
+    /// How many of a code file's lines are tests: they don't weigh.
+    pub tests: u32,
     /// Whether a symbol is public (`pub`, `export`, a capitalised Go name), from the tags
     /// query's `@public` captures; `None` when its language's query doesn't say.
     pub public: Option<bool>,
@@ -288,6 +290,7 @@ impl Graph {
                 detail: None,
                 bytes: 0,
                 sites: 0,
+                tests: 0,
                 public: None,
                 callable: false,
                 missing: 0,
@@ -328,6 +331,7 @@ impl Graph {
             detail: None,
             bytes: 0,
             sites: 0,
+            tests: 0,
             public: None,
             callable: false,
             missing: 0,
@@ -528,6 +532,10 @@ impl Graph {
 
     pub fn set_sites(&mut self, id: NodeId, sites: u32) {
         self.nodes[id.index()].sites = sites;
+    }
+
+    pub fn set_tests(&mut self, id: NodeId, tests: u32) {
+        self.nodes[id.index()].tests = tests;
     }
 
     pub fn set_public(&mut self, id: NodeId, public: Option<bool>) {

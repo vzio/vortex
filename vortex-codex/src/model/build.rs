@@ -35,6 +35,7 @@ impl Model {
                 interface: false,
                 what: SymbolKind::Unknown,
                 aside: false,
+                tests: 0,
             }],
             edges: Vec::new(),
             edge_index: None,
@@ -87,6 +88,7 @@ impl Model {
             interface: false,
             what: SymbolKind::Unknown,
             aside: false,
+            tests: 0,
         });
         self.nodes[parent.index()].children.push(id);
         id
@@ -225,6 +227,7 @@ impl Model {
     pub fn set_counted(&mut self, file: NodeId, counted: Counts) {
         let node = &mut self.nodes[file.index()];
         node.sites = Some(counted.imports);
+        node.tests = counted.tests;
     }
 
     /// The code files whose import sites are not counted yet, as paths on disk.

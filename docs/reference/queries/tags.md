@@ -31,6 +31,7 @@ The symbol pickers know these kinds. A definition of any other kind is not liste
 | Capture | What it is |
 | --- | --- |
 | `@import` | A name that the file imports. A language server is asked where it comes from |
+| `@test` | A test, whole: a function, a class, a module or a call, with its attributes where the pattern captures them. `@name`, in the same match, is its name. The match has no `@definition.KIND` |
 | `@reference.call` | A call, counted when a server does not resolve calls |
 | `@public` | A name that can be seen outside its file or module. A query that has this capture says that every other name is private |
 | `@public.package` | A `@public` name that is seen only inside its package, such as `pub(crate)` in Rust. The **Available** section leaves it out |

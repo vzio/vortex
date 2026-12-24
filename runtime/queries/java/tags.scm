@@ -26,6 +26,16 @@
 (enum_constant
   name: (identifier) @definition.constant)
 
+; Tests: methods with a JUnit (or TestNG) test annotation, which is among their modifiers.
+((method_declaration
+  (modifiers
+    [
+      (marker_annotation name: [(identifier) @_annotation (scoped_identifier name: (identifier) @_annotation)])
+      (annotation name: [(identifier) @_annotation (scoped_identifier name: (identifier) @_annotation)])
+    ])
+  name: (identifier) @name) @test
+  (#any-of? @_annotation "Test" "ParameterizedTest" "RepeatedTest" "TestFactory" "TestTemplate"))
+
 ; The API browser (this fork): declarations with a `public` modifier.
 (class_declaration
   (modifiers "public")

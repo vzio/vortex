@@ -9,6 +9,7 @@ use vortex_view::Editor;
 pub fn rules(editor: &Editor) -> Arc<Rules> {
     let config = editor.config();
     let mut lists: Vec<&[String]> = Vec::new();
+    lists.push(&config.codex.tests);
     // an empty list matches nothing
     lists.retain(|list| !list.is_empty());
     Arc::new(Rules::new(&lists))

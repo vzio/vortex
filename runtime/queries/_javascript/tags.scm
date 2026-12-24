@@ -87,6 +87,22 @@
 (new_expression
   constructor: (_) @name) @reference.class
 
+; Tests: a call of `describe`, `it`, `test` or `suite` that is a statement of its own, also as
+; `it.only` or `describe.each(table)`. Its first argument is the test's title, or what it
+; describes, followed by the function that tests it.
+((expression_statement
+  (call_expression
+    function: [
+      (identifier)
+      (member_expression)
+      (call_expression function: (member_expression))
+    ] @_test
+    arguments: [
+      (arguments . [(string) (template_string)])
+      (arguments . [(identifier) (member_expression)] . [(arrow_function) (function_expression)])
+    ])) @test
+  (#match? @_test "^(describe|it|test|suite|xdescribe|xit)(\\s*\\.\\s*(only|skip|each|todo|failing|concurrent|sequential|serial|parallel|fixme|describe)\\b){0,2}\\s*($|[(`])"))
+
 ; The API browser (this fork): names of exported declarations (`export function f`,
 ; `export class C`, `export default function f`, `export const x = ...`).
 (export_statement

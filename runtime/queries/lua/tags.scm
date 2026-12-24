@@ -16,6 +16,19 @@
   (expression_list
     value: (function_definition))) @definition.function
 
+; Tests: busted's `describe` and `it`, as statements with a title.
+([
+  (chunk
+    (function_call
+      name: (identifier) @_test
+      arguments: (arguments . (string))) @test)
+  (block
+    (function_call
+      name: (identifier) @_test
+      arguments: (arguments . (string))) @test)
+]
+  (#any-of? @_test "describe" "it"))
+
 ; Codex (this fork): required modules, to resolve to files; call sites, to count the calls a
 ; server's call hierarchy didn't resolve.
 (function_call
