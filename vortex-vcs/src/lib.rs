@@ -229,7 +229,8 @@ impl DiffProviderRegistry {
     }
 
     /// The files changed by the commits from `oldest` to `newest`: the difference between the
-    /// first parent of `oldest` (nothing, for a root commit) and `newest`.
+    /// first parent of `oldest` (nothing, for a root commit) and `newest`. For a merge, `oldest`
+    /// can be `id^2`: compared with its second parent. It can be in all that take an `oldest`.
     pub fn range_changes(
         &self,
         cwd: &Path,
@@ -340,7 +341,24 @@ impl DiffProviderRegistry {
         Err(first_err.unwrap_or_else(|| anyhow!("no diff provider returns success")))
     }
 
-    /// The contents of `file` in commit `id` (`id^` for its first parent), or `None` if the
+    /// The parents of a commit, the first one first.
+    pub fn commit_parents(
+        &self,
+        cwd: &Path,
+        trust_full: bool,
+        id: &str,
+    ) -> Result<Vec<CommitInfo>> {
+        self.first_ok(|provider| match provider {
+            #[cfg(feature = "git")]
+            DiffProvider::Git => git::commit_parents(cwd, trust_full, id),
+            DiffProvider::None => {
+                let _ = (cwd, trust_full, id);
+                bail!("No diff support compiled in")
+            }
+        })
+    }
+
+    /// The contents of `file` in commit `id` (`id^1` for its first parent), or `None` if the
     /// commit doesn't have it.
     pub fn file_at_commit(
         &self,
@@ -363,7 +381,7 @@ impl DiffProviderRegistry {
     }
 
     /// `file` as it was in commit `id` (`HEAD` for HEAD), or in its first parent with `parent`
-    /// (a past version).
+    /// (a past version), or in its second one for `id^2`.
     pub fn version_at(
         &self,
         cwd: &Path,

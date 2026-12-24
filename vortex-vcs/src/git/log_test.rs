@@ -646,4 +646,28 @@ fn merge_commits_are_compared_with_their_first_parent() {
         range_changes(&repo, &merge, &merge),
         [("A".to_string(), "m3.txt".to_string())]
     );
+    // or with the other one
+    let second = format!("{merge}^2");
+    let changes = range_changes(&repo, &second, &merge);
+    assert_eq!(changes, git_diff(&repo, &second, &merge));
+    assert_ne!(changes, range_changes(&repo, &merge, &merge));
+    let parents = git::commit_parents(repo.path(), true, &merge).unwrap();
+    let ids: Vec<_> = parents.into_iter().map(|parent| parent.id).collect();
+    assert_eq!(
+        ids,
+        [
+            repo.id(&format!("{merge}^1")),
+            repo.id(&format!("{merge}^2"))
+        ]
+    );
+    // a file that only the first parent has
+    let file = repo.path().join("m3.txt");
+    let at = |id: &str| git::file_at_commit(repo.path(), true, id, &file).unwrap();
+    assert!(at(&merge).is_some() && at(&format!("{merge}^1")).is_none());
+    let version = |id: &str, parent| git::version_at(repo.path(), true, id, parent, &file);
+    assert!(matches!(
+        version(&second, true).unwrap(),
+        crate::Version::File { .. } | crate::Version::Missing
+    ));
+    assert!(git::range_changes(repo.path(), true, &format!("{merge}^3"), &merge).is_err());
 }
