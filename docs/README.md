@@ -69,7 +69,7 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | [Git](guide/git/README.md) | Which feature answers which question |
 | [Diff view](guide/git/diff-view.md) | Two versions of a file side by side |
 | [Uncommitted changes](guide/git/uncommitted-changes.md) | A live list of what differs from the last commit |
-| [Staging hunks](guide/git/staging.md) | Staging, unstaging and reverting |
+| [Staging hunks and lines](guide/git/staging.md) | Staging, unstaging and reverting |
 | [Commit log](guide/git/commit-log.md) | Commits, and what they changed |
 | [Line and file history](guide/git/line-and-file-history.md) | The commits that changed a line or a file |
 | [Past versions](guide/git/past-versions.md) | A file as it was at a commit |

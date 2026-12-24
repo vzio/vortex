@@ -84,6 +84,7 @@ In insert mode, `ret` in Markdown [continues lists and quotes](../guide/markdown
 | `space =`, `C-w =` | The [diff](../guide/git/diff-view.md) of the file |
 | `space l`, `space L` | The [commit log](../guide/git/commit-log.md), and the [history of the selected lines](../guide/git/line-and-file-history.md) |
 | `space B` | [Inline blame](../guide/git/blame.md) |
+| `space O` | The [diff of the commit](../guide/git/blame.md#opening-the-commit-of-a-line) that last changed the line |
 | `space H` | [Inlay hints](../guide/language-servers.md#in-the-text) on and off |
 | `space m` | The files that [link to this one](../guide/markdown/links.md) |
 | `space i`, `space :` | Copy a diagnostic, and the [place of the cursor](../guide/editing.md#yanking-a-place) |

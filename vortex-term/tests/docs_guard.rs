@@ -343,6 +343,7 @@ const HELP: &[(&str, &[&str])] = &[
     ("markdown_links/goto.rs", &["guide/markdown/links.md"]),
     ("markdown_links/scan.rs", &["guide/markdown/links.md"]),
     ("ui/diff_view/render.rs", &["guide/git/diff-view.md"]),
+    ("ui/commit_message.rs", &["guide/git/commit-log.md"]),
     (
         "commands/git_log.rs",
         &[

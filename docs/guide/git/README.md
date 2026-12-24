@@ -11,12 +11,16 @@ leaving the editor.
 | What exactly changed in this file? | [Diff view](diff-view.md) | `space =` |
 | Which files changed? | The changed files [picker](../pickers.md) | `space g` |
 | What have I not committed? | [Uncommitted changes](uncommitted-changes.md) | `space l`, then `ret` |
-| Stage, unstage or revert a change | [Staging hunks](staging.md) | `s`, `u`, `r` in a diff |
+| Stage, unstage or revert a change | [Staging hunks and lines](staging.md) | `s`, `u`, `r` in a diff |
+| Stage only some lines of a change | [Staging some lines](staging.md#staging-some-lines) | `v` in a diff |
 | What was committed, and what did a commit change? | [Commit log](commit-log.md) | `space l` |
+| What is on another branch or tag? | [The log of a revision](commit-log.md#the-log-of-a-branch-tag-or-commit) | `:git-log NAME` |
+| What does a commit's message say? | [A commit's message](commit-log.md#a-commits-message) | `m` in a log, list or diff |
 | Which commits changed these lines? | [Line history](line-and-file-history.md) | `space L` |
 | Which commits changed this file? | [File history](line-and-file-history.md#file-history) | `:file-history` |
 | What did the file look like at a commit? | [Past versions](past-versions.md) | `<`, `>` in a diff or a list |
 | Who last changed this line? | [Inline blame](blame.md) | `space B` |
+| What did the commit that last changed this line do? | [Opening the commit of a line](blame.md#opening-the-commit-of-a-line) | `space O` |
 | Where are the merge conflicts? | [Conflicts](conflicts.md) | `]d` |
 | Work in another checkout of the repository | [Worktrees](worktrees.md) | `:worktrees` |
 | Follow what another program is changing | [Watch mode](../watch-mode.md) | `:watch` |
@@ -40,7 +44,7 @@ including edits that are not saved.
 
 `]g` and `[g` take a count, extend the selection in select mode, and can be repeated with `A-.`. To
 select the change around the cursor, type `mig` or `mag` ([text objects](../text-objects.md)).
-`:reset-diff-change` reverts the change under the cursor ([Staging hunks](staging.md)).
+`:reset-diff-change` reverts the change under the cursor ([Staging hunks and lines](staging.md)).
 
 The gutter column is `diff` in [`[editor.gutters]`](../../reference/configuration.md#editorgutters).
 Its colours are [theme scopes](../../reference/themes.md#scopes).

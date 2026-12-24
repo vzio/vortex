@@ -415,7 +415,14 @@ A Mermaid diagram is a code block in `markup.raw.block`. Its lines and boxes add
 
 The diff view takes only the foreground colour of `diff.plus`, `diff.minus` and `diff.delta`, and
 mixes it into the background to shade lines and words. It also uses `ui.text`, `ui.linenr`,
-`ui.virtual.whitespace` for filler, `ui.window`, the statusline scopes and `warning`.
+`ui.virtual.whitespace` for filler, `ui.window`, the statusline scopes and `warning`. Selected lines
+and search matches use `ui.selection`, with `ui.selection.primary` for the end that moves and the
+current match; the mark of a wrapped line is `ui.virtual.wrap`, and the note about line endings
+`diff.delta`.
+
+The box with a [commit's message](../guide/git/commit-log.md#a-commits-message) uses `ui.popup.info`,
+`ui.text.info`, `ui.text.inactive` for labels and `ui.markdown.link.selected` for the selected link
+or hash.
 
 The list of [uncommitted changes](../guide/git/uncommitted-changes.md) marks staged, unstaged and
 unsaved changes with `diff.plus`, `diff.delta` and `warning`.

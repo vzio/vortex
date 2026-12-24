@@ -91,4 +91,4 @@ block twice.
 - A repository inside the working directory, such as a submodule, is only checked for the files that
   are open in it.
 - The hunks of a conflicted file cannot be staged one by one, only the whole file, once no conflict
-  markers are left ([Staging hunks](staging.md#when-an-action-is-refused)).
+  markers are left ([Staging hunks and lines](staging.md#when-an-action-is-refused)).

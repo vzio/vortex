@@ -165,6 +165,10 @@ repeated, and says which rule broke:
 | `vortex-core/tests/random_edits.rs` | Edits the files of `tests/indent/` and `tests/query/highlights/`, and files with languages inside others | The updated syntax trees have the injections and the highlights of a new parse |
 | `vortex-vcs/tests/random_git.rs` | Makes small repositories with renames, deletions, conflicts and staged files, then stages and unstages files and hunks | The list of changes is that of `git status`, and the index that git leaves in a copy of the repository |
 
+`vortex-vcs/tests/random_git/lines.rs`, part of the last of these, stages, unstages and reverts
+random lines of random diffs: the index is what `git apply --cached` makes of a patch with the same
+lines, and unstaging them gives back the index from before.
+
 A short run with fixed seeds is part of the suites. After a change to editing, selections, undo, the
 syntax trees or staging, do a long one:
 

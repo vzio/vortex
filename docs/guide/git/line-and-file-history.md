@@ -70,6 +70,7 @@ The list opens at once and fills as commits are found, with the progress on that
 | `ret` on a range | Opens the change of the file over the range |
 | `ret` on the uncommitted changes | Opens the diff of the buffer against HEAD, at the lines |
 | `o` | Lists all the changes of the commit, the range or the uncommitted changes |
+| `m` | Shows the [commit's message](commit-log.md#a-commits-message) |
 | `<`, `>` | Opens the file [as it was](past-versions.md) before or after |
 | `%` | Switches between line history and file history |
 | `C-y` | Yanks `file:lines`; in the file history, the path |
