@@ -7,7 +7,7 @@
 //!   and their clock.
 //! - [`session`]: what Codex knows, kept in memory for the session, invalidated per file.
 //! - [`opening`]: what is shown while it reads the repository for the first time: the book that
-//!   opens, or the plain screen; [`waiting`], the keys typed meanwhile.
+//!   opens, or the plain screen; `waiting`, the keys typed meanwhile.
 //! - `gather`: the task that asks the language servers, in the order the screen needs.
 //! - [`folio`]: the Folio, what was chosen from Codex with the relations among it, in a
 //!   window beside it.
