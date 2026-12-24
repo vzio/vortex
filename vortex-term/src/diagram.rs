@@ -2,20 +2,17 @@
 //! width. The render mode draws ```` ```mermaid ```` blocks with it; it is built to be reused
 //! (Codex's maps), so it knows nothing of pages.
 //!
-//! - **Mermaid** is drawn by the `mermaid-text` crate (pure Rust, no browser): flowcharts,
-//!   sequence, state, class, ER, gantt, pie and more.
-//! - **The characters** are the fork's: ASCII, plus the box-drawing and block characters the fork
-//!   already draws. The crate's box-drawing output is kept (it reads far better than its ASCII
-//!   mode); its other glyphs are mapped by [`fork_glyph`]: arrow tips to `>` `<` `^` `v`, rounded
-//!   corners to square ones, dotted vertical lines to `:`, markers to `*` `o` `#` `x`. The text of
-//!   the diagram (labels) passes through as written.
+//! - **Mermaid** is drawn by [`vortex_mermaid`], which knows nothing of the editor: here its runs
+//!   get their styles, and its characters are the theme's (`dashboard-charset`).
 //! - **A command** can draw a diagram language instead (`[editor.markdown-diagrams]`): it gets the
-//!   block on its standard input and the width in `COLUMNS`, and prints text, mapped the same way.
+//!   block on its standard input and the width in `COLUMNS`, and prints text, whose glyphs are
+//!   mapped by [`fork_glyph`] to those Vortex draws: arrow tips to `>` `<` `^` `v`, rounded
+//!   corners to square ones, dotted vertical lines to `:`, markers to `*` `o` `#` `x`.
 //!   Local commands only, run without a shell, killed after [`COMMAND_TIMEOUT`]. It runs on a
 //!   thread of its own, never in the way of the editor: until its drawing arrives,
 //!   [`Drawings::command`] says it is [`DRAWING`], and once it has, [`Drawings::generation`]
 //!   counts one more and a redraw is asked for, so that a page lays itself out again.
-//! - What can't be drawn is an `Err`: the caller shows the source.
+//! - What can't be drawn is an `Err` that says why: the caller shows the source and the reason.
 //!
 //! Drawings are kept in memory by source and width (a few), so laying a page out again doesn't
 //! draw them again; nothing is saved.
@@ -31,7 +28,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use vortex_view::{graphics::Style, Editor};
+use vortex_mermaid::{Charset, Ink};
+use vortex_view::{graphics::Style, theme::DashboardCharset, Editor};
 
 /// A line of a drawing: runs of text, each in one style.
 pub type Line = Vec<(String, Style)>;
@@ -183,13 +181,48 @@ struct Kept {
     arrived: AtomicUsize,
 }
 
-/// A drawing's renderer (`mermaid` or a command), its source and its width.
-type Key = (String, String, usize);
+/// A drawing's renderer, its source and its width.
+type Key = (Renderer, String, usize);
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Renderer {
+    Mermaid(Charset),
+    /// A command, by its line.
+    Command(String),
+}
+
+/// A drawing without its styles, which come from the theme of the moment.
+#[derive(Debug, Clone)]
+enum Unstyled {
+    Mermaid(Arc<vortex_mermaid::Drawing>),
+    /// What a command printed.
+    Text(String),
+}
+
+impl Unstyled {
+    fn styled(&self, styles: &Styles) -> Vec<Line> {
+        let drawing = match self {
+            Self::Mermaid(drawing) => drawing,
+            Self::Text(text) => return styled(text, styles),
+        };
+        let style = |ink| match ink {
+            Ink::Text => styles.text,
+            Ink::Line => styles.lines,
+            Ink::Arrow => styles.arrows,
+        };
+        let row = |row: &Vec<(String, Ink)>| {
+            row.iter()
+                .map(|(text, ink)| (text.clone(), style(*ink)))
+                .collect()
+        };
+        drawing.rows.iter().map(row).collect()
+    }
+}
 
 /// The drawings kept, and the order they came in (the oldest go first).
 #[derive(Default)]
 struct Drawn {
-    drawings: HashMap<Key, Result<String, String>>,
+    drawings: HashMap<Key, Result<Unstyled, String>>,
     order: VecDeque<Key>,
 }
 
@@ -208,21 +241,23 @@ impl Drawings {
         &self,
         source: &str,
         width: usize,
+        charset: DashboardCharset,
         styles: &Styles,
     ) -> Result<Vec<Line>, String> {
-        let text = self.kept(("mermaid", source, width), || {
-            // the crate may panic on input it doesn't expect: that is a block it can't draw
-            let source = source.to_string();
-            std::panic::catch_unwind(move || {
-                mermaid_text::render_with_width(&source, Some(width.max(20)))
-                    .map_err(|err| err.to_string())
-            })
-            .unwrap_or_else(|_| Err("the diagram couldn't be drawn".to_string()))
-        })?;
-        if text.trim().is_empty() {
-            return Err("an empty diagram".to_string());
-        }
-        Ok(styled(&text, styles))
+        let charset = match charset {
+            DashboardCharset::Blocks => Charset::Boxes,
+            DashboardCharset::Ascii => Charset::Ascii,
+        };
+        let key = (Renderer::Mermaid(charset), source.to_string(), width);
+        self.kept(key, || {
+            let options = vortex_mermaid::Options { width, charset };
+            // a mistake in the renderer costs a drawing, never the editor and what isn't saved
+            std::panic::catch_unwind(|| vortex_mermaid::draw(source, &options))
+                .map_err(|_| "the diagram couldn't be drawn".to_string())?
+                .map(|drawing| Unstyled::Mermaid(Arc::new(drawing)))
+                .map_err(|error| error.to_string())
+        })
+        .map(|drawing| drawing.styled(styles))
     }
 
     /// How many drawings of commands have arrived: a page laid out with an older count has a
@@ -242,16 +277,17 @@ impl Drawings {
         width: usize,
         styles: &Styles,
     ) -> Result<Vec<Line>, String> {
-        let key = (command.to_string(), source.to_string(), width);
+        let renderer = Renderer::Command(command.to_string());
+        let key = (renderer, source.to_string(), width);
         if let Some(drawn) = self.0.drawn.lock().unwrap().drawings.get(&key) {
-            return drawn.clone().map(|text| styled(&text, styles));
+            return drawn.clone().map(|drawing| drawing.styled(styles));
         }
         if self.0.pending.lock().unwrap().insert(key.clone()) {
             let drawings = self.clone();
+            let command = command.to_string();
             std::thread::spawn(move || {
-                let (command, source, width) = &key;
-                let drawn = run(command, source, *width);
-                let _ = drawings.kept((command, source, *width), || drawn);
+                let drawn = run(&command, &key.1, key.2).map(Unstyled::Text);
+                let _ = drawings.kept(key.clone(), || drawn);
                 drawings.0.pending.lock().unwrap().remove(&key);
                 drawings.0.arrived.fetch_add(1, Ordering::Relaxed);
                 vortex_event::request_redraw();
@@ -260,13 +296,12 @@ impl Drawings {
         Err(DRAWING.to_string())
     }
 
-    /// The drawing kept for a renderer, a source and a width, or `draw`'s, kept now.
+    /// The drawing kept for `key`, or `draw`'s, kept now.
     fn kept(
         &self,
-        (renderer, source, width): (&str, &str, usize),
-        draw: impl FnOnce() -> Result<String, String>,
-    ) -> Result<String, String> {
-        let key = (renderer.to_string(), source.to_string(), width);
+        key: Key,
+        draw: impl FnOnce() -> Result<Unstyled, String>,
+    ) -> Result<Unstyled, String> {
         if let Some(drawn) = self.0.drawn.lock().unwrap().drawings.get(&key) {
             return drawn.clone();
         }
@@ -396,16 +431,6 @@ fn strip_escapes(text: &str) -> String {
 mod tests {
     use super::*;
 
-    fn mermaid(source: &str, width: usize, styles: &Styles) -> Result<Vec<Line>, String> {
-        Drawings::default().mermaid(source, width, styles)
-    }
-
-    /// The characters the fork draws: ASCII, and the box-drawing and block characters it already
-    /// uses (tables, rules, the dashboard, the quote bar).
-    pub fn allowed(c: char) -> bool {
-        c.is_ascii() || "─│┌┐└┘├┤┬┴┼━┃┏┓┗┛┣┫┳┻╋═║╔╗╚╝┄╏╱╸╹╺╻▀▄█░▒▓▁▂▃▅▇▌▐▎▕".contains(c)
-    }
-
     fn text(lines: &[Line]) -> String {
         lines
             .iter()
@@ -415,60 +440,41 @@ mod tests {
     }
 
     #[test]
-    fn a_flowchart_is_drawn_with_allowed_characters() {
-        let lines = mermaid(
-            "flowchart LR\n  A[Build] --> B{Tests pass?}\n  B -->|yes| C([Deploy])\n  B -.->|no| D((Fix))\n  D ==> A\n",
-            80,
-            &Styles::default(),
-        )
-        .unwrap();
-        let drawn = text(&lines);
-        for label in ["Build", "Tests pass?", "Deploy", "Fix", "yes", "no"] {
-            assert!(drawn.contains(label), "{label}:\n{drawn}");
+    fn a_diagram_has_the_styles_and_characters_of_the_theme() {
+        use vortex_view::graphics::Color;
+        let styles = Styles {
+            text: Style::default().fg(Color::White),
+            lines: Style::default().fg(Color::Gray),
+            arrows: Style::default().fg(Color::Yellow),
+        };
+        let drawings = Drawings::default();
+        let source = "flowchart LR\nA -.-> B";
+        let lines = drawings
+            .mermaid(source, 80, DashboardCharset::Blocks, &styles)
+            .unwrap();
+        let run = |text: &str, style| (text.to_string(), style);
+        assert_eq!(
+            lines[1],
+            vec![
+                run("│", styles.lines),
+                run(" A ", styles.text),
+                run("├┄┄┄┄", styles.lines),
+                run(">", styles.arrows),
+                run("│", styles.lines),
+                run(" B ", styles.text),
+                run("│", styles.lines),
+            ]
+        );
+        // kept apart: another theme's characters, and the reason of one that isn't drawn
+        let plain = drawings.mermaid(source, 80, DashboardCharset::Ascii, &styles);
+        assert!(text(&plain.unwrap()).is_ascii());
+        let error = "flowchart LR\nA -=> B";
+        for _ in 0..2 {
+            assert_eq!(
+                drawings.mermaid(error, 80, DashboardCharset::Blocks, &styles),
+                Err("line 2: unknown arrow -=>".to_string())
+            );
         }
-        assert!(drawn.contains('>'), "{drawn}");
-        let bad: Vec<char> = drawn.chars().filter(|&c| !allowed(c)).collect();
-        assert!(bad.is_empty(), "{bad:?}:\n{drawn}");
-    }
-
-    #[test]
-    fn a_sequence_diagram_is_drawn_with_allowed_characters() {
-        let lines = mermaid(
-            "sequenceDiagram\n  participant U as User\n  participant S as Server\n  U->>S: GET /notes\n  S-->>U: 200 OK\n  Note over U,S: cached\n",
-            80,
-            &Styles::default(),
-        )
-        .unwrap();
-        let drawn = text(&lines);
-        for label in ["User", "Server", "GET /notes", "200 OK"] {
-            assert!(drawn.contains(label), "{label}:\n{drawn}");
-        }
-        let bad: Vec<char> = drawn.chars().filter(|&c| !allowed(c)).collect();
-        assert!(bad.is_empty(), "{bad:?}:\n{drawn}");
-    }
-
-    #[test]
-    fn every_kind_the_crate_draws_keeps_to_the_characters() {
-        for source in [
-            "stateDiagram-v2\n  [*] --> Idle\n  Idle --> Busy: start\n  Busy --> [*]\n",
-            "classDiagram\n  class Note {\n    +String title\n    +links() Vec\n  }\n  Note <|-- Daily\n",
-            "erDiagram\n  NOTE ||--o{ LINK : has\n",
-            "gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section A\n  Write :a1, 2026-01-01, 3d\n",
-            "pie title Notes\n  \"links\" : 40\n  \"text\" : 60\n",
-        ] {
-            let Ok(lines) = mermaid(source, 80, &Styles::default()) else {
-                continue;
-            };
-            let drawn = text(&lines);
-            let bad: Vec<char> = drawn.chars().filter(|&c| !allowed(c)).collect();
-            assert!(bad.is_empty(), "{bad:?}:\n{drawn}");
-        }
-    }
-
-    #[test]
-    fn a_broken_diagram_is_an_error() {
-        assert!(mermaid("not a diagram at all {{{", 80, &Styles::default()).is_err());
-        assert!(mermaid("", 80, &Styles::default()).is_err());
     }
 
     #[test]

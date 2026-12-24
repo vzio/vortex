@@ -1037,7 +1037,8 @@ impl Builder<'_> {
     }
 
     /// A diagram's code block drawn as text (Mermaid built in, or a configured command of its
-    /// language); its source dimmed when it can't be drawn. `None` for other code blocks.
+    /// language); its source dimmed when it can't be drawn, with the reason under it. `None` for
+    /// other code blocks.
     fn diagram(&self, language: &str, text: &str) -> Option<Vec<Vec<(String, Style)>>> {
         let command = self.diagrams.commands.get(language);
         if command.is_none() && !language.eq_ignore_ascii_case("mermaid") {
@@ -1052,12 +1053,17 @@ impl Builder<'_> {
         let (width, drawings) = (self.diagrams.width, self.diagrams.drawings);
         let drawn = match command {
             Some(command) => drawings.command(command, text, width, &styles),
-            None => drawings.mermaid(text, width, &styles),
+            None => {
+                let charset = self.theme.effects().dashboard_charset;
+                drawings.mermaid(text, width, charset, &styles)
+            }
         };
-        Some(drawn.unwrap_or_else(|_| {
-            // never an error: the source, dimmed
+        Some(drawn.unwrap_or_else(|why| {
             let dim = base.patch(self.styles.dim);
+            // (a drawing on its way is no error)
+            let why = Some(why.as_str()).filter(|&why| why != crate::diagram::DRAWING);
             text.lines()
+                .chain(why)
                 .map(|line| vec![(line.replace('\t', "    "), dim)])
                 .collect()
         }))

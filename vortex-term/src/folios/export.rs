@@ -228,9 +228,25 @@ rel uses src/main.rs -> serde
         assert_eq!(chart.matches("|\"uses").count(), 1, "{chart}");
         assert!(chart.contains("[\"method open · src/auth.rs\"]"), "{chart}");
         assert!(chart.contains("[\"package serde\"]"), "{chart}");
-        let drawn = mermaid_text::render(&chart).expect("Mermaid reads it");
+        let options = vortex_mermaid::Options {
+            width: 100,
+            charset: Default::default(),
+        };
+        let drawn = vortex_mermaid::draw(&chart, &options)
+            .expect("Mermaid reads it")
+            .to_text();
         for label in ["open", "Session", "Store", "serde", "main"] {
             assert!(drawn.contains(label), "{label} not drawn:\n{drawn}");
+        }
+        // the lines of the server's and yours differ in the drawing too
+        for line in [
+            "── calls: entry",
+            "── uses ──",
+            "── changes with ─",
+            "┄ calls (mine) ┄",
+            "┄ changes with ┄",
+        ] {
+            assert!(drawn.contains(line), "no {line}:\n{drawn}");
         }
         assert_eq!(
             notes(&diagram),

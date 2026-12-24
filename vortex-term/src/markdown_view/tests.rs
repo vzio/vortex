@@ -893,7 +893,7 @@ fn diagrams_keep_to_the_forks_characters() {
                 .chars()
                 .filter(|&c| {
                     !c.is_ascii()
-                        && !"─│┌┐└┘├┤┬┴┼━┃┏┓┗┛┣┫┳┻╋═║╔╗╚╝┄╏╱╸╹╺╻▀▄█░▒▓▁▂▃▅▇▌▐▎▕".contains(c)
+                        && !"─│┌┐└┘├┤┬┴┼╭╮╰╯┄┆━┃┏┓┗┛┣┫┳┻╋═║╔╗╚╝╏╱╸╹╺╻▀▄█░▒▓▁▂▃▅▇▌▐▎▕".contains(c)
                 })
                 .collect();
             assert!(bad.is_empty(), "{bad:?} in {line:?}");
@@ -919,6 +919,40 @@ fn a_diagram_that_cant_be_drawn_shows_its_source_dimmed() {
         .find(|piece| piece.text.contains("not a diagram"))
         .unwrap();
     assert_eq!(piece.style.fg, dim.fg, "dimmed");
+}
+
+#[test]
+fn a_diagram_that_cant_be_drawn_says_why_under_its_source() {
+    let source = "```mermaid\nflowchart LR\n  A --> B\n  B -=> C\n```\n\nAfter.\n";
+    let lines = render(source, 60);
+    let at = lines.iter().position(|line| line.contains("B -=> C"));
+    let why = lines
+        .iter()
+        .position(|line| line.trim() == "line 3: unknown arrow -=>");
+    assert_eq!(why, at.map(|at| at + 1), "{lines:#?}");
+    let page = themed(source, 60, "vortex");
+    let pieces = || page.lines.iter().flat_map(|line| line.pieces.iter());
+    let style = |text: &str| {
+        pieces()
+            .find(|piece| piece.text.contains(text))
+            .unwrap()
+            .style
+    };
+    assert_eq!(style("line 3:"), style("B -=> C"), "dimmed alike");
+}
+
+#[test]
+fn a_theme_of_plain_characters_draws_diagrams_in_ascii() {
+    let theme: Theme = toml::from_str("[effects]\ndashboard-charset = \"ascii\"").unwrap();
+    for source in [FLOWCHART, SEQUENCE] {
+        let page = page_of(source, Widths::uniform(80), &theme, &loader());
+        let block = &page.code_blocks[0];
+        assert!(block.max_offset() == 0);
+        let text: Vec<String> = page.lines.iter().map(|line| line.text()).collect();
+        let drawn: Vec<&String> = text.iter().filter(|line| line.contains("+--")).collect();
+        assert!(!drawn.is_empty(), "{text:#?}");
+        assert!(drawn.iter().all(|line| line.is_ascii()), "{text:#?}");
+    }
 }
 
 #[test]
