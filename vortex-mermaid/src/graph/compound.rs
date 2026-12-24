@@ -3,7 +3,7 @@
 //! A group is a box of the level around it. A line between two boxes in different groups belongs
 //! to the innermost level that holds both, where it joins the units they are in, and goes on
 //! inside each: from the frame, where the level around it brought it, to the box. Which side of
-//! the frame that is, the level around says first ([`turn`]); where on it, the group says when it
+//! the frame that is, the level around says first (`turn`); where on it, the group says when it
 //! is laid out.
 //!
 //! The levels are laid out a few times: after the first, the lines on a frame are in the order of
@@ -851,7 +851,7 @@ impl Layouter<'_> {
 }
 
 /// Draws the graph as it was laid out.
-pub fn paint(graph: &Graph, whole: &Whole, options: &Options, fit: Fit) -> Result<Drawing, Error> {
+pub fn paint(graph: &Graph, whole: &Whole, options: &Options) -> Result<Drawing, Error> {
     let title = text::wrap_all(&graph.title, options.width.max(20));
     let top = if title.is_empty() {
         0
@@ -871,7 +871,6 @@ pub fn paint(graph: &Graph, whole: &Whole, options: &Options, fit: Fit) -> Resul
         nets: 0,
         options,
     };
-    let _ = fit;
     painter.level(0, (0, top));
     Ok(painter.canvas.finish(options.charset))
 }

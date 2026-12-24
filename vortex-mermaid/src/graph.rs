@@ -200,13 +200,13 @@ impl Graph {
             let laid = compound::lay_out(self, options, fit)?;
             let width = laid.width();
             if width <= room {
-                return compound::paint(self, &laid, options, fit);
+                return compound::paint(self, &laid, options);
             }
             if width > room.saturating_mul(4) {
                 break;
             }
         }
         let laid = compound::lay_out(self, options, SCROLLS)?;
-        compound::paint(self, &laid, options, SCROLLS)
+        compound::paint(self, &laid, options)
     }
 }

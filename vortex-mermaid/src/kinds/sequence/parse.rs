@@ -378,7 +378,7 @@ impl Parser {
                 return Err(Error::at(line, "a note over nobody"));
             };
             let first = self.name(first);
-            let last = names.last().map_or(first, |name| self.name(name));
+            let last = names.next_back().map_or(first, |name| self.name(name));
             Beside::Over(first.min(last), first.max(last))
         } else {
             let place: String = place.chars().take(24).collect();

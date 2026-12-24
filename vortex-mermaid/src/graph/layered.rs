@@ -11,7 +11,7 @@
 //! 4. ports: links of one kind that leave one box fork from one port, and those that enter one
 //!    box join in one; every other link has a port of its own;
 //! 5. places across: each layer as near as it can be to its neighbours' ports, exactly
-//!    ([`fit`]), so that lines are straight where they can be;
+//!    (`fit`), so that lines are straight where they can be;
 //! 6. the [`channel`](super::channel)s between the layers, where lines turn.
 
 use std::collections::BTreeMap;

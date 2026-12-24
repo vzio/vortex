@@ -601,6 +601,9 @@ struct Painter<'a> {
     nets: u32,
 }
 
+/// A block that isn't closed yet: its item, its first row, and the rows and items of its parts.
+type Opened = (usize, i32, Vec<(i32, usize)>);
+
 impl Painter<'_> {
     fn write(&mut self, x: i32, y: i32, text: &str) {
         self.marks.push(Mark::Text(x, y, text.to_string()));
@@ -668,7 +671,7 @@ impl Painter<'_> {
         let boxed = plan.boxes.iter().any(Option::is_some);
         self.row += i32::from(boxed);
         self.names(false);
-        let mut open: Vec<(usize, i32, Vec<(i32, usize)>)> = Vec::new();
+        let mut open: Vec<Opened> = Vec::new();
         for (at, item) in plan.sequence.items.iter().enumerate() {
             match item {
                 Item::Message(message) => self.message(at, message),
@@ -919,5 +922,57 @@ impl Painter<'_> {
                 canvas.join((x, row), UP | DOWN, net, stroke);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{draw, Charset, Options};
+
+    fn drawn(source: &str) -> String {
+        let options = Options {
+            width: 80,
+            charset: Charset::Boxes,
+        };
+        match draw(source, &options) {
+            Ok(drawing) => drawing.to_text(),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    #[test]
+    fn messages_go_from_one_to_another() {
+        let text = drawn("sequenceDiagram\nparticipant A as Ann\nA->>Bob: hello\nBob-->>A: hi");
+        let row = |word: &str| text.lines().find(|line| line.contains(word)).unwrap();
+        assert!(row("Ann").contains("Bob"), "{text}");
+        assert!(row("hello").contains('>') || text.contains("─>"), "{text}");
+        assert!(text.contains("<┄"), "{text}");
+    }
+
+    #[test]
+    fn frames_have_their_kind_and_their_parts() {
+        let text = drawn(
+            "sequenceDiagram\nalt it works\nA->>B: one\nelse it fails\nA-xB: two\nend\n\
+             loop daily\nA->>A: three\nend",
+        );
+        for word in ["alt", "it works", "it fails", "loop", "daily", "three"] {
+            assert!(text.contains(word), "no {word} in\n{text}");
+        }
+    }
+
+    #[test]
+    fn numbers_start_and_step_as_said() {
+        let text = drawn("sequenceDiagram\nautonumber 10 5\nA->>B: one\nB->>A: two");
+        assert!(text.contains("10") && text.contains("15"), "{text}");
+    }
+
+    #[test]
+    fn errors_name_their_line() {
+        assert_eq!(
+            drawn("sequenceDiagram\nA->>B: hi\nB-=>A: no"),
+            "line 3: unknown arrow -=>"
+        );
+        assert!(drawn("sequenceDiagram\nloop x\nA->>B: hi").starts_with("line 2: "));
+        assert!(drawn("sequenceDiagram\nA->>B: hi\nend").starts_with("line 3: "));
     }
 }

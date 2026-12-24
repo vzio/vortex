@@ -9,7 +9,8 @@
 //! - [`canvas`]: the cells, where lines join, cross and turn, and their characters.
 //! - [`graph`]: boxes joined by lines, laid out in layers: flowcharts, states, classes, entities
 //!   and requirements are parsed into its model.
-//! - [`sequence`], [`gantt`], [`pie`] and the kinds in [`kinds`] have a drawing of their own.
+//! - [`kinds`]: a parser per kind; sequences, Gantt charts, pies and the like have a drawing of
+//!   their own there.
 //!
 //! What can't be drawn is an [`Error`] that says why and where, never a wrong drawing.
 

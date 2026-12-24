@@ -440,3 +440,47 @@ fn colon(line: &str) -> Option<usize> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{draw, Charset, Options};
+
+    fn drawn(source: &str) -> String {
+        let options = Options {
+            width: 80,
+            charset: Charset::Boxes,
+        };
+        match draw(source, &options) {
+            Ok(drawing) => drawing.to_text(),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_state_starts_and_ends() {
+        let text = drawn("stateDiagram-v2\n[*] --> Still\nStill --> [*]: done");
+        assert!(text.contains("(*)") && text.contains("((*))"), "{text}");
+        assert!(text.contains("done"), "{text}");
+    }
+
+    #[test]
+    fn composites_forks_choices_and_notes_are_drawn() {
+        let text = drawn(
+            "stateDiagram-v2\nstate fork1 <<fork>>\nstate pick <<choice>>\n\
+             state \"Moving about\" as Moving {\n[*] --> fork1\nfork1 --> a\nfork1 --> b\n}\n\
+             Moving --> pick\npick --> c: yes\nnote right of c\na remark\nend note",
+        );
+        for word in ["Moving about", "yes", "a remark", "━"] {
+            assert!(text.contains(word), "no {word} in\n{text}");
+        }
+    }
+
+    #[test]
+    fn errors_name_their_line() {
+        assert_eq!(
+            drawn("stateDiagram-v2\na --> b\nb -=> c"),
+            "line 3: unknown arrow -=>"
+        );
+        assert!(drawn("stateDiagram-v2\nstate a {\nb").starts_with("line 2: "));
+    }
+}

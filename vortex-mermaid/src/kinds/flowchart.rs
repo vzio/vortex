@@ -21,6 +21,7 @@ struct Named {
 }
 
 struct Open {
+    line: usize,
     group: usize,
     mentions: Vec<usize>,
 }
@@ -104,6 +105,9 @@ struct Mention {
     label: Option<Vec<String>>,
 }
 
+/// The arrow that leads to a step of a chain, the names there, and the id of the arrow.
+type Step = (Option<Arrow>, Vec<Mention>, Option<String>);
+
 struct Line<'a> {
     number: usize,
     rest: &'a str,
@@ -128,7 +132,7 @@ impl Parser {
         }
         // all of the line is read before any of it counts: it may go on
         let mut line = Line { number, rest: line };
-        let mut statements: Vec<Vec<(Option<Arrow>, Vec<Mention>, Option<String>)>> = Vec::new();
+        let mut statements: Vec<Vec<Step>> = Vec::new();
         loop {
             line.skip(|c| c.is_whitespace() || c == ';');
             if line.rest.is_empty() {
@@ -172,11 +176,7 @@ impl Parser {
         Ok(())
     }
 
-    fn add(
-        &mut self,
-        statement: Vec<(Option<Arrow>, Vec<Mention>, Option<String>)>,
-        number: usize,
-    ) -> Result<(), Error> {
+    fn add(&mut self, statement: Vec<Step>, number: usize) -> Result<(), Error> {
         let mut before: Vec<usize> = Vec::new();
         for (arrow, mentions, id) in statement {
             if arrow.is_none() && mentions.len() == 1 && self.edge_ids.contains(&mentions[0].id) {
@@ -255,6 +255,7 @@ impl Parser {
             self.group_ids.insert(id, group);
         }
         self.open.push(Open {
+            line: number,
             group,
             mentions: Vec::new(),
         });
@@ -269,8 +270,8 @@ impl Parser {
     }
 
     fn finish(mut self, source: &Source) -> Result<Graph, Error> {
-        while let Some(open) = self.open.pop() {
-            self.close(open);
+        if let Some(open) = self.open.last() {
+            return Err(Error::at(open.line, "a subgraph without its `end`"));
         }
         let mut graph = Graph {
             title: source.title.clone(),
@@ -337,7 +338,7 @@ impl<'a> Line<'a> {
 
     /// `A & B --> C -- text --> D`: each arrow with the names after it.
     #[allow(clippy::type_complexity)]
-    fn statement(&mut self) -> Result<Vec<(Option<Arrow>, Vec<Mention>, Option<String>)>, Stop> {
+    fn statement(&mut self) -> Result<Vec<Step>, Stop> {
         let mut out = vec![(None, self.names()?, None)];
         loop {
             self.blanks();
@@ -809,4 +810,82 @@ fn sign(name: &str) -> Option<&'static str> {
         "cross-circ" | "crossed-circle" | "summary" => "(x)",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{draw, Charset, Options};
+
+    fn drawn(source: &str) -> String {
+        let options = Options {
+            width: 80,
+            charset: Charset::Boxes,
+        };
+        match draw(source, &options) {
+            Ok(drawing) => drawing.to_text(),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_chain_is_drawn_in_each_direction() {
+        for (direction, tip, before) in [
+            ("LR", '>', true),
+            ("RL", '<', false),
+            ("TB", 'v', true),
+            ("BT", '^', false),
+        ] {
+            let text = drawn(&format!("graph {direction}\nalpha --> omega"));
+            assert!(text.contains(tip), "{text}");
+            assert_eq!(text.find("alpha") < text.find("omega"), before, "{text}");
+        }
+    }
+
+    #[test]
+    fn many_ends_make_many_lines() {
+        let text = drawn("graph TD; a & b --> c & d");
+        assert_eq!(text.matches('v').count(), 4, "{text}");
+    }
+
+    #[test]
+    fn labels_are_read_in_every_way_they_are_written() {
+        for source in [
+            "graph LR\na -- some words --> b",
+            "graph LR\na -->|some words| b",
+            "graph LR\na -. some words .-> b",
+            "graph LR\na == \"some words\" ==> b",
+            "graph LR\na e1@-->|\"`**some** words`\"| b",
+        ] {
+            assert!(drawn(source).contains("some words"), "{source}");
+        }
+    }
+
+    #[test]
+    fn a_line_to_the_group_around_a_box_ends_at_its_frame() {
+        let text = drawn("graph TD\nsubgraph g[Group]\na --> b\nend\ng --> a\nb --> g");
+        assert!(text.lines().next().unwrap().contains('┬'), "{text}");
+        assert_eq!(text.matches('v').count(), 3, "{text}");
+    }
+
+    #[test]
+    fn styles_and_comments_are_left_out() {
+        let plain = drawn("graph TD\na --> b");
+        let styled = drawn(
+            "%%{init: {'theme': 'dark'}}%%\ngraph TD\n%% a word\na:::warm --> b\n\
+             classDef warm fill:#f96\nstyle b fill:#fff\nlinkStyle 0 stroke:red\n\
+             click a \"https://example.com\"",
+        );
+        assert_eq!(plain, styled);
+    }
+
+    #[test]
+    fn errors_name_their_line() {
+        assert_eq!(
+            drawn("graph TD\na --> b\n\nb -=> c"),
+            "line 4: unknown arrow -=>"
+        );
+        assert!(drawn("graph TD\na[one").starts_with("line 2: "));
+        assert!(drawn("graph TD\nsubgraph a\nb").starts_with("line 2: "));
+        assert!(drawn("graph TD\na\nend").starts_with("line 3: "));
+    }
 }
