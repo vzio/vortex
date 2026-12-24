@@ -85,7 +85,9 @@ while more arrive.
 ## Dependencies
 
 A package is code outside the repository that a file imports, named after the folder that holds its
-`Cargo.toml`, `package.json` or other root file. Go into one to see:
+`Cargo.toml`, `package.json` or other root file. Packages installed in a folder of the repository
+that git ignores or that is hidden, such as `node_modules` or `.venv`, count as outside. Go into one
+to see:
 
 - **Imported by**: the files of the repository that import it;
 - **Used**: the parts of it that the repository uses, with the number of places;

@@ -131,6 +131,40 @@ fn walk(
     (files, nested)
 }
 
+/// Whether [`walk`] leaves `folder`, below `root`, out for what it is or what the ignore files say
+/// of it. The folders it is in are asked about on their own.
+pub(crate) fn leaves_out(root: &Path, folder: &Path) -> bool {
+    use ignore::{gitignore::Gitignore, Match};
+    let hidden = folder
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with('.'));
+    if hidden {
+        return true;
+    }
+    // the nearest file that says something wins, as in the walk
+    let holding = folder.ancestors().skip(1);
+    let said = holding
+        .take_while(|dir| dir.starts_with(root))
+        .flat_map(|dir| [dir.join(".ignore"), dir.join(".gitignore")])
+        .chain([root.join(".git/info/exclude")])
+        .filter(|file| file.is_file())
+        .find_map(|file| {
+            // (the patterns of `.git/info/exclude` are relative to the repository)
+            let mut rules = ignore::gitignore::GitignoreBuilder::new(
+                file.parent()
+                    .filter(|dir| !dir.ends_with(".git/info"))
+                    .unwrap_or(root),
+            );
+            rules.add(&file);
+            match rules.build().ok()?.matched(folder, true) {
+                Match::Ignore(_) => Some(true),
+                Match::Whitelist(_) => Some(false),
+                Match::None => None,
+            }
+        });
+    said.unwrap_or_else(|| Gitignore::global().0.matched(folder, true).is_ignore())
+}
+
 /// Whether the file is code (and its language's id), and its lines of code read from disk.
 struct Reader<'a> {
     loader: &'a Loader,
