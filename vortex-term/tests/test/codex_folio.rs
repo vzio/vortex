@@ -1629,6 +1629,21 @@ async fn a_story_key_on_the_folio_brings_the_stories_of_the_card_under_the_curso
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_story_that_brings_nothing_says_so() {
+    let mut fixture = users_fixture(0).await;
+    open_codex(&mut fixture, "src/lib.rs").await;
+    cursor_to(&mut fixture, "src/lib.rs > one").await;
+    fixture.keys("U").await;
+    until(&mut fixture, "the message", |app| {
+        let message = app.editor.get_status().map(|(text, _)| text.to_string());
+        message.as_deref() == Some("No users of one found")
+    })
+    .await;
+    assert_eq!(folio_paths(&fixture.harness.app), ["src/lib.rs > one"]);
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn enter_opens_the_cards_file_at_its_line_and_closes_the_codex_cover() {
     let mut fixture = calls_folio().await;
     fixture.keys("F").await;

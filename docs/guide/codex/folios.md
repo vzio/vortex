@@ -43,7 +43,7 @@ An item that is on the Folio already stays as it is.
 | `I` | `:folio-story implementations` | The interface and its implementations |
 
 `U`, `C`, `O` and `I` also work on the Folio, on the card under the cursor. The cards arrive as the
-language server answers.
+language server answers. When there are none, Codex says so.
 
 Codex does not have to be open, or to have been opened, for these commands. What a card needs is
 asked for its files only.
