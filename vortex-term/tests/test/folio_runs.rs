@@ -127,7 +127,7 @@ pub(super) fn result(session: &Session, path: &Path, fence: usize) -> Option<sto
 
 /// The text of the result of the block at `fence`, as drawn ("ok 0.0s · 12:03").
 pub(super) fn result_text(session: &Session, path: &Path, fence: usize) -> Option<String> {
-    result(&session, path, fence).map(|result| result.text())
+    result(session, path, fence).map(|result| result.text())
 }
 
 /// The focused terminal's screen, rows separated by newlines.
@@ -218,7 +218,7 @@ pub(super) fn doc_text(session: &Session, doc: &Path) -> String {
 /// Waits until no run of `doc` goes on, then goes back from its terminal (when one is focused)
 /// with `Esc`.
 pub(super) async fn finish(session: &mut Session, doc: &Path) {
-    if running(&session, doc) {
+    if running(session, doc) {
         wait_until(session, "the runs' end", |session| !running(session, doc)).await;
         session.run_for(Duration::from_millis(30)).await;
     }
@@ -494,7 +494,7 @@ async fn run_on(session: &mut Session, doc: &Path, needle: &str) {
 
 /// The result of the block holding the line with `needle` in the buffer of `doc`.
 fn result_of(session: &Session, doc: &Path, needle: &str) -> Option<store::Result> {
-    result_at(&session, doc, &doc_text(session, doc), needle)
+    result_at(session, doc, &doc_text(session, doc), needle)
 }
 
 fn text_of(session: &Session, doc: &Path, needle: &str) -> String {
@@ -779,10 +779,7 @@ async fn assert_stopped_at(session: &mut Session, doc: &Path, fence: usize, pid:
         result(session, doc, fence).is_some_and(|result| result.state == store::State::Stopped)
     })
     .await;
-    assert_eq!(
-        result_text(&session, doc, fence).as_deref(),
-        Some("stopped")
-    );
+    assert_eq!(result_text(session, doc, fence).as_deref(), Some("stopped"));
     wait_until(session, "the process gone", |_| !alive(pid)).await;
 }
 
@@ -1460,8 +1457,8 @@ async fn opening_rendering_and_saving_start_no_run() {
         session.run_for(Duration::from_millis(200)).await;
         let idle = |session: &Session| {
             session.app.editor.terminals.list.is_empty()
-                && !has_results(&session, &doc)
-                && !running(&session, &doc)
+                && !has_results(session, &doc)
+                && !running(session, &doc)
                 && read(&repo, "cost.log").is_empty()
         };
         assert!(idle(&session), "opened (rendered: {rendered})");

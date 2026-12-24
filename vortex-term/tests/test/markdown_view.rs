@@ -1417,7 +1417,7 @@ async fn the_editing_view_bands_only_the_headings_characters() {
         .collect();
     let start = line.find("# Title here").unwrap() as u16;
     let end = start + "# Title here".len() as u16;
-    let bg = |x: u16| screen.get(x, row).and_then(|cell| Some(cell.bg)).unwrap();
+    let bg = |x: u16| screen.get(x, row).map(|cell| cell.bg).unwrap();
     for x in start + 2..end {
         assert_eq!(Some(bg(x)), band, "column {x} of {line:?}");
     }

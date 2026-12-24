@@ -72,7 +72,6 @@ async fn empty_line_at_the_end_of_the_file() -> anyhow::Result<()> {
         in_keys: "xd".into(),
         out_text: String::new(),
         out_selection: Selection::single(0, 0),
-        line_feed_handling: LineFeedHandling::AsIs,
     })
     .await?;
     Ok(())
@@ -130,7 +129,6 @@ async fn crlf_empty_line() -> anyhow::Result<()> {
         in_keys: keys.into(),
         out_text: out_text.into(),
         out_selection: Selection::single(from, to),
-        line_feed_handling: LineFeedHandling::AsIs,
     };
 
     test(case("x", "a\r\n\r\nb\r\nc\r\n", 3, 5)).await?;

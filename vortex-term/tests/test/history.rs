@@ -574,14 +574,9 @@ async fn ga_is_history_toggle_and_c_o_is_history_back() -> anyhow::Result<()> {
     assert!(vortex_term::commands::MappableCommand::STATIC_COMMAND_LIST
         .iter()
         .any(|command| command.name() == "history_forward"));
-    for name in ["history_menu"] {
-        assert!(
-            vortex_term::commands::MappableCommand::STATIC_COMMAND_LIST
-                .iter()
-                .all(|command| command.name() != name),
-            "{name} exists"
-        );
-    }
+    assert!(vortex_term::commands::MappableCommand::STATIC_COMMAND_LIST
+        .iter()
+        .all(|command| command.name() != "history_menu"));
     Ok(())
 }
 

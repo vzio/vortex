@@ -124,7 +124,7 @@ impl Env {
     }
 
     /// The panel focused (`Tab` in debug mode): its data keys, `jjl`, `{`, `p`...
-    async fn to_panel(&mut self) -> anyhow::Result<()> {
+    async fn go_to_panel(&mut self) -> anyhow::Result<()> {
         if !self.h.app.editor.debug_panel_focused() {
             self.h.keys("<tab>").await?;
         }
@@ -133,7 +133,7 @@ impl Env {
     }
 
     /// The editor focused again (`Tab` from the panel in debug mode).
-    async fn to_editor(&mut self) -> anyhow::Result<()> {
+    async fn go_to_editor(&mut self) -> anyhow::Result<()> {
         if self.h.app.editor.debug_panel_focused() {
             self.h.keys("<tab>").await?;
         }
@@ -869,7 +869,7 @@ async fn a_value_never_expanded_live_shows_in_rewind_without_a_request() -> anyh
 
     e.h.keys("h").await?;
     assert!(rewind_active(&e.h.app));
-    e.to_panel().await?;
+    e.go_to_panel().await?;
     assert_eq!(
         texts(&e.h.app, Section::Variables),
         ["Locals", "x = 1", "p = Point"]
@@ -905,7 +905,7 @@ async fn expanding_beyond_the_capture_depth_in_rewind_sends_nothing() -> anyhow:
     let before = e.fake.requests_named("variables").len();
 
     e.h.keys("h").await?;
-    e.to_panel().await?;
+    e.go_to_panel().await?;
     e.h.keys("jjl").await?; // v1
     e.h.keys("jl").await?; // v2
     e.h.keys("jl").await?; // v3: its children weren't recorded
@@ -948,9 +948,9 @@ async fn scrubbing_shows_the_marker_and_refuses_edits_until_live() -> anyhow::Re
     e.h.keys("l").await?;
     assert!(marker_is(&e.h.app, 5));
     // the focused panel rewinds by ten
-    e.to_panel().await?;
+    e.go_to_panel().await?;
     e.h.keys("{").await?;
-    e.to_editor().await?;
+    e.go_to_editor().await?;
     assert!(marker_is(&e.h.app, 1), "10 back stops at the first");
     e.h.keys("ll").await?;
     assert!(marker_is(&e.h.app, 3));
@@ -961,7 +961,7 @@ async fn scrubbing_shows_the_marker_and_refuses_edits_until_live() -> anyhow::Re
 
     // nothing is executed in rewind
     e.h.errors.clear();
-    e.to_panel().await?;
+    e.go_to_panel().await?;
     e.h.keys("c").await?;
     assert_eq!(
         e.h.errors.last().map(String::as_str),
@@ -984,7 +984,7 @@ async fn scrubbing_shows_the_marker_and_refuses_edits_until_live() -> anyhow::Re
     // } past the end, and p, go back to live
     e.h.keys("}").await?;
     assert_eq!(marker(&e.h.app), None, "}} goes forward to live");
-    e.to_editor().await?;
+    e.go_to_editor().await?;
     e.h.keys("hh").await?;
     assert!(rewind_active(&e.h.app));
     e.h.keys("p").await?;
@@ -1025,7 +1025,7 @@ fn x_scope(x: &str) -> Scope {
 
 /// A watch on `x`, with its value shown.
 async fn watch_x(e: &mut Env, value: &str) -> anyhow::Result<()> {
-    e.to_editor().await?;
+    e.go_to_editor().await?;
     // the prompt opens when the callback ran: the text goes in a call of its own
     e.h.keys("w").await?;
     e.h.keys("x<ret>").await?;
@@ -1186,7 +1186,7 @@ async fn run_to_cursor_uses_a_temporary_breakpoint_that_goes_away() -> anyhow::R
         "line 5 was passed"
     );
     assert!(spectator(&e.h.app).run_to.is_none());
-    assert!(e.h.app.editor.debug.breakpoints.get(&e.path).is_none());
+    assert!(!e.h.app.editor.debug.breakpoints.contains_key(&e.path));
     e.h.finish().await
 }
 
