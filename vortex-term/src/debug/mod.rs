@@ -5,6 +5,7 @@
 
 pub mod bar;
 pub mod breakpoints;
+pub mod counters;
 pub mod cpu;
 pub mod cursors;
 pub mod engine;

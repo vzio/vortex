@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use vortex_dap::{registry::DebugAdapterId, StackFrame, ThreadId};
 
 use super::history::{Caps, History};
-use super::timing::Timing;
+use super::timing::{Count, Timing};
 
 /// The playback speeds, in lines per second.
 pub const SPEEDS: [f64; 9] = [0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0, 18.0, 25.0];
@@ -224,8 +224,9 @@ pub struct StepInFlight {
     /// The stack depth it started at: a step at the same depth with one request calibrates the
     /// overhead.
     pub depth: usize,
-    /// The thread's (or process's) CPU time when it was sent.
+    /// The thread's CPU time when it was sent, and the instructions it had run.
     pub cpu_before: Option<Duration>,
+    pub instructions_before: Option<Count>,
     /// One step (`n`): playback pauses after it.
     pub single: bool,
     /// A `continue` to the next line (the engine's hidden breakpoints), not a step.
@@ -620,6 +621,7 @@ mod tests {
             function: "read".into(),
             depth: 1,
             cpu_before: None,
+            instructions_before: None,
             single: false,
             continued: false,
             alive: Arc::new(AtomicBool::new(true)),

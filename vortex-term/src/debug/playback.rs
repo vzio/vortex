@@ -25,13 +25,14 @@ use vortex_view::{
             MAX_STEP_OUTS,
         },
         stops::Moment,
+        timing::{Count, Measured, Stop},
         LineKind, Status, Tree,
     },
     handlers::dap::jump_to_stack_frame,
     Editor,
 };
 
-use super::{breakpoints, cpu, load, panel, record, rewind, threads};
+use super::{breakpoints, counters, cpu, load, panel, record, rewind, threads};
 use crate::job;
 
 /// How a stop is shown.
@@ -171,9 +172,16 @@ fn os_thread(thread: ThreadId) -> Option<u64> {
     thread.to_string().parse().ok()
 }
 
-fn cpu_now(editor: &Editor, thread: ThreadId) -> Option<Duration> {
-    let pid = editor.debug.spectator.pid?;
-    cpu::cpu_time(pid, os_thread(thread)).map(|(time, _)| time)
+/// The CPU time of a thread of a local program and the instructions it ran, where they can be
+/// read and are shown.
+fn clocks(editor: &mut Editor, thread: ThreadId) -> (Option<Duration>, Option<Count>) {
+    let spectator = &editor.debug.spectator;
+    let Some(pid) = spectator.pid.filter(|_| spectator.timing.enabled) else {
+        return (None, None);
+    };
+    let thread = os_thread(thread);
+    let instructions = thread.and_then(|thread| counters::read(editor, pid, thread));
+    (cpu::thread_time(pid, thread), instructions)
 }
 
 /// Space: plays, or pauses.
@@ -325,7 +333,7 @@ fn send_step(editor: &mut Editor, single: bool) {
     });
     let single_thread = single_thread(editor, key);
     let granularity = granularity(editor, key.session);
-    let cpu_before = cpu_now(editor, key.thread);
+    let (cpu_before, instructions_before) = clocks(editor, key.thread);
     let alive = Arc::new(AtomicBool::new(true));
     let now = Instant::now();
     let moment = threads::sending(editor, key);
@@ -342,6 +350,7 @@ fn send_step(editor: &mut Editor, single: bool) {
         function: top.map(|frame| frame.name).unwrap_or_default(),
         depth: frames.len(),
         cpu_before,
+        instructions_before,
         single,
         continued,
         alive: alive.clone(),
@@ -430,6 +439,10 @@ pub fn on_stopped(
         thread,
     };
     super::engine::on_frames(editor, key, frames);
+    if editor.debug.spectator.step.is_none() {
+        // the program moved without playback: how long the open calls took isn't known
+        editor.debug.spectator.timing.interrupt();
+    }
     finish_run_to(editor, frames);
     let line_hit = reason == LINE_REASON;
     if line_hit
@@ -563,30 +576,54 @@ pub fn on_stopped(
 /// Gives the line a step left its time (and CPU time), and keeps it on the lineline with its
 /// frame.
 fn time_step(editor: &mut Editor, step: &StepInFlight, frames: &[StackFrame]) {
-    let mut plain = frames.len() == step.depth
-        && frames.first().map(|frame| frame.name.as_str()) == Some(step.function.as_str());
+    let (cpu, instructions) = clocks(editor, step.key.thread);
     let cpu = step
         .cpu_before
-        .zip(cpu_now(editor, step.key.thread))
+        .zip(cpu)
         .map(|(before, after)| after.saturating_sub(before));
-    let mut first = step.times.first().copied().unwrap_or_default();
+    let instructions = step
+        .instructions_before
+        .zip(instructions)
+        .and_then(|(before, after)| after.since(&before));
+    let first = step.times.first().copied().unwrap_or_default();
     // in a session that stops every thread at a hit, each hit of another thread on the way
     // cost a round trip
-    let others = std::mem::take(&mut editor.debug.engine.others_since);
-    if step.continued && others > 0 {
-        plain = false;
-        if !editor.debug.spectator.non_stop.contains(&step.key.session) {
-            let overhead = editor.debug.spectator.timing.overhead().unwrap_or_default();
-            first = first.saturating_sub(overhead * others);
-        }
+    let mut others = std::mem::take(&mut editor.debug.engine.others_since);
+    let spectator = &mut editor.debug.spectator;
+    if !step.continued || spectator.non_stop.contains(&step.key.session) {
+        others = 0;
     }
     let outs = step.times.get(1..).unwrap_or_default();
-    let corrected = editor.debug.spectator.timing.correct(first, outs);
-    editor
-        .debug
-        .spectator
+    let overhead = spectator.timing.overhead().unwrap_or_default();
+    let alone = first.saturating_sub(overhead * others);
+    let corrected = spectator.timing.correct(alone, outs);
+    let from = Stop {
+        function: step.function.clone(),
+        depth: step.depth,
+        place: step.from.clone(),
+    };
+    let to = Stop {
+        function: frames.first().map_or(String::new(), |top| top.name.clone()),
+        depth: frames.len(),
+        place: frames.first().and_then(|top| {
+            let path = top.source.as_ref()?.path.clone()?;
+            Some((path, top.line.saturating_sub(1)))
+        }),
+    };
+    let measured = Measured {
+        step: first,
+        outs,
+        others,
+        cpu,
+        instructions,
+    };
+    // the stop it ended at is recorded next
+    let history = &spectator.history;
+    let at = history.last_step + 1;
+    let kept = history.stops.front().map_or(at, |stop| stop.step);
+    spectator
         .timing
-        .record(step.from.clone(), first, outs, plain, cpu);
+        .step(step.key, from, to, measured, at, kept);
     let at = editor
         .debug
         .engine
@@ -876,4 +913,5 @@ pub fn session_ended(editor: &mut Editor) {
         editor.debug.spectator.pause();
     }
     editor.debug.spectator.finish_step();
+    counters::close(editor);
 }

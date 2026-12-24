@@ -35,7 +35,7 @@ pub(crate) fn frame_line(event: &mut LineBackgrounds) {
 }
 
 pub(crate) fn has_times(editor: &Editor) -> bool {
-    !editor.debug.spectator.timing.lines.is_empty()
+    !editor.debug.spectator.timing.is_empty()
 }
 
 /// The debugger's time per line.
