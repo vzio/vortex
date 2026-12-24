@@ -128,7 +128,9 @@ mod unix {
         pub fn start(
             handler: impl Fn(Request, Reply) + Send + Sync + 'static,
         ) -> io::Result<Server> {
-            let dir = tempfile::Builder::new().prefix("vx-terminal-").tempdir()?;
+            let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+            let folders = [Some(std::env::temp_dir()), runtime, Some("/tmp".into())];
+            let dir = private_dir(folders.into_iter().flatten())?;
             std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))?;
             let socket = dir.path().join("sock");
             let bin_dir = dir.path().join("bin");
@@ -191,15 +193,38 @@ mod unix {
         }
     }
 
+    /// A new folder for the socket and the scripts, in the first of `folders` where its path needs
+    /// no quotes: a program that splits `$EDITOR` at its spaces itself knows none. In the first one
+    /// when there is none like that.
+    pub(super) fn private_dir(
+        folders: impl Iterator<Item = PathBuf> + Clone,
+    ) -> io::Result<tempfile::TempDir> {
+        let make = |folder: &Path| {
+            let mut builder = tempfile::Builder::new();
+            builder.prefix("vx-terminal-").tempdir_in(folder)
+        };
+        let mut plain = folders
+            .clone()
+            .filter(|folder| folder.is_absolute() && is_plain(&folder.to_string_lossy()));
+        if let Some(dir) = plain.find_map(|folder| make(&folder).ok()) {
+            return Ok(dir);
+        }
+        let first = folders.into_iter().next();
+        make(&first.unwrap_or_else(std::env::temp_dir))
+    }
+
+    /// Whether a shell, and what splits a command at its spaces, takes `path` as it is.
+    fn is_plain(path: &str) -> bool {
+        path.chars()
+            .all(|c| c.is_alphanumeric() || "/._-+".contains(c))
+    }
+
     /// The value of `$EDITOR`. A shell that expands `$EDITOR file` splits it into words and keeps
     /// quotes as they are, while `git` hands it to `sh -c`, which reads them: so the path is
     /// quoted only when it has to be.
     pub(super) fn editor_command(vx: &Path) -> String {
         let vx = vx.to_string_lossy();
-        let plain = vx
-            .chars()
-            .all(|c| c.is_alphanumeric() || "/._-+".contains(c));
-        if plain {
+        if is_plain(&vx) {
             format!("{vx} --wait")
         } else {
             format!("{} --wait", sh_quote(&vx))
@@ -485,6 +510,31 @@ mod tests {
             .output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stdout), "ok\n");
+    }
+
+    #[test]
+    fn the_folder_of_the_editor_has_no_spaces_when_there_is_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = ["with space", "gone", "plain"].map(|name| dir.path().join(name));
+        for folder in [&folders[0], &folders[2]] {
+            std::fs::create_dir(folder).unwrap();
+        }
+        let made = unix::private_dir(folders.iter().cloned()).unwrap();
+        assert!(made.path().starts_with(&folders[2]), "{made:?}");
+        // a program that splits the value at its spaces runs it
+        unix::write_scripts(made.path(), Path::new("/bin/echo")).unwrap();
+        let editor = unix::editor_command(&made.path().join("vx"));
+        let words: Vec<_> = editor.split(' ').collect();
+        let out = std::process::Command::new(words[0])
+            .args(&words[1..])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "--wait\n");
+
+        // with nothing better, the first folder, in quotes
+        let made = unix::private_dir(folders[..1].iter().cloned()).unwrap();
+        assert!(made.path().starts_with(&folders[0]), "{made:?}");
+        assert!(unix::editor_command(made.path()).starts_with('\''));
     }
 
     #[tokio::test]

@@ -155,6 +155,10 @@ window and waits until you close the buffer. `:wq`, `:q` and `:q!` there close t
 window or Vortex, and return to the terminal in insert mode. `:q!` leaves the file unsaved, so git
 aborts a commit whose message is still empty.
 
+The path of that command has no spaces, for programs that split `$EDITOR` at them, unless the
+folders of `$TMPDIR` and `$XDG_RUNTIME_DIR` have some and `/tmp` cannot be written to. The path is
+in quotes then, which only a shell reads.
+
 The connection is a private socket, named in `VORTEX_TERMINAL_SOCKET`. A `vx` started over SSH or in
 a container does not reach it.
 
