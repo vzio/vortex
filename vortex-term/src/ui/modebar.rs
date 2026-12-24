@@ -38,6 +38,8 @@ const GROUP_GAP: u16 = 3;
 pub enum Part {
     /// A passing note (what the last key did): cut first, before any key collapses.
     Note,
+    /// Why the last key did nothing: the labels of the keys give way to it, then it is cut.
+    Answer,
     /// The mode's state (`WATCH ● following`): shortened last.
     State,
     /// Information (the current change, the latest activity): shortened after the keys.
@@ -96,6 +98,14 @@ impl Segment {
             part: Part::Note,
             content: Content::Text(text.into()),
             scopes: Vec::new(),
+        }
+    }
+
+    /// Why the last key did nothing.
+    pub fn answer(text: impl Into<String>) -> Self {
+        Self {
+            part: Part::Answer,
+            ..Self::note(text)
         }
     }
 
@@ -310,7 +320,7 @@ impl Styles {
         let own = first(theme, &segment.scopes).map(|style| self.bar.patch(style));
         own.unwrap_or(match segment.part {
             Part::State => self.state,
-            Part::Info | Part::Note => self.info,
+            Part::Info | Part::Note | Part::Answer => self.info,
             Part::Keys => self.label,
         })
     }
@@ -453,6 +463,9 @@ fn fit(row: &Row, width: u16) -> Fitted<'_> {
     // the keys: all labels go, then badges from the last
     for shown in fitted.of_part(Part::Keys) {
         *shown = Shown::KeyOnly;
+    }
+    if !cut_part(&mut fitted, Part::Answer, width) {
+        return fitted;
     }
     loop {
         if fitted.width() <= width {
@@ -858,6 +871,23 @@ mod tests {
         let (rows, _) = draw(&bar, 48);
         assert_eq!(
             rows[1], "  v  look   n  next   N  previous   Esc  leave",
+            "{rows:?}"
+        );
+    }
+
+    #[test]
+    fn labels_give_way_to_an_answer() {
+        let keys = watch_keys();
+        let mut bar = two_rows(&keys);
+        bar.rows[1].right = vec![Segment::answer("total: not in scope here")];
+        let (rows, _) = draw(&bar, 60);
+        assert!(rows[1].starts_with("  v    n    N    Esc"), "{rows:?}");
+        assert!(rows[1].ends_with("total: not in scope here"), "{rows:?}");
+        // narrower than that, it is cut before the keys go
+        let (rows, _) = draw(&bar, 36);
+        assert!(rows[1].starts_with("  v    n    N    Esc"), "{rows:?}");
+        assert!(
+            rows[1].contains("total") && rows[1].contains('…'),
             "{rows:?}"
         );
     }
