@@ -38,7 +38,7 @@ use vortex_lsp::lsp;
 
 use super::{
     disk::Known,
-    encoding::{first_unencodable, to_bytes},
+    encoding::{first_lost, to_bytes},
     from_reader, to_writer, ContentHash, DiskChange, DiskState, Document,
 };
 
@@ -410,13 +410,15 @@ impl Document {
             Some(DiskChange::Created) => bail!(created_by_another(&self.display_name())),
             _ => (),
         }
-        if let Some((char, line)) = first_unencodable(self.encoding, self.text()) {
+        if let Some(lost) = first_lost(self.encoding, self.text()) {
             bail!(
-                "can't save {}: {} has no '{char}' (line {}), ! saves it as &#{};",
+                "can't save {}: {} has no '{}' (line {}), ! saves it as {}",
                 shown(),
                 self.encoding.name(),
-                line + 1,
-                u32::from(char)
+                // a control character as its code
+                lost.char.escape_debug(),
+                lost.line + 1,
+                lost.saved_as
             );
         }
         Ok(path)

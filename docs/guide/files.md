@@ -222,9 +222,10 @@ To read a file again in another encoding, set it and then reload:
 
 The labels are those of the [Encoding Standard](https://encoding.spec.whatwg.org).
 
-Saving in an encoding that lacks a character of the buffer is refused. The message names the first
-such character and its line. `:write!` saves, and writes each of them as a numeric reference, such as
-`&#945;`.
+Saving in an encoding that lacks a character of the buffer is refused, and so is saving a character
+that the file would give back as another one, such as `¥` in Shift_JIS, which is read as `\`. The
+message names the first such character, its line and what `:write!` saves in its place: a numeric
+reference such as `&#945;`, or the other character.
 
 The line ending of an existing file is taken from its content, unless `.editorconfig` sets
 `end_of_line`. New files use `editor.default-line-ending`.
