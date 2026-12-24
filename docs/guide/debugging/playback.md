@@ -19,6 +19,7 @@ In [debug mode](debug-mode.md), `space` plays and pauses, `l` and `h` go one lin
 | `r` | Runs or plays to the cursor |
 | `p` | From a rewind back to the present |
 | `c` | Capture settings |
+| `n`, `N` | The next, the previous change of the [followed variable](panel.md#following-a-variable) |
 | `X` | Clears the time labels |
 
 The full list, with threads and breakpoints, is in [Debug mode](debug-mode.md#keys).
@@ -110,17 +111,52 @@ are elsewhere. [`own-paths`](adapters.md#options) replaces them.
 
 ## Time per line
 
-After each step the line you left gets a dim label at its end, such as `12 ms`, `12 ms (3 cpu)` when
-the CPU time can be read, or `1.4 s ×12` when several steps counted. The labels add up over the
-session, so the code reads as a rough profile. `X` clears them.
+After each step the line you left gets a dim label at its end:
 
-The time is that of the line's step, less the cost of stepping itself. Nothing is labelled until
-five plain steps have measured that cost. A step faster than `time-threshold` (1 ms), or faster than
-the cost of stepping, gets no label.
+```text
+ parse(input);          Σ 3 ms active · 9 ms slept · 4.1M instr
+```
 
-This is a stopwatch of a program under a debugger, not a profiler: only times well above the cost of
-stepping mean something. CPU time is read on Linux and macOS when the program runs locally. When
-only the whole process can be measured, it includes other threads that ran during the step.
+| Part | What it is |
+| --- | --- |
+| `active` | The CPU time of the thread |
+| `slept` | The rest of the time: waiting for a lock, a timer, a file or a free processor |
+| `instr` | The instructions the processor retired for the thread, in user mode |
+| `Σ` | The line calls functions, and the label is the total until execution returned to it |
+| `×12` | The number of visits that the label adds up |
+
+The labels add up over the session, so the code reads as a rough profile. `X` clears them. In a
+narrow window the instructions give way first, then the sleep.
+
+A line that calls a function has the same total whether playback went into the function or passed
+over it, and the lines inside have labels of their own. Time is added up by call: in a recursive
+function, a line that calls itself counts its outermost visit once, with everything inside it.
+
+In a [rewind](#rewind) the labels are the ones of the stop shown.
+
+### What is measured
+
+- What the debugger costs is taken off. Half of the fastest steps give the cost of being stopped at
+  a hidden breakpoint, in time and in CPU time, and nothing is labelled until five plain steps have
+  measured it. A stop of another thread on the way is taken off as well.
+- A time below `time-threshold` (1 ms), or below what watching it cost, has no label. A line that
+  runs in microseconds cannot be measured this way.
+- A breakpoint of yours, a step or a run at full speed in the middle of a call ends its measurement:
+  the line has no total for that visit.
+- `active` needs the CPU time of the thread, which is read on Linux for a program that runs locally,
+  and on macOS for a program with one thread. Elsewhere the label is the whole time, as in
+  `Σ 12 ms`.
+
+### Instructions
+
+The instructions come from the kernel's performance counters. They stand still while the program is
+stopped, so the debugger does not add to them. Counts below 1,000 are not shown. They need:
+
+- a local program on Linux;
+- a processor whose counters the system can read. Many virtual machines and containers hide them;
+- `/proc/sys/kernel/perf_event_paranoid` at 2 or lower.
+
+Where one of these is missing, the labels leave that part out.
 
 Turn the labels off with `time-labels = false`.
 
@@ -189,7 +225,7 @@ and `}` in the panel, move back through these records, and a click on the
 In a rewind the editor and the panel show the recorded stop, and nothing executes. The panel says
 `REWIND · step 132/480 · nothing is executing`, the statusline `REWIND 132/480`, and values are
 greyed. `ret` on a frame shows that frame's variables. You cannot change values or evaluate
-expressions. `p`, `l` past the last record, playing or stepping return to the present.
+expressions. A value that was [changed by hand](panel.md#overwriting) at a stop says so there. `p`, `l` past the last record, playing or stepping return to the present.
 
 Rewind never runs the program backwards. It records the followed thread only; the timeline records
 where every thread was, and the [thread cursors](debug-mode.md#thread-cursors) show it.
@@ -256,5 +292,7 @@ They are read at startup and when you reload the configuration.
 - Playback needs debug information, and it stops only on lines that the adapter can set a breakpoint
   on.
 - `lib` and `std` are unfinished.
+- The time per line is a measurement of a program under a debugger, for times well above the cost of
+  a stop. It does not replace a profiler.
 - Rewind records one thread, and it is history: nothing runs backwards.
 - With js-debug, the hidden breakpoints are also set in its first session.
