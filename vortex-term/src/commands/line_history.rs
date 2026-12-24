@@ -493,6 +493,7 @@ fn build(editor: &Editor, spec: Arc<Spec>, mode: Mode) -> CommitLog {
         cwd: spec.cwd.clone(),
         providers: editor.diff_providers.clone(),
         trust_full: spec.trust_full,
+        rev: None,
     };
     let open = {
         let cwd = spec.cwd.clone();

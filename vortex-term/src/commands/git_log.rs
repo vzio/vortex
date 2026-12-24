@@ -13,7 +13,7 @@ use tui::{
 };
 use vortex_core::{movement::Direction, Position};
 use vortex_event::status;
-use vortex_vcs::{CommitInfo, Divider, LogEntry};
+use vortex_vcs::{CommitInfo, Divider, LogEntry, LogRev};
 use vortex_view::{
     editor::ChangesConfig,
     graphics::{CursorKind, Rect},
@@ -32,6 +32,8 @@ use crate::ui::{
     Picker, PickerColumn,
 };
 use crate::{alt, ctrl, key, shift};
+
+pub(crate) mod rev;
 
 pub(crate) fn trust_full(editor: &Editor, cwd: &Path) -> bool {
     editor
@@ -59,7 +61,18 @@ pub(crate) fn commit_picker(editor: &mut Editor) -> Option<CommitLog> {
         editor.set_error("Not in a git repository");
         return None;
     }
+    Some(log_picker(editor, cwd, trust_full, None))
+}
 
+/// The commit log of HEAD, or with `rev` of a branch, a tag or a commit, which has no
+/// uncommitted changes. It follows the working tree: with `rev`, the log is read again when the
+/// name stands for another commit.
+fn log_picker(
+    editor: &mut Editor,
+    cwd: PathBuf,
+    trust_full: bool,
+    rev: Option<LogRev>,
+) -> CommitLog {
     let uncommitted = Arc::new(UncommittedCount::default());
     let watch = RepoWatch::start(editor, &cwd);
     let requests = Requests::default();
@@ -83,23 +96,29 @@ pub(crate) fn commit_picker(editor: &mut Editor) -> Option<CommitLog> {
         cwd: cwd.clone(),
         providers: editor.diff_providers.clone(),
         trust_full,
+        rev: rev.clone(),
     };
+    // the uncommitted changes are the first row of the log of HEAD
+    let first_rows = match rev {
+        None => vec![LogRow::uncommitted(None)],
+        Some(_) => Vec::new(),
+    };
+    let pos = AtomicUsize::new(first_rows.len());
     let mut log = CommitLog::new(
         editor,
         source,
         uncommitted,
         requests,
         open,
-        vec![LogRow::uncommitted(None)],
+        first_rows,
         None,
     );
     let injector = log.picker.injector();
-    // the uncommitted changes are the first row
-    let pos = AtomicUsize::new(1);
-    editor
-        .diff_providers
-        .clone()
-        .for_each_log_entry(cwd.clone(), trust_full, move |entry| match entry {
+    editor.diff_providers.clone().for_each_log_entry(
+        cwd.clone(),
+        trust_full,
+        rev.clone(),
+        move |entry| match entry {
             Ok(entry) => {
                 let pos = pos.fetch_add(1, Ordering::Relaxed);
                 injector.push(LogRow::new(pos, entry)).is_ok()
@@ -108,13 +127,20 @@ pub(crate) fn commit_picker(editor: &mut Editor) -> Option<CommitLog> {
                 status::report_blocking(err);
                 false
             }
-        });
+        },
+    );
     log.work_dir = uncommitted::work_dir(editor, &cwd, trust_full);
     log.live = watch.map(Live::new);
-    // the number of uncommitted files, and the HEAD the log is read from
-    let source = log.source.clone();
-    log.refresh.run(move || source.read(None));
-    Some(log)
+    match rev {
+        // what the log is read from is known already
+        Some(rev) => log.head = Some(Some(rev.id)),
+        // the number of uncommitted files, and the HEAD the log is read from
+        None => {
+            let source = log.source.clone();
+            log.refresh.run(move || source.read(None));
+        }
+    }
+    log
 }
 
 /// The number of uncommitted files the commit log shows, and of modified buffers, updated while
@@ -163,37 +189,59 @@ pub(crate) struct Source {
     pub(crate) cwd: PathBuf,
     pub(crate) providers: DiffProviderRegistry,
     pub(crate) trust_full: bool,
+    /// The branch, tag or commit the log is of; `None` for HEAD.
+    pub(crate) rev: Option<LogRev>,
 }
 
 /// What the commit log learns when the working tree changes.
 struct Refresh {
     /// The number of uncommitted files.
     files: Option<usize>,
-    /// The commit HEAD points to.
+    /// The commit the log is read from: HEAD's, or the one of the name it is of.
     head: Option<String>,
-    /// The log again, when HEAD moved since it was read.
+    /// The log again, when that commit is another than it was read from.
     log: Option<Vec<LogEntry>>,
 }
 
 impl Source {
     /// Reads the number of uncommitted files and HEAD, and the log too if HEAD isn't `known`
-    /// (`None`: not known yet, the log is being read).
+    /// (`None`: not known yet, the log is being read). The log of a name has no uncommitted
+    /// files, and follows the name in place of HEAD.
     fn read(&self, known: Option<Option<String>>) -> Refresh {
         let files = self
-            .providers
-            .changed_files(&self.cwd, self.trust_full)
-            .map_err(|err| log::debug!("uncommitted changes: {err}"))
-            .ok()
-            .map(|changes| changes.len());
-        let head = self
-            .providers
-            .repo_state(&self.cwd, self.trust_full)
-            .ok()
-            .and_then(|state| state.head);
-        let log = known
-            .is_some_and(|known| known != head)
-            .then(|| self.providers.log_entries(&self.cwd, self.trust_full).ok())
+            .rev
+            .is_none()
+            .then(|| {
+                self.providers
+                    .changed_files(&self.cwd, self.trust_full)
+                    .map_err(|err| log::debug!("uncommitted changes: {err}"))
+                    .ok()
+                    .map(|changes| changes.len())
+            })
             .flatten();
+        let head = match &self.rev {
+            // a name that is gone leaves the log as it is
+            Some(rev) => self
+                .providers
+                .resolve_rev(&self.cwd, self.trust_full, &rev.name)
+                .ok()
+                .or_else(|| known.clone().flatten()),
+            None => self
+                .providers
+                .repo_state(&self.cwd, self.trust_full)
+                .ok()
+                .and_then(|state| state.head),
+        };
+        let log = known.is_some_and(|known| known != head).then(|| {
+            let rev = self.rev.as_ref().map(|rev| LogRev {
+                name: rev.name.clone(),
+                id: head.clone().unwrap_or_default(),
+            });
+            self.providers
+                .log_entries(&self.cwd, self.trust_full, rev.as_ref())
+                .ok()
+        });
+        let log = log.flatten();
         Refresh { files, head, log }
     }
 }
@@ -207,7 +255,8 @@ fn is_hash_query(query: &str) -> bool {
 }
 
 pub(crate) struct LogRow {
-    /// The position among the rows, dividers included; the uncommitted changes are at 0.
+    /// The position among the rows, dividers included, which is the item's index in the picker:
+    /// the uncommitted changes are at 0, and where there are none, the first divider.
     pos: usize,
     kind: RowKind,
     /// In the line history: the lines followed, in the commit or in the buffer for the
@@ -216,7 +265,7 @@ pub(crate) struct LogRow {
 }
 
 pub(crate) enum RowKind {
-    /// The changes of the working tree since HEAD: always the first row.
+    /// The changes of the working tree since HEAD: the first row, except in the log of a name.
     Uncommitted,
     /// The divider of the section that follows.
     Divider(Divider),
@@ -688,8 +737,9 @@ impl CommitLog {
     fn select(&mut self, anchor: usize, cursor: usize) {
         self.selection.anchor = Some(anchor);
         let mut range = (anchor.min(cursor), anchor.max(cursor));
-        // the uncommitted changes aren't a commit: a range of commits starts at the first one
-        // after them (past the divider), so that it may be that commit alone
+        // the uncommitted changes (row 0, where there are any) aren't a commit: a range of
+        // commits starts at the first one after them (past the divider), so that it may be that
+        // commit alone
         if range.0 == 0 && range.1 > 0 {
             range.0 = (1..=range.1)
                 .find(|&pos| self.commit_at(pos).is_some())
@@ -718,7 +768,7 @@ impl CommitLog {
     }
 
     /// Shows on the prompt row what is being loaded, else the selection when it's more than the
-    /// commit under the cursor, else (line history) what the history follows.
+    /// commit under the cursor, else what the history follows (line history) or the log is of.
     fn update_info(&mut self) {
         let info = self
             .loading
@@ -736,7 +786,11 @@ impl CommitLog {
                         format!("{extend}{}", range.label())
                     })
             })
-            .or_else(|| self.lines.as_ref().map(LineHistory::status));
+            .or_else(|| self.lines.as_ref().map(LineHistory::status))
+            .or_else(|| {
+                let rev = self.source.rev.as_ref()?;
+                Some(format!("log of {}", rev.name))
+            });
         self.picker.set_info(info);
     }
 
@@ -848,10 +902,12 @@ impl CommitLog {
             .picker
             .selection()
             .map(|row| row.commit().map(|commit| commit.id.clone()));
-        let rows = std::iter::once(LogRow::uncommitted(None)).chain(
+        let first = self.source.rev.is_none().then(|| LogRow::uncommitted(None));
+        let start = usize::from(first.is_some());
+        let rows = first.into_iter().chain(
             log.into_iter()
                 .enumerate()
-                .map(|(i, entry)| LogRow::new(i + 1, entry)),
+                .map(|(i, entry)| LogRow::new(start + i, entry)),
         );
         self.picker.replace_items(rows, 0);
         self.selection = Selection::default();

@@ -84,12 +84,17 @@ pub(super) fn vortex(
     Ok(())
 }
 
+/// `:git-log`: the commit log, as `Space l`, or with a name the log of it.
 pub(super) fn git_log(
     cx: &mut compositor::Context,
-    _args: Args,
+    args: Args,
     event: PromptEvent,
 ) -> anyhow::Result<()> {
     if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    if let Some(name) = args.first() {
+        super::git_log::rev::open(cx, name.to_string());
         return Ok(());
     }
     cx.jobs.callback(async move {
