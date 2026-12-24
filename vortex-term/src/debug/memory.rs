@@ -348,6 +348,39 @@ fn show(
         }
     };
     center(editor, screen, address);
+    if super::overwrite::is_on(editor) {
+        overwrite(editor, true);
+    }
+}
+
+/// Every memory view of the session starts or ends its own overwriting, with debug mode's.
+pub fn overwrite(editor: &mut Editor, on: bool) {
+    for id in memory_screens(editor) {
+        let views: Vec<_> = windows_of(editor, id).map(|view| view.id).collect();
+        let Some(hex) = editor
+            .screens
+            .state_mut::<HexView>(id)
+            .map(|view| &mut view.buffer)
+        else {
+            continue;
+        };
+        if on
+            && !hex
+                .memory()
+                .is_some_and(|memory| memory.can_write && !memory.ended)
+        {
+            continue;
+        }
+        if !on {
+            hex.commit();
+        }
+        for view in views {
+            let cursor = hex.cursor_mut(view);
+            cursor.overwrite = on;
+            cursor.anchor = None;
+            cursor.digit = 0;
+        }
+    }
 }
 
 /// Puts the cursor of the memory view `screen` on `address`, in the middle of the view.
@@ -814,7 +847,7 @@ fn send(
                 }
             }
             // the values in the panel may live in those bytes
-            super::load::reload_frame(editor);
+            super::load::after_writing(editor, super::load::Written::Data);
             let s = if sent == 1 { "" } else { "s" };
             crate::debug::mode::say(
                 editor,

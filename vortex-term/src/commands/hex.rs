@@ -356,6 +356,8 @@ fn read_only_key(cx: &mut Context, key: KeyEvent) -> bool {
         }
         // the command line, the space menu and the register for `y`
         Char(':') | Char(' ') | Char('"') => return false,
+        // debug mode's overwriting
+        Char('O') if target.hex.is_memory() && cx.editor.debug.mode_on() => return false,
         Char(_) => cx.editor.set_status(READ_ONLY),
         _ => return false,
     }

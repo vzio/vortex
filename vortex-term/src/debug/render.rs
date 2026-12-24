@@ -5,7 +5,7 @@ use tui::buffer::Buffer as Surface;
 use vortex_view::{
     debug::engine,
     debug::{Marker, Role, Row, Section},
-    graphics::{Modifier, Rect, Style},
+    graphics::{Modifier, Rect, Style, UnderlineStyle},
     theme::Theme,
     Editor,
 };
@@ -142,6 +142,12 @@ fn role_style(theme: &Theme, role: Role) -> Style {
         Role::Memory => theme
             .try_get_exact("ui.debug.memory")
             .unwrap_or_else(|| fg_only(theme.get("info"))),
+        Role::ByHand => theme
+            .try_get_exact("ui.debug.value.by-hand")
+            .unwrap_or_else(|| fg_only(theme.get("info"))),
+        Role::Edit => exact_or(theme, "ui.debug.console.input", "ui.text.focus")
+            .underline_style(UnderlineStyle::Line),
+        Role::EditCursor => Style::default().add_modifier(Modifier::REVERSED),
         Role::Carried => theme
             .try_get_exact("ui.debug.carried")
             .unwrap_or_else(|| theme.get("ui.text.inactive").add_modifier(Modifier::ITALIC)),

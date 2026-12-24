@@ -117,6 +117,7 @@ pub(crate) fn register_hooks() {
     hooks!(BeforeWindows<'_>:
         debug::memory::any => debug::memory::before_windows;
         debug::cursors::is_on => debug::cursors::before_windows;
+        debug::follow::is_on => debug::follow::before_windows;
         folios::repin::any => folios::repin::before_windows;
     );
     // the last one is on top
@@ -131,6 +132,7 @@ pub(crate) fn register_hooks() {
         folios::repin::any => folios::repin::line_end;
         blame::is_on => blame::line_ends;
         // over the text
+        debug::follow::is_on => debug::follow::draw;
         debug::cursors::is_on => debug::cursors::draw;
     );
     hooks!(FocusMoved<'_>:

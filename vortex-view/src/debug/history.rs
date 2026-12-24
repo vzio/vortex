@@ -321,6 +321,8 @@ pub struct History {
     pub at: Option<usize>,
     /// The frame shown in rewind.
     pub frame: usize,
+    /// How often a stop's values were replaced, after they were changed by hand.
+    pub again: usize,
 }
 
 impl History {
@@ -329,6 +331,7 @@ impl History {
         self.last_step = 0;
         self.at = None;
         self.frame = 0;
+        self.again += 1;
     }
 
     /// The number the next stop gets.
@@ -352,6 +355,11 @@ impl History {
                 }
             }
         }
+    }
+
+    /// The stop recorded as `step`.
+    pub fn stop_mut(&mut self, step: usize) -> Option<&mut Snapshot> {
+        self.stops.iter_mut().rev().find(|stop| stop.step == step)
     }
 
     /// Applies a smaller limit at once.

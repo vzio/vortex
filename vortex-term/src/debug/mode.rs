@@ -62,6 +62,7 @@ pub fn enter(editor: &mut Editor) {
 /// Leaves debug mode: the session goes on as it was. Nothing is printed: the bar going away says
 /// it.
 pub fn leave(editor: &mut Editor) {
+    super::overwrite::off(editor);
     if editor.debug.mode.take().is_some() {
         crate::modes::restore_editing(editor);
     }

@@ -514,6 +514,11 @@ pub fn layers() -> HashMap<Layer, KeyTrie> {
         "s" => dap_launch,
         "S" => dap_terminate,
         "R" => dap_restart,
+        ["variables"]
+        "ret" => debug_variable,
+        "n" => debug_next_change,
+        "N" => debug_previous_change,
+        "O" => debug_overwrite,
         ["inspect"]
         "x" => dap_evaluate,
         "w" => dap_watch,

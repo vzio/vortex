@@ -12,7 +12,7 @@ use vortex_view::{
         self,
         history::{format_bytes, Setting},
         spectator::ThreadKey,
-        Role, Row, Section, StackSession, Target, Tree, VarPath, Watch,
+        Role, Row, Section, StackSession, Target, Tree, VarPath,
     },
     editor::Action,
     input::{KeyEvent, MouseButton, MouseEvent, MouseEventKind},
@@ -20,7 +20,7 @@ use vortex_view::{
     Align, Editor,
 };
 
-use super::{breakpoints, load, playback, rewind, threads};
+use super::{breakpoints, follow, load, overwrite, playback, rewind, threads};
 use crate::events::BeforeInput;
 use crate::{
     compositor::{self, Compositor},
@@ -67,6 +67,7 @@ pub fn focus_section(editor: &mut Editor, section: Section) {
 /// Shows and focuses the panel's window.
 fn enter(editor: &mut Editor) {
     editor.show_debug_panel(true);
+    follow::panel_entered(editor);
 }
 
 /// The rows of `section`, searched.
@@ -105,7 +106,18 @@ pub fn rows(editor: &Editor, section: Section) -> Vec<Row> {
         ),
         Section::Console => state.console_rows(),
     };
-    debug::filter_rows(rows, state.filters.get(&section).map(String::as_str))
+    let filter = state.filters.get(&section).map(String::as_str);
+    let mut rows = debug::filter_rows(rows, filter);
+    overwrite::decorate(editor, section, pane_width(editor), &mut rows);
+    rows
+}
+
+/// The width of the data section.
+fn pane_width(editor: &Editor) -> u16 {
+    match editor.debug.area.width {
+        width if width >= super::render::WIDE => width * 3 / 5,
+        width => width,
+    }
 }
 
 /// The thread of the row under the cursor in the call stack.
@@ -152,6 +164,43 @@ fn move_to(editor: &mut Editor, row: usize) {
     editor.debug.cursor_mut(section).row = row.min(count.saturating_sub(1));
 }
 
+/// Puts the cursor on the node at `path`, in its section: what is above it opens, and a search that
+/// hides it ends.
+pub fn show_var(editor: &mut Editor, path: &VarPath) {
+    let section = match path.tree {
+        Tree::Scopes => Section::Variables,
+        Tree::Watch(_) => Section::Watch,
+    };
+    for len in 1..path.names.len() {
+        let above = VarPath {
+            tree: path.tree.clone(),
+            names: path.names[..len].to_vec(),
+        };
+        if !editor.debug.is_expanded(&above) {
+            editor.debug.set_expanded(&above, true);
+        }
+    }
+    let target = Target::Var(path.clone());
+    let row = |editor: &Editor| {
+        let rows = rows(editor, section);
+        rows.iter().position(|row| row.target == target)
+    };
+    let row = row(editor).or_else(|| {
+        editor.debug.filters.remove(&section);
+        row(editor)
+    });
+    editor.show_debug_panel(true);
+    editor.debug.select(section);
+    if let Some(row) = row {
+        let before = follow::position(editor);
+        move_to(editor, row);
+        follow::cursor_moved(editor, before);
+        if !follow::is_on(editor) {
+            follow::choose(editor, path);
+        }
+    }
+}
+
 /// Rows a page moves: half the panel.
 fn half_page(editor: &Editor) -> isize {
     (editor.debug.area.height.saturating_sub(1) / 2).max(1) as isize
@@ -166,8 +215,21 @@ pub enum Handled {
     Prompt(Box<dyn crate::compositor::Component>),
 }
 
-/// Handles a key while the panel is focused.
+/// Handles a key while the panel is focused. A key that moves its cursor to another variable
+/// follows it.
 pub fn handle_key(editor: &mut Editor, key: KeyEvent) -> Handled {
+    if overwrite::key(editor, key) {
+        return Handled::Yes;
+    }
+    let before = follow::position(editor);
+    let handled = own_key(editor, key);
+    if editor.debug_panel_focused() {
+        follow::cursor_moved(editor, before);
+    }
+    handled
+}
+
+fn own_key(editor: &mut Editor, key: KeyEvent) -> Handled {
     use KeyCode::*;
     let plain = key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT;
     let ctrl = key.modifiers == KeyModifiers::CONTROL;
@@ -203,10 +265,12 @@ pub fn handle_key(editor: &mut Editor, key: KeyEvent) -> Handled {
         Char('M') if plain => super::memory::open_selected(editor),
         Char('?') if plain => return Handled::Prompt(Box::new(key_help())),
         Char('g') if ctrl => editor.unfocus_debug_panel(),
-        // its search first; then, as any screen's `Esc`, its window closes (hidden: it comes
-        // back where it was)
+        // the overwriting first, then its search; then, as any screen's `Esc`, its window
+        // closes (hidden: it comes back where it was), and nothing is followed any more
         Esc => {
-            if editor
+            if overwrite::is_on(editor) {
+                overwrite::off(editor);
+            } else if editor
                 .debug
                 .filters
                 .get(&section)
@@ -214,6 +278,7 @@ pub fn handle_key(editor: &mut Editor, key: KeyEvent) -> Handled {
             {
                 editor.debug.filters.remove(&section);
             } else {
+                follow::stop(editor);
                 editor.hide_debug_panel();
             }
         }
@@ -287,7 +352,11 @@ fn key_help() -> crate::ui::keyhelp::KeyHelp {
                     ("i", "evaluate an expression"),
                     ("M", "the memory of the value"),
                     (":, C-space", "command line, terminal"),
-                    ("q Esc C-g", "back to the editor"),
+                    (
+                        "Esc",
+                        "stop overwriting, or searching; else stop following and hide",
+                    ),
+                    ("q C-g", "back to the editor"),
                 ],
             ),
             (
@@ -311,6 +380,9 @@ fn activate(editor: &mut Editor) -> Handled {
         return Handled::Prompt(Box::new(evaluate_prompt()));
     }
     match current_target(editor) {
+        Some(Target::Var(path)) if overwrite::is_on(editor) && !is_scope(&path) => {
+            overwrite::edit(editor, path)
+        }
         Some(Target::Var(path)) => {
             let open = editor.debug.is_expanded(&path);
             open_node(editor, path, !open);
@@ -322,6 +394,10 @@ fn activate(editor: &mut Editor) -> Handled {
         _ => {}
     }
     Handled::Yes
+}
+
+fn is_scope(path: &VarPath) -> bool {
+    path.tree == Tree::Scopes && path.names.len() == 1
 }
 
 fn open_node(editor: &mut Editor, path: VarPath, open: bool) {
@@ -482,10 +558,7 @@ pub fn watch_prompt(editor: &Editor, line: String) -> Prompt {
     input("watch: ", None, line, editor, |editor, text| {
         let text = text.trim();
         if !text.is_empty() {
-            editor.debug.watches.push(Watch {
-                expression: text.to_owned(),
-                node: None,
-            });
+            editor.debug.add_watch(text.to_owned());
             editor.debug.generation += 1;
             load::reload_frame(editor);
         }
@@ -522,7 +595,7 @@ fn change(editor: &mut Editor) -> Handled {
             let Some(node) = editor.debug.node(&path) else {
                 return Handled::Yes;
             };
-            if path.tree == Tree::Scopes && path.names.len() == 1 {
+            if is_scope(&path) {
                 return Handled::Yes;
             }
             let value = node.value.clone();
@@ -531,7 +604,7 @@ fn change(editor: &mut Editor) -> Handled {
                 None,
                 value,
                 editor,
-                move |editor, text| load::set_value(editor, path.clone(), text.to_owned()),
+                move |editor, text| overwrite::set_value(editor, path.clone(), text.to_owned()),
             )))
         }
         Some(Target::Breakpoint { path, line }) => {
@@ -599,10 +672,7 @@ fn add_watch(editor: &mut Editor) -> Handled {
                     .evaluate_name
                     .clone()
                     .unwrap_or_else(|| node.name.clone());
-                editor.debug.watches.push(Watch {
-                    expression,
-                    node: None,
-                });
+                editor.debug.add_watch(expression);
                 editor.debug.generation += 1;
                 load::reload_frame(editor);
                 crate::debug::mode::say(editor, "Watching it");
@@ -719,10 +789,12 @@ fn handle_mouse(mouse: &MouseEvent, editor: &mut Editor, compositor: &mut Compos
             match hit {
                 super::render::Hit::Tab(section) => editor.debug.select(section),
                 super::render::Hit::Row(section, row) => {
+                    let before = follow::position(editor);
                     let again =
                         editor.debug.section == section && editor.debug.cursor(section).row == row;
                     editor.debug.select(section);
                     move_to(editor, row);
+                    follow::cursor_moved(editor, before);
                     if again {
                         let _ = activate(editor);
                     }

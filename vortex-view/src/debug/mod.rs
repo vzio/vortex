@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use vortex_dap::{registry::DebugAdapterId, StackFrame, Thread, ThreadId};
 
+pub mod by_hand;
 pub mod config;
 pub mod engine;
 pub mod history;
@@ -157,6 +158,8 @@ pub struct VarNode {
     pub error: bool,
     /// The adapter's `memoryReference`: the value points to memory that can be shown.
     pub memory_reference: Option<String>,
+    /// Changed by hand at this stop: the value the program had left (see [`by_hand`]).
+    pub by_hand: Option<String>,
 }
 
 impl VarNode {
@@ -171,6 +174,7 @@ impl VarNode {
             + self.value.len()
             + self.ty.as_ref().map_or(0, String::len)
             + self.evaluate_name.as_ref().map_or(0, String::len)
+            + self.by_hand.as_ref().map_or(0, String::len)
             + self
                 .children
                 .iter()
@@ -268,6 +272,11 @@ pub enum Role {
     Memory,
     /// In rewind, a frame whose variables were carried from an earlier stop.
     Carried,
+    /// The mark of a value changed by hand.
+    ByHand,
+    /// A value being typed, and the cell of its cursor.
+    Edit,
+    EditCursor,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -387,6 +396,18 @@ pub struct Watch {
     pub expression: String,
     /// `None` before the first evaluation, or while nothing is stopped.
     pub node: Option<VarNode>,
+    /// Looked at for this stop only: it goes when the program moves. It is the last one.
+    pub temporary: bool,
+}
+
+impl Watch {
+    pub fn new(expression: impl Into<String>) -> Self {
+        Self {
+            expression: expression.into(),
+            node: None,
+            temporary: false,
+        }
+    }
 }
 
 /// The cursor and scroll position of one section.
@@ -445,6 +466,8 @@ pub struct DebugState {
     pub console_seen: usize,
     /// Counts stops and resumes: a load started before the last one is dropped.
     pub generation: u64,
+    /// What was changed by hand since the program last moved.
+    pub by_hand: by_hand::ByHand,
     /// Which thread stopped when, and the stop being loaded.
     pub stops: stops::Stops,
     /// Playback, threads, history and time labels.
@@ -705,6 +728,7 @@ impl DebugState {
     pub fn resumed(&mut self) {
         self.status = Status::Running;
         self.generation += 1;
+        self.moved();
     }
 
     /// The session ended: the status says how (the caller hides the panel's window).
@@ -713,6 +737,7 @@ impl DebugState {
             code: self.exit_code,
         };
         self.generation += 1;
+        self.moved();
         self.threads.clear();
         self.scopes.clear();
         for watch in &mut self.watches {
@@ -786,6 +811,13 @@ impl DebugState {
             names: path.names[..path.names.len() - 1].to_vec(),
         };
         self.node(&parent).map(|node| node.reference)
+    }
+
+    /// Adds a watch expression, before the one for this stop only.
+    pub fn add_watch(&mut self, expression: String) {
+        let kept = self.watches.iter().filter(|watch| !watch.temporary);
+        let index = kept.count();
+        self.watches.insert(index, Watch::new(expression));
     }
 
     /// The paths of every expanded node that has children, in the scopes and the watches:
@@ -883,7 +915,13 @@ impl DebugState {
                     names: vec![watch.expression.clone()],
                 };
                 match &watch.node {
-                    Some(node) => self.push_var_rows(&mut rows, path, node, 0, memory),
+                    Some(node) => {
+                        let at = rows.len();
+                        self.push_var_rows(&mut rows, path, node, 0, memory);
+                        if watch.temporary {
+                            rows[at].parts.push(("  this stop only".into(), Role::Dim));
+                        }
+                    }
                     None => rows.push(Row {
                         depth: 0,
                         marker: Marker::None,
@@ -950,7 +988,7 @@ impl DebugState {
             parts.push((node.name.clone(), Role::Name));
             let value_role = if node.error {
                 Role::Error
-            } else if node.changed {
+            } else if node.changed && node.by_hand.is_none() {
                 Role::Changed
             } else {
                 Role::Value
@@ -962,6 +1000,9 @@ impl DebugState {
             }
             if memory && node.memory_reference.is_some() {
                 parts.push((format!("  {MEMORY_BADGE}"), Role::Memory));
+            }
+            if let Some(left) = &node.by_hand {
+                parts.push((format!("  ✎ by hand, was {}", one_line(left)), Role::ByHand));
             }
         }
         rows.push(Row {
@@ -1413,10 +1454,7 @@ mod tests {
     #[test]
     fn watches_are_marked_by_expression() {
         let mut state = DebugState::default();
-        state.watches.push(Watch {
-            expression: "p.x".into(),
-            node: None,
-        });
+        state.watches.push(Watch::new("p.x".into()));
         state.apply_values(Some("f"), vec![], vec![Some(var("p.x", "1"))]);
         state.apply_values(Some("g"), vec![], vec![Some(var("p.x", "2"))]);
         assert!(!state.watches[0].node.as_ref().unwrap().changed);

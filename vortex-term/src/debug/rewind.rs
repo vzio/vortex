@@ -79,6 +79,7 @@ fn live_shown(editor: &mut Editor) {
 
 /// Shows the frame of the stop in rewind.
 fn show(editor: &mut Editor) {
+    super::overwrite::off(editor);
     let history = &editor.debug.spectator.history;
     let Some(frame) = history
         .current()

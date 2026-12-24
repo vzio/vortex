@@ -976,7 +976,7 @@ async fn scrubbing_shows_the_marker_and_refuses_edits_until_live() -> anyhow::Re
         tree: Tree::Scopes,
         names: vec!["Locals".into(), "x".into()],
     };
-    let err = debug::load::set_value(&mut e.h.app.editor, path, "42".into()).unwrap_err();
+    let err = debug::overwrite::set_value(&mut e.h.app.editor, path, "42".into()).unwrap_err();
     assert_eq!(err.to_string(), rewind::READ_ONLY);
     assert!(e.fake.requests_named("setVariable").is_empty());
 
