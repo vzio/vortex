@@ -58,6 +58,7 @@ mod test {
     mod codex_submodules;
     mod command_line;
     mod commands;
+    mod commit_message;
     mod conflicts;
     mod counter_screen;
     mod dashboard;
