@@ -72,7 +72,7 @@ that one would refuse to. `tab` completes names and arguments.
 | `:folio-unbind` |  | Let the Folio window's document diagram go: the session's Folio comes back. |
 | `:format` | `:fmt` | Format the file using an external formatter or language server. |
 | `:get-option` | `:get` | Get the current value of a config option. |
-| `:git-log` |  | List the commits of the repository. |
+| `:git-log` |  | List the commits of HEAD, or of a branch, tag or commit. |
 | `:goto` | `:g` | Goto line number (an offset in the hex view: 0x1a4 in hex, 420 in decimal). |
 | `:hex` |  | Show the current file in the hex view, or back as text. |
 | `:hsplit` | `:hs`, `:sp` | Open the file in a horizontal split. |
@@ -401,6 +401,7 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `kill_to_line_start` | Delete till start of line | insert: `C-u` |
 | `last_picker` | Open last picker | `space '` |
 | `later` | Move forward in history | `A-U` |
+| `line_commit_diff` | Open the diff of the commit that last changed the line | `space O` |
 | `line_history` | Open the commits that changed the selected lines | `space L` |
 | `lsp_or_syntax_symbol_picker` | Open symbol picker from LSP or syntax information | `space s` |
 | `lsp_or_syntax_workspace_symbol_picker` | Open workspace symbol picker from LSP or syntax information | `space S` |

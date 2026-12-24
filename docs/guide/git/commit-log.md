@@ -25,7 +25,8 @@ Move to a commit and press `ret` to list its changes, then `ret` on a change to 
 
 `space l` and `:git-log` open the log, in normal mode, with the cursor on the first row, the
 [uncommitted changes](uncommitted-changes.md). `:git-log NAME` opens the
-[log of another revision](#the-log-of-a-branch-tag-or-commit). The command for a key binding is `commit_picker`.
+[log of another revision](#the-log-of-a-branch-tag-or-commit). The command for a key binding is
+`commit_picker`.
 Press `?` to list the keys. Outside a git repository the log does not open, and the message reads
 `Not in a git repository`.
 
@@ -211,8 +212,7 @@ that file, under its divider. `%edit ++` filters by the mark.
 ## Merge commits
 
 The list of a merge commit's changes compares it with its first parent, or with the next one when no
-file differs from the first, and the row above the list
-says which parent that is:
+file differs from the first, and the row above the list says which parent that is:
 
 ```text
 a1b2c3d vs parent 1/2 d4e5f6a: 12 changes in 4 files, +80 -31 · Merge main into feature

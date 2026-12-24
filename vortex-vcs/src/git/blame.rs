@@ -841,6 +841,8 @@ mod test {
     fn line_blame(commit: BlameCommit) -> LineBlame {
         LineBlame {
             commit: Arc::new(commit),
+            path: Path::new("house.txt").into(),
+            line: 0,
         }
     }
 
@@ -1256,6 +1258,9 @@ mod test {
         for line in 0..4 {
             let line_blame = blame.blame_for_line(line, 0, 0).unwrap();
             assert_eq!(line_blame.commit().title.as_deref(), Some("add"));
+            // where the line is in that commit
+            let (path, at) = line_blame.origin();
+            assert_eq!((path.file_name(), at), (Some("old.txt".as_ref()), line));
         }
     }
 

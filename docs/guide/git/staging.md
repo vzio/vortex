@@ -142,9 +142,9 @@ Delete untracked src/new_idea.rs? (y/n)
 | `The lines are already staged`, `The lines aren't staged`, `No changed line is selected` | The same, for selected lines |
 | `Only uncommitted changes can be staged by lines` | `v` in a diff of commits |
 
-In a file with an unresolved merge [conflict](conflicts.md), `s`, `u` and `U` are refused, with or without a selection, because
-git takes a file with a version in the index as resolved. Resolve the conflict, then stage the whole
-file with `S`: that marks it as resolved. `S` is refused while a line of the file starts with
+In a file with an unresolved merge [conflict](conflicts.md), `s`, `u` and `U` are refused, with
+or without a selection, because git takes a file with a version in the index as resolved. Resolve
+the conflict, then stage the whole file with `S`: that marks it as resolved. `S` is refused while a line of the file starts with
 `<<<<<<<`, `|||||||` or `>>>>>>>`. `r` and `R` go back to the version of your branch.
 
 The diff is built again after every action. In the commit log it also follows changes made from

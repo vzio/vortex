@@ -162,6 +162,7 @@ pub struct FileNav {
     pub current: FileChange,
     /// For the search to read the other files in the background; `None`: it stays in this one.
     /// Called when a search leaves the file, with what the open buffers have then.
+    #[allow(clippy::type_complexity)]
     pub read: Option<Rc<dyn Fn(&Editor) -> ReadSides>>,
     /// The diff of another file of the entry.
     pub open: OpenFile,
@@ -939,13 +940,16 @@ mod test {
         let mut screen = vec![String::new(); 3];
         let format = format(Some(16));
         let (rows, _) = layout(line, &format, |byte, symbol, _, row, col| {
-            assert_eq!(screen[row].chars().count(), col);
+            // the indentation that is kept is left blank
+            while screen[row].chars().count() < col {
+                screen[row].push(' ');
+            }
             assert_eq!(byte.is_none(), row > 0 && col < 4, "{symbol:?} {col}");
             screen[row] += symbol;
             true
         });
         assert_eq!(rows, 3, "{screen:?}");
-        assert_eq!(screen, ["  let some = ", "  ↪ value_of(ot", "  ↪ her);"]);
+        assert_eq!(screen, ["  let some = ", "  ↪ value_of(", "  ↪ other);"]);
     }
 
     #[test]

@@ -60,7 +60,7 @@ Press `?` in a diff to list them.
 | --- | --- |
 | `n`, `N`, `]c`, `[c` | Next or previous hunk; past the end, the next or previous file or around |
 | `s`, `u`, `r` | Stages, unstages or reverts the hunk ([Staging hunks and lines](staging.md)) |
-| `v` | [Selects lines](staging.md#staging-some-lines) to stage, unstage or revert |
+| `v` | [Selects lines](staging.md#staging-some-lines) to stage, unstage or revert; `o` then swaps the ends |
 | `/` | [Searches](#searching) both sides |
 | `m` | Shows the [commit's message](commit-log.md#a-commits-message), in a diff of a commit |
 | `S`, `U`, `R` | The same for the whole file |
