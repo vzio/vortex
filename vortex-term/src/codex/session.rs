@@ -29,7 +29,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc, watch};
-use vortex_codex::coupling::Counter;
 use vortex_codex::lsp::{self as asks, Ask};
 use vortex_codex::model::{
     Changed, History, Load, Model, Nested, NodeId, NodeKind, RelatedState, Relation, Request, Why,
@@ -43,6 +42,7 @@ use super::gather::{Gather, Job, Message, Plan};
 mod aside;
 pub mod available;
 pub mod early;
+mod history;
 pub mod reading;
 
 /// The least time between two rebuilds of the graph while answers stream in.
@@ -56,9 +56,6 @@ pub const IMPORTS_AHEAD: usize = 256;
 /// The functions a plan asks the calls and callers of at most, in the order wanted: the plan is made
 /// again when they are done, for the next ones, so that where the cursor goes meanwhile comes first.
 pub const FUNCTIONS_AHEAD: usize = 64;
-
-/// The history walk reports how far it is every this many commits.
-const HISTORY_STEP: usize = 250;
 
 /// The session of an editor, kept in its extensions (`editor.extensions.shared::<Kept>()`).
 #[derive(Default)]
@@ -938,44 +935,6 @@ impl Session {
         tokio::task::spawn_blocking(move || {
             let found = vortex_codex::scan::scan_folder(&folder, &loader);
             let _ = sender.send(Message::Expanded { folder, found });
-            vortex_event::request_redraw();
-        });
-    }
-
-    /// Walks the history for the Bibliography's "Changes with", in the background, if it isn't
-    /// walked yet: a file's Bibliography shows it.
-    pub fn want_history(&mut self) {
-        let (Some(model), Some((providers, trust, most))) = (&mut self.model, &self.vcs) else {
-            return;
-        };
-        if *model.history() != History::NotAsked {
-            return;
-        }
-        if *most == 0 {
-            model.set_history(History::Failed("off".to_string()));
-            return;
-        }
-        model.set_history(History::Walking { walked: 0 });
-        let (providers, trust, most) = (providers.clone(), *trust, *most);
-        let (sender, root) = (self.sender.clone(), self.root.clone());
-        let runtime = tokio::runtime::Handle::current();
-        tokio::task::spawn_blocking(move || {
-            let mut counter = Counter::default();
-            let walked = providers.for_each_commit_files(&root, trust, most, |files| {
-                counter.add(&files);
-                if counter.walked % HISTORY_STEP == 0 {
-                    let _ = sender.send(Message::Walking(counter.walked));
-                    let _runtime = runtime.enter();
-                    vortex_event::request_redraw();
-                }
-                // the session is gone (another repository): nobody waits
-                !sender.is_closed()
-            });
-            let walked = walked
-                .map(|(head, workdir)| (counter.coupling(), head, workdir))
-                .map_err(|error| error.to_string());
-            let _ = sender.send(Message::Walked(Box::new(walked)));
-            let _runtime = runtime.enter();
             vortex_event::request_redraw();
         });
     }
