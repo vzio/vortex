@@ -138,7 +138,7 @@ pub(super) struct MinimapCache {
 impl Codex {
     /// What an empty section of `id`'s says: why it has nothing yet (`loading...`, no server
     /// answers it), or `none`.
-    fn section_note(
+    pub(super) fn section_note(
         session: &Session,
         editor: &Editor,
         model: &Model,
@@ -283,7 +283,7 @@ impl Codex {
     /// The Bibliography's relations of `id` to ask: references of any symbol of the
     /// repository, its definition, the type definition of a field or a constant, the
     /// implementations of a trait or an interface (or of one of its methods).
-    fn relations_of(model: &Model, id: NodeId) -> Vec<(NodeId, Relation)> {
+    pub(super) fn relations_of(model: &Model, id: NodeId) -> Vec<(NodeId, Relation)> {
         let node = model.node(id);
         let symbol = matches!(node.kind, NodeKind::Type | NodeKind::Member { .. });
         let in_file = model
@@ -322,6 +322,7 @@ impl Codex {
     /// Inside the session: draws the Index when the view or the map changed, then the minimap
     /// when the cursor has rested, settles the order, asks the task what the columns need.
     /// Returns the info line.
+    #[allow(dead_code)]
     pub(super) fn update_index(
         &mut self,
         session: &mut Session,
@@ -1107,6 +1108,9 @@ impl Codex {
     pub fn command(&mut self, name: &str, editor: &Editor) -> bool {
         if self.expanded {
             return false;
+        }
+        if self.page.is_some() {
+            return self.design_command(name, editor);
         }
         let index = self.index.as_ref();
         let page = |down| match index.and_then(|(_, _, index)| index.middle()) {
