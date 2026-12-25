@@ -66,6 +66,14 @@ you have configured them. See [Changing keys](../key-bindings.md). In a rewind (
 | `M` | Sets the log message of the breakpoint on the line |
 | `E` | Stops on exceptions, or stops doing so |
 
+### Variables
+
+| Key | What it does |
+| --- | --- |
+| `ret` | In view mode, shows the [variable under the cursor](panel.md#from-the-code-to-a-variable) in the panel |
+| `n`, `N` | Goes to the next, the previous change of the [followed variable](panel.md#following-a-variable). When none is followed, to the next or previous match of the search |
+| `O` | Turns [overwriting](panel.md#overwriting) on or off |
+
 ### Session, inspection and panel
 
 | Key | What it does |
@@ -82,7 +90,7 @@ you have configured them. See [Changing keys](../key-bindings.md). In a rewind (
 | `tab`, `C-g` | Focuses the panel; in the panel, goes back to the editor |
 | `P` | Shows or hides the panel |
 | `?` | Shows every key of the mode |
-| `esc` | Leaves debug mode |
+| `esc` | Ends overwriting; then leaves debug mode |
 
 Evaluating and changing values are refused in a rewind, which is a record of the past.
 
@@ -94,7 +102,8 @@ available in debug mode. Type `:` commands as usual, or leave the mode.
 
 ## The bar
 
-The first row is the transport. On the left is the state. In the middle are badges for the previous
+The first row is the transport. On the left is the state, with the
+[followed variable](panel.md#following-a-variable) as in `following total`. In the middle are badges for the previous
 breakpoint (`|◀`), the previous line (`◀◀`), play or pause (`▶` or `❚❚`), the next line (`▶▶`) and
 the next breakpoint (`▶|`), and in a rewind `present`. On the right are the speed and what playback
 follows, between the badges for slower and faster. Each badge shows its key, and a click runs it.
@@ -109,6 +118,7 @@ follows, between the badges for slower and faster. Each badge shows its key, and
 | `DEBUG ▶▶ fast forward · 12` | Fast forward, with its count of steps |
 | `DEBUG ▶ blocked in f 1.2 s` | A step has not stopped |
 | `DEBUG ◀◀ rewind 2/13` | A rewind: the stop shown and the number recorded |
+| `OVERWRITE` | The program's data can be [overwritten](panel.md#overwriting) |
 | `DEBUG ○ exited 3`, `DEBUG ○ ended` | The program ended |
 | `DEBUG ◜ ━━━─── installing breakpoints · 12/48 files` | Playback is setting its breakpoints |
 
@@ -142,10 +152,12 @@ character set uses the second glyph.
 | --- | --- | --- |
 | Exception | `✕` `!` | An exception stopped the program |
 | Breakpoint | `●` `*` | A breakpoint was hit, whether or not it stopped the program |
+| Change | `▾` `w` | The value of the [followed variable](panel.md#following-a-variable) changed |
 | Switch | `⇄` `/` | Playback started following another thread |
 | End | `■` `$` | The program ended |
 | Pause | `‖` `"` | You paused the program |
 | Covered | `✓` `+` | From here on every file has its playback breakpoints |
+| Read | `▿` `r` | A stop on a line that reads the followed variable |
 
 Two more things appear in the row:
 
@@ -175,8 +187,8 @@ current stop. A click or a scroll in the text also switches to view mode. Withou
 mode starts in view mode, so that you can set breakpoints before you launch.
 
 The keys of the mode remain its own in view mode: `h`, `j`, `k`, `l`, `w`, `b`, `e`, `f` and `x` do
-not move or edit. Move with the arrow keys, `C-d`, `C-u`, the page keys, the `g` menu, `/`, `n` and
-`N`.
+not move or edit. Move with the arrow keys, `C-d`, `C-u`, the page keys, the `g` menu and `/`. `n` and
+`N` go through the matches while no variable is followed.
 
 `b`, `B`, `C`, `M` and `r` act on the cursor's line: the line of the stop while following, and the
 line of your cursor in view mode.

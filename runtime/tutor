@@ -643,6 +643,10 @@
                  for it instead of a stop
   v              view mode: look around with your own cursor
                  while the program goes on; v again follows it
+  Enter          in view mode, show the variable under the cursor
+                 in the panel; on a field, the whole expression
+  O              overwrite the program's data while it is paused;
+                 O or Esc ends it
   x  w           evaluate an expression; watch one
   S              end the session
 
@@ -664,6 +668,21 @@
  q hide its window (P shows it again) and Ctrl-g goes back to
  the editor. In debug mode with the panel focused, Esc hides it
  first; Esc again leaves the mode.
+
+ A variable under the panel's cursor is followed: the code shows
+ where it is declared, written and read, and the timeline where
+ its value changed and which stops read it. It stays followed
+ when you go back to the code, until you choose another one or
+ press Esc in the panel.
+
+  n  N           the next, the previous change of the variable
+                 (with none followed, the next match of a search)
+
+ While overwriting (O), the bar says OVERWRITE: Enter on a value
+ in the panel edits it in its row, Enter sends it, and Esc drops
+ it. The row then shows what the program holds, with the value it
+ had before, and a refusal stays beside it. The mode ends when
+ the program goes on.
 
  Where the adapter reads memory, a value that lives in memory
  has a ▦ after it, and M shows its bytes in the hex view, over
@@ -723,8 +742,10 @@
  switches of thread, and a click on it goes to that moment. A
  step that doesn't come back shows "blocked in" and a timer;
  Space pauses it where it waits. After each step the line it
- left shows how long it took, greyed at its end, so slow lines
- stand out.
+ left shows, greyed at its end, how long the thread was active
+ and how long it slept, so slow lines stand out: 3 ms active,
+ 9 ms slept. A sum sign means the line calls functions, and they
+ are counted in.
 
 
 

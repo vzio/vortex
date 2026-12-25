@@ -1343,6 +1343,7 @@ async fn a_click_on_the_lineline_seeks_and_a_click_on_the_last_column_goes_live(
         debug.spectator.spectated,
         None,
         false,
+        &[],
         118,
     );
     let column = slots

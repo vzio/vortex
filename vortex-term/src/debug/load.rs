@@ -5,7 +5,7 @@
 
 use vortex_dap::{registry::DebugAdapterId, requests::EvaluateResponse, Requester, ThreadId};
 use vortex_view::{
-    debug::{spectator::ThreadKey, LineKind, Tree, VarNode, VarPath},
+    debug::{by_hand::Frame, spectator::ThreadKey, LineKind, Tree, VarNode, VarPath},
     handlers::dap::jump_to_stack_frame,
     Editor,
 };
@@ -17,7 +17,7 @@ use crate::job;
 /// adapter.
 const MAX_LOADS: usize = 200;
 
-fn variable_node(variable: vortex_dap::Variable) -> VarNode {
+pub(super) fn variable_node(variable: vortex_dap::Variable) -> VarNode {
     VarNode {
         name: variable.name,
         value: variable.value,
@@ -29,7 +29,10 @@ fn variable_node(variable: vortex_dap::Variable) -> VarNode {
     }
 }
 
-fn evaluation_node(expression: &str, result: vortex_dap::Result<EvaluateResponse>) -> VarNode {
+pub(super) fn evaluation_node(
+    expression: &str,
+    result: vortex_dap::Result<EvaluateResponse>,
+) -> VarNode {
     match result {
         Ok(response) => VarNode {
             name: expression.to_owned(),
@@ -97,6 +100,43 @@ async fn load_expanded(
     }
 }
 
+/// The reference of the scope `name` in frame `frame_id`, asked for again: the one the panel holds
+/// may stand for another frame by now (`Requester::hold_frame`, which the caller holds).
+pub(super) async fn scope_reference(
+    requester: &Requester,
+    frame_id: usize,
+    name: &str,
+) -> vortex_dap::Result<Option<usize>> {
+    let scopes = requester.scopes(frame_id).await?;
+    let scope = scopes.into_iter().find(|scope| scope.name == name);
+    Ok(scope.map(|scope| scope.variables_reference))
+}
+
+/// The frame and the name of the scope at `path`, if it is one.
+pub(super) fn scope_at(editor: &Editor, path: &VarPath) -> Option<(usize, String)> {
+    let (Tree::Scopes, [name]) = (&path.tree, path.names.as_slice()) else {
+        return None;
+    };
+    let (_, frame_id, _, _) = frame_context(editor)?;
+    Some((frame_id, name.clone()))
+}
+
+/// The variables of `reference`, which is the one of `scope` ([`scope_at`]) if it is given.
+pub(super) async fn children_of(
+    requester: &Requester,
+    reference: usize,
+    scope: Option<(usize, String)>,
+) -> vortex_dap::Result<Vec<vortex_dap::Variable>> {
+    let Some((frame_id, name)) = scope else {
+        return requester.variables(reference).await;
+    };
+    let _held = requester.hold_frame().await;
+    match scope_reference(requester, frame_id, &name).await? {
+        Some(reference) => requester.variables(reference).await,
+        None => Ok(Vec::new()),
+    }
+}
+
 /// The scopes and watches of `frame_id`, with every expanded node loaded.
 async fn load_frame(
     requester: Requester,
@@ -105,6 +145,7 @@ async fn load_frame(
     collapsed: std::collections::HashSet<VarPath>,
     watches: Vec<String>,
 ) -> (Vec<VarNode>, Vec<Option<VarNode>>) {
+    let held = requester.hold_frame().await;
     let mut scopes: Vec<VarNode> = match requester.scopes(frame_id).await {
         Ok(scopes) => scopes
             .into_iter()
@@ -122,13 +163,6 @@ async fn load_frame(
             ..Default::default()
         }],
     };
-    let mut values = Vec::with_capacity(watches.len());
-    for expression in &watches {
-        let result = requester
-            .evaluate(expression.clone(), Some(frame_id), Some("watch"))
-            .await;
-        values.push(Some(evaluation_node(expression, result)));
-    }
     // the first cheap scope opens by itself, unless the user closed it
     let mut expanded = expanded;
     if let Some(first) = scopes.iter().find(|scope| !scope.expensive && !scope.error) {
@@ -140,13 +174,26 @@ async fn load_frame(
             expanded.insert(0, path);
         }
     }
-    load_expanded(&requester, &mut scopes, &mut values, &expanded).await;
+    // the scopes' own variables while the frame is held; what is inside them needs no hold
+    let (shallow, deep): (Vec<VarPath>, Vec<VarPath>) = expanded
+        .into_iter()
+        .partition(|path| path.tree == Tree::Scopes && path.names.len() == 1);
+    load_expanded(&requester, &mut scopes, &mut [], &shallow).await;
+    drop(held);
+    let mut values = Vec::with_capacity(watches.len());
+    for expression in &watches {
+        let result = requester
+            .evaluate(expression.clone(), Some(frame_id), Some("watch"))
+            .await;
+        values.push(Some(evaluation_node(expression, result)));
+    }
+    load_expanded(&requester, &mut scopes, &mut values, &deep).await;
     (scopes, values)
 }
 
 /// What the frame load needs from the editor: the requester of the session the panel follows
 /// and the selected frame.
-fn frame_context(editor: &Editor) -> Option<(Requester, usize, String, bool)> {
+pub(super) fn frame_context(editor: &Editor) -> Option<(Requester, usize, String, bool)> {
     let client = editor.debug.adapters.get_active_client()?;
     let thread = client.thread_id?;
     let index = client.active_frame?;
@@ -180,11 +227,10 @@ pub async fn fetch_path(
     names: &[String],
 ) -> Option<String> {
     let (scope_name, rest) = names.split_first()?;
-    let scopes = requester.scopes(frame_id).await.ok()?;
-    let mut reference = scopes
-        .into_iter()
-        .find(|scope| &scope.name == scope_name)?
-        .variables_reference;
+    let mut held = Some(requester.hold_frame().await);
+    let mut reference = scope_reference(requester, frame_id, scope_name)
+        .await
+        .ok()??;
     let mut value = None;
     for name in rest {
         if reference == 0 {
@@ -196,20 +242,50 @@ pub async fn fetch_path(
             .ok()?
             .into_iter()
             .find(|variable| &variable.name == name)?;
+        held.take();
         reference = variable.variables_reference;
         value = Some(variable.value);
     }
     value
 }
 
-/// Reloads the variables and watches of the selected frame (after a frame switch, an edit, or a
-/// new watch).
+/// The selected frame, of the thread the panel shows.
+pub(super) fn selected_frame(editor: &Editor) -> Option<Frame> {
+    let client = editor.debug.adapters.get_active_client()?;
+    let key = super::spectator_key(client.id(), client.thread_id?);
+    Some((key, client.active_frame.unwrap_or(0)))
+}
+
+/// Reloads the variables and watches of the selected frame (after a frame switch, or a new
+/// watch).
 pub fn reload_frame(editor: &mut Editor) {
+    reload(editor, None);
+}
+
+/// What was written, for the values to load again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Written {
+    /// A value, or bytes of memory.
+    Data,
+    /// Nothing, maybe: an expression was evaluated.
+    Maybe,
+}
+
+/// Something was written by hand: loads the values shown again, marks the ones that differ, reads
+/// the memory views again, and records the stop again.
+pub fn after_writing(editor: &mut Editor, written: Written) {
+    reload(editor, Some(written));
+}
+
+fn reload(editor: &mut Editor, written: Option<Written>) {
     let Some((requester, frame_id, function, top)) = frame_context(editor) else {
         // nothing is stopped: the watches wait for the next stop
         return;
     };
     let generation = editor.debug.generation;
+    let Some(frame) = selected_frame(editor) else {
+        return;
+    };
     let expanded = paths_to_load(editor);
     let collapsed = editor.debug.collapsed.clone();
     let watches = editor
@@ -221,10 +297,22 @@ pub fn reload_frame(editor: &mut Editor) {
     tokio::spawn(async move {
         let (scopes, watches) = load_frame(requester, frame_id, expanded, collapsed, watches).await;
         job::dispatch(move |editor, _| {
-            if editor.debug.generation == generation {
-                editor
-                    .debug
-                    .apply_values(top.then_some(function.as_str()), scopes, watches);
+            if editor.debug.generation != generation {
+                return;
+            }
+            let before =
+                written.map(|_| (editor.debug.scopes.clone(), editor.debug.watches.clone()));
+            let function = top.then_some(function.as_str());
+            editor.debug.apply_values(function, scopes, watches);
+            let (Some(written), Some((scopes, watches))) = (written, before) else {
+                editor.debug.mark_live(frame);
+                return;
+            };
+            let differs = editor.debug.written(frame, &scopes, &watches);
+            if differs || written == Written::Data {
+                let key = frame.0;
+                super::memory::on_stop(editor, key.session);
+                super::record::again(editor, key);
             }
         })
         .await;
@@ -402,13 +490,14 @@ pub fn expand(editor: &mut Editor, path: VarPath) {
         return;
     }
     let reference = node.reference;
+    let scope = scope_at(editor, &path);
     let Some(client) = editor.debug.adapters.get_active_client() else {
         return;
     };
     let requester = client.requester();
     let generation = editor.debug.generation;
     tokio::spawn(async move {
-        let children = match requester.variables(reference).await {
+        let children = match children_of(&requester, reference, scope).await {
             Ok(variables) => variables.into_iter().map(variable_node).collect(),
             Err(err) => vec![VarNode {
                 name: "error".into(),
@@ -460,77 +549,8 @@ pub fn evaluate(editor: &mut Editor, expression: String) {
                 }
                 Err(err) => editor.debug.console.line(LineKind::Error, err.to_string()),
             }
-            reload_frame(editor);
+            after_writing(editor, Written::Maybe);
         })
         .await;
     });
-}
-
-/// Sets the value of the variable or watch at `path` (DAP `setVariable`, or `setExpression`
-/// for a watch or when the adapter only has that), then reloads the values.
-pub fn set_value(editor: &mut Editor, path: VarPath, value: String) -> anyhow::Result<()> {
-    if editor.debug.is_rewinding() {
-        anyhow::bail!(rewind::READ_ONLY);
-    }
-    let client = editor
-        .debug
-        .adapters
-        .get_active_client()
-        .ok_or_else(|| anyhow::anyhow!("No debug session"))?;
-    let caps = client.caps.clone();
-    let requester = client.requester();
-    let frame_id = frame_context(editor).map(|(_, frame_id, _, _)| frame_id);
-    let node = editor
-        .debug
-        .node(&path)
-        .ok_or_else(|| anyhow::anyhow!("The value is gone"))?;
-    let container = editor.debug.container_reference(&path);
-    let set_variable = caps
-        .as_ref()
-        .and_then(|caps| caps.supports_set_variable)
-        .unwrap_or_default();
-    let set_expression = caps
-        .as_ref()
-        .and_then(|caps| caps.supports_set_expression)
-        .unwrap_or_default();
-    let name = node.name.clone();
-    let expression = node.evaluate_name.clone();
-
-    enum How {
-        Variable(usize, String),
-        Expression(String),
-    }
-    let how = match (container, expression) {
-        (Some(container), _) if set_variable => How::Variable(container, name),
-        (_, Some(expression)) if set_expression => How::Expression(expression),
-        (None, _) if path.names.len() == 1 && path.tree != Tree::Scopes && set_expression => {
-            How::Expression(name)
-        }
-        _ if !set_variable && !set_expression => {
-            anyhow::bail!("The debug adapter can't change values")
-        }
-        _ => anyhow::bail!("This value can't be changed"),
-    };
-    tokio::spawn(async move {
-        let result = match how {
-            How::Variable(container, name) => requester
-                .set_variable(container, name, value)
-                .await
-                .map(|_| ()),
-            How::Expression(expression) => requester
-                .set_expression(expression, value, frame_id)
-                .await
-                .map(|_| ()),
-        };
-        job::dispatch(move |editor, _| match result {
-            Ok(()) => reload_frame(editor),
-            Err(err) => {
-                editor.set_error(format!("Couldn't change the value: {err}"));
-                // it may have changed anyway
-                reload_frame(editor);
-            }
-        })
-        .await;
-    });
-    Ok(())
 }

@@ -19,6 +19,7 @@ pub struct Script {
     resolve: Vec<Value>,
     hover: Vec<Value>,
     inlay_hints: Vec<Value>,
+    document_highlights: Vec<Value>,
     definition: Vec<Value>,
     implementation: Vec<Value>,
     type_definition: Vec<Value>,
@@ -102,6 +103,13 @@ impl Script {
     pub fn inlay_hints(mut self, uri_suffix: &str, result: Value) -> Self {
         self.inlay_hints
             .push(json!({"uri_suffix": uri_suffix, "result": result}));
+        self
+    }
+
+    /// A `textDocument/documentHighlight` entry; `matcher` as for [`Script::hover`], `result` the
+    /// array of `DocumentHighlight`s (see [`highlight`]).
+    pub fn document_highlight(mut self, matcher: Value, result: Value) -> Self {
+        self.document_highlights.push(entry(matcher, result));
         self
     }
 
@@ -225,6 +233,7 @@ impl Script {
             "resolve": self.resolve,
             "hover": self.hover,
             "inlay_hints": self.inlay_hints,
+            "document_highlights": self.document_highlights,
             "definition": self.definition,
             "implementation": self.implementation,
             "type_definition": self.type_definition,
@@ -244,6 +253,18 @@ impl Script {
         std::fs::write(&path, serde_json::to_string_pretty(&script).unwrap()).unwrap();
         path
     }
+}
+
+/// A `DocumentHighlight` of `start..end` on `line` (0-based). `kind`: 1 text, 2 read, 3 write.
+pub fn highlight(line: u32, start: u32, end: u32, kind: Option<u8>) -> Value {
+    let mut highlight = json!({"range": {
+        "start": {"line": line, "character": start},
+        "end": {"line": line, "character": end},
+    }});
+    if let Some(kind) = kind {
+        highlight["kind"] = kind.into();
+    }
+    highlight
 }
 
 /// `matcher`'s fields plus the `result`.

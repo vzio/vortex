@@ -286,6 +286,7 @@ fn handle_stop(editor: &mut Editor, id: DebugAdapterId, body: events::StoppedBod
     };
     editor.debug.session_name = session_name;
     editor.debug.generation += 1;
+    editor.debug.moved();
     super::memory::on_stop(editor, id);
     load::after_stop(editor, id, thread_id, reason_for_playback);
     true
@@ -637,6 +638,7 @@ fn remove_tree_with(editor: &mut Editor, id: DebugAdapterId, disconnect: bool) {
     }
     editor.debug.adapters.remove_client(id);
     super::memory::session_ended(editor, id);
+    super::follow::session_ended(editor, id);
     editor.debug.threads.retain(|entry| entry.session != id);
     editor.debug.stops.session_ended(id);
     let spectator = &mut editor.debug.spectator;

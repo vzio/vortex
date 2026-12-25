@@ -714,8 +714,8 @@ These are the values a session starts with.
 | `capture-collection` | integer or string | `100` | The most children of one variable recorded, or `"unlimited"` |
 | `history` | integer or string | `2000` | Stops kept for rewinding. `0` records nothing; or `"unlimited"` |
 | `capture-memory` | integer or string | `4096` | Bytes of each open memory view recorded at each stop. `0` records none; or `"unlimited"` |
-| `time-labels` | boolean | `true` | Shows how long each step took at the end of the line it left |
-| `time-threshold` | number | `1.0` | Steps faster than this many milliseconds, beyond the debugger's own cost, get no label |
+| `time-labels` | boolean | `true` | Shows the [time per line](../guide/debugging/playback.md#time-per-line) at the end of the lines that ran |
+| `time-threshold` | number | `1.0` | Lines that took less than this many milliseconds, without the debugger's own cost, get no label |
 | `thread-cursors` | boolean | `true` | Draws every thread as a [cursor](../guide/debugging/debug-mode.md#thread-cursors) on its line, in debug mode |
 | `engine` | string | `"breakpoints"` | How playback advances: `"breakpoints"` (a hidden breakpoint on each line) or `"stepping"` |
 | `line-record` | integer or string | `1000000` | Line hits of all threads kept for the timeline, or `"unlimited"` |

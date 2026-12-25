@@ -6,8 +6,45 @@ pub(super) fn debug_mode(cx: &mut Context) {
     crate::debug::mode::enter(cx.editor);
 }
 
+/// `Esc`: the overwriting ends first.
 pub(super) fn debug_leave(cx: &mut Context) {
-    crate::debug::mode::leave(cx.editor);
+    if crate::debug::overwrite::is_on(cx.editor) {
+        crate::debug::overwrite::off(cx.editor);
+    } else {
+        crate::debug::mode::leave(cx.editor);
+    }
+}
+
+pub(super) fn debug_variable(cx: &mut Context) {
+    if crate::debug::breakpoints::outside_debug_mode(cx.editor) {
+        return;
+    }
+    crate::debug::reveal::at_cursor(cx.editor);
+}
+
+pub(super) fn debug_overwrite(cx: &mut Context) {
+    if crate::debug::breakpoints::outside_debug_mode(cx.editor) {
+        return;
+    }
+    crate::debug::overwrite::toggle(cx.editor);
+}
+
+/// `n`: with no variable followed, the next match of the search.
+pub(super) fn debug_next_change(cx: &mut Context) {
+    if crate::debug::follow::is_on(cx.editor) {
+        crate::debug::follow::go_to_change(cx.editor, true);
+    } else {
+        search_next(cx);
+    }
+}
+
+/// `N`: with no variable followed, the previous match of the search.
+pub(super) fn debug_previous_change(cx: &mut Context) {
+    if crate::debug::follow::is_on(cx.editor) {
+        crate::debug::follow::go_to_change(cx.editor, false);
+    } else {
+        search_prev(cx);
+    }
 }
 
 pub(super) fn debug_view(cx: &mut Context) {

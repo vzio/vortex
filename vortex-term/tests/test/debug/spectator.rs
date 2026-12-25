@@ -703,33 +703,27 @@ async fn a_slow_step_labels_the_line_it_left_and_capital_x_clears_the_labels() -
     e.h.keys("<space>").await?;
     let path = e.path.clone();
     e.h.until("the label", |app| {
-        spectator(app).timing.label(&path, 9).is_some()
+        spectator(app).timing.line(&path, 9).is_some()
     })
     .await;
     e.h.keys("<space>").await?;
 
     let timing = &spectator(&e.h.app).timing;
-    let slow = timing.file(&path).unwrap()[&9];
-    assert!(slow.total >= Duration::from_millis(120), "{slow:?}");
-    assert!(slow.total < Duration::from_millis(1000), "{slow:?}");
-    assert_eq!(
-        timing
-            .file(&path)
-            .unwrap()
-            .keys()
-            .copied()
-            .collect::<Vec<_>>(),
-        [9],
-        "the cheap lines have no label"
-    );
-    assert!(timing.label(&path, 4).is_none());
+    let lines: Vec<_> = timing.file(&path, None).collect();
+    let [(9, slow)] = lines[..] else {
+        panic!("the cheap lines have no label: {lines:?}");
+    };
+    // the fake adapter's threads aren't the system's: only the whole time is known
+    assert_eq!(slow.active, None);
+    assert!(slow.rest >= Duration::from_millis(120), "{slow:?}");
+    assert!(slow.rest < Duration::from_millis(1000), "{slow:?}");
 
     e.h.until("the step in flight ends", |app| {
         spectator(app).step.is_none()
     })
     .await;
     e.h.keys("X").await?;
-    assert!(spectator(&e.h.app).timing.lines.is_empty());
+    assert!(spectator(&e.h.app).timing.is_empty());
     e.h.finish().await
 }
 
@@ -982,7 +976,7 @@ async fn scrubbing_shows_the_marker_and_refuses_edits_until_live() -> anyhow::Re
         tree: Tree::Scopes,
         names: vec!["Locals".into(), "x".into()],
     };
-    let err = debug::load::set_value(&mut e.h.app.editor, path, "42".into()).unwrap_err();
+    let err = debug::overwrite::set_value(&mut e.h.app.editor, path, "42".into()).unwrap_err();
     assert_eq!(err.to_string(), rewind::READ_ONLY);
     assert!(e.fake.requests_named("setVariable").is_empty());
 

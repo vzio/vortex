@@ -38,6 +38,8 @@ pub struct Client {
     request_counter: Arc<AtomicU64>,
     /// The program was last resumed by a step, not by a `continue`.
     stepping: Arc<AtomicBool>,
+    /// [`Requester::hold_frame`].
+    frame: Arc<tokio::sync::Mutex<()>>,
     connection_type: Option<ConnectionType>,
     starting_request_args: Option<Value>,
     /// The socket address of the debugger, if using TCP transport.
@@ -110,6 +112,7 @@ impl Client {
             server_tx,
             request_counter: Arc::new(AtomicU64::new(0)),
             stepping: Arc::new(AtomicBool::new(false)),
+            frame: Arc::default(),
             caps: None,
             connection_type: None,
             starting_request_args: None,
@@ -459,6 +462,7 @@ impl Client {
             self.request_counter.clone(),
             supports_configuration_done,
             self.stepping.clone(),
+            self.frame.clone(),
         )
     }
 

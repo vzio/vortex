@@ -34,13 +34,12 @@ pub const BAR_ROWS: u16 = 3;
 const PRESENT: u64 = 0;
 
 /// What a mark on the lineline shows, from the least important: when marks share a cell, the most
-/// important shows (an exception, then a breakpoint, then a thread switch, then the rest).
+/// important shows (an exception, then a breakpoint, then a change of the variable that is
+/// followed, then a thread switch, then the rest).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Glyph {
-    /// The selected variable read here (debug mode's variables: not recorded yet).
+    /// A stop on a line that reads the variable that is followed.
     Read,
-    /// The selected variable written here (not recorded yet).
-    Write,
     /// Every covered file had its hidden breakpoints from here.
     Covered,
     Pause,
@@ -48,6 +47,8 @@ pub enum Glyph {
     End,
     /// Playback started following another thread.
     Switch,
+    /// A stop where the value of the variable that is followed changed.
+    Write,
     /// One of your breakpoints was hit (paused or not: a breakpoint of another type is recorded
     /// and continued).
     Breakpoint,
@@ -57,11 +58,11 @@ pub enum Glyph {
 impl Glyph {
     pub const ALL: [Glyph; 8] = [
         Glyph::Read,
-        Glyph::Write,
         Glyph::Covered,
         Glyph::Pause,
         Glyph::End,
         Glyph::Switch,
+        Glyph::Write,
         Glyph::Breakpoint,
         Glyph::Exception,
     ];
@@ -165,12 +166,14 @@ const SAMPLES: u64 = 24;
 
 /// The lineline laid out on `width` columns: the counter range from the oldest hit kept to now,
 /// `spectated` the thread whose density is drawn (every thread's when `None`), `position` the
-/// rewind position (`None`: live), `ended` once the program ended.
+/// rewind position (`None`: live), `ended` once the program ended, `followed` the marks of the
+/// variable that is followed.
 pub fn layout(
     record: &Lineline,
     spectated: Option<ThreadKey>,
     position: Option<Counter>,
     ended: bool,
+    followed: &[(Counter, Glyph)],
     width: u16,
 ) -> Vec<Slot> {
     if width == 0 {
@@ -245,14 +248,15 @@ pub fn layout(
     // the marks in each cell, the most important kept; the ones at now go in the last column
     let mut cell_marks: Vec<Option<Glyph>> = vec![None; cells as usize];
     let mut now_mark: Option<Glyph> = None;
-    for mark in &marks {
-        let Some(glyph) = Glyph::of(&mark.kind) else {
-            continue;
-        };
-        let slot = if mark.at >= now {
+    let marks = marks
+        .iter()
+        .filter_map(|mark| Some((mark.at, Glyph::of(&mark.kind)?)));
+    let followed = followed.iter().copied().filter(|(at, _)| *at >= first);
+    for (at, glyph) in marks.chain(followed) {
+        let slot = if at >= now {
             &mut now_mark
         } else {
-            &mut cell_marks[cell_of(mark.at)]
+            &mut cell_marks[cell_of(at)]
         };
         *slot = (*slot).max(Some(glyph));
     }
@@ -465,6 +469,15 @@ fn state(editor: &Editor) -> Segment {
         spans.extend(super::render::loading_spans(editor, 60));
         return Segment::spans(Part::State, spans).scope("ui.modebar.state.loading");
     }
+    if super::overwrite::is_on(editor) {
+        let style = first(&editor.theme, &["ui.modebar.state.overwrite"]).unwrap_or_else(|| {
+            editor
+                .theme
+                .get("error")
+                .add_modifier(Modifier::REVERSED | Modifier::BOLD)
+        });
+        return Segment::spans(Part::State, vec![(" OVERWRITE ".to_string(), style)]);
+    }
     if let Some(snapshot) = spectator.history.current() {
         return Segment::state(format!(
             "DEBUG ◀◀ rewind {}/{}",
@@ -565,15 +578,17 @@ fn hidden_threads(editor: &Editor) -> Option<String> {
 }
 
 /// What the keys row shows on its right: the note, else where the spectated thread is.
-fn note(editor: &Editor) -> String {
-    if let Some(note) = editor
-        .debug
-        .mode
-        .as_ref()
-        .and_then(|mode| mode.note.clone())
-    {
-        return note;
+fn note(editor: &Editor) -> Segment {
+    let mode = editor.debug.mode.as_ref();
+    match mode.and_then(|mode| Some((mode.note.clone()?, mode.answer))) {
+        Some((note, true)) => Segment::answer(note),
+        Some((note, false)) => Segment::note(note),
+        None => Segment::note(place(editor)),
     }
+}
+
+/// Where the spectated thread is.
+fn place(editor: &Editor) -> String {
     let Some(key) = shown_thread(editor) else {
         return String::new();
     };
@@ -606,6 +621,9 @@ fn keys_row(editor: &Editor, keys: &ReverseKeymap) -> Vec<Segment> {
     let mut badges = Vec::new();
     if !session {
         badges.push(Segment::key("dap_launch", "start", keys));
+    }
+    if super::overwrite::is_on(editor) {
+        badges.push(Segment::key("debug_overwrite", "stop overwriting", keys));
     }
     badges.push(Segment::key(
         "debug_view",
@@ -647,6 +665,7 @@ pub fn bar(editor: &Editor, keys: &ReverseKeymap, width: u16) -> Bar {
         shown_thread(editor),
         position,
         ended,
+        &super::follow::marks(editor, shown_thread(editor)),
         width,
     );
     let charset = editor.theme.effects().dashboard_charset;
@@ -657,6 +676,10 @@ pub fn bar(editor: &Editor, keys: &ReverseKeymap, width: u16) -> Bar {
                 left: [state(editor)]
                     .into_iter()
                     .chain(hidden_threads(editor).map(Segment::info))
+                    .chain(
+                        super::follow::name(editor)
+                            .map(|name| Segment::info(format!("following {name}"))),
+                    )
                     .collect(),
                 middle: transport(editor, keys),
                 // the speed between its keys: `j −  8 lines/s · own  k +`
@@ -673,7 +696,7 @@ pub fn bar(editor: &Editor, keys: &ReverseKeymap, width: u16) -> Bar {
             },
             Row {
                 left: keys_row(editor, keys),
-                right: vec![Segment::note(note(editor))],
+                right: vec![note(editor)],
                 ..Row::default()
             },
         ],
@@ -723,7 +746,7 @@ mod tests {
     fn scale_and_live_playhead() {
         let main = key(1);
         let record = record(main, key(2), 100, 1000);
-        let slots = layout(&record, Some(main), None, false, 21);
+        let slots = layout(&record, Some(main), None, false, &[], 21);
         assert_eq!(slots.len(), 21);
         // 20 cells of 5 hits each, the playhead in the last column
         let spans: Vec<_> = slots
@@ -751,7 +774,7 @@ mod tests {
     fn playhead_in_rewind() {
         let main = key(1);
         let record = record(main, key(2), 100, 1000);
-        let slots = layout(&record, Some(main), Some(52), false, 21);
+        let slots = layout(&record, Some(main), Some(52), false, &[], 21);
         let at = slots
             .iter()
             .position(|slot| matches!(slot, Slot::Span { playhead: true, .. }))
@@ -777,7 +800,7 @@ mod tests {
             let thread = if i < 100 { worker } else { main };
             record.hit(thread, Some((Path::new("/a.rs"), 1)), Why::Line, Some(main));
         }
-        let slots = layout(&record, Some(main), None, false, 11);
+        let slots = layout(&record, Some(main), None, false, &[], 11);
         let densities: Vec<f32> = slots
             .iter()
             .filter_map(|slot| match slot {
@@ -827,7 +850,7 @@ mod tests {
             }
         }
         record.mark(MarkKind::Covered);
-        let slots = layout(&record, Some(main), None, false, 101);
+        let slots = layout(&record, Some(main), None, false, &[], 101);
         let marks: Vec<Glyph> = slots
             .iter()
             .filter_map(|slot| match slot {
@@ -894,7 +917,7 @@ mod tests {
             };
             record.hit(thread, Some((Path::new("/a.rs"), 1)), Why::Line, Some(main));
         }
-        let slots = layout(&record, Some(worker), None, false, 31);
+        let slots = layout(&record, Some(worker), None, false, &[], 31);
         let dead: Vec<bool> = slots
             .iter()
             .filter_map(|slot| match slot {
@@ -908,7 +931,7 @@ mod tests {
         let text = symbols(&slots, DashboardCharset::Blocks);
         assert!(text.starts_with("──────────"), "{text}");
         // the main thread lived all along
-        let slots = layout(&record, Some(main), None, false, 31);
+        let slots = layout(&record, Some(main), None, false, &[], 31);
         assert!(!slots
             .iter()
             .any(|slot| matches!(slot, Slot::Span { dead: true, .. })));
@@ -924,7 +947,7 @@ mod tests {
         for i in 0..50 {
             record.hit(main, Some((Path::new("/a.rs"), i)), Why::Line, Some(main));
         }
-        let slots = layout(&record, Some(main), None, false, 81);
+        let slots = layout(&record, Some(main), None, false, &[], 81);
         assert_eq!(slots.len(), 81);
         let text = symbols(&slots, DashboardCharset::Blocks);
         assert!(text.contains("┄full speed┄"), "{text}");
@@ -932,7 +955,7 @@ mod tests {
         let gap = text.chars().position(|c| c == '┄').unwrap();
         assert!((30..45).contains(&gap), "{gap}: {text}");
         // narrow: a short gap, no label
-        let slots = layout(&record, Some(main), None, false, 21);
+        let slots = layout(&record, Some(main), None, false, &[], 21);
         let text = symbols(&slots, DashboardCharset::Blocks);
         assert!(text.contains('┄') && !text.contains("full"), "{text}");
         let text = symbols(&slots, DashboardCharset::Ascii);
@@ -943,7 +966,7 @@ mod tests {
     fn spots_seek_to_their_span_and_the_end_is_the_present() {
         let main = key(1);
         let record = record(main, key(2), 100, 1000);
-        let slots = layout(&record, Some(main), None, false, 21);
+        let slots = layout(&record, Some(main), None, false, &[], 21);
         let line = cells(&slots, &Theme::default(), DashboardCharset::Blocks);
         assert_eq!(line.cells[0].spot, Some(2 + 1));
         assert_eq!(line.cells[10].spot, Some(52 + 1));
@@ -955,7 +978,7 @@ mod tests {
         let main = key(1);
         let mut record = record(main, key(2), 100, 1000);
         record.mark(MarkKind::End);
-        let slots = layout(&record, Some(main), None, true, 21);
+        let slots = layout(&record, Some(main), None, true, &[], 21);
         assert_eq!(
             slots.last(),
             Some(&Slot::Now {
@@ -968,8 +991,8 @@ mod tests {
 
     #[test]
     fn empty_record() {
-        let slots = layout(&Lineline::default(), None, None, false, 10);
+        let slots = layout(&Lineline::default(), None, None, false, &[], 10);
         assert_eq!(slots.len(), 10);
-        assert!(layout(&Lineline::default(), None, None, false, 0).is_empty());
+        assert!(layout(&Lineline::default(), None, None, false, &[], 0).is_empty());
     }
 }

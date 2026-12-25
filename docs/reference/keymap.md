@@ -665,6 +665,15 @@ on.
 | `S` | End debug session | `dap_terminate` |
 | `R` | Restart debugging session | `dap_restart` |
 
+**Variables**
+
+| Key | What it does | Command |
+| --- | --- | --- |
+| `ret` | Debug mode: show the variable under the cursor in the debug panel (view mode) | `debug_variable` |
+| `n` | Debug mode: the next change of the followed variable (or the next match) | `debug_next_change` |
+| `N` | Debug mode: the previous change of the followed variable (or match) | `debug_previous_change` |
+| `O` | Debug mode: overwrite the program's data, or stop overwriting | `debug_overwrite` |
+
 **Inspect**
 
 | Key | What it does | Command |

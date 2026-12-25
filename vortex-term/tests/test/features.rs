@@ -2,7 +2,7 @@
 //! use, and in the order of the list where it shows.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::HashMap,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -78,6 +78,7 @@ fn stop_at(session: &mut Session, line: usize) {
         function: "main".into(),
         depth: 1,
         cpu_before: None,
+        instructions_before: None,
         single: true,
         continued: false,
         alive: Default::default(),
@@ -186,18 +187,11 @@ async fn the_time_of_a_line_comes_before_its_blame() {
     })
     .await;
     let time = LineTime {
-        total: Duration::from_millis(1234),
-        cpu: None,
+        active: Some(Duration::from_millis(1234)),
         hits: 1,
+        ..LineTime::default()
     };
-    session
-        .app
-        .editor
-        .debug
-        .spectator
-        .timing
-        .lines
-        .insert(file, BTreeMap::from([(1, time)]));
+    session.app.editor.debug.spectator.timing.set(file, 1, time);
     session.app.render().await;
     let line = line(&session);
     let (time, blame) = (line.find("1.2").unwrap(), line.find("Jane Doe").unwrap());

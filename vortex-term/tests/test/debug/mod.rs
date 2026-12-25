@@ -9,3 +9,4 @@ mod recording;
 mod spectator;
 mod stops;
 mod thread_picker;
+mod variables;

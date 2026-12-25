@@ -324,9 +324,14 @@ fn read_only_key(cx: &mut Context, key: KeyEvent) -> bool {
             };
         }
         Char(';') => target.hex.cursor_mut(target.view).anchor = None,
-        // Esc drops a selection; with none it closes the view
+        // Esc drops a selection; with none it ends debug mode's overwriting, else it closes the view
         Esc if cursor.anchor.is_some() => target.hex.cursor_mut(target.view).anchor = None,
-        Esc => close(cx),
+        Esc => {
+            if crate::debug::overwrite::is_on(cx.editor) {
+                return false;
+            }
+            close(cx)
+        }
         Char('y') => yank(cx),
         Char('n') => search_next(cx.editor, Direction::Forward),
         Char('N') => search_next(cx.editor, Direction::Backward),
@@ -356,6 +361,8 @@ fn read_only_key(cx: &mut Context, key: KeyEvent) -> bool {
         }
         // the command line, the space menu and the register for `y`
         Char(':') | Char(' ') | Char('"') => return false,
+        // debug mode's overwriting
+        Char('O') if target.hex.is_memory() && cx.editor.debug.mode_on() => return false,
         Char(_) => cx.editor.set_status(READ_ONLY),
         _ => return false,
     }

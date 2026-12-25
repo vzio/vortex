@@ -904,3 +904,106 @@ fn contrast_of_the_mono_theme_meets_its_minimums() {
         );
     }
 }
+
+/// The debugger's marks are set in every built-in theme with colors of its own: the badge that
+/// says a live program can be changed reads as text, and so does the mark of a value changed by
+/// hand, which is not the changed values' style; the underlines of the followed variable and the
+/// record line's glyphs show against what they are drawn on.
+#[test]
+fn contrast_of_debugger_marks_is_enough_in_every_built_in_theme() {
+    for &name in VORTEX_THEMES {
+        let theme = Loader::new(&[]).load(name).unwrap();
+        let set = |scope: &str| {
+            theme
+                .try_get_exact(scope)
+                .unwrap_or_else(|| panic!("{name}: {scope} is not set"))
+        };
+        let check = |what: &str, a: Color, b: Color, minimum: f64| {
+            let ratio = ratio(a, b);
+            println!("{name}: {what} {ratio:.2}");
+            assert!(ratio >= minimum, "{name}: {what} {ratio:.2} < {minimum}");
+        };
+
+        let badge = set("ui.modebar.state.overwrite");
+        check(
+            "overwrite badge",
+            badge.fg.expect("a color"),
+            badge.bg.expect("a filled badge"),
+            4.5,
+        );
+        assert!(badge.add_modifier.contains(Modifier::BOLD), "{name}");
+        for state in [
+            "following",
+            "looking",
+            "idle",
+            "playing",
+            "paused",
+            "rewind",
+            "loading",
+        ] {
+            let other = theme.get(&format!("ui.modebar.state.{state}"));
+            assert_ne!(badge, other, "{name}: overwrite looks like {state}");
+        }
+
+        let by_hand = set("ui.debug.value.by-hand");
+        check(
+            "value changed by hand",
+            by_hand.fg.expect("a color"),
+            bg(&theme, "ui.debug.panel"),
+            4.5,
+        );
+        assert_ne!(by_hand, theme.get("ui.debug.value.changed"), "{name}");
+
+        let background = bg(&theme, "ui.background");
+        for mark in ["declared", "written", "read", "used"] {
+            let scope = format!("ui.debug.variable.{mark}");
+            let style = set(&scope);
+            let color = style.underline_color.expect("an underline color");
+            check(&scope, color, background, 3.0);
+            assert_eq!(style.bg, None, "{name}: {scope} is a filled block");
+        }
+
+        let line = bg(&theme, "ui.modebar.lineline");
+        for glyph in ["read", "write"] {
+            let scope = format!("ui.modebar.lineline.{glyph}");
+            set(&scope);
+            check(&scope, fg(&theme, &scope), line, 3.0);
+        }
+    }
+}
+
+/// The places of the followed variable are told apart without color, and on a terminal that
+/// draws every underline style as a plain one: by their modifiers, or by being underlined at all.
+#[test]
+fn the_variable_marks_differ_without_color_or_underline_style() {
+    for &name in VORTEX_THEMES.iter().chain(&["base16_default"]) {
+        let theme = Loader::new(&[]).load(name).unwrap();
+        let marks: Vec<_> = ["declared", "written", "read", "used"]
+            .iter()
+            .map(|mark| {
+                let scope = format!("ui.debug.variable.{mark}");
+                let style = theme
+                    .try_get_exact(&scope)
+                    .unwrap_or_else(|| panic!("{name}: {scope} is not set"));
+                assert!(
+                    !style.add_modifier.contains(Modifier::REVERSED) && style.bg.is_none(),
+                    "{name}: {scope} looks like a cursor"
+                );
+                (mark, (style.add_modifier, style.underline_style.is_some()))
+            })
+            .collect();
+        for (index, (mark, look)) in marks.iter().enumerate() {
+            for (other, theirs) in &marks[index + 1..] {
+                assert_ne!(look, theirs, "{name}: {mark} and {other} look alike");
+            }
+        }
+
+        let breakpoint = theme.get("ui.modebar.lineline.breakpoint");
+        for glyph in ["read", "write"] {
+            let scope = format!("ui.modebar.lineline.{glyph}");
+            let style = theme.try_get_exact(&scope);
+            assert!(style.is_some(), "{name}: {scope} is not set");
+            assert_ne!(style, Some(breakpoint), "{name}: {scope}");
+        }
+    }
+}

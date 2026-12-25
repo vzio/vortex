@@ -37,6 +37,15 @@ pub fn say(editor: &mut Editor, text: impl Into<String>) {
     }
 }
 
+/// Says why a debugger command did nothing, as [`say`] does; the bar makes room for it.
+pub fn answer(editor: &mut Editor, text: impl Into<String>) {
+    if editor.debug.mode_on() {
+        editor.debug.answer(text);
+    } else {
+        say(editor, text);
+    }
+}
+
 /// Whether debug mode is on.
 pub fn is_on(editor: &Editor) -> bool {
     editor.debug.mode_on()
@@ -53,6 +62,7 @@ pub fn enter(editor: &mut Editor) {
     editor.debug.mode = Some(DebugMode {
         viewing: !session,
         note: None,
+        answer: false,
     });
     if session {
         follow_now(editor);
@@ -62,6 +72,7 @@ pub fn enter(editor: &mut Editor) {
 /// Leaves debug mode: the session goes on as it was. Nothing is printed: the bar going away says
 /// it.
 pub fn leave(editor: &mut Editor) {
+    super::overwrite::off(editor);
     if editor.debug.mode.take().is_some() {
         crate::modes::restore_editing(editor);
     }

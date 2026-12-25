@@ -247,9 +247,13 @@ The keys are the default ones. Where no mode is named, a key works in normal and
 | `debug_line_back` | Debug mode: the previous line (a recorded stop back) | debug: `h` |
 | `debug_line_forward` | Debug mode: the next line (in rewind, the next recorded stop) | debug: `l` |
 | `debug_mode` | Enter debug mode: the debugger as a video player | `space G` |
+| `debug_next_change` | Debug mode: the next change of the followed variable (or the next match) | debug: `n` |
+| `debug_overwrite` | Debug mode: overwrite the program's data, or stop overwriting | debug: `O` |
 | `debug_panel` | Show or hide the debug panel | debug: `P` |
 | `debug_panel_focus` | Focus the debug panel, or go back to the editor | `C-g`; debug: `C-g`, `tab` |
 | `debug_play_pause` | Debug mode: play or pause | debug: `space` |
+| `debug_previous_change` | Debug mode: the previous change of the followed variable (or match) | debug: `N` |
+| `debug_variable` | Debug mode: show the variable under the cursor in the debug panel (view mode) | debug: `ret` |
 | `debug_view` | Debug mode: look around with your own cursor, or follow again | debug: `v` |
 | `decrement` | Decrement item under cursor | `C-x` |
 | `delete_char_backward` | Delete previous char | insert: `C-h`, `backspace`, `S-backspace` |

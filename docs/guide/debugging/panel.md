@@ -41,7 +41,7 @@ The console follows new output while its cursor is on the last line.
 | `gg`, `G`, `home`, `end` | Goes to the first, the last row |
 | `C-d`, `C-u`, `pagedown`, `pageup` | Moves by half a panel, by a whole one |
 | `tab`, `S-tab`, `w`, `b`, `1` to `5` | Goes to the next, the previous or a given section. In debug mode `tab` returns to the editor |
-| `ret` | Opens or closes a value; selects a frame or thread; goes to a breakpoint; in the console, evaluates |
+| `ret` | Opens or closes a value (while [overwriting](#overwriting), edits it); selects a frame or thread; goes to a breakpoint; in the console, evaluates |
 | `l`, `h`, `right`, `left` | Opens, closes. On a closed value, `h` goes to its parent |
 | `s` | Searches the section as you type |
 | `c` | Changes a variable's value, a watch expression or a breakpoint's condition |
@@ -60,7 +60,7 @@ The console follows new output while its cursor is on the last line.
 | `{`, `}` | Rewinds ten stops back, forward |
 | `?` | Shows the panel's keys |
 | `q` | Hides the panel |
-| `esc` | Clears the search of the section; then hides the panel |
+| `esc` | Drops the value being typed; ends overwriting; clears the search of the section; stops [following a variable](#following-a-variable) and hides the panel. One press does the first that applies |
 | `C-g` | Returns to the editor and leaves the panel open |
 | `:`, `C-space` | The command line; the scratch terminal |
 
@@ -128,10 +128,100 @@ shows the adapter's error.
 
 `c` on a watch edits its expression, and `d` deletes it. Watches are kept while Vortex runs.
 
+## Following a variable
+
+With the cursor on a variable in Variables, or on a watch that is a plain name, the editor shows
+where the variable is used and when it changed. The bar names it: `following total`. On
+a field, the variable it belongs to is followed.
+
+```text
+ let mut total = 0;                    declared: bold, italic, double underline
+ total += price;                       written:  bold, underline
+ println!("{total}");                  read:     dotted underline
+
+ ██▿███▾██▿███▾██▿███▾███████▿█████████████████████████████████████████┃
+```
+
+**In the code**, in every window that shows the file, the places where the variable is declared,
+written and read have a [style of their own](../../reference/themes.md#debugger). They come from the
+language server: the definition, and the highlights of the document. When the server does not tell
+reads from writes, every place but the declaration is drawn as a use. Without a language server
+nothing is drawn in the code. The places disappear when the file is edited.
+
+**On the [timeline](debug-mode.md#the-timeline)**, `▾` marks the recorded stops where the value
+changed, and `▿` the stops on a line that reads it. `n` and `N` go to the next and the previous
+change, into a [rewind](playback.md#rewind) when it is in the past.
+
+- The variable is the one of the selected frame. When the name is declared more than once in the
+  function, the declaration is the one that can be seen from the frame's line, as the language
+  server says. The places and stops of the others are not marked.
+- Only the stops of the same thread, in the same function and at the same depth of the call stack
+  count. In another call of the function it is another variable.
+- A change is marked at the first recorded stop where the value differs, within the
+  [levels recorded](playback.md#what-is-recorded). What a callee changes through a pointer shows
+  when the frame is fetched again.
+- A read through a pointer or a reference is not tracked: after `let r = &x`, the line with `*r` is
+  not marked as reading `x`.
+- When several variables of a frame have the same name and the adapter does not say which is which,
+  the stop is left out.
+
+The variable stays followed when the cursor leaves the panel, until another one is chosen, `esc` in
+the panel, or the end of the session.
+
+## From the code to a variable
+
+`ret` in debug mode's [view mode](debug-mode.md#following-and-view-mode) shows the variable under
+the cursor in the panel, wherever it is in the tree, and opens what is above it. On a field, as on
+`items` in `order.items.len()`, it is the whole expression up to the cursor: `order.items`.
+
+What is not among the variables of the frame is evaluated by the adapter and shown in the watches
+with `this stop only`. It goes when the program moves.
+
+When there is no value to show, the note on the bar says why:
+
+| Note | Why |
+| --- | --- |
+| `total: optimized out` | The compiler kept no value at this place |
+| `total: not in scope here (count)` | The name belongs to another function, or to another declaration than the one seen from the line of the frame (`count` is its function) |
+| `total: the program is running` | There is no stop to look at |
+| `total: not recorded at this stop` | In a rewind, the record does not have it |
+
+Telling a shadowed name from another needs a language server.
+
 ## Changing values
 
 `c` on a variable or a watch asks for a new value and sends it to the program. It works where the
 adapter can set values, and not in a rewind.
+
+After a value was sent, everything shown is read back from the program: the row shows what the
+program holds, which can differ from what was typed when the adapter rounds. The watches, the other
+names of the same value and the memory views are loaded again. A value that differs says so, with
+the value that the program had left:
+
+```text
+     total = 42  int  ✎ by hand, was 3
+     ratio = 0.5  ✗ 'x' is not a valid value  float
+```
+
+When the adapter refuses, its answer stays beside the value until the program moves on.
+
+A stop where something was changed by hand is recorded again, so that a rewind shows the mark there.
+The followed variable does not count it as a change of the program's.
+
+## Overwriting
+
+`O` in debug mode turns overwriting on: one way to change variables, watches and memory. The bar
+says `OVERWRITE`. `O` or `esc` turns it off.
+
+- `ret` on a variable or a watch edits its value in its row, starting from the current one. `ret`
+  sends it and `esc` drops it. `left`, `right`, `home`, `end`, `C-w`, `C-u` and `C-k` work as on the
+  command line. `l` and `h` still open and close a value.
+- `ret` on a variable in the code, in view mode, edits it at its place in the panel.
+- A [memory view](#writing-memory) overwrites from the start, and its bytes are sent with `:write`. In
+  it `esc` first ends the typing, and then the mode.
+
+It can be on only while the program is paused at the present. It cannot be turned on in a rewind or
+while the program runs, and it turns itself off when the program continues.
 
 ## Evaluating
 

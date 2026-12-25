@@ -121,7 +121,7 @@ only then. A feature that is not in use costs its `when` and nothing else, which
 | `DocumentPathDidChange`: saved under another name, or moved | Folio documents (marks, runs, their place in Codex) |
 | `PreviewDidOpen` | the runs of Folios |
 | `BeforeFrame` | past versions, Codex (the keys typed before its Index) |
-| `BeforeWindows` | the debugger's memory, `:folio-repin` while it waits |
+| `BeforeWindows` | the debugger's memory and the variable it follows, `:folio-repin` while it waits |
 | `LineBackgrounds`: the last is on top | the debugger's line, watch mode's flash |
 | `LineEnds`: from the end of the line to the right | the debugger's step times, the results of runs, a waiting `:folio-repin`, inline blame |
 | `FocusMoved` | rendered Markdown |
