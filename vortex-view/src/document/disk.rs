@@ -6,7 +6,7 @@ use std::{path::Path, time::SystemTime};
 /// The hash tells a real change from one that only touched the modification time (`touch`, a
 /// checkout that rewrites identical content).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct DiskState {
+pub struct DiskState {
     mtime: SystemTime,
     len: u64,
     hash: u64,
@@ -25,14 +25,28 @@ impl DiskState {
         Some((metadata.modified().ok()?, metadata.len()))
     }
 
-    pub(super) fn of((mtime, len): (SystemTime, u64), bytes: &[u8]) -> Self {
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::hash::DefaultHasher::new();
-        bytes.hash(&mut hasher);
-        Self {
+    pub(super) fn of(mtime_len: (SystemTime, u64), bytes: &[u8]) -> Self {
+        let mut hash = ContentHash::default();
+        hash.add(bytes);
+        hash.state(mtime_len)
+    }
+}
+
+/// The hash of the content of a file, for its [`DiskState`]: the same however the content is cut
+/// in pieces.
+#[derive(Default)]
+pub(super) struct ContentHash(std::hash::DefaultHasher);
+
+impl ContentHash {
+    pub(super) fn add(&mut self, bytes: &[u8]) {
+        std::hash::Hasher::write(&mut self.0, bytes);
+    }
+
+    pub(super) fn state(&self, (mtime, len): (SystemTime, u64)) -> DiskState {
+        DiskState {
             mtime,
             len,
-            hash: hasher.finish(),
+            hash: std::hash::Hasher::finish(&self.0),
         }
     }
 }
@@ -89,9 +103,15 @@ impl OnDisk {
         self.warned_hash = None;
     }
 
-    /// Takes the file at `path` as it is now for the state of the disk.
+    /// Takes the file at `path` as it is now for the state of the disk. A file that was only moved
+    /// isn't read again.
     pub(super) fn refresh(&mut self, path: Option<&Path>) {
-        self.state = path.and_then(DiskState::read);
+        let moved = self
+            .state
+            .is_some_and(|state| path.and_then(DiskState::stat) == Some((state.mtime, state.len)));
+        if !moved {
+            self.state = path.and_then(DiskState::read);
+        }
         self.changed_hash = None;
         self.warned_hash = None;
     }
@@ -134,5 +154,24 @@ impl OnDisk {
         let due = self.changed_hash != self.warned_hash;
         self.warned_hash = self.changed_hash;
         due
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hash_is_the_same_however_the_content_is_cut() {
+        let content: Vec<u8> = (0..100_000u32).map(|n| (n * 7 % 251) as u8).collect();
+        let at = (SystemTime::UNIX_EPOCH, content.len() as u64);
+        let whole = DiskState::of(at, &content);
+        for size in [1, 7, 64, 8192] {
+            let mut hash = ContentHash::default();
+            for piece in content.chunks(size) {
+                hash.add(piece);
+            }
+            assert_eq!(hash.state(at), whole, "pieces of {size}");
+        }
     }
 }

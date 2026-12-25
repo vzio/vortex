@@ -327,23 +327,26 @@ pub enum KeymapResult {
 /// A map of command names to keybinds that will execute the command.
 pub type ReverseKeymap = HashMap<String, Vec<Vec<KeyEvent>>>;
 
-/// A layer of keys over the editor's modes, used while one of Vortex's own modes is on (watch mode,
-/// debug mode): its keys are looked up first, one key each (no menus). Configured in
-/// `[keys.watch]` and `[keys.debug]`.
+/// A layer of keys over the editor's modes. Two are used while one of Vortex's own modes is on
+/// (watch mode, debug mode): their keys are looked up first, one key each (no menus). The others
+/// are a screen's ([`Keymaps::screen`]): they have menus and take counts, as normal mode does.
+/// Configured in `[keys.watch]`, `[keys.debug]` and `[keys.hex]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Layer {
     Watch,
     Debug,
+    Hex,
 }
 
 impl Layer {
-    pub const ALL: [Layer; 2] = [Layer::Watch, Layer::Debug];
+    pub const ALL: [Layer; 3] = [Layer::Watch, Layer::Debug, Layer::Hex];
 
     /// The name of its table under `[keys]`.
     pub fn name(self) -> &'static str {
         match self {
             Layer::Watch => "watch",
             Layer::Debug => "debug",
+            Layer::Hex => "hex",
         }
     }
 }
@@ -363,6 +366,9 @@ pub struct Keymaps {
     state: Vec<KeyEvent>,
     /// Stores the sticky node if one is activated.
     pub sticky: Option<KeyTrieNode>,
+    /// The layer of the focused screen, if its keys are in one: a key, or a sequence, that starts
+    /// in it is its own, before the editor's mode.
+    pub screen: Option<Layer>,
 }
 
 impl Keymaps {
@@ -372,6 +378,7 @@ impl Keymaps {
             layers: Box::new(arc_swap::access::Constant(layers())),
             state: Vec::new(),
             sticky: None,
+            screen: None,
         }
     }
 
@@ -406,6 +413,77 @@ impl Keymaps {
         Some(info)
     }
 
+    /// The box of `layer`'s keys as [`Self::layer_infobox`], with the keys of its menus instead of
+    /// the menus, and without what every description starts with, `prefix`.
+    pub fn layer_help(&self, layer: Layer, title: &str, prefix: &str) -> Option<Info> {
+        fn collect(node: &KeyTrieNode, path: &str, prefix: &str, body: &mut Vec<(String, String)>) {
+            for (key, trie) in node.iter() {
+                let keys = format!("{path}{key}");
+                if let KeyTrie::Node(menu) = trie {
+                    collect(menu, &keys, prefix, body);
+                    continue;
+                }
+                let Some(doc) = KeyTrieNode::description(trie) else {
+                    continue;
+                };
+                let doc = doc.strip_prefix(prefix).unwrap_or(doc);
+                match body.iter_mut().find(|(_, other)| other == doc) {
+                    Some((all, _)) => *all = format!("{all}, {keys}"),
+                    None => body.push((keys, doc.to_string())),
+                }
+            }
+        }
+        let layers = self.layers.load();
+        let node = layers.get(&layer)?.node()?;
+        let mut sections: Vec<vortex_view::info::Section<String, String>> = Vec::new();
+        // (a key that a configuration adds has no group: last)
+        let mut groups: Vec<Option<&str>> = Vec::new();
+        for group in node.groups.values().copied().map(Some).chain([None]) {
+            if !groups.contains(&group) {
+                groups.push(group);
+            }
+        }
+        for group in groups {
+            let its = |key: &KeyEvent| node.groups.get(key).copied() == group;
+            let keys = node.iter().filter(|(key, _)| its(key));
+            let part = KeyTrieNode::new("", keys.map(|(key, trie)| (*key, trie.clone())).collect());
+            let mut body = Vec::new();
+            collect(&part, "", prefix, &mut body);
+            if group.is_none() {
+                // next to the other keys of its command, if there are any
+                body.retain(|(keys, doc): &(String, String)| {
+                    let other = sections
+                        .iter_mut()
+                        .flat_map(|(_, body)| body)
+                        .find(|(_, other)| other == doc);
+                    let alone = other.is_none();
+                    if let Some((all, _)) = other {
+                        *all = format!("{all}, {keys}");
+                    }
+                    alone
+                });
+            }
+            if !body.is_empty() {
+                sections.push((group, body));
+            }
+        }
+        Some(Info::grouped(title.to_string(), &sections))
+    }
+
+    /// Whether `key`, or the sequence it goes on, is one of the focused screen's layer.
+    pub fn is_screens(&self, key: KeyEvent) -> bool {
+        let first = *self.state.first().unwrap_or(&key);
+        self.sticky.is_none()
+            && self.screen.is_some_and(|layer| {
+                let layers = self.layers.load();
+                layers
+                    .get(&layer)
+                    .and_then(|keys| keys.search(&[first]))
+                    // unbound: the key is the keymap's again
+                    .is_some_and(|trie| !matches!(trie, KeyTrie::MappableCommand(command) if command.name() == "no_op"))
+            })
+    }
+
     /// The keys of each command of `layer`, for its badges.
     pub fn layer_reverse_map(&self, layer: Layer) -> ReverseKeymap {
         self.layers
@@ -429,6 +507,9 @@ impl Keymaps {
     }
 
     pub fn contains_key(&self, mode: Mode, key: KeyEvent) -> bool {
+        if self.is_screens(key) {
+            return true;
+        }
         let keymaps = &*self.map();
         let keymap = &keymaps[&mode];
         keymap
@@ -459,7 +540,11 @@ impl Keymaps {
     pub fn get(&mut self, mode: Mode, key: KeyEvent) -> KeymapResult {
         // TODO: remove the sticky part and look up manually
         let keymaps = &*self.map();
-        let keymap = &keymaps[&mode];
+        let layers = self.layers.load();
+        let keymap = match self.screen.filter(|_| self.is_screens(key)) {
+            Some(layer) => &layers[&layer],
+            None => &keymaps[&mode],
+        };
 
         if key!(Esc) == key {
             if !self.state.is_empty() {

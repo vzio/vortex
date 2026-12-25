@@ -89,8 +89,8 @@ The menu holds more than what servers offer:
 
 - **Paths.** When the text before the cursor is a path, files and folders are offered. Relative
   paths start at the folder of the file, and `~` and environment variables are expanded.
-- **Words.** Words of the open buffers, marked `word`. By default they appear once you have typed
-  seven letters of a word, or with `C-x`.
+- **Words.** Words of the open buffers, but for a file over 4 MiB, marked `word`. By default they
+  appear once you have typed seven letters of a word, or with `C-x`.
 - **Links** in Markdown: see [Links](markdown/links.md#completion).
 
 ### Snippets

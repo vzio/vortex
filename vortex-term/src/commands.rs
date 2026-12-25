@@ -51,6 +51,7 @@ use futures_util::FutureExt;
 use global_search::*;
 pub(crate) use goto::*;
 use goto_file::*;
+use hex::bound::*;
 use labels::*;
 pub use lines::*;
 pub use lsp::*;
@@ -665,6 +666,34 @@ impl MappableCommand {
         terminal_next_prompt, Terminal, "Terminal: the next prompt",
         terminal_prev_prompt, Terminal, "Terminal: the previous prompt",
         terminal_select_output, Terminal, "Terminal: select the output of the command under the cursor",
+        hex_prev_byte, Bytes, "Hex view: the previous byte",
+        hex_next_byte, Bytes, "Hex view: the next byte",
+        hex_next_row, Bytes, "Hex view: the next row",
+        hex_prev_row, Bytes, "Hex view: the previous row",
+        hex_next_word, Bytes, "Hex view: the next 4 byte word",
+        hex_prev_word, Bytes, "Hex view: the previous 4 byte word",
+        hex_row_start, Bytes, "Hex view: the start of the row",
+        hex_row_end, Bytes, "Hex view: the end of the row",
+        hex_half_page_down, Bytes, "Hex view: half a page down",
+        hex_half_page_up, Bytes, "Hex view: half a page up",
+        hex_page_down, Bytes, "Hex view: a page down",
+        hex_page_up, Bytes, "Hex view: a page up",
+        hex_first_byte, Bytes, "Hex view: the first byte",
+        hex_last_byte, Bytes, "Hex view: the last byte",
+        hex_goto_offset, Bytes, "Hex view: go to an offset (a count)",
+        hex_search, Bytes, "Hex view: search hex bytes or \"text\"",
+        hex_next_match, Bytes, "Hex view: the next match",
+        hex_prev_match, Bytes, "Hex view: the previous match",
+        hex_select, Bytes, "Hex view: select bytes, or stop",
+        hex_collapse_selection, Bytes, "Hex view: drop the selection",
+        hex_yank, Bytes, "Hex view: yank as hex text",
+        hex_overwrite, Bytes, "Hex view: overwrite bytes",
+        hex_undo, Bytes, "Hex view: undo",
+        hex_redo, Bytes, "Hex view: redo",
+        hex_switch_column, Bytes, "Hex view: the other column",
+        hex_switch_bits, Bytes, "Hex view: hex or bin",
+        hex_help, Bytes, "Hex view: its keys",
+        hex_close, Bytes, "Hex view: stop, or close the view",
         watch_look, Nothing, "Watch mode: look around, or follow the changes again",
         watch_next_change, Nothing, "Watch mode: the next change (the newest follows again)",
         watch_prev_change, Nothing, "Watch mode: the previous change",

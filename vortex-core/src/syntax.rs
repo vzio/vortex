@@ -550,9 +550,26 @@ pub struct Syntax {
 
 const PARSE_TIMEOUT: Duration = Duration::from_millis(500); // half a second is pretty generous
 
+/// The size in bytes up to which a text is parsed at once: about a frame. A larger one is parsed in
+/// the background, and an edit that takes long to parse in it is too.
+pub const PARSED_AT_ONCE: usize = 256 * 1024;
+
+/// How long an edit may take to parse in a text larger than [`PARSED_AT_ONCE`].
+const EDIT_TIMEOUT: Duration = Duration::from_millis(30);
+
 impl Syntax {
     pub fn new(source: RopeSlice, language: Language, loader: &Loader) -> Result<Self, Error> {
-        let inner = tree_house::Syntax::new(source, language, PARSE_TIMEOUT, loader)?;
+        Self::new_within(PARSE_TIMEOUT, source, language, loader)
+    }
+
+    /// Like [`Self::new`], for a thread that nobody waits for: gives up on a tree after `timeout`.
+    pub fn new_within(
+        timeout: Duration,
+        source: RopeSlice,
+        language: Language,
+        loader: &Loader,
+    ) -> Result<Self, Error> {
+        let inner = tree_house::Syntax::new(source, language, timeout, loader)?;
         Ok(Self { inner })
     }
 
@@ -573,8 +590,13 @@ impl Syntax {
         if edits.is_empty() {
             Ok(())
         } else {
+            let timeout = if source.len_bytes() > PARSED_AT_ONCE {
+                EDIT_TIMEOUT
+            } else {
+                PARSE_TIMEOUT
+            };
             self.inner
-                .update(old_source, source, PARSE_TIMEOUT, &edits, loader)
+                .update(old_source, source, timeout, &edits, loader)
         }
     }
 

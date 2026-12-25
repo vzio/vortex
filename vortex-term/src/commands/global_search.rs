@@ -80,12 +80,11 @@ pub(super) fn global_search(cx: &mut Context) {
         };
 
         let dedup_symlinks = config.file_picker_config.deduplicate_links;
-        let absolute_root = search_root
-            .canonicalize()
-            .unwrap_or_else(|_| search_root.clone());
-
         let injector = injector.clone();
-        async move {
+        let search = move || {
+            let absolute_root = search_root
+                .canonicalize()
+                .unwrap_or_else(|_| search_root.clone());
             let searcher = SearcherBuilder::new()
                 .binary_detection(BinaryDetection::quit(b'\x00'))
                 .multi_line(true)
@@ -104,6 +103,7 @@ pub(super) fn global_search(cx: &mut Context) {
                 })
                 .add_custom_ignore_filename(vortex_loader::config_dir().join("ignore"))
                 .add_custom_ignore_filename(".vortex/ignore")
+                .threads(ui::picker::threads())
                 .build_parallel()
                 .run(|| {
                     let mut searcher = searcher.clone();
@@ -115,6 +115,10 @@ pub(super) fn global_search(cx: &mut Context) {
                             Ok(entry) => entry,
                             Err(_) => return WalkState::Continue,
                         };
+                        // (a search that finds nothing pushes nothing, which would tell it)
+                        if injector.is_shut_down() {
+                            return WalkState::Quit;
+                        }
 
                         if !entry.path().is_file() {
                             return WalkState::Continue;
@@ -166,9 +170,9 @@ pub(super) fn global_search(cx: &mut Context) {
                         }
                     })
                 });
-            Ok(())
-        }
-        .boxed()
+        };
+        // the threads of the runtime wait for the keys and the timers: none of them walks
+        async move { Ok(tokio::task::spawn_blocking(search).await?) }.boxed()
     };
 
     let reg = cx.register.unwrap_or('/');
@@ -187,31 +191,28 @@ pub(super) fn global_search(cx: &mut Context) {
                   ..
               },
               action| {
-            let doc = match cx.editor.open(path, action) {
-                Ok(id) => doc_mut!(cx.editor, &id),
-                Err(e) => {
-                    cx.editor
-                        .set_error(format!("Failed to open file '{}': {}", path.display(), e));
-                    return;
-                }
-            };
-
-            let line_start = *line_start;
-            let line_end = *line_end;
-            let view = view_mut!(cx.editor);
-            let text = doc.text();
-            if line_start >= text.len_lines() {
-                cx.editor.set_error(
+            let (line_start, line_end) = (*line_start, *line_end);
+            let select = move |editor: &mut Editor, id| {
+                let doc = doc_mut!(editor, &id);
+                let view = view_mut!(editor);
+                let text = doc.text();
+                if line_start >= text.len_lines() {
+                    editor.set_error(
                     "The line you jumped to does not exist anymore because the file has changed.",
                 );
-                return;
-            }
-            let start = text.line_to_char(line_start);
-            let end = text.line_to_char((line_end + 1).min(text.len_lines()));
+                    return;
+                }
+                let start = text.line_to_char(line_start);
+                let end = text.line_to_char((line_end + 1).min(text.len_lines()));
 
-            doc.set_selection(view.id, Selection::single(start, end));
-            if action.align_view(view, doc.id()) {
-                align_view(doc, view, Align::Center);
+                doc.set_selection(view.id, Selection::single(start, end));
+                if action.align_view(view, doc.id()) {
+                    align_view(doc, view, Align::Center);
+                }
+            };
+            if let Err(e) = crate::opening::open(cx.editor, path, action, select) {
+                cx.editor
+                    .set_error(format!("Failed to open file '{}': {}", path.display(), e));
             }
         },
     )

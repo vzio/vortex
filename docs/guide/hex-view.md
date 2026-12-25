@@ -63,15 +63,17 @@ A narrower window holds 8 bytes in hex, and 4, 2 or 1 in bin.
 | `C-f` `C-b`, `pagedown` `pageup` | A page down or up |
 | `tab` | Switch between the hex (or bin) column and the ASCII column |
 | `~` | Switch between hex and bin mode |
-| `G` | Go to an offset: `0x1a4` in hex, `420` in decimal |
-| `:goto 0x1a4`, `:0x1a4`, `:420` | The same, from the command line |
+| `G` | Go to an offset: `0x1a4` in hex, `420` in decimal. After a count, to that offset |
+| `:goto 0x1a4`, `:0x1a4`, `:420` | Go to an offset, from the command line |
 | `/` | Search forward |
 | `n` `N` | Next or previous match, wrapping around the file |
-| `v` | Select bytes from the cursor; `;` or `esc` stops |
+| `v` | Select bytes from the cursor, or stop selecting |
+| `;` | Drop the selection |
 | `y` | Yank the selection, or the byte, as hex text (`de ad be ef`); `"ay` yanks to register `a` |
 | `i` | Overwrite mode, until `esc` |
 | `u` `U` | Undo or redo |
-| `?` | List the keys |
+| `?` | List the keys, as they are bound |
+| `esc` | Drop the count, stop the search, drop the selection, or close the view |
 | `:w` | Write the overwritten bytes |
 | `ga`, `gA` | As in the [editor](history-and-bookmarks.md) |
 
@@ -81,10 +83,53 @@ and the window keys (`C-w`) are available. Any other character is refused with `
 The mouse wheel scrolls, a click puts the cursor on a byte in the column you click, and dragging
 selects.
 
+### Counts
+
+A number typed before a key repeats it: `5j` goes down 5 rows, `10l` goes 10 bytes on, `3n` goes to
+the third match and `2u` undoes 2 steps. Counts apply to moving by bytes, rows, words, half pages
+and pages, to `n` `N` and to `u` `U`. Before `G`, the count is the offset in decimal: `420G` goes to
+offset 420. A count is at most 100000000; for a larger offset, type it after `G`.
+
+`esc` ends one thing at a time, in this order: the count, a search that is running, the selection,
+and then the view.
+
+### Changing the keys
+
+The keys of the view are in the `[keys.hex]` table of your configuration. They can be bound to other
+commands, menus included:
+
+```toml
+[keys.hex]
+J = "hex_half_page_down"
+K = "hex_half_page_up"
+
+[keys.hex.g]
+t = "hex_first_byte"
+```
+
+The commands of the view start with `hex_`, and are listed in the
+[keymap](../reference/keymap.md#hex-view). [Changing keys](key-bindings.md#keys-of-the-hex-view) has
+the rules. In overwrite mode, what you type is data: these keys do not apply there.
+
 ### Searching
 
-Type hex bytes, with or without spaces (`de ad be ef` or `deadbeef`), or text in double quotes
-(`"IHDR"`). The matches on screen are highlighted. There is no backward search prompt: use `N`.
+Press `/` and type hex bytes, with or without spaces (`de ad be ef` or `deadbeef`), or text in
+double quotes (`"IHDR"`). The matches on screen are highlighted. There is no backward search prompt:
+use `N`.
+
+A match in the bytes that the view has already read is found at once. Otherwise Vortex reads the
+rest of the file in the background, and every key works meanwhile. The right side of the statusline
+shows how much has been read for the search, such as `searched 12.0 MiB`. When the match is found,
+the cursor goes to it, also if you have moved the cursor. A search that wraps around the end of the
+file says `Wrapped around document`, and one that finds nothing says `not found`.
+
+While a search runs:
+
+- `n` in a forward search, or `N` in a backward one, goes one match further, or as many as the
+  count.
+- `N` in a forward search, `n` in a backward one, or a new `/` search replaces it, and starts from
+  the cursor.
+- `esc` stops it. Closing the view and reading the file again stop it too.
 
 ## Overwriting
 
@@ -98,8 +143,9 @@ overwrites the byte at the cursor:
 | ASCII | A character overwrites a byte; a character beyond ASCII overwrites as many bytes as its UTF-8 form, and is refused when they do not fit before the end |
 
 The arrows move by digit in the hex and bin columns, `backspace` goes back one without deleting, and
-`tab` switches column. Bytes are never inserted or deleted, so the size of the file does not change.
-Because every character you type overwrites, press `esc` before using `:` or `space`.
+`tab` switches column. These keys are fixed. Bytes are never inserted or deleted, so the size of the
+file does not change. Because every character you type overwrites, press `esc` before using `:` or
+`space`.
 
 Overwritten bytes are coloured until written, the statusline shows `[+]`, and `:q` refuses to quit.
 `u` and `U` undo and redo one stay in overwrite mode at a time, also after writing.
@@ -121,11 +167,13 @@ again.
 
 The left side shows `HEX RO`, `HEX OVR`, `BIN RO` or `BIN OVR`. The right side shows the offset in
 hex and decimal, the byte in hex, decimal and bits, the character, `[N B sel]` while selecting, the
-size of the file, and how far into it you are.
+size of the file, and how far into it you are. While a search reads the file, it starts with the
+amount read.
 
 ## A program's memory
 
-The [debug panel](debugging/panel.md) shows the memory of a debugged program in the same view.
+The [debug panel](debugging/panel.md) shows the memory of a debugged program in the same view,
+with the same keys. A search there looks only through the bytes read so far.
 
 ## Settings
 
@@ -145,8 +193,7 @@ The colours are the scopes `ui.hex.*`, described in
 
 ## Limitations
 
-- The keys are built in and cannot be remapped, and there are no counts: `5j` is refused.
-- A search through a very large file can take seconds and holds the editor while it runs.
+- The keys of overwrite mode are fixed.
 - `:w PATH` is refused: the view writes to its own file only.
 - A file changed on disk counts as changed when its modification time does, even if its bytes are
   the same.

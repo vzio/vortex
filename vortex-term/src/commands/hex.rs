@@ -1,15 +1,18 @@
 //! The keys and commands of the hex view. The hex view is a screen (see
 //! `vortex_view::hex::HexView`, `screens.rs` and `ui/hex_view.rs`) that shows bytes; its keys are
-//! handled here, before the keymap ([`handle_screen_key`]), which still gets the ones the view
-//! leaves alone: `:`, `space`, and the keys with `Ctrl` or `Alt` that it doesn't use (`C-w` for
-//! the windows...). No text command runs on a screen, so none can edit the text under it unseen.
+//! a layer of the keymap (`[keys.hex]`, [`Layer::Hex`]) and run the commands of `hex/bound.rs`.
+//! The rest of the keymap still gets the keys the layer leaves alone: `:`, `space`, and the keys
+//! with `Ctrl` or `Alt` that it doesn't have (`C-w` for the windows...). No text command runs on a
+//! screen, so none can edit the text under it unseen.
 //!
-//! Read-only (`RO`, the default): typing a character only says how to overwrite. `i` enters
+//! Read-only (`RO`, the default): typing a character is refused. `i` enters
 //! overwrite mode (`OVR`), where typing overwrites the byte under the cursor, in the column the
-//! cursor is in; `Esc` leaves it.
+//! cursor is in; `Esc` leaves it. The layer is off meanwhile: what is typed is data.
+
+pub(super) mod bound;
+mod search;
 
 use tui::buffer::Buffer as Surface;
-use vortex_core::movement::Direction;
 use vortex_view::{
     document::Mode,
     editor::Editor,
@@ -22,10 +25,11 @@ use vortex_view::{
     ViewId,
 };
 
-use super::Context;
+use super::{Context, Effect};
 use crate::{
     compositor::{self, EventResult},
-    screens::{self, Key, ScreenFile, ScreenUi},
+    keymap::Layer,
+    screens::{self, Gate, Key, ScreenFile, ScreenUi},
     ui::{self, hex_view, PromptEvent},
 };
 
@@ -43,8 +47,8 @@ pub fn focused_memory(editor: &Editor) -> bool {
         .is_some_and(|hex| hex.buffer.is_memory())
 }
 
-/// Whether the focused hex screen is in one of its own modal states (overwriting, selecting, a
-/// `g` pending): then it takes every key, `Esc` included, before the modes' keys.
+/// Whether the focused hex screen is in one of its own modal states (overwriting, selecting):
+/// then it takes every key, `Esc` included, before the modes' keys.
 pub fn modal(editor: &Editor) -> bool {
     let view = editor.tree.focus;
     editor
@@ -52,7 +56,7 @@ pub fn modal(editor: &Editor) -> bool {
         .and_then(|screen| screen.state::<HexView>())
         .is_some_and(|hex| {
             let cursor = hex.buffer.cursor(view);
-            hex.pending.is_some() || cursor.overwrite || cursor.anchor.is_some()
+            cursor.overwrite || cursor.anchor.is_some()
         })
 }
 
@@ -146,6 +150,16 @@ impl Target<'_> {
         self.move_to(offset as u64);
     }
 
+    /// Scrolls by `rows` rows, the cursor going as far.
+    fn page(&mut self, rows: i64) {
+        let from = self.cursor();
+        self.scroll(rows);
+        // (from where it was, not from where scrolling took it to keep it on screen)
+        let cursor = self.hex.cursor_mut(self.view);
+        (cursor.offset, cursor.digit) = (from.offset, from.digit);
+        self.move_rows(rows);
+    }
+
     /// Scrolls so that the cursor is on screen, `scrolloff` rows from its edges when it can.
     fn scroll_to_cursor(&mut self) {
         let height = self.height;
@@ -195,43 +209,31 @@ impl Target<'_> {
     }
 }
 
-/// Handles a key for the focused hex screen. Returns false for the keys the view leaves to the
-/// keymap (and when the focus isn't on a hex screen).
-pub fn handle_screen_key(cx: &mut Context, key: KeyEvent) -> bool {
-    if !focused(cx.editor) {
-        return false;
-    }
-    // the view has no insert or select mode of the editor's
-    if cx.editor.mode != Mode::Normal {
-        cx.editor.mode = Mode::Normal;
-    }
-    let Some(target) = Target::of(cx.editor) else {
-        return false;
-    };
-    if target.cursor().overwrite {
-        if let Some(state) = state(cx.editor) {
-            state.pending = None;
+/// Whether the focused hex screen overwrites what is typed.
+fn overwriting(editor: &Editor) -> bool {
+    let view = editor.tree.focus;
+    editor
+        .focused_screen()
+        .and_then(|screen| screen.state::<HexView>())
+        .is_some_and(|hex| hex.buffer.cursor(view).overwrite)
+}
+
+/// Handles a key for the focused hex screen in overwrite mode. Returns false for the keys it
+/// leaves to the keymap.
+fn handle_overwrite_key(cx: &mut Context, key: KeyEvent) -> bool {
+    // memory can only be overwritten while its program is paused, and that can change while
+    // overwriting (it runs, a rewind starts)
+    if let Some(why) = crate::debug::memory::not_editable(cx.editor) {
+        if let Some(target) = Target::of(cx.editor) {
+            target.hex.commit();
+            let cursor = target.hex.cursor_mut(target.view);
+            cursor.overwrite = false;
+            cursor.digit = 0;
         }
-        // memory can only be overwritten while its program is paused, and that can change
-        // while overwriting (it runs, a rewind starts)
-        if let Some(why) = crate::debug::memory::not_editable(cx.editor) {
-            if let Some(target) = Target::of(cx.editor) {
-                target.hex.commit();
-                let cursor = target.hex.cursor_mut(target.view);
-                cursor.overwrite = false;
-                cursor.digit = 0;
-            }
-            cx.editor.set_status(why);
-            return true;
-        }
-        return overwrite_key(cx, key);
-    }
-    let pending = state(cx.editor).and_then(|state| state.pending.take());
-    if let Some(prefix) = pending {
-        goto_key(cx, prefix, key);
+        cx.editor.set_status(why);
         return true;
     }
-    read_only_key(cx, key)
+    overwrite_key(cx, key)
 }
 
 /// `Esc` the view has no use of: the hex screen closes and the window shows what it covered.
@@ -245,185 +247,21 @@ fn close(cx: &mut Context) {
     crate::screens::close(cx.editor, view);
 }
 
-fn read_only_key(cx: &mut Context, key: KeyEvent) -> bool {
-    use KeyCode::*;
-    if key.code == Char('g') && key.modifiers.difference(KeyModifiers::SHIFT).is_empty() {
-        if let Some(state) = state(cx.editor) {
-            state.pending = Some('g');
-        }
-        return true;
-    }
-    let Some(mut target) = Target::of(cx.editor) else {
-        return false;
-    };
-    let cursor = target.cursor();
-    let per_row = target.per_row();
-    let half = (target.height / 2).max(1) as i64;
-    let page = target.height as i64;
-    let ctrl = key.modifiers == KeyModifiers::CONTROL;
-    let plain = key.modifiers.difference(KeyModifiers::SHIFT).is_empty();
-
-    match key.code {
-        Char('d') if ctrl => {
-            target.scroll(half);
-            target.move_rows(half);
-        }
-        Char('u') if ctrl => {
-            target.scroll(-half);
-            target.move_rows(-half);
-        }
-        Char('f') if ctrl => {
-            target.scroll(page);
-            target.move_rows(page);
-        }
-        Char('b') if ctrl => {
-            target.scroll(-page);
-            target.move_rows(-page);
-        }
-        PageDown => {
-            target.scroll(page);
-            target.move_rows(page);
-        }
-        PageUp => {
-            target.scroll(-page);
-            target.move_rows(-page);
-        }
-        _ if !plain => return false,
-        Char('h') | Left => target.move_to(cursor.offset.saturating_sub(1)),
-        Char('l') | Right => target.move_to(cursor.offset + 1),
-        Char('j') | Down => target.move_rows(1),
-        Char('k') | Up => target.move_rows(-1),
-        // a word is 4 bytes, from a multiple of 4
-        Char('w') => target.move_to((cursor.offset / 4 + 1) * 4),
-        Char('b') => target.move_to(cursor.offset.saturating_sub(1) / 4 * 4),
-        Home => target.move_to(cursor.offset / per_row * per_row),
-        End => target.move_to(cursor.offset / per_row * per_row + per_row - 1),
-        Tab => {
-            let cursor = target.hex.cursor_mut(target.view);
-            cursor.column = match cursor.column {
-                Column::Bytes => Column::Ascii,
-                Column::Ascii => Column::Bytes,
-            };
-        }
-        Char('~') => {
-            let cursor = target.hex.cursor_mut(target.view);
-            cursor.layout = match cursor.layout {
-                Layout::Hex => Layout::Bin,
-                Layout::Bin => Layout::Hex,
-            };
-            // the rows change width
-            if let Some(mut target) = Target::of(cx.editor) {
-                target.scroll_to_cursor();
-            }
-        }
-        Char('v') => {
-            let cursor = target.hex.cursor_mut(target.view);
-            cursor.anchor = match cursor.anchor {
-                Some(_) => None,
-                None => Some(cursor.offset),
-            };
-        }
-        Char(';') => target.hex.cursor_mut(target.view).anchor = None,
-        // Esc drops a selection; with none it ends debug mode's overwriting, else it closes the view
-        Esc if cursor.anchor.is_some() => target.hex.cursor_mut(target.view).anchor = None,
-        Esc => {
-            if crate::debug::overwrite::is_on(cx.editor) {
-                return false;
-            }
-            close(cx)
-        }
-        Char('y') => yank(cx),
-        Char('n') => search_next(cx.editor, Direction::Forward),
-        Char('N') => search_next(cx.editor, Direction::Backward),
-        Char('/') => search_prompt(cx, Direction::Forward),
-        Char('?') => cx.push_layer(Box::new(key_help())),
-        Char('G') => goto_prompt(cx),
-        Char('u') | Char('U') => undo(cx, key.code == Char('u')),
-        Char('i') => {
-            if target.hex.is_memory() {
-                if let Some(why) = crate::debug::memory::not_editable(cx.editor) {
-                    cx.editor.set_status(why);
-                    return true;
-                }
-            }
-            let Some(target) = Target::of(cx.editor) else {
-                return true;
-            };
-            if target.hex.is_empty() {
-                cx.editor
-                    .set_status("the file is empty: no byte to overwrite");
-            } else {
-                let cursor = target.hex.cursor_mut(target.view);
-                cursor.overwrite = true;
-                cursor.anchor = None;
-                cursor.digit = 0;
-            }
-        }
-        // the command line, the space menu and the register for `y`
-        Char(':') | Char(' ') | Char('"') => return false,
-        // debug mode's overwriting
-        Char('O') if target.hex.is_memory() && cx.editor.debug.mode_on() => return false,
-        Char(_) => cx.editor.set_status(READ_ONLY),
-        _ => return false,
-    }
-    true
-}
-
-/// The keys of the hex view, for the key help overlay (`?`).
-fn key_help() -> ui::keyhelp::KeyHelp {
-    ui::keyhelp::KeyHelp::new(
-        "Hex view",
-        &[
-            (
-                "move",
-                vec![
-                    ("h l, j k", "previous, next byte, row"),
-                    ("w b", "next, previous word (4 bytes)"),
-                    ("gg ge", "first, last byte"),
-                    ("gh gl, Home End", "start, end of the row"),
-                    ("C-d C-u, C-f C-b", "half a page, a page"),
-                    ("Tab", "hex (or bin), ASCII column"),
-                    ("~", "hex, bin mode"),
-                    ("G", "go to an offset"),
-                ],
-            ),
-            (
-                "search and select",
-                vec![
-                    ("/", "search hex bytes or \"text\""),
-                    ("n N", "next, previous match"),
-                    ("v", "select bytes (; or Esc stops)"),
-                    ("y", "yank as hex text"),
-                ],
-            ),
-            (
-                "overwrite",
-                vec![
-                    ("i", "overwrite mode (Esc stops)"),
-                    ("u U", "undo, redo"),
-                    (":w", "write the changed bytes in place"),
-                ],
-            ),
-            ("view", vec![("?", "these keys")]),
-        ],
-    )
-}
-
 /// `u` (`undo`) or `U`. In memory, a step already written is written back at once, so
-/// memory keeps what the view shows: only while the program is paused.
-fn undo(cx: &mut Context, undo: bool) {
+/// memory keeps what the view shows: only while the program is paused. Returns whether it did.
+fn undo(cx: &mut Context, undo: bool) -> bool {
     let Some(target) = Target::of(cx.editor) else {
-        return;
+        return false;
     };
     let memory = target.hex.is_memory();
     if memory && target.hex.next_step_written(undo) {
         if let Some(why) = crate::debug::memory::not_editable(cx.editor) {
             cx.editor.set_status(why);
-            return;
+            return false;
         }
     }
     let Some(mut target) = Target::of(cx.editor) else {
-        return;
+        return false;
     };
     let step = if undo {
         target.hex.undo_step()
@@ -436,36 +274,12 @@ fn undo(cx: &mut Context, undo: bool) {
             if memory && step.written {
                 crate::debug::memory::write_back(cx.editor, step.offsets, undo);
             }
+            return true;
         }
         None if undo => cx.editor.set_status("Already at oldest change"),
         None => cx.editor.set_status("Already at newest change"),
     }
-}
-
-/// The second key of a `g` sequence.
-fn goto_key(cx: &mut Context, prefix: char, key: KeyEvent) {
-    // history: the hex view is a place in a window's history
-    match (prefix, key.code) {
-        ('g', KeyCode::Char('a')) => return crate::history::toggle(cx),
-        ('g', KeyCode::Char('A')) => return crate::history::history_picker(cx),
-        _ => {}
-    }
-    let Some(mut target) = Target::of(cx.editor) else {
-        return;
-    };
-    if target.hex.is_memory() && matches!(key.code, KeyCode::Char('g' | 'e')) && prefix == 'g' {
-        cx.editor.set_status("memory has no first or last byte");
-        return;
-    }
-    let offset = target.cursor().offset;
-    let per_row = target.per_row();
-    match (prefix, key.code) {
-        ('g', KeyCode::Char('g')) => target.move_to(0),
-        ('g', KeyCode::Char('e')) => target.move_to(u64::MAX),
-        ('g', KeyCode::Char('h')) => target.move_to(offset / per_row * per_row),
-        ('g', KeyCode::Char('l')) => target.move_to(offset / per_row * per_row + per_row - 1),
-        _ => (),
-    }
+    false
 }
 
 /// A key in overwrite mode: typing overwrites bytes, the arrows move by digit.
@@ -507,12 +321,10 @@ fn overwrite_key(cx: &mut Context, key: KeyEvent) -> bool {
         Down => target.move_rows(1),
         Up => target.move_rows(-1),
         PageDown => {
-            target.scroll(page);
-            target.move_rows(page);
+            target.page(page);
         }
         PageUp => {
-            target.scroll(-page);
-            target.move_rows(-page);
+            target.page(-page);
         }
         Home => target.move_to(cursor.offset / target.per_row() * target.per_row()),
         End => target
@@ -634,70 +446,6 @@ fn yank(cx: &mut Context) {
             if len == 1 { "byte" } else { "bytes" }
         )),
         Err(err) => cx.editor.set_error(err.to_string()),
-    }
-}
-
-// Searching
-
-fn search_prompt(cx: &mut Context, direction: Direction) {
-    let prompt = ui::Prompt::new(
-        match direction {
-            Direction::Forward => "search bytes:".into(),
-            Direction::Backward => "reverse search bytes:".into(),
-        },
-        Some('/'),
-        ui::completers::none,
-        move |cx: &mut compositor::Context, input: &str, event: PromptEvent| {
-            if event != PromptEvent::Validate || input.is_empty() {
-                return;
-            }
-            match hex::parse_pattern(input) {
-                Ok(pattern) => {
-                    if let Some(state) = state(cx.editor) {
-                        state.buffer.search = Some(pattern);
-                    }
-                    search_next(cx.editor, direction);
-                }
-                Err(message) => cx.editor.set_error(message),
-            }
-        },
-    );
-    cx.push_layer(Box::new(prompt));
-}
-
-/// Moves to the next match of the last search, after the cursor (forward) or before it.
-fn search_next(editor: &mut Editor, direction: Direction) {
-    let Some(mut target) = Target::of(editor) else {
-        return;
-    };
-    let Some(pattern) = target.hex.search.clone() else {
-        editor.set_status("no search yet");
-        return;
-    };
-    let offset = target.cursor().offset;
-    let found = match direction {
-        Direction::Forward => target.hex.find(&pattern, offset + 1, true),
-        Direction::Backward => target.hex.find(&pattern, offset, false),
-    };
-    match found {
-        Some((at, wrapped)) => {
-            target.move_to(at);
-            if wrapped {
-                editor.set_status("Wrapped around document");
-            }
-        }
-        None => {
-            // memory is too big to search through: only the bytes read so far are searched
-            let read = target.hex.memory().map(|memory| memory.cached_bytes());
-            match read {
-                Some(read) => editor.set_error(format!(
-                    "not found in the {} of memory read so far: {}",
-                    hex_view::size(read),
-                    hex::hex_text(&pattern)
-                )),
-                None => editor.set_error(format!("not found: {}", hex::hex_text(&pattern))),
-            }
-        }
     }
 }
 
@@ -962,23 +710,58 @@ impl ScreenUi for HexUi {
         hex_view::status(editor, screen)
     }
 
-    /// Its own keys; not while keys are pending (a register for `y` is not pending).
+    /// Overwriting, every key that types or moves by digit; else its keys are its layer's.
     fn handle_key(
         &self,
         cx: &mut compositor::Context,
         _screen: ScreenId,
         key: Key,
     ) -> Option<EventResult> {
-        if !key.idle && cx.editor.selected_register.is_none() {
+        // the view has no insert or select mode of the editor's
+        if cx.editor.mode != Mode::Normal {
+            cx.editor.mode = Mode::Normal;
+        }
+        if !overwriting(cx.editor) || (!key.idle && cx.editor.selected_register.is_none()) {
             return None;
         }
-        let (taken, callback) = screens::with_commands(cx, |cx| handle_screen_key(cx, key.event));
+        let (taken, callback) =
+            screens::with_commands(cx, |cx| handle_overwrite_key(cx, key.event));
         if taken {
-            // a register given to a key it took (`"ap`, refused: read-only) is spent, as a
-            // command spends it: it isn't left for the next one
             cx.editor.selected_register = None;
         }
         taken.then_some(EventResult::Consumed(callback))
+    }
+
+    fn layer(&self, editor: &Editor) -> Option<Layer> {
+        (!overwriting(editor)).then_some(Layer::Hex)
+    }
+
+    /// Typing says that it types nothing. The command line, the space menu and the register for
+    /// a yank are the keymap's, and in memory `O` is debug mode's.
+    fn refuse(&self, editor: &mut Editor, key: KeyEvent) -> bool {
+        // debug mode's overwriting
+        if key.code == KeyCode::Char('O') && focused_memory(editor) && editor.debug.mode_on() {
+            return false;
+        }
+        let types = matches!(key.code, KeyCode::Char(c) if !matches!(c, ':' | ' ' | '"'))
+            && key.modifiers.difference(KeyModifiers::SHIFT).is_empty();
+        if types {
+            editor.set_status(READ_ONLY);
+        }
+        types
+    }
+
+    /// The commands on bytes are its own.
+    fn takes(&self, effect: Effect) -> bool {
+        effect == Effect::Bytes
+    }
+
+    /// Watch mode and debug mode hold none of them: they are about the text.
+    fn before_command(&self, _editor: &mut Editor, effect: Effect) -> Gate {
+        match effect {
+            Effect::Bytes => Gate::Run,
+            _ => Gate::Pass,
+        }
     }
 
     /// Overwriting or selecting, the view takes every key.
@@ -1006,6 +789,9 @@ impl ScreenUi for HexUi {
 
     /// Bytes overwritten and not written stay with the open screen.
     fn keep(&self, screen: &mut Screen) -> bool {
+        if let Some(hex) = screen.state_mut::<HexView>() {
+            hex.searching = None;
+        }
         !screen.kind.is_modified(screen)
     }
 

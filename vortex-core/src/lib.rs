@@ -17,6 +17,7 @@ pub mod history;
 pub mod increment;
 pub mod indent;
 pub mod line_ending;
+pub mod long_lines;
 pub mod macros;
 pub mod match_brackets;
 pub mod movement;

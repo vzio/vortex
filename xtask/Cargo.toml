@@ -16,3 +16,6 @@ vortex-term = { path = "../vortex-term" }
 vortex-view = { path = "../vortex-view" }
 vortex-stdx = { path = "../vortex-stdx" }
 ropey.workspace = true
+alacritty_terminal = "0.26"
+portable-pty = "0.9"
+serde_json = "1.0"

@@ -78,12 +78,15 @@ mod test {
     mod git_log;
     mod git_log_rev;
     mod goto_word;
+    mod hex_keys;
+    mod hex_search;
     mod hex_view;
     mod history;
     mod hunks;
     mod inlay_hints;
     mod inline_blame;
     mod language_theme;
+    mod large_files;
     mod line_break_guard;
     mod line_history;
     mod macros;
@@ -110,6 +113,7 @@ mod test {
     mod screen_windows;
     mod screens_guard;
     mod selective_wrap;
+    mod slow_disk;
     mod smooth_scrolling;
     mod soft_wrap;
     mod splits;

@@ -60,3 +60,28 @@ fn rows_contain(app: &vortex_term::application::Application, text: &str) -> bool
             .contains(text)
     })
 }
+
+/// `space '` opens the last picker again, with its query, however many entries it has.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picker_of_more_than_a_million_entries_opens_again() {
+    use super::hex_view::Session;
+    use vortex_term::ui::{Picker, PickerColumn};
+
+    let mut session = Session::new(helpers::AppBuilder::new().build().unwrap());
+    vortex_term::job::dispatch_blocking(|_, compositor| {
+        let columns = [PickerColumn::new("entry", |entry: &u32, _: &()| {
+            format!("entry {entry}").into()
+        })];
+        let picker = Picker::new(columns, 0, 0..=1_000_000, (), |_, _, _| {});
+        compositor.push(Box::new(picker));
+    });
+    let counted = |app: &vortex_term::application::Application| rows_contain(app, "/1000001");
+    session.wait_for("the picker", counted).await;
+    session.keys("999999").await;
+    let found = |app: &vortex_term::application::Application| rows_contain(app, "1/1000001");
+    session.wait_for("the entry", found).await;
+    session.keys("<esc>").await;
+    assert!(!counted(&session.app));
+    session.keys("<space>'").await;
+    session.wait_for("the picker again", found).await;
+}

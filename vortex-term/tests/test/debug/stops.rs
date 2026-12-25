@@ -68,8 +68,14 @@ async fn no_breakpoint_of_another_thread_is_lost_while_playback_steps() -> anyho
     let one = key(&e, 1);
     for hit in 1..=HITS {
         debug::threads::spectate(&mut e.h.app.editor, one);
-        e.h.keys("<space>").await?;
-        assert_eq!(spectator(&e.h.app).mode, Mode::Playing);
+        // playback never lets the editor be idle: waits until it has stepped a few lines
+        let before = e.fake.advanced(1);
+        e.h.send("<space>")?;
+        let fake = &e.fake;
+        e.h.until(&format!("playback stepping before hit {hit}"), |app| {
+            spectator(app).mode == Mode::Playing && fake.advanced(1) >= before + 5
+        })
+        .await;
         debug::threads::continue_thread(&mut e.h.app.editor, two);
         e.h.until(&format!("playback paused at hit {hit}"), |app| {
             spectator(app).mode == Mode::Paused && spectated(app) == "2"

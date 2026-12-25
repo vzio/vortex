@@ -110,7 +110,7 @@ belongs to the screen and a second one leaves the mode.
 
 | Focused window | Which keys come first |
 | --- | --- |
-| Markdown page, hex view, memory view | The keys of the mode. In the hex view, not while it waits for input of its own, such as a search |
+| Markdown page, hex view, memory view | The keys of the mode. In the hex view, not while it overwrites or selects |
 | Diff, debug panel | The keys of the screen |
 | Terminal in insert mode | The program gets every key |
 | Terminal in normal mode | The keys of the mode |

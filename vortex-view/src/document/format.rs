@@ -163,6 +163,11 @@ impl Document {
         } else {
             self.unwrapped_lines(except).without(always)
         };
+        let unwrapped = if soft_wrap {
+            unwrapped.with(&self.wrapping.long_lines(self.version, self.text.slice(..)))
+        } else {
+            unwrapped
+        };
         TextFormat {
             soft_wrap,
             tab_width,
@@ -203,6 +208,12 @@ impl Document {
             crlf: width(&whitespace.characters.crlf),
             cr: width(&whitespace.characters.cr),
         }
+    }
+
+    /// Whether a line is too long to highlight the text, and to wrap it.
+    pub fn has_long_lines(&self) -> bool {
+        let lines = self.wrapping.long_lines(self.version, self.text.slice(..));
+        !lines.is_empty()
     }
 
     /// The lines of the nodes of kind `except` (selective soft wrap), from the syntax tree; none

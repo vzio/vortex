@@ -12,7 +12,8 @@ use vortex_view::{document::Mode, theme};
 pub struct Config {
     pub theme: Option<theme::Config>,
     pub keys: HashMap<Mode, KeyTrie>,
-    /// The keys of the fork's modes (`[keys.watch]`, `[keys.debug]`).
+    /// The keys of the fork's modes (`[keys.watch]`, `[keys.debug]`) and of the hex view
+    /// (`[keys.hex]`).
     pub layers: HashMap<Layer, KeyTrie>,
     pub editor: vortex_view::editor::Config,
 }
@@ -22,6 +23,7 @@ pub struct Config {
 pub struct RawKeys {
     watch: Option<KeyTrie>,
     debug: Option<KeyTrie>,
+    hex: Option<KeyTrie>,
     /// The old layers of a terminal's normal and view modes, gone: a terminal's normal mode
     /// reads the normal keymap. Accepted and ignored, so an old configuration still loads.
     terminal: Option<toml::Value>,
@@ -40,6 +42,9 @@ impl RawKeys {
         }
         if let Some(debug) = self.debug {
             merge_layers(layers, HashMap::from([(Layer::Debug, debug)]));
+        }
+        if let Some(hex) = self.hex {
+            merge_layers(layers, HashMap::from([(Layer::Hex, hex)]));
         }
         if self.terminal.is_some() || self.terminal_view.is_some() {
             log::warn!(

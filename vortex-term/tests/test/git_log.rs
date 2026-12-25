@@ -240,6 +240,9 @@ pub(super) struct Session {
     pub(super) app: Application,
     pub(super) tx: tokio::sync::mpsc::UnboundedSender<std::io::Result<Event>>,
     pub(super) input: UnboundedReceiverStream<std::io::Result<Event>>,
+    /// [`Session::keys`] waits only for what its keys start, not for the tasks that stay (see
+    /// `Application::settle_from_here`).
+    pub(super) from_here: bool,
 }
 
 impl Session {
@@ -263,6 +266,7 @@ impl Session {
             app,
             tx,
             input: UnboundedReceiverStream::new(rx),
+            from_here: false,
         }
     }
 
@@ -302,6 +306,9 @@ impl Session {
     }
 
     pub(super) async fn keys(&mut self, keys: &str) {
+        if self.from_here {
+            self.app.settle_from_here();
+        }
         for key in parse_macro(keys).unwrap() {
             self.tx.send(Ok(Event::Key(KeyEvent::from(key)))).unwrap();
         }

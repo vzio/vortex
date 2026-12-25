@@ -23,6 +23,7 @@ use super::{rows::rows_of, Picker};
 impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
     pub(super) fn render_picker(&mut self, area: Rect, surface: &mut Surface, cx: &mut Context) {
         let status = self.matcher.tick(10);
+        self.retired.free(&self.matcher);
         self.update_order();
         if status.changed {
             self.cursor = self.cursor.min(self.rows().count().saturating_sub(1));

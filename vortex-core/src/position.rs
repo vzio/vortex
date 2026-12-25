@@ -11,6 +11,7 @@ use crate::{
     doc_formatter::{DocumentFormatter, TextFormat},
     graphemes::{ensure_grapheme_boundary_prev, grapheme_width},
     line_ending::line_end_char_index,
+    long_lines::{count_graphemes, plain_run},
     text_annotations::TextAnnotations,
     RopeSlice,
 };
@@ -98,7 +99,7 @@ pub fn coords_at_pos(text: RopeSlice, pos: usize) -> Position {
 
     let line_start = text.line_to_char(line);
     let pos = ensure_grapheme_boundary_prev(text, pos);
-    let col = text.slice(line_start..pos).graphemes().count();
+    let col = count_graphemes(text.slice(line_start..pos));
 
     Position::new(line, col)
 }
@@ -158,7 +159,11 @@ pub fn visual_offset_from_block(
         DocumentFormatter::new_at_prev_checkpoint(text, text_fmt, annotations, anchor);
     let block_start = formatter.next_char_pos();
 
-    while let Some(grapheme) = formatter.next() {
+    loop {
+        formatter.skip_plain(pos, usize::MAX);
+        let Some(grapheme) = formatter.next() else {
+            break;
+        };
         last_pos = grapheme.visual_pos;
         if formatter.next_char_pos() > pos {
             return (grapheme.visual_pos, block_start);
@@ -206,7 +211,17 @@ pub fn visual_offset_from_anchor(
         return Err(VisualOffsetError::PosBeforeAnchorRow);
     }
 
-    while let Some(grapheme) = formatter.next() {
+    loop {
+        // up to the next of the two that isn't found yet
+        let next = match (anchor_line, found_pos) {
+            (None, None) => anchor.min(pos),
+            (None, Some(_)) => anchor,
+            (Some(_), _) => pos,
+        };
+        formatter.skip_plain(next, usize::MAX);
+        let Some(grapheme) = formatter.next() else {
+            break;
+        };
         last_pos = grapheme.visual_pos;
 
         if formatter.next_char_pos() > pos {
@@ -278,8 +293,9 @@ pub fn pos_at_coords(text: RopeSlice, coords: Position, limit_before_line_ending
         text.line_to_char((row + 1).min(text.len_lines()))
     };
 
-    let mut col_char_offset = 0;
-    for (i, g) in text.slice(line_start..line_end).graphemes().enumerate() {
+    let mut col_char_offset = plain_run(text.slice(line_start..line_end), col);
+    let rest = text.slice(line_start + col_char_offset..line_end);
+    for (i, g) in (col_char_offset..).zip(rest.graphemes()) {
         if i == col {
             break;
         }
@@ -471,7 +487,24 @@ fn char_idx_at_shifted_block_offset(
     let mut last_char_idx = formatter.next_char_pos();
     let mut found_non_virtual_on_row = false;
     let mut last_row = 0;
-    for grapheme in &mut formatter {
+    loop {
+        let next_row = formatter.next_visual_pos().row;
+        let next_col = match next_row.cmp(&row) {
+            Ordering::Equal => {
+                column + text_fmt.col_offset(formatter.next_line_idx(), horizontal_offset)
+            }
+            _ => usize::MAX,
+        };
+        if next_row <= row && formatter.skip_plain(usize::MAX, next_col) {
+            found_non_virtual_on_row = next_row == row;
+            if next_row < row {
+                last_row = next_row;
+            }
+            last_char_idx = formatter.next_char_pos() - 1;
+        }
+        let Some(grapheme) = formatter.next() else {
+            break;
+        };
         match grapheme.visual_pos.row.cmp(&row) {
             Ordering::Equal => {
                 let column = column + text_fmt.col_offset(grapheme.line_idx, horizontal_offset);
@@ -510,6 +543,83 @@ mod test {
     fn test_ordering() {
         // (0, 5) is less than (1, 0)
         assert!(Position::new(0, 5) < Position::new(1, 0));
+    }
+
+    /// Skipping plain text changes no position: every function gives what a walk over all the
+    /// graphemes gives, with annotations before, in and after the runs.
+    #[test]
+    fn long_lines_are_laid_out_like_short_ones() {
+        let plain = "plain text, ".repeat(40);
+        let line = format!("\t{plain}é{plain}\t漢{plain}e\u{301}{plain}");
+        let text = Rope::from(format!("{line}\n{plain}\r\n{plain}{plain}"));
+        let text = text.slice(..);
+        let inline = [3, 200, 201, 700, 1300].map(|at| InlineAnnotation::new(at, "a hint"));
+        let overlays = [5, 300, 301, 900].map(|at| crate::text_annotations::Overlay::new(at, "漢"));
+        let mut annotated = TextAnnotations::default();
+        annotated.add_inline_annotations(&inline, None);
+        annotated.add_overlay(&overlays, None);
+        let format = TextFormat::default();
+        for annotations in [&TextAnnotations::default(), &annotated] {
+            let all: Vec<_> =
+                DocumentFormatter::new_at_prev_checkpoint(text, &format, annotations, 0).collect();
+            let at = |pos: usize| {
+                let of_text = |g: &&crate::doc_formatter::FormattedGrapheme| {
+                    !g.is_virtual() && g.char_idx + g.doc_chars() > pos
+                };
+                all.iter().find(of_text).map(|g| (g.visual_pos, g.char_idx))
+            };
+            for pos in 0..text.len_chars() {
+                let (expected, start) = at(pos).unwrap();
+                let (found, _) = visual_offset_from_block(text, 0, pos, &format, annotations);
+                assert_eq!(found, expected, "from the block to {pos}");
+                let found = visual_offset_from_anchor(text, 0, pos, &format, annotations, 9);
+                assert_eq!(found.unwrap().0, expected, "from the anchor to {pos}");
+                let row = expected.row as isize;
+                let found =
+                    char_idx_at_visual_offset(text, 0, row, expected.col, &format, annotations);
+                assert_eq!(found, (start, 0), "at {expected:?}");
+            }
+            for anchor in (0..text.len_chars()).step_by(97) {
+                for pos in (anchor..text.len_chars()).step_by(61) {
+                    let (from, to) = (at(anchor).unwrap().0, at(pos).unwrap().0);
+                    let found =
+                        visual_offset_from_anchor(text, anchor, pos, &format, annotations, 9);
+                    let found = found.unwrap().0;
+                    assert_eq!(found, Position::new(to.row - from.row, to.col));
+                }
+            }
+        }
+        for pos in 0..text.len_chars() {
+            let start = text.line_to_char(text.char_to_line(pos));
+            let col = coords_at_pos(text, pos).col;
+            let before = text.slice(start..ensure_grapheme_boundary_prev(text, pos));
+            assert_eq!(col, before.graphemes().count());
+            let coords = Position::new(text.char_to_line(pos), col);
+            assert_eq!(
+                pos_at_coords(text, coords, false),
+                start + before.len_chars()
+            );
+        }
+    }
+
+    /// A line of 10 MB is laid out by looking at a few graphemes of it.
+    #[test]
+    fn a_line_of_10_mb_is_not_walked() {
+        let text = Rope::from("0123456789".repeat(1_000_000));
+        let format = TextFormat::default();
+        let annotations = TextAnnotations::default();
+        let mut formatter =
+            DocumentFormatter::new_at_prev_checkpoint(text.slice(..), &format, &annotations, 0);
+        let mut looked_at = 0;
+        loop {
+            formatter.skip_plain(usize::MAX, usize::MAX);
+            if formatter.next().is_none() {
+                break;
+            }
+            looked_at += 1;
+        }
+        assert_eq!(formatter.next_char_pos(), 10_000_000);
+        assert!(looked_at < 10, "{looked_at} graphemes");
     }
 
     #[test]

@@ -226,6 +226,15 @@ fn reset_pos<A, M>(layers: &[Layer<A, M>], pos: usize, get_pos: impl Fn(&A) -> u
     }
 }
 
+/// The position of the next annotation of any of `layers`.
+fn next_of<A, M>(layers: &[Layer<A, M>], get_pos: impl Fn(&A) -> usize) -> Option<usize> {
+    layers
+        .iter()
+        .filter_map(|layer| layer.annotations.get(layer.current_index.get()))
+        .map(get_pos)
+        .min()
+}
+
 /// Safety: We store LineAnnotation in a NonNull pointer. This is necessary to work
 /// around an unfortunate inconsistency in rusts variance system that unnnecesarily
 /// makes the lifetime invariant if implemented with safe code. This makes the
@@ -302,7 +311,11 @@ impl<'a> TextAnnotations<'a> {
     pub fn collect_overlay_highlights(&self, char_range: Range<usize>) -> OverlayHighlights {
         let mut highlights = Vec::new();
         self.reset_pos(char_range.start);
-        for char_idx in char_range {
+        // from overlay to overlay
+        while let Some(char_idx) = next_of(&self.overlays, |annot| annot.char_idx) {
+            if char_idx >= char_range.end {
+                break;
+            }
             if let Some((_, Some(highlight))) = self.overlay_at(char_idx) {
                 // we don't know the number of chars the original grapheme takes
                 // however it doesn't matter as highlight boundaries are automatically
@@ -387,6 +400,16 @@ impl<'a> TextAnnotations<'a> {
             }
         }
         overlay
+    }
+
+    /// The first char from the last one asked about that anything is anchored to.
+    pub(crate) fn next_anchor(&self) -> usize {
+        let lines = self.line_annotations.iter().map(|(next, _)| next.get());
+        lines
+            .chain(next_of(&self.inline_annotations, |annot| annot.char_idx))
+            .chain(next_of(&self.overlays, |annot| annot.char_idx))
+            .min()
+            .unwrap_or(usize::MAX)
     }
 
     pub(crate) fn process_virtual_text_anchors(&self, grapheme: &FormattedGrapheme) {

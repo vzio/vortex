@@ -4,7 +4,7 @@
 //!
 //! A [`HexView`] owns the bytes ([`HexBuffer`]), the file they are from (none for a debugged
 //! program's memory), what that file looked like on disk when it was read or last written (to
-//! tell a change made by another program), and the first key of a `g` sequence.
+//! tell a change made by another program), and the search under way.
 
 use std::{
     io,
@@ -19,7 +19,7 @@ use crate::{
     DocumentId, Editor,
 };
 
-use super::{HexBuffer, MemorySource};
+use super::{search::Searching, HexBuffer, MemorySource};
 
 /// What a file of the hex view looks like on disk: its metadata, never its content (the file can
 /// be too big to read and hash), so any new modification time or size is a change.
@@ -52,8 +52,8 @@ pub struct HexView {
     pub buffer: HexBuffer,
     /// The file the bytes are from; `None` for a debugged program's memory.
     pub path: Option<PathBuf>,
-    /// The first key of a `g` sequence, waiting for the second.
-    pub pending: Option<char>,
+    /// The search that reads the file in the background, if one is under way.
+    pub searching: Option<Searching>,
     /// The file as of the last time it was read or written.
     disk: Option<Stat>,
     /// The disk state found by the last [`Self::disk_change`] when it differs, and the one the
@@ -81,7 +81,7 @@ impl HexView {
         Ok(Self {
             buffer,
             path: Some(path.to_path_buf()),
-            pending: None,
+            searching: None,
             disk: stat(path),
             changed: None,
             warned: None,
@@ -93,7 +93,7 @@ impl HexView {
         Self {
             buffer: HexBuffer::debuggee(memory),
             path: None,
-            pending: None,
+            searching: None,
             disk: None,
             changed: None,
             warned: None,
@@ -150,7 +150,7 @@ impl HexView {
         let mut buffer = HexBuffer::open(&path)?;
         buffer.keep_cursors(&self.buffer);
         self.buffer = buffer;
-        self.pending = None;
+        self.searching = None;
         self.refresh_disk_state();
         Ok(())
     }

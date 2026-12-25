@@ -16,13 +16,18 @@ use std::fmt::Display;
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{self, Poll};
 use std::time::SystemTime;
+
+use tokio::io::{AsyncWrite, BufWriter};
 
 use vortex_core::{
     editor_config::EditorConfig,
     encoding,
     indent::IndentStyle,
+    line_ending::LineEnding,
     syntax::{self},
     Rope, Transaction,
 };
@@ -31,7 +36,39 @@ use crate::{editor::Config, expansion, DocumentId, Editor, View};
 
 use vortex_lsp::lsp;
 
-use super::{encoding::first_unencodable, from_reader, to_writer, DiskChange, DiskState, Document};
+use super::{
+    encoding::first_unencodable, from_reader, to_writer, ContentHash, DiskChange, DiskState,
+    Document,
+};
+
+/// How much of a file is written at a time.
+const WRITE: usize = 256 * 1024;
+
+/// Hashes what is written through it.
+struct Hashed<W> {
+    file: W,
+    hash: ContentHash,
+}
+
+impl<W: AsyncWrite + Unpin> AsyncWrite for Hashed<W> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut task::Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let written = std::task::ready!(Pin::new(&mut self.file).poll_write(cx, bytes))?;
+        self.hash.add(&bytes[..written]);
+        Poll::Ready(Ok(written))
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut task::Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.file).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut task::Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.file).poll_shutdown(cx)
+    }
+}
 
 /// A snapshot of the text of a document that we want to write out to disk
 #[derive(Debug, Clone)]
@@ -41,6 +78,8 @@ pub struct DocumentSavedEvent {
     pub doc_id: DocumentId,
     pub path: PathBuf,
     pub text: Rope,
+    /// The file as it was written.
+    pub disk: Option<DiskState>,
 }
 
 pub type DocumentSavedEventResult = Result<DocumentSavedEvent, anyhow::Error>;
@@ -55,23 +94,45 @@ pub enum DocumentOpenError {
     IoError(#[from] io::Error),
 }
 
-impl Document {
-    // TODO: async fn?
-    /// Create a new document from `path`. Encoding is auto-detected, but it can be manually
-    /// overwritten with the `encoding` parameter.
-    pub fn open(
+/// How to read a file: what of the settings matters to it.
+#[derive(Clone, Copy)]
+pub struct FileReader {
+    editor_config: bool,
+    default_line_ending: LineEnding,
+}
+
+/// A file read from the disk, to make a document of: [`FileReader::read`] is what opening a file
+/// waits for the disk for, and can run on another thread.
+pub struct FileRead {
+    text: Rope,
+    encoding: &'static Encoding,
+    has_bom: bool,
+    editor_config: EditorConfig,
+    /// The file as it was read, `None` if there is none yet.
+    disk: Option<DiskState>,
+}
+
+impl FileReader {
+    pub fn new(config: &Config) -> Self {
+        Self {
+            editor_config: config.editor_config,
+            default_line_ending: config.default_line_ending.into(),
+        }
+    }
+
+    /// Reads the file at `path`. Encoding is auto-detected, but it can be manually overwritten with
+    /// the `encoding` parameter.
+    pub fn read(
+        self,
         path: &Path,
         mut encoding: Option<&'static Encoding>,
-        detect_language: bool,
-        config: Arc<dyn DynAccess<Config>>,
-        syn_loader: Arc<ArcSwap<syntax::Loader>>,
-    ) -> Result<Self, DocumentOpenError> {
+    ) -> Result<FileRead, DocumentOpenError> {
         // If the path is not a regular file (e.g.: /dev/random) it should not be opened.
         if path.metadata().is_ok_and(|metadata| !metadata.is_file()) {
             return Err(DocumentOpenError::IrregularFile);
         }
 
-        let editor_config = if config.load().editor_config {
+        let editor_config = if self.editor_config {
             EditorConfig::find(path)
         } else {
             EditorConfig::default()
@@ -80,7 +141,7 @@ impl Document {
 
         // Open the file if it exists, otherwise assume it is a new file (and thus empty).
         let mut disk = None;
-        let (rope, encoding, has_bom) = if path.exists() {
+        let (text, encoding, has_bom) = if path.exists() {
             let mut file = std::fs::File::open(path)?;
             let mtime_len = DiskState::stat(path);
             let mut bytes = Vec::new();
@@ -90,25 +151,63 @@ impl Document {
         } else {
             let line_ending = editor_config
                 .line_ending
-                .unwrap_or_else(|| config.load().default_line_ending.into());
+                .unwrap_or(self.default_line_ending);
             let encoding = encoding.unwrap_or(encoding::UTF_8);
             (Rope::from(line_ending.as_str()), encoding, false)
         };
+        Ok(FileRead {
+            text,
+            encoding,
+            has_bom,
+            editor_config,
+            disk,
+        })
+    }
+}
 
+impl Document {
+    /// Create a new document from `path`. Encoding is auto-detected, but it can be manually
+    /// overwritten with the `encoding` parameter.
+    pub fn open(
+        path: &Path,
+        encoding: Option<&'static Encoding>,
+        detect_language: bool,
+        config: Arc<dyn DynAccess<Config>>,
+        syn_loader: Arc<ArcSwap<syntax::Loader>>,
+    ) -> Result<Self, DocumentOpenError> {
+        let read = FileReader::new(&config.load()).read(path, encoding)?;
+        Ok(Self::from_read(
+            path,
+            read,
+            detect_language,
+            config,
+            syn_loader,
+        ))
+    }
+
+    /// The document of the file at `path`, which was read already.
+    pub fn from_read(
+        path: &Path,
+        read: FileRead,
+        detect_language: bool,
+        config: Arc<dyn DynAccess<Config>>,
+        syn_loader: Arc<ArcSwap<syntax::Loader>>,
+    ) -> Self {
         let loader = syn_loader.load();
-        let mut doc = Self::from(rope, Some((encoding, has_bom)), config, syn_loader);
+        let encoding = Some((read.encoding, read.has_bom));
+        let mut doc = Self::from(read.text, encoding, config, syn_loader);
 
         // set the path and try detecting the language
         doc.set_path_impl(Some(path), false);
-        doc.disk.loaded(disk);
+        doc.disk.loaded(read.disk);
         if detect_language {
             doc.detect_language(&loader);
         }
 
-        doc.editor_config = editor_config;
+        doc.editor_config = read.editor_config;
         doc.detect_indent_and_line_ending();
 
-        Ok(doc)
+        doc
     }
 
     /// The same as [`format`], but only returns formatting changes if auto-formatting
@@ -422,9 +521,16 @@ impl Document {
                 None
             };
 
-            let write_result: anyhow::Result<_> = async {
-                let mut dst = tokio::fs::File::create(&write_path).await?;
+            let write_result: anyhow::Result<ContentHash> = async {
+                let mut dst = BufWriter::with_capacity(
+                    WRITE,
+                    Hashed {
+                        file: tokio::fs::File::create(&write_path).await?,
+                        hash: ContentHash::default(),
+                    },
+                );
                 to_writer(&mut dst, encoding_with_bom_info, &text).await?;
+                let Hashed { file: dst, hash } = dst.into_inner();
                 // Ignore ENOTSUP/EOPNOTSUPP (Operation not supported) errors from sync_all()
                 // This is known to occur on SMB filesystems on macOS where fsync is not supported
                 match dst.sync_all().await {
@@ -440,7 +546,7 @@ impl Document {
                     }
                     Err(err) => return Err(err.into()),
                 }
-                Ok(())
+                Ok(hash)
             }
             .await;
 
@@ -483,9 +589,10 @@ impl Document {
                 }
             }
 
-            write_result?;
+            let hash = write_result?;
 
             let event = DocumentSavedEvent {
+                disk: DiskState::stat(&path).map(|mtime_len| hash.state(mtime_len)),
                 revision: current_rev,
                 save_time,
                 doc_id,
@@ -505,7 +612,8 @@ impl Document {
             Ok(event)
         };
 
-        Ok(future)
+        // (on a thread of its own once it is its turn: a large file is encoded for a while)
+        Ok(async move { tokio::spawn(future).await? })
     }
 
     pub fn pickup_last_saved_time(&mut self) {
@@ -756,8 +864,22 @@ mod test {
         // a save refreshes the state
         std::fs::write(&path, "written\n").unwrap();
         set_mtime(&path, 2_000_100);
-        doc.set_last_saved_revision(0, SystemTime::now());
+        doc.set_last_saved_revision(0, SystemTime::now(), DiskState::read(&path));
         assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+    }
+
+    /// What a save wrote is known without reading the file again: here it is gone by then.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_save_tells_what_it_wrote() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("file.txt");
+        std::fs::write(&path, "one\n".repeat(200_000)).unwrap();
+        let mut doc = open_doc(&path);
+        let saved = doc.save_impl(None, true).unwrap().await.unwrap();
+        let read = DiskState::read(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert!(read.is_some());
+        assert_eq!(saved.disk, read);
     }
 
     #[test]

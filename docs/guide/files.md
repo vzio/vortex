@@ -54,6 +54,33 @@ The same form works on the command line, `vx src/main.rs:12:5`, and so does `vx 
 
 A file that looks binary opens in the [hex view](hex-view.md).
 
+### Large files
+
+A text file over 4 MiB is read in the background when you open it with `:open`, a file picker, the
+file explorer (`space .`), the [file tree](file-tree.md), [global
+search](search.md#searching-the-workspace), or as the only file on the command line. A file that is
+open already is shown at once.
+
+While the file is read, `Reading NAME …` stands above the statusline at the right, and your keys go
+to the window that is there. The file then opens as you asked. If the window that had the focus
+shows something else by then, or another window has the focus, the file is only loaded: it is in the
+[buffer picker](pickers.md#the-buffer-picker).
+
+### Highlighting large texts
+
+A text over 256 KiB is shown first, and highlighted once its [syntax tree](syntax-tree.md) is made
+in the background. An edit that takes long to parse in such a text removes the highlighting until
+the tree is made again.
+
+A text over 32 MiB, or one whose tree takes more than 20 seconds to make, is not highlighted, and a
+message says `NAME is too large to highlight`.
+
+A text with a line over 256 KiB, such as a minified file, is not highlighted either, and a message
+says `NAME has lines too long to highlight`. [Soft wrap](soft-wrap.md) leaves such a line on one
+row; the other lines wrap as usual.
+
+Without a syntax tree, the features that need one do not work in the text.
+
 ### The file or URL under the cursor
 
 `gf` opens what the cursor is on: a path or a URL. With a longer selection, or several selections,
@@ -273,3 +300,5 @@ Auto-save is in [`[editor.auto-save]`](../reference/configuration.md#editorauto-
   following the files.
 - In a terminal that does not report focus, or in tmux without `focus-events on`, files are checked
   only when you switch buffers and when you write.
+- The editor waits for a large file that is opened in another way, such as with `gf`, a jump to a
+  definition or `:reload`, or as one of several files on the command line.

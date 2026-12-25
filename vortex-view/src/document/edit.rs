@@ -13,13 +13,14 @@ use vortex_core::{
 };
 
 use crate::{
+    document::DocumentSavedEvent,
     events::{DocumentDidChange, SelectionDidChange},
     View, ViewId,
 };
 
 use std::mem;
 
-use super::Document;
+use super::{DiskState, Document};
 
 #[derive(Debug)]
 pub struct SavePoint {
@@ -201,8 +202,12 @@ impl Document {
                 transaction.changes(),
                 &loader,
             ) {
-                log::error!("TS parser failed, disabling TS for the current buffer: {err}");
                 self.syntax = None;
+                if err == vortex_core::syntax::HighlighterError::Timeout {
+                    self.unparsed = true;
+                } else {
+                    log::error!("TS parser failed, disabling TS for the current buffer: {err}");
+                }
             }
         }
 
@@ -601,8 +606,18 @@ impl Document {
         self.last_saved_revision = current_revision;
     }
 
-    /// Set the document's latest saved revision to the given one.
-    pub fn set_last_saved_revision(&mut self, rev: usize, save_time: SystemTime) {
+    /// Remembers what a save wrote.
+    pub fn saved(&mut self, event: &DocumentSavedEvent) {
+        self.set_last_saved_revision(event.revision, event.save_time, event.disk);
+    }
+
+    /// Set the document's latest saved revision to the given one, written as `disk` says.
+    pub(super) fn set_last_saved_revision(
+        &mut self,
+        rev: usize,
+        save_time: SystemTime,
+        disk: Option<DiskState>,
+    ) {
         log::debug!(
             "doc {} revision updated {} -> {}",
             self.id,
@@ -611,7 +626,7 @@ impl Document {
         );
         self.last_saved_revision = rev;
         self.disk.set_last_saved_time(save_time);
-        self.refresh_disk_state();
+        self.disk.loaded(disk);
     }
 
     /// Get the current revision number

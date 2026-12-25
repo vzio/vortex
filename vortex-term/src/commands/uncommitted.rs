@@ -17,7 +17,9 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::mpsc::Receiver;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use tui::buffer::Buffer as Surface;
@@ -31,13 +33,14 @@ use vortex_view::{
 };
 
 use super::changes::{
-    self, file_group, hunks, line_counts, nav_files, select_row, sort_groups, text, Body,
-    ChangeRow, Marks, NavFiles, RowData, Totals, What,
+    self, file_group, hunks, line_counts, nav_files, select_row, text, Body, ChangeRow, Marks,
+    NavFiles, RowData, Totals, What,
 };
 use super::diff_view;
 use crate::compositor::{self, Component, Compositor, Context, Event, EventResult};
+use crate::job;
 use crate::job::Callback;
-use crate::live::{Live, Pending, RepoWatch};
+use crate::live::{Live, Pending, RepoWatch, GLANCE};
 use crate::ui::{
     overlay::{overlaid, Overlay},
     picker, Picker,
@@ -234,57 +237,139 @@ impl Source {
     /// The changes of the working tree and of the index since HEAD, untracked files included,
     /// with the unsaved edits of `buffers`; and the unsaved edits of the other buffers.
     fn list(&self, buffers: Vec<Buffer>) -> anyhow::Result<Vec<ChangeRow>> {
-        let changes = self.providers.changed_files(&self.cwd, self.trust_full)?;
-        let mut buffers: HashMap<PathBuf, String> = buffers
+        let mut rows = Vec::new();
+        self.each_file(buffers, |file| {
+            rows.extend(file);
+            true
+        })?;
+        Ok(rows)
+    }
+
+    /// Gives `each` the rows of [`Self::list`], one file after the other in the order of the list,
+    /// for as long as it returns true.
+    fn each_file(
+        &self,
+        buffers: Vec<Buffer>,
+        mut each: impl FnMut(Vec<ChangeRow>) -> bool,
+    ) -> anyhow::Result<()> {
+        let mut buffers: HashMap<PathBuf, Rope> = buffers
             .into_iter()
-            .map(|buffer| (buffer.path, buffer.text.to_string()))
+            .map(|buffer| (buffer.path, buffer.text))
             .collect();
-        let mut groups = Vec::new();
-        for change in changes {
-            let (base_path, path) = diff_view::paths_of(&change);
-            // once a rename is committed, the new path is the one in HEAD
-            let committed = (base_path != path)
-                .then(|| self.providers.get_diff_base(&path, self.trust_full))
-                .flatten();
-            let head =
-                committed.or_else(|| self.providers.get_diff_base(&base_path, self.trust_full));
-            let index = self
-                .providers
-                .index_file(&path, self.trust_full)
-                .ok()
-                .flatten();
-            let disk = std::fs::read(&path).ok();
-            let buffer = buffers.remove(&path);
-            let versions = Versions {
-                head: head.as_deref(),
-                index: index.as_deref(),
-                disk: disk.as_deref(),
-                buffer: buffer.as_deref(),
+        // each change, with whether it is on disk and the buffer of its file
+        let mut changes: Vec<(FileChange, bool, Option<Rope>)> = self
+            .providers
+            .changed_files(&self.cwd, self.trust_full)?
+            .into_iter()
+            .map(|change| {
+                let buffer = buffers.remove(change.path());
+                (change, true, buffer)
+            })
+            .collect();
+        // the files without changes on disk (or ignored by git): their unsaved edits
+        changes.extend(buffers.into_iter().map(|(path, buffer)| {
+            let change = if path.exists() {
+                FileChange::Modified { path }
+            } else {
+                FileChange::Untracked { path }
             };
-            let lockfile = self.config.is_lockfile(change.path());
-            groups.push(file_rows(&change, versions, lockfile));
-        }
-        // the files without changes on disk (or ignored by git): their unsaved edits, from what
-        // is on disk
-        for (path, buffer) in buffers {
-            let disk = std::fs::read(&path).ok();
-            // modified, then edited back
-            if disk.as_deref() == Some(buffer.as_bytes()) {
-                continue;
+            (change, false, Some(buffer))
+        }));
+        // (a lockfile without changes on disk isn't collapsed)
+        let is_lockfile =
+            |change: &FileChange, on_disk: bool| on_disk && self.config.is_lockfile(change.path());
+        changes.sort_by_cached_key(|(change, on_disk, _)| {
+            (is_lockfile(change, *on_disk), change.path().to_owned())
+        });
+        for (change, on_disk, buffer) in changes {
+            let lockfile = is_lockfile(&change, on_disk);
+            let buffer = buffer.map(|buffer| buffer.to_string());
+            let rows = if on_disk {
+                self.changed_file(&change, buffer.as_deref(), lockfile)
+            } else {
+                unsaved_file(&change, buffer.as_deref().unwrap_or_default())
+            };
+            if !each(rows) {
+                break;
             }
-            let change = match disk {
-                Some(_) => FileChange::Modified { path },
-                None => FileChange::Untracked { path },
-            };
-            let versions = Versions {
-                head: disk.as_deref(),
-                index: disk.as_deref(),
-                disk: disk.as_deref(),
-                buffer: Some(&buffer),
-            };
-            groups.push(file_rows(&change, versions, false));
         }
-        Ok(sort_groups(groups))
+        Ok(())
+    }
+
+    /// The rows of a file with a change on disk.
+    fn changed_file(
+        &self,
+        change: &FileChange,
+        buffer: Option<&str>,
+        lockfile: bool,
+    ) -> Vec<ChangeRow> {
+        let (base_path, path) = diff_view::paths_of(change);
+        // once a rename is committed, the new path is the one in HEAD
+        let committed = (base_path != path)
+            .then(|| self.providers.get_diff_base(&path, self.trust_full))
+            .flatten();
+        let head = committed.or_else(|| self.providers.get_diff_base(&base_path, self.trust_full));
+        let index = self
+            .providers
+            .index_file(&path, self.trust_full)
+            .ok()
+            .flatten();
+        let disk = std::fs::read(&path).ok();
+        let versions = Versions {
+            head: head.as_deref(),
+            index: index.as_deref(),
+            disk: disk.as_deref(),
+            buffer,
+        };
+        file_rows(change, versions, lockfile)
+    }
+}
+
+/// The rows of a file with unsaved edits only, from what is on disk: none if it was modified, then
+/// edited back.
+fn unsaved_file(change: &FileChange, buffer: &str) -> Vec<ChangeRow> {
+    let disk = std::fs::read(change.path()).ok();
+    if disk.as_deref() == Some(buffer.as_bytes()) {
+        return Vec::new();
+    }
+    let versions = Versions {
+        head: disk.as_deref(),
+        index: disk.as_deref(),
+        disk: disk.as_deref(),
+        buffer: Some(buffer),
+    };
+    file_rows(change, versions, false)
+}
+
+/// What comes from the first reading of the list, file by file.
+enum Part {
+    File(Vec<ChangeRow>),
+    Done(anyhow::Result<()>),
+}
+
+/// The first reading of the list, in the background: the list is on screen meanwhile. It stops
+/// when this is dropped.
+struct Filling {
+    parts: Receiver<Part>,
+    totals: Totals,
+}
+
+impl Filling {
+    fn start(source: Source, buffers: Vec<Buffer>) -> Self {
+        let (sender, parts) = std::sync::mpsc::channel();
+        tokio::task::spawn_blocking(move || {
+            let read = source.each_file(buffers, |rows| {
+                let sent = sender.send(Part::File(rows)).is_ok();
+                vortex_event::request_redraw();
+                sent
+            });
+            let _ = sender.send(Part::Done(read));
+            vortex_event::request_redraw();
+        });
+        Self {
+            parts,
+            totals: Totals::default(),
+        }
     }
 }
 
@@ -298,6 +383,8 @@ pub(crate) struct UncommittedChanges {
     /// The modified buffers and their versions when the list was last read.
     buffers: Vec<(DocumentId, i32, PathBuf)>,
     pending: Pending<anyhow::Result<Vec<ChangeRow>>>,
+    /// Until the list was read once.
+    filling: Option<Filling>,
     /// The files listed, for `n`/`N` in the diffs opened from the list.
     files: Arc<Mutex<NavFiles>>,
 }
@@ -316,7 +403,54 @@ fn snapshot(editor: &Editor, buffers: &[(DocumentId, i32, PathBuf)]) -> Vec<Buff
 }
 
 impl UncommittedChanges {
+    /// Adds the files read since the last time to the end of the list, waiting for them for
+    /// `wait`.
+    fn fill(&mut self, editor: &mut Editor, wait: Duration) {
+        let Some(filling) = &mut self.filling else {
+            return;
+        };
+        let until = Instant::now() + wait;
+        let done = loop {
+            let left = until.saturating_duration_since(Instant::now());
+            match filling.parts.recv_timeout(left) {
+                Ok(Part::File(rows)) => {
+                    filling.totals.add(&rows);
+                    self.files.lock().extend(nav_files(&rows));
+                    // (one that is dropped asks for a frame: none without rows)
+                    let injector = self.picker.injector();
+                    for row in rows {
+                        let _ = injector.push(row);
+                    }
+                }
+                Ok(Part::Done(read)) => break Some(read),
+                Err(_) => break None,
+            }
+        };
+        let totals = &filling.totals;
+        let info = match &done {
+            None if totals.files == 0 => "Reading the uncommitted changes".into(),
+            None => format!("Reading the uncommitted changes: {}", totals.describe()),
+            Some(_) => summary(totals),
+        };
+        let is_done = done.is_some();
+        match done {
+            Some(Ok(())) if totals.files == 0 => editor.set_status(info.clone()),
+            Some(Err(err)) => {
+                editor.set_error(format!("{err}"));
+                job::dispatch_blocking(|_, compositor| {
+                    compositor.remove_type::<Overlay<UncommittedChanges>>();
+                });
+            }
+            _ => {}
+        }
+        if is_done {
+            self.filling = None;
+        }
+        self.show_totals(info);
+    }
+
     fn refresh(&mut self, editor: &mut Editor) {
+        self.fill(editor, Duration::ZERO);
         let buffers = self.source.buffers(editor);
         let tree = self.live.as_mut().is_some_and(Live::changed);
         if tree || buffers != self.buffers {
@@ -333,7 +467,9 @@ impl UncommittedChanges {
     }
 
     fn replace(&mut self, rows: Vec<ChangeRow>) {
-        self.show_totals(summary(&rows));
+        // (a change on disk or in a buffer while the list was being read)
+        self.filling = None;
+        self.show_totals(summary(&Totals::of(&rows)));
         let selected = self
             .picker
             .selection()
@@ -413,28 +549,19 @@ pub(crate) fn open(cx: &mut compositor::Context, cwd: PathBuf, watch: Option<Arc
         let call = move |editor: &mut Editor, compositor: &mut Compositor| {
             let source = Source::new(editor, cwd.clone());
             let buffers = source.buffers(editor);
-            let rows = match source.list(snapshot(editor, &buffers)) {
-                Ok(rows) => rows,
-                Err(err) => {
-                    editor.set_error(format!("{err}"));
-                    return;
-                }
-            };
-            let totals = summary(&rows);
-            if rows.is_empty() {
-                editor.set_status(totals.clone());
-            }
-            let files = Arc::new(Mutex::new(nav_files(&rows)));
-            let picker = changes_picker(editor, cwd, rows, watch.clone(), files.clone())
-                .with_info(totals.clone());
-            let list = UncommittedChanges {
+            let filling = Filling::start(source.clone(), snapshot(editor, &buffers));
+            let files = Arc::<Mutex<NavFiles>>::default();
+            let picker = changes_picker(editor, cwd, watch.clone(), files.clone());
+            let mut list = UncommittedChanges {
                 picker,
                 source,
                 live: watch.map(Live::new),
                 buffers,
                 pending: Pending::default(),
+                filling: Some(filling),
                 files,
             };
+            list.fill(editor, GLANCE);
             compositor.push(Box::new(overlaid(list)));
         };
         Ok(Callback::EditorCompositor(Box::new(call)))
@@ -442,11 +569,10 @@ pub(crate) fn open(cx: &mut compositor::Context, cwd: PathBuf, watch: Option<Arc
 }
 
 /// `Uncommitted changes: 5 changes in 2 files, +12 -3, 1 unsaved`.
-fn summary(rows: &[ChangeRow]) -> String {
-    if rows.is_empty() {
+fn summary(totals: &Totals) -> String {
+    if totals.files == 0 {
         return "No uncommitted changes".into();
     }
-    let totals = Totals::of(rows);
     let mut summary = format!("Uncommitted changes: {}", totals.describe());
     if totals.unsaved > 0 {
         summary += &format!(", {} unsaved", totals.unsaved);
@@ -460,7 +586,6 @@ fn summary(rows: &[ChangeRow]) -> String {
 fn changes_picker(
     editor: &Editor,
     cwd: PathBuf,
-    rows: Vec<ChangeRow>,
     watch: Option<Arc<RepoWatch>>,
     files: Arc<Mutex<NavFiles>>,
 ) -> Picker<ChangeRow, RowData> {
@@ -515,13 +640,21 @@ fn changes_picker(
         let (old_path, path) = diff_view::paths_of(&row.change);
         crate::past::Source::Uncommitted { path, old_path }
     };
-    changes::picker(editor, cwd, rows, true, enter, open, Some(Box::new(source)))
+    changes::picker(
+        editor,
+        cwd,
+        Vec::new(),
+        true,
+        enter,
+        open,
+        Some(Box::new(source)),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::changes::{tests::listed, PreviewLine};
+    use crate::commands::changes::{sort_groups, tests::listed, PreviewLine};
 
     fn modified(path: &str) -> FileChange {
         FileChange::Modified {
@@ -764,7 +897,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            super::summary(&rows),
+            super::summary(&Totals::of(&rows)),
             "Uncommitted changes: 4 changes in 3 files, +4 -4"
         );
     }

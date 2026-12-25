@@ -62,6 +62,11 @@ spaces. `+` marks a collapsed directory and `-` an expanded one, and a directory
 The `.git` directory is never listed. Hidden files are listed. The file of the current buffer is in
 bold.
 
+Directories are read in the background, and the tree shows what is known. An expanded directory that
+is being read has ` …` after its name, rows appear as they are read, and the cursor stays on its
+entry. With `space E`, the cursor goes to the file once its row is there, unless you press a key in
+the tree before that.
+
 Files and directories that git ignores are dimmed. That covers `.gitignore` files, including nested
 ones and those of parent directories, `.git/info/exclude` and your global excludes file.
 
@@ -167,5 +172,3 @@ The colours are described in [Themes](../reference/themes.md#scopes): `ui.explor
 - Files cannot be copied, only moved.
 - The preview is hidden in a narrow window.
 - The mouse does nothing in the tree.
-- A directory with tens of thousands of entries, or a slow network file system, can pause the editor
-  while it is read.

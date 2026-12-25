@@ -103,6 +103,7 @@ fn session_on(file: &Path, plays: bool) -> Session {
         app,
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
+        from_here: false,
     }
 }
 

@@ -232,7 +232,9 @@ async fn the_help_lists_t() {
         .iter()
         .find(|row| row.contains("side by side or stacked"))
         .unwrap_or_else(|| panic!("no t in the help: {rows:#?}"));
-    assert!(row.contains("│ t "), "{row:?}");
+    // (a long help has two columns: its key stands alone before it in either)
+    let (before, _) = row.split_once("side by side or stacked").unwrap();
+    assert!(before.trim_end().ends_with(" t"), "{row:?}");
 }
 
 // ---------------------------------------------------------------------------------------------

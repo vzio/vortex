@@ -495,8 +495,17 @@ pub const PATIENT: Duration = Duration::from_millis(250);
 /// Makes the keys sent to `app` wait as long as in an editor with the default configuration: for
 /// a test that looks at what shows a while after a key, without a condition to wait for.
 pub fn patient(app: &Application) {
+    set_idle_timeout(app, PATIENT);
+}
+
+/// Undoes [`patient`], or the patience of a fixture: keys wait as long as in most tests.
+pub fn hasty(app: &Application) {
+    set_idle_timeout(app, test_editor_config().idle_timeout);
+}
+
+fn set_idle_timeout(app: &Application, timeout: Duration) {
     let mut config = app.editor.config().clone();
-    config.idle_timeout = PATIENT;
+    config.idle_timeout = timeout;
     let update = vortex_view::editor::ConfigEvent::Update(Box::new(config));
     app.editor.config_events.0.send(update).unwrap();
 }

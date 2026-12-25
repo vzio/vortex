@@ -63,6 +63,7 @@ pub(super) fn open_at(root: &std::path::Path, file: &str, line: usize) -> Sessio
         app,
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
+        from_here: false,
     }
 }
 

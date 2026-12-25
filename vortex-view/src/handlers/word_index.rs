@@ -451,7 +451,7 @@ pub(crate) fn register_hooks(handlers: &Handlers) {
     let coordinator = handlers.word_index.coordinator.clone();
     register_hook!(move |event: &mut DocumentDidOpen<'_>| {
         let doc = doc!(event.editor, &event.doc);
-        if doc.word_completion_enabled() {
+        if doc.has_words_indexed() {
             send(&coordinator, Event::Insert(doc.text().clone()));
         }
         Ok(())
@@ -459,7 +459,7 @@ pub(crate) fn register_hooks(handlers: &Handlers) {
 
     let tx = handlers.word_index.hook.clone();
     register_hook!(move |event: &mut DocumentDidChange<'_>| {
-        if !event.ghost_transaction && event.doc.word_completion_enabled() {
+        if !event.ghost_transaction && event.doc.has_words_indexed() {
             vortex_event::send_blocking(
                 &tx,
                 Event::Update(
@@ -478,7 +478,7 @@ pub(crate) fn register_hooks(handlers: &Handlers) {
 
     let tx = handlers.word_index.hook.clone();
     register_hook!(move |event: &mut DocumentDidClose<'_>| {
-        if event.doc.word_completion_enabled() {
+        if event.doc.has_words_indexed() {
             vortex_event::send_blocking(
                 &tx,
                 Event::Delete(event.doc.id(), event.doc.text().clone()),
@@ -497,7 +497,7 @@ pub(crate) fn register_hooks(handlers: &Handlers) {
         // The feature has been turned on. Index open documents.
         if !event.old.word_completion.enable && event.new.word_completion.enable {
             for doc in event.editor.documents() {
-                if doc.word_completion_enabled() {
+                if doc.has_words_indexed() {
                     send(&coordinator, Event::Insert(doc.text().clone()));
                 }
             }

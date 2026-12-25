@@ -27,6 +27,7 @@ mod document_colors;
 mod document_highlight;
 mod document_links;
 pub mod line_select;
+pub mod parse;
 mod prompt;
 mod signature_help;
 mod snippet;

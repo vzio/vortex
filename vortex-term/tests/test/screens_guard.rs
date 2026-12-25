@@ -260,6 +260,8 @@ impl Rig {
 
     /// Sends keys and lets the editor settle.
     async fn send(&mut self, keys: &str) {
+        // (only what these keys start is waited for, not the shell that stays)
+        self.app.settle_from_here();
         for key in parse_macro(keys).unwrap() {
             self.tx.send(Ok(Event::Key(KeyEvent::from(key)))).unwrap();
         }
@@ -630,6 +632,7 @@ impl Rig {
             row,
             modifiers: Modifiers::NONE,
         };
+        self.app.settle_from_here();
         self.tx.send(Ok(Event::Mouse(event))).unwrap();
         assert!(self.app.event_loop_until_idle(&mut self.rx).await);
         self.note_status();

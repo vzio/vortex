@@ -23,8 +23,8 @@ use crate::{
         LineEnds, PlaybackEnded, PreviewDidOpen, Started, TerminalFocusGained,
     },
     folios,
-    handlers::{blame, conflicts, disk},
-    markdown_view, markdown_writing, past, practice, watch, whitespace_fixes,
+    handlers::{blame, conflicts, disk, parse},
+    markdown_view, markdown_writing, opening, past, practice, watch, whitespace_fixes,
 };
 
 macro_rules! hooks {
@@ -110,6 +110,7 @@ pub(crate) fn register_hooks() {
 
     // A frame
     hooks!(BeforeFrame<'_>:
+        parse::any => parse::before_frame;
         past::any => past::before_frame;
         // the keys typed before there was an Index
         codex::waiting::any => codex::waiting::before_frame;
@@ -141,5 +142,6 @@ pub(crate) fn register_hooks() {
     hooks!(AfterWindows<'_>:
         debug::memory::any => debug::memory::after_windows;
         practice::is_open => practice::draw_panel;
+        opening::any => opening::after_windows;
     );
 }

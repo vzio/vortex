@@ -20,6 +20,8 @@ use vortex_view::{
 use tui::buffer::Buffer as Surface;
 
 pub(crate) mod glide;
+use keys::ScreenKey;
+
 mod highlights;
 mod keys;
 mod mouse;
@@ -196,7 +198,12 @@ impl Component for EditorView {
 
                 // the keys of a screen, then of watch mode and debug mode come first while they are
                 // on
-                let layer_handled = mode_first || self.layer_key(key, &mut cx).is_some();
+                let layer_handled = mode_first
+                    || match self.screen_layer(key, cx.editor) {
+                        ScreenKey::Its => false,
+                        ScreenKey::Refused => true,
+                        ScreenKey::None => self.layer_key(key, &mut cx).is_some(),
+                    };
 
                 let mode = cx.editor.mode();
 

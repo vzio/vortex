@@ -64,6 +64,7 @@ fn open_with(path: &Path, scroll: bool, wrap: bool) -> Session {
         app,
         tx,
         input: tokio_stream::wrappers::UnboundedReceiverStream::new(rx),
+        from_here: false,
     }
 }
 

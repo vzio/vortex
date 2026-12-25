@@ -700,6 +700,7 @@ fn held(effect: Effect) -> Held {
         Effect::Nothing
         | Effect::Marks
         | Effect::Terminal
+        | Effect::Bytes
         | Effect::NextMatch
         | Effect::Focuses => Held::Never,
         Effect::Moves | Effect::Searches => Held::WhileFollowing,

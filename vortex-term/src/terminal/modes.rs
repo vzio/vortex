@@ -161,6 +161,7 @@ pub fn before_command(editor: &mut Editor, effect: Effect) -> Gate {
         Effect::Moves | Effect::Searches | Effect::NextMatch => Gate::Run,
         Effect::Nothing
         | Effect::Marks
+        | Effect::Bytes
         | Effect::Focuses
         | Effect::Opens
         | Effect::OpensPath

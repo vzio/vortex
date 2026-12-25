@@ -190,6 +190,7 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> AsyncHook for DynamicQu
             };
             // Increment the version number to cancel any ongoing requests.
             picker.version.fetch_add(1, atomic::Ordering::Relaxed);
+            picker.retired.hold(&picker.matcher);
             picker.matcher.restart(false);
             let injector = picker.injector();
             let get_options = (callback)(&query, editor, picker.editor_data.clone(), &injector);

@@ -70,13 +70,18 @@ impl Document {
     }
 
     /// Set the programming language for the file and load associated data (e.g. highlighting)
-    /// if it exists.
+    /// if it exists. The syntax tree of a large text is made later, see [`Self::is_unparsed`].
     pub fn set_language(
         &mut self,
         language_config: Option<Arc<syntax::config::LanguageConfiguration>>,
         loader: &syntax::Loader,
     ) {
         self.language = language_config;
+        self.unparsed = self.language.is_some() && self.text.len_bytes() > syntax::PARSED_AT_ONCE;
+        if self.unparsed {
+            self.syntax = None;
+            return;
+        }
         self.syntax = self.language.as_ref().and_then(|config| {
             Syntax::new(self.text.slice(..), config.language(), loader)
                 .map_err(|err| {
@@ -151,6 +156,12 @@ impl Document {
             .unwrap_or_else(|| self.config.load().word_completion.enable)
     }
 
+    /// Whether other buffers complete the words of this one. Not those of a text that was large when
+    /// it was opened: collecting them takes seconds of work, and as much again when it is closed.
+    pub fn has_words_indexed(&self) -> bool {
+        self.has_words_indexed && self.word_completion_enabled()
+    }
+
     pub fn path_completion_enabled(&self) -> bool {
         self.language_config()
             .and_then(|lang_config| lang_config.path_completion)
@@ -196,6 +207,17 @@ impl Document {
 
     pub fn supports_language_server(&self, id: LanguageServerId) -> bool {
         self.language_servers().any(|l| l.id() == id)
+    }
+
+    /// Whether the text waits for its syntax tree: it is too large to parse at once, or was when it
+    /// was last edited.
+    pub fn is_unparsed(&self) -> bool {
+        self.unparsed
+    }
+
+    /// Whether to go on waiting for the syntax tree: not while it is being made.
+    pub fn set_unparsed(&mut self, unparsed: bool) {
+        self.unparsed = unparsed;
     }
 
     pub fn servers_to_load(&self) -> bool {

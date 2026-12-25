@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use vortex_view::watcher::{WatchConfig, Watcher};
 use vortex_view::Editor;
 
@@ -223,10 +223,14 @@ impl Live {
     }
 }
 
+/// How long a view waits for what it asked the disk for, before it is drawn without it: what a
+/// disk answers at once is there in the first frame, and a slow one doesn't hold the next key.
+pub const GLANCE: Duration = Duration::from_millis(5);
+
 /// The result of the latest job run in the background for a view, for it to take when it
 /// renders. A job that finishes after a newer one is dropped.
 pub struct Pending<T> {
-    jobs: Arc<Mutex<Jobs<T>>>,
+    jobs: Arc<(Mutex<Jobs<T>>, Condvar)>,
 }
 
 struct Jobs<T> {
@@ -234,17 +238,23 @@ struct Jobs<T> {
     started: u64,
     /// The number of the latest job whose result was kept.
     done: u64,
+    /// The number of the job a view waits for: it takes the result without a redraw.
+    waited: u64,
     result: Option<T>,
 }
 
 impl<T> Default for Pending<T> {
     fn default() -> Self {
         Self {
-            jobs: Arc::new(Mutex::new(Jobs {
-                started: 0,
-                done: 0,
-                result: None,
-            })),
+            jobs: Arc::new((
+                Mutex::new(Jobs {
+                    started: 0,
+                    done: 0,
+                    waited: 0,
+                    result: None,
+                }),
+                Condvar::new(),
+            )),
         }
     }
 }
@@ -252,26 +262,54 @@ impl<T> Default for Pending<T> {
 impl<T: Send + 'static> Pending<T> {
     /// Runs `job` on a blocking thread, then redraws so that the view takes the result.
     pub fn run(&self, job: impl FnOnce() -> T + Send + 'static) {
-        let jobs = self.jobs.clone();
+        self.start(job, false);
+    }
+
+    /// Like [`Self::run`], and waits for the result for at most [`GLANCE`].
+    pub fn glance(&self, job: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        self.start(job, true);
+        let (jobs, finished) = &*self.jobs;
+        let mut jobs = jobs.lock();
+        finished.wait_while_for(&mut jobs, |jobs| jobs.done < jobs.started, GLANCE);
+        jobs.waited = 0;
+        jobs.result.take()
+    }
+
+    fn start(&self, job: impl FnOnce() -> T + Send + 'static, waited: bool) {
+        let shared = self.jobs.clone();
         let number = {
-            let mut jobs = jobs.lock();
+            let mut jobs = self.jobs.0.lock();
             jobs.started += 1;
+            if waited {
+                jobs.waited = jobs.started;
+            }
             jobs.started
         };
         tokio::task::spawn_blocking(move || {
             let result = job();
+            let (jobs, finished) = &*shared;
             let mut jobs = jobs.lock();
             if number > jobs.done {
                 jobs.done = number;
                 jobs.result = Some(result);
             }
+            let waited = jobs.waited == number;
             drop(jobs);
-            vortex_event::request_redraw();
+            finished.notify_all();
+            if !waited {
+                vortex_event::request_redraw();
+            }
         });
+    }
+
+    /// Whether a job that was started hasn't finished.
+    pub fn is_running(&self) -> bool {
+        let jobs = self.jobs.0.lock();
+        jobs.done < jobs.started
     }
 
     /// The result of the latest job that finished, once.
     pub fn take(&self) -> Option<T> {
-        self.jobs.lock().result.take()
+        self.jobs.0.lock().result.take()
     }
 }

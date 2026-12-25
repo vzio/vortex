@@ -73,6 +73,14 @@ impl UnwrappedLines {
         Self::new(kept)
     }
 
+    /// These lines, and those of `ranges`.
+    pub fn with(&self, ranges: &[Range<usize>]) -> Self {
+        if ranges.is_empty() {
+            return self.clone();
+        }
+        Self::new([self.ranges(), ranges].concat())
+    }
+
     /// The lines of a text of `len` lines that aren't `wrapped`: with soft wrap off, the only
     /// lines that wrap are those.
     pub fn all_but(wrapped: &UnwrappedLines, len: usize) -> Self {
