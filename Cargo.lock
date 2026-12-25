@@ -3086,6 +3086,7 @@ dependencies = [
  "arc-swap",
  "futures-util",
  "ignore",
+ "log",
  "parking_lot",
  "serde_json",
  "tokio",
@@ -3094,6 +3095,7 @@ dependencies = [
  "vortex-core",
  "vortex-loader",
  "vortex-lsp",
+ "vortex-stdx",
 ]
 
 [[package]]

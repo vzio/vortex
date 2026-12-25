@@ -52,6 +52,28 @@ pub use commit::{
 };
 
 /// Where a repository is, and its HEAD.
+/// What a commit changed ([`DiffProviderRegistry::for_each_commit_files`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitFiles<'a> {
+    /// When it was committed, and when HEAD was: seconds since 1970.
+    pub time: i64,
+    pub newest: i64,
+    /// The files, relative to the working tree, and it.
+    pub files: Vec<PathBuf>,
+    pub workdir: &'a Path,
+}
+
+/// A walk of the history that is done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryWalked {
+    /// HEAD's id, in hex.
+    pub head: String,
+    /// The working tree that the files are relative to.
+    pub workdir: PathBuf,
+    /// There may be older commits: the walk reached its most, or the clone is shallow.
+    pub cut: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoState {
     /// The root of the working tree.
@@ -174,15 +196,15 @@ impl DiffProviderRegistry {
     }
 
     /// The files each commit of HEAD's history changed, newest first, for at most `most`
-    /// commits (merges skipped), blocking: what Codex's change coupling counts. Stops when `f`
-    /// returns `false`. Returns HEAD's id and the working tree.
+    /// commits (merges skipped), blocking: what Codex counts in the history. Stops when `f`
+    /// returns `false`.
     pub fn for_each_commit_files(
         &self,
         cwd: &Path,
         trust_full: bool,
         most: usize,
-        mut f: impl FnMut(Vec<PathBuf>) -> bool,
-    ) -> Result<(String, PathBuf)> {
+        mut f: impl FnMut(CommitFiles<'_>) -> bool,
+    ) -> Result<HistoryWalked> {
         let mut first_err = None;
         for provider in &self.providers {
             match provider.for_each_commit_files(cwd, trust_full, most, &mut f) {
@@ -545,6 +567,15 @@ impl DiffProviderRegistry {
         self.first_ok(|provider| provider.index_file(file, trust_full))
     }
 
+    /// Those of `files` that git's attributes call generated or vendored (`linguist-generated`,
+    /// `linguist-vendored`), blocking.
+    pub fn set_aside(&self, cwd: &Path, trust_full: bool, files: &[PathBuf]) -> Vec<PathBuf> {
+        let mut providers = self.providers.iter();
+        providers
+            .find_map(|provider| provider.set_aside(cwd, trust_full, files).ok())
+            .unwrap_or_default()
+    }
+
     /// Sets the index version of `file` to `contents` (working-tree form), or removes `file`
     /// from the index with `None`.
     pub fn set_index_file(
@@ -685,8 +716,8 @@ impl DiffProvider {
         cwd: &Path,
         trust_full: bool,
         most: usize,
-        f: impl FnMut(Vec<PathBuf>) -> bool,
-    ) -> Result<(String, PathBuf)> {
+        f: impl FnMut(CommitFiles<'_>) -> bool,
+    ) -> Result<HistoryWalked> {
         match self {
             #[cfg(feature = "git")]
             Self::Git => git::for_each_commit_files(cwd, trust_full, most, f),
@@ -806,6 +837,14 @@ impl DiffProvider {
         match self {
             #[cfg(feature = "git")]
             Self::Git => git::stage::index_file(file, trust_full),
+            Self::None => bail!("no git support"),
+        }
+    }
+
+    fn set_aside(&self, cwd: &Path, trust_full: bool, files: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        match self {
+            #[cfg(feature = "git")]
+            Self::Git => git::set_aside(cwd, trust_full, files),
             Self::None => bail!("no git support"),
         }
     }

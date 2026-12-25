@@ -54,6 +54,7 @@ mod available;
 mod find;
 mod index;
 mod index_paint;
+mod marks;
 
 /// Where Codex opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,6 +185,8 @@ pub struct Codex {
     /// The first diagram of the document under the cursor, drawn in the minimap's room: for
     /// the documents read, the document and the room's size.
     folio_map: Option<(index::FolioMapKey, vortex_codex_layout::folio::Page)>,
+    /// The changes that aren't committed, marked in the Index.
+    marks: marks::Marks,
     /// The minimap's camera gliding to the cursor's item, and the frame of the moment (none
     /// at rest: the minimap drawn is the cache's).
     minimap_motion: animate::Motion,
@@ -238,6 +241,7 @@ impl Codex {
             package: None,
             text: None,
             folio_map: None,
+            marks: marks::Marks::default(),
             minimap_motion: animate::Motion::default(),
             minimap_frame: None,
             minimap_fade: None,
@@ -685,6 +689,7 @@ impl Codex {
         };
         if !self.expanded {
             self.paint_index(&theme, area, height, surface);
+            self.paint_marks(editor, area, height, surface);
             info_line(surface);
             return;
         }
@@ -1209,6 +1214,25 @@ impl Codex {
         KeyResult::Consumed
     }
 
+    /// The file or the folder under the cursor, on disk; the file of a symbol. None on what the
+    /// repository doesn't hold.
+    pub fn path(&self, editor: &Editor) -> Option<PathBuf> {
+        if self.text.is_some() {
+            // a Folio document, listed beside the folders and files
+            return session::with(editor, |session| {
+                let docs = session.folio_docs.clone()?;
+                let at = self.document(&docs, session.map.as_ref()?)?;
+                Some(docs.entries[at].path.clone())
+            })?;
+        }
+        session::with(editor, |session| {
+            let model = session.model.as_ref()?;
+            let path = model.path(Self::alive(model, self.place.cursor));
+            let path = model.root.join(path);
+            path.exists().then_some(path)
+        })?
+    }
+
     /// `a`: the Archive, its map at the file or the folder of the cursor.
     fn open_archive(&self, editor: &mut Editor) {
         let place = session::with(editor, |session| {
@@ -1341,6 +1365,7 @@ pub fn help(expanded: bool) -> KeyHelp {
                 ("", "a package: into it; a reference: the editor there"),
                 ("0-9", "the item with that number in its section"),
                 ("m", "the minimap on, off"),
+                ("space E L", "the item in the file tree; the file's commits"),
                 ("Esc", "drop the number; up a level; out at the top"),
             ],
         ),

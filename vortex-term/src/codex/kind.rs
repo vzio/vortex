@@ -91,6 +91,11 @@ impl ScreenUi for CodexUi {
         took != Some(true)
     }
 
+    /// The cursor's item, or the file of a symbol.
+    fn place(&self, editor: &Editor, screen: ScreenId) -> Option<std::path::PathBuf> {
+        editor.screens.state::<Codex>(screen)?.path(editor)
+    }
+
     /// Codex keeps its own places: `ga` swaps with the last one, while there is one.
     fn step_back(&self, editor: &mut Editor, screen: ScreenId) -> bool {
         screens::with_state::<Codex, _>(editor, screen, |codex, _| codex.step_back())

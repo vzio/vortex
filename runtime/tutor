@@ -952,7 +952,8 @@
 
  Codex is the book of the repository: its folders, files, types
  and functions. It opens on the Index, three columns of what is
- where, each item numbered from the heaviest (lines, imports)
+ where, each item numbered from the heaviest (lines, imports;
+ what says entry point, such as a main, weighs five times)
  down. The left column is the way down from the repository's
  root to where you are; the middle one the current level (a
  folder's files, a file's symbols and its Bibliography); the
@@ -968,6 +969,9 @@
   V              Codex at the file, on the function under the
                  cursor
   space V        Codex at the file's folder
+
+ The card of a function says its length and its branches: "120
+ loc, 34 branches".
 
  On a Markdown buffer V still shows the rendered page. :codex
  [path] opens it at a file or folder, or at the repository, and
@@ -989,8 +993,15 @@
                  cursor goes along at every digit (digits are
                  numbers here, not counts)
   m              show or hide the minimap
+  space E        the item in the file tree; V there opens Codex
+                 on an entry of the tree
+  space L        the commits that changed the file; Esc comes back
   Esc            back from a half-typed number; else up a level;
                  at the top, leave Codex
+
+ Tests weigh nothing: they come last in their column, with their
+ names faded. [editor.codex] tests says which files and folders
+ are tests.
 
  The Bibliography is what a file or a symbol cites and is cited
  by, as numbered sections after its own children. A file has
@@ -1020,7 +1031,8 @@
 
  :codex-browse [package] opens Codex on a package, or, without
  one, on the file's Dependencies. Changes with reads git's
- newest commits in the background the first time it is needed;
+ newest commits in the background, and what changed often in the
+ last 90 days weighs more: "hot: 41 commits in 90 days".
  [editor.codex] history-commits sets how many (0 turns it off).
 
  Try it: put the cursor on a function and press V. The Index
@@ -1031,10 +1043,17 @@
  package, and Enter on a used part. Below, go into a module of
  Available, then into a type of it, and Enter on a method.
 
+ Files with changes that aren't committed have the letters of the
+ file tree (M, U, A), and the folders that hold them a dot.
+
  The minimap and the Atlas glide: the camera pans and zooms to
  where you move, and the minimap fades between the folder and
  the relations pictures. :set codex.animations.minimap false
  and :set codex.animations.atlas false turn it off.
+
+ Generated and vendored code weighs nothing and comes last in the
+ Index: [editor.codex] generated lists it, and what git's
+ attributes call linguist-generated or linguist-vendored counts.
 
  The expanded view, the Atlas, shows the whole
  repository as cards:

@@ -417,7 +417,7 @@ fn plural(count: u32, noun: &str) -> String {
     }
 }
 
-/// A section of `counts`, most first (then in the Index's order), each labelled with its count.
+/// A section of `counts`, most first (then in the Index's order), what stands aside last, each labelled with its count.
 fn counted(
     graph: &Graph,
     facts: &Facts,
@@ -428,7 +428,7 @@ fn counted(
     let mut items: Vec<NodeId> = counts.keys().copied().collect();
     sort(graph, facts, &mut items);
     // a stable sort keeps the Index's order among equal counts
-    items.sort_by_key(|id| std::cmp::Reverse(counts[id]));
+    items.sort_by_key(|&id| (facts.standing.is_aside(id), std::cmp::Reverse(counts[&id])));
     let labels = counts
         .iter()
         .map(|(&id, &count)| (id, plural(count, noun)))
@@ -569,7 +569,7 @@ fn changes_with(graph: &Graph, facts: &Facts, file: NodeId) -> Section {
 }
 
 /// The symbols (or files) holding references to `id`, grouped by file: the files with the
-/// most references first (then by path), within a file by line. Each says where its first
+/// most references first (then by path), those that stand aside last, within a file by line. Each says where its first
 /// reference is (`line 42`, `3 times, from line 42`); the heading counts the references.
 fn references(graph: &Graph, facts: &Facts, id: NodeId) -> Section {
     struct Holder {
@@ -602,6 +602,7 @@ fn references(graph: &Graph, facts: &Facts, id: NodeId) -> Section {
         })
         .collect();
     files.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.cmp(&b.2)));
+    files.sort_by_key(|&(file, ..)| facts.standing.is_aside(file));
     let mut section = Section::new(SectionKind::References, Vec::new());
     let mut total = 0;
     for (file, _, _) in files {

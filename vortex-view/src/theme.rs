@@ -600,6 +600,12 @@ impl Theme {
         }
     }
 
+    /// What stands aside in Codex's Index: `ui.codex.aside`, else `ui.text.inactive`.
+    pub fn codex_aside(&self) -> Style {
+        self.try_get_exact("ui.codex.aside")
+            .unwrap_or_else(|| self.get("ui.text.inactive"))
+    }
+
     /// The items on the Folio, marked in Codex: `ui.codex.folio`, else `info`, bold.
     pub fn codex_folio(&self) -> Style {
         let style = self

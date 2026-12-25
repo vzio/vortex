@@ -24,28 +24,107 @@ pub struct ExplorerConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default, deny_unknown_fields)]
 pub struct CodexConfig {
-    /// The newest commits of HEAD the Bibliography's "Changes with" counts, walked in the
-    /// background the first time a file's Bibliography shows it; 0 turns it off. Defaults to
+    /// The newest commits of HEAD that are walked, once in the background when the Index opens: for
+    /// what changes often and for the Bibliography's "Changes with"; 0 turns both off. Defaults to
     /// 5000.
     pub history_commits: usize,
+    /// Files and folders that are tests, as patterns of `.gitignore`: they weigh nothing in the
+    /// Index, and come last and faded.
+    pub tests: Vec<String>,
     /// When Codex opens on a repository, start the language servers of the code languages its
     /// scan found, in the background, as opening a file of each would (its configuration, roots
     /// and workspace trust), so that its sections fill without opening a file first. Defaults
     /// to true.
     pub start_servers: bool,
+    /// Files and folders that are generated or vendored, as patterns of `.gitignore`: they weigh
+    /// nothing either, nor do the lockfiles of `[editor.changes]` and what git's attributes call
+    /// generated or vendored.
+    pub generated: Vec<String>,
     /// Codex's animations.
     pub animations: CodexAnimations,
 }
+
+/// The default of `[editor.codex] generated`: what tools say of themselves by a file's name, and the
+/// folders that package managers fill.
+const GENERATED: [&str; 26] = [
+    "vendor/",
+    "node_modules/",
+    "third_party/",
+    "Pods/",
+    "*.pb.go",
+    "*.pb.gw.go",
+    "*.pb.cc",
+    "*.pb.h",
+    "*_pb2.py",
+    "*_pb2.pyi",
+    "*_pb2_grpc.py",
+    "*_pb.js",
+    "*_pb.ts",
+    "*_pb.d.ts",
+    "zz_generated.*",
+    "*_generated.go",
+    "*.gen.go",
+    "*.gen.ts",
+    "*.generated.*",
+    "*.g.cs",
+    "*.g.dart",
+    "*.freezed.dart",
+    "*.designer.cs",
+    "*.min.js",
+    "*.min.css",
+    "*.map",
+];
 
 impl Default for CodexConfig {
     fn default() -> Self {
         Self {
             history_commits: 5000,
+            tests: TESTS.map(String::from).to_vec(),
             start_servers: true,
+            generated: GENERATED.map(String::from).to_vec(),
             animations: CodexAnimations::default(),
         }
     }
 }
+
+/// The default of `[editor.codex] tests`.
+const TESTS: [&str; 35] = [
+    "tests/",
+    "test/",
+    "__tests__/",
+    "__snapshots__/",
+    "testdata/",
+    "tests.rs",
+    "*_test.rs",
+    "*_tests.rs",
+    "*_test.go",
+    "test_*.py",
+    "*_test.py",
+    "tests.py",
+    "conftest.py",
+    "*.test.[jt]s",
+    "*.test.[jt]sx",
+    "*.test.[cm][jt]s",
+    "*.spec.[jt]s",
+    "*.spec.[jt]sx",
+    "*.spec.[cm][jt]s",
+    "*Test.java",
+    "*Tests.java",
+    "*Test.kt",
+    "*_test.c",
+    "*_test.cc",
+    "*_test.cpp",
+    "*_unittest.cc",
+    "*_test.lua",
+    "*_spec.lua",
+    "*_spec.rb",
+    "*_test.rb",
+    "*_test.exs",
+    "*_test.dart",
+    "*Tests.cs",
+    "*Tests.swift",
+    "*Test.php",
+];
 
 /// Codex's animations (fork feature): each `"auto"` (on where
 /// [`crate::animations::fit`] says they belong, as the dashboard's `"auto"`), `true` or `false`.

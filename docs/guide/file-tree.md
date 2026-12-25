@@ -29,7 +29,7 @@ The tree opens in normal mode, where keys move in the tree and act on entries.
 | Key | What it does |
 | --- | --- |
 | `space e` | Opens the tree at the workspace root, with nothing expanded (`toggle_explorer_root`) |
-| `space E` | Opens it expanded down to the file of the current buffer (`toggle_explorer`) |
+| `space E` | Opens it expanded down to the file of the current buffer (`toggle_explorer`), or in Codex to the item under the cursor |
 | `j` `k`, `up` `down`, `C-n` `C-p`, `tab` `S-tab` | Move |
 | `C-d` `C-u`, `pagedown` `pageup` | Move a page |
 | `gg`, `ge` or `G`, `home` `end` | Go to the top or the bottom |
@@ -38,6 +38,7 @@ The tree opens in normal mode, where keys move in the tree and act on entries.
 | `ret` | Expand or collapse a directory; open a file and close the tree |
 | `A-ret` | Open a file and keep the tree open |
 | `C-s`, `C-v` | Open a file in a split below or to the right, and close the tree |
+| `V` | Open [Codex](codex/the-index.md) on the selected entry, and close the tree |
 | `C-t` | Show or hide the preview |
 | `C-y` | Yank the path of the selected entry to the clipboard |
 | `s` | Filter |

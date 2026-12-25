@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use vortex_codex_layout::{Graph, NodeId as GraphId, Unasked};
 
-use super::{EdgeKind, Incomplete, Load, Model, Nested, NodeId, NodeKind, Relation};
+use super::{EdgeKind, History, Incomplete, Load, Model, Nested, NodeId, NodeKind, Relation};
 
 impl Model {
     /// The map's input: every node that isn't gone, and every edge, with ids mapped.
@@ -31,7 +31,33 @@ impl Model {
                 }
             }
         }
+        self.recent_to_graph(&mut graph, &ids);
         (graph, ids)
+    }
+
+    /// How often files and folders changed lately, and when each file last did.
+    fn recent_to_graph(&self, graph: &mut Graph, ids: &HashMap<NodeId, GraphId>) {
+        for (id, &commits) in &self.recent {
+            if let Some(&id) = ids.get(id) {
+                graph.set_recent(id, commits);
+            }
+        }
+        for (id, &time) in &self.touched {
+            if let Some(&id) = ids.get(id) {
+                graph.set_age(id, vortex_stdx::time::format_relative_time(time, 0));
+            }
+        }
+        // what the walk didn't come to is older than it, when there is more: that much is known
+        if let History::Done {
+            walked, cut: true, ..
+        } = self.history
+        {
+            for file in self.files().filter(|file| !self.touched.contains_key(file)) {
+                if let Some(&id) = ids.get(&file) {
+                    graph.set_age(id, format!("not in the last {walked} commits"));
+                }
+            }
+        }
     }
 
     /// The edges of what symbols relate to, bound now (a place to the innermost symbol around
@@ -198,9 +224,12 @@ impl Model {
                 other => graph.set_incomplete(new, other.is_some()),
             }
             graph.set_detail(new, node.detail.clone());
+            graph.set_branches(new, node.branches);
             graph.set_public(new, node.public);
             graph.set_bytes(new, node.bytes);
+            graph.set_tests(new, node.tests);
             graph.set_sites(new, node.sites.unwrap_or(0));
+            graph.set_entry(new, node.entry);
             graph.set_callable(
                 new,
                 matches!(node.kind, NodeKind::Member { callable: true }),
@@ -209,6 +238,7 @@ impl Model {
             graph.set_unscanned(new, node.nested == Nested::Unscanned);
             graph.set_interface(new, node.interface);
             graph.set_what(new, node.what);
+            graph.set_aside(new, node.aside || self.generated.contains(&child));
             ids.insert(child, new);
             self.add_to_graph(child, new, unresolved, graph, ids);
         }

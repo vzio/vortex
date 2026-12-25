@@ -1,5 +1,4 @@
-//! The files each commit of HEAD's history changed, newest first: what Codex's change coupling
-//! counts.
+//! The files each commit of HEAD's history changed, newest first: what Codex counts in it.
 
 use std::path::{Path, PathBuf};
 
@@ -9,6 +8,7 @@ use gix::revision::walk::Sorting;
 use gix::traverse::commit::simple::CommitTimeOrder;
 
 use super::open_repo;
+use crate::{CommitFiles, HistoryWalked};
 
 /// HEAD's id, in hex.
 pub fn head_id(cwd: &Path, trust_full: bool) -> Result<String> {
@@ -16,38 +16,40 @@ pub fn head_id(cwd: &Path, trust_full: bool) -> Result<String> {
     Ok(repo.head_id()?.detach().to_string())
 }
 
-/// Calls `f` with the paths (relative to the working tree) each commit reachable from HEAD
-/// changed, newest first, for at most `most` commits; merge commits are skipped (their changes
-/// are their parents'), and so are those where a shallow clone is cut. Stops when `f` returns `false`. Returns HEAD's id, in hex, and the
-/// working tree the paths are relative to.
+/// Calls `f` with what each commit reachable from HEAD changed, newest first, for at most `most`
+/// commits. Merge commits are skipped (their changes are their parents'), and so are those where a
+/// shallow clone is cut: what they changed isn't known. Stops when `f` returns `false`.
 pub fn for_each_commit_files(
     cwd: &Path,
     trust_full: bool,
     most: usize,
-    mut f: impl FnMut(Vec<PathBuf>) -> bool,
-) -> Result<(String, PathBuf)> {
+    mut f: impl FnMut(CommitFiles<'_>) -> bool,
+) -> Result<HistoryWalked> {
     let repo = open_repo(cwd, trust_full)?.to_thread_local();
     let workdir = repo
         .workdir()
         .ok_or_else(|| anyhow::anyhow!("no working tree"))?
         .to_path_buf();
     let head = repo.head_id()?.detach();
+    let newest = repo.head_commit()?.time()?.seconds;
+    let shallow: std::collections::HashSet<gix::ObjectId> = repo
+        .shallow_commits()?
+        .map(|commits| commits.iter().copied().collect())
+        .unwrap_or_default();
+    let mut seen = 0;
     let walk = repo
         .rev_walk([head])
         .sorting(Sorting::ByCommitTime(CommitTimeOrder::NewestFirst))
         .all()?;
     let empty = repo.empty_tree();
-    // where a shallow clone is cut: what these commits changed can't be known
-    let cut: Vec<gix::ObjectId> = repo
-        .shallow_commits()?
-        .map(|commits| commits.iter().copied().collect())
-        .unwrap_or_default();
     for info in walk.take(most) {
         let info = info?;
-        if info.parent_ids.len() > 1 || cut.contains(&info.id) {
+        seen += 1;
+        if info.parent_ids.len() > 1 || shallow.contains(&info.id) {
             continue;
         }
         let commit = info.object()?;
+        let time = commit.time()?.seconds;
         let tree = commit.tree()?;
         let parent_tree = match info.parent_ids.first() {
             Some(parent) => repo.find_commit(*parent)?.tree()?,
@@ -62,9 +64,19 @@ pub fn for_each_commit_files(
             .collect();
         files.sort();
         files.dedup();
-        if !f(files) {
+        let commit = CommitFiles {
+            newest,
+            time,
+            files,
+            workdir: &workdir,
+        };
+        if !f(commit) {
             break;
         }
     }
-    Ok((head.to_string(), workdir))
+    Ok(HistoryWalked {
+        head: head.to_string(),
+        workdir,
+        cut: seen == most || !shallow.is_empty(),
+    })
 }

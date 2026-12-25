@@ -177,6 +177,22 @@ impl Model {
         self.commits = commits;
     }
 
+    /// What the walk of the history counted, its paths relative to `workdir`.
+    pub fn set_recent(&mut self, recent: &crate::recent::Recent, workdir: &Path) {
+        fn known<T: Copy>(
+            model: &Model,
+            counts: &HashMap<PathBuf, T>,
+            workdir: &Path,
+        ) -> HashMap<NodeId, T> {
+            let counts = counts.iter();
+            counts
+                .filter_map(|(path, &count)| Some((model.find(&workdir.join(path))?, count)))
+                .collect()
+        }
+        self.recent = known(self, &recent.commits, workdir);
+        self.touched = known(self, &recent.touched, workdir);
+    }
+
     /// The symbols of a file, depth first, in their order in the file.
     pub fn symbols(&self, file: NodeId) -> Vec<NodeId> {
         let mut out = Vec::new();

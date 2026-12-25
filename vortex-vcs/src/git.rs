@@ -34,6 +34,7 @@ mod summary_test;
 mod test;
 
 pub mod archive;
+mod attributes;
 pub mod blame;
 mod details;
 mod file_history;
@@ -45,6 +46,7 @@ pub mod summary;
 mod today;
 mod trail;
 
+pub use attributes::set_aside;
 pub use details::commit_details;
 pub use file_history::for_each_file_commit;
 pub use history::{for_each_commit_files, head_id};

@@ -687,9 +687,11 @@ See [Codex](../guide/codex/README.md).
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `history-commits` | integer | `5000` | The newest commits that the Bibliography's "Changes with" counts. `0` turns it off |
+| `history-commits` | integer | `5000` | The newest commits that Codex reads, for the Bibliography's "Changes with" and for [what changes often](../guide/codex/the-index.md#what-changes-often). `0` turns both off |
 | `start-servers` | boolean | `true` | Starts the language servers of the repository's code languages when Codex opens |
+| `tests` | list of strings | `["tests/", "test/", "__tests__/", "__snapshots__/", "testdata/", "tests.rs", "*_test.rs", "*_tests.rs", "*_test.go", "test_*.py", "*_test.py", "tests.py", "conftest.py", "*.test.[jt]s", "*.test.[jt]sx", "*.test.[cm][jt]s", "*.spec.[jt]s", "*.spec.[jt]sx", "*.spec.[cm][jt]s", "*Test.java", "*Tests.java", "*Test.kt", "*_test.c", "*_test.cc", "*_test.cpp", "*_unittest.cc", "*_test.lua", "*_spec.lua", "*_spec.rb", "*_test.rb", "*_test.exs", "*_test.dart", "*Tests.cs", "*Tests.swift", "*Test.php"]` | Files and folders that are tests, as patterns of `.gitignore`: they [weigh nothing](../guide/codex/the-index.md#tests) in the Index |
 | `animations` | table | `see below` | The opening book, camera movements and the play of the Archive: see [`[editor.codex.animations]`](#editorcodexanimations) |
+| `generated` | list of strings | `["vendor/", "node_modules/", "third_party/", "Pods/", "*.pb.go", "*.pb.gw.go", "*.pb.cc", "*.pb.h", "*_pb2.py", "*_pb2.pyi", "*_pb2_grpc.py", "*_pb.js", "*_pb.ts", "*_pb.d.ts", "zz_generated.*", "*_generated.go", "*.gen.go", "*.gen.ts", "*.generated.*", "*.g.cs", "*.g.dart", "*.freezed.dart", "*.designer.cs", "*.min.js", "*.min.css", "*.map"]` | Files and folders that are generated or vendored, as patterns of `.gitignore`: they [weigh nothing](../guide/codex/the-index.md#generated-and-vendored-code) in the Index. The lockfiles of [`[editor.changes]`](#editorchanges) count too |
 
 ## `[editor.codex.animations]`
 

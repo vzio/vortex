@@ -226,6 +226,12 @@ pub trait ScreenUi: Sync {
         None
     }
 
+    /// The file or the folder under its cursor: the commands that show the buffer's file elsewhere
+    /// (in the file tree, its history) show that one.
+    fn place(&self, _editor: &Editor, _screen: ScreenId) -> Option<std::path::PathBuf> {
+        None
+    }
+
     /// `ga` in it: goes to its own last place, if it keeps places and there is one.
     fn step_back(&self, _editor: &mut Editor, _screen: ScreenId) -> bool {
         false
@@ -669,6 +675,12 @@ pub fn split(editor: &mut Editor, layout: Layout) -> bool {
 pub fn file(editor: &Editor) -> Option<(ScreenId, &'static dyn ScreenFile)> {
     let (screen, ui) = focused_window(editor)?;
     Some((screen, ui.file()?))
+}
+
+/// The file or the folder under the focused screen's cursor ([`ScreenUi::place`]).
+pub fn place(editor: &Editor) -> Option<std::path::PathBuf> {
+    let (screen, ui) = focused_window(editor)?;
+    ui.place(editor, screen)
 }
 
 /// The file the open screen `screen` shows and writes itself.

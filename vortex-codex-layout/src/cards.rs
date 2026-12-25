@@ -20,6 +20,7 @@ use std::collections::HashMap;
 
 use crate::graph::{EdgeKind, Graph, Kind, NodeId, SymbolKind};
 use crate::layout::{Layout, Rect};
+use crate::standing::Standing;
 use crate::zoom::{Camera, Weights};
 
 /// The mark of a blip, and of a block before its line.
@@ -70,6 +71,8 @@ pub struct Facts {
     /// The weights of the Atlas's cards that don't depend on its focus, counted once
     /// per graph ([`Weights::refocused`], [`Weights::around`]).
     pub weights: Weights,
+    /// How much each node weighs in the Index, and what stands aside.
+    pub standing: Standing,
 }
 
 /// Edge indices grouped by one end.
@@ -120,6 +123,7 @@ impl Facts {
             to: Links::new(graph, |edge| edge.to),
             cycles: crate::cycles::Cycles::new(graph),
             weights: Weights::default(),
+            standing: Standing::default(),
         };
         for edge in graph.edges() {
             let (ins, outs) = match edge.kind {
@@ -134,6 +138,7 @@ impl Facts {
             });
         }
         facts.weights = weights;
+        facts.standing = Standing::new(graph, &facts.imports_in);
         facts
     }
 
@@ -231,8 +236,9 @@ pub fn title(graph: &Graph, id: NodeId) -> String {
     name
 }
 
-/// Children of `id` of a kind, with their lines of code, heaviest first.
-fn heaviest(graph: &Graph, id: NodeId) -> Vec<(NodeId, u64)> {
+/// The folders and files of `id` with their lines of code, heaviest first, those that stand aside
+/// last.
+fn heaviest(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<(NodeId, u64)> {
     let mut children: Vec<(NodeId, u64)> = graph
         .node(id)
         .children
@@ -240,9 +246,10 @@ fn heaviest(graph: &Graph, id: NodeId) -> Vec<(NodeId, u64)> {
         .filter(|&&child| matches!(graph.node(child).kind, Kind::Folder | Kind::File))
         .map(|&child| (child, lines_of(graph, child)))
         .collect();
-    children.sort_by(|a, b| {
-        b.1.cmp(&a.1)
-            .then_with(|| graph.node(a.0).name.cmp(&graph.node(b.0).name))
+    let standing = &facts.standing;
+    children.sort_by_key(|&(child, lines)| {
+        let weight = std::cmp::Reverse((standing.weight(child), lines));
+        (standing.is_aside(child), weight, &graph.node(child).name)
     });
     children
 }
@@ -284,7 +291,7 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
             if loc > 0 {
                 lines.push(format!("{} loc", count(loc)));
             }
-            for (child, loc) in heaviest(graph, id).into_iter().take(MAX_LINES) {
+            for (child, loc) in heaviest(graph, facts, id).into_iter().take(MAX_LINES) {
                 if loc == 0 {
                     break;
                 }
@@ -367,7 +374,7 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
             }
             // a constant or a field says its type; without one, its lines
             if node.lines > 1 || (node.detail.is_none() && !node.callable) {
-                lines.push(format!("{} loc", count(node.lines as u64)));
+                lines.push(length(graph, id));
             }
         }
         Kind::Dependency => {
@@ -470,6 +477,18 @@ pub fn kind_and_lines(graph: &Graph, id: NodeId) -> String {
         "" => lines,
         what => format!("{what}, {lines}"),
     }
+}
+
+/// A symbol's lines, and of a function how many ways there are through it, its branches and one
+/// more: `120 loc, 34 branches`. The branches only where the language's query counts them.
+pub fn length(graph: &Graph, id: NodeId) -> String {
+    let node = graph.node(id);
+    let mut length = format!("{} loc", count(node.lines as u64));
+    if let Some(branches) = node.branches.filter(|_| node.callable) {
+        let branches = plural(branches as u64 + 1, "branch", "branches");
+        length += &format!(", {branches}");
+    }
+    length
 }
 
 /// A block's one line: the name and the one thing that says most of it.

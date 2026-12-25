@@ -115,6 +115,9 @@ pub(super) fn commit_picker(cx: &mut Context) {
 }
 
 pub(super) fn line_history(cx: &mut Context) {
+    if let Some(place) = crate::screens::place(cx.editor) {
+        return line_history::open_place(cx.editor, cx.jobs, place);
+    }
     if let Some(picker) = line_history::open(cx.editor) {
         cx.push_layer(Box::new(overlaid(picker)));
     }

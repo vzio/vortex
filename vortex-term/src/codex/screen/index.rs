@@ -26,7 +26,7 @@
 //! - **Asked on demand**: the symbols of what the columns show, the callers and calls of the
 //!   functions shown (the focus's, the cursor's, then the middle column's nearest the cursor),
 //!   the Bibliography's relations of the focus and the cursor (implementations, definitions,
-//!   references), the history when a file's Bibliography shows, and every file's imports in the
+//!   references), the history once, and every file's imports in the
 //!   background (they weigh).
 //! - **Folio documents** (see docs/guide/codex/folio-documents.md): read as text when the Index
 //!   first draws and again after `session::folio_docs_changed` (a save of one, the disk looked at
@@ -339,7 +339,14 @@ impl Codex {
             };
             session.folio_docs = Some(Arc::new(Documents::read(&session.root, &open)));
         }
+        // it weighs: the order waits for its last 90 days, but the first map doesn't
+        if session.map.is_some() {
+            session.want_history();
+        }
         let docs = session.folio_docs.clone().unwrap_or_default();
+        if session.map.is_some() {
+            self.marks.update(&self.root, session.looks, editor);
+        }
         let runs = store::of(editor);
         let version = session.version;
         let asked = session.epoch();
@@ -559,7 +566,16 @@ impl Codex {
             }
             None => hovered
                 .map(|(_, cursor)| {
-                    let said = describe(&map.graph, &map.facts, cursor);
+                    let mut said = describe(&map.graph, &map.facts, cursor);
+                    let node = map.graph.node(cursor);
+                    let path = map.graph.path(cursor);
+                    if node.kind == Kind::File && node.lines > 0 {
+                        let path = model.root.join(path);
+                        if let Some(missing) = super::marks::missing_server(editor, session, &path)
+                        {
+                            said = format!("{said} · {missing}");
+                        }
+                    }
                     match docs.mentioning(&map.graph.path(cursor)).len() {
                         0 => said,
                         count => format!("{said} · {}", layout::in_folios(count)),
@@ -581,7 +597,7 @@ impl Codex {
             .is_some_and(|(_, place, _)| place.focus == self.place.focus);
         if self.settle.order.is_none() && planned {
             let under = model.root.join(model.path(self.place.focus));
-            if !session.weights_in() || session.pending_under(&under) {
+            if !session.order_in() || session.pending_under(&under) {
                 self.settle.wait = None;
             } else {
                 let wait = *self.settle.wait.get_or_insert(version + behind);
@@ -591,13 +607,6 @@ impl Codex {
             }
         }
 
-        // the history, the first time a file's Bibliography shows
-        let file_shown = [self.place.focus, Self::alive(model, self.place.cursor)]
-            .iter()
-            .any(|&id| matches!(model.node(id).kind, NodeKind::File { .. }));
-        if file_shown {
-            session.want_history();
-        }
         // what packages offer, once its section shows
         let index = self.index.as_ref().map(|(_, _, index)| index);
         for id in available::shown(index?, session.map.as_ref()?) {
@@ -1011,7 +1020,7 @@ impl Codex {
     }
 
     /// The document the cursor is on, if it is on one: its index among `docs`.
-    fn document(&self, docs: &Documents, map: &Map) -> Option<usize> {
+    pub(super) fn document(&self, docs: &Documents, map: &Map) -> Option<usize> {
         let (focus, _, index) = self.text?;
         let focus = map.to_graph.get(&focus)?;
         documents_below(docs, &map.graph, *focus)

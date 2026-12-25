@@ -178,6 +178,8 @@ pub struct Node {
     pub kind: Kind,
     /// What a symbol is (unknown for anything else, and for a symbol whose source didn't say).
     pub what: SymbolKind,
+    /// A function's branches, when they are counted.
+    pub branches: Option<u32>,
     /// Its own name: a path segment, a symbol's name.
     pub name: String,
     pub parent: Option<NodeId>,
@@ -194,11 +196,15 @@ pub struct Node {
     /// A code file's import sites as tree-sitter counts them: its links out, known before any
     /// language server answers.
     pub sites: u32,
+    /// How many of a code file's lines are tests: they don't weigh.
+    pub tests: u32,
     /// Whether a symbol is public (`pub`, `export`, a capitalised Go name), from the tags
     /// query's `@public` captures; `None` when its language's query doesn't say.
     pub public: Option<bool>,
     /// A function or method: it has callers and callees.
     pub callable: bool,
+    /// A file or a function where the program starts: it weighs more.
+    pub entry: bool,
     /// With `incomplete`: how many sites (imports, calls) tree-sitter saw that the server
     /// resolved to nothing; 0 when unknown.
     pub missing: u32,
@@ -212,9 +218,17 @@ pub struct Node {
     /// A file's commits in the history's window, when it is coupled to another (see
     /// [`EdgeKind::ChangesWith`]).
     pub commits: u32,
+    /// The commits that changed a file, or something in a folder, in the last 90 days of the
+    /// history.
+    pub recent: u32,
+    /// When a file last changed, in words: `2 days ago`. Empty while unknown.
+    pub age: String,
     /// It isn't there now, though it has its place: a file at a commit before it was made, in the
     /// Archive ([`Graph::show`]). Not drawn, and not among its parent's children.
     pub absent: bool,
+    /// It is not what the repository is about: it weighs nothing, and comes last and faded with
+    /// everything in it ([`crate::standing`]).
+    pub aside: bool,
     /// A package, or something in one: what it offers from outside, in its order
     /// ([`Graph::offer`]). Not its children: they are no place on the map.
     pub offers: Vec<NodeId>,
@@ -277,6 +291,7 @@ impl Graph {
             nodes: vec![Node {
                 kind: Kind::Repo,
                 what: SymbolKind::Unknown,
+                branches: None,
                 name: name.to_string(),
                 parent: None,
                 children: Vec::new(),
@@ -285,14 +300,19 @@ impl Graph {
                 detail: None,
                 bytes: 0,
                 sites: 0,
+                tests: 0,
                 public: None,
                 callable: false,
+                entry: false,
                 missing: 0,
                 unscanned: false,
                 interface: false,
                 unasked: Unasked::default(),
                 commits: 0,
+                recent: 0,
+                age: String::new(),
                 absent: false,
+                aside: false,
                 offers: Vec::new(),
                 offered: None,
             }],
@@ -316,6 +336,7 @@ impl Graph {
         self.nodes.push(Node {
             kind,
             what: SymbolKind::Unknown,
+            branches: None,
             name: name.to_string(),
             parent: Some(parent),
             children: Vec::new(),
@@ -324,14 +345,19 @@ impl Graph {
             detail: None,
             bytes: 0,
             sites: 0,
+            tests: 0,
             public: None,
             callable: false,
+            entry: false,
             missing: 0,
             unscanned: false,
             interface: false,
             unasked: Unasked::default(),
             commits: 0,
+            recent: 0,
+            age: String::new(),
             absent: false,
+            aside: false,
             offers: Vec::new(),
             offered: None,
         });
@@ -487,6 +513,10 @@ impl Graph {
         edge.line = Some(edge.line.map_or(line, |first| first.min(line)));
     }
 
+    pub fn set_branches(&mut self, id: NodeId, branches: Option<u32>) {
+        self.nodes[id.index()].branches = branches;
+    }
+
     pub fn set_what(&mut self, id: NodeId, what: SymbolKind) {
         self.nodes[id.index()].what = what;
     }
@@ -497,6 +527,18 @@ impl Graph {
 
     pub fn set_commits(&mut self, id: NodeId, commits: u32) {
         self.nodes[id.index()].commits = commits;
+    }
+
+    pub fn set_recent(&mut self, id: NodeId, recent: u32) {
+        self.nodes[id.index()].recent = recent;
+    }
+
+    pub fn set_age(&mut self, id: NodeId, age: String) {
+        self.nodes[id.index()].age = age;
+    }
+
+    pub fn set_aside(&mut self, id: NodeId, aside: bool) {
+        self.nodes[id.index()].aside = aside;
     }
 
     pub fn set_incomplete(&mut self, id: NodeId, incomplete: bool) {
@@ -513,12 +555,20 @@ impl Graph {
         self.nodes[id.index()].incomplete |= missing > 0;
     }
 
+    pub fn set_entry(&mut self, id: NodeId, entry: bool) {
+        self.nodes[id.index()].entry = entry;
+    }
+
     pub fn set_bytes(&mut self, id: NodeId, bytes: u64) {
         self.nodes[id.index()].bytes = bytes;
     }
 
     pub fn set_sites(&mut self, id: NodeId, sites: u32) {
         self.nodes[id.index()].sites = sites;
+    }
+
+    pub fn set_tests(&mut self, id: NodeId, tests: u32) {
+        self.nodes[id.index()].tests = tests;
     }
 
     pub fn set_public(&mut self, id: NodeId, public: Option<bool>) {
@@ -642,7 +692,7 @@ impl Graph {
     ///
     /// Folders come from the files' paths; a file's lines may be followed by its size in bytes
     /// and its import sites (`120/4100/7`); the flags are `?` possibly incomplete (`?3`: 3 sites missing), `+` public, `-` not public, `f`
-    /// callable; a node's detail comes after its flags.
+    /// callable, `x` aside; a node's detail comes after its flags.
     pub fn to_text(&self) -> String {
         let mut text = format!("repo\t{}\n", self.node(Self::ROOT).name);
         for (id, node) in self.nodes().skip(1) {
@@ -666,6 +716,9 @@ impl Graph {
             }
             if node.interface {
                 flags.push('i');
+            }
+            if node.aside {
+                flags.push('x');
             }
             if node.commits > 0 {
                 let _ = write!(flags, "#{}", node.commits);
@@ -780,6 +833,7 @@ impl Graph {
                     graph.set_missing(id, missing.parse().unwrap_or(0));
                     graph.set_callable(id, flags.contains('f'));
                     graph.set_interface(id, flags.contains('i'));
+                    graph.set_aside(id, flags.contains('x'));
                     graph.set_commits(id, number_after(flags, '#').unwrap_or(0));
                     graph.set_public(
                         id,
@@ -856,6 +910,7 @@ mod tests {
         graph.edge(run, b, EdgeKind::Calls, 2, true);
         graph.edge(a, serde, EdgeKind::Imports, 1, false);
         graph.set_interface(t, true);
+        graph.set_aside(readme, true);
         graph.set_commits(b, 12);
         graph.edge(b, a, EdgeKind::ChangesWith, 7, false);
         graph.edge_at(b, run, EdgeKind::References, 1, 40);

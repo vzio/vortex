@@ -37,6 +37,7 @@ A preview beside the list shows the hunk of the selected commit that changed the
 | `space L`, `:line-history` | The history of the cursor's line, or of the selected lines |
 | `space L` with every line selected (`%`) | The file history |
 | `:file-history` | The file history, whatever is selected |
+| `space L`, `:line-history` or `:file-history` in [Codex](../codex/the-index.md) | The file history of the file under the cursor |
 | `%` in either history | The other one |
 
 With several selections, the lines of all of them are followed. The command for a key binding is

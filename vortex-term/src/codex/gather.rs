@@ -187,13 +187,16 @@ pub enum Message {
     Done(Job, u64),
     /// What a level of a package offers, so far (see [`vortex_codex::available`]).
     Offered(vortex_codex::model::Offers),
+    /// The files that git's attributes call generated or vendored.
+    Generated(Vec<PathBuf>),
     /// The map, made again from the model in the background.
     Built(Box<super::session::Map>),
     /// The history walk is this many commits in.
     Walking(usize),
-    /// The history walk is done: the coupling, HEAD's id and the working tree its paths are
-    /// relative to; or why there is no history.
-    Walked(Box<Result<(vortex_codex::coupling::Coupling, String, PathBuf), String>>),
+    /// The history walk is past the last 90 days, with its paths' working tree: what weighs is in.
+    Recent(Box<(vortex_codex::recent::Recent, PathBuf)>),
+    /// The history walk is done, or why there is no history.
+    Walked(Box<Result<super::session::Walked, String>>),
     /// HEAD moved since the history was walked.
     HeadMoved,
 }
@@ -287,8 +290,8 @@ impl Gather {
             anyhow::ensure!(!symbols.is_empty(), LOADING);
             return Ok(symbols);
         }
-        if let Some(public) = sites.as_ref().and_then(|sites| sites.public.as_ref()) {
-            vortex_codex::syntax::mark_public(&mut symbols, public);
+        if let Some(sites) = &sites {
+            sites.mark(&mut symbols);
         }
         Ok(symbols)
     }
@@ -867,10 +870,8 @@ mod tests {
             callable: children.is_empty(),
             span: Span::default(),
             name_at: (0, 0),
-            detail: None,
-            public: None,
-            interface: false,
             children,
+            ..Symbol::default()
         }
     }
 

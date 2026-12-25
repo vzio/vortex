@@ -17,11 +17,14 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 pub use offers::{Holder, Offer, Offering, Offers, Spot};
 pub use vortex_codex_layout::EdgeKind;
 use vortex_codex_layout::{Kind as GraphKind, SymbolKind};
+
+use crate::rules::Rules;
 
 mod access;
 mod apply;
@@ -108,6 +111,8 @@ pub struct Node {
     pub detail: Option<String>,
     /// A symbol's visibility, when known (see [`Symbol::public`]).
     pub public: Option<bool>,
+    /// A function's branches, as tree-sitter counts them.
+    pub branches: Option<u32>,
     /// A file's size on disk (what a file without lines of code shows).
     pub bytes: u64,
     pub incomplete: Option<Incomplete>,
@@ -119,11 +124,19 @@ pub struct Node {
     /// captures): its links out before, and without, a language server; `None` until counted
     /// (and again once the file changes).
     pub sites: Option<u32>,
+    /// The program starts there, as the language's tags query says: a function, or a code file,
+    /// counted with its sites.
+    pub entry: bool,
     /// A trait or an interface (the server's symbol kind says so): it has implementations, and
     /// so do its methods.
     pub interface: bool,
     /// What a symbol is (a module, a constant...), kept when it becomes a type for its members.
     pub what: SymbolKind,
+    /// The settings' patterns name it: it stands aside ([`crate::rules`]).
+    pub aside: bool,
+    /// How many of a code file's lines are tests, as tree-sitter counts them with its sites; the
+    /// last count until it is counted again. A symbol that is a test stands aside.
+    pub tests: u32,
 }
 
 /// Whether a folder holds another repository (a submodule, or a repository cloned inside this
@@ -226,7 +239,7 @@ pub struct Caller {
 }
 
 /// A symbol of a file, as a server (or the tags query) gives it, with its members.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Symbol {
     pub name: String,
     /// What it is, as the server's symbol kind or the tags query's capture says (`container`
@@ -234,15 +247,21 @@ pub struct Symbol {
     pub what: SymbolKind,
     pub container: bool,
     pub callable: bool,
+    /// A function's branches, when the language's tags query counts them (`@branch`).
+    pub branches: Option<u32>,
     pub span: Span,
     /// Its name's position: where to ask the server about it.
     pub name_at: (u32, u32),
     pub detail: Option<String>,
+    /// The program starts there, when the language's tags query says (`@entry`).
+    pub entry: bool,
     /// Whether it is visible outside its file or module (`pub`, exported, capitalized...), when
     /// the language's tags query says (`@public`).
     pub public: Option<bool>,
     /// A trait or an interface (`SymbolKind::INTERFACE`).
     pub interface: bool,
+    /// A test, or a module of tests, when the language's tags query says (`@test`).
+    pub test: bool,
     pub children: Vec<Symbol>,
 }
 
@@ -328,8 +347,12 @@ pub enum History {
     NotAsked,
     /// Under way: how many commits so far.
     Walking { walked: usize },
-    /// Done, over `walked` commits from HEAD at `head`.
-    Done { walked: usize, head: String },
+    /// Done, over `walked` commits from HEAD at `head`; `cut` when there may be older ones.
+    Done {
+        walked: usize,
+        head: String,
+        cut: bool,
+    },
     /// No history (no repository, no git support).
     Failed(String),
 }
@@ -510,6 +533,15 @@ pub struct Model {
     history: History,
     coupled: HashMap<NodeId, Vec<(NodeId, u32)>>,
     commits: HashMap<NodeId, u32>,
+    /// Each file's and folder's commits in the last 90 days of the history, and when each file
+    /// last changed ([`crate::recent`]).
+    recent: HashMap<NodeId, u32>,
+    touched: HashMap<NodeId, i64>,
+
+    /// Which files and folders stand aside by their paths.
+    rules: Arc<Rules>,
+    /// The files that git's attributes call generated or vendored: they stand aside.
+    generated: std::collections::HashSet<NodeId>,
 }
 
 /// Where to ask for the docs of a used part of a package: a site in a file of the repository

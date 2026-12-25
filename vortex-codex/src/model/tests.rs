@@ -19,10 +19,7 @@ fn member(name: &str, start: u32, end: u32) -> Symbol {
         callable: true,
         span: span(start, end),
         name_at: (start, 3),
-        detail: None,
-        public: None,
-        interface: false,
-        children: Vec::new(),
+        ..Symbol::default()
     }
 }
 
@@ -661,6 +658,7 @@ fn coupled_files_become_edges_with_their_commits() {
     model.set_history(History::Done {
         walked: 5,
         head: "abc".into(),
+        cut: false,
     });
     let (graph, ids) = model.graph();
     let a = ids[&model.file(Path::new("src/a.rs")).unwrap()];
@@ -683,6 +681,36 @@ fn coupled_files_become_edges_with_their_commits() {
             .count(),
         2
     );
+}
+
+#[test]
+fn the_history_says_how_often_files_change_and_when_they_last_did() {
+    let mut model = model();
+    let mut recent = crate::recent::Recent::default();
+    let day = 24 * 60 * 60;
+    let year = 365 * day;
+    recent.add(&[PathBuf::from("src/a.rs")], year, year, 2);
+    recent.add(&[PathBuf::from("src/a.rs")], year - day, year, 2);
+    model.set_recent(&recent, Path::new("/repo"));
+    let done = |cut| History::Done {
+        walked: 2,
+        head: "abc".into(),
+        cut,
+    };
+    model.set_history(done(false));
+    let node = |model: &Model, path: &str| {
+        let (graph, ids) = model.graph();
+        graph
+            .node(ids[&model.find(Path::new(path)).unwrap()])
+            .clone()
+    };
+    assert_eq!(node(&model, "src/a.rs").recent, 2);
+    assert_eq!(node(&model, "src").recent, 2);
+    assert!(node(&model, "src/a.rs").age.ends_with(" years ago"));
+    // a file without a commit says nothing, or how far the walk went when there is more
+    assert_eq!(node(&model, "src/b.rs").age, "");
+    model.set_history(done(true));
+    assert_eq!(node(&model, "src/b.rs").age, "not in the last 2 commits");
 }
 
 #[test]

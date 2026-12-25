@@ -661,6 +661,7 @@ the foreground of the others.
 | `ui.codex.tint.4` | The fourth | `constant` |
 | `ui.codex.tint.5` | The fifth | `namespace` |
 | `ui.codex.tint.6` | The sixth | `constant.numeric` |
+| `ui.codex.aside` | Names of what stands aside in [the Index](../guide/codex/the-index.md) | `ui.text.inactive` |
 | `ui.codex.folio` | Items that are on the Folio; bold | `info` |
 | `ui.codex.mine` | Relations that you wrote in a [Folio document](../guide/codex/folio-documents.md) | `hint` |
 | `ui.codex.new` | What is new since the document was pinned | `diff.plus` |

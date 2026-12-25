@@ -17,6 +17,7 @@
 //!   view): tree lines and cards, belonging only. No import or call lines: connections belong
 //!   to the Folio.
 //! - [`index`]: the Index, columns of a folder's (or a file's) children, numbered by weight.
+//! - [`standing`]: how much each node weighs, and what stands aside.
 //! - [`navigate`]: the cursor's moves between cards, and the info line.
 //! - [`block`]: a Folio diagram as text, the body of a ```` ```codex ```` block in a Folio
 //!   document.
@@ -36,6 +37,7 @@ pub mod minimap;
 pub mod navigate;
 pub mod render;
 pub mod sections;
+pub mod standing;
 pub mod zoom;
 
 pub use cards::{Card, Facts, Form, Placement};

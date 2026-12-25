@@ -3,13 +3,11 @@
 use crate::cards::{self, Facts, NOT_SCANNED};
 use crate::graph::{Graph, Kind, NodeId};
 
-/// A node's weight: its lines of code plus its links out and in, with everything under it.
-/// Links out are its import sites as tree-sitter counts them (known at once); links in are its
-/// importers from outside it, as the language servers resolve the repository's imports (they
-/// arrive in the background, and the order settles once they have).
-pub fn weight(graph: &Graph, facts: &Facts, id: NodeId) -> u64 {
-    let (importers, _) = facts.imports(id);
-    graph.total_lines(id) + graph.total_sites(id) + importers as u64
+/// A node's weight, with everything under it ([`crate::standing`]). Links out are import sites as
+/// tree-sitter counts them; links in are importers, as the language servers resolve the
+/// repository's imports: they arrive in the background, and the order settles once they have.
+pub fn weight(facts: &Facts, id: NodeId) -> u64 {
+    facts.standing.weight(id)
 }
 
 /// Folders, then files, then symbols.
@@ -34,18 +32,22 @@ pub fn items_of(graph: &Graph, id: NodeId) -> Vec<NodeId> {
 }
 
 /// `ids` in the Index's order: folders, files, then symbols, each heaviest first, then the
-/// largest on disk, then by name.
+/// largest on disk, then by name. What stands aside comes after everything else, the longest
+/// first.
 pub fn sort(graph: &Graph, facts: &Facts, ids: &mut [NodeId]) {
     use std::cmp::Reverse;
-    type Key<'a> = (u8, Reverse<u64>, Reverse<u64>, &'a str, NodeId);
+    type Key<'a> = (bool, u8, Reverse<[u64; 3]>, &'a str, NodeId);
+    let standing = &facts.standing;
     let mut keyed: Vec<Key> = ids
         .iter()
         .map(|&id| {
             let node = graph.node(id);
+            let aside = standing.is_aside(id);
+            let lines = if aside { standing.lines(id) } else { 0 };
             (
+                aside,
                 kind_rank(node.kind),
-                Reverse(weight(graph, facts, id)),
-                Reverse(node.bytes),
+                Reverse([weight(facts, id), lines, node.bytes]),
                 node.name.as_str(),
                 id,
             )
@@ -90,6 +92,9 @@ fn plural(n: u64, one: &str, many: &str) -> String {
     format!("{} {}", cards::count(n), if n == 1 { one } else { many })
 }
 
+/// What the card of a file or a function says where the program starts.
+const ENTRY: &str = "entry point";
+
 /// A compact card's one line: the most useful facts of a node. A folder: its folders, files
 /// and lines of code; a code file: its lines of code, functions and types; a data file: its
 /// size; a type: its methods and lines; a function: its lines and signature.
@@ -97,6 +102,9 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
     let node = graph.node(id);
     let mut parts = Vec::new();
     let loc = |n: u64| format!("{} loc", cards::count(n));
+    if node.entry {
+        parts.push(ENTRY.to_string());
+    }
     match node.kind {
         Kind::Folder if node.unscanned => parts.push(NOT_SCANNED.to_string()),
         Kind::Repo | Kind::Folder => {
@@ -148,12 +156,15 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
             }
         }
         Kind::Member => {
-            parts.push(loc(node.lines as u64));
+            parts.push(cards::length(graph, id));
             if let Some(detail) = &node.detail {
                 parts.push(detail.clone());
             }
         }
         Kind::Dependency => parts.push("package".to_string()),
+    }
+    if !node.age.is_empty() {
+        parts.push(node.age.clone());
     }
     parts.join(", ")
 }
@@ -162,10 +173,19 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
 /// knows (its signature, methods and lines: calls are not gathered for it).
 pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     let node = graph.node(id);
-    if !node.kind.is_inside_file() {
-        return cards::contents(graph, facts, id);
-    }
     let mut lines = Vec::new();
+    if node.entry {
+        lines.push(ENTRY.to_string());
+    }
+    if !node.kind.is_inside_file() {
+        let mut contents = cards::contents(graph, facts, id);
+        // a file's age beside its lines or its size
+        if let Some(first) = contents.first_mut().filter(|_| !node.age.is_empty()) {
+            *first += &format!(", {}", node.age);
+        }
+        lines.extend(contents);
+        return lines;
+    }
     if let Some(detail) = &node.detail {
         lines.push(detail.clone());
     }
@@ -177,7 +197,7 @@ pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
         None => {}
     }
     if node.lines > 0 {
-        lines.push(format!("{} loc", cards::count(node.lines as u64)));
+        lines.push(cards::length(graph, id));
     }
     lines
 }

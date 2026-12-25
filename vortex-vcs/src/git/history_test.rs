@@ -14,12 +14,12 @@ fn write(repo: &Path, path: &str, text: &str) {
 
 fn walk(repo: &Path, most: usize) -> (Vec<Vec<PathBuf>>, String, PathBuf) {
     let mut commits = Vec::new();
-    let (head, workdir) = git::for_each_commit_files(repo, true, most, |files| {
-        commits.push(files);
+    let walked = git::for_each_commit_files(repo, true, most, |commit| {
+        commits.push(commit.files);
         true
     })
     .unwrap();
-    (commits, head, workdir)
+    (commits, walked.head, walked.workdir)
 }
 
 fn paths(files: &[PathBuf]) -> Vec<String> {
@@ -110,4 +110,35 @@ fn the_walk_stops_at_its_window_or_when_asked() {
 fn no_repository_is_an_error() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(git::for_each_commit_files(tmp.path(), true, 10, |_| true).is_err());
+}
+
+#[test]
+fn a_commit_says_when_it_was_made_and_a_walk_whether_it_was_cut() {
+    let tmp = empty_git_repo();
+    let repo = tmp.path();
+    for n in 0..3 {
+        write(repo, "a.txt", &n.to_string());
+        create_commit_with_message(repo, true, &format!("commit {n}"));
+    }
+    let mut times = Vec::new();
+    let mut walk = |repo: &Path, most: usize| {
+        times.clear();
+        let walked = git::for_each_commit_files(repo, true, most, |commit| {
+            assert!(commit.time > 0 && commit.time <= commit.newest);
+            times.push(commit.time);
+            true
+        });
+        (walked.unwrap().cut, times.len())
+    };
+    assert_eq!(walk(repo, 100), (false, 3));
+    assert_eq!(walk(repo, 2), (true, 2));
+
+    // where a shallow clone is cut, what the commit changed isn't known: every file would seem
+    // its own
+    let clone = tempfile::tempdir().unwrap();
+    let url = format!("file://{}", repo.display());
+    let shallow = clone.path().join("shallow");
+    let args = ["clone", "--depth", "2", &url, shallow.to_str().unwrap()];
+    exec_git_args(&args, clone.path());
+    assert_eq!(walk(&shallow, 100), (true, 1));
 }

@@ -29,7 +29,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc, watch};
-use vortex_codex::coupling::Counter;
 use vortex_codex::lsp::{self as asks, Ask};
 use vortex_codex::model::{
     Changed, History, Load, Model, Nested, NodeId, NodeKind, RelatedState, Relation, Request, Why,
@@ -40,9 +39,13 @@ use vortex_view::Editor;
 
 use super::gather::{Gather, Job, Message, Plan};
 
+mod aside;
 pub mod available;
 pub mod early;
+mod history;
 pub mod reading;
+
+pub use history::Walked;
 
 /// The least time between two rebuilds of the graph while answers stream in.
 pub const REBUILD: Duration = Duration::from_millis(150);
@@ -55,9 +58,6 @@ pub const IMPORTS_AHEAD: usize = 256;
 /// The functions a plan asks the calls and callers of at most, in the order wanted: the plan is made
 /// again when they are done, for the next ones, so that where the cursor goes meanwhile comes first.
 pub const FUNCTIONS_AHEAD: usize = 64;
-
-/// The history walk reports how far it is every this many commits.
-const HISTORY_STEP: usize = 250;
 
 /// The session of an editor, kept in its extensions (`editor.extensions.shared::<Kept>()`).
 #[derive(Default)]
@@ -140,6 +140,8 @@ pub struct Session {
     expanding: HashSet<PathBuf>,
     /// The disk being walked for what changed, in the background.
     walking: bool,
+    /// How many times the files on disk may have changed: what is read of them is read again.
+    pub looks: u64,
     /// The first scan is running, and how far it is.
     scanning: bool,
     reading: Arc<vortex_codex::scan::Reading>,
@@ -152,8 +154,12 @@ pub struct Session {
     pub names: HashMap<NodeId, Vec<vortex_codex::scan::Name>>,
     /// Import sites being counted in the background.
     counting: bool,
+    /// The walk of the history hasn't come to the end of its last 90 days, which weigh.
+    recent_pending: bool,
     /// Some file may lack its import sites: the model changed since the last count.
     recount: bool,
+    /// Git's attributes haven't said yet which files are generated.
+    attributes_pending: bool,
     /// The syntax loader, from the last start of the task.
     loader: Option<Arc<vortex_core::syntax::Loader>>,
     built: Instant,
@@ -370,6 +376,7 @@ pub fn folio_docs_changed(editor: &Editor) {
 pub fn disk_changed(editor: &Editor) {
     folio_docs_changed(editor);
     with(editor, |session| {
+        session.looks += 1;
         if session.is_running() && !session.walking {
             session.walk();
         }
@@ -402,13 +409,16 @@ impl Session {
             redraw_pending: false,
             versions: HashMap::new(),
             walking: false,
+            looks: 0,
             scanning: false,
             reading: Default::default(),
             failed: None,
             counted: Default::default(),
             names: HashMap::new(),
             counting: false,
+            recent_pending: false,
             recount: true,
+            attributes_pending: false,
             loader: None,
             done: HashSet::new(),
             plan: Arc::default(),
@@ -458,7 +468,8 @@ impl Session {
                 }
             });
         }
-        match &self.model {
+        let rules = aside::rules(editor);
+        match &mut self.model {
             // closed and opened again before the first scan was done: it goes on
             None if self.scanning => {}
             None => {
@@ -469,13 +480,19 @@ impl Session {
                 tokio::task::spawn_blocking(move || {
                     let tell = reading::tell();
                     let scanned = vortex_codex::scan::scan_with(&root, &loader, &reading, &tell);
-                    let _ = sender.send(Message::Scanned(
-                        scanned.map(Box::new).map_err(|error| error.to_string()),
-                    ));
+                    let scanned = scanned.map(|mut model| {
+                        model.set_rules(&rules);
+                        Box::new(model)
+                    });
+                    let _ =
+                        sender.send(Message::Scanned(scanned.map_err(|error| error.to_string())));
                     vortex_event::request_redraw();
                 });
             }
-            Some(_) => self.walk(),
+            Some(model) => {
+                self.dirty_edges |= model.set_rules(&rules);
+                self.walk();
+            }
         }
         let (plans, receiver) = watch::channel(Arc::new(Plan::default()));
         let gather = Gather {
@@ -675,6 +692,8 @@ impl Session {
                 Message::Scanned(Ok(model)) => {
                     self.scanning = false;
                     self.model = Some(*model);
+                    // asked once there is a map to look at
+                    self.attributes_pending = true;
                     self.dirty_nodes = true;
                     self.recount = true;
                 }
@@ -702,6 +721,7 @@ impl Session {
                             model.set_stamp(file, stamp);
                         }
                     }
+                    self.ask_attributes();
                     self.dirty_nodes = true;
                     self.recount = true;
                 }
@@ -713,14 +733,20 @@ impl Session {
                         let list = self.map.is_none().then_some(self.root.as_path());
                         self.counted.add(&counts, list);
                     }
-                    for (path, counts) in counts {
+                    for (path, mut counts) in counts {
                         if let Some(file) = model.file(&path) {
-                            model.set_sites(file, counts.imports);
-                            self.names.insert(file, counts.names);
+                            self.names.insert(file, std::mem::take(&mut counts.names));
+                            model.set_counted(file, counts);
                         }
                     }
                     // a weight, not a node: the layout stays
                     self.dirty_edges = true;
+                }
+                Message::Generated(files) => {
+                    self.attributes_pending = false;
+                    if let Some(model) = &mut self.model {
+                        self.dirty_edges |= model.set_generated(&files);
+                    }
                 }
                 Message::Counted => {
                     // what changed while counting is counted next
@@ -790,16 +816,27 @@ impl Session {
                         }
                     }
                 }
+                Message::Recent(recent) => {
+                    let (recent, workdir) = *recent;
+                    if let Some(model) = &mut self.model {
+                        model.set_recent(&recent, &workdir);
+                        self.dirty_edges = true;
+                    }
+                    self.recent_pending = false;
+                }
                 Message::Walked(walked) => {
+                    self.recent_pending = false;
                     let Some(model) = &mut self.model else {
                         continue;
                     };
                     match *walked {
-                        Ok((coupling, head, workdir)) => {
-                            model.set_coupling(&coupling, &workdir);
+                        Ok(walked) => {
+                            model.set_coupling(&walked.coupling, &walked.workdir);
+                            model.set_recent(&walked.recent, &walked.workdir);
                             model.set_history(History::Done {
-                                walked: coupling.walked,
-                                head,
+                                walked: walked.coupling.walked,
+                                head: walked.head,
+                                cut: walked.cut,
                             });
                         }
                         Err(error) => model.set_history(History::Failed(error)),
@@ -807,7 +844,7 @@ impl Session {
                     self.dirty_edges = true;
                 }
                 Message::HeadMoved => {
-                    // walked again when a file's Bibliography shows it; the counts stay meanwhile
+                    // walked again when the Index is drawn; the counts stay meanwhile
                     if let Some(model) = &mut self.model {
                         model.set_history(History::NotAsked);
                     }
@@ -825,6 +862,9 @@ impl Session {
                     }
                 }
                 Message::Built(map) => {
+                    if self.map.is_none() {
+                        self.ask_attributes();
+                    }
                     self.map = Some(*map);
                     self.version += 1;
                     self.building = false;
@@ -934,44 +974,6 @@ impl Session {
         });
     }
 
-    /// Walks the history for the Bibliography's "Changes with", in the background, if it isn't
-    /// walked yet: a file's Bibliography shows it.
-    pub fn want_history(&mut self) {
-        let (Some(model), Some((providers, trust, most))) = (&mut self.model, &self.vcs) else {
-            return;
-        };
-        if *model.history() != History::NotAsked {
-            return;
-        }
-        if *most == 0 {
-            model.set_history(History::Failed("off".to_string()));
-            return;
-        }
-        model.set_history(History::Walking { walked: 0 });
-        let (providers, trust, most) = (providers.clone(), *trust, *most);
-        let (sender, root) = (self.sender.clone(), self.root.clone());
-        let runtime = tokio::runtime::Handle::current();
-        tokio::task::spawn_blocking(move || {
-            let mut counter = Counter::default();
-            let walked = providers.for_each_commit_files(&root, trust, most, |files| {
-                counter.add(&files);
-                if counter.walked % HISTORY_STEP == 0 {
-                    let _ = sender.send(Message::Walking(counter.walked));
-                    let _runtime = runtime.enter();
-                    vortex_event::request_redraw();
-                }
-                // the session is gone (another repository): nobody waits
-                !sender.is_closed()
-            });
-            let walked = walked
-                .map(|(head, workdir)| (counter.coupling(), head, workdir))
-                .map_err(|error| error.to_string());
-            let _ = sender.send(Message::Walked(Box::new(walked)));
-            let _runtime = runtime.enter();
-            vortex_event::request_redraw();
-        });
-    }
-
     /// Sends the task a new plan, if it differs from the last one. The relations the last plan
     /// asked and the new one doesn't, not all answered, are forgotten (their requests stop):
     /// asked again when shown.
@@ -1016,6 +1018,19 @@ impl Session {
     /// Whether a server answered every import that one can, and the map has it all.
     pub fn all_imports_answered(&self) -> bool {
         self.plan.imports.0 > 0 && self.weights_in() && self.maps_behind() == 0
+    }
+
+    /// Whether everything that orders the Index is in.
+    pub fn order_in(&self) -> bool {
+        let pending = [
+            // what changed lately
+            self.recent_pending,
+            // every file's sites and importers
+            !self.weights_in(),
+            // which files are generated
+            self.attributes_pending,
+        ];
+        !pending.contains(&true)
     }
 
     /// Whether the plan still has a job, not done, for a file under `under` (a path on disk):

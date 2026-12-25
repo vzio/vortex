@@ -2,12 +2,16 @@
 //!
 //! - **definitions**, nested by their ranges: the file's skeleton before (or without) its
 //!   document symbols;
+//! - **`@test`**: the tests, functions and whole modules, with their `@name`;
 //! - **`@import`**: the names a file imports, where a language server's go-to-definition tells
 //!   which file (or package) they come from;
 //! - **`@reference.call`**: call sites, to count the calls a call hierarchy didn't resolve;
+//! - **`@entry`**: where the program starts, mostly names of functions (`main`);
 //! - **`@public`**: the names visible outside their file or module (patterns without a
 //!   definition, so other users of the query skip them). A query with the capture says that
-//!   every other name is private; without it, visibility is unknown.
+//!   every other name is private; without it, visibility is unknown;
+//! - **`@branches`** and **`@branch`**: a function whose branches the query counts, whole, with its
+//!   `@name`, and each branch.
 
 use std::path::Path;
 
@@ -31,12 +35,19 @@ pub struct Site {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Sites {
     pub definitions: Vec<Symbol>,
+    /// The tests (`@test`), whole, and the positions of their names.
+    pub tests: Vec<Span>,
+    pub test_names: std::collections::HashSet<(u32, u32)>,
     pub imports: Vec<Site>,
     pub calls: Vec<Site>,
+    /// Where the program starts (`@entry`): the positions of names, or of what says it without one.
+    pub entries: std::collections::HashSet<(u32, u32)>,
     /// The positions of the public names, when the query knows (`@public`).
     pub public: Option<std::collections::HashSet<(u32, u32)>>,
     /// Those of them that are public only inside their package (`@public.package`).
     pub internal: std::collections::HashSet<(u32, u32)>,
+    /// The branches of each function that the query counts them of, by its name's position.
+    pub branches: std::collections::HashMap<(u32, u32), u32>,
 }
 
 struct Definition {
@@ -64,9 +75,11 @@ pub fn counts(loader: &Loader, path: &Path, text: &Rope) -> Option<Counts> {
     add(&sites.definitions, &mut names);
     names.shrink_to_fit();
     Some(Counts {
+        entry: !sites.entries.is_empty(),
         imports: sites.imports.len() as u32,
         symbols: names.len() as u32,
         names,
+        tests: crate::scan::lines_in(text, &sites.tests),
     })
 }
 
@@ -82,7 +95,10 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     };
     let mut sites = Sites::default();
     let mut definitions = Vec::new();
+    let (mut functions, mut branches) = (Vec::new(), Vec::new());
     let mut matches = syntax.tags(text.slice(..), loader, ..);
+    // the layer of the file itself, before any injection
+    let file_layer = matches.current_layer();
     while let Some(event) = matches.next() {
         let QueryMatchIterEvent::Match(found) = event else {
             continue;
@@ -95,14 +111,22 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
         if query.get_capture("public").is_some() && sites.public.is_none() {
             sites.public = Some(Default::default());
         }
+        let mut test: Option<std::ops::Range<u32>> = None;
         let mut definition = None;
         let mut call = None;
         let mut name = None;
+        let mut counted = None;
         for node in found.nodes.iter() {
             let capture = query.capture_name(node.capture);
             let range = node.node.byte_range();
             if let Some(kind) = capture.strip_prefix("definition.") {
                 definition = Some((kind.to_string(), range));
+            } else if capture == "test" {
+                // with its attributes, when the query captures them too
+                test = Some(match test {
+                    Some(test) => test.start.min(range.start)..test.end.max(range.end),
+                    None => range,
+                });
             } else if capture == "reference.call" {
                 call = Some(range);
             } else if capture == "import" {
@@ -120,17 +144,37 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
                 if let Some(public) = &mut sites.public {
                     public.insert(position(range.start));
                 }
+            } else if capture == "entry" && matches.current_layer() == file_layer {
+                // quoted code (a macro's tokens, a documentation example) starts nothing
+                sites.entries.insert(position(range.start));
             } else if capture == "public.package" {
                 sites.internal.insert(position(range.start));
+            } else if capture == "branch" {
+                branches.push(range.start);
+            } else if capture == "branches" {
+                counted = Some(range);
             } else if Some(node.capture) == name_capture {
                 name = Some(range);
             }
+        }
+        if let (Some(range), Some(name)) = (counted, &name) {
+            functions.push((range, position(name.start)));
+            continue;
         }
         let slice = |range: &std::ops::Range<u32>| {
             let start = text.byte_to_char(range.start as usize);
             let end = text.byte_to_char(range.end as usize);
             text.slice(start..end).to_string()
         };
+        if let Some(range) = test {
+            sites.tests.push(Span {
+                start: position(range.start),
+                end: position(range.end),
+            });
+            let name = name.map(|name| position(name.start));
+            sites.test_names.extend(name);
+            continue;
+        }
         if let Some(range) = call {
             let at = name.clone().unwrap_or(range);
             sites.calls.push(Site {
@@ -160,21 +204,76 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     definitions.dedup_by(|later, earlier| later.range == earlier.range);
     let mut definitions = definitions.into_iter().peekable();
     sites.definitions = nest(&mut definitions, None);
-    if let Some(public) = &sites.public {
-        mark_public(&mut sites.definitions, public);
-    }
+    sites.branches = branches_of(functions, branches);
+    let mut definitions = std::mem::take(&mut sites.definitions);
+    sites.mark(&mut definitions);
+    sites.definitions = definitions;
     sites.imports.dedup();
     Some(sites)
+}
+
+impl Sites {
+    /// Says of `symbols`, a server's or the query's own definitions, what the query says of the
+    /// names at their positions.
+    pub fn mark(&self, symbols: &mut [Symbol]) {
+        each(symbols, &|symbol| {
+            symbol.test = self.test_names.contains(&symbol.name_at);
+        });
+        let public = self.public.as_ref();
+        each(symbols, &|symbol| {
+            symbol.branches = self.branches.get(&symbol.name_at).copied();
+        });
+        if let Some(public) = public {
+            mark_public(symbols, public);
+        }
+        each(symbols, &|symbol| {
+            symbol.entry = self.entries.contains(&symbol.name_at);
+        });
+    }
 }
 
 /// Sets each symbol's visibility from the positions of the public names: a symbol whose name
 /// starts at one is public, any other private (a server's symbols, matched by their names'
 /// positions, or the query's own definitions).
 pub fn mark_public(symbols: &mut [Symbol], public: &std::collections::HashSet<(u32, u32)>) {
-    for symbol in symbols {
+    each(symbols, &|symbol| {
         symbol.public = Some(public.contains(&symbol.name_at));
-        mark_public(&mut symbol.children, public);
+    });
+}
+
+/// Runs `f` on each of `symbols` and everything in them.
+fn each(symbols: &mut [Symbol], f: &impl Fn(&mut Symbol)) {
+    for symbol in symbols {
+        f(symbol);
+        each(&mut symbol.children, f);
     }
+}
+
+/// How many of `branches` are in each of `functions` and in no function inside it, by the position
+/// of its name.
+fn branches_of(
+    mut functions: Vec<(std::ops::Range<u32>, (u32, u32))>,
+    mut branches: Vec<u32>,
+) -> std::collections::HashMap<(u32, u32), u32> {
+    functions.sort_by_key(|(range, _)| (range.start, std::cmp::Reverse(range.end)));
+    branches.sort_unstable();
+    branches.dedup();
+    let mut counts: std::collections::HashMap<_, _> =
+        functions.iter().map(|&(_, name)| (name, 0)).collect();
+    // the functions around the place reached, the innermost last
+    let mut around: Vec<&(std::ops::Range<u32>, (u32, u32))> = Vec::new();
+    let mut functions = functions.iter().peekable();
+    for branch in branches {
+        while let Some(function) = functions.next_if(|(range, _)| range.start <= branch) {
+            around.retain(|(range, _)| range.end > function.0.start);
+            around.push(function);
+        }
+        around.retain(|(range, _)| range.end > branch);
+        if let Some(count) = around.last().and_then(|(_, name)| counts.get_mut(name)) {
+            *count += 1;
+        }
+    }
+    counts
 }
 
 /// What a tags query's `definition.<kind>` capture says a definition is.
@@ -214,10 +313,9 @@ fn nest(
             callable,
             span: definition.span,
             name_at: definition.name_at,
-            detail: None,
-            public: None,
             interface: definition.kind == "interface",
             children,
+            ..Symbol::default()
         });
     }
     symbols

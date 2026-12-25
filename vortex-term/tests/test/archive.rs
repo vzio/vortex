@@ -595,7 +595,13 @@ async fn codex_opens_it_at_its_cursor() {
         session
             .keys(&format!(":codex {}<ret>", root.display()))
             .await;
-        session.wait_for_place("", "side").await;
+        // on whichever folder weighs most by then
+        wait(&mut session, "Codex", |session| {
+            super::codex::place(session)
+                .is_some_and(|(focus, cursor)| focus.is_empty() && !cursor.is_empty())
+        })
+        .await;
+        let (_, at) = super::codex::place(&session).unwrap();
         if !view.is_empty() {
             session.keys(view).await;
         }
@@ -604,7 +610,7 @@ async fn codex_opens_it_at_its_cursor() {
             archive(session).is_some_and(|archive| archive.shown().is_some())
         })
         .await;
-        assert_eq!(screen(&session).map_cursor(), "side");
+        assert_eq!(screen(&session).map_cursor(), at);
         // back to Codex, or out of both
         session.keys("<esc>").await;
         let kind = session.app.editor.focused_screen().map(|it| it.kind);

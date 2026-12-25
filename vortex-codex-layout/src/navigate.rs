@@ -128,6 +128,10 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
             }
         }
     }
+    if node.tests > 0 && !facts.standing.is_aside(id) {
+        // why it weighs less than its lines
+        parts.push(format!("{} loc of tests", count(node.tests as u64)));
+    }
     if node.kind == Kind::File {
         // the Bibliography's counts: distinct files, or the import sites until resolved
         match crate::cards::import_links(graph, facts, id) {
@@ -152,6 +156,9 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
         if imports_in + imports_out > 0 {
             parts.push(format!("imports {imports_in} in, {imports_out} out"));
         }
+    }
+    if let Some(commits) = facts.standing.hot(graph, id) {
+        parts.push(format!("hot: {commits} commits in 90 days"));
     }
     let (callers, callees) = facts.calls(id);
     if node.callable || callers + callees > 0 {
