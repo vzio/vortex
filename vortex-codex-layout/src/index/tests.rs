@@ -339,6 +339,33 @@ fn a_column_without_room_scrolls_with_arrows_and_its_position() {
 }
 
 #[test]
+fn the_empty_sections_below_the_last_item_come_into_sight_with_it() {
+    let mut graph = Graph::new("demo");
+    let a = graph.file("src/a.rs", 100);
+    let b = graph.file("src/b.rs", 900);
+    let target = graph.symbol(a, Kind::Member, "target", 10);
+    graph.set_callable(target, true);
+    let callers: Vec<NodeId> = (0..60)
+        .map(|n| {
+            let caller = graph.symbol(b, Kind::Member, &format!("caller{n:02}"), 100 - n);
+            graph.set_callable(caller, true);
+            graph.edge(caller, target, EdgeKind::Calls, 1, false);
+            caller
+        })
+        .collect();
+    let facts = Facts::new(&graph);
+    let mut view = IndexView::new(target, 100, 24);
+    view.cursor = Some((0, callers[59]));
+    let drawn = index(&graph, &facts, &view);
+    let column = drawn.middle().unwrap();
+    assert_eq!(column.shown.end, column.entries.len());
+    // and back at the first item, its heading
+    view.scroll = drawn.scroll();
+    view.cursor = Some((0, callers[0]));
+    assert_eq!(index(&graph, &facts, &view).scroll(), 0);
+}
+
+#[test]
 fn keep_visible_moves_as_little_as_it_can() {
     assert_eq!(keep_visible(0, Some(5), 10, 1, 100), 0);
     assert_eq!(keep_visible(0, Some(10), 10, 1, 100), 1);

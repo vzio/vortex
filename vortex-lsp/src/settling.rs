@@ -11,9 +11,11 @@
 //! waited for without end, and one that indexes in the background answers meanwhile. Until it has
 //! loaded, what it finds may not be all there is ([`Settling::has_loaded`]).
 //!
-//! Once settled, a server stays so, and once loaded too.
+//! Once settled, a server stays so, and once loaded too. One that loads a project when a file of it
+//! is opened works on that later, and may answer meanwhile with what it has
+//! ([`Settling::is_loading_more`]): its progress says so.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -39,7 +41,8 @@ struct State {
     /// When the server was initialized, and when progress last began or ended since.
     initialized: Option<Instant>,
     changed: Option<Instant>,
-    running: HashSet<String>,
+    /// The progress that runs, and since when.
+    running: HashMap<String, Instant>,
     /// What the server said outright.
     quiescent: Option<bool>,
 }
@@ -68,6 +71,15 @@ impl State {
             .initialized
             .map(|at| MOST.saturating_sub(now.saturating_duration_since(at)));
         loaded.into_iter().chain(most).min()
+    }
+
+    /// The same until no progress runs that began after it had loaded: nothing if none does. One
+    /// that runs for longer than `MOST` is no loading.
+    fn until_no_more(&self, now: Instant) -> Option<Duration> {
+        let more = self.loaded && self.quiescent.is_none();
+        let left = self.running.values().filter(|_| more);
+        let left = left.map(|since| MOST.saturating_sub(now.saturating_duration_since(*since)));
+        Some(left.max().unwrap_or_default())
     }
 
     /// Keeps what has come about by `now`.
@@ -104,7 +116,7 @@ impl Settling {
         }
         let mut state = self.state.lock();
         state.pass(Instant::now());
-        if state.loaded {
+        if state.loaded && (status || state.quiescent.is_some()) {
             return status;
         }
         let Ok(params) = serde_json::to_value(&notification.params) else {
@@ -117,12 +129,13 @@ impl Settling {
             let Some(token) = params.get("token").and_then(token_key) else {
                 return false;
             };
+            let now = Instant::now();
             match kind {
-                Some("begin") => state.running.insert(token),
+                Some("begin") => state.running.insert(token, now),
                 Some("end") => state.running.remove(&token),
                 _ => return false,
             };
-            state.changed = Some(Instant::now());
+            state.changed = Some(now);
         }
         drop(state);
         self.news.notify_waiters();
@@ -141,6 +154,20 @@ impl Settling {
         let mut state = self.state.lock();
         state.pass(Instant::now());
         state.loaded
+    }
+
+    /// Whether it works on something since it loaded the workspace, another project of it maybe:
+    /// what it doesn't find now may be there.
+    pub fn is_loading_more(&self) -> bool {
+        let mut state = self.state.lock();
+        let now = Instant::now();
+        state.pass(now);
+        state.until_no_more(now) != Some(Duration::ZERO)
+    }
+
+    /// Returns once it isn't ([`Settling::is_loading_more`]).
+    pub async fn loaded_more(&self) {
+        self.until(State::until_no_more).await
     }
 
     /// Returns once the server has settled.
@@ -230,6 +257,32 @@ mod tests {
         progress(&settling, "a", "begin");
         assert!(says(&settling, STATUS, json!({ "quiescent": true })));
         assert!(settling.is_settled() && settling.has_loaded());
+    }
+
+    #[tokio::test]
+    async fn a_project_loaded_later_is_waited_for() {
+        let settling = Settling::default();
+        settling.initialized();
+        settling.loaded().await;
+        assert!(!settling.is_loading_more());
+        progress(&settling, "a", "begin");
+        assert!(settling.is_loading_more() && settling.has_loaded());
+        let waited = tokio::time::timeout(QUIET, settling.loaded_more());
+        assert!(waited.await.is_err());
+        progress(&settling, "a", "end");
+        assert!(!settling.is_loading_more());
+        settling.loaded_more().await;
+        // one that never ends is no loading
+        progress(&settling, "b", "begin");
+        let ago = Instant::now().checked_sub(MOST).unwrap();
+        settling.state.lock().running.insert("b".into(), ago);
+        assert!(!settling.is_loading_more());
+        // a server that says outright what it does is believed
+        let settling = Settling::default();
+        settling.initialized();
+        says(&settling, STATUS, json!({ "quiescent": true }));
+        progress(&settling, "a", "begin");
+        assert!(!settling.is_loading_more());
     }
 
     #[tokio::test]

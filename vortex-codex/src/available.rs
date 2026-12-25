@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use vortex_codex_layout::SymbolKind;
 use vortex_core::syntax::Loader;
-use vortex_core::Rope;
+use vortex_core::{Rope, RopeSlice};
 use vortex_lsp::util::{lsp_pos_to_pos, pos_to_lsp_pos};
 use vortex_lsp::{lsp, Client, HiddenDocuments};
 
@@ -47,6 +47,8 @@ const HOVERS: usize = 200;
 const BATCH: usize = 32;
 /// An answer of so many symbols may have been cut: servers send only so many.
 const CUT: usize = 100;
+/// How many more times a level is completed, where a name that the answer lacks is written.
+const AGAIN: usize = 3;
 /// How long a server may take to parse a file opened for a request, before it is asked again.
 const PARSE: Duration = Duration::from_secs(2);
 
@@ -87,8 +89,25 @@ struct Try {
 impl<S: Fn(Offers)> Asking<S> {
     /// Asks, and sends what comes of it: the last answer isn't loading any more.
     pub async fn run(self) {
-        let holder = &self.holder;
-        let asked = match &holder.offer {
+        let mut asked = self.ask().await;
+        let server = self.client.settling();
+        if server.is_loading_more() {
+            // it answered with what it had of the project; the file stays open, for it to keep it
+            let site = self.holder.sites.first();
+            let path = site.map(|(site, _)| site.path.clone()).unwrap_or_default();
+            let _open = self.open(&path).await;
+            server.loaded_more().await;
+            asked = self.ask().await;
+        }
+        let (offers, state) = match asked {
+            Ok(offers) => (offers, Offering::Ready),
+            Err(error) => (Vec::new(), Offering::Failed(error.to_string())),
+        };
+        self.send(offers, state);
+    }
+
+    async fn ask(&self) -> anyhow::Result<Vec<Offer>> {
+        match &self.holder.offer {
             None => self.package().await,
             Some(offer) if offer.what.has_members() => self.members(offer).await,
             Some(offer) => {
@@ -96,12 +115,7 @@ impl<S: Fn(Offers)> Asking<S> {
                 self.module(&unit, offer.spot.clone(), offer.place.clone(), Vec::new())
                     .await
             }
-        };
-        let (offers, state) = match asked {
-            Ok(offers) => (offers, Offering::Ready),
-            Err(error) => (Vec::new(), Offering::Failed(error.to_string())),
-        };
-        self.send(offers, state);
+        }
     }
 
     fn send(&self, offers: Vec<Offer>, state: Offering) {
@@ -204,11 +218,7 @@ impl<S: Fn(Offers)> Asking<S> {
             return paths.map(|path| inside(&unit, path)).collect();
         }
         // a package named by a string: the names imported from it, or what they lead to
-        let end = slice
-            .chars_at(at)
-            .position(|c| matches!(c, '"' | '\'' | '`'));
-        let string = slice.slice(at..at + end.unwrap_or(0)).to_string();
-        let unit = asks::part_name(&string);
+        let unit = asks::part_name(&quoted(slice, at));
         let (braced, beside) = written::beside(slice, at);
         let mut tries: Vec<Try> = braced
             .first()
@@ -341,26 +351,49 @@ impl<S: Fn(Offers)> Asking<S> {
                 documents::parsed(&self.hidden, &uri, PARSE).await;
                 found = asks::completion(client, &uri, spot.place.at).await?;
             }
-            for item in found {
-                let Some((name, what)) = said::named(&item) else {
-                    continue;
+            let text = self.text(&spot.place.path).await.unwrap_or_default();
+            // the names it was asked at again, whether they helped or not
+            let mut asked: Vec<String> = Vec::new();
+            loop {
+                for item in std::mem::take(&mut found) {
+                    let Some((name, what)) = said::named(&item) else {
+                        continue;
+                    };
+                    if offers
+                        .iter()
+                        .any(|old| old.name == name && old.what == what)
+                    {
+                        continue;
+                    }
+                    let (signature, doc) = said::of_item(&item);
+                    let signature = signature.filter(|said| !only_names(said, &name, what));
+                    offers.push(Offer {
+                        name,
+                        what,
+                        signature,
+                        doc,
+                        ..Offer::default()
+                    });
+                    items.push(item);
+                }
+                // a server may complete only what fits the place (types, where one is written):
+                // it is asked again at a name of the package that it left out
+                let known = |name: &str| {
+                    asked.iter().any(|asked| asked == name)
+                        || offers.iter().any(|offer| offer.name == name)
                 };
-                if offers
-                    .iter()
-                    .any(|old| old.name == name && old.what == what)
-                {
+                if offers.is_empty() || asked.len() == AGAIN {
+                    break;
+                }
+                let Some((name, at)) = left_out(&text, path, known) else {
+                    break;
+                };
+                asked.push(name);
+                let at = self.at(&text, at);
+                if self.defined(&uri, at).await.is_none() {
                     continue;
                 }
-                let (signature, doc) = said::of_item(&item);
-                let signature = signature.filter(|said| !only_names(said, &name, what));
-                offers.push(Offer {
-                    name,
-                    what,
-                    signature,
-                    doc,
-                    ..Offer::default()
-                });
-                items.push(item);
+                found = asks::completion(client, &uri, at).await.unwrap_or_default();
             }
         }
         let mut places = None;
@@ -407,6 +440,7 @@ impl<S: Fn(Offers)> Asking<S> {
                 }
             }
         }
+        self.add_imported(path, &mut offers).await;
         // where they are
         if offers.iter().any(|offer| offer.place.is_none()) {
             let found = match places {
@@ -578,7 +612,7 @@ impl<S: Fn(Offers)> Asking<S> {
     }
 
     /// Marks what the repository uses under `path`: the parts it imports are offered as
-    /// themselves; what it adds that the server left out is listed too.
+    /// themselves.
     async fn mark(
         &self,
         path: &[String],
@@ -590,10 +624,28 @@ impl<S: Fn(Offers)> Asking<S> {
             .into_iter()
             .map(|name| [path, &[name]].concat())
             .collect();
+        // the package as the imports that name it by a string do
+        let mut packages: Vec<String> = Vec::new();
+        for (site, _) in self.holder.sites.iter().filter(|_| path.len() == 1) {
+            let Some(text) = self.text(&site.path).await else {
+                continue;
+            };
+            let at = self.char(&text, site.at);
+            if let Some(at) = at.filter(|&at| written::is_quoted(text.slice(..), at)) {
+                let package = quoted(text.slice(..), at);
+                if asks::part_name(&package) == path[0] && !packages.contains(&package) {
+                    packages.push(package);
+                }
+            }
+        }
         for file in self.holder.importers.iter().take(FILES) {
             let Some(text) = self.text(file).await else {
                 continue;
             };
+            for package in &packages {
+                let names = written::imported_from(text.slice(..), package);
+                uses.extend(names.into_iter().map(|name| [path, &[name]].concat()));
+            }
             for unit in written::paths_from(text.slice(..), &path[0]) {
                 uses.push(unit.names.into_iter().map(|(name, _)| name).collect());
             }
@@ -650,6 +702,54 @@ impl<S: Fn(Offers)> Asking<S> {
                     separator: separator.map(str::to_string),
                 });
             }
+        }
+    }
+
+    /// Adds what the repository imports from the package at `path`, named by a string, and the server
+    /// left out: one completes in the braces of an import only what they don't name yet.
+    async fn add_imported(&self, path: &[String], offers: &mut Vec<Offer>) {
+        let before = offers.len();
+        for (site, _) in self.holder.sites.iter().filter(|_| path.len() == 1) {
+            let Some(text) = self.text(&site.path).await else {
+                continue;
+            };
+            let at = self.char(&text, site.at);
+            let Some(at) = at.filter(|&at| written::is_quoted(text.slice(..), at)) else {
+                continue;
+            };
+            if asks::part_name(&quoted(text.slice(..), at)) != path[0] {
+                continue;
+            }
+            let (mut braced, _) = written::beside(text.slice(..), at);
+            braced.retain(|(name, _)| offers.iter().all(|offer| offer.name != *name));
+            if braced.is_empty() {
+                continue;
+            }
+            let Ok((uri, _document)) = self.open(&site.path).await else {
+                continue;
+            };
+            for (name, at) in braced {
+                let Some(place) = self.defined(&uri, self.at(&text, at)).await else {
+                    continue;
+                };
+                let symbols = self.symbols(&place.path).await;
+                // the name that the import gives it (`Job as Task`) isn't the package's
+                let symbol = at_name(&symbols, place.at).filter(|symbol| symbol.name == name);
+                let Some(symbol) = symbol else {
+                    continue;
+                };
+                offers.push(Offer {
+                    path: [path, std::slice::from_ref(&name)].concat(),
+                    name,
+                    what: symbol.what,
+                    place: Some(place),
+                    used: true,
+                    ..Offer::default()
+                });
+            }
+        }
+        if offers.len() > before {
+            order(offers, &mut Vec::new());
         }
     }
 
@@ -787,6 +887,18 @@ fn only_names(said: &str, name: &str, what: SymbolKind) -> bool {
     what.has_members() && rest.is_some_and(|rest| !rest.starts_with(written::is_word))
 }
 
+/// The first name of the module at `path` that `text` writes and isn't `known`, and where.
+fn left_out(text: &Rope, path: &[String], known: impl Fn(&str) -> bool) -> Option<(String, usize)> {
+    let written = written::paths_from(text.slice(..), path.first()?);
+    written.into_iter().find_map(|written| {
+        let mut names = written.names.into_iter();
+        let within = path
+            .iter()
+            .all(|part| names.next().is_some_and(|(name, _)| name == *part));
+        names.next().filter(|(name, _)| within && !known(name))
+    })
+}
+
 /// Modules, then types, then the rest, each by name; `items`, one for each if any, the same.
 fn order(offers: &mut Vec<Offer>, items: &mut Vec<lsp::CompletionItem>) {
     let key = |offer: &Offer| {
@@ -803,6 +915,14 @@ fn order(offers: &mut Vec<Offer>, items: &mut Vec<lsp::CompletionItem>) {
         *items = at.iter().map(|&at| items[at].clone()).collect();
     }
     *offers = at.iter().map(|&at| offers[at].clone()).collect();
+}
+
+/// What the string that starts at `at` says.
+fn quoted(text: RopeSlice, at: usize) -> String {
+    let end = text
+        .chars_at(at)
+        .position(|c| matches!(c, '"' | '\'' | '`'));
+    text.slice(at..at + end.unwrap_or(0)).to_string()
 }
 
 /// Whether `text` names `name`, as a whole word.

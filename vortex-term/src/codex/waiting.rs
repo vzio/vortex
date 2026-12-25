@@ -95,7 +95,7 @@ pub(super) fn keep(editor: &mut Editor, screen: ScreenId, key: KeyEvent) -> bool
         match key.code {
             // out of Codex, whatever came before
             KeyCode::Char('V') | KeyCode::Esc => waiting = None,
-            KeyCode::Char('s') => {
+            KeyCode::Char('s' | '/') => {
                 if let Some(waiting) = &mut waiting {
                     waiting.before_search = waiting.keys.len();
                 }

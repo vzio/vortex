@@ -68,6 +68,23 @@ fn calls(model: &mut Model, from: &str, at: u32, to: &str, to_at: u32, count: u3
 }
 
 #[test]
+fn a_function_known_by_its_name_alone_has_no_length() {
+    let mut model = model();
+    let mut named = member("run", 4, 4);
+    named.name_at = (4, 0);
+    named.span = Span {
+        start: (4, 0),
+        end: (4, 3),
+    };
+    symbols(&mut model, "src/b.rs", vec![named, member("go", 9, 9)]);
+    let lines = |at| {
+        let file = model.file(Path::new("src/b.rs")).unwrap();
+        model.node(model.symbol_at(file, at).unwrap()).lines
+    };
+    assert_eq!((lines((4, 0)), lines((9, 0))), (0, 1));
+}
+
+#[test]
 fn prose_has_no_lines_of_code() {
     let model = model();
     assert_eq!(
@@ -279,6 +296,27 @@ fn callers(model: &mut Model, file: &str, function: (u32, u32), from: Vec<Caller
         error: None,
         took: Duration::ZERO,
     })
+}
+
+#[test]
+fn the_map_knows_what_nobody_answered() {
+    let mut model = model();
+    symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+    let unasked = |model: &Model, path: &str| {
+        let (graph, _) = model.graph();
+        graph.node(graph.find(path).unwrap()).unasked
+    };
+    assert!(unasked(&model, "src/b.rs > go").callers);
+    assert!(unasked(&model, "src/b.rs > go").callees);
+    // a file of its language isn't resolved: it may import this one
+    assert!(unasked(&model, "src/b.rs").importers);
+    // no caller is an answer, and the map is made again for it
+    assert_eq!(
+        callers(&mut model, "src/b.rs", (0, 3), Vec::new()),
+        Changed::Edges
+    );
+    assert!(!unasked(&model, "src/b.rs > go").callers);
+    assert!(unasked(&model, "src/b.rs > go").callees);
 }
 
 #[test]
@@ -698,6 +736,55 @@ fn a_definition_outside_the_repository_is_a_used_part_of_its_package() {
 }
 
 #[test]
+fn a_package_that_lists_only_what_is_imported_of_it_is_told() {
+    let mut model = model();
+    symbols(&mut model, "src/a.rs", vec![member("config", 0, 1)]);
+    let a = model.file(Path::new("src/a.rs")).unwrap();
+    model.apply(Update::Related {
+        file: PathBuf::from("src/a.rs"),
+        generation: model.state(a).unwrap().generation,
+        symbol: (0, 3),
+        relation: Relation::TypeDefinition,
+        places: Vec::new(),
+        outside: vec![Target::Dependency {
+            name: "lru".into(),
+            part: Some(Part {
+                name: "simple".into(),
+                file: "simple/lru.go".into(),
+                path: PathBuf::from("/go/lru/simple/lru.go"),
+                at: (1, 8),
+                site: None,
+            }),
+        }],
+        first: true,
+        done: true,
+        error: None,
+    });
+    let lru = model.package("lru").unwrap();
+    assert!(model.ask_offers(lru).is_some());
+    assert!(!model.offers_only_imported(lru), "nothing yet");
+    let simple = model.node(lru).children[0];
+    let answer = |parts: &[Option<NodeId>]| Offers {
+        holder: lru,
+        offers: parts
+            .iter()
+            .enumerate()
+            .map(|(at, part)| Offer {
+                name: format!("part{at}"),
+                what: SymbolKind::Module,
+                part: *part,
+                ..Offer::default()
+            })
+            .collect(),
+        state: Offering::Ready,
+    };
+    model.set_offers(answer(&[Some(simple)]));
+    assert!(model.offers_only_imported(lru));
+    model.set_offers(answer(&[Some(simple), None]));
+    assert!(!model.offers_only_imported(lru));
+}
+
+#[test]
 fn a_package_asked_again_keeps_what_it_has_until_the_answer_is_better() {
     let mut model = model();
     symbols(&mut model, "src/a.rs", vec![member("config", 0, 1)]);
@@ -757,4 +844,37 @@ fn a_package_asked_again_keeps_what_it_has_until_the_answer_is_better() {
     });
     assert_eq!(docs(&model), [Some("A map.".to_string())]);
     assert_eq!(model.offering(serde), &Offering::Ready);
+}
+
+#[test]
+fn a_package_is_found_by_the_name_that_the_code_gives_it() {
+    let mut model = model();
+    symbols(&mut model, "src/a.rs", vec![member("config", 0, 1)]);
+    let a = model.file(Path::new("src/a.rs")).unwrap();
+    let names = ["lru/v2@v2.0.7", "some-diff-0.2.0", "two@1.0.0", "two@2.0.0"];
+    let package = |name: &str| Target::Dependency {
+        name: name.into(),
+        part: None,
+    };
+    model.apply(Update::Related {
+        file: PathBuf::from("src/a.rs"),
+        generation: model.state(a).unwrap().generation,
+        symbol: (0, 3),
+        relation: Relation::TypeDefinition,
+        places: Vec::new(),
+        outside: names.into_iter().map(package).collect(),
+        first: true,
+        done: true,
+        error: None,
+    });
+    let found = |name: &str| Some(model.node(model.package(name)?).name.clone());
+    for name in ["lru/v2@v2.0.7", "lru/v2", "lru", "host.org/some/lru/v2"] {
+        assert_eq!(found(name).as_deref(), Some("lru/v2@v2.0.7"), "{name}");
+    }
+    assert_eq!(found("some-diff").as_deref(), Some("some-diff-0.2.0"));
+    assert_eq!(found("two@1.0.0").as_deref(), Some("two@1.0.0"));
+    // either: not a guess
+    assert_eq!(found("two"), None);
+    assert_eq!(found("lr"), None);
+    assert_eq!(found("glru/v2"), None);
 }

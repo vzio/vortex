@@ -85,7 +85,9 @@ while more arrive.
 ## Dependencies
 
 A package is code outside the repository that a file imports, named after the folder that holds its
-`Cargo.toml`, `package.json` or other root file. Go into one to see:
+`Cargo.toml`, `package.json` or other root file. Packages installed in a folder of the repository
+that git ignores or that is hidden, such as `node_modules` or `.venv`, count as outside. Go into one
+to see:
 
 - **Imported by**: the files of the repository that import it;
 - **Used**: the parts of it that the repository uses, with the number of places;
@@ -108,8 +110,12 @@ Available (16)
 ```
 
 `ret` on a used part asks the language server for its documentation. No network is used.
-`:codex-browse PACKAGE` opens a package directly, with the cursor in Available. If Codex does not
+`:codex-browse PACKAGE` opens a package directly, with the cursor in Available. The name may leave
+out the version, or be the one that an import has: `golang-lru/v2` and
+`github.com/hashicorp/golang-lru/v2` both find `golang-lru/v2@v2.0.7`. If Codex does not
 know it yet, you see the dependencies of the current file until an answer names the package.
+
+While Codex looks for the package, the first line says `looking for PACKAGE`.
 
 ### What a package offers
 
@@ -148,6 +154,7 @@ An empty section says why:
 | Text | Meaning |
 | --- | --- |
 | `none` | The language server answered, and there is nothing |
+| `none, 3 not resolved` | The server did not say where 3 of the file's imports lead |
 | `loading...` | The answer has not come yet |
 | `starting NAME...` | The language server is starting |
 | `no rust server running`, `open a .rs file, or`, `see vx --health rust` | No language server for the language runs. The second line is left out when opening a file would not help |
@@ -155,8 +162,9 @@ An empty section says why:
 | `NAME doesn't answer calls` | The server runs, but does not offer this |
 | `the workspace isn't trusted` | Language servers do not start in an [untrusted workspace](../workspace-trust.md) |
 | `language servers are off` | `editor.lsp.enable` is `false` |
-| `no answer` | The request failed |
+| `no answer` | The request failed. Codex asks again when you go into the item, or come back to it |
 | `NAME doesn't answer completions` | The server cannot list what a package offers |
+| `only the imported` | Available lists the modules that the repository imports. The package may have others |
 | `no place in the repository`, `to ask at` | No import of the package leads the server to it, so it cannot be asked what the package offers |
 | `its place in the package`, `isn't known` | The source of the type was not found, so its members are not listed |
 | `no git history`, `off (history-commits = 0)` | Changes with has no history to read |
@@ -169,7 +177,7 @@ Implementations and References are left out altogether when no running server an
   from](facts.md#what-the-language-server-does-not-know).
 - Available lists what the server completes after the package's name in a file that imports it. A
   package whose modules are imported by strings of their own, such as the standard library of Go,
-  lists only the modules that the repository imports.
+  lists only the modules that the repository imports, and says `only the imported`.
 - The members of a type of a package are those that the file of its definition gives it. Methods that
   come from an interface, or are written in another file, are not listed.
 - References can take long in a large repository. They are asked for one symbol at a time, and only

@@ -38,6 +38,49 @@ impl Model {
         self.round += 1;
     }
 
+    /// What no server answered about `ids` is to be asked again; a file's, or a package's, with
+    /// what is in it. Returns whether there was any.
+    pub fn forget_failures_of(&mut self, ids: &[NodeId]) -> bool {
+        let mut nodes: HashSet<NodeId> = ids.iter().copied().collect();
+        for &id in ids {
+            let file = self
+                .file_of(id)
+                .filter(|file| self.files.contains_key(file));
+            if let Some(state) = file.and_then(|file| self.files.get(&file)) {
+                let loads = [&state.symbols, &state.imports, &state.calls];
+                if loads.iter().any(|load| matches!(load, Load::Failed(_))) {
+                    nodes.extend(file);
+                }
+            }
+            let mut within = Vec::new();
+            // (a folder's files are asked for where they are shown)
+            if self.file_of(id).is_some() {
+                self.descendants(id, &mut within);
+            }
+            nodes.extend(within);
+        }
+        let mut any = false;
+        for id in &nodes {
+            if let Some(state) = self.files.get_mut(id) {
+                for load in [&mut state.symbols, &mut state.imports, &mut state.calls] {
+                    if matches!(load, Load::Failed(_)) {
+                        *load = Load::NotAsked;
+                        any = true;
+                    }
+                }
+            }
+            any |= self.callers_failed.remove(id);
+            any |= self.calls_failed.remove(id);
+            any |= self.forget_failed_offers(*id);
+        }
+        let asked = self.related.len();
+        self.related
+            .retain(|(id, _), related| related.failed.is_none() || !nodes.contains(id));
+        any |= self.related.len() < asked;
+        self.round += u64::from(any);
+        any
+    }
+
     /// The symbols of `file` are to be asked again; those it has stay until the answer.
     pub fn forget_symbols(&mut self, file: NodeId) {
         self.set_load(file, Request::Symbols, Load::NotAsked);
@@ -410,7 +453,8 @@ impl Model {
                     return Changed::Nothing;
                 }
                 self.callers_pending.insert(symbol, callers);
-                if self.bind_callers() {
+                // that there is none is news too: the map says so only once it is known
+                if self.bind_callers() || self.callers_known(symbol) {
                     Changed::Edges
                 } else {
                     Changed::Nothing
@@ -530,7 +574,16 @@ impl Model {
                 callable: symbol.callable,
             }
         };
-        let id = self.push(parent, kind, &symbol.name, symbol.span.lines());
+        // a query that names a function without its body doesn't say how long it is
+        let bare = symbol.span.start == symbol.name_at
+            && symbol.span.end.0 == symbol.name_at.0
+            && symbol.span.end.1.saturating_sub(symbol.name_at.1)
+                == symbol.name.encode_utf16().count() as u32;
+        let lines = match symbol.callable && bare {
+            true => 0,
+            false => symbol.span.lines(),
+        };
+        let id = self.push(parent, kind, &symbol.name, lines);
         self.nodes[id.index()].span = Some(symbol.span);
         self.nodes[id.index()].detail = symbol.detail.clone();
         self.nodes[id.index()].public = symbol.public;

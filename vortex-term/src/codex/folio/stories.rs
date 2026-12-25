@@ -195,6 +195,23 @@ fn story_done(seen: &Seen, editor: &Editor, symbol: NodeId, story: Story) -> boo
     answered && behind == 0 && story_waiting(map, model, symbol, story).is_empty()
 }
 
+/// Whether a server was asked for the story and failed.
+fn story_failed(model: &Model, symbol: NodeId, story: Story) -> bool {
+    let related = |relation| {
+        matches!(
+            model.related_state(symbol, relation),
+            RelatedState::Failed(_)
+        )
+    };
+    let functions = || functions_of(model, symbol, usize::MAX);
+    match story {
+        Story::Callers => functions().iter().any(|&f| model.callers_failed(f)),
+        Story::Callees => functions().iter().any(|&f| model.calls_failed(f)),
+        Story::Implementations => related(Relation::Implementations),
+        Story::Users => related(Relation::References),
+    }
+}
+
 /// Adds what was sent before Codex had read it, once it has; says why when the code has no such
 /// thing.
 fn add_pending(state: &mut FolioState, seen: &Seen, editor: &Editor) {
@@ -309,6 +326,14 @@ fn advance_state(state: &mut FolioState, session: &Session, editor: &Editor) {
         }
         if story_done(&seen, editor, symbol, story) {
             ended.push((symbol, story));
+            // (the symbol itself is the first)
+            if items.len() < 2 && !model.node(symbol).gone {
+                let (what, name) = (story.name(), &model.node(symbol).name);
+                state.refused = Some(match story_failed(model, symbol, story) {
+                    true => format!("The {what} of {name} weren't answered"),
+                    false => format!("No {what} of {name} found"),
+                });
+            }
         }
     }
     state.stories.retain(|story| !ended.contains(story));

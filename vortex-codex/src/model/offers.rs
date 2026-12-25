@@ -111,6 +111,20 @@ impl Model {
         held.map_or(&Offering::NotAsked, |held| &held.state)
     }
 
+    /// Whether what `holder` lists is only the parts that the repository imports by strings of
+    /// their own: it may offer others, which no server lists.
+    pub fn offers_only_imported(&self, holder: NodeId) -> bool {
+        let items = self.offers.get(&holder).map(|held| &held.items);
+        items.is_some_and(|items| {
+            let imported = |id| {
+                self.offered
+                    .get(id)
+                    .is_some_and(|offer| offer.part.is_some())
+            };
+            !items.is_empty() && items.iter().all(imported)
+        })
+    }
+
     /// What to ask to know what `id` offers (a package, or something offered); `None` when it
     /// needn't be: it was asked, and no more of the repository's places are known since.
     pub fn ask_offers(&mut self, id: NodeId) -> Option<Holder> {
@@ -169,6 +183,16 @@ impl Model {
         if let Some(held) = self.offers.get_mut(&holder) {
             (held.state, held.sites) = (Offering::NotAsked, usize::MAX);
         }
+    }
+
+    /// What `holder` offers is to be asked again if asking failed: whether it had.
+    pub(super) fn forget_failed_offers(&mut self, holder: NodeId) -> bool {
+        let held = self.offers.get(&holder);
+        let failed = held.is_some_and(|held| matches!(held.state, Offering::Failed(_)));
+        if failed {
+            self.offers.remove(&holder);
+        }
+        failed
     }
 
     /// Forgets the levels without an answer: nobody answers any more, and what failed is asked

@@ -166,6 +166,11 @@ pub fn help() -> KeyHelp {
                 vec![
                     ("Esc", "close the window (the Folio stays)"),
                     (
+                        ":folio-save",
+                        "keep the cards as a document, for notes and git",
+                    ),
+                    (":folio-open", "the documents of the repository"),
+                    (
                         "x",
                         "let a document's diagram go: the session's Folio comes back",
                     ),
@@ -173,4 +178,12 @@ pub fn help() -> KeyHelp {
             ),
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_keys_say_how_to_keep_the_cards() {
+        assert!(super::help().text().contains(":folio-save"));
+    }
 }

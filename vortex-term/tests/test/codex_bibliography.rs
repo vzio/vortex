@@ -347,6 +347,43 @@ async fn changes_with_lists_the_files_changed_in_the_same_commits() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_symbol_found_by_name_has_the_cursor_and_not_a_file_that_changes_with_its() {
+    // no server, and the symbols of a.rs not asked yet: its only item is b.rs, below them
+    let mut fixture = Fixture::start_with(
+        &[
+            ("src/a.rs", "pub fn f() {}\n\npub fn wanted() {}\n"),
+            ("src/b.rs", FILE),
+            ("src/c.rs", FILE),
+            ("src/d.rs", FILE),
+            ("docs/x.md", "# X\n"),
+        ],
+        None,
+        "docs/x.md",
+        Position::new(0, 0),
+        make_history,
+    )
+    .await;
+    open_codex(&mut fixture, "docs").await;
+    until(&mut fixture, "the names read", |app| {
+        let read = |session: &mut vortex_term::codex::session::Session| {
+            session.names_read().is_none() && !session.names.is_empty()
+        };
+        vortex_term::codex::session::with(&app.editor, read).unwrap()
+    })
+    .await;
+    fixture.keys("swanted<ret>").await;
+    until(&mut fixture, "the files coupled to a.rs", |app| {
+        middle_has(app, SectionKind::ChangesWith, 1)
+    })
+    .await;
+    until(&mut fixture, "the cursor on the symbol", |app| {
+        cursor_is(app, "src/a.rs > wanted")
+    })
+    .await;
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn enter_on_a_changes_with_entry_goes_to_that_file_and_ga_comes_back() {
     let mut fixture = history_fixture().await;
     open_codex(&mut fixture, "src").await;
@@ -950,6 +987,10 @@ const OTHER_USE: &str = "use serde_like::thing;\n\npub fn second() {\n    thing(
 /// Two files import `thing` of a package outside the repository (two sites and one); hover
 /// answers for any place of the repository.
 async fn package_fixture(dep: &Dependency) -> Fixture {
+    package_fixture_with(dep, |script| script).await
+}
+
+async fn package_fixture_with(dep: &Dependency, slow: fn(Script) -> Script) -> Fixture {
     let dep_root = dep.root.clone();
     let script = move |root: &Path| {
         let here = root.display().to_string();
@@ -965,10 +1006,10 @@ async fn package_fixture(dep: &Dependency) -> Fixture {
                 );
             }
         }
-        script.hover(
+        slow(script.hover(
             json!({"uri_contains": here}),
             "thing: the documented function",
-        )
+        ))
     };
     Fixture::start(
         &[("src/lib.rs", LIB_USES), ("src/other.rs", OTHER_USE)],
@@ -1102,6 +1143,31 @@ async fn codex_browse_opens_the_package_once_it_is_known_and_the_dependencies_wi
     fixture.keys("V:codex-browse serde_like<ret>").await;
     until(&mut fixture, "the package again", |app| {
         place_of(app).is_some_and(|(focus, _)| focus == "serde_like")
+    })
+    .await;
+    // one that nothing imports: said, once every import was answered
+    fixture.keys("V:codex-browse nowhere<ret>").await;
+    until(&mut fixture, "that there is none", |app| {
+        super::git_log::status(app) == "No import leads to a package called 'nowhere'"
+    })
+    .await;
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn codex_says_that_it_looks_for_a_package_no_import_has_led_to_yet() {
+    let dep = Dependency::new();
+    let slow = |script: Script| script.delay("textDocument/definition", 1000);
+    let mut fixture = package_fixture_with(&dep, slow).await;
+    fixture.keys(":codex-browse serde_like<ret>").await;
+    let says = |app: &Application| {
+        let rows = super::git_log::screen_rows(app);
+        rows.iter()
+            .any(|row| row.contains("looking for serde_like"))
+    };
+    until(&mut fixture, "what it waits for", says).await;
+    until(&mut fixture, "the package, and no more of it", |app| {
+        place_of(app).is_some_and(|(focus, _)| focus == "serde_like") && !says(app)
     })
     .await;
     fixture.finish().await;

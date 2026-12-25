@@ -13,7 +13,7 @@
 //!   `ga`), on a dependency into the package, on a reference opens the editor at it, on a part
 //!   of a package shows its documentation, on a file or a symbol opens it in the editor, on a
 //!   folder does what `l` does; `Esc` up a level and out at the top. Digits type an index number of the cursor's
-//!   section: the cursor goes to that item on the last digit (a section's numbers have one
+//!   section: the cursor goes to that item at every digit (a section's numbers have one
 //!   width), `Esc` drops a partial number. `m` shows or hides the minimap.
 //! - **The minimap** follows the cursor and never takes a key: drawn again, with the columns,
 //!   when the map, the size, the cursor or what it shows changed. No debounce: it costs a few
@@ -41,7 +41,9 @@ use std::sync::Arc;
 use std::collections::HashSet;
 
 use vortex_codex::lsp::Ask;
-use vortex_codex::model::{History, Load, Model, NodeId, NodeKind, RelatedState, Relation};
+use vortex_codex::model::{
+    History, Incomplete, Load, Model, Node, NodeId, NodeKind, RelatedState, Relation,
+};
 use vortex_codex_layout::index::{self as layout, Index, IndexView, Role};
 use vortex_codex_layout::minimap::{self, Minimap, MinimapView};
 use vortex_codex_layout::sections::{self, Section, SectionKind, Text};
@@ -116,6 +118,14 @@ fn folio_texts(docs: &Documents, runs: &Store, graph: &Graph, id: GraphId) -> Ve
             Text::new(&entry.title, beside)
         })
         .collect()
+}
+
+/// What an empty section of a file's imports says when its server resolved only some of them.
+fn unresolved(node: &Node) -> Option<String> {
+    match node.incomplete {
+        Some(Incomplete::Unresolved { sites }) => Some(format!("none, {sites} not resolved")),
+        _ => None,
+    }
 }
 
 /// The minimap last drawn: for the map's version and the view it was made for.
@@ -195,24 +205,28 @@ impl Codex {
                     no_server("imports")
                 } else {
                     match model.state(id).map(|state| &state.imports) {
-                        Some(Load::Ready { .. }) => return None,
+                        Some(Load::Ready { .. }) => return unresolved(node),
                         Some(Load::Failed(_)) => no_answer(),
                         _ => loading,
                     }
                 }
             }
             SectionKind::ImportedBy | SectionKind::Used => {
-                if session.weights_in() {
+                if !session.weights_in() {
+                    loading
+                } else if file.is_some() && !answers(Ask::Definition) {
+                    // the files that could import it are of its language
+                    no_server("imports")
+                } else {
                     return None;
                 }
-                loading
             }
             SectionKind::Dependencies => {
                 if !answers(Ask::Definition) {
                     no_server("imports")
                 } else {
                     match model.state(id).map(|state| &state.imports) {
-                        Some(Load::Ready { .. }) => return None,
+                        Some(Load::Ready { .. }) => return unresolved(node),
                         Some(Load::Failed(_)) => no_answer(),
                         _ => loading,
                     }
@@ -377,6 +391,9 @@ impl Codex {
                 };
                 // what it offers, once it is there
                 self.want_section = Some(SectionKind::Available);
+                self.package = None;
+            } else if session.all_imports_answered() {
+                self.missing = Some(format!("No import leads to a package called '{name}'"));
                 self.package = None;
             }
         }
@@ -903,9 +920,13 @@ impl Codex {
         }
         if key.code == KeyCode::Esc && !self.digits.is_empty() {
             self.digits.clear();
+            if let Some((place, text)) = self.before_digits.take() {
+                (self.place, self.text) = (place, text);
+            }
             return Some(KeyResult::Consumed);
         }
-        // any other key drops a partial number, and what `:codex-browse` waited for
+        // any other key ends a partial number (the cursor is where it says), and what
+        // `:codex-browse` waited for
         self.digits.clear();
         self.want_section = None;
         self.package = None;
@@ -975,6 +996,8 @@ impl Codex {
     /// Puts the cursor on `row`.
     fn go_row(&mut self, editor: &Editor, row: Row) {
         self.settle_order(editor);
+        // the person moved it: it waits for no symbol any more
+        self.cursor_at = None;
         match row {
             Row::Node(section, id) => {
                 self.text = None;
@@ -1033,6 +1056,8 @@ impl Codex {
         Some(column.sections.get(section)?.kind)
     }
 
+    /// A digit: the cursor on the item with the number typed so far, at once, so that what the
+    /// next key acts on is what is shown. The number goes on while a longer one could be meant.
     fn type_digit(&mut self, editor: &Editor, digit: char) {
         let Some((rows, _)) = self.column(editor) else {
             return;
@@ -1045,14 +1070,17 @@ impl Codex {
         if in_section.is_empty() {
             return;
         }
-        self.digits.push(digit);
-        if self.digits.len() < layout::digits(in_section.len()) {
-            return;
+        if self.digits.is_empty() {
+            self.before_digits = Some((self.place, self.text));
         }
+        self.digits.push(digit);
         let number: usize = self.digits.parse().unwrap_or(0);
-        self.digits.clear();
         if (1..=in_section.len()).contains(&number) {
             self.go_row(editor, in_section[number - 1]);
+        }
+        let width = layout::digits(in_section.len());
+        if self.digits.len() >= width || number * 10 > in_section.len() {
+            self.digits.clear();
         }
     }
 
@@ -1063,6 +1091,34 @@ impl Codex {
         };
         let to = (at as isize + by).clamp(0, rows.len() as isize - 1) as usize;
         self.go_row(editor, rows[to]);
+    }
+
+    /// The commands of the keymap that mean something in the Index: `gg`, `ge` and the paging
+    /// keys. Returns whether `name` is one.
+    pub fn command(&mut self, name: &str, editor: &Editor) -> bool {
+        if self.expanded {
+            return false;
+        }
+        let index = self.index.as_ref();
+        let page = |down| match index.and_then(|(_, _, index)| index.middle()) {
+            Some(column) => page_rows(column, down) as isize,
+            None => 1,
+        };
+        let half = |down| (page(down) / 2).max(1);
+        let all = u32::MAX as isize;
+        self.step(
+            editor,
+            match name {
+                "goto_file_start" => -all,
+                "goto_last_line" | "goto_file_end" => all,
+                "page_cursor_half_down" | "half_page_down" => half(true),
+                "page_cursor_half_up" | "half_page_up" => -half(false),
+                "page_down" | "page_cursor_down" => page(true),
+                "page_up" | "page_cursor_up" => -page(false),
+                _ => return false,
+            },
+        );
+        true
     }
 
     /// `h`: up a level, the cursor on where it was.
@@ -1331,4 +1387,32 @@ fn relation_of(kind: SectionKind) -> Option<Relation> {
         SectionKind::References => Relation::References,
         _ => return None,
     })
+}
+
+/// How many of the rows that the cursor goes on a page has from the cursor's: the row it leaves
+/// stays in sight, beside the headings and the notes that come into sight with the new one.
+fn page_rows(column: &layout::Column, down: bool) -> usize {
+    let on = |entry: &usize| column.item(*entry).is_some() || column.text(*entry).is_some();
+    let rows: Vec<usize> = (0..column.entries.len()).filter(on).collect();
+    let at = column
+        .marked
+        .and_then(|marked| rows.iter().position(|&row| row == marked));
+    let Some(at) = at else {
+        return 1;
+    };
+    let within = |entries: usize| entries < column.shown.len();
+    let fitting = if down {
+        // up to the row after it, less that
+        let ends = rows[at + 1..].iter().skip(1).copied();
+        ends.chain([column.entries.len()])
+            .take_while(|end| within(end - 1 - rows[at]))
+            .count()
+    } else {
+        let starts = rows[..at].iter().rev().skip(1).map(|row| row + 1);
+        starts
+            .chain([0])
+            .take_while(|start| within(rows[at] - start))
+            .count()
+    };
+    fitting.max(1)
 }

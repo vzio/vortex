@@ -1,9 +1,9 @@
 //! The model as the map's input: a graph of the nodes that are not gone and every edge.
 
-use std::collections::HashMap;
-use vortex_codex_layout::{Graph, NodeId as GraphId};
+use std::collections::{HashMap, HashSet};
+use vortex_codex_layout::{Graph, NodeId as GraphId, Unasked};
 
-use super::{EdgeKind, Incomplete, Model, Nested, NodeId, NodeKind, Relation};
+use super::{EdgeKind, Incomplete, Load, Model, Nested, NodeId, NodeKind, Relation};
 
 impl Model {
     /// The map's input: every node that isn't gone, and every edge, with ids mapped.
@@ -11,7 +11,8 @@ impl Model {
         let mut graph = Graph::new(&self.node(Self::ROOT).name);
         let mut ids = HashMap::new();
         ids.insert(Self::ROOT, Graph::ROOT);
-        self.add_to_graph(Self::ROOT, Graph::ROOT, &mut graph, &mut ids);
+        let unresolved = self.unresolved();
+        self.add_to_graph(Self::ROOT, Graph::ROOT, &unresolved, &mut graph, &mut ids);
         for edge in &self.edges {
             let (Some(&from), Some(&to)) = (ids.get(&edge.from), ids.get(&edge.to)) else {
                 continue;
@@ -76,6 +77,45 @@ impl Model {
         }
     }
 
+    /// The languages with a file whose imports are not all resolved.
+    fn unresolved(&self) -> HashSet<&str> {
+        self.files()
+            .filter_map(|file| match &self.node(file).kind {
+                NodeKind::File {
+                    language: Some(language),
+                    code: true,
+                } => Some((file, language.as_str())),
+                _ => None,
+            })
+            .filter(|&(file, _)| {
+                let resolved = self
+                    .state(file)
+                    .is_some_and(|state| matches!(state.imports, Load::Ready { .. }));
+                self.node(file).sites != Some(0) && !resolved
+            })
+            .map(|(_, language)| language)
+            .collect()
+    }
+
+    /// What no server has answered of `id`.
+    fn unasked(&self, id: NodeId, unresolved: &HashSet<&str>) -> Unasked {
+        match &self.node(id).kind {
+            NodeKind::Member { callable: true } => Unasked {
+                callers: !self.callers_known(id),
+                callees: !self.calls_known(id),
+                importers: false,
+            },
+            NodeKind::File {
+                language: Some(language),
+                ..
+            } => Unasked {
+                importers: unresolved.contains(language.as_str()),
+                ..Unasked::default()
+            },
+            _ => Unasked::default(),
+        }
+    }
+
     /// Adds the children of `id` under `parent`, the graph's node of `id` (or of the type it is
     /// folded into). Two foldings make a file's map show its code rather than its data:
     ///
@@ -87,6 +127,7 @@ impl Model {
         &self,
         id: NodeId,
         parent: GraphId,
+        unresolved: &HashSet<&str>,
         graph: &mut Graph,
         ids: &mut HashMap<NodeId, GraphId>,
     ) {
@@ -164,18 +205,19 @@ impl Model {
                 new,
                 matches!(node.kind, NodeKind::Member { callable: true }),
             );
+            graph.set_unasked(new, self.unasked(child, unresolved));
             graph.set_unscanned(new, node.nested == Nested::Unscanned);
             graph.set_interface(new, node.interface);
             graph.set_what(new, node.what);
             ids.insert(child, new);
-            self.add_to_graph(child, new, graph, ids);
+            self.add_to_graph(child, new, unresolved, graph, ids);
         }
         for (child, target) in folded {
             let Some(&into) = ids.get(&target) else {
                 continue;
             };
             ids.insert(child, into);
-            self.add_to_graph(child, into, graph, ids);
+            self.add_to_graph(child, into, unresolved, graph, ids);
         }
         if fields > 0 && parent != Graph::ROOT {
             let fields = if fields == 1 {

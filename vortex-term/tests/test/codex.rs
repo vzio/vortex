@@ -207,6 +207,14 @@ async fn in_the_atlas_moving_the_cursor_moves_neither_the_focus_nor_the_zoom() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn slash_finds_as_s_does() {
+    let (_dir, root) = repo();
+    let mut session = open_src(&root).await;
+    session.keys("/tcp<ret>").await;
+    session.wait_for_place("src/net", "src/net/tcp.rs").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn enter_on_a_function_opens_the_editor_at_its_line() {
     let (_dir, root) = repo();
     let mut session = open_at(&root, "src/net/http.rs", 13);
@@ -256,10 +264,60 @@ async fn in_the_atlas_zoom_search_history_and_toggles() {
     session.keys("?").await;
     let rows = screen_rows(&session.app);
     assert!(
-        rows.iter().any(|row| row.contains("tree lines on / off")),
+        rows.iter().any(|row| row.contains("tree lines on, off")),
         "{rows:#?}"
     );
     assert!(super::git_log::status(&session.app).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn s_finds_what_was_never_looked_at_and_tells_namesakes_apart() {
+    let (_dir, root) = repo();
+    std::fs::create_dir_all(root.join("docs/tool")).unwrap();
+    std::fs::write(root.join("docs/tool/http.rs"), "pub fn post() {}\n").unwrap();
+    let mut session = open_at(&root, "README.md", 1);
+    let command = format!(":codex {}/docs<ret>", root.display());
+    session.keys(&command).await;
+    session.wait_for_place("docs", "docs/tool").await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let reading = |session: &Session| {
+        let editor = &session.app.editor;
+        session::with(editor, |session| session.names_read().is_some()).unwrap()
+    };
+    while reading(&session) {
+        assert!(Instant::now() < deadline);
+        session.run_for(Duration::from_millis(30)).await;
+    }
+    // a function of a file that nothing asked about
+    session.keys("ssend<ret>").await;
+    session
+        .wait_for_place("src/net/http.rs", "src/net/http.rs > send")
+        .await;
+    // what several have is offered by its path, and found by it
+    session.keys("shttp").await;
+    let rows = screen_rows(&session.app).join("\n");
+    assert!(
+        rows.contains("src/net/http.rs") && rows.contains("docs/tool/http.rs"),
+        "{rows}"
+    );
+    session.keys("<esc>stool/http.rs<ret>").await;
+    session
+        .wait_for_place("docs/tool", "docs/tool/http.rs")
+        .await;
+    // nothing by that name: said, and the cursor stays
+    session.keys("snowhere").await;
+    let rows = screen_rows(&session.app).join("\n");
+    assert!(
+        rows.contains("No file, symbol or package is called 'nowhere'"),
+        "{rows}"
+    );
+    session.keys("<ret>").await;
+    session.run_for(Duration::from_millis(60)).await;
+    assert_eq!(
+        super::git_log::status(&session.app),
+        "No file, symbol or package is called 'nowhere'"
+    );
+    assert_eq!(place(&session).unwrap().1, "docs/tool/http.rs");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -303,6 +361,49 @@ async fn the_session_stays_after_closing_and_an_edit_invalidates_its_file() {
         .wait_for_place("src/net/http.rs", "src/net/http.rs > head")
         .await;
     assert_eq!(functions(&mut session), ["head", "get", "send", "post"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_cursor_stays_on_its_symbol_when_the_file_is_asked_again() {
+    let (_dir, root) = repo();
+    let mut session = open_at(&root, "src/net/http.rs", 1);
+    session.keys("V").await;
+    session
+        .wait_for_place("src/net/http.rs", "src/net/http.rs > get")
+        .await;
+    session.keys("j").await;
+    let (focus, cursor) = place(&session).unwrap();
+    assert_ne!(cursor, "src/net/http.rs > get");
+    let first = |session: &Session| {
+        session::with(&session.app.editor, |s| {
+            let model = s.model.as_ref().unwrap();
+            model
+                .symbols(model.file(&root.join("src/net/http.rs")).unwrap())
+                .first()
+                .copied()
+        })
+        .flatten()
+    };
+    let before = first(&session);
+    // its symbols are new nodes, a line further down
+    let path = root.join("src/net/http.rs");
+    let editor = &mut session.app.editor;
+    let (doc, view) = editor
+        .documents()
+        .map(|doc| (doc.id(), *doc.selections().keys().next().unwrap()))
+        .next()
+        .unwrap();
+    let doc = editor.document_mut(doc).unwrap();
+    assert_eq!(doc.path().unwrap(), &path);
+    let line = [(0, 0, Some("\n".into()))].into_iter();
+    let edit = vortex_core::Transaction::change(doc.text(), line);
+    doc.apply(&edit, view);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while first(&session).is_none_or(|now| Some(now) == before) {
+        assert!(Instant::now() < deadline, "the symbols weren't asked again");
+        session.run_for(Duration::from_millis(30)).await;
+    }
+    session.wait_for_place(&focus, &cursor).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -399,4 +500,17 @@ async fn t_hides_and_shows_the_tree_lines() {
     session.keys("t").await;
     session.run_for(Duration::from_millis(60)).await;
     assert!(tree_cells(&session) > 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_path_that_codex_leaves_out_is_said() {
+    let (_dir, root) = repo();
+    let mut session = open_at(&root, "README.md", 1);
+    let command = format!(":codex {}/.git<ret>", root.display());
+    session.keys(&command).await;
+    session.wait_for_place("", "src").await;
+    assert_eq!(
+        super::git_log::status(&session.app),
+        "Codex leaves out .git: hidden or ignored"
+    );
 }

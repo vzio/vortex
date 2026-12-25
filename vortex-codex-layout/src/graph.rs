@@ -207,6 +207,8 @@ pub struct Node {
     pub unscanned: bool,
     /// A trait or an interface: it (and its methods) have implementations.
     pub interface: bool,
+    /// What no language server has answered of it: none seen doesn't say that there is none.
+    pub unasked: Unasked,
     /// A file's commits in the history's window, when it is coupled to another (see
     /// [`EdgeKind::ChangesWith`]).
     pub commits: u32,
@@ -218,6 +220,16 @@ pub struct Node {
     pub offers: Vec<NodeId>,
     /// What a package says of it, when it is offered.
     pub offered: Option<Offered>,
+}
+
+/// The links of a node that are not all known: not asked yet, or nothing answered.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Unasked {
+    /// Of a function.
+    pub callers: bool,
+    pub callees: bool,
+    /// Of a file: some file of its language may still turn out to import it.
+    pub importers: bool,
 }
 
 /// What a package says of something it offers.
@@ -278,6 +290,7 @@ impl Graph {
                 missing: 0,
                 unscanned: false,
                 interface: false,
+                unasked: Unasked::default(),
                 commits: 0,
                 absent: false,
                 offers: Vec::new(),
@@ -316,6 +329,7 @@ impl Graph {
             missing: 0,
             unscanned: false,
             interface: false,
+            unasked: Unasked::default(),
             commits: 0,
             absent: false,
             offers: Vec::new(),
@@ -509,6 +523,10 @@ impl Graph {
 
     pub fn set_public(&mut self, id: NodeId, public: Option<bool>) {
         self.nodes[id.index()].public = public;
+    }
+
+    pub fn set_unasked(&mut self, id: NodeId, unasked: Unasked) {
+        self.nodes[id.index()].unasked = unasked;
     }
 
     pub fn set_unscanned(&mut self, id: NodeId, unscanned: bool) {

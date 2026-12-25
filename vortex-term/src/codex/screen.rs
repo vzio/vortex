@@ -34,7 +34,7 @@ use tui::buffer::Buffer as Surface;
 use vortex_codex::model::{Load, Model, Nested, NodeId, NodeKind};
 use vortex_codex_layout::{
     describe, nearest, next_group, zoom::STEP, Camera, Cell, Class, Direction, Drawing, Graph,
-    NodeId as GraphId, View,
+    Kind, NodeId as GraphId, View,
 };
 use vortex_view::{
     graphics::{Modifier, Rect, Style},
@@ -51,6 +51,7 @@ use vortex_codex_layout::index::{Index, IndexView};
 use vortex_codex_layout::sections::SectionKind;
 
 mod available;
+mod find;
 mod index;
 mod index_paint;
 
@@ -83,6 +84,10 @@ struct Place {
     camera: Option<Camera>,
 }
 
+/// A Folio document of the middle column (an entry that isn't a node): the focus it was for, its
+/// section and its index there.
+type TextAt = (NodeId, usize, usize);
+
 /// What a key did.
 pub enum KeyResult {
     Ignored,
@@ -93,6 +98,38 @@ pub enum KeyResult {
     Open(PathBuf, Option<usize>),
 }
 
+/// How the symbol that the cursor waits for is told, once its file's symbols are known.
+#[derive(Debug, Clone)]
+enum Sought {
+    /// By a line and a column in it.
+    At((u32, u32)),
+    /// By its path in the file ([`Model::symbol_path`]), and the line it was on.
+    Path(String, u32),
+}
+
+impl Sought {
+    fn line(&self) -> u32 {
+        match self {
+            Sought::At((line, _)) | Sought::Path(_, line) => *line,
+        }
+    }
+
+    fn find(&self, model: &Model, file: NodeId) -> Option<NodeId> {
+        match self {
+            Sought::At(at) => model.symbol_at(file, *at),
+            // several can have one path (an overload, a `cfg`): the nearest to where it was
+            Sought::Path(path, line) => model
+                .symbols(file)
+                .into_iter()
+                .filter(|&id| model.symbol_path(id).as_ref() == Some(path))
+                .min_by_key(|&id| {
+                    let start = model.node(id).span.map(|span| span.start.0);
+                    start.map_or(u32::MAX, |start| start.abs_diff(*line))
+                }),
+        }
+    }
+}
+
 pub struct Codex {
     root: PathBuf,
     /// `None` once history keeps the closed screen: it takes one again when shown.
@@ -100,8 +137,8 @@ pub struct Codex {
     /// Where to open, until the scan is done.
     target: Option<Target>,
     place: Place,
-    /// A place in the focused file to put the cursor on, once its symbols are known.
-    cursor_at: Option<(NodeId, (u32, u32))>,
+    /// A symbol of the focused file to put the cursor on, once the file's are known.
+    cursor_at: Option<(NodeId, Sought)>,
     back: Vec<Place>,
     tree_lines: bool,
     /// Colors by top folder.
@@ -119,6 +156,8 @@ pub struct Codex {
     wants: Option<((u64, u64), Place, Wants)>,
     search: Rc<RefCell<Option<String>>>,
     opened: Instant,
+    /// What was asked for and isn't there, to say after the frame.
+    missing: Option<String>,
     /// The Atlas (`e`) in place of the Index.
     expanded: bool,
     /// The last Index: the map's version, the view it was made for, the columns.
@@ -127,6 +166,8 @@ pub struct Codex {
     scroll: usize,
     /// The digits of an index number typed so far.
     digits: String,
+    /// Where the cursor was before them: `Esc` goes back there.
+    before_digits: Option<(Place, Option<TextAt>)>,
     /// The middle column's order, once it holds.
     settle: index::Settle,
     /// The minimap beside the columns, when there is room (`m`).
@@ -138,9 +179,8 @@ pub struct Codex {
     /// A package asked for and not known yet, and the place shown meanwhile: the package's
     /// node once an answer points into it, if the place is still that one.
     package: Option<(String, Place)>,
-    /// The cursor on a Folio document of the middle column (an entry that isn't a node): the
-    /// focus it was for, its section and its index there.
-    text: Option<(NodeId, usize, usize)>,
+    /// The cursor on a Folio document.
+    text: Option<TextAt>,
     /// The first diagram of the document under the cursor, drawn in the minimap's room: for
     /// the documents read, the document and the room's size.
     folio_map: Option<(index::FolioMapKey, vortex_codex_layout::folio::Page)>,
@@ -158,6 +198,8 @@ pub struct Codex {
     atlas_weights: Option<(u64, GraphId, vortex_codex_layout::Weights)>,
     /// The next frame asked for while something moves.
     wake: animate::Wake,
+    /// The person just came to the place: what failed about it is asked again.
+    arrived: bool,
 }
 
 impl Codex {
@@ -183,10 +225,12 @@ impl Codex {
             wants: None,
             search: Rc::new(RefCell::new(None)),
             opened: animate::now(),
+            missing: None,
             expanded: false,
             index: None,
             scroll: 0,
             digits: String::new(),
+            before_digits: None,
             settle: index::Settle::default(),
             minimap: true,
             minimap_cache: None,
@@ -201,6 +245,7 @@ impl Codex {
             atlas_frame: None,
             atlas_weights: None,
             wake: animate::Wake::default(),
+            arrived: true,
         }
     }
 
@@ -339,11 +384,15 @@ impl Codex {
             Target::Repo => place(Model::ROOT, Model::ROOT),
             Target::Path(path) => match model.find(&path) {
                 Some(id) => place(id, id),
-                None => place(Model::ROOT, Model::ROOT),
+                None => {
+                    let path = path.strip_prefix(&model.root).unwrap_or(&path).display();
+                    self.missing = Some(format!("Codex leaves out {path}: hidden or ignored"));
+                    place(Model::ROOT, Model::ROOT)
+                }
             },
             Target::Place { file, at } => match model.file(&file) {
                 Some(id) => {
-                    self.cursor_at = Some((id, at));
+                    self.cursor_at = Some((id, Sought::At(at)));
                     place(id, id)
                 }
                 None => place(Model::ROOT, Model::ROOT),
@@ -399,6 +448,24 @@ impl Codex {
         id
     }
 
+    /// The symbols of a file are new nodes when it changed, or when its server answered after
+    /// tree-sitter did: the cursor on one that is gone goes to the one that stands for it.
+    fn keep_symbol(&mut self, model: &Model) {
+        if self.cursor_at.is_some() {
+            return;
+        }
+        // inside a symbol that is gone, the cursor's item was one of its sections': the symbol
+        // itself comes first
+        self.cursor_at = [self.place.focus, self.place.cursor]
+            .into_iter()
+            .filter(|&id| model.node(id).gone)
+            .find_map(|id| {
+                let line = model.node(id).span.map_or(0, |span| span.start.0);
+                let path = model.symbol_path(id)?;
+                Some((model.file_of(id)?, Sought::Path(path, line)))
+            });
+    }
+
     /// The node's card in the map; a node not in the map yet (it arrived after the map was
     /// made) stands for its nearest ancestor that is, until the next map places it.
     ///
@@ -439,6 +506,7 @@ impl Codex {
         }
         let (width, height) = (area.width as usize, area.height as usize - 2);
         self.size = (width, height);
+        let mut not_found = None;
         let ready = session::with(editor, |session| {
             session.sync(editor);
             session.poll();
@@ -447,6 +515,7 @@ impl Codex {
                 return None;
             };
             self.resolve_target(model, map);
+            self.keep_symbol(model);
             self.place.focus = Self::alive(model, self.place.focus);
             self.place.cursor = Self::alive(model, self.place.cursor);
             // (a package still waited for isn't given up because a node was told again)
@@ -459,17 +528,26 @@ impl Codex {
             if model.node(focus).nested == Nested::Unscanned {
                 session.expand(focus, editor);
             }
-            let model = session.model.as_mut()?;
-            if let Some((file, at)) = self.cursor_at {
+            let maps_behind = session.maps_behind();
+            let (model, map) = (session.model.as_ref()?, session.map.as_ref()?);
+            if let Some((file, sought)) = &self.cursor_at {
+                let file = *file;
                 if model.file(&model.root.join(model.path(file))) != Some(file) {
                     self.cursor_at = None;
                 } else if matches!(
                     model.state(file).map(|state| &state.symbols),
                     Some(Load::Ready { .. } | Load::Failed(_))
                 ) {
-                    self.cursor_at = None;
-                    if let Some(symbol) = model.symbol_at(file, at) {
+                    // the map drawn may be older than the answer: without the symbol, the Index
+                    // would put the cursor on another section's item
+                    let symbol = sought.find(model, file);
+                    let drawn = symbol.is_some_and(|symbol| map.to_graph.contains_key(&symbol));
+                    if drawn || symbol.is_none() || maps_behind == 0 {
+                        self.cursor_at = None;
+                    }
+                    if let Some(symbol) = symbol.filter(|_| drawn) {
                         self.place.cursor = symbol;
+                        self.place.section = 0;
                     }
                 }
             }
@@ -478,7 +556,10 @@ impl Codex {
                 false => self.search.borrow_mut().take(),
             };
             if let Some(query) = search {
-                self.search_for(session, &query);
+                not_found = self.search_for(session, &query).err();
+            }
+            if std::mem::take(&mut self.arrived) {
+                session.forget_failures_of(&[self.place.focus, self.place.cursor]);
             }
             if !self.expanded {
                 let info = self.update_index(session, editor, width, height)?;
@@ -571,17 +652,27 @@ impl Codex {
             Some((header, header_progress, info))
         })
         .flatten();
+        if let Some(message) = not_found {
+            editor.set_error(message);
+        }
         // one more frame soon while something moves, none otherwise
         if self.animating() {
             self.wake.next_frame();
         } else {
             self.wake.cancel();
         }
+        if let Some(message) = self.missing.take() {
+            editor.set_error(message);
+        }
         let Some((header, header_progress, info)) = ready else {
             self.render_loading(editor, area, surface);
             return;
         };
-        let line = format!("{header}  {header_progress}");
+        // (a package that no import has led to yet: it opens when one does)
+        let line = match &self.package {
+            Some((name, _)) => format!("{header}  looking for {name}: {header_progress}"),
+            None => format!("{header}  {header_progress}"),
+        };
         surface.set_stringn(area.x, area.y, &line, area.width as usize, inactive);
         let info_line = |surface: &mut Surface| {
             surface.set_stringn(
@@ -738,7 +829,8 @@ impl Codex {
             let line = |id: NodeId| model.node(id).span.map(|span| span.start.0);
             let from = self
                 .cursor_at
-                .map(|(_, at)| at.0)
+                .as_ref()
+                .map(|(_, sought)| sought.line())
                 .or_else(|| line(cursor))
                 .unwrap_or(0);
             let mut rest: Vec<NodeId> = model
@@ -763,9 +855,11 @@ impl Codex {
     /// Moves to a new place, recording the one it leaves.
     fn go(&mut self, place: Place) {
         self.text = None;
+        self.cursor_at = None;
         if place != self.place {
             self.back.push(self.place);
             self.place = place;
+            self.arrived = true;
         }
     }
 
@@ -840,30 +934,55 @@ impl Codex {
         };
         self.back.push(self.place);
         self.place = last;
+        self.arrived = true;
         true
     }
 
-    /// Finds a node by name: the exact name first, then a name starting with the query, then
-    /// one holding it (case aside), the heaviest first; focuses its parent, the cursor on it.
-    fn search_for(&mut self, session: &mut session::Session, query: &str) {
-        let (Some(map), Some(model)) = (&session.map, &session.model) else {
-            return;
+    /// Goes to what `query` names best ([`find`]), the cursor on it. Says why when there is none.
+    fn search_for(&mut self, session: &session::Session, query: &str) -> Result<(), String> {
+        let Some(map) = &session.map else {
+            return Ok(());
         };
-        let Some(found) = find(&map.graph, query) else {
-            return;
+        let Some(found) = find::candidates(session, query).into_iter().next() else {
+            return Err(find::nothing(session, query));
         };
-        let Some(&cursor) = map.to_model.get(&found) else {
-            return;
+        let mut sought = None;
+        let (focus, cursor) = match found.found {
+            find::Found::Node(id) => {
+                let Some(&cursor) = map.to_model.get(&id) else {
+                    return Ok(());
+                };
+                let package = map.graph.node(id).kind == Kind::Dependency;
+                if package && !self.expanded {
+                    // into it, as `Enter` on a dependency: the Index has no level that lists it
+                    self.want_section = Some(SectionKind::Available);
+                    self.go(Place {
+                        focus: cursor,
+                        cursor,
+                        camera: None,
+                        section: 0,
+                    });
+                    return Ok(());
+                }
+                // the map's: an `impl` block's methods are under their type there
+                let parent = map.graph.node(id).parent.unwrap_or(Graph::ROOT);
+                let focus = map.to_model.get(&parent).copied();
+                (focus.unwrap_or(Model::ROOT), cursor)
+            }
+            // its file's symbols are asked for now
+            find::Found::Name { file, at } => {
+                sought = Some((file, Sought::At(at)));
+                (file, file)
+            }
         };
-        let parent = map.graph.node(found).parent.unwrap_or(Graph::ROOT);
-        let focus = map.to_model.get(&parent).copied().unwrap_or(Model::ROOT);
-        let _ = model;
         self.go(Place {
             focus,
             cursor,
             camera: None,
             section: 0,
         });
+        self.cursor_at = sought;
+        Ok(())
     }
 
     /// The node under the cursor and the drawing it is in, in the graph.
@@ -875,6 +994,7 @@ impl Codex {
 
     /// Moves the cursor to `to`, scrolling the map when its card is at the canvas's edge.
     fn move_cursor(&mut self, editor: &Editor, to: GraphId) {
+        self.cursor_at = None;
         let Some((view, drawing)) = self.current() else {
             return;
         };
@@ -1029,7 +1149,8 @@ impl Codex {
                 self.wants = None;
                 return KeyResult::Consumed;
             }
-            KeyCode::Char('s') => {
+            // (`/` searches everywhere else)
+            KeyCode::Char('s' | '/') => {
                 self.search_prompt(cx);
                 return KeyResult::Consumed;
             }
@@ -1038,7 +1159,7 @@ impl Codex {
                 return KeyResult::Consumed;
             }
             KeyCode::Char('?') => {
-                cx.callback.push(help().push());
+                cx.callback.push(help(self.expanded).push());
                 return KeyResult::Consumed;
             }
             KeyCode::Char(c @ ('f' | 'b' | 'F' | 'U' | 'C' | 'O' | 'I')) => {
@@ -1098,34 +1219,32 @@ impl Codex {
         crate::archive::open_at(editor, self.root.clone(), place);
     }
 
-    /// `s`: a prompt for a node's name, completed from the map's names.
+    /// `s`: a prompt for a node's name, completed from the map's names. When none has what is
+    /// typed, it says so, or how much is read.
     fn search_prompt(&mut self, cx: &mut crate::commands::Context) {
         let shared = self.search.clone();
-        let prompt = crate::ui::Prompt::new(
+        let nothing = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let said = nothing.clone();
+        let mut prompt = crate::ui::Prompt::new(
             "codex:".into(),
             None,
-            |editor, input: &str| {
-                let input = input.to_lowercase();
-                if input.is_empty() {
+            move |editor, input: &str| {
+                *nothing.borrow_mut() = None;
+                if input.trim().is_empty() {
                     return Vec::new();
                 }
-                session::with(editor, |session| {
-                    let map = session.map.as_ref()?;
-                    let mut names: Vec<String> = ranked(&map.graph, &input)
-                        .into_iter()
-                        .take(20)
-                        .map(|id| map.graph.node(id).name.clone())
-                        .collect();
-                    names.dedup();
-                    Some(
-                        names
-                            .into_iter()
-                            .map(|name| (0.., name.into()))
-                            .collect::<Vec<_>>(),
-                    )
-                })
-                .flatten()
-                .unwrap_or_default()
+                let names = session::with(editor, |session| {
+                    let names = find::completions(session, input, 20);
+                    if names.is_empty() {
+                        *nothing.borrow_mut() = Some(find::nothing(session, input));
+                    }
+                    names
+                });
+                names
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|name| (0.., name.into()))
+                    .collect()
             },
             move |_cx, input: &str, event| {
                 if event == crate::ui::PromptEvent::Validate && !input.is_empty() {
@@ -1133,6 +1252,7 @@ impl Codex {
                 }
             },
         );
+        prompt.doc_fn = Box::new(move |_| said.borrow().clone().map(Into::into));
         cx.callback.push(Box::new(move |compositor, _| {
             compositor.push(Box::new(prompt))
         }));
@@ -1154,12 +1274,18 @@ impl Codex {
         let view = if self.expanded { "atlas" } else { "index" };
         session::with(editor, |session| {
             let model = session.model.as_ref()?;
-            let kind = match model.node(Self::alive(model, self.place.focus)).kind {
+            let node = model.node(Self::alive(model, self.place.focus));
+            let kind = match node.kind {
                 NodeKind::Repo => "repository",
                 NodeKind::Folder => "folder",
                 NodeKind::File { .. } => "file",
                 NodeKind::Type => "type",
-                NodeKind::Member { .. } => "function",
+                NodeKind::Member { callable: true } => "function",
+                // (a struct without methods is no container)
+                NodeKind::Member { callable: false } => match node.what.label() {
+                    "" => "symbol",
+                    what => what,
+                },
                 NodeKind::Dependency => "dependency",
             };
             Some(match self.place.camera {
@@ -1201,107 +1327,62 @@ fn progress(session: &session::Session) -> String {
     parts.join(", ")
 }
 
-/// The nodes matching `query` (lowercase), best first.
-fn ranked(graph: &Graph, query: &str) -> Vec<GraphId> {
-    let mut found: Vec<(u8, std::cmp::Reverse<u64>, usize, GraphId)> = graph
-        .nodes()
-        // what packages offer is known only where it was looked at
-        .filter(|(id, _)| !graph.is_apart(*id))
-        .filter_map(|(id, node)| {
-            let name = node.name.to_lowercase();
-            // `render` is exactly `render.rs` too
-            let stem = name
-                .rsplit_once('.')
-                .map_or(name.as_str(), |(stem, _)| stem);
-            let rank = if name == query || stem == query {
-                0
-            } else if name.starts_with(query) {
-                1
-            } else if name.contains(query) {
-                2
-            } else {
-                return None;
-            };
-            Some((
-                rank,
-                std::cmp::Reverse(graph.total_lines(id)),
-                graph.path(id).len(),
-                id,
-            ))
-        })
-        .collect();
-    found.sort();
-    found.into_iter().map(|(_, _, _, id)| id).collect()
-}
-
-/// The best node for `query`.
-fn find(graph: &Graph, query: &str) -> Option<GraphId> {
-    ranked(graph, &query.to_lowercase()).into_iter().next()
-}
-
-/// The keys of Codex, for `?`.
-pub fn help() -> KeyHelp {
+/// The keys of Codex, for `?`: those of the view shown (the Atlas when `expanded`), few enough
+/// for a terminal of 24 lines.
+pub fn help(expanded: bool) -> KeyHelp {
+    let view = match expanded {
+        false => (
+            "the Index",
+            vec![
+                ("j k", "down, up; also gg ge and the paging keys"),
+                ("h l", "up a level; into the item under the cursor"),
+                ("Enter", "open the file or the symbol in the editor"),
+                ("", "an entry of a section: go there (ga comes back)"),
+                ("", "a package: into it; a reference: the editor there"),
+                ("0-9", "the item with that number in its section"),
+                ("m", "the minimap on, off"),
+                ("Esc", "drop the number; up a level; out at the top"),
+            ],
+        ),
+        true => (
+            "the Atlas",
+            vec![
+                ("h j k l", "to the nearest card"),
+                ("H J K L", "to the next group"),
+                ("Enter", "into the card; on a function, the editor"),
+                ("+ -", "closer, farther"),
+                ("t", "tree lines on, off"),
+                ("c", "tints per top folder on, off"),
+                ("Esc", "out one level; out of Codex at the top"),
+            ],
+        ),
+    };
+    let other = match expanded {
+        false => "the Atlas: the same place on the map",
+        true => "the Index: the same place as a list",
+    };
     KeyHelp::new(
         "Codex",
         &[
             (
-                "index",
+                "find and go",
                 vec![
-                    ("j k", "the cursor down / up the middle column"),
-                    ("h", "up a level (the left column)"),
-                    ("l", "into the item under the cursor (the right column)"),
-                    ("Enter", "an entry of a section: go to that node (ga back)"),
-                    (
-                        "Enter",
-                        "a dependency: into the package; a used part: its docs",
-                    ),
-                    (
-                        "Enter",
-                        "a reference: the editor there; a file or symbol: the editor",
-                    ),
-                    ("0-9", "the item with that number in its section"),
-                    ("Esc", "drop a partial number; up a level; out at the top"),
-                    ("m", "the minimap on / off (when there is room)"),
+                    ("s", "find a file or a symbol by name or path"),
+                    ("ga", "back to the last place"),
+                    ("e", other),
+                    ("a", "the Archive: the history of the repository"),
+                    ("V", "out of Codex"),
                 ],
             ),
-            (
-                "atlas",
-                vec![
-                    ("h j k l", "the cursor to the nearest card"),
-                    ("H J K L", "the cursor to the next group"),
-                    ("Enter", "into the cursor's node; on a function, the editor"),
-                    ("Esc", "out one level; out of Codex at the top"),
-                    ("+ / -", "closer / farther, around the focus"),
-                    ("t", "tree lines on / off"),
-                    ("c", "tints per top folder on / off"),
-                ],
-            ),
+            view,
             (
                 "the Folio",
                 vec![
-                    ("f", "send the item under the cursor to the Folio"),
-                    (
-                        "b",
-                        "on an entry of a section: send both ends of the relation",
-                    ),
-                    ("U", "send a symbol with its users (the functions using it)"),
-                    ("C", "send a symbol with its callers"),
-                    ("O", "send a symbol with its callees"),
-                    ("I", "send an interface with its implementations"),
+                    ("f", "send the item under the cursor"),
+                    ("b", "send an entry of a section with what it relates to"),
+                    ("U C O I", "send it with its users, callers, callees or"),
+                    ("", "implementations"),
                     ("F", "show the Folio"),
-                ],
-            ),
-            (
-                "both",
-                vec![
-                    ("e", "the Index / the Atlas"),
-                    ("s", "find a node by name"),
-                    (
-                        "a",
-                        "the Archive: the history, at the cursor's file or folder",
-                    ),
-                    ("ga", "back to the last place"),
-                    ("V", "out of Codex"),
                 ],
             ),
         ],
@@ -1310,25 +1391,17 @@ pub fn help() -> KeyHelp {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
-    fn names_are_found_exact_first_then_by_start_then_inside() {
-        let mut graph = Graph::new("demo");
-        graph.file("src/render.rs", 100);
-        graph.file("src/renderer.rs", 300);
-        graph.file("src/prerender.rs", 900);
-        let names = |query: &str| -> Vec<String> {
-            ranked(&graph, query)
-                .into_iter()
-                .map(|id| graph.node(id).name.clone())
-                .collect()
-        };
-        assert_eq!(
-            names("render"),
-            vec!["render.rs", "renderer.rs", "prerender.rs"]
-        );
-        assert_eq!(names("render.rs"), vec!["render.rs", "prerender.rs"]);
-        assert_eq!(find(&graph, "PRERENDER"), graph.find("src/prerender.rs"));
+    fn the_keys_fit_in_a_small_terminal() {
+        for expanded in [false, true] {
+            let help = super::help(expanded);
+            // with the box's borders and margins
+            let rows = help.text().lines().count() + 2;
+            let columns = help.text().lines().map(|line| line.chars().count());
+            assert!(rows <= 24, "{rows}");
+            assert!(columns.max().unwrap() + 4 <= 80, "{}", help.text());
+            assert!(help.text().contains("find a file or a symbol"));
+        }
+        assert!(!super::help(false).text().contains("nearest card"));
     }
 }

@@ -584,8 +584,10 @@ pub async fn type_hierarchy(
 
 /// Where a location is for the map: a file of the repository at `root`, or a package outside
 /// it, named after the nearest folder holding one of `roots` (the language's root markers,
-/// `Cargo.toml`, `package.json`, from `languages.toml`), else its folder. A package's part is
-/// named `name` when given (what the import site says), else after the word at the location.
+/// `Cargo.toml`, `package.json`, from `languages.toml`), else its folder. A package installed in
+/// a folder of the repository that the scan leaves out (`node_modules`, `.venv`) is outside it
+/// too. A package's part is named `name` when given (what the import site says), else after the
+/// word at the location.
 pub fn target(
     root: &Path,
     location: &lsp::Location,
@@ -594,10 +596,10 @@ pub fn target(
 ) -> Option<Target> {
     let path = location.uri.to_file_path().ok()?;
     let at = (location.range.start.line, location.range.start.character);
-    if path.starts_with(root) {
+    if path.starts_with(root) && !roots.folders.left_out(root, path.parent()?) {
         return Some(Target::File { path, at: Some(at) });
     }
-    let (package, folder) = dependency_name(&path, roots);
+    let (package, folder) = dependency_name(root, &path, roots);
     let name = match name {
         Some(name) => Some(name.to_string()),
         None => word_at(&path, at),
@@ -643,10 +645,37 @@ pub fn part_name(site: &str) -> String {
         .to_string()
 }
 
-/// Folders found to hold one of a language's root markers or not: a package's files share them.
-/// Kept by who asks, as long as what it asks about.
+/// What was found of the folders looked at: a package's files share them. Kept by who asks, as
+/// long as what it asks about.
 #[derive(Debug, Default)]
-pub struct Folders(Mutex<HashMap<(usize, PathBuf), bool>>);
+pub struct Folders {
+    /// Whether a folder holds one of a language's root markers (by the markers' address).
+    roots: Mutex<HashMap<(usize, PathBuf), bool>>,
+    /// Whether the scan leaves a folder of the repository out.
+    left_out: Mutex<HashMap<PathBuf, bool>>,
+}
+
+impl Folders {
+    /// Whether the scan of the repository at `root` leaves `folder`, below it, out: hidden, or
+    /// ignored by the ignore files, itself or a folder it is in.
+    fn left_out(&self, root: &Path, folder: &Path) -> bool {
+        if folder == root || !folder.starts_with(root) {
+            return false;
+        }
+        if let Some(&known) = self.left_out.lock().unwrap().get(folder) {
+            return known;
+        }
+        let in_one = folder
+            .parent()
+            .is_some_and(|parent| self.left_out(root, parent));
+        let out = in_one || crate::scan::leaves_out(root, folder);
+        self.left_out
+            .lock()
+            .unwrap()
+            .insert(folder.to_path_buf(), out);
+        out
+    }
+}
 
 /// The root markers of a language, with the folders already looked at.
 #[derive(Debug, Clone, Copy)]
@@ -662,7 +691,7 @@ impl Roots<'_> {
             self.markers as *const RootMarkers as usize,
             dir.to_path_buf(),
         );
-        let mut folders = self.folders.0.lock().unwrap();
+        let mut folders = self.folders.roots.lock().unwrap();
         *folders.entry(key).or_insert_with(|| {
             std::fs::read_dir(dir)
                 .into_iter()
@@ -673,18 +702,36 @@ impl Roots<'_> {
     }
 }
 
-/// A package's name (its folder's name) and its folder, for a file of it.
-fn dependency_name(path: &Path, roots: Roots) -> (String, Option<PathBuf>) {
+/// A package's name (its folder's name) and its folder, for a file of it. The folder of the
+/// repository at `root` is no package, even for a file below it.
+fn dependency_name(root: &Path, path: &Path, roots: Roots) -> (String, Option<PathBuf>) {
     let package = path
         .ancestors()
         .skip(1)
+        .take_while(|&dir| dir != root)
         .find(|dir| roots.is_root(dir))
         .or_else(|| path.parent());
+    let named = |dir: &Path| Some(dir.file_name()?.to_string_lossy().into_owned());
     let name = package
-        .and_then(|dir| dir.file_name())
-        .map(|name| name.to_string_lossy().into_owned())
+        .and_then(|dir| {
+            let name = named(dir)?;
+            // `golang-lru/v2@v2.0.7`: the folder's name alone says no package
+            match is_version(&name).then(|| named(dir.parent()?)).flatten() {
+                Some(of) => Some(format!("{of}/{name}")),
+                None => Some(name),
+            }
+        })
         .unwrap_or_else(|| path.display().to_string());
     (name, package.map(Path::to_path_buf))
+}
+
+/// Whether a folder's name is a version and nothing else: `v2`, `v2@v2.0.7`, `1.4.0`.
+fn is_version(name: &str) -> bool {
+    let number = name.strip_prefix('v').unwrap_or(name);
+    number.starts_with(|c: char| c.is_ascii_digit())
+        && number
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, '.' | '@' | 'v'))
 }
 
 /// A file's imports resolved, one request per import site: the files (or packages) they lead
@@ -859,11 +906,67 @@ mod tests {
         let folders = Folders::default();
         let name = |path: &Path, markers: &RootMarkers| {
             let folders = &folders;
-            dependency_name(path, Roots { markers, folders }).0
+            dependency_name(&dir.join("repo"), path, Roots { markers, folders }).0
         };
         assert_eq!(name(&file, &markers(&["Cargo.toml"])), "serde-1.0.0");
         assert_eq!(name(&file.with_file_name("x.rs"), &markers(&[])), "de");
+        // a folder that only says the version: the one it is in says which package
+        let versioned = dir.join("golang-lru/v2@v2.0.7/simplelru/lru.go");
+        std::fs::create_dir_all(versioned.parent().unwrap()).unwrap();
+        std::fs::write(dir.join("golang-lru/v2@v2.0.7/go.mod"), "").unwrap();
+        assert_eq!(
+            name(&versioned, &markers(&["go.mod"])),
+            "golang-lru/v2@v2.0.7"
+        );
+        assert!(!is_version("v8-compile"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_package_installed_inside_the_repository_is_outside_it() {
+        let dir = std::env::temp_dir().join(format!("codex-inside-{}", std::process::id()));
+        let root = dir.as_path();
+        for (path, text) in [
+            (".gitignore", "node_modules\n/out/\n"),
+            ("package.json", ""),
+            ("node_modules/bullmq/package.json", ""),
+            ("node_modules/bullmq/dist/index.d.ts", ""),
+            ("packages/core/src/index.ts", ""),
+            (".venv/lib/requests/api.py", ""),
+            ("out/made.ts", ""),
+        ] {
+            std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+            std::fs::write(root.join(path), text).unwrap();
+        }
+        let markers: RootMarkers =
+            serde_json::from_value(serde_json::json!(["package.json"])).unwrap();
+        let folders = Folders::default();
+        let package = |path: &str| {
+            let location = lsp::Location {
+                uri: lsp::Url::from_file_path(root.join(path)).unwrap(),
+                range: Default::default(),
+            };
+            let roots = Roots {
+                markers: &markers,
+                folders: &folders,
+            };
+            match target(root, &location, roots, Some("Queue")).unwrap() {
+                Target::Dependency { name, .. } => Some(name),
+                Target::File { .. } => None,
+            }
+        };
+        assert_eq!(
+            package("node_modules/bullmq/dist/index.d.ts").as_deref(),
+            Some("bullmq")
+        );
+        assert_eq!(
+            package(".venv/lib/requests/api.py").as_deref(),
+            Some("requests")
+        );
+        // no package's folder: the repository's own is none
+        assert_eq!(package("out/made.ts").as_deref(), Some("out"));
+        assert_eq!(package("packages/core/src/index.ts"), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -109,9 +109,25 @@ impl Model {
             .min_by_key(|place| place.at)
     }
 
-    /// The package outside the repository named `name`, once an answer pointed into it.
+    /// The package outside the repository called `name`: its whole name, else the one that `name`
+    /// says without the version, or as an import does (`host.org/some/package`).
     pub fn package(&self, name: &str) -> Option<NodeId> {
-        self.dependencies.get(name).copied()
+        if let Some(&id) = self.dependencies.get(name) {
+            return Some(id);
+        }
+        let named = |package: &str| {
+            let plain = without_version(package);
+            let begins = |whole: &str, part: &str| {
+                let rest = whole.strip_prefix(part);
+                rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            };
+            let ends = name.strip_suffix(plain);
+            begins(plain, name) || ends.is_some_and(|before| before.ends_with('/'))
+        };
+        let mut found = self.dependencies.iter().filter(|(name, _)| named(name));
+        // several (versions of one): the name doesn't say which
+        let (_, &id) = found.next()?;
+        found.next().is_none().then_some(id)
     }
 
     /// The names of the packages outside the repository known so far, sorted.
@@ -301,4 +317,14 @@ impl Model {
             .filter(|(_, node)| matches!(node.kind, NodeKind::File { .. }) && !node.gone)
             .map(|(index, _)| NodeId(index as u32))
     }
+}
+
+/// A package's name without the version of its folder: `some/package@v1.2`, `package-0.3.1`.
+fn without_version(name: &str) -> &str {
+    let at = |separator: char| {
+        let (before, version) = name.rsplit_once(separator)?;
+        let digit = version.trim_start_matches('v').chars().next()?;
+        (!before.is_empty() && digit.is_ascii_digit()).then_some(before)
+    };
+    at('@').or_else(|| at('-')).unwrap_or(name)
 }

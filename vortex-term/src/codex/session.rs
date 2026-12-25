@@ -147,6 +147,9 @@ pub struct Session {
     pub failed: Option<String>,
     /// What tree-sitter counted, the first time through.
     counted: reading::Counted,
+    /// The names tree-sitter saw in each code file: what `s` finds in the files that nothing has
+    /// been asked about yet.
+    pub names: HashMap<NodeId, Vec<vortex_codex::scan::Name>>,
     /// Import sites being counted in the background.
     counting: bool,
     /// Some file may lack its import sites: the model changed since the last count.
@@ -403,6 +406,7 @@ impl Session {
             reading: Default::default(),
             failed: None,
             counted: Default::default(),
+            names: HashMap::new(),
             counting: false,
             recount: true,
             loader: None,
@@ -534,6 +538,15 @@ impl Session {
         if let Some(model) = &mut self.model {
             model.forget_failures();
             self.restarts += 1;
+        }
+    }
+
+    /// What no server answered about `ids` is to be asked again: the person came back to them.
+    pub fn forget_failures_of(&mut self, ids: &[NodeId]) {
+        if let Some(model) = &mut self.model {
+            if model.forget_failures_of(ids) {
+                self.restarts += 1;
+            }
         }
     }
 
@@ -703,6 +716,7 @@ impl Session {
                     for (path, counts) in counts {
                         if let Some(file) = model.file(&path) {
                             model.set_sites(file, counts.imports);
+                            self.names.insert(file, counts.names);
                         }
                     }
                     // a weight, not a node: the layout stays
@@ -987,11 +1001,21 @@ impl Session {
         }
     }
 
+    /// The code files read so far for the names in them, and how many there are, until all are.
+    pub fn names_read(&self) -> Option<(usize, usize)> {
+        (self.counting || self.recount).then_some((self.counted.done, self.counted.files))
+    }
+
     /// Whether the weights are all in: every file's import sites counted, and the imports of
     /// every file a server can answer resolved, so every file's importers are known.
     pub fn weights_in(&self) -> bool {
         let (answered, answerable) = self.plan.imports;
         !self.counting && !self.recount && answered >= answerable
+    }
+
+    /// Whether a server answered every import that one can, and the map has it all.
+    pub fn all_imports_answered(&self) -> bool {
+        self.plan.imports.0 > 0 && self.weights_in() && self.maps_behind() == 0
     }
 
     /// Whether the plan still has a job, not done, for a file under `under` (a path on disk):

@@ -72,6 +72,21 @@ fn each_commit_gives_the_files_it_changed_and_merges_are_skipped() {
 }
 
 #[test]
+fn a_shallow_clone_gives_the_commits_it_has() {
+    let tmp = empty_git_repo();
+    let repo = tmp.path();
+    for n in 0..5 {
+        write(repo, "a.txt", &n.to_string());
+        create_commit_with_message(repo, true, &format!("commit {n}"));
+    }
+    let to = tempfile::tempdir().unwrap();
+    let url = format!("file://{}", repo.display());
+    exec_git_args(&["clone", "--depth", "3", &url, "cut"], to.path());
+    // the third is where it is cut: its parent isn't there to compare it with
+    assert_eq!(walk(&to.path().join("cut"), 100).0.len(), 2);
+}
+
+#[test]
 fn the_walk_stops_at_its_window_or_when_asked() {
     let tmp = empty_git_repo();
     let repo = tmp.path();

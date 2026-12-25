@@ -21,7 +21,6 @@ src
                                                         Changes with (1)
                                                         1 ■ args.rs - src/, 4 of 4 commits
 
-
 session.rs  src/session.rs  30 loc  imports 1 in, 3 out
  NOR  codex greeter                                                                   index, folder
 ```
@@ -55,7 +54,7 @@ without one, and what it costs.
 | `:codex PATH` | At a file or a folder |
 | `:archive`, or `a` in Codex | The [Archive](archive.md), the history of the repository |
 | `:codex-browse` | At the file of the buffer, in its [dependencies](bibliography.md#dependencies) |
-| `:codex-browse PACKAGE` | At a package outside the repository. The name is completed from those that Codex knows |
+| `:codex-browse PACKAGE` | At a package outside the repository. The name is completed from those that Codex knows. When no import leads to it, Codex says so |
 | `c` on the [dashboard](../dashboard.md) | At the repository |
 | `vx --codex`, `vx -C`, with or without a path | The same, at startup |
 
@@ -146,8 +145,16 @@ leaves Codex, and `?` and `s` open at once.
 | `f`, `b`, `U`, `C`, `O`, `I`, `F` | Send to the [Folio](folios.md#sending-items) and show it |
 | `V` | Leaves Codex |
 | `?` | Lists the keys |
+| `/` | The same as `s` |
 
 The [Index](the-index.md#keys) and the [Atlas](atlas.md#keys) have keys of their own.
+
+`s` finds folders, files, packages, and the symbols of every code file, also of those that you have
+not looked at. A name is enough: `http` finds `http.rs`. When several have the same name, the
+completion shows their paths. A path, or the end of one, is found too: `net/http.rs`,
+`src/net/http.rs > get`. When nothing has the name, the prompt says so, and how much is
+read if Codex is not done. A package is known once an import of it is resolved, and is found by the
+name that the import has, too.
 
 The line above the statusline describes the item under the cursor: its name and path, its lines of
 code, its imports, or its callers and callees, and its signature. It says
@@ -169,7 +176,8 @@ opens with [the book](#the-book), the minimap and the Atlas move smoothly and th
 - Codex shows one repository at a time.
 - [The book](#the-book) needs a terminal of at least 56 columns by 16 rows.
 - The symbols counted while Codex reads a repository are those that the
-  [tags queries](../../reference/queries/tags.md) name. A language without one counts none.
+  [tags queries](../../reference/queries/tags.md) name. A language without one counts none, and `s`
+  finds the symbols of its files only once you have looked at them.
 - A file inside a [submodule](facts.md#submodules) belongs to the repository of the submodule:
   opening Codex on it opens that repository.
 - `:codex-browse` without a name works from a buffer, not from Codex itself.

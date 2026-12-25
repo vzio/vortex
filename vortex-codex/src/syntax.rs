@@ -18,7 +18,7 @@ use vortex_lsp::{util::pos_to_lsp_pos, OffsetEncoding};
 use vortex_codex_layout::SymbolKind;
 
 use crate::model::{Span, Symbol};
-use crate::scan::Counts;
+use crate::scan::{Counts, Name};
 
 /// A place tree-sitter found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,16 +48,25 @@ struct Definition {
 }
 
 /// How many import sites (its `@import` captures) and symbols (its definitions) `text`, the file
-/// at `path`, has; `None` when its language has no tags query.
+/// at `path`, has, and the symbols' names; `None` when its language has no tags query.
 pub fn counts(loader: &Loader, path: &Path, text: &Rope) -> Option<Counts> {
-    fn all(symbols: &[Symbol]) -> u32 {
-        let below = |symbol: &Symbol| 1 + all(&symbol.children);
-        symbols.iter().map(below).sum()
+    fn add(symbols: &[Symbol], names: &mut Vec<Name>) {
+        for symbol in symbols {
+            names.push(Name {
+                name: symbol.name.as_str().into(),
+                at: symbol.name_at,
+            });
+            add(&symbol.children, names);
+        }
     }
     let sites = sites(loader, path, text, OffsetEncoding::Utf8)?;
+    let mut names = Vec::new();
+    add(&sites.definitions, &mut names);
+    names.shrink_to_fit();
     Some(Counts {
         imports: sites.imports.len() as u32,
-        symbols: all(&sites.definitions),
+        symbols: names.len() as u32,
+        names,
     })
 }
 

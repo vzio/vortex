@@ -35,6 +35,9 @@ server has loaded it, for a minute at most, and shows `loading...` meanwhile. Af
 anyway and shows what the server finds. Where the server finds nothing, `loading...` stays. Once the
 server says that it is ready, Codex asks for all of this again.
 
+A server may load a project of the repository only when a file of it is opened, and answer meanwhile
+with less than there is. While its progress says so, Codex waits and asks again.
+
 To use only the servers that already run:
 
 ```toml
@@ -68,6 +71,9 @@ the terminal gains the focus, or when you leave a terminal of Vortex.
 Tree-sitter sees the places in the text where something is called or imported. When the server does
 not resolve all of them, the item has a ` ?` after its name, and the line at the bottom says
 `possibly incomplete (3 sites)`. The entries that are shown are still true; some may be missing.
+
+A card says `0 callers` only when the language server has answered that there are none. Before that, or
+when no server can answer, the card leaves the number out. The same holds for callees and importers.
 
 How much a server resolves differs widely. Dependencies that are not installed are not found at all.
 

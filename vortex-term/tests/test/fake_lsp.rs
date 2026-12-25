@@ -33,6 +33,7 @@ pub struct Script {
     pull_configuration: bool,
     loading_ms: u64,
     loading_status: bool,
+    loading_on_open_ms: u64,
 }
 
 impl Script {
@@ -211,6 +212,12 @@ impl Script {
         self
     }
 
+    /// [`Script::loading`], from the first document opened on.
+    pub fn loading_on_open(mut self, ms: u64) -> Self {
+        self.loading_on_open_ms = ms;
+        self
+    }
+
     /// [`Script::loading`], said with `experimental/serverStatus`.
     pub fn loading_outright(mut self, ms: u64) -> Self {
         self.loading_status = true;
@@ -247,6 +254,7 @@ impl Script {
             "pull_configuration": self.pull_configuration,
             "loading_ms": self.loading_ms,
             "loading_status": self.loading_status,
+            "loading_on_open_ms": self.loading_on_open_ms,
             "log": Self::log_path(dir),
         });
         let path = dir.join("fake-lsp-script.json");
