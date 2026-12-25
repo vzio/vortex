@@ -363,7 +363,10 @@ impl Said {
                 }
                 let skip = code
                     || line.is_empty()
-                    || line.starts_with(['#', '=', '|', '`', '>'])
+                    || line.starts_with(['#', '=', '|', '>'])
+                    || line.starts_with("```")
+                    || line.starts_with("- ")
+                    || line.starts_with("* ")
                     || line.starts_with("---")
                     || line.starts_with("===");
                 let line = plain(line.trim_start_matches(['-', '+']));
