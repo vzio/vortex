@@ -275,6 +275,14 @@ fn answered(app: &Application) -> usize {
     .unwrap_or(0)
 }
 
+/// The rounds of answers dropped so far.
+fn round(app: &Application) -> Option<u64> {
+    vortex_term::codex::session::with(&app.editor, |session| {
+        session.model.as_ref().map(|model| model.round())
+    })
+    .flatten()
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_type_with_many_methods_is_asked_to_the_end_and_again_after_an_edit() {
     let mut fixture = many().await;
@@ -292,6 +300,8 @@ async fn a_type_with_many_methods_is_asked_to_the_end_and_again_after_an_edit() 
             .count()
     };
     assert_eq!(asked(&fixture), MANY);
+    // not always the first: a server that is slow to start tells the symbols again
+    let first = round(&fixture.harness.app);
     let editor = &mut fixture.harness.app.editor;
     let (doc, view) = editor
         .documents()
@@ -304,10 +314,7 @@ async fn a_type_with_many_methods_is_asked_to_the_end_and_again_after_an_edit() 
     doc.apply(&edit, view);
     let before = asked(&fixture);
     until(&mut fixture, "every method answered again", |app| {
-        let other = vortex_term::codex::session::with(&app.editor, |session| {
-            session.model.as_ref().map(|model| model.round())
-        });
-        other.flatten() > Some(0) && answered(app) == MANY
+        round(app) > first && answered(app) == MANY
     })
     .await;
     assert!(asked(&fixture) > before);
