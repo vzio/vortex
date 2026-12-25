@@ -89,6 +89,9 @@ jobs:
       - name: Run cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: Run cargo clippy on the integration tests
+        run: cargo clippy --workspace --all-targets --features vortex-term/integration -- -D warnings
+
       - name: Run cargo doc
         run: cargo doc --no-deps --workspace --document-private-items
         env:

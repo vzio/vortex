@@ -513,6 +513,19 @@ impl DiffProviderRegistry {
         self.first_ok(|provider| provider.conflicted_files(cwd, trust_full))
     }
 
+    /// An error that says why when `file`, which [`Self::index_file`] finds no version of, isn't
+    /// untracked but in a merge conflict.
+    pub fn ensure_untracked(&self, file: &Path, trust_full: bool) -> Result<()> {
+        self.first_ok(|provider| match provider {
+            #[cfg(feature = "git")]
+            DiffProvider::Git => git::stage::ensure_untracked(file, trust_full),
+            DiffProvider::None => {
+                let _ = (file, trust_full);
+                bail!("No diff support compiled in")
+            }
+        })
+    }
+
     /// An error that says why when `file` has an unresolved merge conflict: its hunks can't be
     /// staged or unstaged, nor can it be unstaged.
     pub fn no_conflict(&self, file: &Path, trust_full: bool) -> Result<()> {

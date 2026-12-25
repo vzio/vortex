@@ -52,7 +52,7 @@ fn index(session: &Session) -> Option<&Index> {
     codex(session).and_then(Codex::index)
 }
 
-fn section<'a>(session: &'a Session, role: Role, kind: SectionKind) -> Option<&'a Section> {
+fn section(session: &Session, role: Role, kind: SectionKind) -> Option<&Section> {
     index(session)?
         .column(role)?
         .sections

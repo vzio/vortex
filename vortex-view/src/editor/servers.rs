@@ -117,6 +117,15 @@ impl Editor {
     /// Closes language servers with timeout. The default timeout is 10000 ms, use
     /// `timeout` parameter to override this.
     pub async fn close_language_servers(&self, timeout: Option<u64>) {
+        if self.language_servers.iter_clients().next().is_none() {
+            return;
+        }
+        let cap = Duration::from_millis(timeout.unwrap_or(1000));
+        // The files saved last reach the servers that watch them before `shutdown` does: a server
+        // takes no notification after it. This waits for a task of ours, not for a server.
+        let handler = &self.language_servers.file_event_handler;
+        let _ = tokio::time::timeout(cap, handler.flush()).await;
+
         // Remove all language servers from the file event handler.
         // Note: this is non-blocking.
         for client in self.language_servers.iter_clients() {
@@ -136,7 +145,6 @@ impl Editor {
         // own outbound write -- not on any server response -- so a slow server (e.g.
         // gopls flushing logs) doesn't delay it. Capped so a wedged write can't hang
         // the quit.
-        let cap = Duration::from_millis(timeout.unwrap_or(1000));
         let _ = tokio::time::timeout(cap, async {
             for client in self.language_servers.iter_clients() {
                 client.wait_shutdown_flushed().await;

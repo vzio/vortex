@@ -240,8 +240,8 @@ most recently changed file first and, within a file, the newest hunk first.
 `✓` marks an accepted change and `✗` a rejected one. A rejected change keeps a row where it was,
 with its old lines in the preview. The preview title says `accepted` or `rejected`, deleted files
 read `(deleted)`, and the prompt row has the totals, such as
-`this session: 5 changes in 4 files, +6 -3`. As in the bar, a lockfile or binary file counts as one
-of the files and as none of the changes.
+`this session: 5 changes in 4 files, +6 -3`. A lockfile, a binary file or a deleted file counts as
+one of the files and as none of the changes. The bar and `:watch-stop` count the same way.
 
 The keys are those of the lists of changes. `ret` goes to the change and closes the list, and `n`
 goes on from there. `C-s` and `C-v` open it in a split. Opening the list looks around but does not

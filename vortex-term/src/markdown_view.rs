@@ -615,6 +615,20 @@ pub fn reading_place(editor: &mut Editor) -> Option<(DocumentId, usize)> {
     .flatten()
 }
 
+/// The focused page, when it is one of `doc`, reads on at the line `source` of its text.
+pub fn read_from(editor: &mut Editor, doc: DocumentId, source: usize) {
+    if focused_page(editor) != Some(doc) {
+        return;
+    }
+    let Some(screen) = editor.tree.focused_screen() else {
+        return;
+    };
+    crate::screens::with_state::<MarkdownView, _>(editor, screen, |page, editor| {
+        let line = page.page(editor).line_of_source(source);
+        page.go_to_line(line);
+    });
+}
+
 /// The render mode of the focused text window's buffer: its page, a screen over the window (`Esc`
 /// and `V` show the source again), at `start`. Says why not when it can't.
 pub fn open(editor: &mut Editor, start: Start) -> bool {

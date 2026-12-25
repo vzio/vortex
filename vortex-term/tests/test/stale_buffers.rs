@@ -108,6 +108,27 @@ impl Harness {
     }
 }
 
+/// An editor on a file that does not exist, `new.txt`, with `typed` typed in it.
+async fn new_file(typed: &str, config: Config) -> anyhow::Result<Harness> {
+    let dir = tempfile::tempdir()?;
+    let path = std::fs::canonicalize(dir.path())?.join("new.txt");
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut harness = Harness {
+        app: AppBuilder::new()
+            .with_config(config)
+            .with_file(&path, None)
+            .build()?,
+        tx,
+        rx: UnboundedReceiverStream::new(rx),
+        _dir: dir,
+        files: vec![path],
+    };
+    if !typed.is_empty() {
+        harness.keys(&format!("i{typed}<esc>")).await?;
+    }
+    Ok(harness)
+}
+
 /// Writes the file and moves its modification time two seconds ahead of what it was.
 fn change_on_disk(path: &Path, content: &str) {
     let before = std::fs::metadata(path).unwrap().modified().unwrap();
@@ -247,5 +268,93 @@ async fn deleted_file_is_left_alone() -> anyhow::Result<()> {
     h.focus_gained().await;
     assert_eq!(h.text(), OLD);
     assert_eq!(h.status(), None);
+    Ok(())
+}
+
+const CREATED: &str = "created by another program";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_file_created_by_another_program_is_not_overwritten() -> anyhow::Result<()> {
+    for save in [":w", ":wa", ":wq", ":x", ":wqa", ":wbc", ":update"] {
+        let mut h = new_file("mine", test_config()).await?;
+        std::fs::write(&h.files[0], "theirs\n")?;
+        h.keys(&format!("{save}<ret>")).await?;
+        let (message, severity) = h.status().expect("an error");
+        assert_eq!(severity, Severity::Error, "{save}");
+        assert!(message.contains(CREATED), "{save}: {message}");
+        assert_eq!(h.disk(0), "theirs\n", "{save}");
+        assert_eq!(h.text(), "mine\n", "{save}");
+        assert!(!h.app.editor.should_close(), "{save}");
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_created_file_is_overwritten_or_loaded_when_asked() -> anyhow::Result<()> {
+    let mut h = new_file("mine", test_config()).await?;
+    std::fs::write(&h.files[0], "theirs\n")?;
+    h.keys(":w!<ret>").await?;
+    assert_eq!(h.disk(0), "mine\n");
+    // from then on it is a file like any other
+    h.keys("ix<esc>:w<ret>").await?;
+    assert_eq!(h.disk(0), h.text());
+
+    let mut h = new_file("mine", test_config()).await?;
+    std::fs::write(&h.files[0], "theirs\n")?;
+    h.keys(":reload<ret>").await?;
+    assert_eq!(h.text(), "theirs\n");
+    h.keys("ggix<esc>:w<ret>").await?;
+    assert_eq!(h.disk(0), "xtheirs\n");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_created_file_is_noticed_when_the_focus_returns() -> anyhow::Result<()> {
+    // with nothing typed it is loaded
+    let mut h = new_file("", test_config()).await?;
+    std::fs::write(&h.files[0], "theirs\n")?;
+    h.focus_gained().await;
+    assert_eq!(h.text(), "theirs\n");
+
+    // with a text, said once for each content
+    let mut h = new_file("mine", test_config()).await?;
+    std::fs::write(&h.files[0], "theirs\n")?;
+    h.focus_gained().await;
+    let (message, severity) = h.status().expect("a warning");
+    assert_eq!(severity, Severity::Warning);
+    assert!(message.contains(CREATED), "{message}");
+    assert_eq!(h.text(), "mine\n");
+    h.app.editor.clear_status();
+    h.focus_gained().await;
+    assert_eq!(h.status(), None);
+
+    // the same content is no conflict
+    std::fs::write(&h.files[0], "mine\n")?;
+    h.focus_gained().await;
+    assert_eq!(h.status(), None);
+    h.keys("Ax<esc>:w<ret>").await?;
+    assert_eq!(h.disk(0), "minex\n");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn auto_save_keeps_a_created_file() -> anyhow::Result<()> {
+    let mut config = test_config();
+    config.editor.auto_save.after_delay.enable = true;
+    config.editor.auto_save.after_delay.timeout = 200;
+    let mut h = new_file("", config).await?;
+    h.tx.send(Ok(Event::Key(KeyEvent::from(parse_macro("i")?[0]))))?;
+    std::fs::write(&h.files[0], "theirs\n")?;
+    h.keys("mine<esc>").await?;
+    for _ in 0..20 {
+        if h.status().is_some() {
+            break;
+        }
+        h.keys("<esc>").await?;
+    }
+    let (message, severity) = h.status().expect("an error");
+    assert_eq!(severity, Severity::Error);
+    assert!(message.contains(CREATED), "{message}");
+    assert_eq!(h.disk(0), "theirs\n");
     Ok(())
 }

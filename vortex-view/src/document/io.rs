@@ -1,7 +1,7 @@
 //! A document and the disk: opening, saving, formatting, reloading, its path and encoding, and
 //! whether the file changed or is read-only.
 
-use anyhow::{anyhow, bail, Error};
+use anyhow::{anyhow, bail, ensure, Error};
 use arc_swap::access::DynAccess;
 use arc_swap::ArcSwap;
 use futures_util::future::BoxFuture;
@@ -37,8 +37,9 @@ use crate::{editor::Config, expansion, DocumentId, Editor, View};
 use vortex_lsp::lsp;
 
 use super::{
-    encoding::first_unencodable, from_reader, to_writer, ContentHash, DiskChange, DiskState,
-    Document,
+    disk::Known,
+    encoding::{first_lost, to_bytes},
+    from_reader, to_writer, ContentHash, DiskChange, DiskState, Document,
 };
 
 /// How much of a file is written at a time.
@@ -94,6 +95,10 @@ pub enum DocumentOpenError {
     IoError(#[from] io::Error),
 }
 
+fn created_by_another(name: &dyn Display) -> String {
+    format!("{name} was created by another program: :reload to load it, or :write! to overwrite it")
+}
+
 /// How to read a file: what of the settings matters to it.
 #[derive(Clone, Copy)]
 pub struct FileReader {
@@ -108,8 +113,8 @@ pub struct FileRead {
     encoding: &'static Encoding,
     has_bom: bool,
     editor_config: EditorConfig,
-    /// The file as it was read, `None` if there is none yet.
-    disk: Option<DiskState>,
+    /// The file as it was read.
+    disk: Known,
 }
 
 impl FileReader {
@@ -140,13 +145,15 @@ impl FileReader {
         encoding = encoding.or(editor_config.encoding);
 
         // Open the file if it exists, otherwise assume it is a new file (and thus empty).
-        let mut disk = None;
+        let mut disk = Known::NoFile;
         let (text, encoding, has_bom) = if path.exists() {
             let mut file = std::fs::File::open(path)?;
             let mtime_len = DiskState::stat(path);
             let mut bytes = Vec::new();
             io::Read::read_to_end(&mut file, &mut bytes)?;
-            disk = mtime_len.map(|mtime_len| DiskState::of(mtime_len, &bytes));
+            disk = mtime_len
+                .map(|mtime_len| DiskState::of(mtime_len, &bytes))
+                .into();
             from_reader(&mut &bytes[..], encoding)?
         } else {
             let line_ending = editor_config
@@ -263,7 +270,8 @@ impl Document {
                 Ok(args) => args,
                 Err(err) => {
                     log::error!("Failed to expand formatter arguments: {err}");
-                    return None;
+                    let err = FormatterError::Arguments(err.to_string());
+                    return Some(std::future::ready(Err(err)).boxed());
                 }
             };
 
@@ -394,19 +402,23 @@ impl Document {
             bail!("{} already exists: ! overwrites it", shown());
         }
         // Only a real change of the content counts, not a new modification time.
-        if own && self.disk_change() == DiskChange::Changed {
-            bail!(
+        match own.then(|| self.disk_change()) {
+            Some(DiskChange::Changed) => bail!(
                 "{} changed on disk: :reload to load it, or :write! to overwrite it",
                 self.display_name()
-            );
+            ),
+            Some(DiskChange::Created) => bail!(created_by_another(&self.display_name())),
+            _ => (),
         }
-        if let Some((char, line)) = first_unencodable(self.encoding, self.text()) {
+        if let Some(lost) = first_lost(self.encoding, self.text()) {
             bail!(
-                "can't save {}: {} has no '{char}' (line {}), ! saves it as &#{};",
+                "can't save {}: {} has no '{}' (line {}), ! saves it as {}",
                 shown(),
                 self.encoding.name(),
-                line + 1,
-                u32::from(char)
+                // a control character as its code
+                lost.char.escape_debug(),
+                lost.line + 1,
+                lost.saved_as
             );
         }
         Ok(path)
@@ -437,6 +449,12 @@ impl Document {
         if !force && path.parent().is_some_and(|parent| !parent.exists()) {
             bail!("can't save file, parent directory does not exist (use :w! to create it)");
         }
+
+        // A file that isn't there yet is only ever created: one that another program puts there
+        // before the write is refused as it is by `check_save`.
+        let only_new = !force && !path.exists();
+        let refusal = created_by_another(&vortex_stdx::path::get_relative_path(&path).display());
+        let own_write = self.disk.own_write();
 
         let identifier = self.path().map(|_| self.identifier());
         let language_servers: Vec<_> = self.language_servers.values().cloned().collect();
@@ -481,6 +499,10 @@ impl Document {
                 ));
             }
 
+            // an earlier save of this document may have created it since
+            let only_new = only_new && !own_write.is_at(&path);
+            ensure!(!only_new || !path.exists(), refusal);
+
             // Assume it is a hardlink to prevent data loss if the metadata cant be read
             let is_hardlink = vortex_stdx::faccess::hardlink_count(&write_path).unwrap_or(2) > 1;
             let is_symlink = match tokio::fs::symlink_metadata(&write_path).await {
@@ -521,11 +543,28 @@ impl Document {
                 None
             };
 
+            own_write.begin(&path);
+            let created: anyhow::Result<_> = if only_new {
+                match fs::File::create_new(&write_path).await {
+                    Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+                        if path.exists() {
+                            Err(anyhow!(refusal))
+                        } else {
+                            // a link to a file that isn't there
+                            fs::File::create(&write_path).await.map_err(Error::from)
+                        }
+                    }
+                    created => created.map_err(Error::from),
+                }
+            } else {
+                fs::File::create(&write_path).await.map_err(Error::from)
+            };
+            let is_created = created.is_ok();
             let write_result: anyhow::Result<ContentHash> = async {
                 let mut dst = BufWriter::with_capacity(
                     WRITE,
                     Hashed {
-                        file: tokio::fs::File::create(&write_path).await?,
+                        file: created?,
                         hash: ContentHash::default(),
                     },
                 );
@@ -579,6 +618,7 @@ impl Document {
                         .map_err(|e| log::error!("Failed to restore backup on write failure: {e}"));
                 } else {
                     // copy metadata and delete backup
+                    let write_path = write_path.clone();
                     let _ = tokio::task::spawn_blocking(move || {
                         let _ = copy_metadata(&backup, &write_path)
                             .map_err(|e| log::error!("Failed to copy metadata on write: {e}"));
@@ -589,6 +629,11 @@ impl Document {
                 }
             }
 
+            // half a file isn't there to be found by the next save
+            if only_new && is_created && write_result.is_err() {
+                let _ = fs::remove_file(&write_path).await;
+            }
+            own_write.end(&path, write_result.is_ok());
             let hash = write_result?;
 
             let event = DocumentSavedEvent {
@@ -636,13 +681,17 @@ impl Document {
         self.disk.set_last_saved_time(last_saved_time);
     }
 
-    /// Compares the file on disk with what this document loaded or last wrote.
+    /// Compares the file on disk with what this document loaded or last wrote. A file that another
+    /// program created since is compared with the text.
     ///
     /// Costs a `stat` when the modification time and size are the same. Otherwise the file is
     /// read and hashed: the same content only updates the stored state (and
     /// `last_saved_time`), so touching a file is not a change.
     pub fn disk_change(&mut self) -> DiskChange {
-        self.disk.change(self.path.as_deref())
+        let (encoding, text) = ((self.encoding, self.has_bom), &self.text);
+        self.disk.change(self.path.as_deref(), |bytes| {
+            to_bytes(encoding, text) == bytes
+        })
     }
 
     /// Whether the user was not yet told that the disk content found by the last
@@ -672,7 +721,11 @@ impl Document {
         provider_registry: &DiffProviderRegistry,
         trust_full: bool,
     ) -> Result<(), Error> {
-        let encoding = self.encoding;
+        // A file that another program created is read as when it is opened, unless the encoding was
+        // chosen for it.
+        let chosen = !self.disk.is_new_file()
+            || self.encoding != encoding::UTF_8
+            || self.editor_config.encoding.is_some();
         let path = match self.path() {
             None => return Ok(()),
             Some(path) => match path.exists() {
@@ -686,7 +739,11 @@ impl Document {
 
         let mtime_len = DiskState::stat(&path);
         let bytes = std::fs::read(&path)?;
-        let (rope, ..) = from_reader(&mut &bytes[..], Some(encoding))?;
+        let (rope, encoding, has_bom) =
+            from_reader(&mut &bytes[..], chosen.then_some(self.encoding))?;
+        if !chosen {
+            (self.encoding, self.has_bom) = (encoding, has_bom);
+        }
         self.disk
             .loaded(mtime_len.map(|mtime_len| DiskState::of(mtime_len, &bytes)));
 
@@ -761,6 +818,7 @@ impl Document {
 
 #[derive(Clone, Debug)]
 pub enum FormatterError {
+    Arguments(String),
     SpawningFailed {
         command: String,
         error: std::io::ErrorKind,
@@ -776,6 +834,7 @@ impl std::error::Error for FormatterError {}
 impl Display for FormatterError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Arguments(error) => write!(f, "Formatter arguments: {error}"),
             Self::SpawningFailed { command, error } => {
                 write!(f, "Failed to spawn formatter {}: {:?}", command, error)
             }
@@ -882,13 +941,156 @@ mod test {
         assert_eq!(saved.disk, read);
     }
 
+    /// A new buffer with `text` typed in it.
+    fn new_doc(path: &Path, text: &str) -> Document {
+        let mut doc = open_doc(path);
+        let view = View::new(doc.id(), Default::default());
+        doc.ensure_view_init(view.id);
+        let typed = Transaction::insert(doc.text(), &vortex_core::Selection::point(0), text.into());
+        doc.apply(&typed, view.id);
+        doc
+    }
+
     #[test]
-    fn disk_change_ignores_files_that_did_not_exist() {
+    fn a_new_file_that_another_program_created_is_a_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("new.txt");
+        let mut doc = new_doc(&path, "mine");
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+
+        std::fs::write(&path, "theirs\n").unwrap();
+        assert_eq!(doc.disk_change(), DiskChange::Created);
+        assert!(doc.take_disk_change_warning());
+        assert_eq!(doc.disk_change(), DiskChange::Created);
+        assert!(!doc.take_disk_change_warning());
+        let refused = doc.check_save(None, false).unwrap_err().to_string();
+        assert!(refused.contains("created by another program"), "{refused}");
+        assert!(doc.check_save(None, true).is_ok());
+
+        // gone again: as before
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+
+        // the same content as the buffer's is no conflict, and is what is on disk from then on
+        std::fs::write(&path, "mine\n").unwrap();
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+        std::fs::write(&path, "theirs\n").unwrap();
+        assert_eq!(doc.disk_change(), DiskChange::Changed);
+    }
+
+    #[tokio::test]
+    async fn a_file_created_between_the_check_and_the_write_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("new.txt");
+        let mut doc = new_doc(&path, "mine");
+        let save = doc.save_impl(None, false).unwrap();
+        std::fs::write(&path, "theirs\n").unwrap();
+        let refused = save.await.unwrap_err().to_string();
+        assert!(refused.contains("created by another program"), "{refused}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "theirs\n");
+        // nothing but the file is left, no backup either
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+
+        // to another path too
+        let other = dir.path().join("other.txt");
+        let save = doc.save_impl(Some(other.clone()), false).unwrap();
+        std::fs::write(&other, "theirs\n").unwrap();
+        assert!(save.await.is_err());
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "theirs\n");
+    }
+
+    /// A file that is read on another thread has its document only later.
+    #[test]
+    fn a_file_created_after_it_was_looked_for_is_a_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("new.txt");
+        let config = Config::default();
+        let read = FileReader::new(&config).read(&path, None).unwrap();
+        std::fs::write(&path, "theirs\n").unwrap();
+        let mut doc = Document::from_read(
+            &path,
+            read,
+            false,
+            Arc::new(ArcSwap::from_pointee(config)),
+            Arc::new(ArcSwap::from_pointee(syntax::Loader::default())),
+        );
+        assert_eq!(doc.disk_change(), DiskChange::Created);
+        let refused = doc.check_save(None, false).unwrap_err().to_string();
+        assert!(refused.contains("created by another program"), "{refused}");
+    }
+
+    #[tokio::test]
+    async fn a_large_new_file_is_written_whole_and_known() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("new.txt");
+        // not a multiple of what is written at a time
+        let text = "one\n".repeat(200_001);
+        let mut doc = new_doc(&path, &text);
+        let mut saved = doc.save_impl(None, false).unwrap().await.unwrap();
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(written, doc.text().to_string());
+        assert_eq!(saved.disk, DiskState::read(&path));
+        doc.saved(&saved);
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+        std::fs::write(&path, "theirs\n").unwrap();
+        assert_eq!(doc.disk_change(), DiskChange::Changed);
+
+        // it was gone before the save could say what it wrote
+        std::fs::remove_file(&path).unwrap();
+        saved.disk = None;
+        doc.saved(&saved);
+        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+        std::fs::write(&path, "theirs\n").unwrap();
+        assert_eq!(doc.disk_change(), DiskChange::Created);
+    }
+
+    #[tokio::test]
+    async fn a_new_file_is_written_twice_before_the_first_save_is_heard_of() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("new.txt");
+        let mut doc = new_doc(&path, "one");
+        let first = doc.save_impl(None, false).unwrap();
+        // both queued before either is written
+        let second = doc.save_impl(None, false).unwrap();
+        first.await.unwrap();
+        second.await.unwrap();
+        // and one more, of another text, while the file isn't known to exist
+        let view = View::new(doc.id(), Default::default());
+        doc.ensure_view_init(view.id);
+        let typed = Transaction::insert(doc.text(), doc.selection(view.id), "two ".into());
+        doc.apply(&typed, view.id);
+        doc.save_impl(None, false).unwrap().await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            doc.text().to_string()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_new_file_is_written_through_a_link_to_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (first, second) = (dir.path().join("first"), dir.path().join("second"));
+        std::os::unix::fs::symlink(&second, &first).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("file"), &second).unwrap();
+        let mut doc = new_doc(&first, "mine");
+        doc.save_impl(None, false).unwrap().await.unwrap();
+        let written = std::fs::read_to_string(dir.path().join("file")).unwrap();
+        assert_eq!(written, "mine\n");
+    }
+
+    #[test]
+    fn a_created_file_is_read_in_its_encoding() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("new.txt");
         let mut doc = open_doc(&path);
-        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
-        std::fs::write(&path, "created\n").unwrap();
-        assert_eq!(doc.disk_change(), DiskChange::Unchanged);
+        let bytes = [0xff, 0xfe, b'h', 0, 0xe9, 0, b'\n', 0];
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(doc.disk_change(), DiskChange::Created);
+        let mut view = View::new(doc.id(), Default::default());
+        doc.ensure_view_init(view.id);
+        doc.reload(&mut view, &DiffProviderRegistry::default(), false)
+            .unwrap();
+        assert_eq!(doc.text().to_string(), "h\u{e9}\n");
+        assert_eq!(to_bytes((doc.encoding, doc.has_bom), doc.text()), bytes);
     }
 }

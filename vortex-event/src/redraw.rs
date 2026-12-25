@@ -50,17 +50,46 @@ pub fn frame_requested() -> impl Future<Output = ()> {
     FRAME_NOTIFY.notified()
 }
 
+/// Requests taken back with [`take_requests`], to make again.
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Requests {
+    redraw: bool,
+    frame: bool,
+}
+
+impl Requests {
+    /// Makes the same requests again.
+    pub fn repeat(self) {
+        if self.redraw {
+            request_redraw();
+        }
+        if self.frame {
+            request_frame();
+        }
+    }
+}
+
+/// Takes back what was requested and not answered with a frame yet.
+pub fn take_requests() -> Requests {
+    let take = |notify: &Notify| {
+        let notified = notify.notified();
+        tokio::pin!(notified);
+        notified.enable()
+    };
+    Requests {
+        redraw: take(&REDRAW_NOTIFY),
+        frame: take(&FRAME_NOTIFY),
+    }
+}
+
 /// Wait until all locks acquired with [`lock_frame`] have been released.
 /// This function is called before rendering and is intended to allow the frame
 /// to wait for async computations that should be included in the current frame.
 pub fn start_frame() {
     drop(RENDER_LOCK.write());
-    // exhaust any leftover redraw notifications
-    for notify in [&REDRAW_NOTIFY, &FRAME_NOTIFY] {
-        let notify = notify.notified();
-        tokio::pin!(notify);
-        notify.enable();
-    }
+    // this frame answers what was asked until now
+    let _ = take_requests();
 }
 
 /// Acquires the render lock which will prevent the next frame from being drawn
@@ -75,5 +104,30 @@ pub struct RequestRedrawOnDrop;
 impl Drop for RequestRedrawOnDrop {
     fn drop(&mut self) {
         request_redraw();
+    }
+}
+
+#[cfg(all(test, not(feature = "integration_test")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_request_is_taken_once_and_can_be_made_again() {
+        let none = Requests {
+            redraw: false,
+            frame: false,
+        };
+        let _ = take_requests();
+        assert_eq!(take_requests(), none);
+        request_redraw();
+        request_redraw();
+        let taken = take_requests();
+        assert_eq!((taken.redraw, taken.frame), (true, false));
+        assert_eq!(take_requests(), none);
+        taken.repeat();
+        assert_eq!(take_requests(), taken);
+        request_frame();
+        start_frame();
+        assert_eq!(take_requests(), none);
     }
 }

@@ -496,6 +496,28 @@ async fn a_lockfile_is_listed_collapsed_and_neither_followed_nor_counted() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_bar_the_list_and_watch_stop_count_the_same() {
+    let Some(_) = enter("the_bar_the_list_and_watch_stop_count_the_same") else {
+        return;
+    };
+    let mut session = Session::new();
+    session.start_watch().await;
+    session.change_and_follow("a.txt", 2, "a2 agent").await;
+    write("Cargo.lock", &lines("locked", 40));
+    std::fs::remove_file("other.txt").unwrap();
+    session
+        .wait_watch("three files in the session", |app| {
+            session_of(app).file_count() == 3
+        })
+        .await;
+    assert!(session.on_screen("1 change · 3 files") || session.on_screen("1/1 change · 3 files"));
+    session.keys(":watch-changes<ret>").await;
+    assert!(session.on_screen("this session: 1 change in 3 file"));
+    session.keys("<esc>:watch-stop<ret>").await;
+    assert_eq!(status(&session.app), "Watch ended: 1 change in 3 files");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn clearing_without_a_watch_session_says_that_there_is_none() {
     let Some(_) = enter("clearing_without_a_watch_session_says_that_there_is_none") else {
         return;
@@ -1107,7 +1129,7 @@ async fn watch_stop_stops_the_session_and_the_files_are_no_longer_watched() {
     session.keys(":watch-stop<ret>").await;
     assert!(!session.watching());
     assert!(!session_of(&session.app).is_live());
-    assert_eq!(status(&session.app), "Watch ended: 3 changes");
+    assert_eq!(status(&session.app), "Watch ended: 3 changes in 3 files");
     let before = focus(&session.app);
     edit("other.txt", 3, "o3 agent");
     session.run_for(Duration::from_millis(800)).await;
@@ -1327,7 +1349,7 @@ async fn watch_stop_after_esc_stops_the_session_and_watch_starts_a_fresh_one() {
     assert!(!session.watching());
     assert!(!session_of(&session.app).is_live());
     assert!(session.app.editor.watch.live().is_none());
-    assert_eq!(status(&session.app), "Watch ended: 3 changes");
+    assert_eq!(status(&session.app), "Watch ended: 3 changes in 3 files");
     // the changes stay until the next :watch
     assert_eq!(session_of(&session.app).hunks_in_order().len(), 3);
     // nothing is recorded any more
@@ -1497,6 +1519,34 @@ async fn a_clean_open_buffer_is_reloaded_and_followed() {
     assert_eq!(doc.text().line(5).to_string(), "a6 agent\n");
     // the gutter has the hunk
     assert_eq!(doc.watch_diff().expect("a watch gutter").load().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_that_the_agent_creates_is_noticed_in_the_buffers_of_its_path() {
+    let Some(_) = enter("a_file_that_the_agent_creates_is_noticed_in_the_buffers_of_its_path")
+    else {
+        return;
+    };
+    let mut session = Session::new();
+    session
+        .keys(":open typed.txt<ret>imine<esc>:open empty.txt<ret>")
+        .await;
+    session.start_watch().await;
+    std::fs::write("typed.txt", "theirs\n").unwrap();
+    session
+        .wait_watch("the warning", |app| {
+            status(app).contains("typed.txt was created by another program")
+        })
+        .await;
+    std::fs::write("empty.txt", "theirs\n").unwrap();
+    session
+        .wait_watch("the file", |app| {
+            let doc = app.editor.document_by_path(cwd().join("empty.txt"));
+            *doc.unwrap().text() == "theirs\n"
+        })
+        .await;
+    let doc = session.app.editor.document_by_path(cwd().join("typed.txt"));
+    assert_eq!(*doc.unwrap().text(), "mine\n");
 }
 
 // 10. The picker
@@ -1896,7 +1946,7 @@ async fn watch_twice_leaves_and_resumes_and_watch_stop_says_when_there_is_nothin
     // :watch-stop stops it for good
     session.keys(":watch-stop<ret>").await;
     assert!(!session.watching());
-    assert_eq!(status(&session.app), "Watch ended: 1 change");
+    assert_eq!(status(&session.app), "Watch ended: 1 change in 1 file");
     session.keys(":watch-stop<ret>").await;
     assert!(
         is_error(&session.app).is_some_and(|error| error.ends_with("no watch session to stop")),
@@ -3809,6 +3859,40 @@ async fn rejecting_a_created_file_asks_before_deleting_it() {
     assert_eq!(status(&session.app), "rejected fresh.txt: deleted it");
     assert_eq!(is_error(&session.app), None);
     assert!(!cwd().join("fresh.txt").exists());
+}
+
+/// A merge that stops on a file our side deleted brings it back: it is created, and not untracked.
+#[tokio::test(flavor = "multi_thread")]
+async fn rejecting_a_file_in_conflict_that_our_side_deleted_does_not_delete_it() {
+    let Some(_) = enter("rejecting_a_file_in_conflict_that_our_side_deleted_does_not_delete_it")
+    else {
+        return;
+    };
+    write("theirs.txt", &lines("t", 3));
+    commit_all("Add theirs.txt");
+    git(&cwd(), "", &["checkout", "-q", "-b", "other"]);
+    write("theirs.txt", &lines("T", 3));
+    commit_all("Change it there");
+    git(&cwd(), "", &["checkout", "-q", "-"]);
+    git(&cwd(), "", &["rm", "-q", "theirs.txt"]);
+    commit_all("Delete it here");
+    let mut session = Session::new();
+    session.start_watch().await;
+    let merge = std::process::Command::new("git")
+        .current_dir(cwd())
+        .args(["merge", "-q", "other"])
+        .output()
+        .unwrap();
+    assert!(!merge.status.success(), "{merge:?}");
+    session.wait_for_focus("theirs.txt", 0).await;
+    session.keys("x").await;
+    let message = status(&session.app);
+    assert!(
+        message.starts_with("theirs.txt has a merge conflict and your side has no version of it"),
+        "{message}"
+    );
+    session.keys("y").await;
+    assert_eq!(read("theirs.txt"), lines("T", 3));
 }
 
 // 21f. `y` yanks the places of the change

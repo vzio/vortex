@@ -1417,7 +1417,7 @@ async fn the_editing_view_bands_only_the_headings_characters() {
         .collect();
     let start = line.find("# Title here").unwrap() as u16;
     let end = start + "# Title here".len() as u16;
-    let bg = |x: u16| screen.get(x, row).and_then(|cell| Some(cell.bg)).unwrap();
+    let bg = |x: u16| screen.get(x, row).map(|cell| cell.bg).unwrap();
     for x in start + 2..end {
         assert_eq!(Some(bg(x)), band, "column {x} of {line:?}");
     }
@@ -1428,4 +1428,33 @@ async fn the_editing_view_bands_only_the_headings_characters() {
             "column {x} of {line:?}: past the heading"
         );
     }
+}
+
+/// The page has the focus, over the window of the text: bookmarks go to the line under it.
+#[tokio::test(flavor = "multi_thread")]
+async fn bookmarks_are_gone_to_from_the_page() {
+    let fixture = fixture();
+    let mut session = rendered(&fixture.guide).await;
+    session.keys("<C-s>").await;
+    let set_at = reading(&mut session);
+    session.keys("15j").await;
+    assert_ne!(reading(&mut session), set_at);
+    session.keys("<C-i>").await;
+    session.settle().await;
+    assert_eq!(status(&session.app), "Bookmark 1 of 1");
+    assert!(up(&mut session));
+    assert_eq!(reading(&mut session), set_at);
+
+    // to another file, which the page doesn't cover
+    session
+        .keys(&format!(":o {}<ret><C-s>", fixture.main.display()))
+        .await;
+    session
+        .keys(&format!(":o {}<ret>", fixture.guide.display()))
+        .await;
+    session.settle().await;
+    session.keys("<C-i>").await;
+    session.settle().await;
+    assert_eq!(path_of(&session), fixture.main);
+    assert!(!up(&mut session));
 }

@@ -246,6 +246,8 @@ An expansion starts with `%` and is replaced when you press `ret`:
 
 The braces may also be `()`, `[]` or `<>`, or a pair of `'`, `"` or `\|`. Write `%%` for a literal
 `%`, as in `:echo %sh{date +%%Y}`. Variables inside `%sh{}` are expanded before the command runs.
+When the command of a `%sh{}` fails, the typed command does not run. The message is what the shell
+command wrote to its standard error, or its exit status.
 The shell is set by the `shell` setting.
 
 | Variable | Value |

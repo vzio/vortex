@@ -276,20 +276,24 @@ fn plural(count: usize) -> &'static str {
 }
 
 /// Stops the session for good (`:watch-stop`), watch mode on or left: the working tree is no
-/// longer watched. The changes stay. Returns the number of changes of the session, `None` when
-/// no session was watching.
-pub fn stop(editor: &mut Editor) -> Option<usize> {
+/// longer watched. The changes stay. Returns the number of changes and of files of the session,
+/// `None` when no session was watching.
+pub fn stop(editor: &mut Editor) -> Option<(usize, usize)> {
     let session = editor.watch.live()?;
     session.stop();
-    let count = session.change_count();
+    let count = (session.change_count(), session.file_count());
     crate::modes::restore_editing(editor);
     crate::handlers::diff_base::refresh_all(editor);
     Some(count)
 }
 
 /// The result of `:watch-stop` for the status line: short.
-pub fn ended_message(count: usize) -> String {
-    format!("Watch ended: {count} change{}", plural(count))
+pub fn ended_message((changes, files): (usize, usize)) -> String {
+    let changes = format!("Watch ended: {changes} change{}", plural(changes));
+    match files {
+        0 => changes,
+        files => format!("{changes} in {files} file{}", plural(files)),
+    }
 }
 
 /// Forgets the session: its markers, and `n`/`N` search again.
@@ -836,7 +840,7 @@ pub(crate) fn bar(editor: &Editor, keys: &ReverseKeymap) -> Option<modebar::Bar>
     } else {
         Segment::state("WATCH ◌ looking").scope("ui.modebar.state.looking")
     };
-    let (at, hunks) = session.position();
+    let (at, hunks) = (session.position(), session.change_count());
     let files = session.file_count();
     let mut middle = Vec::new();
     if let Some((path, _)) = session.at.as_ref() {
@@ -1095,16 +1099,7 @@ pub fn open_changes(editor: &mut Editor, compositor: &mut Compositor) {
     let rows = session_rows(editor, session);
     // the totals on the picker's prompt row, not in the status line
     let mut totals = changes::Totals::of(&rows);
-    // as the bar does: a lockfile or binary file is one of the files and none of the changes
-    totals.changes -= rows
-        .iter()
-        .filter(|row| {
-            row.is_change()
-                && session
-                    .file(row.change.path())
-                    .is_some_and(|file| file.quiet != Quiet::No)
-        })
-        .count();
+    (totals.changes, totals.files) = (session.change_count(), session.file_count());
     let cwd = vortex_stdx::env::current_working_dir();
     let enter = |cx: &mut Context, row: &ChangeRow| {
         if !open_row(cx.editor, row, Action::Replace) {
@@ -1325,6 +1320,7 @@ pub(crate) fn reject(editor: &mut Editor) -> anyhow::Result<Rejection> {
         staging::undo_hunk(&base_text, &text, &line_hunk(hunk))
     });
     if created && reverted.is_empty() {
+        editor.diff_providers.ensure_untracked(&path, trust_full)?;
         return Ok(Rejection::ConfirmDelete(path));
     }
     anyhow::ensure!(reverted != work, "{shown} has nothing to reject there");

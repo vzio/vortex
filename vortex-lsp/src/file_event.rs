@@ -1,7 +1,7 @@
 use std::{collections::HashMap, path::PathBuf, sync::Weak};
 
 use globset::{GlobBuilder, GlobSetBuilder};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::{lsp, Client, LanguageServerId};
 
@@ -21,6 +21,9 @@ enum Event {
     },
     RemoveClient {
         client_id: LanguageServerId,
+    },
+    Flush {
+        done: oneshot::Sender<()>,
     },
 }
 
@@ -85,6 +88,14 @@ impl Handler {
 
     pub fn remove_client(&self, client_id: LanguageServerId) {
         let _ = self.tx.send(Event::RemoveClient { client_id });
+    }
+
+    /// Waits until the changes reported so far were passed on to the clients that watch them.
+    pub async fn flush(&self) {
+        let (done, flushed) = oneshot::channel();
+        if self.tx.send(Event::Flush { done }).is_ok() {
+            let _ = flushed.await;
+        }
     }
 
     async fn run(mut rx: mpsc::UnboundedReceiver<Event>) {
@@ -182,6 +193,9 @@ impl Handler {
                 Event::RemoveClient { client_id } => {
                     log::debug!("Removing LSP client: {client_id}");
                     state.remove(&client_id);
+                }
+                Event::Flush { done } => {
+                    let _ = done.send(());
                 }
             }
         }

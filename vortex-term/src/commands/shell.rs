@@ -71,7 +71,7 @@ pub(super) fn shell_impl(
         let stderr = String::from_utf8_lossy(&output.stderr);
         log::debug!("Command printed to stderr: {stderr}");
     }
-    ensure!(output.status.success(), shell_failure(&output));
+    ensure!(output.status.success(), expansion::shell_failure(&output));
     Ok(Tendril::from(String::from_utf8_lossy(&output.stdout)))
 }
 
@@ -124,21 +124,6 @@ pub(super) async fn shell_output(
     };
 
     Ok(output)
-}
-
-/// Why the command failed, in one line: what it wrote to its error output, or its status.
-pub(super) fn shell_failure(output: &std::process::Output) -> String {
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let lines = stderr
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty());
-    let message = lines.collect::<Vec<_>>().join(" ");
-    match output.status.code() {
-        _ if !message.is_empty() => message,
-        Some(code) => format!("Shell command failed: status {code}"),
-        None => "Shell command failed".to_string(),
-    }
 }
 
 pub(super) fn shell(cx: &mut compositor::Context, cmd: &str, behavior: &ShellBehavior) {

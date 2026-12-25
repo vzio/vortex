@@ -1,13 +1,15 @@
 //! Random keys and commands in the whole editor, on generated files (see
 //! docs/development/testing.md). After each step the selections are in the text and on whole
 //! characters; at the end undoing everything gives the original text, redoing it the last one with
-//! its bookmarks, a save writes it, and the syntax tree highlights what a new parse does.
+//! its bookmarks, a save writes it, and the syntax tree highlights what a new parse does. Another
+//! program creates and changes the file between the keys: a save without `!` leaves what it wrote.
 
 use std::cell::RefCell;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc::RecvTimeoutError, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use termina::event::{Event, KeyEvent};
 use tokio_stream::wrappers::UnboundedReceiverStream;
@@ -21,10 +23,26 @@ use super::helpers::{test_config, AppBuilder};
 /// After how long a case that doesn't end is given up. One that waits is stopped before (see `run`).
 const HANGS: Duration = Duration::from_secs(120);
 
+/// What isn't typed but happens between the keys, written as keys no command has, so that a failure
+/// is one text to replay: another program writes the file, ...
+const OTHERS_ADD: &str = "<F21>";
+const OTHERS_REPLACE: &str = "<F22>";
+/// ... with what the buffer has, and the terminal has the focus again.
+const OTHERS_AGREE: &str = "<F23>";
+const FOCUS: &str = "<F24>";
+const OUTSIDE: [&str; 6] = [
+    OTHERS_ADD,
+    OTHERS_ADD,
+    OTHERS_REPLACE,
+    OTHERS_AGREE,
+    FOCUS,
+    FOCUS,
+];
+
 /// A file and the keys typed in it.
 #[derive(Clone, Debug, PartialEq)]
 struct Case {
-    /// The name of the file: its extension is the language.
+    /// The name of the file: its extension is the language. `new` doesn't exist.
     name: String,
     text: String,
     soft_wrap: bool,
@@ -111,7 +129,7 @@ const PIPES: [&str; 6] = [
     "wc -c",
 ];
 
-const TYPED: [&str; 12] = [
+const TYPED: [&str; 15] = [
     "sort",
     "reflow 20",
     "indent-style 4",
@@ -120,6 +138,9 @@ const TYPED: [&str; 12] = [
     "line-ending lf",
     "reload!",
     "write!",
+    "write",
+    "write",
+    "update",
     "yank-join",
     "set soft-wrap.enable true",
     "tree-sitter-scopes",
@@ -197,7 +218,7 @@ impl Keys {
                 .map(|_| *random.one(&INSERTED))
                 .collect::<String>()
         };
-        match random.below(22) {
+        match random.below(24) {
             0..=2 => {
                 let enter = random.one(&["i", "a", "I", "A", "o", "O", "c"]);
                 return format!("{enter}{}<esc>", insert(random));
@@ -230,6 +251,7 @@ impl Keys {
                     .collect();
                 return format!("{mode}{moves}<esc>");
             }
+            7 => return random.one(&OUTSIDE).to_string(),
             _ => (),
         }
         let (name, keys) = random.one(&self.commands);
@@ -308,11 +330,18 @@ fn random_case(keys: &Keys, seed: u64, steps: usize) -> Case {
                 .collect()
         }
     };
+    let name = match random.below(6) {
+        0 => name.replace("a.", "new."),
+        _ => name.to_string(),
+    };
+    if name.starts_with("new.") {
+        text.clear();
+    }
     if random.below(4) == 0 {
         text.truncate(text.trim_end_matches(['\r', '\n']).len());
     }
     Case {
-        name: name.to_string(),
+        name,
         text,
         soft_wrap: random.below(3) == 0,
         keys: (0..steps).map(|_| keys.step(&mut random)).collect(),
@@ -432,11 +461,93 @@ struct Played {
     parsed: bool,
 }
 
+/// The file on disk, which another program writes too.
+struct Disk {
+    path: PathBuf,
+    /// What the other program wrote last, while the buffer doesn't know it.
+    theirs: Option<String>,
+    /// The keys since then.
+    keys: String,
+    /// When it wrote.
+    time: SystemTime,
+}
+
+impl Disk {
+    fn read(&self) -> Option<String> {
+        std::fs::read_to_string(&self.path).ok()
+    }
+
+    /// `key`, one of [`OUTSIDE`], happens. Everything typed before was done.
+    async fn outside(&mut self, app: &mut Application, key: &str) -> Result<(), String> {
+        let text = vortex_view::current_ref!(app.editor).1.text().to_string();
+        let on_disk = self.read().unwrap_or_default();
+        let wrote = match key {
+            FOCUS => {
+                let modified = vortex_view::current_ref!(app.editor).1.is_modified();
+                app.handle_terminal_events(Ok(Event::FocusIn)).await;
+                let now = vortex_view::current_ref!(app.editor).1.text().to_string();
+                let should = match &self.theirs {
+                    Some(theirs) if !modified => theirs,
+                    _ => &text,
+                };
+                return match now == *should {
+                    true => Ok(()),
+                    false => Err(format!("with the focus: {now:?}, not {should:?}")),
+                };
+            }
+            OTHERS_ADD => on_disk + "theirs\n",
+            OTHERS_REPLACE => "é\n日本 (x)\n".to_string(),
+            _ => text,
+        };
+        std::fs::write(&self.path, &wrote).unwrap();
+        // a clock that ticks slowly isn't what this is about
+        self.time = self.time.max(SystemTime::now()) + Duration::from_millis(20);
+        let file = std::fs::File::options().write(true).open(&self.path);
+        file.unwrap().set_modified(self.time).unwrap();
+        self.keys.clear();
+        self.theirs = Some(wrote);
+        Ok(())
+    }
+
+    /// What the other program wrote is still there, unless it was loaded or a `!` overwrote it.
+    fn check(&mut self, app: &Application) -> Result<(), String> {
+        let Some(theirs) = &self.theirs else {
+            return Ok(());
+        };
+        let on_disk = self.read();
+        let asked = ["write!", "reload!"]
+            .iter()
+            .any(|typed| self.keys.contains(typed));
+        if on_disk.as_ref() != Some(theirs) && !asked {
+            return Err(format!("overwritten: {on_disk:?}, not {theirs:?}"));
+        }
+        if asked || *vortex_view::current_ref!(app.editor).1.text() == theirs.as_str() {
+            self.theirs = None;
+        }
+        Ok(())
+    }
+}
+
+/// Whether a picker opened a file of the working directory: that one is not to be typed in.
+fn elsewhere(app: &Application, root: &std::path::Path) -> bool {
+    let (_, doc) = vortex_view::current_ref!(app.editor);
+    doc.path().is_some_and(|open| !open.starts_with(root))
+}
+
 /// Types the keys of `case`, one step after the other, and checks.
 async fn play(case: &Case) -> Result<Played, String> {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join(&case.name);
-    std::fs::write(&path, &case.text).unwrap();
+    let root = vortex_stdx::path::canonicalize(dir.path());
+    let path = root.join(&case.name);
+    if !case.name.starts_with("new.") {
+        std::fs::write(&path, &case.text).unwrap();
+    }
+    let mut disk = Disk {
+        path: path.clone(),
+        theirs: None,
+        keys: String::new(),
+        time: SystemTime::now(),
+    };
     let mut config = test_config();
     config.editor.soft_wrap.enable = Some(case.soft_wrap);
     config.editor.idle_timeout = Duration::from_millis(5);
@@ -449,6 +560,8 @@ async fn play(case: &Case) -> Result<Played, String> {
         .with_file(&path, None)
         .build()
         .map_err(|err| format!("can't start: {err:#}"))?;
+    // a new file starts with a line
+    let first = vortex_view::current_ref!(app.editor).1.text().to_string();
     let (_tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let mut nothing = UnboundedReceiverStream::new(rx);
 
@@ -458,6 +571,22 @@ async fn play(case: &Case) -> Result<Played, String> {
             continue;
         }
         for key in parse_macro(step).map_err(|err| format!("{step}: {err}"))? {
+            if elsewhere(&app, &root) {
+                return Ok(Played::default());
+            }
+            let name = key.key_sequence_format();
+            if OUTSIDE.contains(&name.as_str()) {
+                // spent already when nothing came since it was idle last
+                app.editor.reset_idle_timer();
+                if !app.event_loop_until_idle(&mut nothing).await {
+                    return Ok(Played::default());
+                }
+                disk.check(&app)?;
+                disk.outside(&mut app, &name).await?;
+                disk.check(&app)?;
+                continue;
+            }
+            disk.keys += &name;
             let event = Event::Key(KeyEvent::from(key));
             app.handle_terminal_events(Ok(event)).await;
             if app.editor.should_close() {
@@ -468,6 +597,9 @@ async fn play(case: &Case) -> Result<Played, String> {
         if step.starts_with(':') && !app.event_loop_until_idle(&mut nothing).await {
             return Ok(Played::default());
         }
+        if step.starts_with(':') {
+            disk.check(&app)?;
+        }
         check_selections(&app).map_err(|err| format!("after step {i}, {step}: {err}"))?;
     }
     for key in parse_macro("<esc><esc>").unwrap() {
@@ -477,7 +609,11 @@ async fn play(case: &Case) -> Result<Played, String> {
     if !app.event_loop_until_idle(&mut nothing).await {
         return Ok(Played::default());
     }
+    if elsewhere(&app, &root) {
+        return Ok(Played::default());
+    }
     check_selections(&app)?;
+    disk.check(&app)?;
 
     let mut played = Played {
         whole: true,
@@ -488,15 +624,15 @@ async fn play(case: &Case) -> Result<Played, String> {
         let (_, doc) = vortex_view::current_ref!(app.editor);
         check_syntax(doc, &loader)?;
         played.parsed = doc.syntax().is_some();
-        played.changed = *doc.text() != case.text.as_str();
+        played.changed = *doc.text() != first.as_str();
         doc.text().to_string()
     };
 
     // everything undone and redone
     let marks = bookmarks(&app);
     let (count, original) = steps_of(&mut app, true);
-    if original != case.text {
-        return Err(format!("undone: {original:?}, not {:?}", case.text));
+    if original != first {
+        return Err(format!("undone: {original:?}, not {first:?}"));
     }
     check_selections(&app).map_err(|err| format!("undone: {err}"))?;
     check_syntax(vortex_view::current_ref!(app.editor).1, &loader)
@@ -533,6 +669,17 @@ async fn play(case: &Case) -> Result<Played, String> {
     }
     if saved.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n']) {
         return Err(format!("saved: {saved:?}, not {text:?}"));
+    }
+    // from then on nobody else wrote it: a plain save does too
+    for key in parse_macro("<esc><esc>ix<esc>:write<ret>").unwrap() {
+        app.handle_terminal_events(Ok(Event::Key(KeyEvent::from(key))))
+            .await;
+    }
+    app.event_loop_until_idle(&mut nothing).await;
+    let saved = vortex_view::current_ref!(app.editor).1.text().to_string();
+    let on_disk = std::fs::read_to_string(&path).map_err(|err| err.to_string())?;
+    if on_disk != saved {
+        return Err(format!("written again: {on_disk:?}, not {saved:?}"));
     }
     Ok(played)
 }
@@ -817,6 +964,11 @@ fn backspace_in_pairs_side_by_side_deletes_them() {
 #[test]
 fn enter_on_the_page_of_an_empty_file_has_no_link_to_follow() {
     replay("a.md", "", false, "]gi<ret><esc>");
+}
+
+#[test]
+fn a_bookmark_is_gone_to_from_the_page_of_its_file() {
+    replay("a.md", "", false, "<C-s><C-i>");
 }
 
 #[test]

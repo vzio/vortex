@@ -42,6 +42,8 @@
 //!   "loading_ms": 0,
 //!   "loading_status": false,
 //!   "loading_on_open_ms": 0,
+//!   "watch_files": "**/*.rs",
+//!   "deaf_ms": 0,
 //!   "log": "/path/to/log.jsonl"
 //! }
 //! ```
@@ -122,6 +124,9 @@
 //!   says so with `experimental/serverStatus` instead.
 //! * `loading_on_open_ms`: the same, from the first `didOpen` on: the server loads the project of
 //!   the file when it is opened.
+//! * `watch_files`: a glob. After `initialized` the server registers for
+//!   `workspace/didChangeWatchedFiles` of the files that match it.
+//! * `deaf_ms`: after the first `didOpen` the server reads nothing for this long.
 //! * `log`: a file path (truncated at start). Every received message (requests, notifications,
 //!   responses to the server's own requests) is appended as one line
 //!   `{"t_ms": <ms since start>, "message": <the raw JSON-RPC message>}`, flushed at once. When
@@ -383,6 +388,20 @@ fn handle_notification(
     match method {
         "exit" => return true,
         "initialized" if server.loading.load(Ordering::SeqCst) => load(server, "loading_ms"),
+        "initialized" => {
+            if let Some(glob) = server.script["watch_files"].as_str() {
+                server.send(&json!({
+                    "jsonrpc": "2.0",
+                    "id": "watch",
+                    "method": "client/registerCapability",
+                    "params": {"registrations": [{
+                        "id": "watch",
+                        "method": "workspace/didChangeWatchedFiles",
+                        "registerOptions": {"watchers": [{"globPattern": glob}]},
+                    }]},
+                }));
+            }
+        }
         "textDocument/didOpen" => {
             let text = params["textDocument"]["text"].as_str().unwrap_or("");
             documents.insert(uri.clone(), text.to_string());
@@ -394,6 +413,8 @@ fn handle_notification(
                 server.loading.store(true, Ordering::SeqCst);
                 load(server, "loading_on_open_ms");
             }
+            let deaf = server.script["deaf_ms"].as_u64().unwrap_or(0);
+            std::thread::sleep(Duration::from_millis(deaf));
             if server.flag("diagnostics_on_open") {
                 server.send(&json!({
                     "jsonrpc": "2.0",

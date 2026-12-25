@@ -66,7 +66,7 @@ async fn env_with(
         std::fs::write(&path, source)?;
         paths.push(path.to_string_lossy().to_string());
     }
-    let h = Harness::new(AppBuilder::new().with_file(&dir.join(open), None))?;
+    let h = Harness::new(AppBuilder::new().with_file(dir.join(open), None))?;
     let path = {
         let (_, doc) = current_ref!(h.app.editor);
         doc.path().expect("the file has a path").to_owned()

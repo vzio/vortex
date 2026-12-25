@@ -119,7 +119,8 @@ A bookmark is a line. They form a list across files, in the order you set them.
 
 `tab` and `S-tab` continue from the bookmark on the cursor's line, or else from the last one you
 went to or set, even if it has since been removed. Going to a bookmark puts the cursor on the first
-non-blank character of the line, and records a place in history, so `ga` returns.
+non-blank character of the line, and records a place in history, so `ga` returns. On a Markdown page
+the page goes to the line.
 
 A terminal sends the same code for `tab` and `C-i`, unless it uses the Kitty keyboard protocol, so
 both keys are bound to the same command.

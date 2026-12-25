@@ -34,6 +34,8 @@ pub struct Script {
     loading_ms: u64,
     loading_status: bool,
     loading_on_open_ms: u64,
+    watch_files: Option<String>,
+    deaf_ms: u64,
 }
 
 impl Script {
@@ -224,6 +226,18 @@ impl Script {
         self.loading(ms)
     }
 
+    /// Registers for `workspace/didChangeWatchedFiles` of the files that match `glob`.
+    pub fn watch_files(mut self, glob: &str) -> Self {
+        self.watch_files = Some(glob.to_string());
+        self
+    }
+
+    /// Reads nothing for `ms` once a document was opened.
+    pub fn deaf(mut self, ms: u64) -> Self {
+        self.deaf_ms = ms;
+        self
+    }
+
     /// The path of the log written next to the script by [`Script::write`].
     pub fn log_path(dir: &Path) -> PathBuf {
         dir.join("fake-lsp-log.jsonl")
@@ -255,6 +269,8 @@ impl Script {
             "loading_ms": self.loading_ms,
             "loading_status": self.loading_status,
             "loading_on_open_ms": self.loading_on_open_ms,
+            "watch_files": self.watch_files,
+            "deaf_ms": self.deaf_ms,
             "log": Self::log_path(dir),
         });
         let path = dir.join("fake-lsp-script.json");

@@ -13,6 +13,7 @@ use vortex_term::application::Application;
 use super::codex_bibliography::{cursor_is, cursor_to, open_codex, symbol, FUNCTION};
 use super::codex_facts::Fixture;
 use super::codex_minimap::until;
+use super::codex_streaming::place_of;
 use super::fake_lsp::Script;
 
 const APP: &str = "pub fn run() {\n    first();\n}\n";
@@ -82,15 +83,28 @@ async fn until_fixture(fixture: &mut Fixture, what: &str, check: impl Fn(&Fixtur
     }
 }
 
-/// Codex on `src`, the cursor on `run`.
+/// Codex on `src`, the cursor on `run`. What Codex reads arrives while the keys are pressed, and may
+/// move the cursor to another file or leave `l` nothing to enter: each key goes by where the cursor
+/// is then.
 async fn on_run(fixture: &mut Fixture) {
     open_codex(fixture, "src").await;
-    cursor_to(fixture, "src/app.rs").await;
-    fixture.keys("l").await;
-    until(fixture, "the cursor on run", |app| {
-        cursor_is(app, "src/app.rs > run")
-    })
-    .await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !cursor_is(&fixture.harness.app, "src/app.rs > run") {
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for the declarations\n{}",
+            fixture.rows().join("\n")
+        );
+        match place_of(&fixture.harness.app) {
+            // in another file
+            Some((_, cursor)) if cursor.contains(" > ") => fixture.keys("h").await,
+            _ => {
+                cursor_to(fixture, "src/app.rs").await;
+                fixture.keys("l").await;
+            }
+        }
+        fixture.harness.pump_for(Duration::from_millis(30)).await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -707,6 +707,78 @@ async fn a_conflicted_file_is_only_staged_whole_and_resolved() {
     assert!(cached().contains("+both"));
 }
 
+/// A merge that stops on `a.txt`, which our side deleted and theirs changed: the text of it that is
+/// in the working tree.
+fn deleted_here_and_changed_there() -> String {
+    let original = lines("line ", 20);
+    write("a.txt", &original);
+    write("b.txt", "b\n");
+    commit_all("Add the files");
+    git(&cwd(), "", &["checkout", "-q", "-b", "other"]);
+    let theirs = change(&original, 3, "theirs");
+    write("a.txt", &theirs);
+    commit_all("Change it there");
+    git(&cwd(), "", &["checkout", "-q", "-"]);
+    git(&cwd(), "", &["rm", "-q", "a.txt"]);
+    commit_all("Delete it here");
+    let merge = std::process::Command::new("git")
+        .current_dir(cwd())
+        .args(["merge", "-q", "other"])
+        .output()
+        .unwrap();
+    assert!(!merge.status.success(), "{merge:?}");
+    assert_eq!(read("a.txt"), theirs);
+    theirs
+}
+
+const NO_VERSION_OF_OURS: &str = "a.txt has a merge conflict and your side has no version of it: \
+                                  stage the file to keep it, or delete it and stage that";
+
+/// The index has no version of ours of a file in conflict that our side deleted: that doesn't make
+/// it untracked, and reverting it deletes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conflicted_file_that_our_side_deleted_is_not_untracked() {
+    let Some(_) = enter("a_conflicted_file_that_our_side_deleted_is_not_untracked") else {
+        return;
+    };
+    let theirs = deleted_here_and_changed_there();
+    let stages = || git(&cwd(), "", &["ls-files", "--stage", "a.txt"]);
+    let conflicted = stages();
+
+    let mut session = Session::open_uncommitted(1).await;
+    session.open_diff(0).await;
+    for key in ["r", "R"] {
+        session.keys(key).await;
+        assert_eq!(status(&session.app), NO_VERSION_OF_OURS, "{key}");
+        // no question is open: this answers none
+        session.keys("y").await;
+        assert_eq!(read("a.txt"), theirs, "{key}");
+        assert_eq!(stages(), conflicted, "{key}");
+    }
+    // the first way that the message names
+    session.keys("S").await;
+    assert_eq!(status(&session.app), "Staged a.txt");
+    assert_eq!(stages().lines().count(), 1);
+}
+
+/// Nor are lines of it removed, as those of an untracked file are.
+#[tokio::test(flavor = "multi_thread")]
+async fn lines_of_a_conflicted_file_that_our_side_deleted_are_not_reverted() {
+    let Some(_) = enter("lines_of_a_conflicted_file_that_our_side_deleted_are_not_reverted") else {
+        return;
+    };
+    let theirs = deleted_here_and_changed_there();
+    let stages = || git(&cwd(), "", &["ls-files", "--stage", "a.txt"]);
+    let conflicted = stages();
+
+    let mut session = Session::open_uncommitted(1).await;
+    session.open_diff(0).await;
+    session.keys("vjr").await;
+    assert_eq!(status(&session.app), NO_VERSION_OF_OURS);
+    assert_eq!(read("a.txt"), theirs);
+    assert_eq!(stages(), conflicted);
+}
+
 /// After `git rm` the removal is staged: there is nothing to delete and nothing to revert.
 #[tokio::test(flavor = "multi_thread")]
 async fn reverting_a_file_removed_with_git_rm_says_that_it_is_staged() {

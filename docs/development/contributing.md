@@ -52,6 +52,7 @@ All of these must be clean before you push:
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --features vortex-term/integration -- -D warnings
 cargo check -p vortex-term --no-default-features
 cargo test --workspace
 cargo integration-test

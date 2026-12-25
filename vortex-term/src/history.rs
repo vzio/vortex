@@ -499,8 +499,8 @@ pub fn go_to(editor: &mut Editor, bookmark: &Bookmark) -> bool {
         .map_or(bookmark.line(), |(_, line)| line);
     editor.unfocus_debug_panel();
     editor.without_history(|editor| {
-        let view_id = editor.tree.focus;
-        if editor.tree.get(view_id).doc != doc {
+        // (the focus may be a screen, such as a Markdown page, over the text window)
+        if current_ref!(editor).0.doc != doc {
             editor.switch(doc, vortex_view::editor::Action::Replace);
         }
         let (view, document) = current!(editor);
@@ -515,6 +515,7 @@ pub fn go_to(editor: &mut Editor, bookmark: &Bookmark) -> bool {
         document.set_selection(view.id, Selection::point(pos));
         align_view(document, view, Align::Center);
     });
+    crate::markdown_view::read_from(editor, doc, line);
     editor.record_jump(Jump::Bookmark, from);
     true
 }

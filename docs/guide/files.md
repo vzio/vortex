@@ -222,9 +222,10 @@ To read a file again in another encoding, set it and then reload:
 
 The labels are those of the [Encoding Standard](https://encoding.spec.whatwg.org).
 
-Saving in an encoding that lacks a character of the buffer is refused. The message names the first
-such character and its line. `:write!` saves, and writes each of them as a numeric reference, such as
-`&#945;`.
+Saving in an encoding that lacks a character of the buffer is refused, and so is saving a character
+that the file would give back as another one, such as `¥` in Shift_JIS, which is read as `\`. The
+message names the first such character, its line and what `:write!` saves in its place: a numeric
+reference such as `&#945;`, or the other character.
 
 The line ending of an existing file is taken from its content, unless `.editorconfig` sets
 `end_of_line`. New files use `editor.default-line-ending`.
@@ -250,8 +251,11 @@ checked.
 | Has unsaved changes | You are warned once, `FILE changed on disk`. Writing is refused until you use `:reload`, so that the file wins, or `:write!`, so that the buffer wins |
 
 A change means a change of content. Touching a file, or a checkout that writes the same bytes again,
-changes nothing. A deleted file is left alone, and writing the buffer creates it again. So is a
-buffer whose file did not exist when you opened it.
+changes nothing. A deleted file is left alone, and writing the buffer creates it again.
+
+A buffer whose file did not exist when you opened it follows the same rule once another program
+creates the file: `FILE was created by another program`. A file created with the text of the buffer
+is no change.
 
 The [hex view](hex-view.md) follows the same rule, judging by the modification time and size.
 

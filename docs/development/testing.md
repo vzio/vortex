@@ -169,7 +169,7 @@ repeated, and says which rule broke:
 
 | Test | What it does | What must hold |
 | --- | --- | --- |
-| `vortex-term/tests/test/random_keys.rs` | Types random keys and commands in the whole editor, with move mode, bookmarks and pages that glide, on small files of many kinds: empty, without a last line break, with CRLF, tabs, wide and combining characters, very long lines | Nothing panics; the selections are in the text and on whole characters; undoing everything gives the original text and redoing it the last one with its bookmarks; a save writes the text; the syntax trees highlight what a new parse does |
+| `vortex-term/tests/test/random_keys.rs` | Types random keys and commands in the whole editor, with move mode, bookmarks and pages that glide, while another program creates and changes the file, on small files of many kinds: empty, without a last line break, with CRLF, tabs, wide and combining characters, very long lines | Nothing panics; the selections are in the text and on whole characters; undoing everything gives the original text and redoing it the last one with its bookmarks; a save writes the text, and without `!` never over what the other program wrote; the syntax trees highlight what a new parse does |
 | `vortex-core/tests/random_edits.rs` | Edits the files of `tests/indent/` and `tests/query/highlights/`, and files with languages inside others | The updated syntax trees have the injections and the highlights of a new parse |
 | `vortex-vcs/tests/random_git.rs` | Makes small repositories with renames, deletions, conflicts and staged files, then stages and unstages files and hunks | The list of changes is that of `git status`, and the index that git leaves in a copy of the repository |
 

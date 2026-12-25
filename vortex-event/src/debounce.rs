@@ -65,6 +65,40 @@ pub fn send_blocking<T>(tx: &Sender<T>, data: T) {
     // never be full anyway so first try sending without blocking
     if let Err(TrySendError::Full(data)) = tx.try_send(data) {
         // set a timeout so that we just drop a message instead of freezing the editor in the worst case
-        let _ = block_on(tx.send_timeout(data, Duration::from_millis(10)));
+        // (unconstrained: in a task that has used up its budget neither the channel nor the timer
+        // is ever ready, and nothing gives the task a new one while it is blocked here)
+        let send = tx.send_timeout(data, Duration::from_millis(10));
+        let _ = block_on(tokio::task::unconstrained(send));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{future::Future, pin::pin, task::Poll};
+
+    /// Typing many keys at once uses up the budget of the event loop's task.
+    #[test]
+    fn a_full_channel_never_blocks_a_task_without_budget() {
+        let (done, finished) = std::sync::mpsc::channel();
+        // on a thread of its own: a send that never ends must fail the test, not hold it
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(1)
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(std::future::poll_fn(|cx| {
+                while pin!(tokio::task::consume_budget()).poll(cx).is_ready() {}
+                let (tx, _rx) = tokio::sync::mpsc::channel(1);
+                send_blocking(&tx, 1);
+                send_blocking(&tx, 2);
+                Poll::Ready(())
+            }));
+            done.send(()).unwrap();
+        });
+        finished
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the send gives up after its time");
     }
 }

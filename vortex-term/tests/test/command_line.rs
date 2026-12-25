@@ -106,6 +106,77 @@ async fn shell_expansion() -> anyhow::Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_failing_shell_expansion_stops_the_command() -> anyhow::Result<()> {
+    // with its error output, whatever it printed before
+    test_statusline(
+        ":echo %sh{echo half; echo 'no such thing' <gt>&2; exit 3}",
+        "'echo': no such thing",
+        Severity::Error,
+    )
+    .await?;
+    // without one, with its status
+    test_statusline(
+        ":echo %sh{echo half; exit 3}",
+        "'echo': Shell command failed: status 3",
+        Severity::Error,
+    )
+    .await?;
+    // in another argument, in quotes, inside another expansion
+    test_statusline(
+        r#":echo a "b %sh{exit 4}""#,
+        "'echo': Shell command failed: status 4",
+        Severity::Error,
+    )
+    .await?;
+    test_statusline(
+        ":echo %sh{echo %sh{exit 5}}",
+        "'echo': Shell command failed: status 5",
+        Severity::Error,
+    )
+    .await?;
+    // an error output alone is no failure
+    test_statusline(
+        ":echo %sh{echo fine; echo careful <gt>&2}",
+        "fine",
+        Severity::Info,
+    )
+    .await?;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failing_shell_expansion_opens_and_writes_nothing() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("half.txt");
+    let failing = format!("%sh{{echo {}; exit 1}}", path.display());
+    test_key_sequences(
+        &mut AppBuilder::new().build()?,
+        vec![
+            (
+                Some(&format!("itext<esc>:w {failing}<ret>")),
+                Some(&|app| {
+                    let (message, severity) = app.editor.get_status().unwrap();
+                    assert_eq!(severity, &Severity::Error);
+                    assert_eq!(message, "'write': Shell command failed: status 1");
+                }),
+            ),
+            (
+                Some(&format!(":open {failing}<ret>")),
+                Some(&|app| {
+                    let (message, _) = app.editor.get_status().unwrap();
+                    assert_eq!(message, "'open': Shell command failed: status 1");
+                    assert_eq!(app.editor.documents().count(), 1);
+                }),
+            ),
+        ],
+        false,
+    )
+    .await?;
+    assert!(!path.exists());
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn register_expansion() -> anyhow::Result<()> {
     test_statusline(
         r#":set-register a hello world<ret>:echo %reg{a}"#,

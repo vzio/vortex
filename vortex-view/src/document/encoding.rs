@@ -34,9 +34,6 @@ impl Encoder {
         dst: &mut [u8],
         is_empty: bool,
     ) -> (encoding::CoderResult, usize, usize) {
-        if src.is_empty() {
-            return (encoding::CoderResult::InputEmpty, 0, 0);
-        }
         let mut write_to_buf = |convert: fn(u16) -> [u8; 2]| {
             let to_write = src.char_indices().map(|(indice, char)| {
                 let mut encoded: [u16; 2] = [0, 0];
@@ -271,8 +268,19 @@ fn read_and_detect_encoding<R: std::io::Read + ?Sized>(
     Ok((encoding, has_bom, decoder, read))
 }
 
-/// The first character of `rope` that `encoding` has no bytes for, and its line, from 0.
-pub(super) fn first_unencodable(encoding: &'static Encoding, rope: &Rope) -> Option<(char, usize)> {
+/// A character that a file in some encoding would not give back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Lost {
+    pub char: char,
+    /// From 0.
+    pub line: usize,
+    /// What the file would have instead: a numeric reference, or another character.
+    pub saved_as: String,
+}
+
+/// The first character of `rope` that `encoding` has no bytes for, or that it reads back as
+/// another one (`¥` is a backslash in Shift_JIS).
+pub(super) fn first_lost(encoding: &'static Encoding, rope: &Rope) -> Option<Lost> {
     // UTF-16 is written by [`Encoder`], and its `output_encoding` is UTF-8
     if encoding.output_encoding() == encoding::UTF_8 {
         return None;
@@ -286,15 +294,31 @@ pub(super) fn first_unencodable(encoding: &'static Encoding, rope: &Rope) -> Opt
             let (result, more, _) =
                 encoder.encode_from_utf8_without_replacement(&chunk[read..], &mut buf, false);
             read += more;
-            if let encoding::EncoderResult::Unmappable(char) = result {
-                // `read` is past the character
-                let line = rope.byte_to_line(chunk_start + read - char.len_utf8());
-                return Some((char, line));
+            if let encoding::EncoderResult::Unmappable(reported) = result {
+                // `read` is past the character, which isn't always the one reported: for a
+                // control character that ISO-2022-JP can't have that is U+FFFD
+                let char = chunk[..read].chars().next_back().unwrap_or(reported);
+                return Some(Lost {
+                    char,
+                    line: rope.byte_to_line(chunk_start + read - char.len_utf8()),
+                    saved_as: format!("&#{};", u32::from(reported)),
+                });
             }
         }
         chunk_start += chunk.len();
     }
-    None
+    let bytes = to_bytes((encoding, false), rope);
+    let (read_back, _) = encoding.decode_without_bom_handling(&bytes);
+    let (at, (char, instead)) = rope
+        .chars()
+        .zip(read_back.chars())
+        .enumerate()
+        .find(|(_, (char, read))| char != read)?;
+    Some(Lost {
+        char,
+        line: rope.char_to_line(at),
+        saved_as: instead.to_string(),
+    })
 }
 
 // The documentation and implementation of this function should be up-to-date with
@@ -355,7 +379,8 @@ pub async fn to_writer<'a, W: tokio::io::AsyncWriteExt + Unpin + ?Sized>(
                     break;
                 }
                 encoding::CoderResult::OutputFull => {
-                    debug_assert!(chunk.len() > total_read);
+                    // the end of the text may still have a sequence to write
+                    debug_assert!(is_empty || chunk.len() > total_read);
                     writer.write_all(&buf[..total_written]).await?;
                     total_written = 0;
                 }
@@ -372,6 +397,17 @@ pub async fn to_writer<'a, W: tokio::io::AsyncWriteExt + Unpin + ?Sized>(
     }
 
     Ok(())
+}
+
+/// The bytes that [`to_writer`] writes.
+pub(super) fn to_bytes(encoding_with_bom_info: (&'static Encoding, bool), rope: &Rope) -> Vec<u8> {
+    use futures_util::FutureExt;
+    let mut bytes = Vec::with_capacity(rope.len_bytes());
+    to_writer(&mut bytes, encoding_with_bom_info, rope)
+        .now_or_never()
+        .expect("memory is always ready")
+        .expect("memory takes every write");
+    bytes
 }
 
 #[cfg(test)]
@@ -409,17 +445,155 @@ mod test {
     fn finds_the_first_character_an_encoding_lacks() {
         let find = |label: &str, text: &str| {
             let encoding = encoding::Encoding::for_label(label.as_bytes()).unwrap();
-            first_unencodable(encoding, &Rope::from_str(text))
+            first_lost(encoding, &Rope::from_str(text))
+                .map(|lost| (lost.char, lost.line, lost.saved_as))
         };
-        assert_eq!(find("windows-1252", "é\nab α β\n"), Some(('α', 1)));
+        let lost = |char, line, saved_as: &str| Some((char, line, saved_as.to_string()));
+        assert_eq!(find("windows-1252", "é\nab α β\n"), lost('α', 1, "&#945;"));
         assert_eq!(find("windows-1252", "é €\n"), None);
         // past the buffer and in another chunk of the rope
         let long = format!("{}α", "é\n".repeat(20_000));
-        assert_eq!(find("windows-1252", &long), Some(('α', 20_000)));
+        assert_eq!(find("windows-1252", &long), lost('α', 20_000, "&#945;"));
         assert_eq!(find("shift_jis", "日本\n"), None);
-        assert_eq!(find("shift_jis", "日本\n😀"), Some(('😀', 1)));
+        assert_eq!(find("shift_jis", "日本\n😀"), lost('😀', 1, "&#128512;"));
         for label in ["utf-8", "utf-16le", "utf-16be", "gb18030"] {
             assert_eq!(find(label, "é α 😀\n"), None, "{label}");
+        }
+        // written, but read back as another character
+        assert_eq!(find("shift_jis", "日本\n¥100"), lost('¥', 1, "\\"));
+        assert_eq!(find("iso-2022-jp", "日本\nｱ"), lost('ｱ', 1, "ア"));
+        // a control character that would start an escape sequence
+        assert_eq!(find("iso-2022-jp", "\u{1b}"), lost('\u{1b}', 0, "&#65533;"));
+    }
+
+    #[test]
+    fn iso_2022_jp_ends_in_ascii() {
+        for text in ["日本", "日本\n", "¥", "a", ""] {
+            let bytes = to_bytes((encoding::ISO_2022_JP, false), &Rope::from_str(text));
+            let (expected, ..) = encoding::ISO_2022_JP.encode(text);
+            assert_eq!(bytes, *expected, "{text}");
+        }
+        let bytes = to_bytes((encoding::ISO_2022_JP, false), &Rope::from_str("日本"));
+        assert!(bytes.ends_with(b"\x1b(B"), "{bytes:?}");
+    }
+
+    /// Every encoding but `replacement`, which has no bytes of its own.
+    const WRITTEN: &[&Encoding] = &[
+        encoding::BIG5,
+        encoding::EUC_JP,
+        encoding::EUC_KR,
+        encoding::GB18030,
+        encoding::GBK,
+        encoding::IBM866,
+        encoding::ISO_2022_JP,
+        encoding::ISO_8859_2,
+        encoding::ISO_8859_3,
+        encoding::ISO_8859_4,
+        encoding::ISO_8859_5,
+        encoding::ISO_8859_6,
+        encoding::ISO_8859_7,
+        encoding::ISO_8859_8,
+        encoding::ISO_8859_8_I,
+        encoding::ISO_8859_10,
+        encoding::ISO_8859_13,
+        encoding::ISO_8859_14,
+        encoding::ISO_8859_15,
+        encoding::ISO_8859_16,
+        encoding::KOI8_R,
+        encoding::KOI8_U,
+        encoding::MACINTOSH,
+        encoding::SHIFT_JIS,
+        encoding::UTF_8,
+        encoding::UTF_16BE,
+        encoding::UTF_16LE,
+        encoding::WINDOWS_874,
+        encoding::WINDOWS_1250,
+        encoding::WINDOWS_1251,
+        encoding::WINDOWS_1252,
+        encoding::WINDOWS_1253,
+        encoding::WINDOWS_1254,
+        encoding::WINDOWS_1255,
+        encoding::WINDOWS_1256,
+        encoding::WINDOWS_1257,
+        encoding::WINDOWS_1258,
+        encoding::X_MAC_CYRILLIC,
+        encoding::X_USER_DEFINED,
+    ];
+
+    /// The characters of the first planes that `encoding` can save.
+    fn savable(encoding: &'static Encoding) -> Vec<char> {
+        ('\0'..='\u{2ffff}')
+            // (most have no bytes in most encodings, which is quick to see)
+            .filter(|char| !encoding.encode(char.encode_utf8(&mut [0; 4])).2)
+            .filter(|char| first_lost(encoding, &Rope::from(char.to_string())).is_none())
+            .collect()
+    }
+
+    /// Saves `text` and reads it again.
+    fn round_trip(encoding: &'static Encoding, bom: bool, text: &str) -> String {
+        let bytes = to_bytes((encoding, bom), &Rope::from_str(text));
+        let (read, ..) = from_reader(&mut &bytes[..], Some(encoding)).unwrap();
+        read.to_string()
+    }
+
+    #[test]
+    fn what_is_saved_reads_back_the_same_in_every_encoding() {
+        // a thread for each: the characters of an encoding take a while to find
+        std::thread::scope(|scope| {
+            for &encoding in WRITTEN {
+                scope.spawn(|| reads_back_the_same(encoding));
+            }
+        });
+    }
+
+    /// Random texts of the characters that `encoding` can save.
+    fn reads_back_the_same(encoding: &'static Encoding) {
+        // xorshift: the same texts in each run
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut random = move |below: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % below as u64) as usize
+        };
+        let savable = savable(encoding);
+        assert!(savable.len() >= 128, "{}", encoding.name());
+        let (ascii, other) = savable.split_at(savable.partition_point(char::is_ascii));
+        for round in 0..40 {
+            // short ones, and ones past the buffer, whose end falls anywhere
+            let len = match round % 4 {
+                0 => BUF_SIZE - 40 + random(80),
+                _ => random(12),
+            };
+            // runs of one kind, as a text has them, and ending in any
+            let mut text = String::new();
+            while text.chars().count() < len {
+                let kind = match random(2) {
+                    1 if !other.is_empty() => other,
+                    _ => ascii,
+                };
+                text.extend((0..=random(9)).map(|_| kind[random(kind.len())]));
+            }
+            // the reader takes these bytes for a byte order mark, whatever the encoding
+            let bytes = to_bytes((encoding, false), &Rope::from_str(&text));
+            if encoding::Encoding::for_bom(&bytes).is_some() {
+                continue;
+            }
+            assert_eq!(first_lost(encoding, &Rope::from_str(&text)), None);
+            assert_eq!(
+                round_trip(encoding, false, &text),
+                text,
+                "{}, round {round}",
+                encoding.name()
+            );
+            if [encoding::UTF_8, encoding::UTF_16BE, encoding::UTF_16LE].contains(&encoding) {
+                assert_eq!(
+                    round_trip(encoding, true, &text),
+                    text,
+                    "{}",
+                    encoding.name()
+                );
+            }
         }
     }
 
