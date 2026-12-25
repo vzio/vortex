@@ -51,10 +51,18 @@ use vortex_codex_layout::index::{Index, IndexView};
 use vortex_codex_layout::sections::SectionKind;
 
 mod available;
+#[path = "screen/design/design.rs"]
+mod design;
 mod find;
 mod index;
 mod index_paint;
 mod marks;
+#[allow(dead_code)]
+#[path = "screen/design/page.rs"]
+mod page;
+#[allow(dead_code)]
+#[path = "screen/design/said.rs"]
+mod said;
 
 /// Where Codex opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +211,11 @@ pub struct Codex {
     wake: animate::Wake,
     /// The person just came to the place: what failed about it is asked again.
     arrived: bool,
+    /// ROUGH: this version's Index.
+    design: design::Design,
+    said: said::Said,
+    inks: page::Inks,
+    page: Option<page::Page>,
 }
 
 impl Codex {
@@ -250,6 +263,10 @@ impl Codex {
             atlas_weights: None,
             wake: animate::Wake::default(),
             arrived: true,
+            design: Default::default(),
+            said: Default::default(),
+            inks: Default::default(),
+            page: None,
         }
     }
 
@@ -566,7 +583,7 @@ impl Codex {
                 session.forget_failures_of(&[self.place.focus, self.place.cursor]);
             }
             if !self.expanded {
-                let info = self.update_index(session, editor, width, height)?;
+                let info = self.update_design(session, editor, width, height)?;
                 let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
                 let mut header = map.graph.path(Self::index_id(map, model, self.place.focus));
                 if header.is_empty() {
@@ -688,8 +705,9 @@ impl Codex {
             );
         };
         if !self.expanded {
-            self.paint_index(&theme, area, height, surface);
-            self.paint_marks(editor, area, height, surface);
+            if let Some(page) = &self.page {
+                page.paint(&theme, area, height, surface);
+            }
             info_line(surface);
             return;
         }
@@ -743,7 +761,7 @@ impl Codex {
     pub fn shown(&self) -> bool {
         match self.expanded {
             true => self.drawing.is_some(),
-            false => self.index.is_some(),
+            false => self.page.is_some(),
         }
     }
 
@@ -1128,11 +1146,11 @@ impl Codex {
 
     pub fn handle_key(&mut self, key: KeyEvent, cx: &mut crate::commands::Context) -> KeyResult {
         let shift_only = key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT;
-        if !shift_only {
+        if !shift_only && !(design::CONTROL && !self.expanded) {
             return KeyResult::Ignored;
         }
         if !self.expanded {
-            if let Some(result) = self.index_key(key, cx) {
+            if let Some(result) = self.design_key(key, cx) {
                 return result;
             }
         }
@@ -1357,17 +1375,7 @@ pub fn help(expanded: bool) -> KeyHelp {
     let view = match expanded {
         false => (
             "the Index",
-            vec![
-                ("j k", "down, up; also gg ge and the paging keys"),
-                ("h l", "up a level; into the item under the cursor"),
-                ("Enter", "open the file or the symbol in the editor"),
-                ("", "an entry of a section: go there (ga comes back)"),
-                ("", "a package: into it; a reference: the editor there"),
-                ("0-9", "the item with that number in its section"),
-                ("m", "the minimap on, off"),
-                ("space E L", "the item in the file tree; the file's commits"),
-                ("Esc", "drop the number; up a level; out at the top"),
-            ],
+            design::keys(),
         ),
         true => (
             "the Atlas",
