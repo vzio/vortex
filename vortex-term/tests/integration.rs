@@ -38,6 +38,7 @@ mod test {
 
     mod archive;
     mod auto_pairs;
+    mod blame_commit;
     mod change_lists;
     mod change_lists_live;
     mod codex;
@@ -57,11 +58,13 @@ mod test {
     mod codex_submodules;
     mod command_line;
     mod commands;
+    mod commit_message;
     mod conflicts;
     mod counter_screen;
     mod dashboard;
     mod debug;
     mod diff_layout;
+    mod diff_search;
     mod editing_cost;
     mod editing_fixes;
     mod explorer;
@@ -73,6 +76,7 @@ mod test {
     mod folio_repin;
     mod folio_runs;
     mod git_log;
+    mod git_log_rev;
     mod goto_word;
     mod hex_view;
     mod history;
@@ -87,6 +91,7 @@ mod test {
     mod markdown_view;
     mod markdown_writing;
     mod menus;
+    mod merge_parents;
     mod modes;
     mod move_lines;
     mod movement;
@@ -108,6 +113,7 @@ mod test {
     mod smooth_scrolling;
     mod soft_wrap;
     mod splits;
+    mod stage_lines;
     mod stale_buffers;
     mod terminal;
     mod terminal_line;

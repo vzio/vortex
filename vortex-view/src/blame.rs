@@ -85,6 +85,8 @@ pub struct DocumentBlame {
     ready_lines: HashMap<ViewId, usize>,
     /// Show the blame of this line in the statusline once the state is known (`blame_line`).
     status_line: Option<usize>,
+    /// Open the commit of this line once the state is known (`line_commit`).
+    commit_line: Option<usize>,
 }
 
 impl DocumentBlame {
@@ -106,6 +108,7 @@ impl DocumentBlame {
         self.rerun = false;
         self.ready_lines.clear();
         self.status_line = None;
+        self.commit_line = None;
     }
 
     /// Start a request for the file at `path`.
@@ -174,6 +177,15 @@ impl DocumentBlame {
 
     pub fn take_status_line(&mut self) -> Option<usize> {
         self.status_line.take()
+    }
+
+    /// Ask for the commit of `line` to be opened once it is known.
+    pub fn set_commit_line(&mut self, line: Option<usize>) {
+        self.commit_line = line;
+    }
+
+    pub fn take_commit_line(&mut self) -> Option<usize> {
+        self.commit_line.take()
     }
 }
 

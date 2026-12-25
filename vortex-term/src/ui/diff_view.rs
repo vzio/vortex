@@ -8,7 +8,7 @@
 //! `Enter` opens the file in the window instead.
 //!
 //! The text is read-only, but a diff of the working tree can stage, unstage and revert its hunks
-//! (see `commands/hunks.rs`), and the diffs opened from a list of files (the uncommitted changes,
+//! and the lines selected with `v` (see `commands/hunks.rs`), and the diffs opened from a list of files (the uncommitted changes,
 //! a commit, a range) go on to the next file with `n`/`N`.
 
 mod input;
@@ -16,20 +16,25 @@ mod render;
 mod rows;
 pub mod screen;
 mod scroll;
+mod search;
+mod select;
 
 use self::{
     render::{highlight, Palette},
     rows::{build_rows, line_ranges, stack_rows, widest, Layout, Row},
+    search::Search,
+    select::Selection,
 };
 pub(crate) use render::blend;
 pub use screen::KIND;
+pub use search::ReadSides;
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use tui::buffer::Buffer as Surface;
-use vortex_vcs::staging::{self, HunkState, LineHunk};
+use vortex_vcs::staging::{changed_endings, Change, Ending, HunkState, LineHunk, Lines};
 use vortex_vcs::FileChange;
 use vortex_view::graphics::{CursorKind, Rect, Style};
 use vortex_view::input::{Event, MouseEventKind};
@@ -155,6 +160,10 @@ pub struct FileNav {
     pub files: ListFiles,
     /// The file shown.
     pub current: FileChange,
+    /// For the search to read the other files in the background; `None`: it stays in this one.
+    /// Called when a search leaves the file, with what the open buffers have then.
+    #[allow(clippy::type_complexity)]
+    pub read: Option<Rc<dyn Fn(&Editor) -> ReadSides>>,
     /// The diff of another file of the entry.
     pub open: OpenFile,
     /// Puts the cursor of the list on a file, when `n`/`N` go to it.
@@ -162,6 +171,26 @@ pub struct FileNav {
     /// Called once the diff is closed (`q`, `Esc`...) and the list is shown again; not when it
     /// closes itself after deleting its file, whose message stays.
     pub closed: Option<Closed>,
+}
+
+/// How long lines wrap, as `editor.soft-wrap` says.
+#[derive(Clone)]
+pub struct Wrapping {
+    pub enable: bool,
+    pub max_wrap: u16,
+    pub max_indent_retain: u16,
+    pub indicator: Box<str>,
+}
+
+impl Default for Wrapping {
+    fn default() -> Self {
+        Self {
+            enable: false,
+            max_wrap: 20,
+            max_indent_retain: 40,
+            indicator: "↪ ".into(),
+        }
+    }
 }
 
 /// A question the next key answers.
@@ -179,11 +208,24 @@ pub struct DiffView {
     line_hunks: Vec<LineHunk>,
     /// Whether each hunk is staged, for a diff that can stage; empty otherwise.
     states: Vec<HunkState>,
+    /// The changed lines that the index has, `None` when it has others or can't be read.
+    staged: Option<Lines>,
+    /// The lines `v` selects.
+    selection: Option<Selection>,
+    /// What `/` looks for, until `esc`.
+    search: Option<Search>,
+    /// How many times a search looked in the other files.
+    looks: usize,
+    /// The digits typed before a key.
+    count: Option<usize>,
+    /// The line endings of both sides, when they changed.
+    endings: Option<(Ending, Ending)>,
     /// File to open with Enter, if it still exists.
     path: Option<PathBuf>,
     tab_width: usize,
     /// Long lines wrap instead of scrolling sideways, like `editor.soft-wrap`.
     wrap: bool,
+    wrapping: Wrapping,
     /// Columns of text on each side, from the last render.
     text_widths: (usize, usize),
     /// Width of the longest line of both sides.
@@ -229,7 +271,9 @@ pub struct DiffView {
 
 impl DiffView {
     pub fn new(left: Side, right: Side, path: Option<PathBuf>, tab_width: usize) -> DiffView {
-        let (rows, hunks, line_hunks) = build_rows(&left.text, &right.text);
+        let line_hunks = hunks_of(&left, &right, None);
+        let (rows, hunks) = build_rows(&left.text, &right.text, &line_hunks);
+        let endings = changed_endings(&left.text, &right.text);
         let other = stack_rows(&rows, &hunks);
         let scroll = hunks
             .first()
@@ -243,9 +287,16 @@ impl DiffView {
             hunks,
             line_hunks,
             states: Vec::new(),
+            staged: None,
+            selection: None,
+            search: None,
+            looks: 0,
+            count: None,
+            endings,
             path,
             tab_width,
             wrap: false,
+            wrapping: Wrapping::default(),
             text_widths: (0, 0),
             widest,
             scroll,
@@ -296,8 +347,16 @@ impl DiffView {
 
     /// Enables the hunk actions: revert, and stage and unstage with `actions.staging`.
     pub fn with_actions(mut self, actions: Actions) -> DiffView {
+        // as the index says which line endings are part of the change
+        let index = actions.staging.as_ref().and_then(|s| s.index.as_deref());
+        let line_hunks = hunks_of(&self.left, &self.right, index);
+        if line_hunks != self.line_hunks {
+            let (rows, hunks) = build_rows(&self.left.text, &self.right.text, &line_hunks);
+            self.other = stack_rows(&rows, &hunks);
+            (self.rows, self.hunks, self.line_hunks) = (rows, hunks, line_hunks);
+        }
         self.actions = Some(actions);
-        self.update_states();
+        self.update_states(None);
         self
     }
 
@@ -305,19 +364,6 @@ impl DiffView {
     pub fn with_nav(mut self, nav: FileNav) -> DiffView {
         self.nav = Some(nav);
         self
-    }
-
-    /// Whether each hunk is staged, from the index version of the file.
-    fn update_states(&mut self) {
-        self.states = match self.actions.as_ref().and_then(|a| a.staging.as_ref()) {
-            Some(staging) => staging::hunk_states(
-                &self.left.text,
-                staging.index.as_deref().unwrap_or(""),
-                &self.right.text,
-                &self.line_hunks,
-            ),
-            None => Vec::new(),
-        };
     }
 
     /// Rebuilds a live diff if the working tree changed.
@@ -329,11 +375,16 @@ impl DiffView {
 
     /// Builds the sides again. An error (the file became binary...) keeps the diff as it was.
     fn reload(&mut self, editor: &Editor) {
+        self.reload_with(None, editor);
+    }
+
+    /// [`Self::reload`] after a hunk action, which left the `staged` lines in the index.
+    fn reload_with(&mut self, staged: Option<Lines>, editor: &Editor) {
         let Some(rebuild) = &mut self.rebuild else {
             return;
         };
         match rebuild(editor) {
-            Ok(snapshot) => self.replace_sides(snapshot),
+            Ok(snapshot) => self.replace_sides(snapshot, staged),
             Err(err) => log::debug!("diff view: {err}"),
         }
     }
@@ -341,7 +392,7 @@ impl DiffView {
     /// Shows new versions of both sides. The line at the top of the screen stays there (the same
     /// line number of the right side, or of the left side on a row without a right line), so
     /// does the horizontal scroll, and the current hunk is the one closest to it.
-    fn replace_sides(&mut self, snapshot: Snapshot) {
+    fn replace_sides(&mut self, snapshot: Snapshot, staged: Option<Lines>) {
         let Snapshot {
             left,
             right,
@@ -349,7 +400,17 @@ impl DiffView {
             staging,
         } = snapshot;
         let top = self.rows.get(self.scroll).map(|row| (row.left, row.right));
-        let (rows, hunks, line_hunks) = build_rows(&left.text, &right.text);
+        let index = match &staging {
+            Some(staging) => staging.index.as_deref(),
+            None => None,
+        };
+        let line_hunks = hunks_of(&left, &right, index);
+        let (rows, hunks) = build_rows(&left.text, &right.text, &line_hunks);
+        // the same lines: they stay selected
+        if (&left.text, &right.text) != (&self.left.text, &self.right.text) {
+            self.selection = None;
+        }
+        self.endings = changed_endings(&left.text, &right.text);
         let stacked = stack_rows(&rows, &hunks);
         let (rows, hunks, other) = match self.layout {
             Layout::SideBySide => (rows, hunks, stacked),
@@ -370,13 +431,14 @@ impl DiffView {
                 actions.staging = staging;
             }
         }
-        self.update_states();
+        self.update_states(staged);
         let scroll = top
             .and_then(|(left, right)| match right {
                 Some(right) => self.rows.iter().position(|row| row.right == Some(right)),
                 None => self.rows.iter().position(|row| row.left == left),
             })
             .unwrap_or(self.scroll);
+        self.search_again();
         self.set_position(scroll, self.offset);
         self.current = self.current.min(self.hunks.len().saturating_sub(1));
         self.follow_hunk();
@@ -395,6 +457,8 @@ impl DiffView {
             std::mem::replace(&mut self.hunks, hunks),
         );
         self.layout = layout;
+        self.selection = None;
+        self.search_again();
         let scroll = top
             .and_then(|(left, right)| match right {
                 Some(right) => self.rows.iter().position(|row| row.right == Some(right)),
@@ -417,16 +481,23 @@ impl DiffView {
         self.focused = focused;
     }
 
-    /// Wraps long lines instead of scrolling them sideways.
-    pub fn with_soft_wrap(mut self, wrap: bool) -> DiffView {
-        self.wrap = wrap;
+    /// Wraps long lines instead of scrolling them sideways, when `wrapping` is on.
+    pub fn with_soft_wrap(mut self, wrapping: Wrapping) -> DiffView {
+        self.wrap = wrapping.enable;
+        self.wrapping = wrapping;
         self
     }
 
     /// Whether the two sides differ at all.
     pub fn has_changes(&self) -> bool {
-        !self.hunks.is_empty()
+        !self.hunks.is_empty() || self.endings.is_some()
     }
+}
+
+/// The hunks of two sides, with the `index` version of a diff that can stage.
+fn hunks_of(left: &Side, right: &Side, index: Option<&str>) -> Vec<LineHunk> {
+    let index = index.unwrap_or(&left.text);
+    Change::new(&left.text, index, &right.text).hunks().to_vec()
 }
 
 impl DiffView {
@@ -490,11 +561,13 @@ impl Component for DiffView {
         }
 
         let footer_height = 1;
+        // the titles, and what is said of the whole file
+        let header_height = 1 + u16::from(self.endings.is_some() && area.height > 3);
         let body = Rect::new(
             area.x,
-            area.y + 1,
+            area.y + header_height,
             area.width,
-            area.height - 1 - footer_height,
+            area.height - header_height - footer_height,
         );
         let number_width = self
             .left
@@ -573,7 +646,14 @@ impl Component for DiffView {
             }
         }
 
+        if let (Some((from, to)), 2) = (self.endings, header_height) {
+            let note = format!("line endings changed: {from} -> {to}");
+            let width = area.width.saturating_sub(1) as usize;
+            surface.set_stringn(area.x + 1, area.y + 1, &note, width, palette.note);
+        }
+
         let current_rows = self.current_rows();
+        let selected = self.selection.map(|selection| selection.rows());
         let mut y = body.y;
         let mut visible = 0;
         for (i, row) in self.rows[self.scroll..].iter().enumerate() {
@@ -583,11 +663,8 @@ impl Component for DiffView {
             let skip = if i == 0 { self.offset } else { 0 };
             let height = (self.row_height(row) - skip).min((body.bottom() - y) as usize) as u16;
             let is_current = current_rows.contains(&(self.scroll + i));
-            let state = self
-                .hunk_of_row(self.scroll + i)
-                .and_then(|hunk| self.states.get(hunk).copied());
-            let staged = state == Some(HunkState::Staged);
-            let (mark, mark_style) = match state {
+            let staged = self.staged_of(self.scroll + i, row);
+            let (mark, mark_style) = match staged.mark {
                 Some(HunkState::Staged) => ("┃", palette.staged),
                 Some(HunkState::PartlyStaged) => ("╏", palette.partly_staged),
                 _ if self.layout == Layout::Stacked => (" ", palette.separator),
@@ -610,7 +687,7 @@ impl Component for DiffView {
                         &row.left_words,
                         true,
                         is_current,
-                        staged,
+                        staged.left,
                         number_width,
                         &palette,
                     );
@@ -626,7 +703,7 @@ impl Component for DiffView {
                         &row.right_words,
                         false,
                         is_current,
-                        staged,
+                        staged.right,
                         number_width,
                         &palette,
                     );
@@ -649,11 +726,23 @@ impl Component for DiffView {
                         words,
                         is_left,
                         is_current,
-                        staged,
+                        if is_left { staged.left } else { staged.right },
                         number_width,
                         &palette,
                     );
                 }
+            }
+            if selected
+                .as_ref()
+                .is_some_and(|rows| rows.contains(&(self.scroll + i)))
+            {
+                let end = self.selection.is_some_and(|s| s.end == self.scroll + i);
+                let style = if end {
+                    palette.selected_end
+                } else {
+                    palette.selected
+                };
+                surface.set_style(Rect::new(area.x, y, area.width, height), style);
             }
             y += height;
             visible += 1;
@@ -682,6 +771,7 @@ impl Component for DiffView {
         };
         let (x, _) = surface.set_stringn(area.x, footer_y, " DIFF ", area.width as usize, badge);
         let mut position = match self.hunks.len() {
+            0 if self.endings.is_some() => "line endings".to_string(),
             0 => "no changes".to_string(),
             hunks => format!("hunk {}/{hunks}", self.current + 1),
         };
@@ -689,6 +779,13 @@ impl Component for DiffView {
             Some(HunkState::Staged) => position.push_str(" staged"),
             Some(HunkState::PartlyStaged) => position.push_str(" partly staged"),
             _ => {}
+        }
+        if let Some(lines) = self.selected_lines() {
+            let (added, removed) = lines.count();
+            position.push_str(&format!(" · selected +{added} -{removed}"));
+        }
+        if let Some(search) = self.search_position() {
+            position.push_str(&format!(" · {search}"));
         }
         if let Some((file, files)) = self.file_position() {
             position.push_str(&format!(" · file {file}/{files}"));
@@ -729,6 +826,7 @@ mod test {
         render::layout,
         rows::{word_diff, RowKind},
     };
+    use vortex_core::doc_formatter::TextFormat;
     use vortex_view::graphics::Color;
 
     /// The WCAG contrast ratio of two true colors.
@@ -775,15 +873,33 @@ mod test {
         }
     }
 
+    fn rows_of(before: &str, after: &str) -> (Vec<Row>, Vec<usize>) {
+        build_rows(
+            before,
+            after,
+            &vortex_vcs::staging::line_hunks(before, after),
+        )
+    }
+
     fn kinds(rows: &[Row]) -> Vec<(RowKind, Option<usize>, Option<usize>)> {
         rows.iter()
             .map(|row| (row.kind, row.left, row.right))
             .collect()
     }
 
+    fn format(wrap: Option<usize>) -> TextFormat {
+        TextFormat {
+            soft_wrap: wrap.is_some(),
+            tab_width: 4,
+            viewport_width: wrap.unwrap_or(0) as u16,
+            wrap_indicator: "↪ ".into(),
+            ..TextFormat::default()
+        }
+    }
+
     fn positions(line: &str, wrap: Option<usize>) -> Vec<(String, usize, usize)> {
         let mut cells = Vec::new();
-        layout(line, 4, wrap, |_, symbol, _, row, col| {
+        layout(line, &format(wrap), |_, symbol, _, row, col| {
             cells.push((symbol.to_string(), row, col));
             true
         });
@@ -792,9 +908,15 @@ mod test {
 
     #[test]
     fn wraps_long_lines() {
-        assert_eq!(layout("abcdefg", 4, Some(3), |_, _, _, _, _| true), (3, 1));
-        assert_eq!(layout("abcdefg", 4, None, |_, _, _, _, _| true), (1, 7));
-        assert_eq!(layout("", 4, Some(3), |_, _, _, _, _| true), (1, 0));
+        assert_eq!(
+            layout("abcdefg", &format(Some(3)), |_, _, _, _, _| true),
+            (3, 1)
+        );
+        assert_eq!(
+            layout("abcdefg", &format(None), |_, _, _, _, _| true),
+            (1, 7)
+        );
+        assert_eq!(layout("", &format(Some(3)), |_, _, _, _, _| true), (1, 0));
         // A wide character that doesn't fit goes to the next line whole.
         assert_eq!(
             positions("ab日", Some(3)),
@@ -813,6 +935,24 @@ mod test {
     }
 
     #[test]
+    fn long_lines_break_between_words() {
+        let line = "  let some = value_of(other);";
+        let mut screen = vec![String::new(); 3];
+        let format = format(Some(16));
+        let (rows, _) = layout(line, &format, |byte, symbol, _, row, col| {
+            // the indentation that is kept is left blank
+            while screen[row].chars().count() < col {
+                screen[row].push(' ');
+            }
+            assert_eq!(byte.is_none(), row > 0 && col < 4, "{symbol:?} {col}");
+            screen[row] += symbol;
+            true
+        });
+        assert_eq!(rows, 3, "{screen:?}");
+        assert_eq!(screen, ["  let some = ", "  ↪ value_of(", "  ↪ other);"]);
+    }
+
+    #[test]
     fn wrapped_rows_take_several_lines() {
         let editor_less_side = |text: &str| Side {
             title: String::new(),
@@ -824,7 +964,10 @@ mod test {
         let before = "short\nshort\nshort\n";
         let after = "short\na much longer line\nshort\n";
         let mut view = DiffView::new(editor_less_side(before), editor_less_side(after), None, 4)
-            .with_soft_wrap(true);
+            .with_soft_wrap(Wrapping {
+                enable: true,
+                ..Wrapping::default()
+            });
         view.text_widths = (6, 6);
         view.height = 3;
         let heights: Vec<usize> = view.rows.iter().map(|row| view.row_height(row)).collect();
@@ -861,7 +1004,7 @@ mod test {
         use RowKind::*;
         let before = "fn main() {\n    let x = 1;\n    println!(x);\n}\n";
         let after = "fn main() {\n    let x = 2;\n    let y = 3;\n    println!(x);\n}\n";
-        let (rows, hunks, _) = build_rows(before, after);
+        let (rows, hunks) = rows_of(before, after);
         assert_eq!(
             kinds(&rows),
             [
@@ -880,7 +1023,7 @@ mod test {
 
     #[test]
     fn handles_new_and_deleted_files() {
-        let (rows, hunks, _) = build_rows("", "a\nb\n");
+        let (rows, hunks) = rows_of("", "a\nb\n");
         assert_eq!(
             kinds(&rows),
             [
@@ -890,10 +1033,10 @@ mod test {
         );
         assert_eq!(hunks, [0]);
 
-        let (rows, _, _) = build_rows("a\n", "");
+        let (rows, _) = rows_of("a\n", "");
         assert_eq!(kinds(&rows), [(RowKind::Removed, Some(0), None)]);
 
-        let (rows, hunks, _) = build_rows("same\n", "same\n");
+        let (rows, hunks) = rows_of("same\n", "same\n");
         assert_eq!(kinds(&rows), [(RowKind::Equal, Some(0), Some(0))]);
         assert!(hunks.is_empty());
     }

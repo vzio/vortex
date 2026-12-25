@@ -1,0 +1,57 @@
+title = "Some lines of a hunk"
+chapter = "search"
+kind = "combine"
+feature = "v in the diff selects lines, and r reverts only those"
+lesson = """
+A hunk often holds what stays and what goes. In the diff, `v` starts a
+selection at the first line of the hunk, `j` and `k` move its end, and `r`
+reverts only the selected lines. `s` and `u` stage and unstage them the same
+way, and `<esc>` drops the selection.
+"""
+language = "toml"
+base = '''
+[pool]
+min = 4
+max = 32
+idle-timeout = "10m"
+name = "orders"
+host = "db.example.com"
+
+[queue]
+workers = 8
+retry-after = "30s"
+topic = "orders"
+'''
+start = '''
+[pool]
+min = 0
+max = 500
+idle-timeout = "1s"
+name = "orders-eu"
+host = "db.eu.example.com"
+
+[queue]
+workers = 1
+retry-after = "0s"
+topic = "orders-eu"
+'''
+goal = '''
+[pool]
+min = 4
+max = 32
+idle-timeout = "10m"
+name = "orders-eu"
+host = "db.eu.example.com"
+
+[queue]
+workers = 8
+retry-after = "30s"
+topic = "orders-eu"
+'''
+hints = [
+  "The numbers and times were changed for a test; the names and the host stay. They are neighbours in the same two hunks.",
+  "`<space>=` opens the diff with the commit. `v` selects from the first line of the hunk, `j` takes one more, and `r` reverts what is selected.",
+  "`<space>=`, `vjj` for the first three lines and `r`; then `n` to the next hunk, `vj` and `r`.",
+]
+teach = "<space>=vjjrnvjr"
+naive = "jglr4jA<backspace><backspace><backspace>32<esc>jglhc0m<esc>jjjjjglr8jglhhi3<esc>"

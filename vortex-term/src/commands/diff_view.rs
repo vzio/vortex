@@ -1,13 +1,18 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
+use vortex_core::Rope;
 use vortex_vcs::{CommitInfo, FileChange};
 use vortex_view::{DocumentId, Editor};
 
+use super::hunks::versions::{self, Version};
 use crate::compositor::Compositor;
 use crate::live::Live;
 use crate::ui::diff_view::{
-    Actions, Closed, DiffView, FileNav, ListFiles, SelectFile, Side, Snapshot, Staging, Target,
+    Actions, Closed, DiffView, FileNav, ListFiles, ReadSides, SelectFile, Side, Snapshot, Staging,
+    Target, Wrapping,
 };
 
 /// Whether the git configuration of the repository `path` is in can be trusted.
@@ -48,43 +53,34 @@ fn head_snapshot(editor: &Editor, change: &FileChange) -> anyhow::Result<(Snapsh
         None => "HEAD: (new file)".to_string(),
     };
     let in_head = base.is_some();
-    let base = String::from_utf8(base.unwrap_or_default())
-        .map_err(|_| anyhow::anyhow!("{} is a binary file", relative(&base_path)))?;
 
     // an open buffer may have unsaved changes: show those
-    let (current, right_title, tab_width, exists) = match editor.document_by_path(&path) {
+    let current = versions::working_tree(editor, &path)?;
+    let (right_title, tab_width) = match editor.document_by_path(&path) {
         Some(doc) => {
             let modified = if doc.is_modified() { " [modified]" } else { "" };
             (
-                doc.text().to_string(),
                 format!("Buffer: {}{modified}", relative(&path)),
                 doc.tab_width(),
-                true,
             )
         }
-        None => match std::fs::read(&path) {
-            Ok(bytes) => (
-                String::from_utf8(bytes)
-                    .map_err(|_| anyhow::anyhow!("{} is a binary file", relative(&path)))?,
-                format!("Working tree: {}", relative(&path)),
-                4,
-                true,
-            ),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => (
-                String::new(),
-                format!("Working tree: {} (deleted)", relative(&path)),
-                4,
-                false,
-            ),
-            Err(err) => anyhow::bail!("failed to read {}: {err}", relative(&path)),
-        },
+        None => {
+            let deleted = if current.is_some() { "" } else { " (deleted)" };
+            (format!("Working tree: {}{deleted}", relative(&path)), 4)
+        }
+    };
+    let base = match base {
+        Some(bytes) => Version::decode(bytes, current.as_ref())
+            .map(|version| version.text)
+            .ok_or_else(|| anyhow::anyhow!("{} is a binary file", relative(&base_path)))?,
+        None => String::new(),
     };
 
     // no index: not a git working tree, nothing to stage
-    let staging = match editor.diff_providers.index_file(&path, trust_full) {
+    let staging = match versions::index(editor, change, current.as_ref(), trust_full) {
         Ok(index) => Some(Staging {
             change: change.clone(),
-            index: index.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+            index: index.version.map(|version| version.text),
             in_head,
         }),
         Err(err) => {
@@ -92,6 +88,8 @@ fn head_snapshot(editor: &Editor, change: &FileChange) -> anyhow::Result<(Snapsh
             None
         }
     };
+    let exists = current.is_some();
+    let current = current.map(|version| version.text).unwrap_or_default();
 
     let snapshot = Snapshot {
         left: Side::new(left_title, base, &base_path, editor),
@@ -167,6 +165,7 @@ pub(crate) fn open_uncommitted(
     let nav = FileNav {
         files,
         current: change.clone(),
+        read: Some(Rc::new(read_uncommitted)),
         open: Rc::new(move |editor, change| uncommitted_view(editor, change, live.clone())),
         select,
         closed: Some(closed),
@@ -292,30 +291,31 @@ fn commit_view(
             vortex_loader::workspace_trust::TrustQuery::Git,
         )
         .is_trusted();
-    let read = |id: &str, path: &Path| -> anyhow::Result<Option<String>> {
-        editor
+    let read = |id: &str, path: &Path, like: Option<&Version>| -> anyhow::Result<Option<Version>> {
+        let bytes = editor
             .diff_providers
-            .file_at_commit(cwd, trust_full, id, path)?
-            .map(|bytes| {
-                String::from_utf8(bytes)
-                    .map_err(|_| anyhow::anyhow!("{} is a binary file", relative(path)))
-            })
-            .transpose()
+            .file_at_commit(cwd, trust_full, id, path)?;
+        let version = bytes.map(|bytes| {
+            Version::decode(bytes, like)
+                .ok_or_else(|| anyhow::anyhow!("{} is a binary file", relative(path)))
+        });
+        version.transpose()
     };
 
     let (base_path, path) = paths_of(change);
-    let (base_short, short) = (&oldest.short_id, &newest.short_id);
-    let (base, left_title) = match read(&format!("{}^", oldest.id), &base_path)? {
-        Some(text) => (text, format!("{base_short}^: {}", relative(&base_path))),
-        None => (String::new(), format!("{base_short}^: (new file)")),
+    let (base_short, short) = (oldest.parent_label(), &newest.short_id);
+    let current = read(&newest.id, &path, None)?;
+    let base = read(&oldest.parent_id(), &base_path, current.as_ref())?;
+    let left_title = match &base {
+        Some(_) => format!("{base_short}: {}", relative(&base_path)),
+        None => format!("{base_short}: (new file)"),
     };
-    let (current, right_title) = match read(&newest.id, &path)? {
-        Some(text) => (text, format!("{short}: {}", relative(&path))),
-        None => (
-            String::new(),
-            format!("{short}: {} (deleted)", relative(&path)),
-        ),
+    let right_title = match &current {
+        Some(_) => format!("{short}: {}", relative(&path)),
+        None => format!("{short}: {} (deleted)", relative(&path)),
     };
+    let [base, current] =
+        [base, current].map(|version| version.map(|version| version.text).unwrap_or_default());
     let tab_width = editor
         .document_by_path(&path)
         .map_or(4, |doc| doc.tab_width());
@@ -359,9 +359,14 @@ pub(crate) fn open_commit(
         return Ok(());
     }
     let (cwd, oldest, newest) = (cwd.to_path_buf(), oldest.clone(), newest.clone());
+    let read = {
+        let (cwd, oldest, newest) = (cwd.clone(), oldest.clone(), newest.clone());
+        move |editor: &Editor| read_commits(&cwd, &oldest, &newest, editor)
+    };
     let nav = FileNav {
         files,
         current: change.clone(),
+        read: Some(Rc::new(read)),
         open: Rc::new(move |editor, change| commit_view(editor, &cwd, &oldest, &newest, change)),
         select,
         closed: None,
@@ -394,6 +399,24 @@ pub(crate) fn open_lines_in_commits(
     Ok(())
 }
 
+/// Opens the diff of `change` in `commit` over the window, with `line` of its right side (from 0)
+/// on the screen. `n`/`N` go through the hunks of this file only.
+pub(crate) fn open_line_in_commit(
+    editor: &mut Editor,
+    compositor: &mut Compositor,
+    cwd: &Path,
+    commit: &CommitInfo,
+    change: &FileChange,
+    line: u32,
+) -> anyhow::Result<()> {
+    let mut view = commit_view(editor, cwd, commit, commit, change)?;
+    let lines = line..line + 1;
+    view.go_to_lines(std::slice::from_ref(&lines));
+    view.show_right_line(line as usize);
+    crate::ui::diff_view::open(compositor, editor, view);
+    Ok(())
+}
+
 /// Opens the diff of the uncommitted changes of `path` on top of the line history, at the first
 /// hunk that touches `lines` of the buffer.
 pub(crate) fn open_lines_uncommitted(
@@ -414,24 +437,102 @@ pub(crate) fn open_lines_uncommitted(
     crate::ui::diff_view::open(compositor, editor, view);
 }
 
-/// Whether lines of `path` wrap in the editor: the setting of its buffer when it is open, else
-/// `soft-wrap.enable` of its language, else of the editor.
-fn soft_wrap(editor: &Editor, path: &Path) -> bool {
+/// How lines of `path` wrap in the editor: the settings of its buffer when it is open, else
+/// `soft-wrap` of its language, else of the editor.
+fn soft_wrap(editor: &Editor, path: &Path) -> Wrapping {
     if let Some(doc) = editor.document_by_path(path) {
-        // any width wide enough to wrap
-        return doc.text_format(1000, None).soft_wrap;
+        // any width wide enough to wrap, and not to limit the others
+        let format = doc.text_format(1000, None);
+        return Wrapping {
+            enable: format.soft_wrap,
+            max_wrap: format.max_wrap,
+            max_indent_retain: format.max_indent_retain,
+            indicator: format.wrap_indicator,
+        };
     }
     let loader = editor.syn_loader.load();
-    loader
-        .language_for_filename(path)
-        .and_then(|language| {
-            loader
-                .language(language)
-                .config()
-                .soft_wrap
-                .as_ref()?
-                .enable
+    let language = loader.language_for_filename(path);
+    let language =
+        language.and_then(|language| loader.language(language).config().soft_wrap.as_ref());
+    let config = editor.config();
+    let of_editor = &config.soft_wrap;
+    let default = Wrapping::default();
+    Wrapping {
+        enable: language
+            .and_then(|wrap| wrap.enable)
+            .or(of_editor.enable)
+            .unwrap_or(default.enable),
+        max_wrap: language
+            .and_then(|wrap| wrap.max_wrap)
+            .or(of_editor.max_wrap)
+            .unwrap_or(default.max_wrap),
+        max_indent_retain: language
+            .and_then(|wrap| wrap.max_indent_retain)
+            .or(of_editor.max_indent_retain)
+            .unwrap_or(default.max_indent_retain),
+        indicator: language
+            .and_then(|wrap| wrap.wrap_indicator.clone())
+            .or_else(|| of_editor.wrap_indicator.clone())
+            .map_or(default.indicator, String::into_boxed_str),
+    }
+}
+
+/// The text of a file for a search of the diffs: empty for one that isn't there, an error for a
+/// binary one.
+fn text_of(bytes: Option<Vec<u8>>) -> anyhow::Result<String> {
+    match bytes {
+        Some(bytes) => Version::decode(bytes, None)
+            .map(|version| version.text)
+            .ok_or_else(|| anyhow::anyhow!("a binary file")),
+        None => Ok(String::new()),
+    }
+}
+
+/// Reads the sides of the diffs of uncommitted changes in the background (see
+/// [`FileNav::read`]): HEAD's version, and the open buffer or the file.
+fn read_uncommitted(editor: &Editor) -> ReadSides {
+    let providers = editor.diff_providers.clone();
+    let buffers: HashMap<PathBuf, (Rope, bool)> = editor
+        .documents()
+        .filter_map(|doc| {
+            let path = doc.path()?;
+            let trust_full = trust_full(editor, path);
+            Some((path.to_path_buf(), (doc.text().clone(), trust_full)))
         })
-        .or(editor.config().soft_wrap.enable)
-        .unwrap_or(false)
+        .collect();
+    // the files of an entry are of one repository
+    let workspace = vortex_stdx::env::current_working_dir().join("x");
+    let trusted = trust_full(editor, &workspace);
+    Arc::new(move |change| {
+        let (base_path, path) = paths_of(change);
+        let buffer = buffers.get(&path);
+        let trust_full = buffer.map_or(trusted, |(_, trust_full)| *trust_full);
+        let base = providers
+            .get_diff_base(&base_path, trust_full)
+            .or_else(|| providers.get_diff_base(&path, trust_full));
+        let work = match buffer {
+            Some((text, _)) => text.to_string(),
+            None => text_of(std::fs::read(&path).ok())?,
+        };
+        Ok((text_of(base)?, work))
+    })
+}
+
+/// The same for the changes of the commits from `oldest` to `newest`.
+fn read_commits(
+    cwd: &Path,
+    oldest: &CommitInfo,
+    newest: &CommitInfo,
+    editor: &Editor,
+) -> ReadSides {
+    let providers = editor.diff_providers.clone();
+    let trust_full = super::git_log::trust_full(editor, cwd);
+    let cwd = cwd.to_path_buf();
+    let (oldest, newest) = (oldest.parent_id(), newest.id.clone());
+    Arc::new(move |change| {
+        let (base_path, path) = paths_of(change);
+        let read =
+            |id: &str, path: &Path| text_of(providers.file_at_commit(&cwd, trust_full, id, path)?);
+        Ok((read(&oldest, &base_path)?, read(&newest, &path)?))
+    })
 }

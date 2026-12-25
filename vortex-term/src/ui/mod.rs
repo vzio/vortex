@@ -1,3 +1,4 @@
+pub mod commit_message;
 mod completion;
 pub mod diff_view;
 pub(crate) mod document;

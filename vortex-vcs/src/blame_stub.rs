@@ -95,6 +95,10 @@ impl LineBlame {
         &self.commit
     }
 
+    pub fn origin(&self) -> (&Path, u32) {
+        (Path::new(""), 0)
+    }
+
     pub fn parse_format(&self, _format: &str) -> String {
         String::new()
     }

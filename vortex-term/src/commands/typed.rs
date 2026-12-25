@@ -1475,11 +1475,11 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
     TypableCommand {
         name: "git-log",
         aliases: &[],
-        doc: "List the commits of the repository.",
+        doc: "List the commits of HEAD, or of a branch, tag or commit.",
         fun: git_log,
-        completer: CommandCompleter::none(),
+        completer: CommandCompleter::positional(&[super::git_log::rev::complete]),
         signature: Signature {
-            positionals: (0, Some(0)),
+            positionals: (0, Some(1)),
             ..Signature::DEFAULT
         },
         in_mode: InMode::Leaves,

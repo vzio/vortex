@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use vortex_core::doc_formatter::TextFormat;
 use vortex_view::Editor;
 
 use super::{
@@ -42,16 +43,24 @@ impl DiffView {
         }
         let height = |side: &Side, line: Option<usize>, width: usize| {
             line.map_or(1, |line| {
-                layout(
-                    side.line(line),
-                    self.tab_width,
-                    Some(width),
-                    |_, _, _, _, _| true,
-                )
-                .0
+                layout(side.line(line), &self.format(width), |_, _, _, _, _| true).0
             })
         };
         height(&self.left, row.left, left_width).max(height(&self.right, row.right, right_width))
+    }
+
+    /// How lines are laid out in `width` columns.
+    pub(super) fn format(&self, width: usize) -> TextFormat {
+        let width = u16::try_from(width).unwrap_or(u16::MAX);
+        TextFormat {
+            soft_wrap: self.wrap,
+            tab_width: self.tab_width as u16,
+            viewport_width: width,
+            max_wrap: self.wrapping.max_wrap.min(width / 4),
+            max_indent_retain: self.wrapping.max_indent_retain.min(width / 5 * 2),
+            wrap_indicator: self.wrapping.indicator.clone(),
+            ..TextFormat::default()
+        }
     }
 
     /// The sideways scroll that shows the end of the longest line.
@@ -167,6 +176,15 @@ impl DiffView {
         match touching.and_then(|hunk| self.line_hunks.iter().position(|h| h == hunk)) {
             Some(index) => self.go_to_hunk(index),
             None => self.go_to_line(lines.first().map_or(0, |lines| lines.start)),
+        }
+    }
+
+    /// Scrolls on from the start of the hunk to a line of the right side that is far below it.
+    pub fn show_right_line(&mut self, line: usize) {
+        const FAR: usize = 10;
+        let row = self.rows.iter().position(|row| row.right == Some(line));
+        if let Some(row) = row.filter(|row| *row > self.scroll + FAR) {
+            self.set_position(row.saturating_sub(FAR / 2), 0);
         }
     }
 

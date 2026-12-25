@@ -751,8 +751,9 @@ fn say(line: &str) {
 /// terminal in normal mode shows its lines over its window: that is the terminal shown.
 fn after(kind: Kind, focused: bool, label: &str) -> State {
     match (kind, focused, label) {
-        // `/` is the diff's own too, and its `Enter` opens the file; `q` closes it
-        (Kind::Diff, true, "/a" | "gw" | "macro") => State::Gone,
+        // `/` is the diff's own, and stays in it: the `Esc` after `gw` ends that search, and `q`
+        // closes the diff
+        (Kind::Diff, true, "macro") => State::Gone,
         (Kind::Hex, true, "gw") => State::Gone,
         // the edit keys run on the source, and the page goes
         (Kind::Markdown, true, "\"ap" | "U") => State::Gone,

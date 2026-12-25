@@ -613,6 +613,11 @@ impl Document {
         Ok(())
     }
 
+    /// Whether the file starts with a byte order mark, which its text is without.
+    pub fn has_bom(&self) -> bool {
+        self.has_bom
+    }
+
     /// Returns the [`Document`]'s current encoding.
     pub fn encoding(&self) -> &'static Encoding {
         self.encoding

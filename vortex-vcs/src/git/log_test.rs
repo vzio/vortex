@@ -7,7 +7,7 @@ use std::process::Command;
 
 use tempfile::TempDir;
 
-use crate::{git, FileChange, LogEntry};
+use crate::{git, FileChange, LogEntry, LogRev, RefKind};
 
 /// A repository with a bare "remote" and commits with increasing dates, so that the order of the
 /// log is the order they were made in.
@@ -646,4 +646,182 @@ fn merge_commits_are_compared_with_their_first_parent() {
         range_changes(&repo, &merge, &merge),
         [("A".to_string(), "m3.txt".to_string())]
     );
+    // or with the other one
+    let second = format!("{merge}^2");
+    let changes = range_changes(&repo, &second, &merge);
+    assert_eq!(changes, git_diff(&repo, &second, &merge));
+    assert_ne!(changes, range_changes(&repo, &merge, &merge));
+    let parents = git::commit_parents(repo.path(), true, &merge).unwrap();
+    let ids: Vec<_> = parents.into_iter().map(|parent| parent.id).collect();
+    assert_eq!(
+        ids,
+        [
+            repo.id(&format!("{merge}^1")),
+            repo.id(&format!("{merge}^2"))
+        ]
+    );
+    // a file that only the first parent has
+    let file = repo.path().join("m3.txt");
+    let at = |id: &str| git::file_at_commit(repo.path(), true, id, &file).unwrap();
+    assert!(at(&merge).is_some() && at(&format!("{merge}^1")).is_none());
+    let version = |id: &str, parent| git::version_at(repo.path(), true, id, parent, &file);
+    assert!(matches!(
+        version(&second, true).unwrap(),
+        crate::Version::File { .. } | crate::Version::Missing
+    ));
+    assert!(git::range_changes(repo.path(), true, &format!("{merge}^3"), &merge).is_err());
+}
+
+impl Repo {
+    /// The log of `name`, which is the same whether the repository is trusted or not.
+    fn log_of(&self, name: &str) -> Vec<(String, Vec<String>)> {
+        let logs = [true, false].map(|trust_full| {
+            let rev = LogRev {
+                name: name.to_string(),
+                id: git::resolve_rev(self.path(), trust_full, name).unwrap(),
+            };
+            let sections = std::sync::Mutex::new(Vec::<(String, Vec<String>)>::new());
+            git::for_each_rev_entry(self.path(), trust_full, &rev, |entry| {
+                let mut sections = sections.lock().unwrap();
+                match entry.unwrap() {
+                    LogEntry::Divider(divider) => {
+                        assert!(!divider.unpushed);
+                        sections.push((divider.label, Vec::new()))
+                    }
+                    LogEntry::Commit(commit) => sections
+                        .last_mut()
+                        .expect("a divider comes before the commits")
+                        .1
+                        .push(commit.summary),
+                }
+                true
+            })
+            .unwrap();
+            sections.into_inner().unwrap()
+        });
+        assert_eq!(logs[0], logs[1], "log of an untrusted repo");
+        logs.into_iter().next().unwrap()
+    }
+
+    fn resolved(&self, name: &str) -> String {
+        git::resolve_rev(self.path(), true, name).unwrap()
+    }
+}
+
+/// `main` with `m1` and `m2` (the remote's default branch), and `topic` with `t1` and `t2` on
+/// top of `m1`.
+fn topic_repo() -> Repo {
+    let repo = Repo::new();
+    repo.commit_file("m1");
+    repo.connect();
+    repo.git(&["checkout", "-q", "-b", "topic"]);
+    repo.commit_file("t1");
+    repo.commit_file("t2");
+    repo.git(&["checkout", "-q", "main"]);
+    repo.commit_file("m2");
+    repo.push("main");
+    repo.git(&["remote", "set-head", "origin", "main"]);
+    repo
+}
+
+#[test]
+fn the_log_of_a_branch_is_what_the_base_lacks_then_the_base() {
+    let repo = topic_repo();
+    assert_eq!(
+        repo.log_of("topic"),
+        [
+            section("topic", &["t2", "t1"]),
+            section("origin/main", &["m1"]),
+        ]
+    );
+    assert_eq!(repo.resolved("topic"), repo.id("topic"));
+    // a branch is never its own base: `origin/main` goes on to the local `main`, which has all
+    assert_eq!(repo.log_of("origin/main"), [section("main", &["m2", "m1"])]);
+    assert_eq!(repo.log_of("main"), [section("origin/main", &["m2", "m1"])]);
+    // HEAD's own branch as any other
+    repo.git(&["checkout", "-q", "topic"]);
+    assert_eq!(repo.log_of("topic")[0], section("topic", &["t2", "t1"]));
+}
+
+#[test]
+fn the_log_of_a_branch_without_a_base_is_one_section() {
+    let repo = Repo::new();
+    repo.commit_file("a");
+    repo.git(&["branch", "-m", "trunk"]);
+    repo.commit_file("b");
+    repo.git(&["checkout", "-q", "-b", "other"]);
+    repo.commit_file("c");
+    assert_eq!(repo.log_of("trunk"), [section("trunk", &["b", "a"])]);
+}
+
+#[test]
+fn tags_and_commits_resolve_to_their_commit() {
+    let repo = topic_repo();
+    let t1 = repo.id("topic~1");
+    repo.git(&["tag", "light", "topic~1"]);
+    repo.git(&["tag", "-a", "-m", "a release", "v1", "topic~1"]);
+    for name in ["light", "v1", "tags/v1", "topic~1", &t1, &t1[..10]] {
+        assert_eq!(repo.resolved(name), t1, "{name}");
+        assert_eq!(
+            repo.log_of(name),
+            [section(name, &["t1"]), section("origin/main", &["m1"])]
+        );
+    }
+    // a commit of the base branch has its section only
+    repo.git(&["tag", "old", "main~1"]);
+    assert_eq!(repo.log_of("old"), [section("origin/main", &["m1"])]);
+}
+
+#[test]
+fn a_branch_comes_before_a_tag_of_the_same_name() {
+    let repo = topic_repo();
+    repo.git(&["tag", "topic", "main"]);
+    assert_eq!(repo.resolved("topic"), repo.id("refs/heads/topic"));
+    assert_eq!(repo.resolved("heads/topic"), repo.id("refs/heads/topic"));
+    assert_eq!(repo.resolved("tags/topic"), repo.id("refs/tags/topic"));
+}
+
+#[test]
+fn a_name_of_nothing_is_an_error() {
+    let repo = topic_repo();
+    for name in [
+        "nothing",
+        "",
+        "HEAD~30",
+        "main..topic",
+        "HEAD^{tree}",
+        "origin/x",
+    ] {
+        let err = git::resolve_rev(repo.path(), true, name).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            format!("No branch, tag or commit is called {name}")
+        );
+    }
+}
+
+#[test]
+fn refs_are_listed_branches_first() {
+    let repo = topic_repo();
+    repo.git(&["tag", "-a", "-m", "a release", "v1"]);
+    repo.git(&["tag", "topic"]);
+    repo.git(&["pack-refs", "--all"]);
+    repo.git(&["branch", "later"]);
+    for trust_full in [true, false] {
+        let refs: Vec<_> = git::refs(repo.path(), trust_full)
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.kind, r.name))
+            .collect();
+        let expected = [
+            (RefKind::Branch, "later"),
+            (RefKind::Branch, "main"),
+            (RefKind::Branch, "topic"),
+            (RefKind::Remote, "origin/main"),
+            (RefKind::Tag, "tags/topic"),
+            (RefKind::Tag, "v1"),
+        ]
+        .map(|(kind, name)| (kind, name.to_string()));
+        assert_eq!(refs, expected);
+    }
 }

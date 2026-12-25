@@ -21,11 +21,21 @@ enable = true
 | Key | Command | What it does |
 | --- | --- | --- |
 | `space B` | `:toggle-inline-blame` | Turns inline blame on or off |
+| `space O` | `line_commit_diff` | Opens the diff of the commit that last changed the line |
 | `space i` | `:yank-diagnostic` | Yanks the diagnostic under the cursor, or else the hash of the line's commit |
 |  | `blame_line` | Shows the blame of the cursor's line in the message area, also while inline blame is off |
 
 `blame_line` has no default key. Run it from the [command
 palette](../pickers.md#the-command-palette) or [bind it](../key-bindings.md).
+
+## Opening the commit of a line
+
+`space O` opens the [diff](diff-view.md) of this file in the commit that last changed the cursor's
+line, at that line. It works with inline blame off too. `n` and `N` go to the other hunks of this
+file in that commit, `m` shows the commit's message, and closing the diff comes back to the buffer.
+
+On a line that is not committed, the message reads `Not committed yet`. The diff compares the commit
+with its first parent; if the file does not differ there, the message says so and no diff opens.
 
 ## Which lines show it
 

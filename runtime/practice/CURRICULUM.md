@@ -137,7 +137,8 @@ How to get somewhere without counting lines or columns:
   letters is an option: an uppercase first one puts the cursor at the word's start, an
   uppercase second one takes the WORD around it (up to the spaces);
 - the changes since the last commit (the diff view): `<space>=` shows them, `n` and `N`
-  jump between its hunks as between matches, and `r` reverts a hunk, as an edit `u` undoes.
+  jump between its hunks as between matches, and `r` reverts a hunk, as an edit `u` undoes; `v` selects lines there, and
+  `r` then reverts only those.
 
 The history picker (`gA`), bookmarks (`<C-s>`, `<C-i>`, `<C-o>`, the `<space>j` picker), `12G`
 for line 12 and `g.` for the last change are explained in `:tutor`, with the rest of moving

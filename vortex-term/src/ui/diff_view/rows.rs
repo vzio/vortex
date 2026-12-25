@@ -3,7 +3,8 @@
 use std::ops::Range;
 
 use imara_diff::{Algorithm, Diff, InternedInput};
-use vortex_vcs::staging::{self, LineHunk};
+use vortex_core::doc_formatter::TextFormat;
+use vortex_vcs::staging::LineHunk;
 
 use super::{render::layout, Side, MAX_WORD_CHANGE_RATIO};
 
@@ -40,10 +41,15 @@ impl Row {
 
 /// The width of the longest line of both sides, for horizontal scrolling.
 pub(super) fn widest(left: &Side, right: &Side, tab_width: usize) -> usize {
+    let format = TextFormat {
+        soft_wrap: false,
+        tab_width: tab_width as u16,
+        ..TextFormat::default()
+    };
     [left, right]
         .into_iter()
         .flat_map(|side| (0..side.lines.len()).map(move |line| side.line(line)))
-        .map(|line| layout(line, tab_width, None, |_, _, _, _, _| true).1)
+        .map(|line| layout(line, &format, |_, _, _, _, _| true).1)
         .max()
         .unwrap_or(0)
 }
@@ -62,8 +68,6 @@ pub(super) fn line_ranges(text: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// Aligns the lines of `before` and `after`, returning the rows, the first row of each hunk and
-/// the lines of each hunk (the hunks the staging functions of `vortex_vcs` work with).
 /// The rows of the stacked layout from the side by side `rows` and the start of each hunk
 /// among them: unchanged lines once, and each hunk's old lines above its new ones, one side per
 /// row. Returns the rows and the start of each hunk among them (the same hunks, in the same
@@ -132,15 +136,20 @@ impl Layout {
     }
 }
 
-pub(super) fn build_rows(before: &str, after: &str) -> (Vec<Row>, Vec<usize>, Vec<LineHunk>) {
+/// Aligns the lines of `before` and `after` by the hunks of their diff, returning the rows and the
+/// first row of each hunk.
+pub(super) fn build_rows(
+    before: &str,
+    after: &str,
+    line_hunks: &[LineHunk],
+) -> (Vec<Row>, Vec<usize>) {
     let before_lines = line_ranges(before);
     let after_lines = line_ranges(after);
-    let line_hunks = staging::line_hunks(before, after);
 
     let mut rows = Vec::new();
     let mut hunks = Vec::new();
     let (mut b, mut a) = (0, 0);
-    for hunk in &line_hunks {
+    for hunk in line_hunks {
         let (before_start, before_end) = (hunk.before.start as usize, hunk.before.end as usize);
         let (after_start, after_end) = (hunk.after.start as usize, hunk.after.end as usize);
         while b < before_start && a < after_start {
@@ -183,7 +192,7 @@ pub(super) fn build_rows(before: &str, after: &str) -> (Vec<Row>, Vec<usize>, Ve
         b += 1;
         a += 1;
     }
-    (rows, hunks, line_hunks)
+    (rows, hunks)
 }
 
 /// Splits a line into words, runs of whitespace and single punctuation characters.

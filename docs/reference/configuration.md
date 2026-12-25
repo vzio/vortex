@@ -435,7 +435,8 @@ A `[editor.buffer-picker]` table must set `start-position`.
 
 ## `[editor.search]`
 
-See [Searching](../guide/search.md).
+See [Searching](../guide/search.md). `smart-case` and `wrap-around` also apply to the search in the
+[diff view](../guide/git/diff-view.md#searching).
 
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |

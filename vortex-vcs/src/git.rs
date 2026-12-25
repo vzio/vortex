@@ -35,6 +35,7 @@ mod test;
 
 pub mod archive;
 pub mod blame;
+mod details;
 mod file_history;
 mod history;
 mod line_history;
@@ -44,10 +45,11 @@ pub mod summary;
 mod today;
 mod trail;
 
+pub use details::commit_details;
 pub use file_history::for_each_file_commit;
 pub use history::{for_each_commit_files, head_id};
 pub use line_history::for_each_line_commit;
-pub use log::for_each_log_entry;
+pub use log::{for_each_log_entry, for_each_rev_entry, refs, resolve_rev};
 pub use today::path_today;
 pub use trail::file_trail;
 
@@ -136,8 +138,42 @@ fn commit_info(commit: &Commit) -> Result<CommitInfo> {
     })
 }
 
+/// The commit that `spec` names: an id, or `id^2` for a merge that is compared with its second
+/// parent; and its parent to compare it with, `None` for a root commit.
+fn commit_and_parent<'repo>(
+    repo: &'repo Repository,
+    spec: &str,
+) -> Result<(Commit<'repo>, Option<Commit<'repo>>)> {
+    let (id, number) = match spec.split_once('^') {
+        Some((id, "")) => (id, 1),
+        Some((id, number)) => (id, number.parse::<usize>()?),
+        None => (spec, 1),
+    };
+    let commit = repo.find_commit(ObjectId::from_hex(id.as_bytes())?)?;
+    let parent = commit.parent_ids().nth(number.saturating_sub(1));
+    let parent = match parent.map(|id| id.detach()) {
+        Some(parent) => Some(
+            repo.find_commit(parent)
+                .with_context(|| missing_parent(&commit))?,
+        ),
+        None if number > 1 => anyhow::bail!("{id} has no parent {number}"),
+        None => None,
+    };
+    Ok((commit, parent))
+}
+
+/// The parents of a commit, the first one first; without those that aren't in the repository (a
+/// shallow clone).
+pub fn commit_parents(cwd: &Path, trust_full: bool, id: &str) -> Result<Vec<CommitInfo>> {
+    let repo = open_repo(cwd, trust_full)?.to_thread_local();
+    let commit = repo.find_commit(ObjectId::from_hex(id.as_bytes())?)?;
+    let parents = commit.parent_ids().map(|id| id.detach());
+    let parents = parents.filter_map(|id| repo.find_commit(id).ok());
+    parents.map(|parent| commit_info(&parent)).collect()
+}
+
 /// The files changed by the commits from `oldest` to `newest`: the difference between the first
-/// parent of `oldest` (nothing, for a root commit) and `newest`.
+/// parent of `oldest` (nothing, for a root commit; `id^2` for its second one) and `newest`.
 pub fn range_changes(
     cwd: &Path,
     trust_full: bool,
@@ -146,20 +182,11 @@ pub fn range_changes(
 ) -> Result<Vec<FileChange>> {
     let repo = open_repo(cwd, trust_full)?.to_thread_local();
     let work_dir = repo.workdir().context("repo has no worktree")?;
-    let oldest = repo.find_commit(ObjectId::from_hex(oldest.as_bytes())?)?;
+    let (_, parent) = commit_and_parent(&repo, oldest)?;
     let tree = repo
         .find_commit(ObjectId::from_hex(newest.as_bytes())?)?
         .tree()?;
-    let parent_tree = match oldest.parent_ids().next() {
-        Some(parent) => Some(
-            parent
-                .object()
-                .with_context(|| missing_parent(&oldest))?
-                .into_commit()
-                .tree()?,
-        ),
-        None => None,
-    };
+    let parent_tree = parent.map(|parent| parent.tree()).transpose()?;
     let options = gix::diff::Options::default().with_rewrites(Some(Rewrites {
         copies: None,
         percentage: Some(0.5),
@@ -199,8 +226,8 @@ pub fn range_changes(
     Ok(changes)
 }
 
-/// The contents of `file` in commit `id` (`id^` for its first parent), or `None` if it isn't
-/// in that commit.
+/// The contents of `file` in commit `id`, or in a parent of it (`id^1` for its first one), or
+/// `None` if it isn't in that commit.
 pub fn file_at_commit(
     cwd: &Path,
     trust_full: bool,
@@ -208,29 +235,21 @@ pub fn file_at_commit(
     file: &Path,
 ) -> Result<Option<Vec<u8>>> {
     let repo = open_repo(cwd, trust_full)?.to_thread_local();
-    let (id, parent) = match id.strip_suffix('^') {
-        Some(id) => (id, true),
-        None => (id, false),
+    let commit = match id.contains('^') {
+        true => match commit_and_parent(&repo, id)? {
+            (_, Some(parent)) => parent,
+            _ => return Ok(None),
+        },
+        false => repo.find_commit(ObjectId::from_hex(id.as_bytes())?)?,
     };
-    let mut commit = repo.find_commit(ObjectId::from_hex(id.as_bytes())?)?;
-    if parent {
-        let parent_id = commit.parent_ids().next().map(|id| id.detach());
-        match parent_id {
-            Some(parent_id) => {
-                commit = repo
-                    .find_commit(parent_id)
-                    .with_context(|| missing_parent(&commit))?
-            }
-            None => return Ok(None),
-        }
-    }
     let Ok(oid) = find_file_in_commit(&repo, &commit, file) else {
         return Ok(None);
     };
     to_worktree(&repo, file, oid).map(Some)
 }
 
-/// `file` as it was in commit `id` (`HEAD` for HEAD), or in its first parent with `parent`.
+/// `file` as it was in commit `id` (`HEAD` for HEAD), or in its first parent with `parent`, or in
+/// its second one for `id^2`.
 pub fn version_at(
     cwd: &Path,
     trust_full: bool,
@@ -240,18 +259,22 @@ pub fn version_at(
 ) -> Result<crate::Version> {
     use crate::Version;
     let repo = open_repo(cwd, trust_full)?.to_thread_local();
-    let mut commit = match id {
-        "HEAD" => repo.head_commit()?,
-        id => repo.find_commit(ObjectId::from_hex(id.as_bytes())?)?,
+    let id = match id {
+        "HEAD" => repo.head_commit()?.id.to_string(),
+        id => id.to_string(),
     };
-    if parent {
-        let Some(parent_id) = commit.parent_ids().next().map(|id| id.detach()) else {
-            return Ok(Version::NoParent);
-        };
-        commit = repo
-            .find_commit(parent_id)
-            .with_context(|| missing_parent(&commit))?;
-    }
+    let commit = match commit_and_parent(&repo, &id) {
+        // the commit itself is there when its parent isn't
+        Err(_) if !parent => {
+            let id = id.split('^').next().unwrap_or_default();
+            repo.find_commit(ObjectId::from_hex(id.as_bytes())?)?
+        }
+        found => match found? {
+            (commit, _) if !parent => commit,
+            (_, Some(parent)) => parent,
+            (_, None) => return Ok(Version::NoParent),
+        },
+    };
     let work_dir = repo.workdir().context("repo has no worktree")?;
     let file = gix::path::realpath(file).unwrap_or_else(|_| file.to_path_buf());
     let rel_path = file
@@ -298,17 +321,8 @@ pub fn for_each_range_file(
         .workdir()
         .context("repo has no worktree")?
         .to_path_buf();
-    let oldest = repo.find_commit(ObjectId::from_hex(oldest.as_bytes())?)?;
-    let parent_tree = match oldest.parent_ids().next() {
-        Some(parent) => Some(
-            parent
-                .object()
-                .with_context(|| missing_parent(&oldest))?
-                .into_commit()
-                .tree()?,
-        ),
-        None => None,
-    };
+    let (_, parent) = commit_and_parent(&repo, oldest)?;
+    let parent_tree = parent.map(|parent| parent.tree()).transpose()?;
     let tree = repo
         .find_commit(ObjectId::from_hex(newest.as_bytes())?)?
         .tree()?;

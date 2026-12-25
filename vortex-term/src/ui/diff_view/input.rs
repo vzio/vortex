@@ -4,16 +4,22 @@ use std::path::Path;
 use std::rc::Rc;
 
 use vortex_core::Selection;
-use vortex_vcs::staging::line_hunks;
+use vortex_vcs::staging::{line_hunks, Lines};
+use vortex_vcs::FileChange;
 use vortex_view::editor::Action;
 use vortex_view::input::KeyEvent;
 use vortex_view::keyboard::{KeyCode, KeyModifiers};
+use vortex_view::screen::ScreenId;
 use vortex_view::{align_view, current, Align, Editor, ViewId};
 
 use crate::commands::hunks;
 use crate::compositor::{Compositor, Context, EventResult};
+use crate::ui::commit_message::CommitMessage;
 
-use super::{relative, render::key_help, Confirm, DiffView};
+use super::{relative, render::key_help, Confirm, DiffView, Side};
+
+/// The highest count: no file is longer.
+const MOST_LINES: usize = 1 << 30;
 
 impl DiffView {
     /// `<`, `>`: the file as it was before or after the change, at the current hunk, over the
@@ -45,6 +51,68 @@ impl DiffView {
                 crate::past::From::Diff(view),
             );
         })))
+    }
+
+    /// The keys that do something else while lines are selected; `None` for the others.
+    fn handle_select_key(&mut self, key: &KeyEvent, count: usize) -> Option<EventResult> {
+        let half_page = (self.height / 2).max(1) as isize;
+        let page = self.height.max(1) as isize;
+        let lines = count as isize;
+        if key.modifiers.contains(KeyModifiers::CONTROL) {
+            match key.code {
+                KeyCode::Char('d') => self.select_by(half_page),
+                KeyCode::Char('u') => self.select_by(-half_page),
+                KeyCode::Char('f') => self.select_by(page),
+                KeyCode::Char('b') => self.select_by(-page),
+                _ => return None,
+            }
+            return Some(EventResult::Consumed(None));
+        }
+        match key.code {
+            KeyCode::Esc => self.selection = None,
+            KeyCode::Char('j') | KeyCode::Down => self.select_by(lines),
+            KeyCode::Char('k') | KeyCode::Up => self.select_by(-lines),
+            KeyCode::PageDown => self.select_by(page),
+            KeyCode::PageUp => self.select_by(-page),
+            KeyCode::Home => self.select_to(0),
+            KeyCode::Char('G') | KeyCode::End => self.select_to(usize::MAX),
+            KeyCode::Char('n') => {
+                (0..count.min(self.hunks.len())).for_each(|_| self.select_hunk(true))
+            }
+            KeyCode::Char('N') => {
+                (0..count.min(self.hunks.len())).for_each(|_| self.select_hunk(false))
+            }
+            KeyCode::Char('o') => self.swap_ends(),
+            _ => return None,
+        }
+        Some(EventResult::Consumed(None))
+    }
+
+    /// `n`/`N` with a count: that many hunks on, no further than the next file.
+    fn step_hunks(&mut self, count: usize, forward: bool, editor: &mut Editor) -> EventResult {
+        let left = match forward {
+            true => self.hunks.len().saturating_sub(self.current + 1),
+            false => self.current,
+        };
+        if count > 1 && left > 0 {
+            let step = count.min(left);
+            self.go_to_hunk(match forward {
+                true => self.current + step,
+                false => self.current - step,
+            });
+            return EventResult::Consumed(None);
+        }
+        self.step_hunk(forward, editor)
+    }
+
+    /// `m`: the popup with the message of the commit the diff is of.
+    fn open_message(&self, editor: &mut Editor) -> EventResult {
+        let Some((crate::past::Source::Commits { oldest, newest, .. }, cwd)) = &self.past else {
+            editor.set_error("These changes aren't committed yet");
+            return EventResult::Consumed(None);
+        };
+        let popup = CommitMessage::of_range(editor, cwd.clone(), oldest, newest);
+        EventResult::Consumed(popup.map(CommitMessage::push))
     }
 
     /// `n`/`N`: the next or previous hunk. Past the last or first one, the first hunk of the next
@@ -105,33 +173,58 @@ impl DiffView {
             if *skip {
                 continue;
             }
-            let Ok(mut view) = open(editor, change) else {
+            let Ok(view) = open(editor, change) else {
                 continue;
             };
             if !view.has_changes() {
                 continue;
             }
-            let mut nav = self.nav.take()?;
-            nav.current = change.clone();
-            let select = nav.select.clone();
-            view.nav = Some(nav);
-            (view.height, view.visible, view.text_widths) =
-                (self.height, self.visible, self.text_widths);
-            view.lists = std::mem::take(&mut self.lists);
-            (view.forced, view.focused) = (self.forced, self.focused);
-            view.set_layout(self.layout);
-            view.go_to_hunk(if forward { 0 } else { usize::MAX });
-            *self = view;
-            // the list it was opened from, under it, follows
-            select(&mut self.lists, change);
+            self.replace_with(view, change);
+            self.go_to_hunk(if forward { 0 } else { usize::MAX });
             return Some(EventResult::Consumed(None));
         }
         None
     }
 
+    /// Replaces the view with the diff of another file of the entry. Whether it could be read.
+    pub(super) fn show_file(&mut self, change: &FileChange, editor: &mut Editor) -> bool {
+        let Some(open) = self.nav.as_ref().map(|nav| nav.open.clone()) else {
+            return false;
+        };
+        match open(editor, change) {
+            Ok(view) => {
+                self.replace_with(view, change);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    fn replace_with(&mut self, mut view: DiffView, change: &FileChange) {
+        let mut select = None;
+        if let Some(mut nav) = self.nav.take() {
+            nav.current = change.clone();
+            select = Some(nav.select.clone());
+            view.nav = Some(nav);
+        }
+        (view.height, view.visible, view.text_widths) =
+            (self.height, self.visible, self.text_widths);
+        view.lists = std::mem::take(&mut self.lists);
+        (view.forced, view.focused, view.looks) = (self.forced, self.focused, self.looks);
+        view.set_layout(self.layout);
+        *self = view;
+        // the list it was opened from, under it, follows
+        if let Some(select) = select {
+            select(&mut self.lists, change);
+        }
+    }
+
     /// `y`: yanks the current hunk's `file:lines`, as `Space :` writes them: the new side's lines,
     /// or the old side's for a hunk that only removes lines.
     pub(super) fn yank_place(&self, editor: &mut Editor) {
+        if let Some(lines) = self.selected_lines() {
+            return self.yank_lines(&lines, editor);
+        }
         let Some(hunk) = self.line_hunks.get(self.current) else {
             editor.set_error("No changes");
             return;
@@ -141,16 +234,20 @@ impl DiffView {
         } else {
             (&self.right, &hunk.after)
         };
-        let Some(path) = side.path.as_deref() else {
-            editor.set_error("This buffer has no file");
-            return;
+        yank_side(side, lines.start as usize, lines.end as usize - 1, editor);
+    }
+
+    /// [`Self::yank_place`] of the selected lines: from the first one to the last one.
+    fn yank_lines(&self, lines: &Lines, editor: &mut Editor) {
+        let ends = |lines: &[bool]| {
+            let first = lines.iter().position(|line| *line)?;
+            Some((first, lines.iter().rposition(|line| *line)?))
         };
-        let place = format!(
-            "{}:{}",
-            crate::yank_place::shown_path(path, false),
-            crate::yank_place::lines(lines.start as usize, lines.end as usize - 1)
-        );
-        crate::yank_place::yank(editor, vec![place]);
+        match (ends(&lines.new), ends(&lines.old)) {
+            (Some((first, last)), _) => yank_side(&self.right, first, last, editor),
+            (None, Some((first, last))) => yank_side(&self.left, first, last, editor),
+            (None, None) => editor.set_error("No changes"),
+        }
     }
 
     /// Runs a hunk action on the current hunk, or on the whole file, then shows the result.
@@ -164,31 +261,58 @@ impl DiffView {
         }
         let scope = if whole_file {
             hunks::Scope::File
+        } else if let Some(lines) = self.selected_lines() {
+            if lines.is_empty() {
+                editor.set_error("No changed line is selected");
+                return;
+            }
+            hunks::Scope::Lines(lines)
         } else {
             match self.line_hunks.get(self.current) {
                 Some(hunk) => hunks::Scope::Hunk(hunk.clone()),
+                None if self.endings.is_some() => {
+                    editor.set_error(
+                        "Only the line endings changed: they are staged with the whole file",
+                    );
+                    return;
+                }
                 None => {
                     editor.set_status("No changes");
                     return;
                 }
             }
         };
+        let mut staged = None;
         match hunks::run(
             editor,
             actions,
             &self.left.text,
             &self.right.text,
+            self.staged.as_ref(),
             op,
             scope,
         ) {
             Ok(hunks::Outcome::Done(message)) => editor.set_status(message),
+            // the lines stay selected, to choose others
+            Ok(hunks::Outcome::Nothing(message)) => {
+                editor.set_status(message);
+                return self.reload(editor);
+            }
+            Ok(hunks::Outcome::Staged(message, lines)) => {
+                staged = lines;
+                editor.set_status(message);
+            }
             Ok(hunks::Outcome::ConfirmDelete(path)) => {
                 editor.set_warning(format!("Delete untracked {}? (y/n)", relative(&path)));
                 self.confirm = Some(Confirm::Delete(path));
             }
-            Err(err) => editor.set_error(err.to_string()),
+            Err(err) => {
+                editor.set_error(err.to_string());
+                return self.reload(editor);
+            }
         }
-        self.reload(editor);
+        self.selection = None;
+        self.reload_with(staged, editor);
     }
 
     /// The answer to `confirm`.
@@ -305,6 +429,7 @@ impl DiffView {
     pub fn lighten(&mut self) {
         self.lists.clear();
         self.live = None;
+        (self.search, self.selection) = (None, None);
         if let Some(nav) = &mut self.nav {
             nav.closed = None;
             nav.select = Rc::new(|_, _| {});
@@ -328,7 +453,12 @@ impl DiffView {
             match (prefix, key.code) {
                 ('g', KeyCode::Char('a')) => return history_step(),
                 ('g', KeyCode::Char('A')) => return history_picker(),
+                (']' | '[', KeyCode::Char('c')) if self.selection.is_some() => {
+                    self.select_hunk(prefix == ']')
+                }
                 (']' | '[', KeyCode::Char('c')) => return self.step_hunk(prefix == ']', editor),
+                ('g', KeyCode::Char('g')) if self.selection.is_some() => self.select_to(0),
+                ('g', KeyCode::Char('e')) if self.selection.is_some() => self.select_to(usize::MAX),
                 ('g', KeyCode::Char('g')) => self.scroll_to(0),
                 ('g', KeyCode::Char('e')) => self.scroll_to(usize::MAX),
                 ('g', KeyCode::Char('h')) => self.hscroll = 0,
@@ -339,7 +469,41 @@ impl DiffView {
         }
 
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        if let KeyCode::Char(digit @ '0'..='9') = key.code {
+            // `0` alone scrolls back to the start of the lines
+            if key.modifiers.is_empty() && (digit != '0' || self.count.is_some()) {
+                let digit = digit as usize - '0' as usize;
+                let count = self.count.unwrap_or(0).saturating_mul(10) + digit;
+                self.count = Some(count.min(MOST_LINES));
+                return EventResult::Consumed(None);
+            }
+        }
+        let count = self.count.take().unwrap_or(1).max(1);
+        if self.search.is_some() && !ctrl {
+            if let KeyCode::Char(key @ ('n' | 'N')) = key.code {
+                if let Some(screen) = shown_screen(cx.editor) {
+                    self.step_match(count, key == 'n', screen, cx);
+                }
+                return EventResult::Consumed(None);
+            }
+        }
+        let editor = &mut *cx.editor;
+        if self.selection.is_some() {
+            if let Some(result) = self.handle_select_key(key, count) {
+                return result;
+            }
+        }
         match key.code {
+            KeyCode::Char('v') if !ctrl => match self.can_select() {
+                true => self.toggle_selection(),
+                false => editor.set_error("Only uncommitted changes can be staged by lines"),
+            },
+            KeyCode::Esc if self.search.is_some() => self.search = None,
+            KeyCode::Char('/') => {
+                if let Some(screen) = shown_screen(editor) {
+                    return self.search_prompt(screen, editor);
+                }
+            }
             KeyCode::Char('q') | KeyCode::Esc => return self.close(editor),
             KeyCode::Char('?') => return EventResult::Consumed(Some(key_help().push())),
             KeyCode::Char('c') if ctrl => return self.close(editor),
@@ -357,15 +521,16 @@ impl DiffView {
             KeyCode::Char('u') if ctrl => self.page_by(-half_page, editor),
             KeyCode::Char('f') if ctrl => self.page_by(page, editor),
             KeyCode::Char('b') if ctrl => self.page_by(-page, editor),
-            KeyCode::Char('j') | KeyCode::Down => self.scroll_by(1),
-            KeyCode::Char('k') | KeyCode::Up => self.scroll_by(-1),
+            KeyCode::Char('j') | KeyCode::Down => self.scroll_by(count as isize),
+            KeyCode::Char('k') | KeyCode::Up => self.scroll_by(-(count as isize)),
             KeyCode::PageDown => self.page_by(page, editor),
             KeyCode::PageUp => self.page_by(-page, editor),
             KeyCode::Home => self.scroll_to(0),
             KeyCode::Char('G') | KeyCode::End => self.scroll_to(usize::MAX),
             KeyCode::Char('y') => self.yank_place(editor),
-            KeyCode::Char('n') => return self.step_hunk(true, editor),
-            KeyCode::Char('N') => return self.step_hunk(false, editor),
+            KeyCode::Char('m') => return self.open_message(editor),
+            KeyCode::Char('n') => return self.step_hunks(count, true, editor),
+            KeyCode::Char('N') => return self.step_hunks(count, false, editor),
             KeyCode::Char('s') => self.act(hunks::Op::Stage, false, editor),
             KeyCode::Char('S') => self.act(hunks::Op::Stage, true, editor),
             KeyCode::Char('u') => self.act(hunks::Op::Unstage, false, editor),
@@ -387,6 +552,26 @@ impl DiffView {
         }
         EventResult::Consumed(None)
     }
+}
+
+/// The screen the keys go to: the diff's own.
+fn shown_screen(editor: &Editor) -> Option<ScreenId> {
+    let view = editor.tree.screen_view(editor.tree.focus)?;
+    Some(view.screen)
+}
+
+/// Yanks `file:lines` of a side, its lines from 0.
+fn yank_side(side: &Side, first: usize, last: usize, editor: &mut Editor) {
+    let Some(path) = side.path.as_deref() else {
+        editor.set_error("This buffer has no file");
+        return;
+    };
+    let place = format!(
+        "{}:{}",
+        crate::yank_place::shown_path(path, false),
+        crate::yank_place::lines(first, last)
+    );
+    crate::yank_place::yank(editor, vec![place]);
 }
 
 /// Closes the diff in `view` and opens `path` there at `line`: a line of `shown`, the version the

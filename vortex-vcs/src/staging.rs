@@ -2,11 +2,15 @@
 //!
 //! Everything here works on whole texts (HEAD, index and working tree versions of one file) and
 //! never on patches: a hunk is staged by taking the lines of the working tree version into the
-//! index text where the line diffs line up, and so on.
+//! index text where the line diffs line up, and so on. [`Change`] does it for some lines of a hunk.
+
+mod change;
 
 use std::ops::Range;
 
 use imara_diff::{Algorithm, Diff, InternedInput};
+
+pub use change::{changed_endings, Change, Ending, Lines};
 
 /// A hunk of a line diff: the lines it replaces in the old text and the lines that take their
 /// place in the new one (line indices; a range is empty for a pure insertion/deletion and then
@@ -80,83 +84,6 @@ fn apply(
     out
 }
 
-/// Which hunks of `line_hunks(head, work)` the index has, when it is HEAD with some of them and
-/// nothing else, as staging hunk by hunk leaves it. `None` for any other index: with a part of a
-/// hunk, or a version of the lines that is in neither text.
-///
-/// Diffs of the index can't tell: where lines repeat, they line the texts up in other ways than
-/// the diff of HEAD and the working tree does, and a hunk of theirs is a piece of two of its.
-fn staged_hunks(head: &str, index: &str, work: &str, hunks: &[LineHunk]) -> Option<Vec<bool>> {
-    /// Ways to read the index up to a hunk: more are given up on.
-    const MOST: usize = 32;
-    if index == head {
-        return Some(vec![false; hunks.len()]);
-    }
-    if index == work {
-        return Some(vec![true; hunks.len()]);
-    }
-    let (head, index, work) = (lines(head), lines(index), lines(work));
-    let starts_with = |at: usize, part: &[&str]| index.get(at..at + part.len()) == Some(part);
-    // for each hunk, the lines of the index it can start at, and the choice that led there: the
-    // number of the start of the hunk before, and whether the index has that one
-    let mut starts: Vec<Vec<(usize, usize, bool)>> = vec![vec![(0, 0, false)]];
-    let mut common = 0;
-    let ends = (head.len() as u32..head.len() as u32, 0..0);
-    let ends = std::iter::once((&ends.0, &ends.1));
-    let parts = hunks.iter().map(|hunk| (&hunk.before, &hunk.after));
-    for (before, after) in parts.chain(ends) {
-        let same = &head[common..before.start as usize];
-        common = before.end as usize;
-        let last = starts.last_mut()?;
-        // past the lines before the hunk, that both texts have
-        last.retain(|(at, ..)| starts_with(*at, same));
-        let mut next: Vec<(usize, usize, bool)> = Vec::new();
-        for (from, (at, ..)) in last.iter().enumerate() {
-            let at = at + same.len();
-            let (before, after) = (
-                &head[before.start as usize..before.end as usize],
-                &work[after.start as usize..after.end as usize],
-            );
-            for (part, staged) in [(before, false), (after, true)] {
-                let end = at + part.len();
-                if starts_with(at, part) && next.iter().all(|(known, ..)| *known != end) {
-                    next.push((end, from, staged));
-                }
-            }
-        }
-        if next.is_empty() || next.len() > MOST {
-            return None;
-        }
-        starts.push(next);
-    }
-    // back from the end of the index; the last part is the end of the text, not a hunk
-    let mut choice = starts.last()?.iter().find(|(at, ..)| *at == index.len())?;
-    let mut staged = Vec::with_capacity(hunks.len());
-    for starts in starts.iter().rev().skip(1) {
-        staged.push(choice.2);
-        choice = &starts[choice.1];
-    }
-    staged.reverse();
-    staged.pop();
-    Some(staged)
-}
-
-/// `head` with the `staged` hunks of its diff to `work`.
-fn with_hunks(head: &str, work: &str, hunks: &[LineHunk], staged: &[bool]) -> String {
-    let mut staged = staged.iter();
-    apply(head, work, hunks, |_| staged.next() == Some(&true))
-}
-
-/// The staged hunks, as [`staged_hunks`] says, with `hunk` staged or not, as the index text;
-/// `None` when it can't say, or `hunk` isn't one of theirs.
-fn with_hunk(head: &str, index: &str, work: &str, hunk: &LineHunk, stage: bool) -> Option<String> {
-    let hunks = line_hunks(head, work);
-    let at = hunks.iter().position(|other| other == hunk)?;
-    let mut staged = staged_hunks(head, index, work, &hunks)?;
-    staged[at] = stage;
-    Some(with_hunks(head, work, &hunks, &staged))
-}
-
 /// The hunks of the diff the other way.
 fn swapped(hunks: Vec<LineHunk>) -> Vec<LineHunk> {
     let swap = |LineHunk { before, after }| LineHunk {
@@ -168,57 +95,29 @@ fn swapped(hunks: Vec<LineHunk>) -> Vec<LineHunk> {
 
 /// For each hunk of `line_hunks(head, work)`: whether the index has its change.
 pub fn hunk_states(head: &str, index: &str, work: &str, hunks: &[LineHunk]) -> Vec<HunkState> {
-    if let Some(staged) = staged_hunks(head, index, work, hunks) {
-        let state = |staged| match staged {
-            true => HunkState::Staged,
-            false => HunkState::Unstaged,
-        };
-        return staged.into_iter().map(state).collect();
-    }
-    let staged = line_hunks(head, index);
-    let unstaged = line_hunks(index, work);
-    hunks
-        .iter()
-        .map(|hunk| {
-            let has_staged = staged.iter().any(|s| touches(&s.before, &hunk.before));
-            let has_unstaged = unstaged.iter().any(|u| touches(&u.after, &hunk.after));
-            match (has_staged, has_unstaged) {
-                (true, true) => HunkState::PartlyStaged,
-                (true, false) => HunkState::Staged,
-                (false, _) => HunkState::Unstaged,
-            }
-        })
-        .collect()
+    let change = Change::to_the_byte(head, index, work, hunks.to_vec());
+    change.states(change.staged(None).as_ref())
 }
 
 /// The new index text with the change of `hunk` (a hunk of head to work) staged.
 pub fn stage_hunk(head: &str, index: &str, work: &str, hunk: &LineHunk) -> String {
-    with_hunk(head, index, work, hunk, true).unwrap_or_else(|| {
-        let hunks = line_hunks(index, work);
-        apply(index, work, &hunks, |h| touches(&h.after, &hunk.after))
-    })
+    let change = Change::to_the_byte(head, index, work, line_hunks(head, work));
+    let staged = change.staged(None);
+    change.stage(&change.lines_of(hunk), staged.as_ref()).0
 }
 
 /// The new index text with the change of `hunk` (head to work) unstaged (back to HEAD there).
 pub fn unstage_hunk(head: &str, index: &str, work: &str, hunk: &LineHunk) -> String {
-    with_hunk(head, index, work, hunk, false).unwrap_or_else(|| {
-        let hunks = swapped(line_hunks(head, index));
-        apply(index, head, &hunks, |h| touches(&h.after, &hunk.before))
-    })
+    let change = Change::to_the_byte(head, index, work, line_hunks(head, work));
+    let staged = change.staged(None);
+    change.unstage(&change.lines_of(hunk), staged.as_ref()).0
 }
 
 /// The new working tree text with the unstaged part of `hunk` (head to work) reverted to the index.
 pub fn revert_hunk(head: &str, index: &str, work: &str, hunk: &LineHunk) -> String {
-    let hunks = line_hunks(head, work);
-    let staged = staged_hunks(head, index, work, &hunks);
-    match (hunks.iter().position(|other| other == hunk), staged) {
-        (Some(at), Some(staged)) if staged[at] => work.to_string(),
-        (Some(_), Some(_)) => undo_hunk(head, work, hunk),
-        _ => {
-            let hunks = swapped(line_hunks(index, work));
-            apply(work, index, &hunks, |h| touches(&h.before, &hunk.after))
-        }
-    }
+    let change = Change::to_the_byte(head, index, work, line_hunks(head, work));
+    let staged = change.staged(None);
+    change.revert(&change.lines_of(hunk), staged.as_ref())
 }
 
 /// `work` with `hunk`, of the diff from `base` to it, as it is in `base`. Of several, the last one

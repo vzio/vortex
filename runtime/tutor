@@ -463,7 +463,13 @@
                  in a split); s u r stage, unstage and revert the
                  change, and
                  S U R the whole file. A revert is an edit of the
-                 file: u in its buffer brings it back
+                 file: u in its buffer brings it back. v selects
+                 lines there: j k and n N move the end, o the
+                 other end, and s u r act on those lines only;
+                 a ╏ is beside the ones that are staged.
+                 / searches both sides, and n N then go from
+                 match to match, on into the next files, until
+                 Esc
   space l        the commit log: Enter lists the changes
                  of a commit, one row per change under a line
                  per file, marked + adds, - removes, -+ both,
@@ -476,9 +482,15 @@
                  it's open, even from another program. In its
                  diffs, n N go on to the next file. In its
                  filter, a hash (4 hex digits or more) finds
-                 the commit
+                 the commit. m shows the whole message of the
+                 commit there, in its changes and in its diff:
+                 Tab goes to its links and hashes, y yanks one.
+                 In the changes of a merge, p compares with the
+                 other parent
+  :git-log NAME  the same of a branch, a tag or a commit
   space B        who changed each line, when, and in which
                  commit
+  space O        that commit's diff of this file, at the line
   space L        the history of the cursor's line, or of the
                  selected lines (:line-history): only the
                  commits that changed them, the one that added

@@ -124,9 +124,9 @@ pub struct FileBlame {
     /// The commit `HEAD` pointed to when the blame was computed. Compare with
     /// [`head_commit_id`] to detect that the blame is stale.
     head: CommitId,
-    /// The commit that is blamed for each line of the file at `head`, indexed by 0-based
-    /// line number. Lines of the same commit share one allocation.
-    lines: Vec<Option<Arc<BlameCommit>>>,
+    /// What is blamed for each line of the file at `head`, indexed by 0-based line number. Lines
+    /// of the same commit share its allocation.
+    lines: Vec<Option<LineBlame>>,
 }
 
 impl FileBlame {
@@ -192,16 +192,24 @@ impl FileBlame {
 
         // Resolve every distinct commit once.
         let mut commits: HashMap<gix::ObjectId, Arc<BlameCommit>> = HashMap::new();
+        let mut paths: HashMap<BString, Arc<Path>> = HashMap::new();
+        let work_dir = repo.workdir().ok_or(BlameError::NotInRepository)?;
         let lines = origins
             .into_iter()
             .map(|origin| {
-                let id = origin?.commit;
-                Some(
-                    commits
-                        .entry(id)
-                        .or_insert_with(|| Arc::new(resolve_commit(&repo, id)))
-                        .clone(),
-                )
+                let Origin { commit, path, line } = origin?;
+                let commit = commits
+                    .entry(commit)
+                    .or_insert_with(|| Arc::new(resolve_commit(&repo, commit)))
+                    .clone();
+                let path = paths.entry(path).or_insert_with_key(|path| {
+                    work_dir.join(gix::path::from_bstr(path.as_bstr())).into()
+                });
+                Some(LineBlame {
+                    commit,
+                    path: Arc::clone(path),
+                    line,
+                })
             })
             .collect();
 
@@ -248,10 +256,7 @@ impl FileBlame {
         // the blame will be incorrect. But that's fine, because when the cursor_line is on some hunk,
         // we can show to the user nothing at all. This is detected in the editor
         let blame_line = line.saturating_sub(inserted_lines) + removed_lines;
-        let commit = self.lines.get(blame_line as usize)?.as_ref()?;
-        Some(LineBlame {
-            commit: Arc::clone(commit),
-        })
+        self.lines.get(blame_line as usize)?.clone()
     }
 }
 
@@ -401,12 +406,19 @@ fn resolve_commit(repo: &gix::Repository, id: gix::ObjectId) -> BlameCommit {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct LineBlame {
     commit: Arc<BlameCommit>,
+    path: Arc<Path>,
+    line: u32,
 }
 
 impl LineBlame {
     /// The commit that is blamed for the line.
     pub fn commit(&self) -> &BlameCommit {
         &self.commit
+    }
+
+    /// Where the line is in that commit: the path that the file had, and its 0-based line.
+    pub fn origin(&self) -> (&Path, u32) {
+        (&self.path, self.line)
     }
 
     /// # Returns
@@ -829,6 +841,8 @@ mod test {
     fn line_blame(commit: BlameCommit) -> LineBlame {
         LineBlame {
             commit: Arc::new(commit),
+            path: Path::new("house.txt").into(),
+            line: 0,
         }
     }
 
@@ -1244,6 +1258,9 @@ mod test {
         for line in 0..4 {
             let line_blame = blame.blame_for_line(line, 0, 0).unwrap();
             assert_eq!(line_blame.commit().title.as_deref(), Some("add"));
+            // where the line is in that commit
+            let (path, at) = line_blame.origin();
+            assert_eq!((path.file_name(), at), (Some("old.txt".as_ref()), line));
         }
     }
 

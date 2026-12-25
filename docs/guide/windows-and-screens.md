@@ -127,8 +127,9 @@ it shows the kind of the screen: `terminal`, `hex` (also for the memory view), `
 ## Text features and screens
 
 Language servers, saving, `:wa`, the checks for changes on disk, git, the gutter, watch tracking,
-completion, search and macros never apply to a screen. A file opened from a screen is shown in a
-visible document window, else in the window that the screen covers, else in a new split.
+completion, search and macros never apply to a screen; the [diff](git/diff-view.md#searching) has a
+search of its own. A file opened from a screen is shown in a visible document window, else in the
+window that the screen covers, else in a new split.
 
 The hex view and the memory view hold bytes, which `:w` writes in their own way. See [Hex
 view](hex-view.md). The dashboard and the pickers are not windows: they lie over the editor and take

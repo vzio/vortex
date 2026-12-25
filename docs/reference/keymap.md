@@ -364,6 +364,7 @@ The keys of `space w` are those of the [window menu](#window).
 | `space L` | Open the commits that changed the selected lines | `line_history` |
 | `space =` | Open a side by side git diff of the current file | `git_diff_view` |
 | `space B` | Toggle inline git blame | `toggle_inline_blame` |
+| `space O` | Open the diff of the commit that last changed the line | `line_commit_diff` |
 
 **LSP**
 

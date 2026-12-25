@@ -1,7 +1,7 @@
 # Commit log
 
-The commit log lists the commits of the current branch and shows what each one, or a range of them,
-changed.
+The commit log lists the commits of the current branch, or of another branch, tag or commit, and
+shows what each one, or a range of them, changed.
 
 Press `space l`:
 
@@ -24,13 +24,16 @@ Move to a commit and press `ret` to list its changes, then `ret` on a change to 
 ## Keys and commands
 
 `space l` and `:git-log` open the log, in normal mode, with the cursor on the first row, the
-[uncommitted changes](uncommitted-changes.md). The command for a key binding is `commit_picker`.
+[uncommitted changes](uncommitted-changes.md). `:git-log NAME` opens the
+[log of another revision](#the-log-of-a-branch-tag-or-commit). The command for a key binding is
+`commit_picker`.
 Press `?` to list the keys. Outside a git repository the log does not open, and the message reads
 `Not in a git repository`.
 
 | Keys | What it does |
 | --- | --- |
 | `ret` | Lists the changes of the commit or the selected range, or the uncommitted changes |
+| `m` | Shows the [commit's message](#a-commits-message) |
 | `v`, `A-v` | Turns extend mode on or off |
 | `w`, `e` | Extends the selection down, to the oldest commit of the section |
 | `b` | Extends the selection up, to the newest commit of the section |
@@ -76,6 +79,41 @@ The dividers of unpushed commits stand out in the theme's warning colour. The cu
 they are not counted in the number above the list, and a query hides them.
 
 The hash is abbreviated as git abbreviates it, according to `core.abbrev`.
+
+## The log of a branch, tag or commit
+
+`:git-log NAME` lists the commits of `NAME`: a local branch, a remote branch, a tag, or any other
+revision that git takes, such as a hash or `HEAD~3`. A name is looked up in that order, and a tag
+with the name of a local branch is `tags/NAME`. The command line completes local branches, remote
+branches and tags.
+
+The log has no row for the uncommitted changes, and says nothing of what is pushed. It has two
+sections: the commits that are not on the base branch, headed `NAME`, and the base branch. The base
+branch is found as for the log of HEAD, on the remote of `NAME` or of its upstream, else on
+`origin`. The row above the list reads `log of NAME`, and the log follows the name when it comes to
+stand for another commit. A name that stands for nothing gives
+`No branch, tag or commit is called NAME`.
+
+## A commit's message
+
+`m` shows the whole message of a commit in a box on the right of the screen, with its full hash,
+author, date, committer when that differs, and parents. It works in the log and the
+[line and file history](line-and-file-history.md), for the commit under the cursor; in the list of a
+commit's changes; and in the [diff](diff-view.md) of a commit.
+
+| Keys | What it does |
+| --- | --- |
+| `C-d`, `C-u`, `pagedown`, `pageup` | Scrolls the box, as the mouse wheel over it does |
+| `tab`, `S-tab` | Selects the next or previous web link, parent or commit hash |
+| `y` | Yanks the selected link or hash, else the commit's hash, to the clipboard |
+| `m`, `q`, `esc` | Closes the box |
+| `?` | Lists the keys |
+
+The keys that move in the view under the box keep working there, and in the log and the history the
+box follows the cursor; on the uncommitted changes it reads `Not committed yet`. Any other key
+closes the box and does what it does in that view.
+
+A range of commits has no one message, and the message area says so.
 
 ## Filtering
 
@@ -159,6 +197,8 @@ stops on these dividers, and `ret` opens their diff.
 | `w` | Goes to the first hunk of the next file |
 | `b` | Goes to the first hunk of this file, or of the previous file when already there |
 | `ret`, `C-g` | Opens the [diff](diff-view.md) at the hunk |
+| `m` | Shows the [commit's message](#a-commits-message) |
+| `p` | In the list of a merge commit, compares it with its other parent |
 | `<`, `>` | Opens the file [as it was](past-versions.md) before or after |
 | `C-s`, `C-v` | Opens the file as it is now in a split and closes the lists |
 | `C-y` | Yanks `file:lines`, or the path on a divider |
@@ -169,6 +209,19 @@ stops on these dividers, and `ret` opens their diff.
 `w` and `b` do not wrap around. A hunk matches a query by its row, so a path lists every hunk of
 that file, under its divider. `%edit ++` filters by the mark.
 
+## Merge commits
+
+The list of a merge commit's changes compares it with its first parent, or with the next one when no
+file differs from the first, and the row above the list says which parent that is:
+
+```text
+a1b2c3d vs parent 1/2 d4e5f6a: 12 changes in 4 files, +80 -31 · Merge main into feature
+```
+
+`p` compares it with the next parent, and after the last one with the first again. A parent that no
+file differs from is passed over. The diffs opened from the list, and `<` in them, use the same
+parent, named as `a1b2c3d^2`.
+
 ## Settings
 
 [`[editor.changes]`](../../reference/configuration.md#editorchanges) has `lockfiles`, the file names
@@ -177,11 +230,8 @@ controls the diff's layout. The colours are [theme scopes](../../reference/theme
 
 ## Limitations
 
-- Only the history of HEAD is listed, and there is no way to pick another branch. The log draws no
-  graph; the [Archive](../codex/archive.md) does.
-- A merge commit is compared with its first parent only. In a range, the parent of the oldest commit
-  is its first parent too.
-- There is no view of a commit's full message.
+- The log draws no graph; the [Archive](../codex/archive.md) does.
+- A range is compared with the first parent of its oldest commit.
 - The base branch is guessed by its name, not from where the current branch was created.
 - In a workspace that is [not trusted](../workspace-trust.md), the upstream is found only if its
   remote uses the default refspec.
