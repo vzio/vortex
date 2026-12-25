@@ -23,6 +23,7 @@ pub mod folio;
 mod gather;
 pub mod kind;
 pub mod opening;
+#[allow(dead_code)]
 pub mod screen;
 pub mod session;
 pub(crate) mod waiting;
