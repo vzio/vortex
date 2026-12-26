@@ -35,7 +35,7 @@ struct Frame {
     /// The short rows shown in full.
     full: HashSet<usize>,
     /// Conditions taken as holding, or not.
-    assumed: HashMap<String, bool>,
+    assumed: HashMap<String, (bool, usize)>,
     arms: HashMap<usize, usize>,
     note: String,
     users: Option<Vec<User>>,
@@ -131,13 +131,33 @@ impl Frame {
         Frame { of, parent, asked: false, ready: false, answers: HashMap::new(), open: HashMap::new(), full: HashSet::new(), assumed: HashMap::new(), arms: HashMap::new(), note, users: None }
     }
 
+    /// What is assumed of `text`, a condition at `at`: nothing, when one of its names is set
+    /// between the two.
+    fn known(&self, text: &str, at: usize) -> Option<bool> {
+        let (value, from) = *self.assumed.get(text)?;
+        let between = self.of.0.text.get(from.min(at)..from.max(at))?;
+        let part = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '?');
+        let set = |name: &str| {
+            between.match_indices(name).any(|(at, _)| {
+                if between[..at].chars().next_back().is_some_and(part) {
+                    return false;
+                }
+                let rest = between[at + name.len()..].trim_start_matches(|c: char| c == ' ' || c == ',' || c == '_' || c.is_alphanumeric()).trim_start();
+                let next = between[at + name.len()..].chars().next();
+                !next.is_some_and(part) && (rest.starts_with(":=") || rest.starts_with('=') && !rest.starts_with("==") && !rest.starts_with("=>"))
+            })
+        };
+        let mut names = text.split(|c: char| !part(c)).filter(|name| name.chars().next().is_some_and(char::is_alphabetic) && !matches!(*name, "nil" | "null" | "true" | "false" | "None" | "undefined"));
+        (!names.any(|name| set(name) || set(name.split(['.', '?']).next().unwrap_or(name)))).then_some(value)
+    }
+
     /// Whether the condition holds, by what is assumed.
-    fn holds(&self, condition: &str) -> Option<bool> {
+    fn holds(&self, condition: &str, at: usize) -> Option<bool> {
         let (text, yes) = base(condition);
-        if let Some(assumed) = self.assumed.get(&text) {
-            return Some(*assumed == yes);
+        if let Some(assumed) = self.known(&text, at) {
+            return Some(assumed == yes);
         }
-        let each = |by: &str| condition.split(by).map(|part| base(part)).map(|(text, yes)| self.assumed.get(&text).map(|it| *it == yes)).collect::<Vec<_>>();
+        let each = |by: &str| condition.split(by).map(base).map(|(text, yes)| self.known(&text, at).map(|it| it == yes)).collect::<Vec<_>>();
         if condition.contains(" && ") && !condition.contains("||") {
             let parts = each(" && ");
             if parts.contains(&Some(false)) {
@@ -153,6 +173,35 @@ impl Frame {
             return parts.iter().all(|it| *it == Some(false)).then_some(false);
         }
         None
+    }
+
+    /// `a`: the condition holds, then it doesn't, then nothing is assumed of it.
+    fn assume(&mut self, condition: &str, at: usize) {
+        let was = self.holds(condition, at);
+        let whole = base(condition);
+        // (all that is said by it: `a && b` holds when both do)
+        let split = |by: &str| condition.split(by).map(base).collect::<Vec<_>>();
+        let (and, or) = (condition.contains(" && "), condition.contains(" || "));
+        let parts = match (and, or) {
+            (true, false) => split(" && "),
+            (false, true) => split(" || "),
+            _ => Vec::new(),
+        };
+        self.assumed.remove(&whole.0);
+        for (text, _) in &parts {
+            self.assumed.remove(text);
+        }
+        let now = match was {
+            None => true,
+            Some(true) => false,
+            Some(false) => return,
+        };
+        self.assumed.insert(whole.0, (whole.1 == now, at));
+        if now == and {
+            for (text, yes) in parts {
+                self.assumed.insert(text, (yes == now, at));
+            }
+        }
     }
 
     fn is_here(&self, name_at: usize) -> bool {
@@ -239,7 +288,7 @@ impl Flow {
                     }
                     let after = steps.get(last + 1);
                     // `return f(x)`: the call is in what leaves
-                    let leaving = after.filter(|after| after.kind == Kind::Exit && after.start <= step.start && step.end <= after.end);
+                    let leaving = after.filter(|after| matches!(after.kind, Kind::Exit | Kind::Write) && after.start <= step.start && step.end <= after.end);
                     let quiet = step.parts.is_empty() && !frame.is_here(step.name_at) && !frame.open.contains_key(&step.start);
                     if quiet && !frame.full.contains(&step.start) {
                         // calls that leave the repository, on one row
@@ -255,7 +304,7 @@ impl Flow {
                                 let name = frame.of.0.text.get(step.start..step.end).unwrap_or_default();
                                 let name = name.split(['(', '{']).next().unwrap_or_default();
                                 let name = super::steps::squeeze(name);
-                                let name = if name.len() > 32 || name.is_empty() { step.name.clone() } else { name };
+                                let name = if name.len() > 42 || name.is_empty() { step.name.clone() } else { name };
                                 names.push((name, false));
                             } else {
                                 break;
@@ -263,8 +312,11 @@ impl Flow {
                             to += 1;
                         }
                         // the row of what leaves says it already
-                        let exit = steps.get(to).filter(|exit| exit.kind == Kind::Exit && exit.start <= step.start);
-                        if exit.is_none() {
+                        if let Some(next) = steps.get(to) {
+                            let mut from = steps[at..to].iter().filter(|step| step.kind == Kind::Call);
+                            names.retain(|_| from.next().is_none_or(|step| step.start < next.start || !next.text.contains(&step.text)));
+                        }
+                        if !names.is_empty() {
                             let mut bits = Vec::new();
                             for (count, (name, fails)) in names.iter().enumerate() {
                                 if count > 0 {
@@ -272,7 +324,7 @@ impl Flow {
                                 }
                                 bits.push((name.clone(), Ink::Dim));
                                 if *fails {
-                                    bits.push(("?".into(), Ink::Heading));
+                                    bits.push(("?".into(), Ink::Out));
                                 }
                             }
                             self.push(out, id, depth, bars, step, bits, Act::Fold(step.start));
@@ -281,10 +333,15 @@ impl Flow {
                         continue;
                     }
                     let mut bits = Vec::new();
-                    if leaving.is_some() {
-                        bits.push(("← ".into(), Ink::Heading));
-                        let word = leaving.map(|exit| exit.text.split(' ').next().unwrap_or_default().to_string()).unwrap_or_default();
-                        bits.push((format!("{word} "), Ink::Heading));
+                    if let Some(leaving) = leaving {
+                        let before = frame.of.0.text.get(leaving.start..step.start).map(super::steps::squeeze).unwrap_or_default();
+                        if leaving.kind == Kind::Exit {
+                            bits.push(("← ".into(), Ink::Out));
+                            bits.push((format!("{before} "), Ink::Out));
+                        } else {
+                            bits.push(("sets ".into(), Ink::Word));
+                            bits.push((format!("{before} "), Ink::Text));
+                        }
                     }
                     // (the name of what is called stands out)
                     let name = format!("{}(", step.name);
@@ -297,7 +354,7 @@ impl Flow {
                         _ => bits.push((step.text.clone(), Ink::Text)),
                     }
                     if fails {
-                        bits.push((" ?".into(), Ink::Heading));
+                        bits.push((" ?".into(), Ink::Out));
                     }
                     self.push(out, id, depth, bars, step, bits, Act::Call(step.name_at, step.start));
                     if let Some(row) = out.last_mut() {
@@ -318,7 +375,7 @@ impl Flow {
                         self.lay(out, inner, &func.steps, depth + 1, &bars);
                     }
                     for part in &step.parts {
-                        self.push(out, id, depth + 1, bars, step, vec![("given to it: ".into(), Ink::Key), (part.head.clone(), Ink::Dim)], Act::None);
+                        self.push(out, id, depth + 1, bars, step, vec![("given to it: ".into(), Ink::Word), (part.head.clone(), Ink::Dim)], Act::None);
                         if let Some(row) = out.last_mut() {
                             row.at = part.steps.first().map_or(step.start, |first| first.start);
                             row.line = part.steps.first().map_or(step.line, |first| first.line);
@@ -326,32 +383,34 @@ impl Flow {
                         self.lay(out, id, &part.steps, depth + 2, bars);
                     }
                     at = last + 1;
-                    if leaving.is_some() {
-                        return;
+                    match leaving.map(|it| it.kind) {
+                        Some(Kind::Exit) => return,
+                        Some(_) => at += 1,
+                        None => {}
                     }
                     continue;
                 }
                 Kind::Fail => {}
-                Kind::Exit => self.push(out, id, depth, bars, step, vec![("← ".into(), Ink::Heading), (step.text.clone(), Ink::Heading)], Act::None),
+                Kind::Exit => self.push(out, id, depth, bars, step, vec![("← ".into(), Ink::Out), (step.text.clone(), Ink::Out)], Act::None),
                 Kind::Write => {
                     let many = steps[at..].iter().take_while(|step| step.kind == Kind::Write).count();
                     if many > 2 && !frame.full.contains(&step.start) {
                         let names: Vec<&str> = steps[at..at + many].iter().map(|step| step.name.as_str()).collect();
-                        let bits = vec![(format!("sets {many}: "), Ink::Key), (names.join(", "), Ink::Text)];
+                        let bits = vec![(format!("sets {many}: "), Ink::Word), (names.join(", "), Ink::Text)];
                         self.push(out, id, depth, bars, step, bits, Act::Fold(step.start));
                         at += many;
                         continue;
                     }
                     let to = if many > 2 { many } else { 1 };
                     for step in &steps[at..at + to] {
-                        self.push(out, id, depth, bars, step, vec![("sets ".into(), Ink::Key), (step.text.clone(), Ink::Text)], Act::None);
+                        self.push(out, id, depth, bars, step, vec![("sets ".into(), Ink::Word), (step.text.clone(), Ink::Text)], Act::None);
                     }
                     at += to;
                     continue;
                 }
                 Kind::If => gone = self.lay_if(out, id, step, depth, bars, "if "),
                 Kind::Cases => {
-                    self.push(out, id, depth, bars, step, vec![("which is it? ".into(), Ink::Key), (step.text.clone(), Ink::Text)], Act::None);
+                    self.push(out, id, depth, bars, step, vec![("which is it? ".into(), Ink::Word), (step.text.clone(), Ink::Text)], Act::None);
                     let chosen = frame.arms.get(&step.start).copied();
                     for part in &step.parts {
                         let dead = chosen.is_some_and(|chosen| chosen != part.at);
@@ -361,13 +420,13 @@ impl Flow {
                 }
                 Kind::Loop | Kind::Try => {
                     for part in &step.parts {
-                        self.push(out, id, depth, bars, step, vec![(part.head.clone(), Ink::Key)], Act::None);
+                        self.push(out, id, depth, bars, step, vec![(part.head.clone(), Ink::Word)], Act::None);
                         self.lay(out, id, &part.steps, depth + 1, bars);
                     }
                 }
                 Kind::Later => {
                     let head = if step.text.is_empty() { "a function, for later" } else { &step.text };
-                    self.push(out, id, depth, bars, step, vec![(head.into(), Ink::Key)], Act::None);
+                    self.push(out, id, depth, bars, step, vec![(head.into(), Ink::Word)], Act::None);
                     for part in &step.parts {
                         self.lay(out, id, &part.steps, depth + 1, bars);
                     }
@@ -408,8 +467,8 @@ impl Flow {
     /// Whether what follows can't run, by what is assumed.
     fn lay_if(&self, out: &mut Vec<Row>, id: usize, step: &Step, depth: usize, bars: &[usize], word: &str) -> bool {
         let frame = &self.frames[id];
-        let holds = frame.holds(&step.text);
-        let mut bits = vec![(word.to_string(), Ink::Key), (step.text.clone(), Ink::Text)];
+        let holds = frame.holds(&step.text, step.start);
+        let mut bits = vec![(word.to_string(), Ink::Word), (step.text.clone(), Ink::Text)];
         match holds {
             Some(true) => bits.push(("  ✓ holds".into(), Ink::Heading)),
             Some(false) => bits.push(("  ✗ doesn't hold".into(), Ink::Heading)),
@@ -444,7 +503,7 @@ impl Flow {
         if let Some(other) = step.parts.get(1) {
             match other.steps.as_slice() {
                 _ if holds == Some(true) => {
-                    let bits = vec![("else".into(), Ink::Key), (format!("  ⋯ {}", size(&other.steps)), Ink::Key)];
+                    let bits = vec![("else".into(), Ink::Word), (format!("  ⋯ {}", size(&other.steps)), Ink::Key)];
                     out.push(Row { frame: id, depth, bars: bars.to_vec(), bits, note: String::new(), at: other.steps.first().map_or(step.start, |first| first.start), line: other.steps.first().map_or(step.line, |first| first.line), act: Act::None, dead: true });
                 }
                 [only] if only.kind == Kind::If => {
@@ -456,7 +515,10 @@ impl Flow {
                     let at = steps.first().map_or(step.start, |first| first.start);
                     let mut inner = Vec::new();
                     self.lay(&mut inner, id, steps, depth + 1, bars);
-                    let mut bits = vec![("else".into(), Ink::Key)];
+                    let mut bits = vec![("else".into(), Ink::Word)];
+                    if inner.is_empty() {
+                        bits.push(("  → only its own names".into(), Ink::Dim));
+                    }
                     let mut act = Act::None;
                     let single = inner.len() == 1;
                     if let (true, Some(only)) = (single, inner.first()) {
@@ -672,8 +734,9 @@ impl Flow {
             for bar in &row.bars {
                 page.put(bar * 2, y, "│", 1, Ink::Folder);
             }
+            let mut lit = 0;
             if let Some((_, Some(hits))) = hits {
-                page.put(0, y, "●", 1, Ink::Heading);
+                page.put(0, y, "●", 1, Ink::Lit);
                 // (the value is the condition's, and others may stand on its line)
                 let mut value = hits.iter().flatten().filter(|_| matches!(row.act, Act::If(_))).collect::<Vec<_>>();
                 value.dedup();
@@ -681,8 +744,9 @@ impl Flow {
                 if hits.len() > 1 {
                     say = format!("{say} ×{}", hits.len());
                 }
+                lit = width(say.trim());
                 if !say.trim().is_empty() {
-                    page.right(left - 2, y, say.trim(), Ink::Heading);
+                    page.right(left - 2, y, say.trim(), Ink::Lit);
                 }
             }
             let note = match &row.act {
@@ -691,7 +755,7 @@ impl Flow {
                 _ => row.note.clone(),
             };
             let note = note.trim();
-            let end = left.saturating_sub(3 + if note.is_empty() || self.run.is_some() { 0 } else { width(note) + 1 });
+            let end = left.saturating_sub(3 + if self.run.is_some() { lit + 1 } else if note.is_empty() { 0 } else { width(note) + 1 });
             for (text, ink) in &row.bits {
                 if x + 1 >= end {
                     break;
@@ -711,7 +775,7 @@ impl Flow {
         let (musts, passed) = self.musts(row.frame, row.at);
         let count: usize = musts.iter().map(|(_, musts)| musts.len()).sum();
         let most = if wide { body / 2 } else { 3 };
-        let more = if passed > 0 { format!("  (and none of {passed} other ways out before it)") } else { String::new() };
+        let more = if passed > 0 { format!("  (and past {passed} other {} out)", if passed == 1 { "way" } else { "ways" }) } else { String::new() };
         page.put(from, y, if count == 0 { "Always arrives here" } else { "Arrives here only" }, right, Ink::Heading);
         let title = if count == 0 { 19 } else { 17 };
         page.put(from + title, y, &more, right.saturating_sub(title), Ink::Dim);
@@ -724,7 +788,7 @@ impl Flow {
         }
         let skip = lines.len().saturating_sub(most);
         for (at, (name, must)) in lines.iter().enumerate().skip(skip) {
-            let x = page.put(from, y, &format!("{:<6}", must.word), right, Ink::Key);
+            let x = page.put(from, y, &format!("{:<6}", must.word), right, Ink::Word);
             let own = if musts.len() > 1 { width(name) + 2 } else { 0 };
             page.put(x, y, &must.text, right.saturating_sub(6 + own), Ink::Text);
             if own > 0 && (at == skip || lines[at - 1].0 != *name) {
@@ -761,7 +825,7 @@ impl Flow {
             Act::Call(at, _) if now.is_here(*at) => keys.push("l  read it here"),
             Act::Fold(_) => keys.push("l  in full"),
             Act::If(text) => {
-                keys.push(match now.holds(text) {
+                keys.push(match now.holds(text, row.at) {
                     None => "a  assume it holds",
                     Some(true) => "a  assume it doesn't",
                     Some(false) => "a  assume nothing",
@@ -991,14 +1055,7 @@ impl Flow {
             KeyCode::Char('a') => {
                 let frame = &mut self.frames[row.frame];
                 match row.act {
-                    Act::If(text) => {
-                        let (text, yes) = base(&text);
-                        match frame.assumed.get(&text) {
-                            None => frame.assumed.insert(text, yes),
-                            Some(now) if *now == yes => frame.assumed.insert(text, !yes),
-                            _ => frame.assumed.remove(&text),
-                        };
-                    }
+                    Act::If(text) => frame.assume(&text, row.at),
                     Act::Arm(step, arm) => {
                         if frame.arms.insert(step, arm) == Some(arm) {
                             frame.arms.remove(&step);

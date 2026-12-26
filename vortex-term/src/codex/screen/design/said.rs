@@ -19,6 +19,10 @@ pub enum Ink {
     Name,
     Folder,
     Heading,
+    /// The Flow's words, its ways out, and what ran.
+    Word,
+    Out,
+    Lit,
     Dim,
     Key,
 }

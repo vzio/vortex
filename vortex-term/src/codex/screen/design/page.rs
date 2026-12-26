@@ -82,6 +82,9 @@ impl Page {
                 Ink::Name => theme.get("ui.text").patch(Style::default().add_modifier(Modifier::BOLD)),
                 Ink::Folder => theme.get("ui.text.directory").patch(Style::default().add_modifier(Modifier::BOLD)),
                 Ink::Heading => theme.get("markup.heading").patch(Style::default().add_modifier(Modifier::BOLD)),
+                Ink::Word => theme.get("keyword.control"),
+                Ink::Out => theme.get("keyword.control.return").patch(theme.get("diff.minus")),
+                Ink::Lit => theme.get("diff.plus"),
                 Ink::Dim => theme.get("ui.text.inactive"),
                 Ink::Key => theme.get("ui.linenr"),
             };
