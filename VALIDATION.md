@@ -97,3 +97,27 @@ little better than a good name. The Index: holds. The words: a
 third must go. The life of data: holds, following copies doesn't.
 The Skyline: decoration. The lights: gdb works, counts by path only
 with a trick.
+
+---
+
+## Added on 26 December 2026, after your second message
+
+Nothing above is changed. "The Flow" above now means the steps, in
+the Bibliography. At this point the thirty functions were chosen
+and the questions about them were being written; no rule and no
+story existed, and nothing of the below was built.
+
+## 7. Do the steps belong in the Bibliography?
+
+| Must be true | Build it there | It is spoiled |
+|---|---|---|
+| Who calls this is as quick to see as today | from `l` on a function, at most one key more than today, also with forty callers | two or more, or the callers can't be seen as a plain list |
+| Steps have room | at 120 columns nine of ten rows, three levels deep, aren't cut, with 50 columns of code beside; at 80 nine of ten aren't cut one level deep, and the code is one key away | at 120 a third are cut |
+| One knows what `l` will do | new players say it before they press it, for 9 of 10 rows shown to them | under 7 of 10 |
+| One knows where one begins to read | the first screen shows the first step and the number of callers, at 80x24 | |
+| The Index doesn't jump | going in and out leaves the list's left edge where it was | |
+
+If it is spoiled, I show both.
+
+**Expected:** steps first, callers as one line with their number
+above them. The width is what could break it, at 80.
