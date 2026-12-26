@@ -648,6 +648,12 @@ pub fn starts(map: &Map) -> Vec<GraphId> {
         section(&map.graph, &map.facts, *id, SectionKind::ImportedBy).items.is_empty()
     };
     if all.iter().any(own) { all.retain(own) }
+    // (one that says so itself, where some do)
+    let main = |id: &GraphId| {
+        let node = map.graph.node(*id);
+        node.name.split('.').next() == Some("main") || node.children.iter().any(|&kid| map.graph.node(kid).name == "main")
+    };
+    if all.iter().any(main) { all.retain(main) }
     all.sort_by_cached_key(|&id| {
         let node = map.graph.node(id);
         (std::cmp::Reverse(reach(map, id)), std::cmp::Reverse(node.sites), map.graph.depth(id))

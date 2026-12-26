@@ -10,7 +10,7 @@ use vortex_core::syntax::Loader;
 use vortex_lsp::{lsp, Client, OffsetEncoding};
 
 use super::read::kinds::{self, Kinds, Known};
-use super::read::{squeeze, File, Func, Step, Use};
+use super::read::{squeeze, Does, File, Func, Step, Use};
 
 pub type Target = (Arc<File>, Arc<Func>);
 
@@ -344,8 +344,22 @@ pub fn written(loader: Arc<Loader>, id: usize, files: Vec<PathBuf>, name: String
     std::thread::spawn(move || {
         let part = |c: char| c.is_alphanumeric() || c == '_';
         let (mut users, mut life) = (Vec::new(), Vec::new());
+        let outside = if field { File::read(&loader, &own.0).map(|file| outside_names(&file, own.1)).unwrap_or_default() } else { Vec::new() };
         for path in files {
             let Some(file) = File::read(&loader, &path).map(Arc::new) else { continue };
+            for (line, text) in file.lines.iter().enumerate() {
+                for name in &outside {
+                    let whole = |at: usize| !text[..at].ends_with(part) && !text[at + name.len()..].starts_with(part);
+                    // (another field's tag says nothing about this one)
+                    if text.contains(&format!(":\"{name}")) {
+                        continue;
+                    }
+                    if let Some((col, _)) = text.match_indices(name.as_str()).find(|(at, _)| whole(*at)) {
+                        let at = file.byte(line, 0) + col;
+                        life.push(Place { func: file.around(at).cloned(), file: file.clone(), at, line, used: Use { does: Does::Told, value: text.trim().to_string(), on: None } });
+                    }
+                }
+            }
             let mut line = 0;
             let mut from = 0;
             for (at, _) in file.text.match_indices(name.as_str()) {
@@ -364,6 +378,22 @@ pub fn written(loader: Arc<Loader>, id: usize, files: Vec<PathBuf>, name: String
         users.sort_by_key(|user: &User| is_test(&user.file.path));
         post(&to, if field { Said::Life(id, life, false) } else { Said::Users(id, users, false) });
     });
+}
+
+/// What a field is called outside of the code, as its tag or its attribute says: `json:"parsing_error_count"`.
+fn outside_names(file: &File, at: usize) -> Vec<String> {
+    let line = file.position(at).0 as usize;
+    let mut out: Vec<String> = Vec::new();
+    for text in file.lines.get(line).into_iter().chain(line.checked_sub(1).and_then(|up| file.lines.get(up)).filter(|up| up.trim_start().starts_with(['#', '@']))) {
+        for quoted in text.split('"').skip(1).step_by(2) {
+            let name = quoted.split(',').next().unwrap_or_default();
+            // (a common word would be found everywhere)
+            if name.len() > 5 && name.contains('_') && name.chars().all(|c| c.is_alphanumeric() || c == '_') && !out.iter().any(|had| had == name) {
+                out.push(name.to_string());
+            }
+        }
+    }
+    out
 }
 
 /// What has a type's name, in `files`: without a server.

@@ -456,6 +456,8 @@ pub struct Kinds {
     /// By the name of a type, the fields that have it: whose, which, how it is written, tests or not.
     pub keepers: HashMap<String, Vec<(String, String, String, bool)>>,
     pub methods: HashMap<String, usize>,
+    /// By the name of a field: whose it is, where, and whether that is in tests.
+    pub fields: HashMap<String, Vec<(Arc<Path>, String, usize, bool)>>,
 }
 
 pub fn is_aside(file: &File, at: usize) -> bool {
@@ -472,6 +474,7 @@ impl Kinds {
         for def in file.defs() {
             let aside = is_aside(file, def.at);
             for field in &def.fields {
+                self.fields.entry(field.name.clone()).or_default().push((file.path.as_path().into(), def.name.clone(), field.at, aside));
                 for name in field.names.iter().collect::<HashSet<_>>() {
                     self.keepers.entry(name.clone()).or_default().push((def.name.clone(), field.name.clone(), field.text.clone(), aside));
                 }
@@ -762,13 +765,14 @@ pub fn life(file: &Arc<File>, def: &Def, kinds: &Kinds, known: &mut Known, owned
         // (`-> Service<Proxy>`: the field that keeps it is declared for any type)
         if matches!(role, Role::Named | Role::Gives | Role::Takes(_)) {
             let holder = place.given_to(at).and_then(|(name, index, text)| {
-                let list = kinds.of.get(&name).filter(|list| list.len() == 1 && name != def.name)?;
-                let (path, one, _) = &list[0];
+                // (a trait or an alias of the same name holds nothing)
+                let mut with = kinds.of.get(&name).filter(|_| name != def.name)?.iter().filter(|one| !one.1.fields.is_empty() && !one.2);
+                let (path, one, _) = with.next().filter(|_| with.next().is_none())?;
                 known.file(path)?.holds_given(one, index).then_some((name, text))
             });
             if let Some((name, text)) = holder {
                 if !lines.iter().any(|line| line.part == Part::Kept && line.to.as_ref() == Some(&name)) {
-                    let up = kinds.of[&name][0].clone();
+                    let up = kinds.of[&name].iter().find(|one| !one.1.fields.is_empty()).unwrap_or(&kinds.of[&name][0]).clone();
                     let up = known.file(&up.0).map(|file| above(kinds, known, &file, &name, &def.name)).unwrap_or_default();
                     let note = if up.is_empty() { format!("as {text}") } else { format!("as {text}  ← {up}") };
                     lines.push(line(Part::Kept, name.clone(), note, &place, at, Some(name)));

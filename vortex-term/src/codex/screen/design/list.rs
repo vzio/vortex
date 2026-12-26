@@ -11,6 +11,8 @@ use vortex_view::{input::KeyEvent, keyboard::KeyCode, Editor};
 
 use super::look::{holds, Hit};
 use super::page::{related, Page, Styled};
+use std::path::PathBuf;
+
 use super::said::{children, cut, sentence, short, starts, symbols, width, wrap, Ink};
 use super::{Codex, KeyResult, Place};
 use crate::codex::session::{self, Session};
@@ -32,6 +34,10 @@ pub struct Find {
     down: isize,
     /// One went down into the hits: letters are keys there, not the query.
     choosing: bool,
+    /// What was looked for the last time: a letter begins anew.
+    kept: bool,
+    /// Whether the fields were known.
+    typed: bool,
 }
 
 #[derive(Default)]
@@ -369,10 +375,13 @@ impl Codex {
         let Some(model) = &session.model else { return };
         self.beside.page = None;
         let reading = session.names_read().is_some_and(|(done, of)| done < of);
-        if self.list.find.looked.as_ref().is_none_or(|(of, _)| *of != self.list.find.query || reading) {
+        let typed = self.grown.kinds().is_some();
+        if self.list.find.looked.as_ref().is_none_or(|(of, _)| *of != self.list.find.query || reading) || self.list.find.typed != typed {
+            self.list.find.typed = typed;
             if let Some((hits, whole)) = self.beside.words.find_or_near(session, &self.list.find.query) {
                 let fresh = self.list.find.looked.as_ref().is_none_or(|(of, _)| *of != self.list.find.query);
                 let find = &mut self.list.find;
+                let hits = with_fields(hits, session, self.grown.kinds(), &find.query);
                 (find.hits, find.looked) = (hits, Some((find.query.clone(), whole)));
                 find.hits.truncate(300);
                 if fresh {
@@ -382,7 +391,11 @@ impl Codex {
         }
         let find = &self.list.find;
         let end = page.put(1, 0, "words: ", 20, Ink::Heading);
+        let start = end;
         let end = page.put(end, 0, &find.query, list.max(40), Ink::Name);
+        if find.kept {
+            page.marks.push((start, 0, end - start, true));
+        }
         page.marks.push((end, 0, 1, true));
         page.right(all - 1, 0, "Enter goes into it   ↓ ↑ to choose   Esc closes", Ink::Key);
         let ready = find.looked.as_ref().is_some_and(|(of, _)| *of == find.query);
@@ -464,6 +477,7 @@ impl Codex {
         let find = &mut self.list.find;
         let last = find.hits.len().saturating_sub(1);
         find.down = 0;
+        let kept = std::mem::take(&mut find.kept);
         let code = match key.code {
             KeyCode::Char('j') if find.choosing => KeyCode::Down,
             KeyCode::Char('k') if find.choosing => KeyCode::Up,
@@ -479,6 +493,9 @@ impl Codex {
         match code {
             KeyCode::Char(c) => {
                 // (what was looked for before is there until something is typed)
+                if kept {
+                    find.query.clear();
+                }
                 find.query.push(c);
             }
             KeyCode::Backspace => {
@@ -515,7 +532,8 @@ impl Codex {
 
     pub(super) fn start_find(&mut self) {
         self.list.finding = true;
-        self.list.find = Find::default();
+        let find = &mut self.list.find;
+        (find.kept, find.choosing, find.down) = (!find.query.is_empty(), false, 0);
     }
 
     /// To where a hit is: its function's page at the line, the file's level, the text itself.
@@ -535,8 +553,33 @@ impl Codex {
             let line = hit.at.map_or(hit.line, |at| at.0 as usize);
             self.list.deep = Some((hit.file, line, (!hit.named).then_some(hit.line)));
         }
+        self.grown.field = hit.field;
         KeyResult::Consumed
     }
+}
+
+/// The fields whose name is what is looked for, first; those that have it in their name after the other names.
+fn with_fields(mut hits: Vec<Hit>, session: &Session, kinds: Option<&crate::steps::read::kinds::Kinds>, query: &str) -> Vec<Hit> {
+    let bare = |text: &str| text.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let word = bare(query);
+    let (Some(kinds), Some(model), true) = (kinds, &session.model, word.len() > 2) else { return hits };
+    let mut found: Vec<(bool, &String, &(std::sync::Arc<std::path::Path>, String, usize, bool))> = kinds
+        .fields.iter().filter(|(name, _)| bare(name).contains(&word)).flat_map(|(name, of)| of.iter().map(move |one| (name, one)))
+        .filter(|(_, one)| !one.3).map(|(name, one)| (bare(name) != word, name, one)).collect();
+    found.sort_by_key(|(near, name, one)| (*near, name.len(), one.0.clone(), one.2));
+    let files: std::collections::HashMap<PathBuf, NodeId> = model.files().map(|id| (model.root.join(model.path(id)), id)).collect();
+    let mut last = hits.iter().take_while(|hit| hit.named).count();
+    let mut first = 0;
+    for (near, name, (path, owner, at, _)) in found.into_iter().take(12) {
+        let Some(&file) = files.get(&**path) else { continue };
+        let Some((_, def, _)) = kinds.of.get(owner).and_then(|of| of.iter().find(|one| one.0 == *path)) else { continue };
+        let Some(field) = def.fields.iter().find(|field| field.at == *at) else { continue };
+        let hit = Hit { file, at: Some((def.line as u32, 0)), name: format!("{owner}.{name}"), line: field.line, from: def.line, to: field.line + 8, named: true, field: Some(*at) };
+        hits.insert(if near { last } else { first }, hit);
+        first += usize::from(!near);
+        last += 1;
+    }
+    hits
 }
 
 fn id_of(model: &Model, id: NodeId) -> NodeId {

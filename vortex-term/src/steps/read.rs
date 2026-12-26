@@ -817,6 +817,8 @@ pub enum Does {
     MayChange,
     Decides,
     Reads,
+    /// Its name for the world outside, in a text: `"parsing_error_count"`.
+    Told,
 }
 
 #[derive(Debug, Clone)]

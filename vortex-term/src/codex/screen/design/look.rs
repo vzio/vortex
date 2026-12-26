@@ -25,6 +25,8 @@ pub struct Hit {
     pub from: usize,
     pub to: usize,
     pub named: bool,
+    /// A field, where it is declared; the rest is of its type.
+    pub field: Option<usize>,
 }
 
 #[derive(Default)]
@@ -95,8 +97,8 @@ impl Words {
             names.sort_by_key(|name| name.at);
             let at = names.iter().rposition(|name| name.at.0 as usize <= line);
             Some(match at {
-                Some(at) => Hit { file, at: Some(names[at].at), name: names[at].name.to_string(), line, from: names[at].at.0 as usize, to: names.get(at + 1).map_or(text.len(), |next| next.at.0 as usize), named: false },
-                None => Hit { file, at: None, name: model.node(file).name.clone(), line, from: 0, to: text.len(), named: false },
+                Some(at) => Hit { file, at: Some(names[at].at), name: names[at].name.to_string(), line, from: names[at].at.0 as usize, to: names.get(at + 1).map_or(text.len(), |next| next.at.0 as usize), named: false, field: None },
+                None => Hit { file, at: None, name: model.node(file).name.clone(), line, from: 0, to: text.len(), named: false, field: None },
             })
         }).collect();
         Some((hits, false))
@@ -123,7 +125,7 @@ impl Words {
             if !exact && in_path == all && mask(&file_name) != 0 {
                 let whole = file_name.split('.').next() == Some(&query) || file_name == query;
                 let score = 70 + if whole { 25 } else { 0 } - path.matches('/').count() as i64 - aside;
-                hits.push((score, Hit { file: doc.file, at: None, name: model.node(doc.file).name.clone(), line: 0, from: 0, to: doc.low.len(), named: true }));
+                hits.push((score, Hit { file: doc.file, at: None, name: model.node(doc.file).name.clone(), line: 0, from: 0, to: doc.low.len(), named: true, field: None }));
             }
             let mut names: Vec<(usize, (u32, u32), &str)> = session.names.get(&doc.file).map(|names| {
                 names.iter().map(|name| (name.at.0 as usize, name.at, &*name.name)).collect()
@@ -168,6 +170,7 @@ impl Words {
                     score += if low == query || low == query.replace(' ', "") || low == query.replace(' ', "_") { 80 } else if own == all { 45 } else { 15 };
                 }
                 hits.push((score, Hit {
+                    field: None,
                     file: doc.file,
                     at: name.map(|at| names[at].1),
                     name: name.map_or_else(|| model.node(doc.file).name.clone(), |at| names[at].2.to_string()),
@@ -196,7 +199,7 @@ impl Words {
         (0..names.len()).map(|at| {
             let from = names[at].0 .0 as usize;
             let to = names.get(at + 1).map_or(lines, |next| next.0 .0 as usize).max(from + 1);
-            Hit { file, at: Some(names[at].0), name: names[at].1.clone(), line: from, from, to, named: true }
+            Hit { file, at: Some(names[at].0), name: names[at].1.clone(), line: from, from, to, named: true, field: None }
         }).filter(|hit| hit.to - hit.from > 1).collect()
     }
 }
