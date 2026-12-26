@@ -21,7 +21,7 @@ pub struct Tree {
 
 const FIELDS: &[&str] = &[
     "condition", "consequence", "alternative", "body", "value", "pattern", "function", "macro", "constructor", "left",
-    "right", "name", "declarator", "handler", "subject", "initializer", "type", "communication", "field", "property", "operator", "arguments",
+    "right", "name", "declarator", "handler", "subject", "initializer", "type", "communication", "field", "property", "operator", "arguments", "key", "object", "operand", "argument", "increment",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +82,8 @@ pub struct Func {
     pub start: usize,
     pub end: usize,
     pub steps: Vec<Step>,
+    /// The words of the language (a line, `for`) of which no step was made: what isn't known is said.
+    pub unread: Vec<(usize, String)>,
     /// The grammar couldn't read all of it.
     pub broken: bool,
 }
@@ -177,7 +179,16 @@ impl Reader<'_> {
     fn each(&self, kids: &[Tree], out: &mut Vec<Step>) {
         let mut said = String::new();
         let mut before = usize::MAX;
+        // what stands under `#[cfg(…)]` is there only in some builds
+        let mut only: Option<String> = None;
         for kid in kids {
+            if kid.kind.contains("attribute") {
+                let text = squeeze(self.text.get(kid.start..kid.end).unwrap_or_default());
+                if text.contains("cfg(") {
+                    only = Some(text);
+                }
+                continue;
+            }
             if kid.kind.contains("comment") {
                 // (not one behind a line of code)
                 if before != kid.line {
@@ -190,6 +201,15 @@ impl Reader<'_> {
             }
             let from = out.len();
             self.steps(kid, out);
+            if let Some(head) = only.take_if(|_| kid.named) {
+                if out.len() > from {
+                    let steps = out.split_off(from);
+                    let mut step = self.step(Kind::Cases, kid, "is compiled".into());
+                    step.head = (kid.start, kid.start);
+                    step.parts.push(Part { head, at: 0, steps, breaks: true });
+                    out.push(step);
+                }
+            }
             before = kid.line + self.text.get(kid.start..kid.end).map_or(0, |text| text.trim_end().matches('\n').count());
             if kid.named {
                 if let (true, Some(last)) = (out.len() > from, out.last_mut()) {
@@ -207,8 +227,12 @@ impl Reader<'_> {
         } else {
             self.steps(tree, &mut out);
         }
-        if out.is_empty() {
-            self.value(tree, &mut out);
+        // (the last word of a block may be its value: a name says nothing by itself)
+        let last = tree.kids.iter().rfind(|kid| kid.named && !kid.kind.contains("comment"));
+        match last {
+            _ if out.is_empty() => self.value(tree, &mut out),
+            Some(last) if tree.named && has(&tree.kind, &["block"]) && !has(&last.kind, &["statement", "declaration", "item"]) && out.last().is_some_and(|step| step.end <= last.start) => self.value(last, &mut out),
+            _ => {}
         }
         out
     }
@@ -242,6 +266,27 @@ impl Reader<'_> {
             return;
         }
         let (condition, then, other) = (tree.field("condition"), tree.field("consequence"), tree.field("alternative"));
+        // what the compiler decides
+        if starts(kind, &["preproc_if"]) {
+            let first = |tree: &Tree| squeeze(self.text.get(tree.start..tree.end).unwrap_or_default().lines().next().unwrap_or_default());
+            let mut step = self.step(Kind::Cases, tree, "is compiled".into());
+            step.head = (tree.start, tree.start);
+            let mut now = Some(tree);
+            while let Some(part) = now {
+                let next = part.field("alternative");
+                let mut steps = Vec::new();
+                for kid in part.kids.iter().filter(|kid| kid.field.is_none() && kid.named && next.is_none_or(|next| next.start != kid.start)) {
+                    self.steps(kid, &mut steps);
+                }
+                step.parts.push(Part { head: first(part), at: step.parts.len(), steps, breaks: true });
+                now = next;
+            }
+            if step.parts.iter().all(|part| part.steps.is_empty()) {
+                return;
+            }
+            out.push(step);
+            return;
+        }
         let bare = |text: String| match text.strip_prefix('(').and_then(|text| text.strip_suffix(')')) {
             Some(inner) if inner.chars().try_fold(0i32, |deep, c| match c {
                 '(' => Some(deep + 1),
@@ -250,7 +295,7 @@ impl Reader<'_> {
             }).is_some() => inner.trim().to_string(),
             _ => text,
         };
-        if starts(kind, &["for_", "while_", "loop_", "do_"]) {
+        if starts(kind, &["for_", "while_", "loop_", "do_"]) || kind.contains("_for_") {
             if let Some(body) = tree.field("body") {
                 for kid in tree.kids.iter().filter(|kid| kid.start != body.start) {
                     self.steps(kid, out);
@@ -279,11 +324,35 @@ impl Reader<'_> {
             let mut step = self.step(Kind::If, tree, text.clone());
             step.head = (condition.start, condition.end);
             step.parts.push(Part { head: text, at: 0, steps: self.block(then), breaks: false });
-            if let Some(other) = other {
+            // (some grammars list every `elif` and the `else` side by side)
+            let others: Vec<&Tree> = tree.kids.iter().filter(|kid| kid.field == Some("alternative")).collect();
+            if others.len() > 1 || others.iter().any(|other| other.kind.contains("clause") && other.field("condition").is_some()) {
+                let mut rest: Option<Vec<Step>> = None;
+                for other in others.iter().rev() {
+                    let steps = match (other.field("condition"), other.field("consequence")) {
+                        (Some(condition), Some(then)) => {
+                            let mut steps = Vec::new();
+                            self.steps(condition, &mut steps);
+                            let text = bare(self.text(condition));
+                            let mut step = self.step(Kind::If, other, text.clone());
+                            step.head = (condition.start, condition.end);
+                            step.parts.push(Part { head: text, at: 0, steps: self.block(then), breaks: false });
+                            if let Some(rest) = rest.take() {
+                                step.parts.push(Part { head: "else".into(), at: 1, steps: rest, breaks: false });
+                            }
+                            steps.push(step);
+                            steps
+                        }
+                        _ => self.block(other),
+                    };
+                    rest = Some(steps);
+                }
+                step.parts.push(Part { head: "else".into(), at: 1, steps: rest.unwrap_or_default(), breaks: false });
+            } else if let Some(other) = other {
                 step.parts.push(Part { head: "else".into(), at: 1, steps: self.block(other), breaks: false });
             }
             // (`a ? b : c`, where there is nothing more to it)
-            if has(kind, &["ternary", "conditional_expression"]) && step.parts.iter().all(|part| part.steps.iter().all(|step| matches!(step.kind, Kind::Call | Kind::Local) && step.parts.is_empty())) {
+            if has(kind, &["ternary", "conditional_expression"]) && step.parts.iter().all(|part| part.steps.iter().all(|step| step.kind == Kind::Local)) && step.parts.iter().all(|part| part.steps.iter().all(|step| matches!(step.kind, Kind::Call | Kind::Local) && step.parts.is_empty())) {
                 for part in &mut step.parts {
                     out.extend(part.steps.drain(..).filter(|step| step.kind == Kind::Call));
                 }
@@ -351,8 +420,8 @@ impl Reader<'_> {
             if let Some(body) = tree.field("body") {
                 step.parts.push(Part { head: "try".into(), at: 0, steps: self.block(body), breaks: false });
             }
-            for kid in tree.kids.iter().filter(|kid| kid.named && has(&kid.kind, &["catch", "except", "finally"])) {
-                let head = if kid.kind.contains("finally") { "in any case" } else { "if that fails" };
+            for kid in tree.kids.iter().filter(|kid| kid.named && has(&kid.kind, &["catch", "except", "finally", "else"])) {
+                let head = if kid.kind.contains("finally") { "in any case" } else if kid.kind.contains("else") { "if nothing failed" } else { "if that fails" };
                 step.parts.push(Part { head: head.into(), at: step.parts.len(), steps: self.block(kid), breaks: false });
             }
             out.push(step);
@@ -403,7 +472,7 @@ impl Reader<'_> {
             }
             let name = self.text(left);
             // (a grammar that has one word for giving a name and changing it says only the rest)
-            if has(&name, &[".", "[", "->", "*"]) || kind.ends_with("expression") || kind.ends_with("statement") {
+            if has(&name, &[".", "[", "->", "*"]) || kind.ends_with("expression") || kind.ends_with("expr") || kind.ends_with("statement") || kind.contains("augmented") {
                 let mut step = self.step(Kind::Write, tree, self.text(tree).trim_end_matches(';').to_string());
                 step.name = name.clone();
                 if !has(&name, &[".", "[", "->", "*"]) {
@@ -485,6 +554,41 @@ impl Reader<'_> {
         self.each(&tree.kids, out);
     }
 
+    /// Every `if`, `for`, `return`, `+=` below `tree` that no step stands for.
+    fn unread(&self, tree: &Tree, steps: &[Step], out: &mut Vec<(usize, String)>) {
+        if !tree.named {
+            let word = tree.kind.as_str();
+            let fits: &[Kind] = match word {
+                "if" | "elif" | "unless" => &[Kind::If, Kind::Cases],
+                "for" | "while" | "loop" | "do" => &[Kind::Loop],
+                "return" | "throw" | "raise" | "break" | "continue" | "goto" => &[Kind::Exit],
+                "switch" | "match" | "select" => &[Kind::Cases],
+                "+=" | "-=" | "*=" | "/=" | "|=" | "&=" | "||=" | "&&=" | "??=" | "++" | "--" => &[Kind::Write, Kind::Loop, Kind::Exit],
+                _ => return,
+            };
+            fn covers(step: &Step, at: usize, fits: &[Kind], text: &str) -> bool {
+                let write = fits[0] == Kind::Write;
+                let near = |from: usize| from <= at && (write || text.get(from..at).is_some_and(|before| before.len() < 24 && !before.contains(';')));
+                let own = fits.contains(&step.kind) && near(step.start) && (!write || at < step.head.1.max(step.head.0 + 1));
+                // (its own text says it: a short function handed on, a condition, a value)
+                let quoted = step.head.0 <= at && at < step.head.1 && step.parts.is_empty();
+                let broke = step.kind == Kind::Cases && fits.contains(&Kind::Exit) && step.falls && step.start <= at && at < step.end;
+                own || quoted || broke || step.parts.iter().any(|part| part.steps.iter().any(|step| covers(step, at, fits, text)))
+            }
+            if !steps.iter().any(|step| covers(step, tree.start, fits, self.text)) {
+                out.push((tree.line, word.to_string()));
+            }
+            return;
+        }
+        // (a comprehension and a pattern's guard are said by the text around them)
+        if has(&tree.kind, &["comprehension", "generator", "for_in_clause", "if_clause", "guard", "type", "match_pattern", "impl_item"]) {
+            return;
+        }
+        for kid in tree.kids.iter().filter(|kid| !(tree.kind.starts_with("do_") && kid.kind == "while")) {
+            self.unread(kid, steps, out);
+        }
+    }
+
     fn functions(&self, path: &Path, tree: &Tree, parent: Option<&Tree>, out: &mut Vec<Arc<Func>>) {
         if tree.is_function() {
             let named = tree.field("name").or_else(|| {
@@ -496,7 +600,13 @@ impl Reader<'_> {
             });
             let named = named.or_else(|| parent.filter(|_| tree.is_anonymous()).and_then(|it| it.field("name")));
             if let Some(name) = named {
+                let steps = tree.field("body").map(|body| self.block(body)).unwrap_or_default();
+                let mut unread = Vec::new();
+                if let Some(body) = tree.field("body") {
+                    self.unread(body, &steps, &mut unread);
+                }
                 out.push(Arc::new(Func {
+                    unread,
                     path: path.to_path_buf(),
                     name: self.text(name),
                     name_at: name.start,
@@ -504,7 +614,7 @@ impl Reader<'_> {
                     last: tree.line + self.text.get(tree.start..tree.end).map_or(0, |text| text.matches('\n').count()),
                     start: tree.start,
                     end: tree.end,
-                    steps: tree.field("body").map(|body| self.block(body)).unwrap_or_default(),
+                    steps,
                     broken: tree.is_broken(),
                 }));
             }
@@ -687,4 +797,166 @@ pub fn way(steps: &[Step], at: usize, out: &mut Vec<Must>, passed: &mut usize) -
         }
     }
     false
+}
+
+/// What a place does to the field or the variable that it names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Does {
+    /// Where it is declared.
+    Declares,
+    /// The thing it is a part of is made here.
+    Born,
+    Set,
+    /// It had a value, and gets another made of it, or a part of it does.
+    Changes,
+    /// A method is called on it, or its place is handed on: the text can't say more.
+    MayChange,
+    Decides,
+    Reads,
+}
+
+#[derive(Debug, Clone)]
+pub struct Use {
+    pub does: Does,
+    /// The value that it gets.
+    pub value: String,
+    /// Where its value goes on: the words, and the place of the name that has it then.
+    pub on: Option<(String, Option<usize>)>,
+}
+
+impl File {
+    fn squeezed(&self, tree: &Tree) -> String {
+        squeeze(self.text.get(tree.start..tree.end).unwrap_or_default())
+    }
+
+    /// The last name in a place that is written to: `a.b.c` is `c`.
+    fn last_name(tree: &Tree) -> Option<usize> {
+        if tree.kids.is_empty() {
+            return tree.kind.ends_with("identifier").then_some(tree.start);
+        }
+        tree.kids.iter().rev().filter(|kid| kid.named && !has(&kid.kind, &["argument", "type"])).find_map(Self::last_name)
+    }
+
+    pub fn used(&self, at: usize) -> Option<Use> {
+        let mut path = Vec::new();
+        self.tree.path_to(at, &mut path);
+        if path.iter().any(|node| has(&node.kind, &["import", "use_declaration", "package_clause", "comment"])) {
+            return None;
+        }
+        let of = |does, value: String| Some(Use { does, value, on: None });
+        // from the name to the whole of `a.b.name`; and on, where it is only a part of what is meant
+        let mut up = path.len() - 1;
+        let mut inner = false;
+        let access = |node: &Tree| has(&node.kind, &["field_expression", "member_expression", "selector_expression", "attribute", "field_access", "subscript", "index_expression", "parenthesized", "non_null", "pointer_expression", "scoped_identifier", "unary_expression", "expression_list", "pattern_list"]);
+        while up > 0 {
+            let (node, kid) = (path[up - 1], path[up]);
+            if node.kind == "unary_expression" || node.kind == "pointer_expression" {
+                let text = self.text.get(node.start..kid.start).unwrap_or_default();
+                if text.trim() == "&" {
+                    return of(Does::MayChange, String::new());
+                }
+                if text.trim() != "*" {
+                    break;
+                }
+            }
+            if !access(node) {
+                break;
+            }
+            if has(&node.kind, &["field_", "member_", "selector_", "attribute", "subscript", "index_"]) && !matches!(kid.field, Some("field" | "property" | "attribute" | "name")) {
+                // (`list[status]`: only read, to find something)
+                let first = node.kids.iter().find(|kid| kid.named).is_some_and(|first| first.start == kid.start);
+                if !first {
+                    break;
+                }
+                inner = true;
+            }
+            up -= 1;
+        }
+        let whole = path[up];
+        if up == 0 {
+            return of(Does::Reads, String::new());
+        }
+        let (node, kid) = (path[up - 1], path[up]);
+        let right = |node: &Tree| node.field("right").or_else(|| node.field("value")).map(|value| self.squeezed(value)).unwrap_or_default();
+        let first = node.kids.iter().find(|kid| kid.named).is_some_and(|first| first.start == kid.start);
+        if has(&node.kind, &["assignment", "assign"]) && (kid.field == Some("left") || kid.field.is_none() && first) {
+            let sign = node.field("operator").map(|it| self.squeezed(it)).or_else(|| node.kids.iter().find(|kid| !kid.named).map(|it| self.squeezed(it))).unwrap_or_default();
+            let more = has(&node.kind, &["augmented", "compound"]) || sign.len() > 1 && sign != ":=";
+            let value = right(node);
+            let does = if more || inner { Does::Changes } else { Does::Set };
+            return of(does, if more { format!("{sign} {value}") } else { format!("= {value}") });
+        }
+        if has(&node.kind, &["update_expression", "inc_statement", "dec_statement"]) {
+            return of(Does::Changes, self.squeezed(node));
+        }
+        if node.kind.starts_with("reference_expression") && node.kids.iter().any(|kid| kid.kind.contains("mutable")) {
+            return of(Does::MayChange, String::new());
+        }
+        if has(&node.kind, &["call", "invocation"]) && matches!(kid.field, Some("function" | "object")) && inner {
+            return of(Does::MayChange, self.squeezed(node));
+        }
+        // `Row { status: x }`
+        let mut key = up;
+        while key > 1 && has(&path[key - 1].kind, &["literal_element", "designator"]) {
+            key -= 1;
+        }
+        let (pair, own) = (path[key - 1], path[key]);
+        if has(&pair.kind, &["shorthand_field_initializer", "shorthand_property_identifier"]) || own.kind == "shorthand_property_identifier" {
+            return of(Does::Born, String::new());
+        }
+        if has(&pair.kind, &["field_initializer", "keyed_element", "initializer_pair", "keyword_argument"]) || pair.kind == "pair" {
+            let first = pair.kids.iter().find(|kid| kid.named).is_some_and(|first| first.start == own.start);
+            if first {
+                return of(Does::Born, pair.kids.iter().rev().find(|kid| kid.named).filter(|value| value.start != own.start).map(|value| format!("= {}", self.squeezed(value))).unwrap_or_default());
+            }
+        }
+        if has(&node.kind, &["field_declaration", "declarator", "var_spec", "const_spec", "static_item", "const_item", "property_signature", "public_field", "field_definition", "variable_declaration", "short_var", "let_declaration", "required_parameter", "parameter"])
+            && matches!(kid.field, Some("name" | "declarator" | "pattern" | "left")) {
+            let value = right(node);
+            return of(Does::Declares, if value.is_empty() { value } else { format!("= {value}") });
+        }
+        // what it is read for: up to the statement
+        let mut direct = true;
+        let mut on = None;
+        for up in (0..up).rev() {
+            let (node, kid) = (path[up], path[up + 1]);
+            if node.is_function() || has(&node.kind, &["block", "body"]) && !node.kind.contains("literal") {
+                break;
+            }
+            // (what an arm gives isn't what it is chosen by)
+            let choice = has(&node.kind, &["switch", "match", "case"]) && matches!(kid.field, Some("value" | "condition" | "subject")) && !(node.kind == "match_arm" && kid.field == Some("value"));
+            if kid.field == Some("condition") || choice || node.kind.contains("match_pattern") {
+                return Some(Use { does: Does::Decides, value: self.squeezed(kid), on });
+            }
+            if on.is_some() {
+                continue;
+            }
+            if has(&node.kind, &["assignment", "assign", "short_var"]) && kid.field == Some("right") {
+                let to = node.field("left")?;
+                on = Some((if direct { format!("copied into {}", self.squeezed(to)) } else { format!("goes into {}", self.squeezed(to)) }, Self::last_name(to)));
+            } else if has(&node.kind, &["declarator", "let_declaration", "var_spec", "local_variable"]) && matches!(kid.field, Some("value" | "initializer")) || node.kind == "let_declaration" && kid.field == Some("value") {
+                let to = node.field("name").or_else(|| node.field("pattern")).or_else(|| node.field("declarator"))?;
+                on = Some((format!("{} {}", if direct { "copied into" } else { "goes into" }, self.squeezed(to)), Self::last_name(to)));
+            } else if has(&node.kind, &["field_initializer", "keyed_element", "initializer_pair", "keyword_argument"]) || node.kind == "pair" {
+                let to = node.kids.iter().find(|kid| kid.named)?;
+                if to.start != kid.start {
+                    on = Some((format!("{} {}", if direct { "copied into" } else { "goes into" }, self.squeezed(to)), Self::last_name(to)));
+                }
+            } else if node.kind.contains("return") {
+                on = Some((if direct { "handed back".into() } else { "goes into what is handed back".into() }, None));
+            } else if has(&node.kind, &["argument"]) {
+                if let Some(call) = up.checked_sub(1).map(|up| path[up]) {
+                    let name = call.field("function").or_else(|| call.field("name")).or_else(|| call.field("macro")).or_else(|| call.field("constructor"));
+                    if let Some(name) = name {
+                        // (`Some(x)`, `int(x)` hand it on as it is)
+                        on = Some((format!("given to {}", self.squeezed(name).chars().take(40).collect::<String>()), None));
+                    }
+                }
+            } else if !has(&node.kind, &["expression_list", "parenthesized", "reference", "literal_element", "await", "try_expression", "as_expression", "type_cast", "unary", "pointer"]) {
+                direct = false;
+            }
+        }
+        let _ = whole;
+        Some(Use { does: Does::Reads, value: String::new(), on })
+    }
 }

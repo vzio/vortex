@@ -57,8 +57,12 @@ mod find;
 mod index;
 mod index_paint;
 mod marks;
+#[path = "screen/design/grown.rs"]
+mod grown;
 #[path = "screen/design/look.rs"]
 mod look;
+#[path = "screen/design/list.rs"]
+mod list;
 #[allow(dead_code)]
 #[path = "screen/design/page.rs"]
 mod page;
@@ -216,6 +220,9 @@ pub struct Codex {
     /// ROUGH: the code beside the list.
     beside: beside::Beside,
     said: said::Said,
+    /// ROUGH: the page of a function or a field.
+    grown: grown::Grown,
+    list: list::List,
     inks: page::Inks,
 }
 
@@ -266,6 +273,8 @@ impl Codex {
             arrived: true,
             beside: Default::default(),
             said: Default::default(),
+            grown: Default::default(),
+            list: Default::default(),
             inks: Default::default(),
         }
     }
@@ -414,6 +423,9 @@ impl Codex {
             Target::Place { file, at } => match model.file(&file) {
                 Some(id) => {
                     self.cursor_at = Some((id, Sought::At(at)));
+                    // on a function: into it, at that line
+                    self.list.deep = Some((id, at.0 as usize, Some(at.0 as usize)));
+                    self.list.column = at.1 as usize;
                     place(id, id)
                 }
                 None => place(Model::ROOT, Model::ROOT),
@@ -588,6 +600,11 @@ impl Codex {
             }
             if !self.expanded {
                 let info = self.update_index(session, editor, width, height)?;
+                let wanted = self.wanted(session.model.as_ref()?);
+                self.grown.read(session, editor, wanted);
+                if self.grown.missed {
+                    self.list.deep = None;
+                }
                 let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
                 let mut header = map.graph.path(Self::index_id(map, model, self.place.focus));
                 if header.is_empty() {
@@ -708,9 +725,25 @@ impl Codex {
                 theme.get("ui.text"),
             );
         };
+        if self.list.finding {
+            self.grown.page = None;
+        } else if !self.expanded && self.grown.is_on() {
+            let x = self.index().and_then(|index| index.middle()).map_or(0, |column| column.x);
+            self.update_grown(editor, width, height, x);
+        }
         if !self.expanded {
-            self.paint_index(&theme, area, height, surface);
-            self.paint_marks(editor, area, height, surface);
+            if self.grown.page.is_some() {
+                let crumbs = Rect { width: self.grown.left as u16, ..area };
+                self.paint_index(&theme, crumbs, height, surface);
+                if let Some(page) = &self.grown.page {
+                    page.paint(&theme, area, height, surface);
+                }
+                info_line(surface);
+                return;
+            }
+            if let Some(page) = &self.list.page {
+                page.paint(&theme, area, height, surface);
+            }
             if let Some(page) = &self.beside.page {
                 page.paint(&theme, area, height, surface);
             }
@@ -1156,6 +1189,12 @@ impl Codex {
             return KeyResult::Ignored;
         }
         if !self.expanded {
+            if let Some(result) = self.find_key(key, cx.editor) {
+                return result;
+            }
+            if let Some(result) = self.grown_key(key) {
+                return result;
+            }
             if let Some(result) = self.index_key(key, cx) {
                 return result;
             }
@@ -1179,6 +1218,10 @@ impl Codex {
                 return KeyResult::Consumed;
             }
             // (`/` searches everywhere else)
+            KeyCode::Char('s' | '/') if !self.expanded => {
+                self.start_find();
+                return KeyResult::Consumed;
+            }
             KeyCode::Char('s' | '/') => {
                 self.search_prompt(cx);
                 return KeyResult::Consumed;
@@ -1382,19 +1425,18 @@ pub fn help(expanded: bool) -> KeyHelp {
         false => (
             "the Index",
             vec![
-                ("j k", "down, up; also gg ge C-f C-b"),
-                ("C-d C-u", "on a symbol: its code down, up"),
-                ("u d", "on a function: who calls it, what it calls"),
-                ("Tab", "the next section of the list"),
-                ("h l", "up a level; into the item under the cursor"),
-                ("", "a function: who calls it, what it calls"),
-                ("Enter", "open the file or the symbol in the editor"),
-                ("", "an entry of a section: go there (ga comes back)"),
-                ("", "a package: into it; a reference: the editor there"),
-                ("0-9", "the item with that number in its section"),
-                ("m", "the minimap on, off"),
-                ("space E L", "the item in the file tree; the file's commits"),
-                ("Esc", "drop the number; up a level; out at the top"),
+                ("j k", "down, up; also gg ge C-f C-b; 0-9 by number"),
+                ("l", "into it: folder, file, function, field"),
+                ("h", "back out, one step"),
+                ("u d", "on a function: who calls it, what it does"),
+                ("Enter", "open it in the editor, at that line"),
+                ("C-d C-u", "the code beside the list: down, up"),
+                ("Tab", "the next section"),
+                ("", "on the page of a function or a field:"),
+                ("l", "▸ unfolds it here, a call too; › goes there"),
+                ("d", "on a call: to the page of what it calls"),
+                ("z", "unfold every step, fold them again"),
+                ("Esc", "back; out at the top"),
             ],
         ),
         true => (
@@ -1420,7 +1462,7 @@ pub fn help(expanded: bool) -> KeyHelp {
             (
                 "find and go",
                 vec![
-                    ("s", "find a file or a symbol by name or path"),
+                    ("s", "find words in names, comments and code"),
                     ("ga", "back to the last place"),
                     ("e", other),
                     ("a", "the Archive: the history of the repository"),

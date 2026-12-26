@@ -82,11 +82,28 @@ impl Beside {
         self.hit.as_ref()
     }
 
+    pub fn top(&mut self, down: usize) {
+        self.down = down;
+        self.of = None;
+    }
+
+    /// How far down a text of `lines` is, in `rows`.
+    pub fn rest(&mut self, lines: usize, rows: usize) -> usize {
+        self.rows = rows;
+        self.down = self.down.min(lines.saturating_sub(rows));
+        self.down
+    }
+
     /// The code half a page down or up.
     pub fn roll(&mut self, down: bool) {
         let by = (self.rows / 2).max(1);
         self.down = if down { self.down + by } else { self.down.saturating_sub(by) };
     }
+}
+
+/// What has no code of its own.
+fn hit_free(model: &Model, id: NodeId) -> bool {
+    matches!(model.node(id).kind, NodeKind::Repo | NodeKind::Folder | NodeKind::Dependency | NodeKind::File { .. })
 }
 
 fn comment(line: &str) -> bool {
@@ -180,7 +197,7 @@ impl Codex {
         self.beside.hit = None;
         self.beside.on = None;
         let Some((_, _, index)) = &self.index else { return };
-        let (Some(room), Some(map), Some(model)) = (index.code, &session.map, &session.model) else { return };
+        let (Some(room), Some(map), Some(model)) = (self.list.room, &session.map, &session.model) else { return };
         let Some(column) = index.middle() else { return };
         let focus = Self::alive(model, self.place.focus);
         if let Some((of, kind)) = self.beside.want {
@@ -202,7 +219,10 @@ impl Codex {
         let kind = on.and_then(|(at, _)| column.sections.get(at)).map(|section| section.kind);
         // the item, else the function that the level is of
         let id = on.and_then(|(_, id)| map.to_model.get(&id).copied()).unwrap_or(focus);
-        let (x, wide, high) = (room.x as usize + 1, (room.w.max(2) - 1) as usize, room.h.max(1) as usize);
+        if hit_free(model, id) && kind != Some(SectionKind::References) && column.marked.and_then(|entry| column.text(entry)).is_none() {
+            return;
+        }
+        let (x, wide, high) = (room.x as usize + 1, (room.width.max(2) - 1) as usize, room.height.max(1) as usize);
         let rows = high - 1;
         let mut page = Page::default();
         // the pieces of files to show: from, to (from 0)

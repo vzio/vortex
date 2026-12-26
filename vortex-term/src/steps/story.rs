@@ -72,6 +72,11 @@ pub struct Row {
     pub hidden: usize,
     /// Small steps after it that have no row.
     pub passed: usize,
+    /// What `l` opens here, and whether it is open.
+    pub key: Option<(usize, usize)>,
+    pub open: bool,
+    /// Where the name of what it calls is.
+    pub name_at: usize,
 }
 
 struct Item<'a> {
@@ -106,6 +111,8 @@ struct Teller<'a> {
     /// Names that are handed back.
     returned: HashSet<String>,
     text: &'a str,
+    /// For the folded steps: nothing is interpreted, only quoted.
+    each: bool,
 }
 
 fn words(text: &str) -> HashSet<String> {
@@ -128,7 +135,10 @@ fn call(text: &str, name: &str, to: usize) -> String {
     if text.chars().count() <= to {
         return text.to_string();
     }
-    let open = text.find(&format!("{name}(")).map(|at| at + name.len());
+    // (the last of a chain: `a.on(x).on(y)` is the second `on`)
+    let whole = format!("{name}(");
+    let outer = |at: &usize| text[..*at].chars().fold(0i32, |deep, c| match c { '(' | '[' | '{' => deep + 1, ')' | ']' | '}' => deep - 1, _ => deep }) == 0;
+    let open = text.match_indices(&whole).map(|(at, _)| at).filter(outer).last().or_else(|| text.find(&whole)).map(|at| at + name.len());
     let Some(open) = open else { return cut(text, to) };
     let mut whom = text[..open].to_string();
     if whom.chars().count() + 4 > to || whom.contains(['(', '{', '\n']) {
@@ -208,7 +218,7 @@ impl<'a> Teller<'a> {
                 continue;
             }
             // said by the text of the step around it
-            if step.parts.is_empty() && steps[at..].iter().take_while(|next| next.head.0 <= step.end + 4000).any(|next| next.head.0 <= step.start && step.end <= next.head.1 && (next.kind != Kind::Call || next.start < step.start)) {
+            if step.parts.is_empty() && steps[at..].iter().take_while(|next| next.head.0 <= step.end + 4000).any(|next| next.head.0 <= step.start && step.end <= next.head.1 && next.kind != Kind::Fail && (next.kind != Kind::Call || next.start < step.start || self.each && next.start == step.start && next.end > step.end)) {
                 inner.push(step);
                 continue;
             }
@@ -258,7 +268,25 @@ impl<'a> Teller<'a> {
                         let simple = !next.text.contains("&&") && !next.text.contains("||") && !next.text.contains(" or ") && !next.text.contains(" and ");
                         let body = &next.parts[0].steps;
                         let told = body.iter().any(|step| tested.iter().any(|name| words(&step.text).contains(*name)));
-                        if simple && !tested.is_empty() && told {
+                        if self.each {
+                            // what the check leads to, in its own words
+                            let own = body.iter().any(|step| !step.parts.is_empty() || step.kind == Kind::Call && self.world.defined.contains(&step.name));
+                            if let (false, true, false, 2..=4, Some(Kind::Exit)) = (tested.is_empty(), next.said.is_empty(), own, body.len(), body.last().map(|step| step.kind)) {
+                                // (more than leaving: how much more; the text is beside it)
+                                let word = body[body.len() - 1].text.split([' ', ';']).next().unwrap_or_default();
+                                let quoted = format!(" · if {} → {word} +{}", next.text, body.len() - 1);
+                                if quoted.chars().count() <= 40 {
+                                    item.after = quoted;
+                                    at += 1;
+                                }
+                            } else if let (false, true, [only]) = (tested.is_empty(), next.said.is_empty(), body.as_slice()) {
+                                let quoted = format!(" · if {} → {}", next.text, only.text);
+                                if only.kind == Kind::Exit && quoted.chars().count() <= 44 {
+                                    item.after = quoted;
+                                    at += 1;
+                                }
+                            }
+                        } else if simple && !tested.is_empty() && told {
                             item.after = " · can fail".into();
                             item.swallowed += count(body) - 1;
                             at += 1;
@@ -310,7 +338,7 @@ impl<'a> Teller<'a> {
                     }
                 }
                 Kind::Cases => {
-                    item.text = if step.text.is_empty() { "one of".into() } else { format!("which {}?", step.text) };
+                    item.text = if step.text.is_empty() { "one of".into() } else { if step.text == "is compiled" { "by how it is compiled".into() } else { format!("which {}?", step.text) } };
                     if !step.into.is_empty() {
                         item.text = format!("{}: {}", step.into.join(", "), item.text);
                     }
@@ -366,6 +394,7 @@ impl Item<'_> {
             }
             Kind::Write | Kind::Local => {
                 let value = self.step.text.split_once('=').map_or("", |(_, value)| value.trim());
+                if self.step.into.is_empty() && self.step.kind == Kind::Local { return cut(&self.step.text, 34) }
                 if value.is_empty() || value.chars().count() < 30 { cut(&self.step.text, 38) } else { format!("sets {}", cut(&self.step.name, 24)) }
             }
             Kind::Exit => cut(&self.step.text, 34),
@@ -388,6 +417,8 @@ struct Layout<'a> {
     rows: Vec<Row>,
     small: usize,
     before: usize,
+    /// Every step on a row of its own.
+    each: bool,
     _text: &'a str,
 }
 
@@ -398,15 +429,40 @@ fn sure_exit<'b>(items: &[&'b Item<'_>]) -> Option<&'b str> {
     if last.leaves {
         return Some(&last.step.text);
     }
-    let all = last.step.kind == Kind::If && last.branches.len() > 1 && last.branches.last().is_some_and(|branch| branch.head == "else")
+    let whole = match last.step.kind {
+        Kind::If => last.branches.len() > 1 && last.branches.last().is_some_and(|branch| branch.head == "else"),
+        // (one that may fit nothing has no last word)
+        Kind::Cases => !last.step.falls && !last.branches.is_empty(),
+        _ => false,
+    };
+    let all = whole
         && last.branches.iter().all(|branch| sure_exit(&branch.items.iter().collect::<Vec<_>>()).is_some());
     all.then_some("leaves")
 }
 
-fn inline<'b, 'a: 'b>(items: impl IntoIterator<Item = &'b Item<'a>>, room: usize) -> (String, usize) {
-    fn gather<'b, 'a: 'b>(items: impl IntoIterator<Item = &'b Item<'a>>, maybe: bool, out: &mut Vec<(String, f32, bool, usize)>) {
+/// Whether its steps run at another time.
+fn later_only(item: &Item) -> bool {
+    matches!(item.step.kind, Kind::Later | Kind::Call)
+}
+
+/// Whether something in there may leave.
+fn exits(items: &[Item]) -> bool {
+    items.iter().any(|item| item.leaves || !later_only(item) && item.branches.iter().any(|branch| exits(&branch.items)))
+}
+
+/// Whether something in there hands its failure on.
+fn fail(items: &[&Item]) -> bool {
+    items.iter().any(|item| !item.after.is_empty() || !later_only(item) && item.branches.iter().any(|branch| fail(&branch.items.iter().collect::<Vec<_>>())))
+}
+
+fn inline<'b, 'a: 'b>(items: impl IntoIterator<Item = &'b Item<'a>>, room: usize, later: bool) -> (String, usize) {
+    fn gather<'b, 'a: 'b>(items: impl IntoIterator<Item = &'b Item<'a>>, maybe: bool, later: bool, out: &mut Vec<(String, f32, bool, usize)>) {
+        let mut maybe = maybe;
+        let mut taken: &[String] = &[];
         for item in items {
             let own = item.short();
+            // (a function handed on leaves only itself)
+            let own = if later && item.leaves { String::new() } else { own };
             // (what a branch is worth says nothing without its condition)
             let worth = maybe && item.step.kind == Kind::Local && item.step.into.is_empty();
             if !own.is_empty() && !worth {
@@ -417,15 +473,24 @@ fn inline<'b, 'a: 'b>(items: impl IntoIterator<Item = &'b Item<'a>>, room: usize
             let sure = matches!(item.step.kind, Kind::Try);
             for (number, branch) in item.branches.iter().enumerate() {
                 let runs = item.step.kind == Kind::Later && !item.step.text.is_empty();
-                gather(branch.items.iter().collect::<Vec<_>>(), maybe || !(sure && number == 0 || runs), out);
+                gather(branch.items.iter().collect::<Vec<_>>(), maybe || !(sure && number == 0 || runs), later || matches!(item.step.kind, Kind::Later | Kind::Call), out);
             }
             out.extend(item.inner.iter().map(|_| (String::new(), 0.0, maybe, 1)));
+            // (past a way out nothing is certain; that a call before it may fail goes without saying)
+            let asks = item.step.kind == Kind::If && taken.iter().any(|name| words(&item.step.text).contains(name));
+            if !later_only(item) && !asks && item.branches.iter().any(|branch| exits(&branch.items)) {
+                maybe = true;
+            }
+            taken = &item.step.into;
         }
     }
     let items: Vec<&Item> = items.into_iter().collect();
-    let sure = sure_exit(&items);
+    let sure = if later { None } else { sure_exit(&items) };
+    // (another way out before the last one: which it is, isn't said)
+    let sure = sure.map(|text| if items[..items.len() - 1].iter().any(|item| !later_only(item) && item.branches.iter().any(|branch| exits(&branch.items))) { "leaves" } else { text });
+    let fails = !later && sure.is_none() && fail(&items);
     let mut all = Vec::new();
-    gather(items.iter().copied().collect::<Vec<_>>(), false, &mut all);
+    gather(items.iter().copied().collect::<Vec<_>>(), false, later, &mut all);
     let total: usize = all.iter().map(|(_, _, _, count)| count).sum();
     let leaves = |text: &str| ["return", "throw", "raise", "break", "continue", "goto", "leaves"].iter().any(|word| text.starts_with(word));
     // whether a branch leaves is never left out: first, whatever else has room
@@ -438,6 +503,7 @@ fn inline<'b, 'a: 'b>(items: impl IntoIterator<Item = &'b Item<'a>>, room: usize
     });
     let tail = match (certain, possible) {
         (Some(None), _) => "leaves",
+        (None, None) if fails => "can fail",
         _ => "",
     };
     let say = |taken: &[usize], short: bool| {
@@ -476,9 +542,36 @@ fn inline<'b, 'a: 'b>(items: impl IntoIterator<Item = &'b Item<'a>>, room: usize
     (say(&taken, short), total.saturating_sub(said))
 }
 
+/// Whether two arms are written alike.
+fn same(a: &[Item], b: &[Item]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.step.kind == b.step.kind && a.step.text == b.step.text
+        && a.branches.len() == b.branches.len() && a.branches.iter().zip(&b.branches).all(|(a, b)| a.head == b.head && same(&a.items, &b.items)))
+}
+
+/// Without its middle: a condition may turn round at its end.
+fn middle(text: &str, to: usize) -> String {
+    let long = text.chars().count();
+    if long <= to || to < 20 {
+        return cut(text, to);
+    }
+    let end = to / 3;
+    // (from where a word begins: half of `!x` says the opposite)
+    let tail: String = text.chars().skip(long - end).collect();
+    let tail = tail.find(' ').map_or("", |at| &tail[at..]);
+    let end = tail.chars().count();
+    text.chars().take(to - end - 1).collect::<String>() + "…" + tail
+}
+
 impl Layout<'_> {
     fn row(&mut self, depth: usize, bits: Vec<(String, Ink)>, item: &Item, at: usize, hidden: usize) {
-        self.rows.push(Row { depth, bits, at, line: item.step.line, hidden, passed: 0 });
+        self.rows.push(Row { depth, bits, at, line: item.step.line, hidden, passed: 0, key: None, open: false, name_at: if item.branches.is_empty() && item.step.kind == Kind::Call { item.step.name_at } else { 0 } });
+    }
+
+    /// The last row opens and shuts this branch.
+    fn keyed(&mut self, key: (usize, usize), open: bool) {
+        if let Some(row) = self.rows.last_mut() {
+            (row.key, row.open) = (Some(key), open);
+        }
     }
 
     fn lay(&mut self, items: &[Item], depth: usize, least: f32) {
@@ -509,7 +602,7 @@ impl Layout<'_> {
                 let same = |next: &&Item| next.branches.is_empty() && next.step.kind == item.step.kind && next.weight >= least && next.step.said.is_empty() && matches!(item.step.kind, Kind::Write | Kind::Call);
                 let many = items[at..].iter().take_while(same).count() + 1;
                 let alike = if item.step.kind == Kind::Call { items[at..].iter().take_while(same).take_while(|next| next.step.name == item.step.name).count() + 1 } else { many };
-                if alike > 2 {
+                if alike > 2 && !self.each {
                     let names: Vec<String> = items[at - 1..at - 1 + alike].iter().map(|item| if item.step.kind == Kind::Write { item.step.name.clone() } else {
                         item.step.text.split_once('(').map_or(String::new(), |(_, given)| given.trim_end_matches(')').split(',').next().unwrap_or_default().to_string())
                     }).collect();
@@ -549,7 +642,7 @@ impl Layout<'_> {
         }
         if let Some(first) = dropped.first() {
             let room = self.width.saturating_sub(depth * 2 + 12);
-            let (body, hidden) = inline(dropped.iter().copied(), room);
+            let (body, hidden) = inline(dropped.iter().copied(), room, false);
             let tail = if hidden == 0 { String::new() } else { format!("  +{hidden}") };
             self.row(depth, vec![("in between: ".into(), Ink::Word), (body, Ink::Text), (tail, Ink::Dim)], first, first.step.start, hidden);
         }
@@ -576,8 +669,11 @@ impl Layout<'_> {
             let mut head = branch.head.clone();
             if item.step.kind == Kind::Call {
                 head = format!("{}{}{}", item.before, &item.text[..item.text.len() - item.step.text.len()], call(&item.step.text, &item.step.name, room * 2 / 3));
+                if at == 1 && !item.after.is_empty() {
+                    head = middle(&head, room.saturating_sub(item.after.chars().count())) + item.after.as_str();
+                }
                 if at > 1 {
-                    head = "and given".into();
+                    head = if branch.head.is_empty() { "and given another function".into() } else { format!("and given {}", branch.head) };
                 }
             }
             if item.step.kind == Kind::Later {
@@ -590,7 +686,9 @@ impl Layout<'_> {
             }
             let start = branch.items.first().map_or(item.step.start, |first| if at > 1 { first.step.start } else { item.step.start });
             if self.open.contains(&branch.key) {
-                self.row(depth, vec![(cut(&head, room), Ink::Word)], item, start, 0);
+                let mark = if later_only(item) { " → later:" } else { "" };
+                self.row(depth, vec![(middle(&head, room.saturating_sub(mark.len())), Ink::Word), (mark.into(), Ink::Dim)], item, start, 0);
+                self.keyed(branch.key, true);
                 self.lay(&branch.items, depth + 1, self.leasts.get(&branch.key).copied().unwrap_or(self.least));
                 continue;
             }
@@ -598,7 +696,11 @@ impl Layout<'_> {
             // arms that do the same
             let falls = falls || item.step.falls && branch.items.is_empty() && at < item.branches.len();
             let long = head.chars().count();
-            let (body, hidden) = inline(&branch.items, room.saturating_sub(long.min(room * 3 / 5) + 3));
+            let later = matches!(item.step.kind, Kind::Later | Kind::Call);
+            let (mut body, hidden) = inline(&branch.items, room.saturating_sub(long.min(room * 3 / 5) + 3 + if later { 7 } else { 0 }), later);
+            if later && !body.is_empty() {
+                body = format!("later: {body}");
+            }
             if item.step.kind == Kind::Cases {
                 let mut heads = vec![head.clone()];
                 if falls && branch.items.is_empty() {
@@ -610,8 +712,8 @@ impl Layout<'_> {
                     continue;
                 }
                 while let Some(next) = item.branches.get(at).filter(|next| !self.open.contains(&next.key)) {
-                    let other = inline(&next.items, room.saturating_sub(long.min(room * 3 / 5) + 3));
-                    if other != (body.clone(), hidden) {
+                    let other = inline(&next.items, room.saturating_sub(long.min(room * 3 / 5) + 3), false);
+                    if other != (body.clone(), hidden) || self.each && !same(&next.items, &branch.items) {
                         break;
                     }
                     heads.push(next.head.clone());
@@ -620,7 +722,7 @@ impl Layout<'_> {
                 head = heads.join(", ");
             }
             if branch.items.is_empty() {
-                self.row(depth, vec![(cut(&head, room), Ink::Word), ("  (empty)".into(), Ink::Dim)], item, start, 0);
+                self.row(depth, vec![(middle(&head, room), Ink::Word), ("  (empty)".into(), Ink::Dim)], item, start, 0);
                 continue;
             }
             let mut tail = if hidden == 0 { String::new() } else { format!("  +{hidden}") };
@@ -630,22 +732,28 @@ impl Layout<'_> {
             // no room beside the condition: under it
             let little = branch.items.iter().map(Item::size).sum::<usize>() <= 4;
             if (body.is_empty() || hidden > 0 && little) && long > room / 3 {
-                let (body, hidden) = inline(&branch.items, room.saturating_sub(6));
+                let (body, hidden) = inline(&branch.items, room.saturating_sub(if later { 13 } else { 6 }), later);
                 if !body.is_empty() {
-                    self.row(depth, vec![(cut(&head, room), Ink::Word)], item, start, 0);
+                    self.row(depth, vec![(middle(&head, room), Ink::Word)], item, start, 0);
+                    self.keyed(branch.key, false);
                     let tail = if hidden == 0 { String::new() } else { format!("  +{hidden}") };
-                    self.row(depth + 1, vec![("→ ".into(), Ink::Dim), (body, Ink::Text), (tail, Ink::Dim)], item, start, hidden);
+                    self.row(depth + 1, vec![(if later { "→ later: " } else { "→ " }.into(), Ink::Dim), (body, Ink::Text), (tail, Ink::Dim)], item, start, hidden);
                     continue;
                 }
             }
             let space = room.saturating_sub(body.chars().count() + tail.chars().count() + if body.is_empty() { 0 } else { 3 });
-            let mut bits = vec![(cut(&head, space.max(room * 2 / 5)), Ink::Word)];
+            let mut bits = vec![(middle(&head, space.max(room * 2 / 5)), Ink::Word)];
+            let body_none = body.is_empty();
             if !body.is_empty() {
                 bits.push((" → ".into(), Ink::Dim));
                 bits.push((body, Ink::Text));
             }
+            if later && body_none {
+                bits.push((" → later:".into(), Ink::Dim));
+            }
             bits.push((tail, Ink::Dim));
             self.row(depth, bits, item, start, hidden);
+            self.keyed(branch.key, false);
         }
     }
 }
@@ -671,13 +779,13 @@ pub fn tell(file: &File, func: &Func, world: &World, width: usize) -> (Vec<Row>,
     born(&func.steps, &mut names);
     names.remove("self");
     names.remove("this");
-    let mut teller = Teller { world, born: names, needed: Vec::new(), returned: HashSet::new(), text: &file.text };
+    let mut teller = Teller { world, born: names, needed: Vec::new(), returned: HashSet::new(), text: &file.text, each: false };
     teller.needs(&func.steps);
     let items = teller.items(&func.steps, true);
     let _ = teller.text;
     let most = budget(func.last - func.line + 1);
     let lay = |open: &HashSet<(usize, usize)>, caps: &HashMap<usize, usize>, leasts: &HashMap<(usize, usize), f32>, least: f32| {
-        let mut layout = Layout { caps: caps.clone(), leasts: leasts.clone(), open: open.clone(), width, least, rows: Vec::new(), small: 0, before: 0, _text: &file.text };
+        let mut layout = Layout { caps: caps.clone(), leasts: leasts.clone(), open: open.clone(), width, least, rows: Vec::new(), small: 0, before: 0, each: false, _text: &file.text };
         layout.lay(&items, 0, least);
         (layout.rows, layout.small)
     };
@@ -713,7 +821,7 @@ pub fn tell(file: &File, func: &Func, world: &World, width: usize) -> (Vec<Row>,
         let mut all = Vec::new();
         each(&items, &open, 0, &mut all);
         let next = all.into_iter().filter(|(branch, ..)| !open.contains(&branch.key) && !shut.contains(&branch.key)).map(|(branch, kind, depth)| {
-            let left = inline(&branch.items, width.saturating_sub(depth * 2 + branch.head.chars().count().min(30) + 3)).1;
+            let left = inline(&branch.items, width.saturating_sub(depth * 2 + branch.head.chars().count().min(30) + 3), false).1;
             let worth: f32 = branch.items.iter().map(|item| if item.weight >= LEAST { item.weight * (item.size() as f32).sqrt() } else { 0.0 }).sum::<f32>();
             let worth = if kind == Kind::Try { worth * 9.0 } else { worth / (1.0 + depth as f32 * 0.5) };
             (branch.key, if left == 0 { 0.0 } else { worth })
@@ -778,6 +886,47 @@ pub fn tell(file: &File, func: &Func, world: &World, width: usize) -> (Vec<Row>,
         told = lay(&open, &caps, &leasts, 0.9);
     }
     told
+}
+
+/// Everything the function does, folded: every step of the first level has its row, a branch is
+/// one row until it is opened. With `rows`, the levels that fit in as many are open.
+pub fn folded(file: &File, func: &Func, world: &World, width: usize, opened: &mut HashSet<(usize, usize)>, rows: Option<usize>) -> Vec<Row> {
+    let signature = file.text.get(func.start..func.steps.first().map_or(func.end, |step| step.start)).unwrap_or_default();
+    let mut names = words(signature.split('{').next().unwrap_or(signature));
+    born(&func.steps, &mut names);
+    names.remove("self");
+    names.remove("this");
+    let mut teller = Teller { world, born: names, needed: Vec::new(), returned: HashSet::new(), text: &file.text, each: true };
+    teller.needs(&func.steps);
+    let items = teller.items(&func.steps, true);
+    let lay = |open: &HashSet<(usize, usize)>| {
+        let mut layout = Layout { caps: HashMap::new(), leasts: HashMap::new(), open: open.clone(), width, least: 0.0, rows: Vec::new(), small: 0, before: 0, each: true, _text: &file.text };
+        layout.lay(&items, 0, 0.0);
+        layout.rows
+    };
+    // the branches down to a level; a `try` is none
+    fn level(items: &[Item], deep: usize, out: &mut HashSet<(usize, usize)>) {
+        for item in items {
+            for (at, branch) in item.branches.iter().enumerate() {
+                let plain = item.step.kind == Kind::Try && at == 0;
+                if plain || deep > 0 {
+                    out.insert(branch.key);
+                    level(&branch.items, if plain { deep } else { deep - 1 }, out);
+                }
+            }
+        }
+    }
+    if let Some(most) = rows {
+        for deep in 0..12 {
+            let mut next = HashSet::new();
+            level(&items, deep, &mut next);
+            if deep > 0 && lay(&next).len() > most {
+                break;
+            }
+            *opened = next;
+        }
+    }
+    lay(opened)
 }
 
 /// Every step, each on its row.

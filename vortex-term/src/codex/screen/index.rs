@@ -45,6 +45,7 @@ use vortex_codex::model::{
     History, Incomplete, Load, Model, Node, NodeId, NodeKind, RelatedState, Relation,
 };
 use vortex_codex_layout::index::{self as layout, Index, IndexView, Role};
+use super::look::Hit;
 use vortex_codex_layout::minimap::{self, Minimap, MinimapView};
 use vortex_codex_layout::sections::{self, Section, SectionKind, Text};
 use vortex_codex_layout::{describe, Camera, Graph, Kind, NodeId as GraphId};
@@ -460,7 +461,7 @@ impl Codex {
             let mut view = IndexView::new(focus, width, height);
             view.cursor = Some((self.place.section, cursor));
             view.scroll = self.scroll;
-            view.minimap = self.minimap;
+            view.minimap = false;
             view.code = true;
             view.on_folio = on_folio.clone();
             // the Folio documents: below the focus and the cursor's node, and what they mention
@@ -640,8 +641,8 @@ impl Codex {
 
         // the minimap, for the item the cursor is on, or a document's first diagram
         self.update_folio_map(&docs, map);
-        self.update_minimap(session, editor, version);
         self.update_beside(session, editor);
+        self.update_list(session, editor, width, height);
 
         // the order holds once the weights are in (every file's import sites counted, every
         // file's importers known) and the focus's symbols too, and a map has them all
@@ -1021,18 +1022,11 @@ impl Codex {
             // who calls the function under the cursor, what it calls: its level, at that section
             KeyCode::Char(key @ ('u' | 'd')) if self.beside.page.is_some() => {
                 self.down(cx.editor);
-                self.beside.want = Some((
-                    self.place.focus,
-                    if key == 'u' { SectionKind::Callers } else { SectionKind::Callees },
-                ));
+                self.grown.start = Some(key);
                 KeyResult::Consumed
             }
             KeyCode::Tab => {
                 self.next_section(cx.editor);
-                KeyResult::Consumed
-            }
-            KeyCode::Char('m') => {
-                self.minimap = !self.minimap;
                 KeyResult::Consumed
             }
             KeyCode::Enter => self.enter_item(cx),
@@ -1176,22 +1170,6 @@ impl Codex {
         self.go_row(editor, rows[to]);
     }
 
-    /// From a place where a name is written to the definition that it is in, among its neighbours.
-    fn to_definition(&mut self) -> bool {
-        let Some(hit) = self.beside.on.clone().filter(|hit| hit.at.is_some()) else {
-            return false;
-        };
-        self.text = None;
-        self.go(Place {
-            focus: hit.file,
-            cursor: hit.file,
-            section: 0,
-            camera: None,
-        });
-        self.cursor_at = hit.at.map(|at| (hit.file, super::Sought::At(at)));
-        true
-    }
-
     /// The first row of the next section, after the last one of the first.
     fn next_section(&mut self, editor: &Editor) {
         let Some((rows, Some(at))) = self.column(editor) else {
@@ -1207,6 +1185,9 @@ impl Codex {
     pub fn command(&mut self, name: &str, editor: &Editor) -> bool {
         if self.expanded {
             return false;
+        }
+        if self.grown.is_on() {
+            return self.grown_command(name);
         }
         if self.beside.page.is_some() {
             match name {
@@ -1245,6 +1226,13 @@ impl Codex {
 
     /// `h`: up a level, the cursor on where it was.
     fn up(&mut self, editor: &Editor) {
+        // out of a function gone into by its place: its file's level
+        if let Some((file, line, _)) = self.list.deep.take() {
+            if file == self.place.focus {
+                self.cursor_at.get_or_insert((file, super::Sought::At((line as u32, 0))));
+                return;
+            }
+        }
         let Some(parent) = session::with(editor, |session| {
             let model = session.model.as_ref()?;
             let focus = Self::alive(model, self.place.focus);
@@ -1267,8 +1255,9 @@ impl Codex {
     /// a function).
     fn down(&mut self, editor: &Editor) {
         if self.beside.hit().is_some() {
-            if self.beside.seen.is_none() {
-                self.to_definition();
+            if let Some(hit) = self.beside.on.clone() {
+                let seen = self.beside.seen.is_some();
+                self.go_hit(editor, &Hit { named: seen, ..hit });
             }
             return;
         }
@@ -1314,9 +1303,6 @@ impl Codex {
             Down,
         }
         if let Some((path, line)) = self.beside.hit().cloned() {
-            if self.beside.seen.is_none() && self.to_definition() {
-                return KeyResult::Consumed;
-            }
             return KeyResult::Open(path, Some(line));
         }
         if self.text.is_some() {

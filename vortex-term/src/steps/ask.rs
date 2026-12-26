@@ -8,7 +8,7 @@ use vortex_codex::lsp as asks;
 use vortex_core::syntax::Loader;
 use vortex_lsp::{lsp, Client, OffsetEncoding};
 
-use super::read::{squeeze, File, Func, Step};
+use super::read::{squeeze, File, Func, Step, Use};
 
 pub type Target = (Arc<File>, Arc<Func>);
 
@@ -42,7 +42,18 @@ pub enum Said {
     Users(usize, Vec<User>),
     /// (file, line, what is written there)
     Message(Vec<(Arc<File>, usize, String)>, usize),
-    Run(super::run::Run),
+    /// A field's places.
+    Life(usize, Vec<Place>, bool),
+}
+
+/// A place that names a field or a variable.
+#[derive(Clone)]
+pub struct Place {
+    pub file: Arc<File>,
+    pub func: Option<Arc<Func>>,
+    pub at: usize,
+    pub line: usize,
+    pub used: Use,
 }
 
 pub type Post = Arc<Mutex<Vec<Said>>>;
@@ -284,5 +295,70 @@ pub fn message(loader: Arc<Loader>, root: PathBuf, message: String, to: Post) {
         found.retain(|found| found.0 * 2 >= best);
         let found = found.into_iter().take(40).filter_map(|(_, _, path, line, written)| Some((Arc::new(File::read(&loader, &path)?), line, written))).collect();
         post(&to, Said::Message(found, read));
+    });
+}
+
+fn places(file: &Arc<File>, at: usize, line: usize) -> Option<Place> {
+    let used = file.used(at)?;
+    Some(Place { func: file.around(at).cloned(), file: file.clone(), at, line, used })
+}
+
+/// What happens to the field or the variable named at `name_at`.
+pub async fn life(client: Arc<Client>, loader: Arc<Loader>, root: PathBuf, id: usize, file: Arc<File>, name_at: usize, to: Post) {
+    let Ok(uri) = lsp::Url::from_file_path(&file.path) else { return };
+    let mut found = Vec::new();
+    for _ in 0..40 {
+        found = asks::references(&client, &uri, file.position(name_at)).await.unwrap_or_default();
+        if !found.is_empty() {
+            break;
+        }
+        // the server is still reading, or there is none
+        tokio::time::sleep(Duration::from_millis(700)).await;
+    }
+    found.sort_by_key(|location| (location.uri.to_string(), location.range.start));
+    let mut out: Vec<Place> = Vec::new();
+    let mut last: Option<Arc<File>> = None;
+    for location in found.iter().take(1500) {
+        let path = asks::path_of(&location.uri);
+        if !path.starts_with(&root) {
+            continue;
+        }
+        if last.as_ref().is_none_or(|file| file.path != path) {
+            last = File::read(&loader, &path).map(Arc::new);
+        }
+        let Some(file) = &last else { continue };
+        let at = byte_in(file, &client, location.range.start);
+        if !out.iter().any(|place| place.at == at && place.file.path == file.path) {
+            out.extend(places(file, at, location.range.start.line as usize));
+        }
+    }
+    post(&to, Said::Life(id, out, true));
+}
+
+/// Without a server: the places in `files` where `name` is written; who calls the function, or
+/// what happens to the field.
+pub fn written(loader: Arc<Loader>, id: usize, files: Vec<PathBuf>, name: String, own: (PathBuf, usize), field: bool, to: Post) {
+    std::thread::spawn(move || {
+        let part = |c: char| c.is_alphanumeric() || c == '_';
+        let (mut users, mut life) = (Vec::new(), Vec::new());
+        for path in files {
+            let Some(file) = File::read(&loader, &path).map(Arc::new) else { continue };
+            let mut line = 0;
+            let mut from = 0;
+            for (at, _) in file.text.match_indices(name.as_str()) {
+                line += file.text[from..at].matches('\n').count();
+                from = at;
+                if file.text[..at].chars().next_back().is_some_and(part) || file.text[at + name.len()..].chars().next().is_some_and(part) || path == own.0 && at == own.1 {
+                    continue;
+                }
+                if field {
+                    life.extend(places(&file, at, line));
+                } else if let Some(called) = file.is_called(at).filter(|called| *called) {
+                    users.push(User { func: file.around(at).cloned(), file: file.clone(), at, line, called });
+                }
+            }
+        }
+        users.sort_by_key(|user: &User| is_test(&user.file.path));
+        post(&to, if field { Said::Life(id, life, false) } else { Said::Users(id, users) });
     });
 }

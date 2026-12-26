@@ -83,6 +83,9 @@ impl Page {
                 Ink::Folder => theme.get("ui.text.directory").patch(Style::default().add_modifier(Modifier::BOLD)),
                 Ink::Heading => theme.get("markup.heading").patch(Style::default().add_modifier(Modifier::BOLD)),
                 Ink::Dim => theme.get("ui.text.inactive"),
+                Ink::Word => theme.get("keyword"),
+                Ink::Out => theme.get("keyword.control.return"),
+                Ink::Here => theme.get("function"),
                 Ink::Key => theme.get("ui.linenr"),
             };
             // (without its background: the cursor's row keeps its own)

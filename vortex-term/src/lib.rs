@@ -7,6 +7,7 @@ pub mod archive;
 pub mod args;
 pub mod builtin_actions;
 pub mod codex;
+mod steps;
 pub mod commands;
 pub mod compositor;
 pub mod config;

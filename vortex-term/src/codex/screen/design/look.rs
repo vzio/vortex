@@ -68,6 +68,40 @@ impl Words {
         });
     }
 
+    /// What has all the words; else what has the most of them (a message has what it was given
+    /// written into it), and `false`.
+    pub fn find_or_near(&self, session: &Session, query: &str) -> Option<(Vec<Hit>, bool)> {
+        let all = self.find(session, query, false)?;
+        let low = query.trim().to_lowercase();
+        let words: Vec<&str> = low.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ':' | ',' | '(' | ')')).filter(|word| word.len() > 1).take(16).collect();
+        if !all.is_empty() || words.len() < 2 {
+            return Some((all, true));
+        }
+        let model = session.model.as_ref()?;
+        let mut near: Vec<(usize, NodeId, usize)> = Vec::new();
+        for doc in self.corpus.get()? {
+            if model.node(doc.file).gone {
+                continue;
+            }
+            let best = doc.low.iter().enumerate().filter(|(_, line)| line.len() < 2000).map(|(at, line)| (words.iter().filter(|word| line.contains(**word)).map(|word| word.len()).sum::<usize>() * if doc.aside { 1 } else { 2 }, at)).max_by_key(|(score, at)| (*score, std::cmp::Reverse(*at)));
+            near.extend(best.filter(|(score, _)| *score > 0).map(|(score, at)| (score, doc.file, at)));
+        }
+        near.sort_by_key(|(score, _, at)| (std::cmp::Reverse(*score), *at));
+        let best = near.first().map_or(0, |near| near.0);
+        near.retain(|near| near.0 * 3 >= best * 2);
+        let hits = near.into_iter().take(40).filter_map(|(_, file, line)| {
+            let text = &self.corpus.get()?.iter().find(|doc| doc.file == file)?.low;
+            let mut names: Vec<_> = session.names.get(&file).into_iter().flatten().collect();
+            names.sort_by_key(|name| name.at);
+            let at = names.iter().rposition(|name| name.at.0 as usize <= line);
+            Some(match at {
+                Some(at) => Hit { file, at: Some(names[at].at), name: names[at].name.to_string(), line, from: names[at].at.0 as usize, to: names.get(at + 1).map_or(text.len(), |next| next.at.0 as usize), named: false },
+                None => Hit { file, at: None, name: model.node(file).name.clone(), line, from: 0, to: text.len(), named: false },
+            })
+        }).collect();
+        Some((hits, false))
+    }
+
     /// The definitions and files that hold all the words of `query`: by their name first, then in
     /// what they say, the best first. `None` while the files are read.
     pub fn find(&self, session: &Session, query: &str, exact: bool) -> Option<Vec<Hit>> {
@@ -84,7 +118,8 @@ impl Words {
             let path = model.path(doc.file).display().to_string();
             let in_path = mask(&path.to_lowercase());
             let file_name = model.node(doc.file).name.to_lowercase();
-            let aside = if doc.aside { 60 } else { 0 };
+            let code = matches!(model.node(doc.file).kind, vortex_codex::model::NodeKind::File { code: true, .. });
+            let aside = if doc.aside { 60 } else { 0 } + if code { 0 } else { 45 };
             if !exact && in_path == all && mask(&file_name) != 0 {
                 let whole = file_name.split('.').next() == Some(&query) || file_name == query;
                 let score = 70 + if whole { 25 } else { 0 } - path.matches('/').count() as i64 - aside;
