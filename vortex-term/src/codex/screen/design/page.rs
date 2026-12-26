@@ -62,7 +62,11 @@ impl Page {
             if y < height {
                 let style = match strong {
                     true => Style { bg: theme.codex_cursor().bg, ..Default::default() },
-                    false => Style { bg: theme.get("ui.cursorline").bg, ..Default::default() },
+                    false => {
+                        let of = |scope: &str| theme.try_get(scope).and_then(|style| style.bg);
+                        let bg = of("ui.cursorline.primary").or_else(|| of("ui.cursorline"));
+                        Style { bg: bg.or_else(|| of("ui.highlight")), ..Default::default() }
+                    }
                 };
                 for x in x..(x + w).min(area.width as usize) {
                     surface[(area.x + x as u16, area_y(y))].set_style(style);
