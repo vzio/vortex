@@ -1,0 +1,11 @@
+ana|ls|-l|/srv
+rui|cat|my\ file.txt
+eva|grep|a\*b|notes
+leo|echo|50\%|done
+ana|tar|cf|out.tar|/home/ana
+kim|find|/|-name|\*.c
+rui|sh|-c|make\ all
+eva|cp|C:\\tmp|/mnt
+leo|cd|C:\|now
+ana|rm|old\ log
+kim|echo|bye

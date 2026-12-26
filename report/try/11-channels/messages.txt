@@ -1,0 +1,86 @@
+open
+open
+open
+data 1 296
+data 0 272
+data 0 238
+window 2 252
+data 2 90
+data 0 28
+data 1 177
+window 2 200
+window 1 385
+window 0 180
+data 0 272
+window 1 105
+data 1 44
+window 0 290
+data 2 213
+window 1 94
+data 1 17
+window 0 80
+data 1 100
+window 0 117
+window 0 252
+window 1 353
+data 0 117
+window 0 276
+data 0 178
+data 0 56
+window 1 368
+window 2 119
+data 0 88
+data 2 107
+data 2 208
+data 1 34
+window 0 250
+data 1 261
+window 0 166
+data 2 47
+window 0 187
+data 1 137
+data 1 198
+window 0 280
+open
+open
+open
+data 9 20
+close 1
+data 1 10
+open
+open
+data 5 277
+data 0 253
+window 3 84
+window 0 88
+data 4 198
+window 0 400
+data 0 223
+data 4 205
+data 4 46
+window 5 219
+data 5 244
+data 4 273
+window 1 107
+window 2 55
+data 2 83
+window 2 387
+window 2 257
+window 1 159
+data 1 172
+window 0 82
+window 3 291
+window 3 370
+window 5 369
+data 2 48
+window 4 231
+data 5 298
+window 1 62
+data 1 82
+window 5 324
+window 1 293
+data 12 5
+window 9 64
+data 2 40
+close 3
+open

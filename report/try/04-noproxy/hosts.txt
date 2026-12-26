@@ -1,0 +1,15 @@
+localhost, 10.0.0.7 .intra.lan,corp.example  build.example.com,.t.co ,db1
+localhost
+wiki.intra.lan
+intra.lan
+www.example.com
+build.example.com
+eu.build.example.com
+10.0.0.7
+10.0.0.70
+mail.corp.example
+corp.example
+bank.at.co
+t.co
+db1
+api.shop.example

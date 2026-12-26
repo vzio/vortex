@@ -1,0 +1,22 @@
+add . editor {}
+add . server {}
+add editor theme dark
+add editor tabs 4
+add editor wrap off
+replace editor theme light
+add editor ruler 80
+add server host local
+add server port 8080
+add server limits {}
+add server.limits cpu 2
+add server.limits mem 512
+add server.limits disk 10
+remove server.limits mem
+replace server.limits disk 20
+add server.limits net 100
+add server.limits files 64
+add server tls on
+replace editor tabs 8
+add editor font mono
+remove server port
+add server name main

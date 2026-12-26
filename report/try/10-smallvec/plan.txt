@@ -1,0 +1,10 @@
+step configure 4
+step generate-the-parser-tables 11
+again
+step compile 40
+step link 9
+last
+step test 25
+last
+again
+step package 6

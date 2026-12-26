@@ -1,0 +1,27 @@
+push 11 12 13 14 15
+pop 2
+push 21 22
+room 1
+sum
+pop 3
+push 31 32
+pop 1
+room 2
+sum
+push 41 42 43 44
+pop 4
+push 51 52
+room 3
+sum
+pop 2
+push 61
+pop 2
+push 71 72 73
+room 4
+sum
+push 81
+pop 3
+push 91 92 93
+sum
+pop 2
+push 101 102
