@@ -28,6 +28,8 @@ pub struct Beside {
     /// The names read in the file, while its server hasn't said what is in it.
     pub seen: Option<Vec<Hit>>,
     pub first: Option<NodeId>,
+    /// The section asked for with `u` or `d`, until it has something.
+    pub want: Option<(NodeId, SectionKind)>,
 }
 
 impl Beside {
@@ -165,6 +167,10 @@ impl Codex {
             }
         }
         let own = model.node(id).lines as usize;
+        // the servers saw calls that they couldn't follow: a count may be too low
+        if map.graph.node(at).incomplete {
+            said.push("maybe more".into());
+        }
         said.push(format!("{} loc", if own > 1 { own } else { lines }));
         said.join(" · ")
     }
@@ -177,6 +183,19 @@ impl Codex {
         let (Some(room), Some(map), Some(model)) = (index.code, &session.map, &session.model) else { return };
         let Some(column) = index.middle() else { return };
         let focus = Self::alive(model, self.place.focus);
+        if let Some((of, kind)) = self.beside.want {
+            // (the columns drawn may still be those of the level left)
+            let drawn = map.to_graph.get(&focus) == Some(&column.parent);
+            let there = (0..column.entries.len()).filter_map(|entry| column.item(entry)).find(|&(at, id)| drawn && column.sections[at].kind == kind && map.to_model.get(&id).is_some_and(|&id| !matches!(model.node(id).kind, NodeKind::File { .. })));
+            if of != focus {
+                self.beside.want = None;
+            } else if let Some((section, id)) = there.and_then(|(at, id)| Some((at, *map.to_model.get(&id)?))) {
+                self.beside.want = None;
+                self.text = None;
+                (self.place.section, self.place.cursor) = (section, id);
+                vortex_event::request_redraw();
+            }
+        }
         let entry = column.marked;
         let on = entry.and_then(|entry| column.item(entry));
         let text_at = entry.and_then(|entry| column.text(entry)).map(|(_, at, _)| at);

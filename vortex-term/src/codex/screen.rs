@@ -551,7 +551,7 @@ impl Codex {
             }
             let maps_behind = session.maps_behind();
             let (model, map) = (session.model.as_ref()?, session.map.as_ref()?);
-            if let Some((file, sought)) = &self.cursor_at {
+            if let Some((file, sought)) = &self.cursor_at.clone() {
                 let file = *file;
                 if model.file(&model.root.join(model.path(file))) != Some(file) {
                     self.cursor_at = None;
@@ -566,9 +566,13 @@ impl Codex {
                     if drawn || symbol.is_none() || maps_behind == 0 {
                         self.cursor_at = None;
                     }
+                    let kept = matches!(sought, Sought::Path(..))
+                        && matches!(model.node(self.place.focus).kind, NodeKind::Member { .. } | NodeKind::Type);
                     if let Some(symbol) = symbol.filter(|_| drawn) {
                         self.place.cursor = symbol;
-                        self.place.section = 0;
+                        if !kept {
+                            self.place.section = 0;
+                        }
                     }
                 }
             }
@@ -1380,7 +1384,8 @@ pub fn help(expanded: bool) -> KeyHelp {
             vec![
                 ("j k", "down, up; also gg ge C-f C-b"),
                 ("C-d C-u", "on a symbol: its code down, up"),
-                ("Tab", "the next section (Callers, Callees, ...)"),
+                ("u d", "on a function: who calls it, what it calls"),
+                ("Tab", "the next section of the list"),
                 ("h l", "up a level; into the item under the cursor"),
                 ("", "a function: who calls it, what it calls"),
                 ("Enter", "open the file or the symbol in the editor"),

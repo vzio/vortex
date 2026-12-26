@@ -368,10 +368,24 @@ impl Codex {
         if self.place.cursor != self.place.focus
             && self.place.cursor != Model::ROOT
             && focus != cursor
+            // (a caller whose file is just being told: its new node comes)
+            && !(self.cursor_at.is_some() && matches!(model.node(self.place.focus).kind, NodeKind::Member { .. } | NodeKind::Type))
             && !Self::listed(map, focus, cursor)
         {
-            self.place.focus = model.node(self.place.cursor).parent.unwrap_or(Model::ROOT);
-            self.place.section = 0;
+            let symbol = matches!(
+                model.node(self.place.focus).kind,
+                NodeKind::Member { .. } | NodeKind::Type
+            );
+            if symbol && matches!(model.node(self.place.cursor).kind, NodeKind::File { .. }) {
+                // a caller stood for by its file until its symbols came: the list stays
+                self.place.cursor = self.place.focus;
+                if let Some(kind) = self.section_kind(self.place.section) {
+                    self.beside.want = Some((self.place.focus, kind));
+                }
+            } else {
+                self.place.focus = model.node(self.place.cursor).parent.unwrap_or(Model::ROOT);
+                self.place.section = 0;
+            }
         }
         if self
             .text
@@ -1004,6 +1018,15 @@ impl Codex {
                 self.down(cx.editor);
                 KeyResult::Consumed
             }
+            // who calls the function under the cursor, what it calls: its level, at that section
+            KeyCode::Char(key @ ('u' | 'd')) if self.beside.page.is_some() => {
+                self.down(cx.editor);
+                self.beside.want = Some((
+                    self.place.focus,
+                    if key == 'u' { SectionKind::Callers } else { SectionKind::Callees },
+                ));
+                KeyResult::Consumed
+            }
             KeyCode::Tab => {
                 self.next_section(cx.editor);
                 KeyResult::Consumed
@@ -1052,6 +1075,7 @@ impl Codex {
         self.settle_order(editor);
         // the person moved it: it waits for no symbol any more
         self.cursor_at = None;
+        self.beside.want = None;
         match row {
             Row::Node(section, id) => {
                 self.text = None;
