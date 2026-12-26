@@ -19,6 +19,7 @@ use crate::steps::story::{self, World};
 struct Frame {
     id: usize,
     of: Target,
+    named: bool,
     asked: bool,
     answers: HashMap<usize, Answer>,
     opened: HashSet<(usize, usize)>,
@@ -171,7 +172,7 @@ fn brief(musts: &[Must], room: usize) -> String {
     let count = match past.len() {
         0 => String::new(),
         1 => "unless 1 check left before".to_string(),
-        n => format!("unless {n} checks left before"),
+        n => format!("after {n} checks that could leave"),
     };
     if held.is_empty() {
         return match &past[..] {
@@ -380,7 +381,7 @@ impl View {
         let own = file.owner(func.name_at);
         text.match_indices('.').find_map(|(dot, _)| {
             let name: String = text[dot + 1..].chars().take_while(|c| part(*c)).collect();
-            if name.is_empty() || text[dot + 1 + name.len()..].starts_with('(') {
+            if name.is_empty() || text[dot + 1 + name.len()..].starts_with(['(', '.', '?']) {
                 return None;
             }
             let all: Vec<_> = kinds.fields.get(&name)?.iter().filter(|one| !one.3).collect();
@@ -458,7 +459,7 @@ impl View {
 impl Grown {
     fn frame(&mut self, of: Target) -> Frame {
         self.next += 1;
-        Frame { id: self.next, of, asked: false, answers: HashMap::new(), opened: HashSet::new(), fresh: true, calls: HashMap::new(), several: HashSet::new() }
+        Frame { id: self.next, of, asked: false, named: false, answers: HashMap::new(), opened: HashSet::new(), fresh: true, calls: HashMap::new(), several: HashSet::new() }
     }
 
     fn function(&mut self, of: Target, come: Option<usize>, key: Option<char>) -> View {
@@ -587,6 +588,16 @@ impl Grown {
                 match &one {
                     Said::Call(id, at, answer) => {
                         if let Some(frame) = view.frames.iter_mut().find(|frame| frame.id == *id) {
+                            // (a name in the same folder says at once where it likely goes; the server knows better, once it knows)
+                            let had = frame.answers.get(at);
+                            let worse = match answer {
+                                Answer::Nobody => had.is_some(),
+                                Answer::Named(_) => had.is_some_and(|had| !matches!(had, Answer::Nobody)),
+                                _ => false,
+                            };
+                            if worse {
+                                continue;
+                            }
                             frame.answers.insert(*at, answer.clone());
                             view.dirty = true;
                         }
@@ -660,12 +671,15 @@ impl Grown {
         let loader = editor.syn_loader.load_full();
         let Some(view) = &mut self.view else { return };
         for frame in view.frames.iter_mut().filter(|frame| !frame.asked) {
+            if !std::mem::replace(&mut frame.named, true) {
+                ask::by_name(loader.clone(), frame.id, frame.of.clone(), post.clone());
+            }
             match Self::client(editor, &frame.of.0.path) {
                 Ok(client) => {
                     tokio::spawn(ask::lead(client, loader.clone(), root.clone(), frame.id, frame.of.clone(), post.clone()));
                 }
                 Err(true) => continue,
-                Err(false) => ask::by_name(loader.clone(), frame.id, frame.of.clone(), post.clone()),
+                Err(false) => {}
             }
             frame.asked = true;
         }

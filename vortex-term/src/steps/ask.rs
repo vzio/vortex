@@ -166,7 +166,9 @@ pub fn by_name(loader: Arc<Loader>, id: usize, of: Target, to: Post) {
             }
         }
         for (at, name) in names {
-            let mut found = files.iter().flat_map(|file| file.funcs.iter().filter(|func| func.name == name).map(move |func| (file.clone(), func.clone())));
+            // (its own file first: the same name in the next one is another)
+            let here = file.funcs.iter().filter(|func| func.name == name).count() == 1;
+            let mut found = files.iter().take(if here { 1 } else { usize::MAX }).flat_map(|file| file.funcs.iter().filter(|func| func.name == name).map(move |func| (file.clone(), func.clone())));
             let answer = match (found.next(), found.next()) {
                 (Some(target), None) => Answer::Named(target),
                 _ => Answer::Nobody,

@@ -360,7 +360,8 @@ impl Said {
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .collect();
         let find = |start: &str| {
-            names.iter().find(|name| name.to_lowercase().starts_with(start)).cloned()
+            // (`README.md` before `README_zh.md`)
+            names.iter().filter(|name| name.to_lowercase().starts_with(start)).min_by_key(|name| name.len()).cloned()
         };
         if let Some(name) = find("readme") {
             let text = self.text(&dir.join(&name));

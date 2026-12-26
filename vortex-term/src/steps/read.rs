@@ -511,6 +511,8 @@ impl Reader<'_> {
             let (given, short): (Vec<_>, Vec<_>) = given.into_iter().partition(|step| {
                 let text = self.text.get(step.start..step.end).unwrap_or_default();
                 text.trim_end().ends_with('}') && !text.contains("=> {{") || text.len() > 70 || text.contains('\n')
+                    // (one of several by name, `{ sql: () => … }`)
+                    || self.text.get(..step.start).is_some_and(|before| before.trim_end().ends_with(':') && !before.trim_end().ends_with("::"))
             });
             for step in short {
                 out.extend(step.parts.into_iter().flat_map(|part| part.steps).filter(|step| step.kind == Kind::Call));

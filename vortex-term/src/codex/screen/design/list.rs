@@ -226,7 +226,11 @@ impl Codex {
         let version = session.version * 64 + session.names_read().map_or(0, |(done, of)| (done * 60 / of.max(1)) as u64);
         if self.list.thing.as_ref().is_none_or(|(of, was, at, _)| (*of, *was, *at) != (id, wide, version)) {
             let same = self.list.thing.as_ref().is_some_and(|(of, ..)| *of == id);
-            let lines = self.thing(session, editor, id, wide);
+            let mut lines = self.thing(session, editor, id, wide);
+            if matches!(model.node(id).kind, NodeKind::Folder) {
+                // (whose inside this is)
+                lines.insert(0, Line::Say(vec![(format!("In {}/", model.node(id).name.trim_end_matches('/')), Ink::Heading)]));
+            }
             self.list.thing = Some((id, wide, version, lines));
             if !same {
                 self.beside.top(0);
@@ -569,7 +573,8 @@ fn with_fields(mut hits: Vec<Hit>, session: &Session, kinds: Option<&crate::step
     found.sort_by_key(|(near, name, one)| (*near, name.len(), one.0.clone(), one.2));
     let files: std::collections::HashMap<PathBuf, NodeId> = model.files().map(|id| (model.root.join(model.path(id)), id)).collect();
     let mut last = hits.iter().take_while(|hit| hit.named).count();
-    let mut first = 0;
+    // (a function or a type of exactly that name comes before a field)
+    let mut first = hits.iter().take_while(|hit| hit.named && bare(&hit.name) == word).count();
     for (near, name, (path, owner, at, _)) in found.into_iter().take(12) {
         let Some(&file) = files.get(&**path) else { continue };
         let Some((_, def, _)) = kinds.of.get(owner).and_then(|of| of.iter().find(|one| one.0 == *path)) else { continue };

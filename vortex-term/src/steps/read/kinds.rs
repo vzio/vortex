@@ -925,7 +925,7 @@ pub fn life(file: &Arc<File>, def: &Def, kinds: &Kinds, known: &mut Known, owned
             users.push(format!("{}{maybe} call{} through {}", if users.is_empty() { "" } else { "and maybe " }, if maybe == 1 { "" } else { "s" }, if names.is_empty() { "one of its interfaces".to_string() } else { names.join(", ") }));
         }
         match users.is_empty() {
-            false => lines.push(line(Part::Used, func.name.clone(), users.join(", "), of, func.name_at, None)),
+            false => lines.push(line(Part::Used, func.name.clone(), format!("by {}", users.join(", ")), of, func.name_at, None)),
             true if inside => {
                 out.inside += 1;
                 lines.push(line(Part::Used, func.name.clone(), "only itself".into(), of, func.name_at, None));
