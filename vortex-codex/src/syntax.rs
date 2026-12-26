@@ -225,7 +225,7 @@ fn reach(text: &Rope, definitions: &mut [Definition]) {
         if definition.span.end.0 as usize != from || first.trim_start().starts_with('#') {
             continue;
         }
-        let next = starts[at + 1..].iter().copied().find(|&next| next > from).unwrap_or(text.len_lines());
+        let next = starts[at + 1..].iter().copied().find(|&next| next > from && margin(&line(next)) <= margin(&first)).unwrap_or(text.len_lines());
         let mut opened = false;
         for to in from..next.min(from + 3000) {
             let here = line(to);

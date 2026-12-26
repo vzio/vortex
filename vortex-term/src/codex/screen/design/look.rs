@@ -94,6 +94,10 @@ impl Words {
                 names.iter().map(|name| (name.at.0 as usize, name.at, &*name.name)).collect()
             }).unwrap_or_default();
             names.sort();
+            if exact {
+                // a name declared inside of something isn't what the place is in
+                names.retain(|name| doc.low.get(name.0).is_none_or(|line| !line.starts_with([' ', '\t']) || !line.trim_end().ends_with(';')));
+            }
             let mut parts: Vec<(usize, usize, Option<usize>)> = vec![(0, names.first().map_or(doc.low.len(), |name| name.0), None)];
             for (at, name) in names.iter().enumerate() {
                 // the comment over it is its own
