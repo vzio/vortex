@@ -143,7 +143,10 @@ fn call(text: &str, name: &str, to: usize) -> String {
     let mut whom = text[..open].to_string();
     if whom.chars().count() + 4 > to || whom.contains(['(', '{', '\n']) {
         let last = whom.rfind([')', '}', ' ']).map_or(0, |at| at + 1);
-        whom = if last > 0 { format!("…{}", whom[last..].trim_start()) } else { name.to_string() };
+        // (what the chain begins with says what it is about: `new WelcomeEmail(…)`)
+        let first = whom.split(['(', '[']).next().unwrap_or_default().trim_end();
+        let first = if first.len() < 32 && first.len() > 2 && whom[first.len()..].starts_with('(') { format!("{first}(…)") } else { "…".to_string() };
+        whom = if last > 0 { format!("{first}{}", whom[last..].trim_start()) } else { name.to_string() };
     }
     let mut out = whom + "(";
     let mut deep = 0;

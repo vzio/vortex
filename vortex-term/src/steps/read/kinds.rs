@@ -302,6 +302,26 @@ impl File {
         Some(Role::Named)
     }
 
+    /// What the type named at `at` is given to: `Service` of `Service<Proxy>`, which of its types, and all of it.
+    fn given_to(&self, at: usize) -> Option<(String, usize, String)> {
+        let mut path = Vec::new();
+        self.tree.path_to(at, &mut path);
+        let up = path.iter().position(|node| node.kind == "type_arguments")?;
+        let index = path[up].kids.iter().filter(|kid| kid.named).position(|kid| path.get(up + 1).is_some_and(|one| one.start == kid.start))?;
+        let whole = path[..up].last()?;
+        let name = self.text.get(whole.start..path[up].start)?.trim_end_matches(':').rsplit(['.', ':']).next()?.trim().to_string();
+        Some((name, index, self.said(whole)))
+    }
+
+    /// Whether a field of `def` holds what is given as its type `index`.
+    fn holds_given(&self, def: &Def, index: usize) -> bool {
+        let head = self.text.get(def.at + def.name.len()..def.end).unwrap_or_default();
+        let Some(open) = head.strip_prefix(['<', '[']) else { return false };
+        let to = open.find(['>', ']', '{']).unwrap_or(0);
+        let Some(name) = open[..to].split(',').nth(index).map(|one| one.split([':', ' ']).find(|part| !part.is_empty()).unwrap_or_default().to_string()) else { return false };
+        !name.is_empty() && def.fields.iter().any(|field| !field.text.contains("Phantom") && (field.names.contains(&name) || field.text.split(|c: char| !c.is_alphanumeric() && c != '_').any(|part| part == name)))
+    }
+
     /// Where one is made by a word for its own type (`Self { … }`), in the functions of `name`.
     fn own_births(&self, mine: &dyn Fn(usize) -> bool) -> Vec<usize> {
         let mut out = Vec::new();
@@ -409,6 +429,11 @@ pub struct Line {
     pub at: usize,
     /// The type that one goes on to: its name.
     pub to: Option<String>,
+}
+
+/// What its declaration says, before anything else is read.
+pub fn only_has(file: &Arc<File>, def: &Def) -> Life {
+    Life { lines: def.fields.iter().map(|field| Line { part: Part::Has, name: field.name.clone(), note: field.text.clone(), file: file.clone(), at: field.at, to: None }).collect(), ..Life::default() }
 }
 
 #[derive(Clone, Default)]
@@ -734,6 +759,22 @@ pub fn life(file: &Arc<File>, def: &Def, kinds: &Kinds, known: &mut Known, owned
         }
         // (what the grammar can't read is no birth)
         let role = if matches!(role, Role::Born | Role::Through(_)) && place.around(at).is_some_and(|func| func.broken) { Role::Named } else { role };
+        // (`-> Service<Proxy>`: the field that keeps it is declared for any type)
+        if matches!(role, Role::Named | Role::Gives | Role::Takes(_)) {
+            let holder = place.given_to(at).and_then(|(name, index, text)| {
+                let list = kinds.of.get(&name).filter(|list| list.len() == 1 && name != def.name)?;
+                let (path, one, _) = &list[0];
+                known.file(path)?.holds_given(one, index).then_some((name, text))
+            });
+            if let Some((name, text)) = holder {
+                if !lines.iter().any(|line| line.part == Part::Kept && line.to.as_ref() == Some(&name)) {
+                    let up = kinds.of[&name][0].clone();
+                    let up = known.file(&up.0).map(|file| above(kinds, known, &file, &name, &def.name)).unwrap_or_default();
+                    let note = if up.is_empty() { format!("as {text}") } else { format!("as {text}  ← {up}") };
+                    lines.push(line(Part::Kept, name.clone(), note, &place, at, Some(name)));
+                }
+            }
+        }
         match role.clone() {
             Role::Kept(owner, field, field_at, text) => {
                 let name = kinds.called(&owner, &place);

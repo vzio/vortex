@@ -41,7 +41,8 @@ pub struct User {
 pub enum Said {
     Call(usize, usize, Answer),
     Ready(usize),
-    Users(usize, Vec<User>),
+    /// and whether a server said it
+    Users(usize, Vec<User>, bool),
     /// (file, line, what is written there)
     Message(Vec<(Arc<File>, usize, String)>, usize),
     /// A field's places.
@@ -198,7 +199,7 @@ pub async fn users(client: Arc<Client>, loader: Arc<Loader>, root: PathBuf, id: 
         users.push(User { func: file.around(at).cloned(), file: file.clone(), at, line: location.range.start.line as usize, called });
     }
     users.sort_by_key(|user| (is_test(&user.file.path), !user.called));
-    post(&to, Said::Users(id, users));
+    post(&to, Said::Users(id, users, true));
 }
 
 /// The pieces of a text that stay the same when it is printed.
@@ -361,7 +362,7 @@ pub fn written(loader: Arc<Loader>, id: usize, files: Vec<PathBuf>, name: String
             }
         }
         users.sort_by_key(|user: &User| is_test(&user.file.path));
-        post(&to, if field { Said::Life(id, life, false) } else { Said::Users(id, users) });
+        post(&to, if field { Said::Life(id, life, false) } else { Said::Users(id, users, false) });
     });
 }
 

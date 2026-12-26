@@ -72,7 +72,10 @@ struct View {
     frames: Vec<Frame>,
     users: Option<Vec<User>>,
     /// Told by a server, not only by the name.
+    /// whether a server said who calls it
     sure: bool,
+    /// whether it was asked for by its name, which answers at once
+    named: bool,
     asked: bool,
     callers: bool,
     rows: Vec<Row>,
@@ -187,11 +190,11 @@ fn brief(musts: &[Must], room: usize) -> String {
 
 mod kind;
 use kind::Kind;
-use crate::steps::read::kinds::{Kinds, Part};
+use crate::steps::read::kinds::{self, Kinds, Part};
 
 impl View {
     fn new(id: usize, name: String, what: What) -> View {
-        View { id, name, what, frames: Vec::new(), users: None, sure: true, asked: false, callers: false, rows: Vec::new(), row: 0, top: 0, dirty: true, laid: 0, come: None, key: None }
+        View { id, name, what, frames: Vec::new(), users: None, sure: false, named: false, asked: false, callers: false, rows: Vec::new(), row: 0, top: 0, dirty: true, laid: 0, come: None, key: None }
     }
 
     fn lay(&mut self, wide: usize, high: usize, world: &World, short: &dyn Fn(&Path) -> String) {
@@ -267,7 +270,7 @@ impl View {
         let (file, func) = self.frames[0].of.clone();
         let row = |bits, act, note| Row { depth: 0, bits, file: file.clone(), line: func.line, at: func.name_at, frame: 0, act, note };
         let Some(users) = &self.users else {
-            self.rows.push(row(vec![("Who calls it: the server is asked…".into(), Ink::Dim)], Act::Callers, String::new()));
+            self.rows.push(row(vec![("Who calls it: looking…".into(), Ink::Dim)], Act::Callers, String::new()));
             return;
         };
         // a function once for each way that it takes there
@@ -284,7 +287,7 @@ impl View {
         let word = match (self.sure, count) {
             (_, 0) => "Called by nobody here".to_string(),
             (true, _) => format!("Called at {}", place(count)),
-            (false, _) => format!("Its name is called at {}", place(count)),
+            (false, _) => format!("By its name, called at {}", place(count)),
         };
         let more = if tests > 0 { format!("+{tests} in tests") } else { String::new() };
         let list = if count == 0 || self.callers { String::new() } else { format!(": {}", names.join(", ")) };
@@ -368,7 +371,7 @@ impl View {
         let said = file.lines.get(file.position(*at).0 as usize).map_or("", |line| line.trim());
         self.rows.push(row(vec![(cut(said, 2 * wide), Ink::Dim)], Act::None, String::new()));
         let Some(places) = places else {
-            self.rows.push(row(vec![("What happens to it: the server is asked…".into(), Ink::Dim)], Act::None, String::new()));
+            self.rows.push(row(vec![("What happens to it: looking…".into(), Ink::Dim)], Act::None, String::new()));
             return;
         };
         if places.is_empty() {
@@ -442,7 +445,7 @@ impl Grown {
         self.next += 1;
         let part = |c: char| c.is_alphanumeric() || c == '_';
         let name: String = file.text[at..].chars().take_while(|c| part(*c)).collect();
-        View::new(self.next, name, What::Life { file, at, places: None, sure: true, shut: HashSet::new() })
+        View::new(self.next, name, What::Life { file, at, places: None, sure: false, shut: HashSet::new() })
     }
 
     /// The focus's page, if it has one.
@@ -546,15 +549,19 @@ impl Grown {
                         }
                     }
                     // (a server that is still reading the project knows nobody: then by the name)
-                    Said::Users(id, users) if *id == view.id && users.is_empty() && view.sure => {
-                        (view.sure, view.asked) = (false, false);
-                    }
-                    Said::Users(id, users) if *id == view.id => {
-                        view.users = Some(users.clone());
-                        view.dirty = true;
+                    Said::Users(id, users, told) if *id == view.id => {
+                        // (a server that finds nobody may not have read everything: what the names say stays)
+                        let worse = if *told { users.is_empty() && view.users.as_ref().is_some_and(|had| !had.is_empty()) } else { view.sure && view.users.as_ref().is_some_and(|had| !had.is_empty()) };
+                        if !worse {
+                            (view.users, view.sure) = (Some(users.clone()), *told);
+                            view.dirty = true;
+                        }
                     }
                     Said::Life(id, places, told) if *id == view.id => {
                         if let What::Life { places: had, sure, shut, .. } = &mut view.what {
+                            if !*told && *sure && had.as_ref().is_some_and(|had| had.len() > 1) || *told && places.len() < 2 && had.as_ref().is_some_and(|had| had.len() > 1) {
+                                continue;
+                            }
                             // the reads are many, and seldom what one came for
                             if places.iter().filter(|place| place.used.does == Does::Reads).count() > 12 {
                                 shut.insert(Does::Reads);
@@ -614,16 +621,21 @@ impl Grown {
             What::Life { file, at, .. } => (file.clone(), *at),
             What::Kind(kind) => (kind.file.clone(), kind.def.at),
         };
-        if let What::Kind(kind) = &view.what {
-            // (rough: the types of the repository are read first)
+        if let What::Kind(kind) = &mut view.what {
+            // (rough: the types of the repository are read first; what is in it is known)
             if self.kinds.get().is_none() {
+                if kind.life.lines.is_empty() {
+                    kind.life = kinds::only_has(&kind.file, &kind.def);
+                    view.dirty = true;
+                }
                 return;
+            }
+            if !std::mem::replace(&mut view.named, true) {
+                ask::kind_written(loader.clone(), view.id, files.clone(), (kind.file.clone(), kind.def.clone()), self.kinds.clone(), false, post.clone());
             }
             let of = (kind.file.clone(), kind.def.clone());
             match Self::client(editor, &file.path) {
                 Ok(client) => {
-                    // what the names tell at once, then what the server knows
-                    ask::kind_written(loader.clone(), view.id, files, of.clone(), self.kinds.clone(), false, post.clone());
                     tokio::spawn(ask::kind(client, loader, root, view.id, of, self.kinds.clone(), post));
                 }
                 Err(true) => {
@@ -639,8 +651,11 @@ impl Grown {
             return;
         }
         let field = matches!(view.what, What::Life { .. });
+        // what the names tell at once, then what the server knows
+        if !files.is_empty() && !std::mem::replace(&mut view.named, true) {
+            ask::written(loader.clone(), view.id, files, view.name.clone(), (file.path.clone(), at), field, post.clone());
+        }
         match Self::client(editor, &file.path) {
-            Ok(_) if !field && !view.sure => ask::written(loader, view.id, files, view.name.clone(), (file.path.clone(), at), field, post),
             Ok(client) if field => {
                 tokio::spawn(ask::life(client, loader, root, view.id, file, at, post));
             }
@@ -654,10 +669,8 @@ impl Grown {
                 });
                 return;
             }
-            Err(false) => {
-                view.sure = false;
-                ask::written(loader, view.id, files, view.name.clone(), (file.path.clone(), at), field, post);
-            }
+            Err(false) if !view.named => return,
+            Err(false) => {}
         }
         view.asked = true;
     }
@@ -931,7 +944,20 @@ impl Codex {
             (self.grown.of, self.grown.down) = (Some(of), 0);
         }
         self.grown.height = room;
-        let start = (row.line.saturating_sub(room / 3) as isize + self.grown.down).max(0) as usize; self.grown.down = self.grown.down.max(first as isize - row.line.saturating_sub(room / 3) as isize); let start = start.min((last).saturating_sub(room)).max(first);
+        // (a long line takes several rows)
+        let most = right.saturating_sub(5).max(8);
+        let tall = |line: usize| row.file.lines.get(line).map_or(1, |text| width(&text.replace('\t', "    ")).div_ceil(most.saturating_sub(4).max(4)).clamp(1, 4));
+        let above = |from: usize, room: usize| {
+            let (mut at, mut took) = (from, 0);
+            while at > first && took + tall(at - 1) <= room {
+                at -= 1;
+                took += tall(at);
+            }
+            at
+        };
+        let base = above(row.line.max(first), room / 3).min(above(last, room)) as isize;
+        self.grown.down = self.grown.down.clamp(first as isize - base, above(last, room) as isize - base);
+        let start = (base + self.grown.down) as usize;
         let code = self.inks.code(editor, &row.file.path, &row.file.lines, first, last);
         for line in start..last {
             if y >= end {

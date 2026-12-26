@@ -46,7 +46,7 @@ impl View {
         let (file, def) = (&kind.file, &kind.def);
         let row = |depth, bits, act, note, frame| Row { depth, bits, file: file.clone(), line: def.line, at: def.at, frame, act, note };
         if !kind.done {
-            self.rows.push(row(0, vec![("By its name so far: the server is asked for the rest…".into(), Ink::Dim)], Act::None, String::new(), 90));
+            self.rows.push(row(0, vec![("So far by its name. More comes from the server…".into(), Ink::Dim)], Act::None, String::new(), 90));
         } else if !kind.told {
             self.rows.push(row(0, vec![(cut("Where its name is written. Who calls its methods isn't known without a server.", 2 * wide), Ink::Dim)], Act::None, String::new(), 90));
         }
