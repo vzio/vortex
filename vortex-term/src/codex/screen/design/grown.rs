@@ -793,7 +793,8 @@ impl Grown {
             }
             _ => {}
         }
-        if row.depth > 0 {
+        // (in a life, back at once: its rows aren't one inside the other)
+        if row.depth > 0 && matches!(view.what, What::Function) {
             if let Some(up) = view.rows[..view.row].iter().rposition(|it| it.depth < row.depth && it.act != Act::Skip) {
                 view.row = up;
                 return true;
@@ -866,6 +867,7 @@ impl Codex {
         let trail: Vec<&str> = trail.iter().map(|view| view.name.as_str()).collect();
         let head = if trail.is_empty() { String::new() } else { format!("{} › ", trail.join(" › ")) };
         let end = page.put(left + 1, 0, &head, list / 2, Ink::Dim);
+        let title = if matches!(view.what, What::Kind(_)) && wide { String::new() } else { title };
         let end = page.put(end, 0, &view.name, list.saturating_sub(end - left), Ink::Name);
         page.put(end + 2, 0, &title, (left + list).saturating_sub(end + 3), Ink::Dim);
         for (y, (at, row)) in view.rows.iter().enumerate().skip(view.top).take(rows).enumerate() {

@@ -389,7 +389,7 @@ pub fn kind_written(loader: Arc<Loader>, id: usize, files: Vec<PathBuf>, of: (Ar
         // who calls its methods and what is done to its fields isn't known by a name
         life.lines.retain(|line| match line.part {
             kinds::Part::Used => line.name.starts_with("handed to"),
-            kinds::Part::Changed => line.name != "maybe also",
+            kinds::Part::Changed => line.name != "maybe also" && line.name != "none seen",
             kinds::Part::Born => !line.note.contains("call"),
             _ => true,
         });
@@ -407,25 +407,27 @@ pub async fn kind(client: Arc<Client>, loader: Arc<Loader>, root: PathBuf, id: u
     for _ in 0..12 {
         let life = kinds::life(&file, &def, kinds, &mut known, owned);
         let (missing, above) = (std::mem::take(&mut known.missing), std::mem::take(&mut known.missing_above));
-        let done = missing.is_empty() && above.is_empty();
+        let defined = std::mem::take(&mut known.missing_defined);
+        let done = missing.is_empty() && above.is_empty() && defined.is_empty();
         if done {
             // (a server that knows nothing of it: what the names tell stays)
             let any = known.places.get(&(file.path.clone(), def.at)).is_some_and(|places| !places.is_empty());
             post(&to, Said::Kind(id, if any { life } else { kinds::Life::default() }, true, any));
             return;
         }
-        for (up, spot) in missing.into_iter().map(|spot| (false, spot)).chain(above.into_iter().map(|spot| (true, spot))) {
+        for (up, spot) in missing.into_iter().map(|spot| (0, spot)).chain(above.into_iter().map(|spot| (1, spot))).chain(defined.into_iter().map(|spot| (2, spot))) {
             let mut places = Vec::new();
             if let (Some(of), Ok(uri)) = (known.file(&spot.0), lsp::Url::from_file_path(&spot.0)) {
                 let at = of.position(spot.1);
                 let mut found = Vec::new();
                 loop {
                     found = match up {
-                        true => asks::implementations(&client, &uri, at).await.unwrap_or_default(),
-                        false => asks::references(&client, &uri, at).await.unwrap_or(found),
+                        1 => asks::implementations(&client, &uri, at).await.unwrap_or_default(),
+                        0 => asks::references(&client, &uri, at).await.unwrap_or(found),
+                        _ => asks::definition(&client, &uri, at).await.unwrap_or_default(),
                     };
                     // (only the type itself is waited for: the server may still be reading)
-                    if up || !found.is_empty() || spot.1 != def.at || tries > 60 {
+                    if up > 0 || !found.is_empty() || spot.1 != def.at || tries > 60 {
                         break;
                     }
                     tries += 1;
@@ -440,7 +442,8 @@ pub async fn kind(client: Arc<Client>, loader: Arc<Loader>, root: PathBuf, id: u
                 }
             }
             match (up, &mut known.above) {
-                (true, Some(of)) => drop(of.insert(spot, places)),
+                (2, _) => drop(known.defined.insert(spot, places)),
+                (1, Some(of)) => drop(of.insert(spot, places)),
                 _ => drop(known.places.insert(spot, places)),
             }
         }

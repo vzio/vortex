@@ -71,7 +71,15 @@ fn deep_name(node: &Tree) -> Option<&Tree> {
     Some(at)
 }
 
+/// (`func(*Conn) error`: names what it takes, and keeps nothing)
+fn is_signature(kind: &str) -> bool {
+    has(kind, &["function_type", "func_type", "function_signature", "bounded_type_fn"])
+}
+
 fn type_names(tree: &Tree, text: &str, out: &mut Vec<String>) {
+    if is_signature(&tree.kind) {
+        return;
+    }
     if tree.kids.is_empty() && (tree.kind.contains("type_identifier") || tree.kind == "identifier") {
         out.push(text[tree.start..tree.end].to_string());
     }
@@ -117,6 +125,15 @@ impl File {
                             return false;
                         }
                         let given = part.kind.contains("parameter") && part.kids.iter().any(|kid| kid.kind.contains("accessibility"));
+                        if part.kind.starts_with("ordered_field") {
+                            // (`struct Permit(Arc<Limits>)`)
+                            for (index, of) in part.kids.iter().filter(|kid| kid.field == Some("type")).enumerate() {
+                                let mut names = Vec::new();
+                                type_names(of, &self.text, &mut names);
+                                fields.push(Field { name: index.to_string(), at: of.start, line: of.line, text: self.said(of), names });
+                            }
+                            return false;
+                        }
                         if is_field(part) || given {
                             let (text, names) = self.typed(part);
                             let named: Vec<&Tree> = part.kids.iter().filter(|kid| kid.field == Some("name")).collect();
@@ -213,7 +230,7 @@ impl File {
         if let Some(of) = node.field("receiver") {
             return Some(self.said(of).trim_matches(['(', ')']).to_string());
         }
-        node.field("parameters")?.kids.iter().find(|kid| kid.kind.contains("self") || kid.kind == "identifier" && self.said(kid) == "self").map(|kid| self.said(kid))
+        node.field("parameters")?.kids.iter().find(|kid| kid.kind.contains("self") || self.said(kid).starts_with("self:") || kid.kind == "identifier" && self.said(kid) == "self").map(|kid| self.said(kid))
     }
 
     pub fn role(&self, at: usize) -> Option<Role> {
@@ -221,6 +238,9 @@ impl File {
         self.tree.path_to(at, &mut path);
         if path.iter().any(|node| has(&node.kind, &["import", "use_declaration", "package_clause", "comment", "export_clause"])) {
             return None;
+        }
+        if path.iter().any(|node| node.kind.ends_with("pattern")) || path.iter().skip_while(|node| !(is_field(node) || node.kind.contains("parameter"))).any(|node| is_signature(&node.kind)) {
+            return Some(Role::Named);
         }
         for up in (0..path.len().saturating_sub(1)).rev() {
             let (node, kid) = (path[up], path[up + 1]);
@@ -240,6 +260,11 @@ impl File {
                 return Some(if kid.field == Some("function") && kid.kids.is_empty() { Role::Born } else { Role::Named });
             }
             let given = node.kind.contains("parameter") && node.kids.iter().any(|kid| kid.kind.contains("accessibility"));
+            if node.kind.starts_with("ordered_field") && !path[..up].iter().any(|node| node.kind.contains("variant")) {
+                let owner = path[..up].iter().rev().find(|node| is_def(node)).and_then(|node| node.field("name")).map(|name| self.said(name))?;
+                let index = node.kids.iter().filter(|kid| kid.field == Some("type")).position(|one| one.start == kid.start)?;
+                return Some(Role::Kept(owner, index.to_string(), kid.start, self.said(kid)));
+            }
             if is_field(node) || given {
                 let owner = path[..up].iter().rev().find(|node| is_def(node)).and_then(|node| node.field("name")).map(|name| self.said(name))?;
                 let (text, names) = self.typed(node);
@@ -254,7 +279,7 @@ impl File {
                 let of = |field: &str| node.field(field).map(|of| self.said(of));
                 return match kid.field {
                     Some("type") => Some(Role::Own(of("trait"))),
-                    Some("trait") => Some(Role::Is(of("type").unwrap_or_default())),
+                    Some("trait") if !path[up..].iter().any(|node| node.kind == "type_arguments") => Some(Role::Is(of("type").unwrap_or_default())),
                     _ => Some(Role::Named),
                 };
             }
@@ -299,6 +324,15 @@ impl File {
         let Some(body) = self.whole(func).and_then(|node| node.field("body")) else { return out };
         each(body, &mut |node| {
             if has(&node.kind, &["call", "invocation"]) {
+                // (`take_slot(&self.open, max)`)
+                for given in node.field("arguments").into_iter().flat_map(|of| &of.kids).filter(|kid| kid.kind.starts_with("reference") || kid.kind.starts_with("unary")) {
+                    let text = self.said(given);
+                    if let Some(field) = text.trim_start_matches(['&', ' ']).strip_prefix(me).and_then(|rest| rest.strip_prefix('.')) {
+                        if fields.iter().any(|one| one.name == field) && !out.contains(&field.to_string()) {
+                            out.push(field.to_string());
+                        }
+                    }
+                }
                 let text = self.said(node.field("function").unwrap_or(node)).replace("?.", ".").replace(' ', "");
                 if let Some(rest) = text.strip_prefix(me).and_then(|rest| rest.strip_prefix('.')) {
                     let end = rest.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(rest.len());
@@ -496,11 +530,26 @@ pub struct Known {
     /// The types that this one is one of, where the server finds them without a word in the code.
     pub above: Option<HashMap<Spot, Vec<(Arc<File>, usize)>>>,
     pub missing_above: Vec<Spot>,
+    /// Where the name at a place is defined.
+    pub defined: HashMap<Spot, Vec<(Arc<File>, usize)>>,
+    pub missing_defined: Vec<Spot>,
     pub files: HashMap<PathBuf, Arc<File>>,
     pub loader: Option<Arc<vortex_core::syntax::Loader>>,
 }
 
 impl Known {
+    /// Whether the call at `at` names the method at `of` itself, and not one that it is the body of.
+    fn names(&mut self, place: &File, at: usize, of: &File, own: usize) -> bool {
+        let spot = (place.path.clone(), at);
+        match self.defined.get(&spot) {
+            Some(places) => places.iter().any(|(file, at)| file.path == of.path && *at == own),
+            None => {
+                self.missing_defined.push(spot);
+                true
+            }
+        }
+    }
+
     pub fn file(&mut self, path: &Path) -> Option<Arc<File>> {
         if let Some(file) = self.files.get(path) {
             return Some(file.clone());
@@ -549,20 +598,20 @@ fn kinds_as(kinds: &Kinds, known: &mut Known, what: &str, own: &str, lines: &mut
         if *aside || owner == own || lines.iter().any(|line| line.part == Part::Kept && line.at == one.at && line.file.path == file.path) {
             continue;
         }
-        lines.push(Line { part: Part::Kept, name: format!("{}.{field}", kinds.called(owner, &file)), note: format!("as {what}: {}", one.text), file: file.clone(), at: one.at, to: Some(owner.clone()) });
+        lines.push(Line { part: Part::Kept, name: format!("{}.{field}", kinds.called(owner, &file)), note: if what == own { format!("{}  by its name only", one.text) } else { format!("as {what}: {}", one.text) }, file: file.clone(), at: one.at, to: Some(owner.clone()) });
     }
 }
 
 /// Who keeps the type `name` of `file`, and who keeps that one, up to one that nothing keeps.
 fn above(kinds: &Kinds, known: &mut Known, file: &Arc<File>, name: &str, own: &str) -> String {
     let mut out: Vec<String> = Vec::new();
-    let mut seen = vec![name.to_string(), own.to_string()];
+    let mut seen = vec![(name.to_string(), file.path.clone())];
     let mut at = kinds.of.get(name).into_iter().flatten().find(|(of, ..)| **of == *file.path).map(|(_, def, _)| (file.clone(), def.at));
     while let Some((of, def_at)) = at.take() {
         let mut keep: Vec<(String, Arc<File>)> = Vec::new();
         for (place, spot) in known.of(&of, def_at) {
             if let Some(Role::Kept(owner, ..)) = place.role(spot) {
-                if !is_aside(&place, spot) && !seen.contains(&owner) && !keep.iter().any(|(one, file)| *one == owner && file.path == place.path) {
+                if !is_aside(&place, spot) && !seen.contains(&(owner.clone(), place.path.clone())) && (owner != own || owner == name) && !keep.iter().any(|(one, file)| *one == owner && file.path == place.path) {
                     keep.push((owner, place));
                 }
             }
@@ -573,11 +622,46 @@ fn above(kinds: &Kinds, known: &mut Known, file: &Arc<File>, name: &str, own: &s
         let names: Vec<String> = keep.iter().take(3).map(|(owner, place)| kinds.called(owner, place)).collect();
         out.push(format!("{}{}", names.join(", "), if keep.len() > 3 { format!(" +{}", keep.len() - 3) } else { String::new() }));
         if let [(owner, place)] = keep.as_slice() {
-            seen.push(owner.clone());
+            seen.push((owner.clone(), place.path.clone()));
             at = kinds.of.get(owner).into_iter().flatten().find(|(of, ..)| **of == *place.path).map(|(_, def, _)| (place.clone(), def.at));
         }
     }
     out.join(" ← ")
+}
+
+fn changed_none(lines: &[Line]) -> bool {
+    !lines.iter().any(|line| line.part == Part::Changed)
+}
+
+/// Whether the line at `at` is a call of `to`, and what is named there its first argument.
+fn first_given(file: &File, to: &str, at: usize) -> bool {
+    let start = file.text[..at].rfind('\n').map_or(0, |at| at + 1);
+    file.text[start..at].trim_start().strip_prefix(to).is_some_and(|rest| rest.starts_with('(') && !rest.contains(','))
+}
+
+/// The last call of `.lock().unwrap().insert(…)`, where all is said of the thing itself.
+fn done_to(rest: &str) -> Option<&str> {
+    let mut rest = rest.strip_prefix(|c| matches!(c, '.' | '?' | '!'))?.trim_start_matches('.');
+    loop {
+        let end = rest.find(|c: char| !c.is_alphanumeric() && c != '_')?;
+        let name = &rest[..end];
+        if !rest[end..].starts_with('(') {
+            return None;
+        }
+        let mut deep = 0;
+        let close = rest[end..].char_indices().find(|(_, c)| {
+            deep += match c {
+                '(' => 1,
+                ')' => -1,
+                _ => 0,
+            };
+            deep == 0
+        })?.0 + end + 1;
+        match rest[close..].trim_start().trim_start_matches('?').strip_prefix('.') {
+            Some(more) if !more.trim_start().starts_with("await") && matches!(name, "lock" | "unwrap" | "write" | "as_mut" | "borrow_mut" | "get_mut" | "expect") => rest = more.trim_start(),
+            _ => return Some(name),
+        }
+    }
 }
 
 /// The life of `def`. To be made again while `known` misses something. `owned`: the server tells
@@ -648,6 +732,8 @@ pub fn life(file: &Arc<File>, def: &Def, kinds: &Kinds, known: &mut Known, owned
             lines.push(line(Part::Tests, name, String::new(), &place, at, None));
             continue;
         }
+        // (what the grammar can't read is no birth)
+        let role = if matches!(role, Role::Born | Role::Through(_)) && place.around(at).is_some_and(|func| func.broken) { Role::Named } else { role };
         match role.clone() {
             Role::Kept(owner, field, field_at, text) => {
                 let name = kinds.called(&owner, &place);
@@ -743,6 +829,8 @@ pub fn life(file: &Arc<File>, def: &Def, kinds: &Kinds, known: &mut Known, owned
         let names: Vec<&str> = makers.iter().map(|(_, func)| func.name.as_str()).collect();
         lines.push(line(Part::Born, names.join(", "), if out.tests > 0 { "called by tests only" } else { "no call here" }.into(), &makers[0].0, makers[0].1.name_at, None));
     }
+    // (a server doesn't know the code that this build leaves out)
+    kinds_as(kinds, known, &def.name, &def.name, &mut lines);
     let is_maker = |func: &Func, file: &File| makers.iter().any(|(of, one)| of.path == file.path && one.name_at == func.name_at);
     // its methods: who calls them, and what they do to it
     let mut asked: Vec<(String, Vec<String>)> = Vec::new();
@@ -751,11 +839,22 @@ pub fn life(file: &Arc<File>, def: &Def, kinds: &Kinds, known: &mut Known, owned
         if is_maker(func, of) {
             continue;
         }
+        if lines.iter().any(|line| line.part == Part::Ended && line.file.path == of.path && func.start >= line.at && func.start < line.at + 80) {
+            continue;
+        }
         let mut users: Vec<String> = Vec::new();
+        // (a server may count every call of an interface's method)
+        let through: Vec<(Arc<File>, usize)> = known.is(of, func.name_at);
+        let loose = known.above.is_some();
+        let mut maybe = 0;
         let mut inside = false;
         let mut tested = false;
         for (place, at) in known.of(of, func.name_at) {
             if place.path == of.path && at == func.name_at {
+                continue;
+            }
+            if loose && !is_aside(&place, at) && !known.names(&place, at, of, func.name_at) {
+                maybe += 1;
                 continue;
             }
             if is_aside(&place, at) {
@@ -775,6 +874,10 @@ pub fn life(file: &Arc<File>, def: &Def, kinds: &Kinds, known: &mut Known, owned
             if !users.contains(&name) {
                 users.push(name);
             }
+        }
+        if maybe > 0 {
+            let names: Vec<String> = through.iter().filter_map(|(file, at)| file.owner(*at)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+            users.push(format!("{}{maybe} call{} through {}", if users.is_empty() { "" } else { "and maybe " }, if maybe == 1 { "" } else { "s" }, if names.is_empty() { "one of its interfaces".to_string() } else { names.join(", ") }));
         }
         match users.is_empty() {
             false => lines.push(line(Part::Used, func.name.clone(), users.join(", "), of, func.name_at, None)),
@@ -817,8 +920,12 @@ pub fn life(file: &Arc<File>, def: &Def, kinds: &Kinds, known: &mut Known, owned
             // (handed to somebody who may change it: `delete(x.all, key)`; a call on it is said below)
             let text = place.lines.get(place.position(at).0 as usize).map_or("", |line| line.trim());
             // (a call whose result nobody takes was made for what it does)
-            let told = used.on.as_ref().and_then(|on| on.0.strip_prefix("given to ")).is_some_and(|to| text.strip_prefix(to).is_some_and(|rest| rest.starts_with('('))) && (!owned || text.ends_with(';'));
-            let handed = told || used.does == Does::MayChange && !place.text[at..].trim_start_matches(part).trim_start_matches(['?', '!']).trim_start().starts_with(['.', '-']);
+            let place_of = place.clone();
+            // of something that is shared, and that is handed on whole
+            let rest = place.text[at..].trim_start_matches(part);
+            let shared = field.text.contains(['*', '[']) || has(&field.text, &["chan", "Map", "Set", "List"]);
+            let told = !owned && shared && rest.starts_with([',', ')']) && used.on.as_ref().and_then(|on| on.0.strip_prefix("given to ")).is_some_and(|to| first_given(&place_of, to, at));
+            let handed = told || used.does == Does::MayChange && !place.text[at..].trim_start_matches(part).trim_start_matches(['?', '!']).trim_start().starts_with(['.', '-']) && (!place.text[at..].trim_start_matches(part).starts_with('[') || text.ends_with(");") && !text.contains('='));
             if !handed && !matches!(used.does, Does::Set | Does::Changes) {
                 continue;
             }
@@ -832,7 +939,7 @@ pub fn life(file: &Arc<File>, def: &Def, kinds: &Kinds, known: &mut Known, owned
             out.set |= !handed;
             let inside = mine(&place, at);
             let name = if inside { place.around(at).map(|func| func.name.clone()).unwrap_or_default() } else { who(&place, at).0 };
-            let said = if told { format!("; {}", text.trim_end_matches(';')) } else if handed { format!("; hands on {}", field.name) } else { field.name.clone() };
+            let said = if told { format!("; {}", text.trim_end_matches(';')) } else if handed { format!("; hands on {}, may change it", field.name) } else { field.name.clone() };
             match sets.iter_mut().find(|(one, ..)| *one == name) {
                 Some((_, all, ..)) if all.contains(&said) => {}
                 Some((_, all, ..)) => all.push(said),
@@ -857,28 +964,40 @@ pub fn life(file: &Arc<File>, def: &Def, kinds: &Kinds, known: &mut Known, owned
         }
         lines.push(line(Part::Changed, name, note, &place, at, None));
     }
+    if changed_none(&lines) && asked.is_empty() && !own.is_empty() {
+        lines.push(line(Part::Changed, "none seen".into(), "what it holds may still change".into(), file, def.at, None));
+    }
     if !asked.is_empty() {
         let mut all: Vec<String> = asked.iter().flat_map(|(_, fields)| fields.clone()).collect();
         all.sort();
         all.dedup();
-        lines.push(line(Part::Changed, "maybe also".into(), format!("{}: they call {} and take an answer", asked.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(", "), all.join(", ")), file, def.at, None));
+        lines.push(line(Part::Changed, "maybe also".into(), format!("{}: uses {}, which may change", asked.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(", "), all.join(", ")), file, def.at, None));
     }
     // the field that keeps it gets another one
     for (place, field_at, _) in keepers.iter().take(20) {
         for (at_file, at) in known.of(place, *field_at) {
-            if at_file.used(at).is_some_and(|used| used.does == Does::Set) && !is_aside(&at_file, at) {
+            let text = at_file.lines.get(at_file.position(at).0 as usize).map_or("", |line| line.trim()).to_string();
+            let Some(used) = at_file.used(at) else { continue };
+            let place_of = at_file.clone();
+            // set, or a statement that calls something on it (`all.remove(key);`, `delete(all, key)`)
+            let rest = at_file.text[at..].trim_start_matches(part);
+            let call = rest.starts_with([',', ')']) && !owned && used.on.as_ref().and_then(|on| on.0.strip_prefix("given to ")).is_some_and(|to| first_given(&place_of, to, at))
+                || done_to(rest).is_some_and(|call| ["remove", "insert", "push", "pop", "take", "clear", "drain", "delete", "add", "set", "append", "replace", "retain", "store", "swap", "send"].iter().any(|verb| call.starts_with(verb)));
+            if (call || matches!(used.does, Does::Set | Does::Changes)) && !is_aside(&at_file, at) {
                 let func = at_file.around(at);
                 if func.is_some_and(|func| has(&func.name, &["constructor", "__init__"])) {
                     continue;
                 }
                 let (name, to) = who(&at_file, at);
-                lines.push(line(Part::Replaced, name, at_file.lines.get(at_file.position(at).0 as usize).map(|line| line.trim().to_string()).unwrap_or_default(), &at_file, at, to));
+                lines.push(line(Part::Replaced, name, text, &at_file, at, to));
             }
         }
     }
     if owned {
+        // ROUGH: belongs into the language's query file
+        let copied = file.text[..def.start].lines().rev().take_while(|line| line.trim_start().starts_with(['#', '/', ')'])).any(|line| line.contains("Copy"));
         for (of, func) in &own {
-            if of.takes(func).is_some_and(|how| matches!(how.as_str(), "self" | "mut self")) {
+            if of.takes(func).is_some_and(|how| matches!(how.as_str(), "self" | "mut self")) && !copied {
                 lines.push(line(Part::Ended, func.name.clone(), "uses it up".into(), of, func.name_at, None));
             }
         }

@@ -31,8 +31,8 @@ fn heading(part: Part) -> &'static str {
         Part::Born => "Made in",
         Part::Kept => "Kept in",
         Part::Used => "Used",
-        Part::Changed => "Changed by",
-        Part::Replaced => "Replaced or let go in",
+        Part::Changed => "Seen to change it",
+        Part::Replaced => "Put there, replaced, let go",
         Part::Ended => "Its end",
         Part::Is => "Kinds of it",
         Part::Named => "Named elsewhere",
@@ -80,7 +80,7 @@ impl View {
             for (index, line) in of.iter().take(few) {
                 let name = cut(&line.name, room.max(8));
                 let pad = " ".repeat((room + 2).saturating_sub(width(&name)));
-                let quiet = part == Part::Tests || line.note.starts_with("only ") || line.note.starts_with("no call") || line.name == "maybe also";
+                let quiet = part == Part::Tests || line.note.starts_with("only ") || line.note.starts_with("no call") || line.name == "maybe also" || line.name == "none seen";
                 let note = cut(&line.note, wide.saturating_sub(room + 6));
                 self.rows.push(Row {
                     depth: 1,
