@@ -121,3 +121,38 @@ If it is spoiled, I show both.
 
 **Expected:** steps first, callers as one line with their number
 above them. The width is what could break it, at 80.
+
+## 8. The life of a type (added 2026-12-26, before any of it was built)
+
+Asked for after the bars above were written. Two languages: Rust, with
+owners, and Go or TypeScript, with a collector.
+
+- **Each line is true or isn't shown.** Of 100 rows by hand, over the
+  lines "has", "born", "kept in", "used", "changed", "replaced",
+  "dropped", in two languages: 92 right. Under 85, the line that is
+  wrong goes; a type's life stays with the others.
+- **"Kept in" is nearly whole.** Of 20 types, every field that holds
+  one is found, also behind `Arc`, `Option`, `Vec`, a pointer: at most
+  1 of 20 keepers missed, none invented. Under 17 of 20: dropped.
+- **Never "never changed".** Of 20 types that change something
+  shared inside though no method takes them to change them, the screen
+  claims for none that they don't change. One such claim: "changed"
+  isn't shown at all.
+- **Dropped** may be missing. What it says is right 19 of 20 times, or
+  it goes. For a language with a collector I expect no line.
+- **A clone isn't a birth.** 0 clones of a shared pointer among "born".
+- **The example.** Every line of the planner's drawing is there, or the
+  report says why not, and the drawing's own mistakes are named.
+- **From type to type.** One real question on a proxy I don't know,
+  answered mostly there: at least half of the steps from life to life.
+  If I go to files and folders instead, it isn't how one reads.
+- **Nothing is lost.** Members, Callers, Callees and References of a
+  type each have a place in it.
+- **Which types first.** An order that falls out of "kept in": of the
+  thirty it puts first in two repositories, 20 are ones I would have
+  named after reading. Else the list stays as it is.
+
+I expect: has, born, kept in and used hold; "changed" needs the words
+"may change"; dropped only where its own clean-up is written; that Go
+does as well as Rust, but for values that end; and that it's the best
+of all the pages for a type and useless for a small one.
