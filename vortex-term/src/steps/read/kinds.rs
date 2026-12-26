@@ -1009,7 +1009,7 @@ pub fn life(file: &Arc<File>, def: &Def, kinds: &Kinds, known: &mut Known, owned
         }
         lines.push(line(Part::Changed, name, note, &place, at, None));
     }
-    if changed_none(&lines) && asked.is_empty() && !own.is_empty() {
+    if changed_none(&lines) && asked.is_empty() && !def.fields.is_empty() {
         lines.push(line(Part::Changed, "none seen".into(), "what it holds may still change".into(), file, def.at, None));
     }
     if !asked.is_empty() {

@@ -70,6 +70,8 @@ enum What {
 
 struct View {
     id: usize,
+    /// A key was pressed here.
+    touched: bool,
     name: String,
     what: What,
     frames: Vec<Frame>,
@@ -202,7 +204,7 @@ use crate::steps::read::kinds::{self, Kinds, Part};
 
 impl View {
     fn new(id: usize, name: String, what: What) -> View {
-        View { id, name, what, frames: Vec::new(), users: None, sure: false, named: false, asked: false, callers: false, rows: Vec::new(), row: 0, top: 0, dirty: true, kinds: Arc::default(), typed: false, laid: 0, come: None, key: None }
+        View { id, touched: false, name, what, frames: Vec::new(), users: None, sure: false, named: false, asked: false, callers: false, rows: Vec::new(), row: 0, top: 0, dirty: true, kinds: Arc::default(), typed: false, laid: 0, come: None, key: None }
     }
 
     fn lay(&mut self, wide: usize, high: usize, world: &World, short: &dyn Fn(&Path) -> String) {
@@ -1062,6 +1064,9 @@ impl Codex {
             return (key.code == KeyCode::Char('z') && key.modifiers.is_empty()).then_some(KeyResult::Consumed);
         }
         let view = grown.view.as_mut()?;
+        // (where one only looked, `h` goes back at once; it folds only what one is in the middle of)
+        let looked = !view.touched;
+        view.touched |= !matches!(key.code, KeyCode::Char('h') | KeyCode::Left);
         match key.code {
             KeyCode::Char('j') | KeyCode::Down => view.step(1),
             KeyCode::Char('k') | KeyCode::Up => view.step(-1),
@@ -1075,6 +1080,7 @@ impl Codex {
                 }
                 grown.open()
             }
+            KeyCode::Char('h') | KeyCode::Left if looked => return grown.back().then_some(KeyResult::Consumed),
             KeyCode::Char('h') | KeyCode::Left => return grown.shut().then_some(KeyResult::Consumed),
             KeyCode::Esc => return grown.back().then_some(KeyResult::Consumed),
             KeyCode::Enter => {
