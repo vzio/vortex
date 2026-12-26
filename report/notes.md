@@ -1,6 +1,7 @@
 # Notes of the validation round, for whoever goes on
 
-What is decided, with its numbers. `VALIDATION.md` (the bars) was written before any of it.
+What is decided, with its numbers. `bars.md` (what had to be true) was written before any of it;
+the result is `../VALIDATION.md`.
 
 ## Stories and steps
 
@@ -31,3 +32,10 @@ hand after the rules: 1 wrong, 7 useless; then three rules more.
 
 The grown Bibliography (`screen/design/grown.rs`), the list and the search
 (`screen/design/list.rs`), the reader of the steps (`steps/`). No minimap, no cards.
+
+## State at the end of the round
+
+Done: everything in `VALIDATION.md`. Not done: key counts of today's Codex for the three field
+questions; asking players which line is marked; the 80-column screen with and without the Skyline;
+types ordered by their keepers in the Index; `steps/run.rs.off` on `design/next` is the switched-off
+experiment with the lights. No checks were run on `design/next`.
