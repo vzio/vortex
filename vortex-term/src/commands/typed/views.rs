@@ -181,6 +181,17 @@ pub(super) fn codex_browse(
     crate::codex::browse(cx.editor, args.first())
 }
 
+pub(super) fn flow(
+    cx: &mut compositor::Context,
+    args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event == PromptEvent::Validate {
+        crate::flow::open(cx.editor, args.join(" ").trim().trim_matches('"'));
+    }
+    Ok(())
+}
+
 pub(super) fn archive(
     cx: &mut compositor::Context,
     _args: Args,

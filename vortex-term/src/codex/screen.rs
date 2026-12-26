@@ -66,6 +66,12 @@ mod page;
 #[path = "screen/design/said.rs"]
 mod said;
 
+/// ROUGH: what the Flow draws with.
+pub(crate) mod design {
+    pub use super::page::{Inks, Page};
+    pub use super::said::{cut, width, Ink};
+}
+
 /// Where Codex opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
@@ -1162,6 +1168,10 @@ impl Codex {
         }
         match key.code {
             KeyCode::Char('V') => return KeyResult::Close,
+            // on a function: what it does, in the place of the Atlas
+            KeyCode::Char('e') if !self.expanded && self.flow(cx.editor) => {
+                return KeyResult::Consumed;
+            }
             KeyCode::Char('e') => {
                 // the Atlas opens from the minimap's view, when one is shown and it may glide
                 let shown = self.minimap_camera().filter(|_| {
@@ -1258,6 +1268,22 @@ impl Codex {
     }
 
     /// `a`: the Archive, its map at the file or the folder of the cursor.
+    fn flow(&self, editor: &mut Editor) -> bool {
+        let at = session::with(editor, |session| {
+            let model = session.model.as_ref()?;
+            let id = Self::alive(model, self.place.cursor);
+            let line = model.node(id).span?.start.0 as usize;
+            Some((model.root.join(model.path(model.file_of(id)?)), line))
+        });
+        match at.flatten() {
+            Some((path, line)) => {
+                crate::flow::open_at(editor, path, line);
+                true
+            }
+            None => false,
+        }
+    }
+
     fn open_archive(&self, editor: &mut Editor) {
         let place = session::with(editor, |session| {
             let model = session.model.as_ref()?;

@@ -1,0 +1,288 @@
+//! ROUGH: what the Flow asks the language server, and what it looks for in the files.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use vortex_codex::lsp as asks;
+use vortex_core::syntax::Loader;
+use vortex_lsp::{lsp, Client, OffsetEncoding};
+
+use super::steps::{squeeze, File, Func, Step};
+
+pub type Target = (Arc<File>, Arc<Func>);
+
+#[derive(Clone)]
+pub enum Answer {
+    Body(Target),
+    /// No body where it is declared: the ones that implement it.
+    Several(Vec<Target>),
+    /// Another package's, by its folder.
+    Outside(String),
+    /// In the repository, and not a function with a body.
+    Bodiless,
+    Nobody,
+    /// Without a server: the only function with this name in its folder.
+    Named(Target),
+}
+
+/// A place a function is named at: called, or handed on.
+#[derive(Clone)]
+pub struct User {
+    pub file: Arc<File>,
+    pub func: Option<Arc<Func>>,
+    pub at: usize,
+    pub line: usize,
+    pub called: bool,
+}
+
+pub enum Said {
+    Call(usize, usize, Answer),
+    Ready(usize),
+    Users(usize, Vec<User>),
+    /// (file, line, what is written there)
+    Message(Vec<(Arc<File>, usize, String)>, usize),
+    Run(super::run::Run),
+}
+
+pub type Post = Arc<Mutex<Vec<Said>>>;
+
+pub fn post(to: &Post, said: Said) {
+    if let Ok(mut to) = to.lock() {
+        to.push(said);
+    }
+    vortex_event::request_redraw();
+}
+
+/// The calls of `steps`: where the name of each is, and the name.
+pub fn calls(steps: &[Step], out: &mut Vec<(usize, String)>) {
+    for step in steps {
+        if step.name_at > 0 {
+            out.push((step.name_at, step.name.clone()));
+        }
+        for part in &step.parts {
+            calls(&part.steps, out);
+        }
+    }
+}
+
+pub fn is_test(path: &Path) -> bool {
+    path.to_string_lossy().to_lowercase().split(['/', '.', '_', '-']).any(|part| matches!(part, "test" | "tests" | "spec" | "testdata" | "mock" | "mocks"))
+}
+
+fn outside(path: &Path) -> String {
+    let names: Vec<String> = path.components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect();
+    if let Some(at) = names.iter().rposition(|name| name == "node_modules") {
+        return names.get(at + 1).cloned().unwrap_or_default();
+    }
+    names.iter().rev().skip(1).find(|name| !matches!(name.as_str(), "src" | "lib" | "dist" | "types")).map(|name| name.split('@').next().unwrap_or(name).to_string()).unwrap_or_default()
+}
+
+fn byte_in(file: &File, client: &Client, at: lsp::Position) -> usize {
+    // (rough: servers that count bytes are few, and names are ASCII)
+    let _ = client.offset_encoding() == OffsetEncoding::Utf16;
+    file.byte(at.line as usize, at.character as usize)
+}
+
+async fn body(client: &Client, loader: &Loader, location: &lsp::Location) -> Option<Target> {
+    let file = Arc::new(File::read(loader, &asks::path_of(&location.uri))?);
+    let (from, to) = (byte_in(&file, client, location.range.start), byte_in(&file, client, location.range.end));
+    let func = file.funcs.iter().find(|func| (from..to.max(from + 1)).contains(&func.name_at))?.clone();
+    Some((file, func))
+}
+
+/// Where the calls of a function lead.
+pub async fn lead(client: Arc<Client>, loader: Arc<Loader>, root: PathBuf, id: usize, of: Target, to: Post) {
+    let (file, func) = of;
+    let mut names = Vec::new();
+    calls(&func.steps, &mut names);
+    let Ok(uri) = lsp::Url::from_file_path(&file.path) else { return };
+    for round in 0..40 {
+        let mut any = names.is_empty();
+        for (at, _) in &names {
+            let place = file.position(*at);
+            let found = asks::definition(&client, &uri, place).await.unwrap_or_default();
+            let answer = match found.first() {
+                None => Answer::Nobody,
+                Some(first) => {
+                    any = true;
+                    let path = asks::path_of(&first.uri);
+                    if !path.starts_with(&root) || path.components().any(|part| part.as_os_str() == "node_modules") {
+                        Answer::Outside(outside(&path))
+                    } else if let Some(target) = body(&client, &loader, first).await {
+                        Answer::Body(target)
+                    } else {
+                        let mut several = Vec::new();
+                        for location in asks::implementations(&client, &uri, place).await.unwrap_or_default().iter().take(30) {
+                            if asks::path_of(&location.uri).starts_with(&root) {
+                                several.extend(body(&client, &loader, location).await);
+                            }
+                        }
+                        several.sort_by_key(|(file, _)| is_test(&file.path));
+                        match several.len() {
+                            0 => Answer::Bodiless,
+                            _ => Answer::Several(several),
+                        }
+                    }
+                }
+            };
+            if any || round > 0 {
+                post(&to, Said::Call(id, *at, answer));
+            }
+        }
+        if any {
+            break;
+        }
+        // the server is still reading
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+    }
+    post(&to, Said::Ready(id));
+}
+
+/// Without a server: a call leads to the one function with its name in the folder, if there is one.
+pub fn by_name(loader: Arc<Loader>, id: usize, of: Target, to: Post) {
+    std::thread::spawn(move || {
+        let (file, func) = of;
+        let mut names = Vec::new();
+        calls(&func.steps, &mut names);
+        let mut files = vec![file.clone()];
+        for entry in file.path.parent().and_then(|dir| std::fs::read_dir(dir).ok()).into_iter().flatten().flatten().take(200) {
+            if entry.path() != file.path && entry.path().extension() == file.path.extension() {
+                files.extend(File::read(&loader, &entry.path()).map(Arc::new));
+            }
+        }
+        for (at, name) in names {
+            let mut found = files.iter().flat_map(|file| file.funcs.iter().filter(|func| func.name == name).map(move |func| (file.clone(), func.clone())));
+            let answer = match (found.next(), found.next()) {
+                (Some(target), None) => Answer::Named(target),
+                _ => Answer::Nobody,
+            };
+            post(&to, Said::Call(id, at, answer));
+        }
+        post(&to, Said::Ready(id));
+    });
+}
+
+/// Where the function is named: called, or handed on.
+pub async fn users(client: Arc<Client>, loader: Arc<Loader>, root: PathBuf, id: usize, of: Target, to: Post) {
+    let (file, func) = of;
+    let Ok(uri) = lsp::Url::from_file_path(&file.path) else { return };
+    let mut found = asks::references(&client, &uri, file.position(func.name_at)).await.unwrap_or_default();
+    found.sort_by_key(|location| (location.uri.to_string(), location.range.start));
+    let mut users: Vec<User> = Vec::new();
+    let mut last: Option<Arc<File>> = None;
+    for location in found.iter().take(400) {
+        let path = asks::path_of(&location.uri);
+        if !path.starts_with(&root) {
+            continue;
+        }
+        if last.as_ref().is_none_or(|file| file.path != path) {
+            last = File::read(&loader, &path).map(Arc::new);
+        }
+        let Some(file) = &last else { continue };
+        let at = byte_in(file, &client, location.range.start);
+        let Some(called) = file.is_called(at) else { continue };
+        users.push(User { func: file.around(at).cloned(), file: file.clone(), at, line: location.range.start.line as usize, called });
+    }
+    users.sort_by_key(|user| (is_test(&user.file.path), !user.called));
+    post(&to, Said::Users(id, users));
+}
+
+/// The pieces of a text that stay the same when it is printed.
+fn pieces(text: &str) -> Vec<String> {
+    let mut pieces = vec![String::new()];
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '%' => {
+                while chars.next_if(|c| c.is_ascii_digit() || matches!(c, '+' | '#' | '.' | '-' | '*')).is_some() {}
+                chars.next();
+                pieces.push(String::new());
+            }
+            '$' if chars.peek() == Some(&'{') => {}
+            '{' => {
+                for c in chars.by_ref() {
+                    if c == '}' {
+                        break;
+                    }
+                }
+                pieces.push(String::new());
+            }
+            '\\' => {
+                chars.next();
+                pieces.push(String::new());
+            }
+            c => {
+                if let Some(last) = pieces.last_mut() {
+                    last.push(c);
+                }
+            }
+        }
+    }
+    pieces.retain(|piece| piece.trim().len() > 2);
+    pieces
+}
+
+/// How much of `message` the text `written` says, when it can have printed it.
+fn printed(message: &str, written: &str) -> usize {
+    let (mut from, mut sum) = (0, 0);
+    for piece in pieces(written) {
+        let Some(at) = message.get(from..).and_then(|rest| rest.find(&piece)) else { return 0 };
+        from += at + piece.len();
+        sum += piece.trim().len();
+    }
+    sum
+}
+
+/// The texts between quotes of a line.
+fn quoted(line: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut open: Option<(usize, char)> = None;
+    let mut skip = false;
+    for (at, c) in line.char_indices() {
+        if skip {
+            skip = false;
+        } else if c == '\\' {
+            skip = true;
+        } else if let Some((from, quote)) = open {
+            if c == quote {
+                out.push(&line[from..at]);
+                open = None;
+            }
+        } else if matches!(c, '"' | '`' | '\'') {
+            open = Some((at + 1, c));
+        }
+    }
+    out
+}
+
+/// Where the program may have printed `message`: the texts in the files that fit it, the longest
+/// first.
+pub fn message(loader: Arc<Loader>, root: PathBuf, message: String, to: Post) {
+    std::thread::spawn(move || {
+        let message = squeeze(&message);
+        let mut found: Vec<(usize, bool, PathBuf, usize, String)> = Vec::new();
+        let mut read = 0;
+        for entry in ignore::WalkBuilder::new(&root).build().flatten() {
+            let path = entry.path();
+            if !entry.file_type().is_some_and(|kind| kind.is_file()) || loader.language_for_filename(path).is_none() {
+                continue;
+            }
+            let Some(text) = std::fs::read(path).ok().filter(|text| text.len() < 1_500_000).and_then(|text| String::from_utf8(text).ok()) else { continue };
+            read += 1;
+            for (line, text) in text.lines().enumerate() {
+                for written in quoted(text) {
+                    let score = printed(&message, written);
+                    if score >= 8 {
+                        found.push((score, is_test(path), path.to_path_buf(), line, written.to_string()));
+                    }
+                }
+            }
+        }
+        found.sort_by_key(|(score, test, path, line, _)| (*test, std::cmp::Reverse(*score), path.clone(), *line));
+        let best = found.first().map_or(0, |found| found.0);
+        found.retain(|found| found.0 * 2 >= best);
+        let found = found.into_iter().take(40).filter_map(|(_, _, path, line, written)| Some((Arc::new(File::read(&loader, &path)?), line, written))).collect();
+        post(&to, Said::Message(found, read));
+    });
+}

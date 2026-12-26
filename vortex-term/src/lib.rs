@@ -15,6 +15,7 @@ pub mod debug;
 pub mod diagram;
 pub mod events;
 mod features;
+pub mod flow;
 pub mod folios;
 pub mod health;
 pub mod history;

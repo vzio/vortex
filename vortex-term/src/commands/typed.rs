@@ -1521,6 +1521,19 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         in_mode: InMode::Leaves,
     },
     TypableCommand {
+        name: "flow",
+        aliases: &[],
+        doc: "ROUGH: read the function at the cursor by what it does. With a message the program printed: from where it is printed.",
+        fun: flow,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, None),
+            raw_after: Some(0),
+            ..Signature::DEFAULT
+        },
+        in_mode: InMode::Leaves,
+    },
+    TypableCommand {
         name: "archive",
         aliases: &[],
         doc: "Open the Archive: the history of the repository, played from its first commit, then walked through.",

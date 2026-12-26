@@ -28,6 +28,11 @@ pub mod screen;
 pub mod session;
 pub(crate) mod waiting;
 
+/// ROUGH: what the Flow draws with.
+pub(crate) mod design {
+    pub use super::screen::design::*;
+}
+
 use crate::events::Started;
 use std::path::{Path, PathBuf};
 
