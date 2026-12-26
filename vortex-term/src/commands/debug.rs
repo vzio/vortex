@@ -3,6 +3,9 @@
 use super::*;
 
 pub(super) fn debug_mode(cx: &mut Context) {
+    if crate::debug::rough::design().is_some() {
+        return crate::debug::rough::toggle(cx.editor);
+    }
     crate::debug::mode::enter(cx.editor);
 }
 

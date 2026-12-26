@@ -378,6 +378,10 @@ impl Component for EditorView {
             area
         });
 
+        let rough = crate::debug::rough::height(cx.editor, editor_area).min(editor_area.height.saturating_sub(3));
+        let rough_area = Rect::new(editor_area.x, editor_area.bottom() - rough, editor_area.width, rough);
+        editor_area = editor_area.clip_bottom(rough);
+
         // if the terminal size suddenly changed, we need to trigger a resize
         cx.editor.resize(editor_area);
 
@@ -436,6 +440,9 @@ impl Component for EditorView {
             editor: cx.editor,
         });
 
+        if rough > 1 {
+            crate::debug::rough::draw(cx.editor, rough_area, surface);
+        }
         self.modebar = match (&modebar, modebar_area) {
             (Some(bar), Some(area)) => Some(crate::ui::modebar::render(
                 bar,

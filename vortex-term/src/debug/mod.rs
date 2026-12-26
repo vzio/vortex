@@ -24,6 +24,7 @@ pub mod record;
 pub(crate) mod render;
 pub mod reveal;
 pub mod rewind;
+pub mod rough;
 pub mod screen;
 mod session;
 pub mod thread_picker;

@@ -340,6 +340,16 @@ impl<'a> TextRenderer<'a> {
             offset,
         }
     }
+    /// ROUGH: a mark in the first column of the gutter.
+    pub fn gutter(&mut self, x: u16, y: u16, mark: char, style: Style) {
+        if (y as usize) < self.offset.row || x == 0 {
+            return;
+        }
+        let y = y - self.offset.row as u16 + self.viewport.y;
+        let width = x.min(8);
+        self.surface.set_string(x - width.min(x), y, &mark.to_string(), style);
+    }
+
     /// Sets the sideways offset of the visual line about to be drawn.
     pub fn set_col_offset(&mut self, col: usize) {
         if col != self.offset.col {

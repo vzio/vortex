@@ -65,6 +65,7 @@ pub(crate) fn register_hooks() {
         // a click on the panel, which is over the windows
         debug::panel::shown => debug::panel::before_input;
         // a click on a thread
+        debug::rough::is_on => debug::rough::before_input;
         debug::cursors::is_on => debug::cursors::before_input;
     );
     hooks!(AfterInput<'_>:
@@ -128,6 +129,7 @@ pub(crate) fn register_hooks() {
     );
     // from the end of the line to the right, after its diagnostics
     hooks!(LineEnds<'_, '_>:
+        debug::rough::is_on => debug::rough::line_ends;
         debug::lines::has_times => debug::lines::times;
         folios::runs::any => folios::runs::draw::results;
         folios::repin::any => folios::repin::line_end;
