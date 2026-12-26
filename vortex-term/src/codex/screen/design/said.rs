@@ -356,12 +356,24 @@ impl Said {
             let mut out: Vec<String> = Vec::new();
             let mut now = String::new();
             let mut code = false;
+            // inside a tag that goes on for several lines
+            let mut tag = false;
             for line in text.iter() {
                 let line = line.trim();
+                let was = tag;
+                if !code {
+                    match (line.rfind('<'), line.rfind('>')) {
+                        (Some(open), close) if close.is_none_or(|close| close < open) && line[open + 1..].starts_with(|c: char| c.is_ascii_alphabetic()) => tag = true,
+                        (_, Some(_)) => tag = false,
+                        _ => {}
+                    }
+                }
                 if line.starts_with("```") {
                     code = !code;
                 }
                 let skip = code
+                    || was
+                    || tag
                     || line.is_empty()
                     || line.starts_with(['#', '=', '|', '>'])
                     || line.starts_with("```")
@@ -444,6 +456,29 @@ impl Said {
             }
         }
         None
+    }
+
+    /// The documents that the README of `dir` links to and that are there, in its order.
+    pub fn links(&mut self, dir: &Path) -> Vec<String> {
+        let Some(name) = std::fs::read_dir(dir).ok().and_then(|all| {
+            all.flatten().map(|one| one.file_name().to_string_lossy().into_owned()).find(|name| name.to_lowercase().starts_with("readme"))
+        }) else { return Vec::new() };
+        let text = self.text(&dir.join(name));
+        let mut out: Vec<String> = Vec::new();
+        for line in text.iter() {
+            for open in ["](", "href=\"", "link:", "]: "] {
+                for (at, _) in line.match_indices(open) {
+                    let to = &line[at + open.len()..];
+                    let to = to.split([')', '"', '[', '#', ' ']).next().unwrap_or("").trim_start_matches("./");
+                    let ending = to.rsplit_once('.').map_or("", |(_, ending)| ending);
+                    if to.starts_with('.') || to.contains(':') || ending.is_empty() || ["png", "svg", "gif", "jpg", "webp", "mp4"].contains(&ending) { continue }
+                    if !out.iter().any(|one| one == to) && dir.join(to).is_file() {
+                        out.push(to.to_string());
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// The symbols of `file` that say what it is: public ones first, the longest first.
@@ -573,6 +608,19 @@ pub fn symbols(model: &Model, map: &Map, id: NodeId) -> (Vec<NodeId>, usize) {
 }
 
 /// Where the program starts: the files with an entry point, those with the most imports first.
+/// How many files a file leads to by its imports.
+fn reach(map: &Map, from: GraphId) -> usize {
+    use vortex_codex_layout::sections::{section, SectionKind};
+    let mut seen = std::collections::HashSet::from([from]);
+    let mut next = vec![from];
+    while let Some(at) = next.pop() {
+        for one in section(&map.graph, &map.facts, at, SectionKind::Imports).items {
+            if seen.insert(one) { next.push(one) }
+        }
+    }
+    seen.len()
+}
+
 pub fn starts(map: &Map) -> Vec<GraphId> {
     let mut all: Vec<GraphId> = map
         .graph
@@ -583,9 +631,15 @@ pub fn starts(map: &Map) -> Vec<GraphId> {
         })
         .map(|(id, _)| id)
         .collect();
-    all.sort_by_key(|&id| {
+    // what others import isn't where it starts
+    let own = |id: &GraphId| {
+        use vortex_codex_layout::sections::{section, SectionKind};
+        section(&map.graph, &map.facts, *id, SectionKind::ImportedBy).items.is_empty()
+    };
+    if all.iter().any(own) { all.retain(own) }
+    all.sort_by_cached_key(|&id| {
         let node = map.graph.node(id);
-        (std::cmp::Reverse(node.sites), map.graph.depth(id))
+        (std::cmp::Reverse(reach(map, id)), std::cmp::Reverse(node.sites), map.graph.depth(id))
     });
     all
 }

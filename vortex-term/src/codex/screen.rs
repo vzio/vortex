@@ -57,6 +57,8 @@ mod find;
 mod index;
 mod index_paint;
 mod marks;
+#[path = "screen/design/look.rs"]
+mod look;
 #[allow(dead_code)]
 #[path = "screen/design/page.rs"]
 mod page;
@@ -1400,7 +1402,6 @@ pub fn help(expanded: bool) -> KeyHelp {
             (
                 "find and go",
                 vec![
-                    ("s", "find a file or a symbol by name or path"),
                     ("ga", "back to the last place"),
                     ("e", other),
                     ("a", "the Archive: the history of the repository"),
