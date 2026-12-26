@@ -83,7 +83,7 @@ there. Missing in it were:
 | Had to be true | Came out |
 |---|---|
 | 92 of 100 rows right, two languages | last round: Go 81 of 81, Rust all but 1 of about 268; rounds before were worse, and I fixed the rules after each |
-| at most 1 keeper in 20 missed | 36 types: 2 missed, both in code left out of this build; now found by name, and marked so |
+| at most 1 keeper in 20 missed | **just missed:** 2 in 36, both in code left out of this build; now found by name, and marked so |
 | never "never changed" | 20 types with something shared inside: none claimed it. Two said nothing at all; they now say "none seen: what it holds may still change" |
 | no clone among the births | none |
 | from type to type | half of the way, see below |
@@ -268,7 +268,7 @@ the next repository will have a hole of its own.
 | `m`, `Space e`, `Space l` | gone | minimap, layout |
 | `H J K L + - t c` | gone with the Atlas | the Atlas |
 
-That's 30 keys, against 39 today, but only once the Atlas is gone.
+That's 29 keys, against 39 today, but only once the Atlas is gone.
 With it, it is 38.
 
 ## 3. Where you should be careful
