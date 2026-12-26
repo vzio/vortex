@@ -36,7 +36,7 @@ pub fn items_of(graph: &Graph, id: NodeId) -> Vec<NodeId> {
 /// first.
 pub fn sort(graph: &Graph, facts: &Facts, ids: &mut [NodeId]) {
     use std::cmp::Reverse;
-    type Key<'a> = (bool, u8, Reverse<[u64; 3]>, &'a str, NodeId);
+    type Key<'a> = (bool, u8, bool, Reverse<[u64; 3]>, &'a str, NodeId);
     let standing = &facts.standing;
     let mut keyed: Vec<Key> = ids
         .iter()
@@ -47,6 +47,8 @@ pub fn sort(graph: &Graph, facts: &Facts, ids: &mut [NodeId]) {
             (
                 aside,
                 kind_rank(node.kind),
+                // ROUGH: a constant or a field of a line comes last
+                node.kind == Kind::Member && !node.callable && node.lines <= 1,
                 Reverse([weight(facts, id), lines, node.bytes]),
                 node.name.as_str(),
                 id,
@@ -55,7 +57,7 @@ pub fn sort(graph: &Graph, facts: &Facts, ids: &mut [NodeId]) {
         .collect();
     keyed.sort();
     for (slot, key) in ids.iter_mut().zip(keyed) {
-        *slot = key.4;
+        *slot = key.5;
     }
 }
 

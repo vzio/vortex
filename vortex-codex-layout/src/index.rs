@@ -209,6 +209,8 @@ pub struct IndexView {
     pub outline: Vec<Text>,
     /// The nodes Folio documents mention, with how many do: `in 2 folios` after their name.
     pub in_folios: Vec<(NodeId, usize)>,
+    /// ROUGH: a symbol under the cursor shows its code beside the list.
+    pub code: bool,
 }
 
 impl IndexView {
@@ -228,6 +230,7 @@ impl IndexView {
             text_cursor: None,
             outline: Vec::new(),
             in_folios: Vec::new(),
+            code: false,
         }
     }
 }
@@ -333,6 +336,8 @@ pub struct Index {
     /// Where the minimap goes (right of the separator), when there is room and the view wants
     /// it.
     pub minimap: Option<Rect>,
+    /// ROUGH: where the code of the symbol under the cursor goes.
+    pub code: Option<Rect>,
 }
 
 impl Index {

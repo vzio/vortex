@@ -51,10 +51,20 @@ use vortex_codex_layout::index::{Index, IndexView};
 use vortex_codex_layout::sections::SectionKind;
 
 mod available;
+#[path = "screen/design/beside.rs"]
+mod beside;
 mod find;
 mod index;
 mod index_paint;
 mod marks;
+#[path = "screen/design/look.rs"]
+mod look;
+#[allow(dead_code)]
+#[path = "screen/design/page.rs"]
+mod page;
+#[allow(dead_code)]
+#[path = "screen/design/said.rs"]
+mod said;
 
 /// Where Codex opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +213,10 @@ pub struct Codex {
     wake: animate::Wake,
     /// The person just came to the place: what failed about it is asked again.
     arrived: bool,
+    /// ROUGH: the code beside the list.
+    beside: beside::Beside,
+    said: said::Said,
+    inks: page::Inks,
 }
 
 impl Codex {
@@ -250,6 +264,9 @@ impl Codex {
             atlas_weights: None,
             wake: animate::Wake::default(),
             arrived: true,
+            beside: Default::default(),
+            said: Default::default(),
+            inks: Default::default(),
         }
     }
 
@@ -690,6 +707,9 @@ impl Codex {
         if !self.expanded {
             self.paint_index(&theme, area, height, surface);
             self.paint_marks(editor, area, height, surface);
+            if let Some(page) = &self.beside.page {
+                page.paint(&theme, area, height, surface);
+            }
             info_line(surface);
             return;
         }
@@ -1358,8 +1378,11 @@ pub fn help(expanded: bool) -> KeyHelp {
         false => (
             "the Index",
             vec![
-                ("j k", "down, up; also gg ge and the paging keys"),
+                ("j k", "down, up; also gg ge C-f C-b"),
+                ("C-d C-u", "on a symbol: its code down, up"),
+                ("Tab", "the next section (Callers, Callees, ...)"),
                 ("h l", "up a level; into the item under the cursor"),
+                ("", "a function: who calls it, what it calls"),
                 ("Enter", "open the file or the symbol in the editor"),
                 ("", "an entry of a section: go there (ga comes back)"),
                 ("", "a package: into it; a reference: the editor there"),

@@ -6,6 +6,7 @@ use tui::text::Text;
 use tui::widgets::{Block, Paragraph, Widget};
 use vortex_view::graphics::{Margin, Rect};
 use vortex_view::info::Info;
+use vortex_view::keyboard::KeyCode;
 
 use crate::compositor::{Component, Context, Event, EventResult};
 
@@ -56,9 +57,16 @@ impl KeyHelp {
 impl Component for KeyHelp {
     fn handle_event(&mut self, event: &Event, _cx: &mut Context) -> EventResult {
         match event {
-            Event::Key(_) => EventResult::Consumed(Some(Box::new(|compositor, _| {
-                compositor.remove(ID);
-            }))),
+            Event::Key(key) => {
+                let close: crate::compositor::Callback = Box::new(|compositor, _| {
+                    compositor.remove(ID);
+                });
+                // ROUGH: the key does what it does, too
+                match key.code {
+                    KeyCode::Esc | KeyCode::Enter | KeyCode::Char('?' | ' ') => EventResult::Consumed(Some(close)),
+                    _ => EventResult::Ignored(Some(close)),
+                }
+            }
             Event::Mouse(_) | Event::Paste(_) => EventResult::Consumed(None),
             _ => EventResult::Ignored(None),
         }

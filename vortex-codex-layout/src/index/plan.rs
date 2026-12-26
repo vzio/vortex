@@ -155,12 +155,13 @@ pub(super) fn draft(
             }
         }
     }
-    sections.extend(
-        view.texts
-            .iter()
-            .filter(|(node, _)| *node == id)
-            .map(|(_, section)| section.clone()),
-    );
+    for (_, section) in view.texts.iter().filter(|(node, _)| *node == id) {
+        match section.kind {
+            // in the place of the symbols that are still coming
+            SectionKind::Seen if !sections.is_empty() => sections[0] = section.clone(),
+            _ => sections.push(section.clone()),
+        }
+    }
     if !view.in_folios.is_empty() {
         // what Folio documents mention says so after its name, where nothing else is said
         for section in sections.iter_mut().filter(|s| !s.kind.is_relation()) {
@@ -282,7 +283,7 @@ pub(super) fn text_draft(
         && !sections
             .iter()
             .any(|section| section.kind == SectionKind::Symbols);
-    let note = (sections.is_empty() || data_file).then(|| sections::nothing_below(graph, id));
+    let note = (sections.is_empty() || data_file && sections[0].kind != SectionKind::Seen).then(|| sections::nothing_below(graph, id));
     Draft {
         role,
         parent: id,

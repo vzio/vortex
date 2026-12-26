@@ -68,7 +68,26 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
         Entry::Item(section, index) => middle.sections[section].items.get(index).copied(),
         _ => None,
     });
+    let symbol = |id: NodeId| {
+        matches!(graph.node(id).kind, Kind::Type | Kind::Member)
+            && !crate::sections::in_package(graph, id)
+    };
+    let kind = middle.marked.and_then(|entry| match middle.entries[entry] {
+        Entry::Item(section, _) => Some(middle.sections[section].kind),
+        _ => None,
+    });
+    let code = view.code
+        && match cursor {
+            Some(id) => symbol(id) || kind == Some(SectionKind::References),
+            // a place where the name is written; nothing there: the code of the level itself
+            None => matches!(kind, Some(SectionKind::NamedIn | SectionKind::Seen)) || symbol(view.focus),
+        };
+    // (the header says where one is: on a narrow screen the path gives its room to the code)
+    let no_path = view.code
+        && width < 100
+        && (symbol(view.focus) || graph.node(view.focus).kind == Kind::File);
     let right = match cursor {
+        Some(_) if code => None,
         Some(cursor) => Some(draft(graph, facts, view, Role::Right, cursor, None)),
         // a text: what is below it
         None if on_text.is_some() && !view.outline.is_empty() => {
@@ -93,22 +112,41 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
     let clamp = |need: usize, (least, most): (usize, usize)| need.clamp(least, most);
     let (crumbs_width, mut middle_width, mut right_width) = fit(
         width,
-        clamp(crumbs_need(graph, &crumbs), CRUMBS_WIDTH),
-        clamp(need(graph, facts, &middle, middle_tier), MIDDLE_WIDTH),
+        match no_path {
+            true => 0,
+            false => clamp(crumbs_need(graph, &crumbs), CRUMBS_WIDTH),
+        },
+        match code {
+            true => {
+                let path = match no_path {
+                    true => 0,
+                    false => clamp(crumbs_need(graph, &crumbs), CRUMBS_WIDTH),
+                };
+                let most = width.saturating_sub(path + if width < 100 { 54 } else { 70 });
+                need(graph, facts, &middle, middle_tier)
+                    .clamp(MIDDLE_WIDTH.0, most.clamp(MIDDLE_WIDTH.0, MIDDLE_WIDTH.1))
+            }
+            false => clamp(need(graph, facts, &middle, middle_tier), MIDDLE_WIDTH),
+        },
         right
             .as_ref()
             .zip(right_tier)
             .map(|(right, tier)| clamp(need(graph, facts, right, tier), RIGHT_WIDTH)),
     );
+    let crumbs_width = crumbs_width.filter(|_| !no_path);
     let used =
         crumbs_width.map_or(0, |c| c + GAP) + middle_width + right_width.map_or(0, |r| r + GAP);
     let mut rest = width.saturating_sub(used);
-    let minimap = view.minimap && rest >= MINIMAP_MIN + GAP;
-    let reserve = if minimap { MINIMAP_MIN + GAP } else { 0 };
+    let minimap = !code && view.minimap && rest >= MINIMAP_MIN + GAP;
+    let reserve = match code {
+        true => rest.min(80),
+        false if minimap => MINIMAP_MIN + GAP,
+        false => 0,
+    };
     let most = 1 + (rest - reserve) / (middle_width + GAP);
     let middle_plan = plan(&middle, middle_tier, height, most);
     rest -= (middle_plan.sub_columns - 1) * (middle_width + GAP);
-    if !minimap {
+    if !minimap && !code {
         // without the minimap, what is left widens the columns
         if middle_plan.sub_columns == 1 {
             let wider = rest.min(MIDDLE_WIDTH.1.saturating_sub(middle_width));
@@ -167,6 +205,19 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
             height as i32,
         )
     });
+    let code = code.then(|| {
+        let separator = x + GAP;
+        for y in 0..height {
+            sheet.put(separator, y, '│', Paint::Separator);
+        }
+        let left = separator + 1;
+        Rect::new(
+            left as i32,
+            0,
+            width.saturating_sub(left) as i32,
+            height as i32,
+        )
+    });
     let aside = |id: NodeId| facts.standing.is_aside(id).then_some(Paint::Aside);
     repaint(&mut sheet, &columns, &[Paint::Name, Paint::Folder], aside);
     let names = [Paint::Name, Paint::Folder, Paint::Aside, Paint::Mark];
@@ -178,6 +229,7 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
         sheet,
         columns,
         minimap,
+        code,
     }
 }
 

@@ -60,6 +60,10 @@ pub enum SectionKind {
     /// Bibliography): entries outside the graph, given by the screen as [`Text`]s (see
     /// docs/guide/codex/folio-documents.md).
     Folios,
+    /// ROUGH: where its name is written, while no server says who calls it.
+    NamedIn,
+    /// ROUGH: the names read in a file, until its server says what is in it.
+    Seen,
     /// What a Folio document holds, below one: its headings, diagrams and snippets.
     Outline,
 }
@@ -84,6 +88,8 @@ impl SectionKind {
             SectionKind::Used => "Used",
             SectionKind::Available => "Available",
             SectionKind::Folios => "Folios",
+            SectionKind::NamedIn => "Named in",
+            SectionKind::Seen => "Symbols",
             SectionKind::Outline => "Outline",
         })
     }
@@ -99,6 +105,8 @@ impl SectionKind {
                 | SectionKind::Used
                 | SectionKind::Available
                 | SectionKind::Folios
+                | SectionKind::NamedIn
+                | SectionKind::Seen
                 | SectionKind::Outline
         )
     }
@@ -122,6 +130,8 @@ impl SectionKind {
             SectionKind::Used => "parts",
             SectionKind::Available => "items",
             SectionKind::Folios => "documents",
+            SectionKind::NamedIn => "places",
+            SectionKind::Seen => "symbols",
             SectionKind::Outline => "parts",
         }
     }
@@ -386,7 +396,7 @@ pub fn section(graph: &Graph, facts: &Facts, id: NodeId, kind: SectionKind) -> S
         SectionKind::References => references(graph, facts, id),
         SectionKind::Used => counted(graph, facts, kind, used(graph, facts, id), "place"),
         // given by the screen
-        SectionKind::Folios | SectionKind::Outline => Section::new(kind, Vec::new()),
+        SectionKind::Folios | SectionKind::Outline | SectionKind::NamedIn | SectionKind::Seen => Section::new(kind, Vec::new()),
     }
 }
 

@@ -138,7 +138,7 @@ pub(super) struct MinimapCache {
 impl Codex {
     /// What an empty section of `id`'s says: why it has nothing yet (`loading...`, no server
     /// answers it), or `none`.
-    fn section_note(
+    pub(super) fn section_note(
         session: &Session,
         editor: &Editor,
         model: &Model,
@@ -199,7 +199,11 @@ impl Codex {
             SectionKind::Members if file.is_none() => {
                 return available::note(session, editor, model, id)
             }
-            SectionKind::Members | SectionKind::Folios | SectionKind::Outline => return None,
+            SectionKind::Members
+            | SectionKind::Folios
+            | SectionKind::Outline
+            | SectionKind::NamedIn
+            | SectionKind::Seen => return None,
             SectionKind::Imports => {
                 if !answers(Ask::Definition) {
                     no_server("imports")
@@ -283,7 +287,7 @@ impl Codex {
     /// The Bibliography's relations of `id` to ask: references of any symbol of the
     /// repository, its definition, the type definition of a field or a constant, the
     /// implementations of a trait or an interface (or of one of its methods).
-    fn relations_of(model: &Model, id: NodeId) -> Vec<(NodeId, Relation)> {
+    pub(super) fn relations_of(model: &Model, id: NodeId) -> Vec<(NodeId, Relation)> {
         let node = model.node(id);
         let symbol = matches!(node.kind, NodeKind::Type | NodeKind::Member { .. });
         let in_file = model
@@ -344,6 +348,7 @@ impl Codex {
             session.want_history();
         }
         let docs = session.folio_docs.clone().unwrap_or_default();
+        self.beside.words.read(session);
         if session.map.is_some() {
             self.marks.update(&self.root, session.looks, editor);
         }
@@ -442,6 +447,7 @@ impl Codex {
             view.cursor = Some((self.place.section, cursor));
             view.scroll = self.scroll;
             view.minimap = self.minimap;
+            view.code = true;
             view.on_folio = on_folio.clone();
             // the Folio documents: below the focus and the cursor's node, and what they mention
             let mut below = vec![focus];
@@ -454,6 +460,40 @@ impl Codex {
                     view.texts
                         .push((id, Section::of_texts(SectionKind::Folios, texts)));
                 }
+            }
+            // no server has said who calls it: where its name is written
+            let walked = self.text.is_some_and(|(at, ..)| at == self.place.focus);
+            if let Some(hits) = self.beside.cites(session, editor, self.place.focus, walked) {
+                let texts = hits
+                    .iter()
+                    .map(|hit| Text::new(&hit.name, model.path(hit.file).display().to_string()))
+                    .collect();
+                view.texts
+                    .push((focus, Section::of_texts(SectionKind::NamedIn, texts)));
+            }
+            self.beside.seen(session, &mut self.said, self.place.focus);
+            if let Some(hits) = &self.beside.seen {
+                let texts = hits.iter().map(|hit| Text::new(&hit.name, "")).collect();
+                view.texts
+                    .push((focus, Section::of_texts(SectionKind::Seen, texts)));
+                // on the first of them, as on the symbols that come (once per visit)
+                let fresh = self.beside.first != Some(self.place.focus);
+                self.beside.first = Some(self.place.focus);
+                if fresh && self.text.is_none() && self.cursor_at.is_none() {
+                    if let Some(at) = hits[0].at {
+                        self.cursor_at = Some((self.place.focus, super::Sought::At(at)));
+                    }
+                }
+                // the symbol that a search is waiting for
+                if let Some((_, super::Sought::At(at))) = &self.cursor_at {
+                    if let Some(index) = hits.iter().position(|hit| hit.at == Some(*at)) {
+                        self.text = Some((self.place.focus, 0, index));
+                        self.place.section = 0;
+                    }
+                }
+            }
+            if self.beside.first != Some(self.place.focus) {
+                self.beside.first = None;
             }
             view.in_folios = docs
                 .by_path
@@ -587,6 +627,7 @@ impl Codex {
         // the minimap, for the item the cursor is on, or a document's first diagram
         self.update_folio_map(&docs, map);
         self.update_minimap(session, editor, version);
+        self.update_beside(session, editor);
 
         // the order holds once the weights are in (every file's import sites counted, every
         // file's importers known) and the focus's symbols too, and a map has them all
@@ -963,6 +1004,10 @@ impl Codex {
                 self.down(cx.editor);
                 KeyResult::Consumed
             }
+            KeyCode::Tab => {
+                self.next_section(cx.editor);
+                KeyResult::Consumed
+            }
             KeyCode::Char('m') => {
                 self.minimap = !self.minimap;
                 KeyResult::Consumed
@@ -1014,6 +1059,10 @@ impl Codex {
             }
             Row::Text(section, index) => {
                 self.text = Some((self.place.focus, section, index));
+                // it stays on it when the server has told the symbols
+                if let Some(at) = self.beside.seen.as_ref().and_then(|hits| hits.get(index)?.at) {
+                    self.cursor_at = Some((self.place.focus, super::Sought::At(at)));
+                }
                 self.place.section = section;
             }
         }
@@ -1102,11 +1151,50 @@ impl Codex {
         self.go_row(editor, rows[to]);
     }
 
+    /// From a place where a name is written to the definition that it is in, among its neighbours.
+    fn to_definition(&mut self) -> bool {
+        let Some(hit) = self.beside.on.clone().filter(|hit| hit.at.is_some()) else {
+            return false;
+        };
+        self.text = None;
+        self.go(Place {
+            focus: hit.file,
+            cursor: hit.file,
+            section: 0,
+            camera: None,
+        });
+        self.cursor_at = hit.at.map(|at| (hit.file, super::Sought::At(at)));
+        true
+    }
+
+    /// The first row of the next section, after the last one of the first.
+    fn next_section(&mut self, editor: &Editor) {
+        let Some((rows, Some(at))) = self.column(editor) else {
+            return;
+        };
+        let here = rows[at].section();
+        let next = rows[at..].iter().find(|row| row.section() != here);
+        self.go_row(editor, *next.unwrap_or(&rows[0]));
+    }
+
     /// The commands of the keymap that mean something in the Index: `gg`, `ge` and the paging
     /// keys. Returns whether `name` is one.
     pub fn command(&mut self, name: &str, editor: &Editor) -> bool {
         if self.expanded {
             return false;
+        }
+        if self.beside.page.is_some() {
+            match name {
+                "page_cursor_half_down" | "half_page_down" => {
+                    self.beside.roll(true);
+                    return true;
+                }
+                "page_cursor_half_up" | "half_page_up" => {
+                    self.beside.roll(false);
+                    return true;
+                }
+                _ => {}
+            }
         }
         let index = self.index.as_ref();
         let page = |down| match index.and_then(|(_, _, index)| index.middle()) {
@@ -1153,6 +1241,12 @@ impl Codex {
     /// `l`: into the cursor's item, when something is below it (a folder, a code file, a type,
     /// a function).
     fn down(&mut self, editor: &Editor) {
+        if self.beside.hit().is_some() {
+            if self.beside.seen.is_none() {
+                self.to_definition();
+            }
+            return;
+        }
         if self.text.is_some() {
             return;
         }
@@ -1193,6 +1287,12 @@ impl Codex {
             Unplaced(String),
             Docs(NodeId),
             Down,
+        }
+        if let Some((path, line)) = self.beside.hit().cloned() {
+            if self.beside.seen.is_none() && self.to_definition() {
+                return KeyResult::Consumed;
+            }
+            return KeyResult::Open(path, Some(line));
         }
         if self.text.is_some() {
             // a Folio document: opened, at its first mention of the focus

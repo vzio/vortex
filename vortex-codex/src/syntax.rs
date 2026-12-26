@@ -202,6 +202,7 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
         )
     });
     definitions.dedup_by(|later, earlier| later.range == earlier.range);
+    reach(text, &mut definitions);
     let mut definitions = definitions.into_iter().peekable();
     sites.definitions = nest(&mut definitions, None);
     sites.branches = branches_of(functions, branches);
@@ -210,6 +211,34 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     sites.definitions = definitions;
     sites.imports.dedup();
     Some(sites)
+}
+
+/// ROUGH: a definition of which the query knows the name only goes to the bracket that closes at
+/// its margin, before the next one begins.
+fn reach(text: &Rope, definitions: &mut [Definition]) {
+    let line = |at: usize| text.get_line(at).map(|line| line.to_string()).unwrap_or_default();
+    let margin = |line: &str| line.len() - line.trim_start().len();
+    let starts: Vec<usize> = definitions.iter().map(|d| d.span.start.0 as usize).collect();
+    for (at, definition) in definitions.iter_mut().enumerate() {
+        let from = starts[at];
+        let first = line(from);
+        if definition.span.end.0 as usize != from || first.trim_start().starts_with('#') {
+            continue;
+        }
+        let next = starts[at + 1..].iter().copied().find(|&next| next > from).unwrap_or(text.len_lines());
+        let mut opened = false;
+        for to in from..next.min(from + 3000) {
+            let here = line(to);
+            opened |= here.contains('{');
+            if !opened && here.trim_end().ends_with(';') {
+                break;
+            }
+            if opened && margin(&here) == margin(&first) && here.trim_start().starts_with('}') {
+                definition.span.end = (to as u32, here.trim_end().len() as u32);
+                break;
+            }
+        }
+    }
 }
 
 impl Sites {
