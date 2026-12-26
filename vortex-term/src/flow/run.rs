@@ -101,10 +101,17 @@ pub fn start(dir: PathBuf, test: String, watch: Vec<Watch>, to: Post) {
         let mut run = follow(port, &dir, &test, &watch).unwrap_or_else(|| Run { error: Some("the debugger went away".into()), ..Run::default() });
         let _ = child.kill();
         let _ = child.wait();
+        // (the debugger leaves the program that it built)
+        let _ = std::fs::remove_file(built(port));
         run.test = test;
         run.took = from.elapsed();
         post(&to, Said::Run(run));
     });
+}
+
+/// Where the test is built: not in the repository.
+fn built(port: u32) -> PathBuf {
+    std::env::temp_dir().join(format!("vortex-flow-{port}.test"))
 }
 
 fn follow(port: u32, dir: &Path, test: &str, watch: &[Watch]) -> Option<Run> {
@@ -117,7 +124,7 @@ fn follow(port: u32, dir: &Path, test: &str, watch: &[Watch]) -> Option<Run> {
     let mut link = Link { out: stream.try_clone().ok()?, from: BufReader::new(stream), seq: 0 };
     let id = link.send("initialize", json!({"adapterID": "go", "linesStartAt1": true, "columnsStartAt1": true}))?;
     link.until(|it| it["request_seq"] == id)?;
-    link.send("launch", json!({"mode": "test", "program": dir, "args": ["-test.run", format!("^{test}$"), "-test.count=1"], "stopOnEntry": false}))?;
+    link.send("launch", json!({"mode": "test", "program": dir, "args": ["-test.run", format!("^{test}$"), "-test.count=1"], "stopOnEntry": false, "output": built(port)}))?;
     let started = link.until(|it| it["event"] == "initialized")?;
     if started["success"] == false {
         run.error = Some(started["body"]["error"]["format"].as_str().unwrap_or("it doesn't build").lines().next().unwrap_or_default().to_string());
