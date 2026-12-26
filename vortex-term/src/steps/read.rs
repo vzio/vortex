@@ -143,10 +143,6 @@ impl Tree {
             && self.field("body").is_some()
     }
 
-    fn falls(&self) -> bool {
-        has(&self.kind, &["case", "group"]) && self.kids.iter().rfind(|kid| kid.named).is_some_and(|kid| kid.kind.starts_with("break_")) || self.kids.iter().any(Tree::falls)
-    }
-
     fn is_broken(&self) -> bool {
         self.kind == "ERROR" || self.kids.iter().any(Tree::is_broken)
     }
@@ -166,8 +162,6 @@ impl Tree {
 
 struct Reader<'a> {
     text: &'a str,
-    /// Arms of a choice end with `break` in this file: one without it goes on into the next.
-    falls: bool,
 }
 
 impl Reader<'_> {
@@ -325,20 +319,22 @@ impl Reader<'_> {
             for arm in body.kids.iter().filter(|arm| arm.named && (has(&arm.kind, &["case", "default", "group", "rule"]) || arm.kind.ends_with("arm"))) {
                 let pattern = arm.field("pattern").or_else(|| arm.field("value")).or_else(|| arm.field("type")).or_else(|| arm.field("communication")).or_else(|| arm.kids.iter().rfind(|kid| kid.kind.ends_with("label")));
                 let mut steps = Vec::new();
-                let from = arm.kids.iter().position(|kid| Some(kid.start) == pattern.map(|it| it.start)).map_or(0, |at| at + 1);
+                let from = arm.kids.iter().rposition(|kid| pattern.is_some_and(|it| kid.start == it.start || it.field.is_some() && kid.field == it.field)).map_or(0, |at| at + 1);
                 self.each(&arm.kids[from..], &mut steps);
                 if steps.is_empty() {
                     if let Some(value) = arm.field("value").filter(|it| Some(it.start) != pattern.map(|it| it.start)) {
                         self.value(value, &mut steps);
                     }
                 }
-                let head = pattern.map_or("otherwise".into(), |it| self.text(it));
+                let head = pattern.map_or("otherwise".into(), |it| {
+                    let last = arm.kids.iter().rfind(|kid| it.field.is_some() && kid.field == it.field).unwrap_or(it);
+                    squeeze(self.text.get(it.start..last.end).unwrap_or_default())
+                });
                 let head = if head == "default" { "otherwise".into() } else { head.strip_prefix("case ").unwrap_or(&head).to_string() };
                 step.parts.push(Part { head, at: step.parts.len(), steps, breaks: false });
             }
             // where an arm ends with `break`, one without it goes on into the next
-            let ends = |part: &Part| part.steps.last().is_some_and(|step| step.kind == Kind::Exit && step.text == "break");
-            step.falls = self.falls || step.parts.iter().any(ends);
+            step.falls = matches!(kind, "switch_statement" | "switch_expression") && !body.kids.iter().any(|arm| arm.kind.contains("rule"));
             if step.falls {
                 for part in &mut step.parts {
                     if part.steps.last().is_some_and(|step| step.kind == Kind::Exit && step.text == "break") {
@@ -438,6 +434,14 @@ impl Reader<'_> {
             }
             let (given, before): (Vec<_>, Vec<_>) = given.into_iter().partition(|step| step.kind == Kind::Later && step.text.is_empty());
             out.extend(before);
+            // (one that is only an expression is said by the call)
+            let (given, short): (Vec<_>, Vec<_>) = given.into_iter().partition(|step| {
+                let text = self.text.get(step.start..step.end).unwrap_or_default();
+                text.trim_end().ends_with('}') && !text.contains("=> {{") || text.len() > 70 || text.contains('\n')
+            });
+            for step in short {
+                out.extend(step.parts.into_iter().flat_map(|part| part.steps).filter(|step| step.kind == Kind::Call));
+            }
             // (its last name: `b` of `a.b()`)
             let mut last = called;
             while let Some(next) = last.field("field").or_else(|| last.field("property")).or_else(|| last.field("name")).or_else(|| last.field("function")) {
@@ -455,6 +459,15 @@ impl Reader<'_> {
                 let steps = given.parts.into_iter().flat_map(|part| part.steps).collect();
                 step.parts.push(Part { head, at: step.parts.len(), steps, breaks: false });
             }
+            out.push(step);
+            return;
+        }
+        if starts(kind, &["yield"]) {
+            for kid in &tree.kids {
+                self.steps(kid, out);
+            }
+            let mut step = self.step(Kind::Call, tree, self.text(tree).trim_end_matches(';').to_string());
+            step.name = "yield".into();
             out.push(step);
             return;
         }
@@ -538,7 +551,7 @@ impl File {
         let root = syntax.tree().root_node();
         let tree = Tree::read(&mut root.walk(), &line_of);
         let mut funcs = Vec::new();
-        Reader { text: &text, falls: tree.falls() }.functions(path, &tree, None, &mut funcs);
+        Reader { text: &text }.functions(path, &tree, None, &mut funcs);
         Some(File { path: path.to_path_buf(), lines: text.lines().map(|line| line.replace('\t', "    ")).collect(), text, funcs, tree })
     }
 

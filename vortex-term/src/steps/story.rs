@@ -70,6 +70,8 @@ pub struct Row {
     pub line: usize,
     /// How many steps this row leaves out.
     pub hidden: usize,
+    /// Small steps after it that have no row.
+    pub passed: usize,
 }
 
 struct Item<'a> {
@@ -206,7 +208,7 @@ impl<'a> Teller<'a> {
                 continue;
             }
             // said by the text of the step around it
-            if step.parts.is_empty() && steps[at..].iter().take(12).any(|next| next.head.0 <= step.start && step.end <= next.head.1 && (next.kind != Kind::Call || next.start < step.start)) {
+            if step.parts.is_empty() && steps[at..].iter().take_while(|next| next.head.0 <= step.end + 4000).any(|next| next.head.0 <= step.start && step.end <= next.head.1 && (next.kind != Kind::Call || next.start < step.start)) {
                 inner.push(step);
                 continue;
             }
@@ -266,8 +268,10 @@ impl<'a> Teller<'a> {
                 Kind::Local => {
                     item.text = step.text.clone();
                     // (born empty: what fills it is shown)
-                    let empty = !step.into.is_empty() && step.text.split_once('=').is_some_and(|(_, value)| words(value).is_empty() || value.len() < 9);
-                    item.weight = if step.into.is_empty() { 2.4 } else if self.is_needed(step) && !empty { 2.2 } else { 1.0 };
+                    let empty = !step.into.is_empty() && step.text.split_once('=').is_some_and(|(_, value)| value.len() < 9 || words(value).is_empty() && value.len() < 16);
+                    // (a long text is a message, a question to a database: content)
+                    let written = step.text.split_once('=').is_some_and(|(_, value)| value.trim_start().starts_with(['"', '`', '\'']) && value.len() > 40);
+                    item.weight = if step.into.is_empty() || written { 2.4 } else if self.is_needed(step) && !empty { 2.2 } else { 1.0 };
                 }
                 Kind::Write => {
                     item.text = step.text.clone();
@@ -280,7 +284,7 @@ impl<'a> Teller<'a> {
                     item.text = step.text.clone();
                     item.leaves = true;
                     let bare = !step.text.contains(' ');
-                    item.weight = if bare { 2.0 } else { 3.0 };
+                    item.weight = if bare { 2.8 } else { 3.2 };
                 }
                 Kind::If => {
                     let mut chain = step;
@@ -371,6 +375,7 @@ impl Item<'_> {
 }
 
 const LEAST: f32 = 2.0;
+thread_local!(static FULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
 struct Layout<'a> {
     /// How many arms of a choice are shown, where not all.
@@ -382,11 +387,22 @@ struct Layout<'a> {
     leasts: HashMap<(usize, usize), f32>,
     rows: Vec<Row>,
     small: usize,
+    before: usize,
     _text: &'a str,
 }
 
 /// What is in a branch, in a few words: (the words, whether it may not happen), and how many
 /// steps aren't said.
+fn sure_exit<'b>(items: &[&'b Item<'_>]) -> Option<&'b str> {
+    let last = items.last()?;
+    if last.leaves {
+        return Some(&last.step.text);
+    }
+    let all = last.step.kind == Kind::If && last.branches.len() > 1 && last.branches.last().is_some_and(|branch| branch.head == "else")
+        && last.branches.iter().all(|branch| sure_exit(&branch.items.iter().collect::<Vec<_>>()).is_some());
+    all.then_some("leaves")
+}
+
 fn inline<'b, 'a: 'b>(items: impl IntoIterator<Item = &'b Item<'a>>, room: usize) -> (String, usize) {
     fn gather<'b, 'a: 'b>(items: impl IntoIterator<Item = &'b Item<'a>>, maybe: bool, out: &mut Vec<(String, f32, bool, usize)>) {
         for item in items {
@@ -400,49 +416,69 @@ fn inline<'b, 'a: 'b>(items: impl IntoIterator<Item = &'b Item<'a>>, room: usize
             }
             let sure = matches!(item.step.kind, Kind::Try);
             for (number, branch) in item.branches.iter().enumerate() {
-                gather(branch.items.iter().collect::<Vec<_>>(), maybe || !(sure && number == 0), out);
+                let runs = item.step.kind == Kind::Later && !item.step.text.is_empty();
+                gather(branch.items.iter().collect::<Vec<_>>(), maybe || !(sure && number == 0 || runs), out);
             }
             out.extend(item.inner.iter().map(|_| (String::new(), 0.0, maybe, 1)));
         }
     }
+    let items: Vec<&Item> = items.into_iter().collect();
+    let sure = sure_exit(&items);
     let mut all = Vec::new();
-    gather(items.into_iter().collect::<Vec<_>>(), false, &mut all);
+    gather(items.iter().copied().collect::<Vec<_>>(), false, &mut all);
     let total: usize = all.iter().map(|(_, _, _, count)| count).sum();
+    let leaves = |text: &str| ["return", "throw", "raise", "break", "continue", "goto", "leaves"].iter().any(|word| text.starts_with(word));
+    // whether a branch leaves is never left out: first, whatever else has room
+    let certain = sure.map(|text| (0..all.len()).rev().find(|&at| !all[at].2 && leaves(&all[at].0) && text != "leaves"));
+    let possible = if sure.is_none() { (0..all.len()).find(|&at| leaves(&all[at].0)) } else { None };
     let mut order: Vec<usize> = (0..all.len()).filter(|&at| all[at].1 >= LEAST).collect();
     order.sort_by(|&a, &b| {
         let rank = |at: usize| all[at].1 - if all[at].2 { 0.6 } else { 0.0 };
         rank(b).total_cmp(&rank(a)).then(a.cmp(&b))
     });
-    let mut taken: Vec<usize> = Vec::new();
-    let say = |taken: &[usize]| {
+    let tail = match (certain, possible) {
+        (Some(None), _) => "leaves",
+        _ => "",
+    };
+    let say = |taken: &[usize], short: bool| {
         let mut out: Vec<String> = Vec::new();
         for &at in taken {
-            let text = if all[at].2 { format!("maybe {}", all[at].0) } else { all[at].0.clone() };
+            let word = if short && leaves(&all[at].0) { all[at].0.split(' ').next().unwrap_or_default().to_string() } else { all[at].0.clone() };
+            let text = if all[at].2 { format!("maybe {word}") } else { word };
             if !out.contains(&text) {
                 out.push(text);
             }
         }
+        if !tail.is_empty() {
+            out.push(tail.into());
+        }
         out.join(", ")
     };
+    let mut taken: Vec<usize> = certain.flatten().into_iter().chain(possible).collect();
+    // (its value too, if there is room beside one other thing)
+    let short = say(&taken, false).chars().count() + if order.iter().any(|at| !taken.contains(at)) { 14 } else { 4 } > room;
     for at in order {
+        if taken.contains(&at) {
+            continue;
+        }
         let mut now = taken.clone();
         now.push(at);
         now.sort_unstable();
-        if say(&now).chars().count() + 4 <= room {
+        if say(&now, short).chars().count() + 4 <= room {
             taken = now;
         }
     }
     // (one small word is better than a number alone)
-    if taken.is_empty() {
-        taken.extend((0..all.len()).filter(|&at| !all[at].0.is_empty()).max_by(|&a, &b| all[a].1.total_cmp(&all[b].1)).filter(|&at| say(&[at]).chars().count() + 4 <= room));
+    if taken.is_empty() && tail.is_empty() {
+        taken.extend((0..all.len()).filter(|&at| !all[at].0.is_empty()).max_by(|&a, &b| all[a].1.total_cmp(&all[b].1)).filter(|&at| say(&[at], short).chars().count() + 4 <= room));
     }
     let said: usize = taken.iter().map(|&at| all[at].3).sum();
-    (say(&taken), total.saturating_sub(said))
+    (say(&taken, short), total.saturating_sub(said))
 }
 
 impl Layout<'_> {
     fn row(&mut self, depth: usize, bits: Vec<(String, Ink)>, item: &Item, at: usize, hidden: usize) {
-        self.rows.push(Row { depth, bits, at, line: item.step.line, hidden });
+        self.rows.push(Row { depth, bits, at, line: item.step.line, hidden, passed: 0 });
     }
 
     fn lay(&mut self, items: &[Item], depth: usize, least: f32) {
@@ -456,7 +492,12 @@ impl Layout<'_> {
                 continue;
             }
             if item.weight < least {
+                // counted where it is: at the row above
                 self.small += item.size();
+                match self.rows.last_mut() {
+                    Some(row) => row.passed += item.size(),
+                    None => self.before += item.size(),
+                }
                 continue;
             }
             let room = self.width.saturating_sub(depth * 2);
@@ -490,7 +531,10 @@ impl Layout<'_> {
                 };
                 let unsaid = item.swallowed + item.inner.iter().filter(|name| !text.contains(**name)).count();
                 self.small += unsaid;
-                self.row(depth, vec![(format!("{mark}{text}"), ink), (item.after.clone(), Ink::Out)], item, item.step.start, unsaid);
+                self.row(depth, vec![(format!("{mark}{text}"), ink), (item.after.clone(), Ink::Out)], item, item.step.start, 0);
+                if let Some(row) = self.rows.last_mut() {
+                    row.passed += unsaid;
+                }
                 continue;
             }
             self.small += item.swallowed;
@@ -552,6 +596,7 @@ impl Layout<'_> {
             }
             let falls = item.step.falls && !item.step.parts.get(at - 1).is_none_or(|part| part.breaks || part.steps.last().is_some_and(|step| step.kind == Kind::Exit)) && at < item.branches.len();
             // arms that do the same
+            let falls = falls || item.step.falls && branch.items.is_empty() && at < item.branches.len();
             let long = head.chars().count();
             let (body, hidden) = inline(&branch.items, room.saturating_sub(long.min(room * 3 / 5) + 3));
             if item.step.kind == Kind::Cases {
@@ -583,7 +628,8 @@ impl Layout<'_> {
                 tail += " ↓ and the next";
             }
             // no room beside the condition: under it
-            if body.is_empty() && long > room / 3 {
+            let little = branch.items.iter().map(Item::size).sum::<usize>() <= 4;
+            if (body.is_empty() || hidden > 0 && little) && long > room / 3 {
                 let (body, hidden) = inline(&branch.items, room.saturating_sub(6));
                 if !body.is_empty() {
                     self.row(depth, vec![(cut(&head, room), Ink::Word)], item, start, 0);
@@ -631,7 +677,7 @@ pub fn tell(file: &File, func: &Func, world: &World, width: usize) -> (Vec<Row>,
     let _ = teller.text;
     let most = budget(func.last - func.line + 1);
     let lay = |open: &HashSet<(usize, usize)>, caps: &HashMap<usize, usize>, leasts: &HashMap<(usize, usize), f32>, least: f32| {
-        let mut layout = Layout { caps: caps.clone(), leasts: leasts.clone(), open: open.clone(), width, least, rows: Vec::new(), small: 0, _text: &file.text };
+        let mut layout = Layout { caps: caps.clone(), leasts: leasts.clone(), open: open.clone(), width, least, rows: Vec::new(), small: 0, before: 0, _text: &file.text };
         layout.lay(&items, 0, least);
         (layout.rows, layout.small)
     };
@@ -647,7 +693,7 @@ pub fn tell(file: &File, func: &Func, world: &World, width: usize) -> (Vec<Row>,
     }
     all(&items, &mut whole);
     let told = lay(&whole, &caps, &leasts, 0.0);
-    if told.0.len() <= 8 {
+    if told.0.len() <= 8 || FULL.with(|full| full.get()) {
         return told;
     }
     // the branches with the most in them get rows of their own, while there is room
@@ -734,6 +780,17 @@ pub fn tell(file: &File, func: &Func, world: &World, width: usize) -> (Vec<Row>,
     told
 }
 
+/// Every step, each on its row.
+pub fn full(file: &File, func: &Func, world: &World, width: usize) -> Vec<Row> {
+    FULL.with(|full| full.set(true));
+    let told = tell(file, func, world, width);
+    FULL.with(|full| full.set(false));
+    told.0
+}
+
 pub fn plain(rows: &[Row]) -> String {
-    rows.iter().map(|row| format!("{}{}\n", "  ".repeat(row.depth), row.bits.iter().map(|(text, _)| text.as_str()).collect::<String>())).collect()
+    rows.iter().map(|row| {
+        let small = if row.passed > 0 { format!(" ·{}", row.passed) } else { String::new() };
+        format!("{}{}{small}\n", "  ".repeat(row.depth), row.bits.iter().map(|(text, _)| text.as_str()).collect::<String>())
+    }).collect()
 }
