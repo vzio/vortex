@@ -193,6 +193,8 @@ impl<'a> Teller<'a> {
                 }
                 Kind::Write if step.into.is_empty() => self.need(step.start, &step.text),
                 Kind::Call if step.into.is_empty() && !self.world.is_common(&step.name) => self.need(step.start, &step.text),
+                // (every step is shown: whatever its row names was got somewhere)
+                Kind::Call | Kind::Write if self.each && !self.world.is_common(&step.name) => self.need(step.start, &step.text),
                 _ => {}
             }
             step.parts.iter().for_each(|part| self.needs(&part.steps));
@@ -245,7 +247,7 @@ impl<'a> Teller<'a> {
                     // (a common word, said to what is handed back, is no noise)
                     let whom = step.text.split(['.', '(', '-']).next().unwrap_or_default();
                     let ours = effect && self.returned.contains(whom) && self.born.contains(whom);
-                    if self.common(step) && !ours {
+                    if self.common(step) && !ours && !(self.each && self.is_needed(step)) {
                         item.weight -= 2.0;
                     }
                     if end {

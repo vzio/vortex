@@ -28,6 +28,10 @@ pub struct Find {
     hits: Vec<Hit>,
     at: usize,
     top: usize,
+    /// How far the code beside is moved.
+    down: isize,
+    /// One went down into the hits: letters are keys there, not the query.
+    choosing: bool,
 }
 
 #[derive(Default)]
@@ -380,6 +384,7 @@ impl Codex {
         let end = page.put(1, 0, "words: ", 20, Ink::Heading);
         let end = page.put(end, 0, &find.query, list.max(40), Ink::Name);
         page.marks.push((end, 0, 1, true));
+        page.right(all - 1, 0, "Enter goes into it   ↓ ↑ to choose   Esc closes", Ink::Key);
         let ready = find.looked.as_ref().is_some_and(|(of, _)| *of == find.query);
         let note = match (&find.looked, find.query.trim().is_empty()) {
             (_, true) => "in names, comments, code and messages".to_string(),
@@ -435,16 +440,19 @@ impl Codex {
         let to = to.max(from + 1).min(text.len());
         let count = |line: &str| { let line = line.to_lowercase(); words.iter().filter(|word| holds(&line, word, false)).count() };
         let best = (from..to).map(|at| count(&text[at])).max().unwrap_or(0);
-        let start = hit.line.saturating_sub(rows / 3).max(from).min(to.saturating_sub(rows).max(from));
+        let start = ((hit.line.saturating_sub(rows / 3) as isize + self.list.find.down).max(0) as usize).max(from).min(to.saturating_sub(rows).max(from));
         let code = self.inks.code(editor, &path, &text, from, to);
-        for (y, at) in (start..to).take(rows).enumerate() {
-            if best > 0 && count(&text[at]) == best {
-                page.marks.push((x, y + 2, wide, false));
+        let mut y = 0;
+        for at in start..to {
+            if y >= rows {
+                break;
             }
             page.right(x + 5, y + 2, &(at + 1).to_string(), Ink::Key);
-            if let Some(line) = code.get(at - from) {
-                page.styled(x + 6, y + 2, line, 0, wide.saturating_sub(6));
+            let took = code.get(at - from).map_or(1, |line| page.wrapped(x + 6, y + 2, line, wide.saturating_sub(6), (rows - y).min(4)));
+            if best > 0 && count(&text[at]) == best {
+                (0..took).for_each(|more| page.marks.push((x, y + 2 + more, wide, false)));
             }
+            y += took;
         }
     }
 
@@ -455,7 +463,20 @@ impl Codex {
         }
         let find = &mut self.list.find;
         let last = find.hits.len().saturating_sub(1);
-        match key.code {
+        find.down = 0;
+        let code = match key.code {
+            KeyCode::Char('j') if find.choosing => KeyCode::Down,
+            KeyCode::Char('k') if find.choosing => KeyCode::Up,
+            KeyCode::Char('l') if find.choosing => KeyCode::Enter,
+            KeyCode::Char('h') if find.choosing => KeyCode::Esc,
+            KeyCode::Char('s') if find.choosing => {
+                self.start_find();
+                return Some(KeyResult::Consumed);
+            }
+            code => code,
+        };
+        find.choosing = matches!(code, KeyCode::Down | KeyCode::Up | KeyCode::Tab | KeyCode::PageDown | KeyCode::PageUp);
+        match code {
             KeyCode::Char(c) => {
                 // (what was looked for before is there until something is typed)
                 find.query.push(c);
@@ -476,6 +497,20 @@ impl Codex {
             _ => {}
         }
         Some(KeyResult::Consumed)
+    }
+
+    /// `C-d` and `C-u` while words are looked for: the code beside.
+    pub(super) fn find_command(&mut self, name: &str) -> bool {
+        if !self.list.finding {
+            return false;
+        }
+        match name {
+            "page_cursor_half_down" | "half_page_down" => self.list.find.down += 12,
+            "page_cursor_half_up" | "half_page_up" => self.list.find.down -= 12,
+            _ => {}
+        }
+        vortex_event::request_redraw();
+        true
     }
 
     pub(super) fn start_find(&mut self) {

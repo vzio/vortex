@@ -1,5 +1,6 @@
 //! ROUGH: what the Flow asks the language server, and what it looks for in the files.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -8,6 +9,7 @@ use vortex_codex::lsp as asks;
 use vortex_core::syntax::Loader;
 use vortex_lsp::{lsp, Client, OffsetEncoding};
 
+use super::read::kinds::{self, Kinds, Known};
 use super::read::{squeeze, File, Func, Step, Use};
 
 pub type Target = (Arc<File>, Arc<Func>);
@@ -44,6 +46,8 @@ pub enum Said {
     Message(Vec<(Arc<File>, usize, String)>, usize),
     /// A field's places.
     Life(usize, Vec<Place>, bool),
+    /// A type's: whether all is known, whether a server told it.
+    Kind(usize, kinds::Life, bool, bool),
 }
 
 /// A place that names a field or a variable.
@@ -77,9 +81,7 @@ pub fn calls(steps: &[Step], out: &mut Vec<(usize, String)>) {
     }
 }
 
-pub fn is_test(path: &Path) -> bool {
-    path.to_string_lossy().to_lowercase().split(['/', '.', '_', '-']).any(|part| matches!(part, "test" | "tests" | "spec" | "testdata" | "mock" | "mocks"))
-}
+pub use super::read::is_test;
 
 fn outside(path: &Path) -> String {
     let names: Vec<String> = path.components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect();
@@ -361,4 +363,86 @@ pub fn written(loader: Arc<Loader>, id: usize, files: Vec<PathBuf>, name: String
         users.sort_by_key(|user: &User| is_test(&user.file.path));
         post(&to, if field { Said::Life(id, life, false) } else { Said::Users(id, users) });
     });
+}
+
+/// What has a type's name, in `files`: without a server.
+pub fn kind_written(loader: Arc<Loader>, id: usize, files: Vec<PathBuf>, of: (Arc<File>, kinds::Def), kinds: Arc<std::sync::OnceLock<Kinds>>, done: bool, to: Post) {
+    std::thread::spawn(move || {
+        let Some(kinds) = kinds.get() else { return };
+        let (file, def) = of;
+        let part = |c: char| c.is_alphanumeric() || c == '_';
+        let mut known = Known { loader: Some(loader), ..Known::default() };
+        let mut places = Vec::new();
+        for path in files {
+            if !std::fs::read_to_string(&path).is_ok_and(|text| text.contains(def.name.as_str())) {
+                continue;
+            }
+            let Some(file) = known.file(&path) else { continue };
+            for (at, _) in file.text.match_indices(def.name.as_str()) {
+                if !file.text[..at].chars().next_back().is_some_and(part) && !file.text[at + def.name.len()..].chars().next().is_some_and(part) {
+                    places.push((file.clone(), at));
+                }
+            }
+        }
+        known.places.insert((file.path.clone(), def.at), places);
+        let mut life = kinds::life(&file, &def, kinds, &mut known, false);
+        // who calls its methods and what is done to its fields isn't known by a name
+        life.lines.retain(|line| match line.part {
+            kinds::Part::Used => line.name.starts_with("handed to"),
+            kinds::Part::Changed => line.name != "maybe also",
+            kinds::Part::Born => !line.note.contains("call"),
+            _ => true,
+        });
+        post(&to, Said::Kind(id, life, done, false));
+    });
+}
+
+/// The life of a type, asked for in rounds: what is known says what to ask next.
+pub async fn kind(client: Arc<Client>, loader: Arc<Loader>, root: PathBuf, id: usize, of: (Arc<File>, kinds::Def), kinds: Arc<std::sync::OnceLock<Kinds>>, to: Post) {
+    let (file, def) = of;
+    let owned = client.capabilities().semantic_tokens_provider.as_ref().is_some_and(|it| format!("{it:?}").contains("consuming"));
+    let mut known = Known { loader: Some(loader), above: (!owned).then(HashMap::new), ..Known::default() };
+    let Some(kinds) = kinds.get() else { return };
+    let mut tries = 0;
+    for _ in 0..12 {
+        let life = kinds::life(&file, &def, kinds, &mut known, owned);
+        let (missing, above) = (std::mem::take(&mut known.missing), std::mem::take(&mut known.missing_above));
+        let done = missing.is_empty() && above.is_empty();
+        if done {
+            // (a server that knows nothing of it: what the names tell stays)
+            let any = known.places.get(&(file.path.clone(), def.at)).is_some_and(|places| !places.is_empty());
+            post(&to, Said::Kind(id, if any { life } else { kinds::Life::default() }, true, any));
+            return;
+        }
+        for (up, spot) in missing.into_iter().map(|spot| (false, spot)).chain(above.into_iter().map(|spot| (true, spot))) {
+            let mut places = Vec::new();
+            if let (Some(of), Ok(uri)) = (known.file(&spot.0), lsp::Url::from_file_path(&spot.0)) {
+                let at = of.position(spot.1);
+                let mut found = Vec::new();
+                loop {
+                    found = match up {
+                        true => asks::implementations(&client, &uri, at).await.unwrap_or_default(),
+                        false => asks::references(&client, &uri, at).await.unwrap_or(found),
+                    };
+                    // (only the type itself is waited for: the server may still be reading)
+                    if up || !found.is_empty() || spot.1 != def.at || tries > 60 {
+                        break;
+                    }
+                    tries += 1;
+                    tokio::time::sleep(Duration::from_millis(700)).await;
+                }
+                for location in found {
+                    let path = asks::path_of(&location.uri);
+                    if let Some(file) = known.file(&path).filter(|_| path.starts_with(&root)) {
+                        let at = byte_in(&file, &client, location.range.start);
+                        places.push((file, at));
+                    }
+                }
+            }
+            match (up, &mut known.above) {
+                (true, Some(of)) => drop(of.insert(spot, places)),
+                _ => drop(known.places.insert(spot, places)),
+            }
+        }
+    }
 }

@@ -56,6 +56,21 @@ impl Page {
         }
     }
 
+    /// The line, on into the next rows where it is longer. Returns how many it took.
+    pub fn wrapped(&mut self, x: usize, y: usize, line: &Styled, wide: usize, most: usize) -> usize {
+        let long: usize = line.iter().map(|(text, _)| width(text)).sum();
+        let first = line.iter().flat_map(|(text, _)| text.chars()).take_while(|c| c.is_whitespace()).count();
+        let more = (first + 4).min(wide / 2);
+        self.styled(x, y, line, 0, wide);
+        let (mut from, mut rows) = (wide, 1);
+        while from < long && rows < most {
+            self.styled(x + more, y + rows, line, from, wide - more);
+            from += wide - more;
+            rows += 1;
+        }
+        rows
+    }
+
     pub fn paint(&self, theme: &Theme, area: Rect, height: usize, surface: &mut Surface) {
         let area_y = |y: usize| area.y + 1 + y as u16;
         for &(x, y, w, strong) in &self.marks {

@@ -1186,6 +1186,9 @@ impl Codex {
         if self.expanded {
             return false;
         }
+        if self.find_command(name) {
+            return true;
+        }
         if self.grown.is_on() {
             return self.grown_command(name);
         }
@@ -1228,7 +1231,8 @@ impl Codex {
     fn up(&mut self, editor: &Editor) {
         // out of a function gone into by its place: its file's level
         if let Some((file, line, _)) = self.list.deep.take() {
-            if file == self.place.focus {
+            let focus = self.place.focus;
+            if file == focus || session::with(editor, |session| session.model.as_ref()?.file_of(focus)).flatten() == Some(file) {
                 self.cursor_at.get_or_insert((file, super::Sought::At((line as u32, 0))));
                 return;
             }

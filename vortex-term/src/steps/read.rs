@@ -2,6 +2,9 @@
 //! grammars name the parts of a node themselves (`condition`, `consequence`, `body`, …), and use
 //! the same names for the same thing.
 
+#[path = "read/kinds.rs"]
+pub mod kinds;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -22,6 +25,7 @@ pub struct Tree {
 const FIELDS: &[&str] = &[
     "condition", "consequence", "alternative", "body", "value", "pattern", "function", "macro", "constructor", "left",
     "right", "name", "declarator", "handler", "subject", "initializer", "type", "communication", "field", "property", "operator", "arguments", "key", "object", "operand", "argument", "increment",
+    "receiver", "trait", "return_type", "result", "parameters",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -959,4 +963,8 @@ impl File {
         let _ = whole;
         Some(Use { does: Does::Reads, value: String::new(), on })
     }
+}
+
+pub fn is_test(path: &Path) -> bool {
+    path.to_string_lossy().to_lowercase().split(['/', '.', '_', '-']).any(|part| matches!(part, "test" | "tests" | "spec" | "testdata" | "mock" | "mocks"))
 }

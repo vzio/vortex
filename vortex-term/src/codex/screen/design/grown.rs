@@ -42,6 +42,9 @@ enum Act {
     Group(Does, bool),
     Place(usize),
     On(usize),
+    /// A part of a type's life, how much of it is open: nothing, the first few, all.
+    Part(Part, u8),
+    Line(usize),
 }
 
 #[derive(Clone)]
@@ -59,6 +62,7 @@ struct Row {
 enum What {
     Function,
     Life { file: Arc<File>, at: usize, places: Option<Vec<Place>>, sure: bool, shut: HashSet<Does> },
+    Kind(Box<Kind>),
 }
 
 struct View {
@@ -90,6 +94,7 @@ pub struct Wanted {
     pub to: usize,
     pub name: String,
     pub function: bool,
+    pub kind: bool,
     pub come: Option<usize>,
     pub column: usize,
 }
@@ -101,6 +106,8 @@ pub struct Grown {
     view: Option<View>,
     post: Post,
     world: Arc<OnceLock<World>>,
+    kinds: Arc<OnceLock<Kinds>>,
+    loader: Option<Arc<vortex_core::syntax::Loader>>,
     reading: bool,
     /// The repository's code files.
     files: Vec<PathBuf>,
@@ -113,7 +120,7 @@ pub struct Grown {
     /// There is no such function here.
     pub missed: bool,
     height: usize,
-    down: usize,
+    down: isize,
     of: Option<(usize, usize)>,
 }
 
@@ -153,8 +160,8 @@ fn brief(musts: &[Must], room: usize) -> String {
     let (past, held): (Vec<_>, Vec<_>) = musts.iter().partition(|must| must.word == "not");
     let count = match past.len() {
         0 => String::new(),
-        1 => "past 1 check".to_string(),
-        n => format!("past {n} checks"),
+        1 => "unless 1 check left before".to_string(),
+        n => format!("unless {n} checks left before"),
     };
     if held.is_empty() {
         return match &past[..] {
@@ -178,6 +185,10 @@ fn brief(musts: &[Must], room: usize) -> String {
     out
 }
 
+mod kind;
+use kind::Kind;
+use crate::steps::read::kinds::{Kinds, Part};
+
 impl View {
     fn new(id: usize, name: String, what: What) -> View {
         View { id, name, what, frames: Vec::new(), users: None, sure: true, asked: false, callers: false, rows: Vec::new(), row: 0, top: 0, dirty: true, laid: 0, come: None, key: None }
@@ -198,6 +209,7 @@ impl View {
                 self.lay_frame(0, 0, wide, high.saturating_sub(4), world, short);
             }
             What::Life { .. } => self.lay_life(wide, short),
+            What::Kind(_) => self.lay_kind(wide),
         }
         let first = self.rows.iter().position(|row| row.frame == 0 && !matches!(row.act, Act::Skip | Act::Callers | Act::Caller(_))).unwrap_or(0);
         if let Some(line) = self.come.take() {
@@ -242,6 +254,15 @@ impl View {
         };
     }
 
+    /// The first call that `row` says, whose place is known.
+    fn called_in(&self, row: &Row) -> Option<usize> {
+        let frame = self.frames.get(row.frame)?;
+        let line = frame.of.0.text[row.at..].find('\n').map_or(usize::MAX, |to| row.at + to);
+        let end = self.rows.iter().filter(|other| other.frame == row.frame && other.at > row.at).map(|other| other.at).min().unwrap_or(line);
+        let known = |answer: &Answer| matches!(answer, Answer::Body(_) | Answer::Named(_));
+        frame.answers.iter().filter(|(at, answer)| (row.at..end.max(line)).contains(*at) && known(answer)).map(|(at, _)| *at).min()
+    }
+
     fn lay_callers(&mut self, wide: usize, short: &dyn Fn(&Path) -> String) {
         let (file, func) = self.frames[0].of.clone();
         let row = |bits, act, note| Row { depth: 0, bits, file: file.clone(), line: func.line, at: func.name_at, frame: 0, act, note };
@@ -274,7 +295,11 @@ impl View {
         }
         let long = users.iter().filter_map(|user| user.func.as_ref()).map(|func| width(&func.name)).max().unwrap_or(8).clamp(8, 24.min(wide * 2 / 5));
         for (at, user) in users.iter().enumerate() {
-            let name = user.func.as_ref().map_or("(no function)".to_string(), |func| func.name.clone());
+            let mut name = user.func.as_ref().map_or_else(|| user.file.path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned()), |func| func.name.clone());
+            let same = |other: usize| users.get(other).is_some_and(|other| other.func.as_ref().map(|func| &func.name) == user.func.as_ref().map(|func| &func.name));
+            if same(at + 1) || at > 0 && same(at - 1) {
+                name = format!("{}:{}", cut(&name, long.saturating_sub(5)), user.line + 1);
+            }
             let ways = musts(user.func.as_ref(), user.at);
             let when = if user.called { brief(&ways, wide.saturating_sub(long + 2)) } else { "handed on, not called here".into() };
             let test = if is_test(&user.file.path) { Ink::Dim } else { Ink::Name };
@@ -434,16 +459,19 @@ impl Grown {
             self.files = model.files().filter(|&id| matches!(model.node(id).kind, NodeKind::File { code: true, .. })).map(|id| model.root.join(model.path(id))).collect();
         }
         if !self.reading {
+            self.loader = Some(editor.syn_loader.load_full());
             // (rough: every file is read once, to know which names are common)
             self.reading = true;
-            let (files, loader, world) = (self.files.clone(), editor.syn_loader.load_full(), self.world.clone());
+            let (files, loader, world, types) = (self.files.clone(), editor.syn_loader.load_full(), self.world.clone(), self.kinds.clone());
             std::thread::spawn(move || {
-                let (mut counts, mut defined, mut functions) = (HashMap::new(), HashSet::new(), 0);
+                let (mut counts, mut defined, mut functions, mut kinds) = (HashMap::new(), HashSet::new(), 0, Kinds::default());
                 for path in files {
                     if let Some(file) = File::read(&loader, &path) {
+                        kinds.add(&file);
                         functions += World::add(&mut counts, &mut defined, &file);
                     }
                 }
+                let _ = types.set(kinds);
                 let _ = world.set(World::new(counts, defined, functions));
                 vortex_event::request_redraw();
             });
@@ -458,6 +486,18 @@ impl Grown {
         self.missed = true;
         let key = self.start.take();
         let Some(file) = File::read(&editor.syn_loader.load(), &wanted.path).map(Arc::new) else { return };
+        // a type, or one whose name the cursor of the editor is on
+        if !wanted.function || wanted.name.is_empty() {
+            let mut defs = file.defs();
+            defs.retain(|def| wanted.name.is_empty() && def.line == wanted.from || (wanted.from..=wanted.to).contains(&def.line) && def.name == wanted.name);
+            if let Some(def) = (!defs.is_empty()).then(|| defs.swap_remove(0)) {
+                self.missed = false;
+                self.view = Some(self.kind(file.clone(), def, key));
+            }
+            if self.view.is_some() || wanted.kind {
+                return;
+            }
+        }
         if wanted.function {
             let func = file.funcs.iter().filter(|func| (wanted.from..=wanted.to).contains(&func.line)).find(|func| func.name == wanted.name)
                 .or_else(|| file.funcs.iter().find(|func| (wanted.from..=wanted.to).contains(&func.line)))
@@ -505,6 +545,10 @@ impl Grown {
                             view.dirty = true;
                         }
                     }
+                    // (a server that is still reading the project knows nobody: then by the name)
+                    Said::Users(id, users) if *id == view.id && users.is_empty() && view.sure => {
+                        (view.sure, view.asked) = (false, false);
+                    }
                     Said::Users(id, users) if *id == view.id => {
                         view.users = Some(users.clone());
                         view.dirty = true;
@@ -516,6 +560,15 @@ impl Grown {
                                 shut.insert(Does::Reads);
                             }
                             (*had, *sure) = (Some(places.clone()), *told);
+                        }
+                        view.dirty = true;
+                    }
+                    Said::Kind(id, life, done, told) if *id == view.id => {
+                        if let What::Kind(kind) = &mut view.what {
+                            if (*told || !kind.told) && !life.lines.is_empty() {
+                                (kind.life, kind.told) = (life.clone(), *told);
+                            }
+                            kind.done |= *done;
                         }
                         view.dirty = true;
                     }
@@ -559,9 +612,35 @@ impl Grown {
         let (file, at) = match &view.what {
             What::Function => (view.frames[0].of.0.clone(), view.frames[0].of.1.name_at),
             What::Life { file, at, .. } => (file.clone(), *at),
+            What::Kind(kind) => (kind.file.clone(), kind.def.at),
         };
+        if let What::Kind(kind) = &view.what {
+            // (rough: the types of the repository are read first)
+            if self.kinds.get().is_none() {
+                return;
+            }
+            let of = (kind.file.clone(), kind.def.clone());
+            match Self::client(editor, &file.path) {
+                Ok(client) => {
+                    // what the names tell at once, then what the server knows
+                    ask::kind_written(loader.clone(), view.id, files, of.clone(), self.kinds.clone(), false, post.clone());
+                    tokio::spawn(ask::kind(client, loader, root, view.id, of, self.kinds.clone(), post));
+                }
+                Err(true) => {
+                    tokio::spawn(async {
+                        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                        vortex_event::request_redraw();
+                    });
+                    return;
+                }
+                Err(false) => ask::kind_written(loader, view.id, files, of, self.kinds.clone(), true, post),
+            }
+            view.asked = true;
+            return;
+        }
         let field = matches!(view.what, What::Life { .. });
         match Self::client(editor, &file.path) {
+            Ok(_) if !field && !view.sure => ask::written(loader, view.id, files, view.name.clone(), (file.path.clone(), at), field, post),
             Ok(client) if field => {
                 tokio::spawn(ask::life(client, loader, root, view.id, file, at, post));
             }
@@ -642,6 +721,15 @@ impl Grown {
                     self.go(next);
                 }
             }
+            Act::Part(part, open) => {
+                if let What::Kind(kind) = &mut view.what {
+                    match open {
+                        0 | 1 if kind.open(part) != 2 => drop(kind.opened.insert(part, open + 1)),
+                        _ => view.step(1),
+                    }
+                }
+            }
+            Act::Line(at) => self.into_line(at, false),
             Act::None | Act::Skip => {}
         }
     }
@@ -691,6 +779,12 @@ impl Grown {
                 view.row = 0;
                 return true;
             }
+            Act::Part(part, open @ 1..) => {
+                if let What::Kind(kind) = &mut view.what {
+                    kind.opened.insert(part, open - 1);
+                }
+                return true;
+            }
             Act::Group(does, true) => {
                 if let What::Life { shut, .. } = &mut view.what {
                     shut.insert(does);
@@ -723,15 +817,19 @@ impl Codex {
     /// What the focus is, for its page.
     pub(super) fn wanted(&self, model: &Model) -> Option<Wanted> {
         let node = Self::alive(model, self.place.focus);
-        if let Some((file, line, come)) = self.list.deep.filter(|(file, ..)| *file == node) {
-            return Some(Wanted { node, path: model.root.join(model.path(file)), from: line, to: line, name: String::new(), function: true, come, column: self.list.column });
+        if let Some((file, line, come)) = self.list.deep.filter(|(file, ..)| *file == node || model.file_of(node) == Some(*file)) {
+            return Some(Wanted { node, path: model.root.join(model.path(file)), from: line, to: line, name: String::new(), function: true, kind: false, come, column: self.list.column });
         }
         let of = model.node(node);
-        let NodeKind::Member { callable } = of.kind else { return None };
+        let (callable, kind) = match of.kind {
+            NodeKind::Member { callable } => (callable, false),
+            NodeKind::Type => (false, true),
+            _ => return None,
+        };
         let span = of.span?;
         let name = of.name.split('(').next().unwrap_or(&of.name);
         let name = name.rsplit(['.', ':', ' ']).next().unwrap_or(name).to_string();
-        Some(Wanted { node, path: model.root.join(model.path(node)), from: span.start.0 as usize, to: span.end.0 as usize, name, function: callable, come: None, column: 0 })
+        Some(Wanted { node, path: model.root.join(model.path(node)), from: span.start.0 as usize, to: span.end.0 as usize, name, function: callable, kind, come: None, column: 0 })
     }
 
     pub(super) fn update_grown(&mut self, editor: &mut Editor, all: usize, high: usize, x: usize) {
@@ -742,8 +840,8 @@ impl Codex {
         let common = World::default();
         // the path to the left where there is room for the steps and 50 columns of code
         let wide = all >= 100;
-        let left = if wide && all - x >= 100 { x } else { 0 };
-        let list = if wide { ((all - left) * 11 / 20).min(76).min(all - left - 51) } else { all };
+        let left = if wide && all - x >= 130 { x } else { 0 };
+        let list = if wide { ((all - left) * 19 / 40).min(80) } else { all };
         let body = if wide || high < 14 { high } else { high - 7 };
         let Grown { view, world, trail, .. } = &mut self.grown;
         let Some(view) = view else { return };
@@ -763,6 +861,7 @@ impl Codex {
                 format!("{}:{}  {} lines{}", short(&file.path), func.line + 1, func.last - func.line + 1, if func.broken { ", not all of it readable" } else { "" })
             }
             What::Life { file, at, .. } => format!("{}:{}", short(&file.path), file.position(*at).0 + 1),
+            What::Kind(kind) => format!("{}:{}", short(&kind.file.path), kind.def.line + 1),
         };
         let trail: Vec<&str> = trail.iter().map(|view| view.name.as_str()).collect();
         let head = if trail.is_empty() { String::new() } else { format!("{} › ", trail.join(" › ")) };
@@ -775,13 +874,13 @@ impl Codex {
                 page.marks.push((left, y, list - 1, true));
             }
             let mark = match &row.act {
-                Act::Fold(_, _, true) | Act::Group(_, true) => "▾",
-                Act::Fold(_, _, false) | Act::Group(_, false) => "▸",
+                Act::Fold(_, _, true) | Act::Group(_, true) | Act::Part(_, 1..) => "▾",
+                Act::Fold(_, _, false) | Act::Group(_, false) | Act::Part(_, 0) => "▸",
                 Act::Callers if view.users.as_ref().is_none_or(Vec::is_empty) => " ",
                 Act::Callers => if view.callers { "▾" } else { "▸" },
                 Act::Call(frame, at) => if view.frames[*frame].calls.contains_key(at) || view.frames[*frame].several.contains(at) { "▾" } else { "▸" },
                 Act::Caller(at) if view.users.as_ref().is_some_and(|users| users[*at].func.is_none()) => " ",
-                Act::Place(_) | Act::Caller(_) | Act::Into(..) | Act::On(_) => "›",
+                Act::Line(_) | Act::Place(_) | Act::Caller(_) | Act::Into(..) | Act::On(_) => "›",
                 Act::None | Act::Skip => " ",
             };
             let mut x = left + 1 + row.depth * 2;
@@ -813,7 +912,7 @@ impl Codex {
         let (from, mut y, end, right) = if wide { (left + list, 0, high, all - left - list) } else { (1, body, high, all - 1) };
         let func = row.file.around(row.at).cloned();
         let (first, last) = func.as_ref().map_or((0, row.file.lines.len()), |func| (func.line, func.last + 1));
-        let ways = if matches!(row.act, Act::Caller(_) | Act::Place(_)) { musts(func.as_ref(), row.at) } else { Vec::new() };
+        let ways = if matches!(row.act, Act::Caller(_) | Act::Place(_) | Act::Line(_)) { musts(func.as_ref(), row.at) } else { Vec::new() };
         let title = match func.as_ref().filter(|_| row.frame == usize::MAX) {
             Some(func) => format!("{}  {}:{}", func.name, short(&row.file.path), row.line + 1),
             None => format!("{}:{}", short(&row.file.path), row.line + 1),
@@ -830,17 +929,18 @@ impl Codex {
             (self.grown.of, self.grown.down) = (Some(of), 0);
         }
         self.grown.height = room;
-        let start = (row.line.saturating_sub(room / 3) + self.grown.down).min((last).saturating_sub(room)).max(first);
+        let start = (row.line.saturating_sub(room / 3) as isize + self.grown.down).max(0) as usize; self.grown.down = self.grown.down.max(first as isize - row.line.saturating_sub(room / 3) as isize); let start = start.min((last).saturating_sub(room)).max(first);
         let code = self.inks.code(editor, &row.file.path, &row.file.lines, first, last);
-        for line in start..(start + room).min(last) {
-            if line == row.line {
-                page.marks.push((from, y, right, false));
+        for line in start..last {
+            if y >= end {
+                break;
             }
             page.right(from + 4, y, &(line + 1).to_string(), Ink::Key);
-            if let Some(text) = code.get(line - first) {
-                page.styled(from + 5, y, text, 0, right.saturating_sub(5));
+            let took = code.get(line - first).map_or(1, |text| page.wrapped(from + 5, y, text, right.saturating_sub(5), (end - y).min(4)));
+            if line == row.line {
+                (0..took).for_each(|more| page.marks.push((from, y + more, right, false)));
             }
-            y += 1;
+            y += took;
         }
         self.grown.left = left;
         self.grown.page = Some(page);
@@ -850,19 +950,41 @@ impl Codex {
     pub(super) fn grown_key(&mut self, key: KeyEvent) -> Option<KeyResult> {
         let grown = &mut self.grown;
         if !grown.is_on() {
-            return None;
+            // (nothing to unfold yet: no menu of the editor's instead)
+            return (key.code == KeyCode::Char('z') && key.modifiers.is_empty()).then_some(KeyResult::Consumed);
         }
         let view = grown.view.as_mut()?;
         match key.code {
             KeyCode::Char('j') | KeyCode::Down => view.step(1),
             KeyCode::Char('k') | KeyCode::Up => view.step(-1),
-            KeyCode::Char('l') | KeyCode::Right => grown.open(),
+            KeyCode::Char('l') | KeyCode::Right => {
+                let row = view.rows.get(view.row)?;
+                if let Act::Caller(at) = row.act {
+                    // (called where no function is: only the text is there)
+                    if view.users.as_ref().and_then(|users| users.get(at)).is_some_and(|user| user.func.is_none()) {
+                        return Some(KeyResult::Open(row.file.path.clone(), Some(row.line)));
+                    }
+                }
+                grown.open()
+            }
             KeyCode::Char('h') | KeyCode::Left => return grown.shut().then_some(KeyResult::Consumed),
             KeyCode::Esc => return grown.back().then_some(KeyResult::Consumed),
             KeyCode::Enter => {
                 let row = view.rows.get(view.row)?;
                 return Some(KeyResult::Open(row.file.path.clone(), Some(row.line)));
             }
+            KeyCode::Char('u') if matches!(view.what, What::Kind(_)) => {
+                view.row = view.rows.iter().position(|row| matches!(row.act, Act::Part(Part::Kept, _))).map_or(view.row, |at| (at + 1).min(view.rows.len() - 1));
+            }
+            KeyCode::Char('d') if matches!(view.what, What::Kind(_)) => match view.rows.get(view.row).map(|row| row.act.clone()) {
+                Some(Act::Line(at)) => grown.into_line(at, true),
+                _ => {
+                    if let (Some(at), What::Kind(kind)) = (view.rows.iter().position(|row| matches!(row.act, Act::Part(Part::Has, _))), &mut view.what) {
+                        kind.opened.insert(Part::Has, 1);
+                        (view.row, view.dirty) = (at, true);
+                    }
+                }
+            },
             KeyCode::Char('u') => {
                 view.callers = true;
                 (view.key, view.dirty) = (Some('u'), true);
@@ -871,12 +993,15 @@ impl Codex {
                 let row = view.rows.get(view.row)?.clone();
                 if matches!(row.act, Act::Call(..) | Act::Into(..)) {
                     grown.into(&row);
+                } else if let Some(at) = view.called_in(&row) {
+                    // (`which authorize(…)?`: what the row calls)
+                    grown.into(&Row { act: Act::Call(row.frame, at), ..row });
                 } else if let Some(at) = (view.row..view.rows.len()).chain(0..view.row).find(|&at| matches!(view.rows[at].act, Act::Call(..))) {
                     view.row = at;
                 }
             }
             KeyCode::Tab => {
-                let head = |row: &Row| matches!(row.act, Act::Group(..) | Act::Callers);
+                let head = |row: &Row| matches!(row.act, Act::Group(..) | Act::Part(..) | Act::Callers);
                 let after = |row: &Row| row.act == Act::Skip;
                 let next = (view.row + 1..view.rows.len()).find_map(|at| if head(&view.rows[at]) { Some(at) } else if after(&view.rows[at]) { Some(at + 1) } else { None });
                 view.row = next.unwrap_or(0);
@@ -906,8 +1031,8 @@ impl Codex {
         match name {
             "goto_file_start" => view.row = 0,
             "goto_last_line" | "goto_file_end" => view.row = view.rows.len().saturating_sub(1),
-            "page_cursor_half_down" | "half_page_down" => self.grown.down += half,
-            "page_cursor_half_up" | "half_page_up" => self.grown.down = self.grown.down.saturating_sub(half),
+            "page_cursor_half_down" | "half_page_down" => self.grown.down += half as isize,
+            "page_cursor_half_up" | "half_page_up" => self.grown.down -= half as isize,
             "page_down" | "page_cursor_down" => view.step(half as isize * 2),
             "page_up" | "page_cursor_up" => view.step(-(half as isize) * 2),
             _ => return false,
