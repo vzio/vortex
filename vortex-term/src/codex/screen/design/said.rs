@@ -397,7 +397,7 @@ impl Said {
                 if skip || (line.is_empty() && now.is_empty()) || line.starts_with("http") {
                     if now.split_whitespace().count() > 5 {
                         out.push(std::mem::take(&mut now));
-                        if out.len() == 4 {
+                        if out.len() == 12 {
                             break;
                         }
                     }
@@ -407,10 +407,17 @@ impl Said {
                 now.push_str(&line);
                 now.push(' ');
             }
-            if now.split_whitespace().count() > 5 && out.len() < 4 {
+            if now.split_whitespace().count() > 5 && out.len() < 12 {
                 out.push(now);
             }
-            let out: Vec<String> = out.into_iter().map(|p| p.trim().to_string()).filter(|p| !noise(p)).collect();
+            let mut out: Vec<String> = out.into_iter().map(|p| p.trim().to_string()).filter(|p| !noise(p)).collect();
+            // (`frp is a …` before what its sponsors say)
+            let is = dir.file_name().map(|name| format!("{} is ", name.to_string_lossy().to_lowercase()));
+            if let Some(at) = is.and_then(|is| out.iter().position(|p| p.to_lowercase().starts_with(&is))) {
+                let one = out.remove(at);
+                out.insert(0, one);
+            }
+            out.truncate(4);
             if !out.is_empty() {
                 return Some(out);
             }
