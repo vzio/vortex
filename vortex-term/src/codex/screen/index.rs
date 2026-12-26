@@ -1117,10 +1117,11 @@ impl Codex {
     /// A digit: the cursor on the item with the number typed so far, at once, so that what the
     /// next key acts on is what is shown. The number goes on while a longer one could be meant.
     fn type_digit(&mut self, editor: &Editor, digit: char) {
-        let Some((rows, _)) = self.column(editor) else {
+        let Some((rows, at)) = self.column(editor) else {
             return;
         };
-        let section = self.place.section;
+        // (the cursor may stand on a row that nobody chose, in another section)
+        let section = at.map_or(self.place.section, |at| rows[at].section());
         let in_section: Vec<Row> = rows
             .into_iter()
             .filter(|row| row.section() == section)

@@ -295,7 +295,26 @@ impl Codex {
             let drawn = self.inks.code(editor, &path, &text, from, to);
             lines.extend(drawn.iter().cloned().enumerate().map(|(at, line)| (from + at, line)));
         }
-        let spot = spots.first().and_then(|spot| lines.iter().position(|(at, _)| at == spot));
+        let text_of = |line: &Styled| -> String { line.iter().map(|(text, _)| text.as_str()).collect() };
+        let blank = |line: &Styled| line.iter().all(|(text, _)| text.trim().is_empty());
+        let margin = lines.iter().filter(|(_, line)| !blank(line)).map(|(_, line)| indent(&text_of(line))).min().unwrap_or(0);
+        let digits = lines.iter().map(|(at, _)| (at + 1).to_string().len()).max().unwrap_or(3).max(3);
+        // the rows: a line, the column it goes on from and where; a long line is told whole
+        let most = wide.saturating_sub(digits + 1).max(8);
+        let mut told: Vec<(usize, usize, usize)> = Vec::new();
+        for (at, (_, line)) in lines.iter().enumerate() {
+            let text = text_of(line);
+            let long = width(text.trim_end());
+            told.push((at, margin, 0));
+            let hang = (indent(&text).saturating_sub(margin) + 2).min(most / 2);
+            let mut from = margin + most;
+            while from < long {
+                told.push((at, from, hang));
+                from += most - hang;
+            }
+        }
+        let row_of = |line: usize| told.iter().position(|&(at, ..)| lines[at].0 == line);
+        let spot = spots.first().and_then(|&spot| row_of(spot));
         let of = (focus, id, text_at.unwrap_or(usize::MAX));
         if self.beside.of != Some(of) {
             self.beside.of = Some(of);
@@ -305,35 +324,31 @@ impl Codex {
                 _ => 0,
             };
         }
-        let last = lines.len().saturating_sub(rows);
+        let last = told.len().saturating_sub(rows);
         self.beside.rows = rows;
         self.beside.down = self.beside.down.min(last);
         let down = self.beside.down;
-        let blank = |line: &Styled| line.iter().all(|(text, _)| text.trim().is_empty());
-        let margin = lines.iter().filter(|(_, line)| !blank(line)).map(|(_, line)| {
-            let text: String = line.iter().map(|(text, _)| text.as_str()).collect();
-            indent(&text)
-        }).min().unwrap_or(0);
-        let digits = lines.iter().map(|(at, _)| (at + 1).to_string().len()).max().unwrap_or(3).max(3);
-        let first = lines.iter().position(|(at, _)| *at == own).unwrap_or(0);
-        for (y, row) in (down..lines.len()).take(rows).enumerate() {
+        let first = row_of(own).unwrap_or(0);
+        for (y, row) in (down..told.len()).take(rows).enumerate() {
             // past its first line: that stays on top
             let pinned = y == 0 && down > first && kind != Some(SectionKind::References);
-            let (at, line) = &lines[if pinned { first } else { row }];
+            let (line, from, hang) = told[if pinned { first } else { row }];
+            let (at, line) = &lines[line];
             let y = y + 1;
-            page.right(x + digits, y, &(at + 1).to_string(), Ink::Key);
-            page.styled(x + digits + 1, y, line, margin, wide.saturating_sub(digits + 1));
+            if hang == 0 {
+                page.right(x + digits, y, &(at + 1).to_string(), Ink::Key);
+            }
+            page.styled(x + digits + 1 + hang, y, line, from, most - hang);
             if spots.contains(at) {
                 page.marks.push((x, y, wide, false));
             }
         }
-        let below = lines.len().saturating_sub(down + rows);
+        let below = told.len().saturating_sub(down + rows);
         if below > 0 {
             page.right(x + wide, high - 1, &format!(" {below} more: C-d "), Ink::Dim);
         } else if down > 0 {
             page.right(x + wide, high - 1, " the end; C-u ", Ink::Dim);
         }
-        let _ = width;
         self.beside.page = Some(page);
     }
 }
