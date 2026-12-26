@@ -389,7 +389,7 @@ as A without the index: one list and one page to paint are new.
 **Against it.** At 80x24 the code gets 52 columns and is cut. It is
 close to a file manager with a preview; what makes it more is `u`,
 `d` and the words behind the names, and in a repository without
-comments (soft-serve: no file has a head comment) the words are only
+comments (soft-serve: one file in 254 opens with one) the words are only
 the names of what is inside. A function of 586 lines is paged blind.
 *Thrown away*: a third column with relations: at 120 columns the
 code lost, and code is the point.
