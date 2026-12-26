@@ -34,7 +34,7 @@ static SELECTED: AtomicUsize = AtomicUsize::new(0);
 pub enum Design { A, B, C, D }
 
 /// The design this branch shows. `VX_ROUGH=a|b|c|d` shows another, `VX_ROUGH=today` the debugger of `main`.
-const DESIGN: Design = Design::D;
+const DESIGN: Design = Design::A;
 
 pub fn design() -> Option<Design> {
     match std::env::var("VX_ROUGH").as_deref() {
