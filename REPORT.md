@@ -321,7 +321,8 @@ tab  code or table                  esc      leave
 **Gives up:** stepping, looking around at a stop. Whoever doesn't
 yet know what to ask misses it. **Editor:** keeps nearly
 all its keys. **Terminal:** the program's lines stand between the
-rows, in order. **Codex:** could mark all callers of a function.
+rows (in A they can stand in the *wrong place*, which is false;
+only D orders them properly). **Codex:** could mark all callers of a function.
 **Cost:** the log messages of today stay; everything drawn goes.
 
 ### B, a reduction: the stop in the code
@@ -618,7 +619,8 @@ any value.
 own, wait for it without letting you type, and take the newest
 program with debug information in the folder. A small library is
 preloaded so that output comes in order. No attaching, no
-settings, no tests; the checks a PR needs were not run. Killing
+settings, no tests; the checks a PR needs were not run. In A,
+printed lines can appear above rows that ran before them. Killing
 `vx` can leave a hung program behind. **They really start your
 program, and D and C start it several times:** try them on a
 clone, and not on one that sends or deletes anything.
