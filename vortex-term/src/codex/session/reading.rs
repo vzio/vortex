@@ -114,7 +114,10 @@ fn resolved(model: &Model) -> usize {
 /// The first language server that can't be asked yet.
 fn waiting_for(editor: &Editor) -> Option<String> {
     let mut clients = editor.language_servers.iter_clients();
-    let client = clients.find(|client| !client.settling().is_settled())?;
+    let client = clients.find(|client| {
+        let settling = client.settling();
+        !settling.is_settled() && !settling.has_failed()
+    })?;
     Some(match client.is_initialized() {
         true => format!("{} is loading the workspace", client.name()),
         false => format!("{} is starting", client.name()),

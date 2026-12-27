@@ -42,6 +42,17 @@ impl Codex {
         self.trail.push(step);
     }
 
+    /// The symbol `was` is known as `now`, also on the trail.
+    pub(in crate::codex::screen) fn retrace(&mut self, was: NodeId, now: NodeId) {
+        for step in &mut self.trail {
+            for id in [&mut step.to, &mut step.from.focus, &mut step.from.cursor] {
+                if *id == was {
+                    *id = now;
+                }
+            }
+        }
+    }
+
     /// `h`: back to where one came from, else up a level, the cursor on where it was.
     pub(super) fn out(&mut self, editor: &Editor) {
         if let Some(step) = self.trail.pop() {
@@ -125,8 +136,14 @@ impl Codex {
                 (NodeKind::Member { .. }, false) => &[SectionKind::TypeDefinition],
                 (NodeKind::Repo | NodeKind::Folder, _) => return None,
             };
-            let kinds = sections::kinds(&map.graph, &map.facts, *map.to_graph.get(&cursor)?);
-            let kind = wanted.iter().find(|kind| kinds.contains(kind))?;
+            // (one that the map doesn't have yet has them all in the next one)
+            let kind = match map.to_graph.get(&cursor) {
+                Some(&id) => {
+                    let kinds = sections::kinds(&map.graph, &map.facts, id);
+                    wanted.iter().find(|kind| kinds.contains(kind))?
+                }
+                None => wanted.first()?,
+            };
             Some((cursor, *kind))
         });
         let Some((cursor, kind)) = found.flatten() else {

@@ -39,7 +39,7 @@ impl Codex {
     /// dot on a folder.
     pub(super) fn paint_marks(&self, editor: &Editor, area: Rect, surface: &mut Surface) {
         let area = self.columns_area(area);
-        let Some((_, _, index)) = &self.index else {
+        let Some((_, _, index)) = self.index.as_ref().filter(|_| !self.held) else {
             return;
         };
         let columns = index.columns.iter().filter(|c| c.role != Role::Crumbs);

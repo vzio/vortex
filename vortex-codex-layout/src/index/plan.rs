@@ -54,8 +54,9 @@ pub(super) fn joined_cut(place: &str, label: &str, room: usize) -> String {
         return cards::cut(&full, room);
     }
     let rest = full.chars().count() - place.chars().count();
-    if rest >= room {
-        return cards::cut(&full, room);
+    // (where it lives says more than how often)
+    if rest + 8 > room {
+        return cards::cut(&cards::trim_path(place, room), room);
     }
     joined(&cards::trim_path(place, room - rest), label)
 }

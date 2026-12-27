@@ -633,8 +633,11 @@ impl Session {
                 {
                     let settling = client.settling().clone();
                     tokio::spawn(async move {
-                        settling.settled().await;
+                        settling.known().await;
                         vortex_event::request_redraw();
+                        if settling.has_failed() {
+                            return;
+                        }
                         settling.loaded().await;
                         vortex_event::request_redraw();
                     });

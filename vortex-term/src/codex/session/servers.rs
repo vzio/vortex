@@ -57,7 +57,7 @@ pub fn no_server(editor: &Editor, started: bool, path: &Path, what: &str) -> Str
     if let Some(client) = running.iter().find(|client| is_ready(client)) {
         return format!("{} doesn't answer {what}", client.name());
     }
-    if let Some(client) = running.first() {
+    if let Some(client) = running.iter().find(|client| is_coming(client)) {
         return format!("starting {}...", client.name());
     }
     let workspace = path
@@ -100,7 +100,8 @@ pub fn is_starting(editor: &Editor, started: bool, path: &Path) -> bool {
     }
     servers.iter().any(|features| {
         let mut clients = editor.language_servers.iter_clients();
-        clients.any(|client| client.name() == features.name && !is_ready(client))
+        clients
+            .any(|client| client.name() == features.name && !is_ready(client) && is_coming(client))
     })
 }
 
@@ -118,11 +119,28 @@ pub fn is_down(editor: &Editor, path: &Path) -> bool {
     !servers.is_empty() && !servers.iter().any(|features| ready(&features.name))
 }
 
-/// The first server that hasn't loaded the workspace yet: what it says may leave something out.
-pub fn loading_server(editor: &Editor) -> Option<String> {
+/// The first server that hasn't loaded the workspace yet, of those of the file at `path` when
+/// there is one: what it says may leave something out.
+pub fn loading_server(editor: &Editor, path: Option<&Path>) -> Option<String> {
+    let loader = editor.syn_loader.load();
+    let its_own = path.map(|path| {
+        let language = loader.language_for_filename(path);
+        language.map_or(&[][..], |language| {
+            &loader.language(language).config().language_servers
+        })
+    });
     let mut clients = editor.language_servers.iter_clients();
-    let loading = clients.find(|client| !client.settling().has_loaded())?;
+    let loading = clients.find(|client| {
+        let asked =
+            its_own.is_none_or(|servers| servers.iter().any(|server| server.name == client.name()));
+        asked && is_coming(client) && !client.settling().has_loaded()
+    })?;
     Some(loading.name().to_string())
+}
+
+/// Whether `client` answers now or later: one that couldn't be initialized never does.
+fn is_coming(client: &Client) -> bool {
+    !client.settling().has_failed()
 }
 
 /// Whether `client` can be asked: before it has loaded the workspace it answers with nothing,

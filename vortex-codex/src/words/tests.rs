@@ -65,6 +65,7 @@ fn what_a_tool_or_a_lawyer_reads_is_not_what_a_file_is_for() {
         "MIT License",
         "=======================",
         "TODO: write this down",
+        "Please send bug reports to David M. Gay.",
         "let a = b(c);",
         "@param a the first one",
     ] {

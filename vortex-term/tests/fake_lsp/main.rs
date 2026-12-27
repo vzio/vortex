@@ -42,8 +42,10 @@
 //!   "loading_ms": 0,
 //!   "loading_status": false,
 //!   "loading_on_open_ms": 0,
+//!   "leaves_out": [ { "uri_suffix": "src/lib.rs", "line": 5 } ],
 //!   "watch_files": "**/*.rs",
 //!   "deaf_ms": 0,
+//!   "fails": false,
 //!   "log": "/path/to/log.jsonl"
 //! }
 //! ```
@@ -124,6 +126,11 @@
 //!   says so with `experimental/serverStatus` instead.
 //! * `loading_on_open_ms`: the same, from the first `didOpen` on: the server loads the project of
 //!   the file when it is opened.
+//! * `fails`: the server answers `initialize` with an error, as one that misses something does.
+//! * `leaves_out`: the places that the server doesn't understand, as a real one doesn't when the
+//!   source of a library is missing: it answers as if nothing were there, and says nothing of it.
+//!   What the script has on such a line (on any, without `line`) of such a file is left out of
+//!   `incomingCalls`, `outgoingCalls`, `definition` and `references`.
 //! * `watch_files`: a glob. After `initialized` the server registers for
 //!   `workspace/didChangeWatchedFiles` of the files that match it.
 //! * `deaf_ms`: after the first `didOpen` the server reads nothing for this long.
@@ -217,6 +224,31 @@ impl Server {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Whether the server doesn't understand `line` of `uri` (`leaves_out`).
+    fn leaves_out(&self, uri: &str, line: &Value) -> bool {
+        self.list("leaves_out").iter().any(|place| {
+            let suffix = place["uri_suffix"].as_str().unwrap_or("");
+            uri.ends_with(suffix) && (place["line"].is_null() || place["line"] == *line)
+        })
+    }
+
+    /// `calls` (of the call hierarchy) without those on lines that it doesn't understand; `uri` is
+    /// the file they are in, when it isn't each caller's own.
+    fn understood(&self, mut calls: Value, uri: Option<&str>) -> Value {
+        if let Some(calls) = calls.as_array_mut() {
+            calls.retain_mut(|call| {
+                let from = call["from"]["uri"].as_str().unwrap_or("").to_string();
+                let uri = uri.unwrap_or(&from);
+                let ranges = call["fromRanges"].as_array_mut();
+                ranges.is_none_or(|ranges| {
+                    ranges.retain(|range| !self.leaves_out(uri, &range["start"]["line"]));
+                    !ranges.is_empty()
+                })
+            });
+        }
+        calls
     }
 
     fn flag(&self, key: &str) -> bool {
@@ -495,6 +527,7 @@ fn handle_request(
     // `$/progress` batches to send before the answer: (token, batches, ms between them).
     let mut partial: Option<(Value, Vec<Value>, u64)> = None;
     let answer: Result<Value, (i64, &str)> = match method {
+        "initialize" if server.flag("fails") => Err((-32603, "nothing to serve")),
         "initialize" => Ok(json!({
             "capabilities": server.script.get("capabilities").cloned().unwrap_or(json!({})),
             "serverInfo": {"name": "vortex-fake-lsp"},
@@ -556,6 +589,7 @@ fn handle_request(
             .list("definition")
             .into_iter()
             .find(|e| entry_matches(e, uri, line, character, before.as_deref()))
+            .filter(|_| !server.leaves_out(uri, &json!(line)))
             .map_or(Value::Null, |e| e["result"].clone())),
         "textDocument/implementation" => Ok(server
             .list("implementation")
@@ -575,8 +609,17 @@ fn handle_request(
             match entry {
                 None => Ok(json!([])),
                 Some(e) => {
-                    let batches = e["partial"].as_array().cloned().unwrap_or_default();
-                    let rest = e["result"].as_array().cloned().unwrap_or_default();
+                    let understood = |places: &Value| -> Vec<Value> {
+                        let mut places = places.as_array().cloned().unwrap_or_default();
+                        places.retain(|place| {
+                            let uri = place["uri"].as_str().unwrap_or("");
+                            !server.leaves_out(uri, &place["range"]["start"]["line"])
+                        });
+                        places
+                    };
+                    let batches = e["partial"].as_array().into_iter().flatten();
+                    let batches: Vec<Value> = batches.map(|b| json!(understood(b))).collect();
+                    let rest = understood(&e["result"]);
                     match params.get("partialResultToken").filter(|t| !t.is_null()) {
                         Some(token) if !batches.is_empty() => {
                             let gap = e["delay_between_ms"].as_u64().unwrap_or(0);
@@ -610,7 +653,9 @@ fn handle_request(
                             .as_str()
                             .is_none_or(|suffix| item_uri.ends_with(suffix))
                 })
-                .map_or(json!([]), |e| e["result"].clone()))
+                .map_or(json!([]), |e| {
+                    server.understood(e["result"].clone(), Some(item_uri))
+                }))
         }
         "callHierarchy/incomingCalls" => {
             let item_uri = params["item"]["uri"].as_str().unwrap_or("");
@@ -623,7 +668,7 @@ fn handle_request(
                             .as_str()
                             .is_none_or(|suffix| item_uri.ends_with(suffix))
                 })
-                .map_or(json!([]), |e| e["result"].clone()))
+                .map_or(json!([]), |e| server.understood(e["result"].clone(), None)))
         }
         "textDocument/codeAction" => Ok(server
             .list("code_actions")

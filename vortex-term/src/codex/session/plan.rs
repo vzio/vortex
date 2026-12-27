@@ -347,6 +347,7 @@ fn named_job(
         lines: (span.start.0, span.end.0),
         // (some servers name a method with its type, or its parameters)
         name: bare(&name).to_string(),
+        told: model.calls_told(function),
         server,
     })
 }

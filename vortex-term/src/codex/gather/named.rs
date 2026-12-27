@@ -7,7 +7,6 @@
 //! doesn't know. A name that so many places have that asking them all would take long says nothing
 //! of this function, and nothing is said.
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -49,6 +48,7 @@ impl Gather {
             at,
             lines,
             name,
+            told,
             server,
         } = job
         else {
@@ -60,21 +60,11 @@ impl Gather {
         // its own name, where the query takes a definition for a call, and what it calls itself
         places.retain(|(path, place)| path != file || !(lines.0..=lines.1).contains(&place.0));
         let mut callers = Vec::new();
+        let mut common = false;
         if let Some(client) = client {
-            let text = self.text(file, &plan.texts).await?;
-            let (uri, _document) = self.document(client, file, &text, &plan.texts)?;
-            let known: HashSet<(PathBuf, u32)> = asks::incoming_calls(client, &uri, *at)
-                .await
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|(location, sites)| {
-                    let path = location.uri.to_file_path().ok()?;
-                    Some(sites.into_iter().map(move |(line, _)| (path.clone(), line)))
-                })
-                .flatten()
-                .collect();
-            places.retain(|(path, place)| !known.contains(&(path.clone(), place.0)));
+            places.retain(|(path, place)| !told.contains(&(path.clone(), place.0)));
             if places.len() > ASKED {
+                common = true;
                 places.clear();
             }
             let mut open = Vec::new();
@@ -116,7 +106,7 @@ impl Gather {
             outside: Vec::new(),
             first: true,
             done: true,
-            error: None,
+            error: common.then(|| "a common name".to_string()),
         }));
         Some(())
     }

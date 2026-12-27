@@ -632,6 +632,25 @@ impl Model {
         }
     }
 
+    /// The innermost symbol of `file` for a cursor at `at`: [`Model::symbol_at`], or one that
+    /// begins further down and that is on its line all the same (the cursor stands in its
+    /// indentation, or on what is before its name).
+    pub fn symbol_on(&self, file: NodeId, at: (u32, u32)) -> Option<NodeId> {
+        let exact = self.symbol_at(file, at);
+        let begins = |id: NodeId| self.node(id).span.map(|span| span.start.0);
+        let within = |id: &NodeId| {
+            let span = self.node(*id).span;
+            span.is_some_and(|span| (span.start.0..=span.end.0).contains(&at.0))
+        };
+        let on_line = self.symbols(file).into_iter().filter(within);
+        let on_line = on_line.max_by_key(|&id| (begins(id), std::cmp::Reverse(id)));
+        match (exact, on_line) {
+            (Some(exact), Some(other)) if begins(other) <= begins(exact) => Some(exact),
+            (_, Some(other)) => Some(other),
+            (exact, None) => exact,
+        }
+    }
+
     pub(super) fn descendants(&self, id: NodeId, out: &mut Vec<NodeId>) {
         for &child in &self.node(id).children {
             out.push(child);

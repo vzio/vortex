@@ -1,6 +1,5 @@
-//! What is below a node, in sections: what the Index's right column lists for the item under
-//! the cursor (its Bibliography), the middle column for the current level, and the minimap's
-//! relations.
+//! What is below a node, in sections: what the Index lists for the current level (its
+//! Bibliography).
 //!
 //! - A **folder** (or the repository): its children, one section without a heading.
 //! - A **file**: its symbols (types and functions), then **Imports** (the files of the
@@ -639,26 +638,29 @@ fn references(
         })
         .collect();
     files.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.cmp(&b.2)));
-    files.sort_by_key(|&(file, ..)| facts.standing.is_aside(file));
     let mut section = Section::new(kind, Vec::new());
     let mut total = 0;
+    let mut all = Vec::new();
     for (file, _, _) in files {
         let mut holders = by_file.remove(&file).unwrap_or_default();
         holders.sort_by_key(|holder| (holder.line, holder.id));
-        for holder in holders {
-            total += holder.count as usize;
-            let line = match holder.line {
-                u32::MAX => None,
-                line => Some(line + 1),
-            };
-            let label = match (holder.count, line) {
-                (1, Some(line)) => format!("line {line}"),
-                (count, Some(line)) => format!("{count} times, from line {line}"),
-                (count, None) => plural(count, "time"),
-            };
-            section.items.push(holder.id);
-            section.labels.insert(holder.id, label);
-        }
+        all.extend(holders);
+    }
+    // (the tests after the rest, also those beside the code in its files)
+    all.sort_by_key(|holder| facts.standing.is_aside(holder.id));
+    for holder in all {
+        total += holder.count as usize;
+        let line = match holder.line {
+            u32::MAX => None,
+            line => Some(line + 1),
+        };
+        let label = match (holder.count, line) {
+            (1, Some(line)) => format!("line {line}"),
+            (count, Some(line)) => format!("{count} times, from line {line}"),
+            (count, None) => plural(count, "time"),
+        };
+        section.items.push(holder.id);
+        section.labels.insert(holder.id, label);
     }
     section.total = Some(total);
     section
@@ -698,31 +700,6 @@ fn callees(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<NodeId> {
         }
     }
     out
-}
-
-/// The relations of `id` for the minimap: what comes in and what goes out, each a section;
-/// `None` for a folder or a package's part (the minimap shows the structure).
-///
-/// - a file: importers and imports;
-/// - a function or a type: callers and callees, or callers and implementations for a trait or
-///   an interface (and its methods);
-/// - a package: importers and the parts used.
-pub fn relations(graph: &Graph, facts: &Facts, id: NodeId) -> Option<(Section, Section)> {
-    let node = graph.node(id);
-    let (into, out) = match node.kind {
-        Kind::Repo | Kind::Folder => return None,
-        Kind::Type | Kind::Member if in_package(graph, id) => return None,
-        Kind::File => (SectionKind::ImportedBy, SectionKind::Imports),
-        Kind::Dependency => (SectionKind::ImportedBy, SectionKind::Used),
-        _ if kinds(graph, facts, id).contains(&SectionKind::Implementations) => {
-            (SectionKind::Callers, SectionKind::Implementations)
-        }
-        _ => (SectionKind::Callers, SectionKind::Callees),
-    };
-    Some((
-        section(graph, facts, id, into),
-        section(graph, facts, id, out),
-    ))
 }
 
 /// The folder path of a file (or of the file a symbol is in), as segments.
@@ -824,12 +801,6 @@ mod tests {
         assert_eq!(names(&graph, &all[2].items), ["main.rs"]);
         // the packages outside it
         assert_eq!(names(&graph, &all[3].items), ["serde"]);
-        let (into, out) = relations(&graph, &facts, login).unwrap();
-        assert_eq!(
-            (into.kind, out.kind),
-            (SectionKind::ImportedBy, SectionKind::Imports)
-        );
-        assert!(relations(&graph, &facts, Graph::ROOT).is_none());
     }
 
     #[test]
@@ -904,14 +875,8 @@ mod tests {
         let used = of(serde, SectionKind::Used);
         assert_eq!(names(&graph, &used.items), ["Serialize", "Deserialize"]);
         assert_eq!(used.label(serialize), Some("3 places"));
-        // a part has nothing below, and no relations of its own in the minimap
+        // a part has nothing below
         assert!(kinds(&graph, &facts, serialize).is_empty());
-        assert!(relations(&graph, &facts, serialize).is_none());
-        let (into, out) = relations(&graph, &facts, serde).unwrap();
-        assert_eq!(
-            (into.kind, out.kind),
-            (SectionKind::ImportedBy, SectionKind::Used)
-        );
     }
 
     #[test]
@@ -985,12 +950,8 @@ mod tests {
         assert_eq!(names(&graph, &implementations.items), ["Square"]);
         // a method of an interface has implementations too
         assert!(kinds(&graph, &facts, area).contains(&SectionKind::Implementations));
-        let (into, out) = relations(&graph, &facts, area).unwrap();
-        assert_eq!(
-            (into.kind, out.kind),
-            (SectionKind::Callers, SectionKind::Implementations)
-        );
-        assert_eq!(names(&graph, &out.items), ["area"]);
+        let areas = section(&graph, &facts, area, SectionKind::Implementations);
+        assert_eq!(names(&graph, &areas.items), ["area"]);
         // references: c.rs first (three), main before draw (by line), then b.rs
         let references = section(&graph, &facts, area, SectionKind::References);
         assert_eq!(names(&graph, &references.items), ["main", "draw", "b.rs"]);

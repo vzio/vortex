@@ -86,6 +86,8 @@ pub enum Job {
         at: (u32, u32),
         lines: (u32, u32),
         name: String,
+        /// The calls that are known: the rest is asked one by one.
+        told: Vec<(PathBuf, u32)>,
         server: Option<usize>,
     },
 }

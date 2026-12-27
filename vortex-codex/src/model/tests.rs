@@ -380,6 +380,8 @@ fn callers_wait_for_their_files_symbols_and_bind_to_their_functions() {
         [2]
     );
     let run = model.symbol_at(a, (1, 3)).unwrap();
+    // also from the beginning of its line, before where it begins
+    assert_eq!(model.symbol_on(a, (1, 0)), Some(run));
     assert_eq!(model.sites_of(run, go, EdgeKind::Calls), [4, 6]);
     assert_eq!(model.sites_of(a, go, EdgeKind::Calls), [4, 6]);
     assert!(model.is_called(go) && !model.is_called(run));

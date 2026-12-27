@@ -200,6 +200,24 @@ pub fn sites_in(loader: &Loader, syntax: &Syntax, text: &Rope, encoding: OffsetE
             });
         }
     }
+    // a query that says only the name of a function may say elsewhere where its body is
+    let bodies: std::collections::HashMap<_, _> = functions
+        .iter()
+        .map(|(range, name)| (*name, range))
+        .collect();
+    for definition in &mut definitions {
+        let body = bodies.get(&definition.name_at);
+        if let Some(body) = body.filter(|_| is_callable(&definition.kind)) {
+            let range = &definition.range;
+            if body.start <= range.start && body.end > range.end {
+                definition.span = Span {
+                    start: position(body.start),
+                    end: position(body.end),
+                };
+                definition.range = (*body).clone();
+            }
+        }
+    }
     definitions.sort_by_key(|definition| {
         (
             definition.range.start,
@@ -281,6 +299,10 @@ fn branches_of(
     counts
 }
 
+fn is_callable(kind: &str) -> bool {
+    matches!(kind, "function" | "method" | "macro")
+}
+
 /// What a tags query's `definition.<kind>` capture says a definition is.
 fn what(kind: &str) -> SymbolKind {
     match kind {
@@ -310,7 +332,7 @@ fn nest(
         definitions.next_if(|next| parent.is_none_or(|parent| next.range.end <= parent.end))
     {
         let children = nest(definitions, Some(&definition.range));
-        let callable = matches!(definition.kind.as_str(), "function" | "method" | "macro");
+        let callable = is_callable(&definition.kind);
         symbols.push(Symbol {
             name: definition.name,
             what: what(&definition.kind),
@@ -328,6 +350,7 @@ fn nest(
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     fn find<'a>(symbols: &'a [Symbol], name: &str) -> Option<&'a Symbol> {
@@ -542,5 +565,23 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// C's query captures the name of a function alone; its body is part of it all the same.
+    #[test]
+    fn a_function_reaches_to_the_end_of_its_body() {
+        let config = vortex_loader::config::default_lang_config();
+        let loader = Loader::new(config.try_into().unwrap());
+        let text = "static int *\none(int a)\n{\n  return two(a);\n}\n\n#define THREE 3\n";
+        let found = sites(
+            &loader,
+            Path::new("a.c"),
+            &Rope::from(text),
+            OffsetEncoding::Utf8,
+        )
+        .unwrap();
+        let one = find(&found.definitions, "one").unwrap();
+        assert_eq!((one.span.start, one.span.end), ((0, 0), (4, 1)));
+        assert_eq!(one.name_at, (1, 0));
     }
 }

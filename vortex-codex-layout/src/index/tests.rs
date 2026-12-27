@@ -278,7 +278,10 @@ fn calls_that_only_have_the_name_are_a_row_of_the_callers_until_it_is_opened() {
     assert_eq!(middle.entries[..3], rows);
     assert_eq!(middle.text(2).unwrap().2.title, title);
     let text = drawn.sheet.to_text();
-    assert!(text.contains("Callers  1") && !text.contains("stop"), "{text}");
+    assert!(
+        text.contains("Callers  1") && !text.contains("stop"),
+        "{text}"
+    );
     // opened, the functions are under it, apart from the callers
     view.named = Some((go, title.to_string(), true));
     let drawn = index(&graph, &facts, &view);

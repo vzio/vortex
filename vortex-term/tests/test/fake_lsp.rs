@@ -36,6 +36,8 @@ pub struct Script {
     loading_on_open_ms: u64,
     watch_files: Option<String>,
     deaf_ms: u64,
+    leaves_out: Vec<Value>,
+    fails: bool,
 }
 
 impl Script {
@@ -238,6 +240,20 @@ impl Script {
         self
     }
 
+    /// Can't be initialized.
+    pub fn fails(mut self) -> Self {
+        self.fails = true;
+        self
+    }
+
+    /// Doesn't understand line `line` of the files that end with `uri_suffix`, and says nothing of
+    /// it: the calls and the names there are left out of what it answers.
+    pub fn leaves_out(mut self, uri_suffix: &str, line: u32) -> Self {
+        let place = json!({"uri_suffix": uri_suffix, "line": line});
+        self.leaves_out.push(place);
+        self
+    }
+
     /// The path of the log written next to the script by [`Script::write`].
     pub fn log_path(dir: &Path) -> PathBuf {
         dir.join("fake-lsp-log.jsonl")
@@ -271,6 +287,8 @@ impl Script {
             "loading_on_open_ms": self.loading_on_open_ms,
             "watch_files": self.watch_files,
             "deaf_ms": self.deaf_ms,
+            "leaves_out": self.leaves_out,
+            "fails": self.fails,
             "log": Self::log_path(dir),
         });
         let path = dir.join("fake-lsp-script.json");

@@ -1,7 +1,7 @@
 //! The Codex screen: the repository as a book. Two views of one place:
 //!
-//! - **The Index** (the default, `index`): Miller columns of the focus's children, numbered by
-//!   weight, with its parents on the left and the cursor's children on the right.
+//! - **The Index** (the default, `index`): the list of what is in the focus, numbered by
+//!   weight, and beside it what the cursor is on, as itself (`beside`): the code of a function.
 //! - **The Atlas** (`e`, the expanded view): the whole repository drawn from the focus,
 //!   as below.
 //!
@@ -119,16 +119,21 @@ impl Sought {
 
     fn find(&self, model: &Model, file: NodeId) -> Option<NodeId> {
         match self {
-            Sought::At(at) => model.symbol_at(file, *at),
-            // several can have one path (an overload, a `cfg`): the nearest to where it was
-            Sought::Path(path, line) => model
-                .symbols(file)
-                .into_iter()
-                .filter(|&id| model.symbol_path(id).as_ref() == Some(path))
-                .min_by_key(|&id| {
+            Sought::At(at) => model.symbol_on(file, *at),
+            // several can have one path (an overload, a `cfg`): the nearest to where it was; and
+            // what tree-sitter found beside its type, a server says is in it
+            Sought::Path(path, line) => {
+                let name = path.rsplit(" > ").next().unwrap_or(path);
+                let far = |id: NodeId| {
                     let start = model.node(id).span.map(|span| span.start.0);
-                    start.map_or(u32::MAX, |start| start.abs_diff(*line))
-                }),
+                    let same = model.symbol_path(id).as_ref() == Some(path);
+                    (!same, start.map_or(u32::MAX, |start| start.abs_diff(*line)))
+                };
+                let symbols = model.symbols(file).into_iter();
+                symbols
+                    .filter(|&id| model.node(id).name == name)
+                    .min_by_key(|&id| far(id))
+            }
         }
     }
 }
@@ -142,6 +147,13 @@ pub struct Codex {
     place: Place,
     /// A symbol of the focused file to put the cursor on, once the file's are known.
     cursor_at: Option<(NodeId, Sought)>,
+    /// That symbol was the focus, and is to be it again: the section the cursor was in, and the
+    /// symbol as it was known.
+    inside: Option<(Option<SectionKind>, NodeId)>,
+    /// The page whose list had the cursor's item when it was last drawn.
+    listed: Option<NodeId>,
+    /// The Index drawn is one of an older map, kept in sight for a moment.
+    held: bool,
     back: Vec<Place>,
     tree_lines: bool,
     /// Colors by top folder.
@@ -213,6 +225,9 @@ impl Codex {
                 section: 0,
             },
             cursor_at: None,
+            inside: None,
+            listed: None,
+            held: false,
             back: Vec::new(),
             tree_lines: true,
             tint: true,
@@ -330,6 +345,7 @@ impl Codex {
             camera: None,
             section: 0,
         };
+        self.listed = None;
         self.place = match target {
             Target::Repo => place(Model::ROOT, Model::ROOT),
             Target::Path(path) => match model.find(&path) {
@@ -406,7 +422,10 @@ impl Codex {
         }
         // inside a symbol that is gone, the cursor's item was one of its sections': the symbol
         // itself comes first
-        self.cursor_at = [self.place.focus, self.place.cursor]
+        let focus = self.place.focus;
+        let was_inside = model.node(focus).gone && model.symbol_path(focus).is_some();
+        self.inside = was_inside.then(|| (self.index_section_kind(), focus));
+        self.cursor_at = [focus, self.place.cursor]
             .into_iter()
             .filter(|&id| model.node(id).gone)
             .find_map(|id| {
@@ -460,7 +479,13 @@ impl Codex {
         let ready = session::with(editor, |session| {
             session.sync(editor);
             session.poll();
-            let header_progress = progress(session, session::loading_server(editor));
+            let model = session.model.as_ref();
+            let file = model.and_then(|model| {
+                let focus = Self::alive(model, self.place.focus);
+                Some(model.path(model.file_of(focus)?))
+            });
+            let loading = session::loading_server(editor, file.as_deref());
+            let header_progress = progress(session, loading);
             let (Some(model), Some(map)) = (session.model.as_mut(), session.map.as_ref()) else {
                 return None;
             };
@@ -495,9 +520,18 @@ impl Codex {
                     if drawn || symbol.is_none() || maps_behind == 0 {
                         self.cursor_at = None;
                     }
+                    let inside = match drawn || self.cursor_at.is_none() {
+                        true => self.inside.take(),
+                        false => None,
+                    };
                     if let Some(symbol) = symbol.filter(|_| drawn) {
                         self.place.cursor = symbol;
                         self.place.section = 0;
+                        if let Some((section, was)) = inside {
+                            self.place.focus = symbol;
+                            self.want_section = section;
+                            self.retrace(was, symbol);
+                        }
                     }
                 }
             }
@@ -513,7 +547,13 @@ impl Codex {
             }
             if !self.expanded {
                 let band = self.beside.band_rows(width, height);
+                // (the symbol whose page it is is being told again: what was drawn stays until then)
+                let held = self.inside.is_some().then(|| self.index.clone()).flatten();
                 let info = self.update_index(session, editor, width, height - band)?;
+                self.held = held.is_some();
+                if held.is_some() {
+                    self.index = held;
+                }
                 let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
                 let mut header = map.graph.path(Self::index_id(map, model, self.place.focus));
                 if header.is_empty() {
@@ -698,6 +738,7 @@ impl Codex {
     fn go(&mut self, place: Place) {
         self.text = None;
         self.cursor_at = None;
+        self.listed = None;
         if place != self.place {
             self.back.push(self.place);
             self.place = place;
@@ -776,6 +817,7 @@ impl Codex {
         };
         self.trail.clear();
         self.back.push(self.place);
+        self.listed = None;
         self.place = last;
         self.arrived = true;
         true
@@ -1029,9 +1071,11 @@ fn progress(session: &session::Session, loading: Option<String>) -> String {
     if session.model.is_none() {
         return "reading the folders".to_string();
     }
+    // (what it says until then may leave something out)
+    if let Some(server) = loading {
+        return format!("{server} is still loading");
+    }
     let mut parts = Vec::new();
-    // (a server that is still loading may leave out what it hasn't seen)
-    parts.extend(loading.map(|server| format!("{server} is still loading")));
     let [symbols, calls, callers, imports] = session.progress();
     let open = |(done, total): (usize, usize)| done < total;
     if open(symbols) {

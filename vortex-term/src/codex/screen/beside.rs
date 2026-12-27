@@ -119,7 +119,12 @@ impl Beside {
                 .and_then(|line| rows.iter().position(|row| row.line == line));
             // in sight from its beginning, else a third down
             self.down = match row {
-                Some(row) if row + 2 >= height => row.saturating_sub(height / 3),
+                Some(row) if row + 2 >= height => {
+                    // under the row that stays in sight, a line from its beginning
+                    let top = row.saturating_sub(height / 3);
+                    let first = |at: usize| rows.get(at + 1).is_some_and(|row| row.first);
+                    (top..row).find(|&at| first(at)).unwrap_or(top)
+                }
                 _ => 0,
             };
         }
@@ -228,6 +233,20 @@ fn rows_of(thing: &Thing, width: usize) -> Vec<Row> {
                     end = byte + c.len_utf8();
                 }
                 let mut cut = end;
+                if line.number.is_some() {
+                    // after a word, when one ends near
+                    let word = |c: char| c.is_alphanumeric() || c == '_';
+                    let split =
+                        |at: usize| rest[at..].starts_with(word) && rest[..at].ends_with(word);
+                    if split(end) {
+                        let near = rest[..end].rfind(|c| !word(c));
+                        let near = near.map(|at| at + 1).filter(|&at| end - at <= room / 3);
+                        // (the word is all there is of this piece: it goes on the next row whole)
+                        let whole =
+                            used > 0 && end <= room / 3 && !rest[..end].contains(|c| !word(c));
+                        cut = near.unwrap_or(if whole { 0 } else { end });
+                    }
+                }
                 if line.number.is_none() && !line.drawn && !rest[end..].starts_with(' ') {
                     // between two words, when one fits
                     cut = match rest[..end].rfind(' ') {

@@ -1,39 +1,33 @@
-//! The Index on the Codex screen: three columns, the breadcrumbs, the current level and what is
-//! below the cursor, numbered by weight (`vortex_codex_layout::index` lays them out), with the
-//! minimap beside them when there is room (`vortex_codex_layout::minimap`).
+//! The Index on the Codex screen: the path (when there is room), the list of what is in the focus,
+//! numbered by weight (`vortex_codex_layout::index` lays them out), and beside the list what the
+//! cursor is on, as itself (`super::beside`).
 //!
-//! - **Place**: the focus is the node whose sections the middle column lists (the current
-//!   level's parent), the cursor one of their items, in a section. A cursor the focus doesn't
-//!   list (a search, `V`) makes its parent the focus; a cursor on the focus (a file whose
-//!   symbols are on their way) waits there for the first item.
-//! - **Keys**: `j` `k` through the middle column (across its sections), `h` up a level, `l` into
-//!   the cursor's item (the right column becomes the middle), `Enter` on an entry of the
-//!   Bibliography (an import, an importer, a caller, an implementation, a file that changes
-//!   with it...) goes to that node (it becomes the cursor among its siblings, recorded for
-//!   `ga`), on a dependency into the package, on a reference opens the editor at it, on a part
-//!   of a package shows its documentation, on a file or a symbol opens it in the editor, on a
-//!   folder does what `l` does; `Esc` up a level and out at the top. Digits type an index number of the cursor's
-//!   section: the cursor goes to that item at every digit (a section's numbers have one
-//!   width), `Esc` drops a partial number. `m` shows or hides the minimap.
-//! - **The minimap** follows the cursor and never takes a key: drawn again, with the columns,
-//!   when the map, the size, the cursor or what it shows changed. No debounce: it costs a few
-//!   milliseconds at most (`examples/frame.rs`: 5 ms at the root of a repository of 240 000
-//!   nodes, where the columns alone take 1 ms).
-//! - **Settling**: the middle column's order follows the weights until its facts are in (no job
+//! - **Place**: the focus is the node whose sections the list has, the cursor one of their
+//!   items, in a section. A cursor the focus doesn't list (a search, `V`) makes its parent the
+//!   focus; a cursor on the focus (a file whose symbols are on their way) waits there for the
+//!   first item.
+//! - **Keys**: `j` `k` through the list (across its sections), `Tab` to the next section, `l`
+//!   into the cursor's item, `u` and `d` to who uses it and to what it uses, `h` back to where
+//!   one came from, else up a level (`lead`). `Enter` on an entry of the Bibliography (an
+//!   import, an importer, a caller, a file that changes with it...) goes to that node (it
+//!   becomes the cursor among its siblings, recorded for `ga`), on a dependency into the
+//!   package, on a reference opens the editor at it, on a part of a package shows its
+//!   documentation, on a file or a symbol opens it in the editor, on a folder does what `l`
+//!   does; `Esc` up a level and out at the top. Digits type an index number of the cursor's
+//!   section: the cursor goes to that item at every digit, `Esc` drops a partial number.
+//! - **Settling**: the list's order follows the weights until its facts are in (no job
 //!   of the plan left for a file under the focus, and a map made since holds their answers), or
 //!   until the user moves in it; then it holds, for the numbers not to shift, until the focus
 //!   changes.
-//! - **Asked on demand**: the symbols of what the columns show, the callers and calls of the
-//!   functions shown (the focus's, the cursor's, then the middle column's nearest the cursor),
-//!   the Bibliography's relations of the focus and the cursor (implementations, definitions,
-//!   references), the history once, and every file's imports in the
-//!   background (they weigh).
+//! - **Asked on demand**: the symbols of the focus and of the files its list names places in,
+//!   the callers and calls of the focus's functions, the Bibliography's relations of the focus
+//!   (implementations, definitions, references), the history once, and every file's imports in
+//!   the background (they weigh). Nothing is asked for a row the cursor passes over.
 //! - **Folio documents** (see docs/guide/codex/folio-documents.md): read as text when the Index
 //!   first draws and again after `session::folio_docs_changed` (a save of one, the disk looked at
 //!   again). The repository's level lists them in a Folios section after its own; a file or a
-//!   symbol they mention lists them in its Bibliography and says `in 2 folios`. The cursor on one
-//!   shows its outline in the right column and its first diagram in the minimap's room; `Enter`
-//!   opens it (at its first mention of the focus).
+//!   symbol they mention lists them in its Bibliography and says `in 2 folios`. `Enter`
+//!   opens one (at its first mention of the focus).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -123,8 +117,8 @@ impl Codex {
             .any(|section| section.items.contains(&cursor))
     }
 
-    /// Inside the session: draws the Index when the view or the map changed, then the minimap
-    /// when the cursor has rested, settles the order, asks the task what the columns need.
+    /// Inside the session: draws the Index when the view or the map changed, settles the
+    /// order, asks the task what the page needs.
     /// Returns the info line.
     pub(super) fn update_index(
         &mut self,
@@ -169,8 +163,18 @@ impl Codex {
             && focus != cursor
             && !Self::listed(map, focus, cursor)
         {
-            self.place.focus = model.node(self.place.cursor).parent.unwrap_or(Model::ROOT);
-            self.place.section = 0;
+            if self.listed == Some(self.place.focus) {
+                // the list had it, and an answer took it away: the page stays, the cursor at the
+                // beginning of what it was in
+                self.want_section = self.index_section_kind().map(|kind| match kind {
+                    SectionKind::Named => SectionKind::Callers,
+                    kind => kind,
+                });
+                self.place.cursor = self.place.focus;
+            } else {
+                self.place.focus = model.node(self.place.cursor).parent.unwrap_or(Model::ROOT);
+                self.place.section = 0;
+            }
         }
         if self
             .text
@@ -208,13 +212,27 @@ impl Codex {
                 self.package = None;
             }
         }
-        // a section the cursor goes to once it has an item
-        if let (Some(kind), Some((_, _, index))) = (self.want_section, &self.index) {
+        // a section the cursor goes to once it has an item (what is drawn can be another page, or
+        // one of an older map, whose ids mean something else in this one)
+        let page = Self::index_id(map, model, self.place.focus);
+        let drawn = self.index.as_ref();
+        let drawn = drawn.filter(|(of, view, _)| *of == version && view.focus == page);
+        if let (Some(kind), Some((_, _, index))) = (self.want_section, drawn) {
             let first = index.middle().and_then(|column| {
                 let at = column
                     .sections
                     .iter()
                     .position(|section| section.kind == kind)?;
+                // who calls it, as long as nobody but their names tells
+                let named = || {
+                    let mut sections = column.sections.iter();
+                    let named = sections.position(|section| section.kind == SectionKind::Named);
+                    named.filter(|_| kind == SectionKind::Callers)
+                };
+                let at = match column.sections[at].items.is_empty() {
+                    true => named()?,
+                    false => at,
+                };
                 let first = *column.sections[at].items.first()?;
                 Some((at, *map.to_model.get(&first)?))
             });
@@ -332,6 +350,7 @@ impl Codex {
             self.place.cursor = model_id;
             self.place.section = section;
         }
+        self.listed = (self.place.cursor != self.place.focus).then_some(self.place.focus);
         // a package is still waited for where the drawing itself put the cursor: only a key, or
         // another place, ends the wait
         if let Some((_, at)) = &mut self.package {
@@ -341,7 +360,10 @@ impl Codex {
         let arrived = self.want_section.is_some_and(|kind| {
             let column = self.index.as_ref().and_then(|(_, _, index)| index.middle());
             let mut sections = column.into_iter().flat_map(|column| &column.sections);
-            sections.any(|section| section.kind == kind && !section.items.is_empty())
+            sections.any(|section| {
+                let by_name = kind == SectionKind::Callers && section.kind == SectionKind::Named;
+                (section.kind == kind || by_name) && !section.items.is_empty()
+            })
         });
         if arrived {
             vortex_event::request_redraw();
@@ -398,7 +420,7 @@ impl Codex {
 
         // what stands beside it, and over the repository's level
         let room = self.index.as_ref().and_then(|(_, _, index)| index.beside);
-        if let Some(room) = room {
+        if let Some(room) = room.filter(|_| self.inside.is_none()) {
             self.want_beside(session, editor, &docs, room.w.max(2) as usize - 1);
         }
         self.want_band(session, editor);
@@ -408,15 +430,16 @@ impl Codex {
         for id in available::shown(index?, session.map.as_ref()?) {
             session.want_offers(editor, id);
         }
-        let model = session.model.as_ref()?;
+        let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
         // what to ask next, when the place or the map changed
         if self
             .wants
             .as_ref()
             .is_none_or(|(v, place, _)| *v != asked || *place != self.place)
         {
-            let wants = self.index_wants(model);
-            self.wants = Some((asked, self.place, wants.clone()));
+            let wants = self.index_wants(map, model);
+            let whole = Self::functions_of(map, model, self.place.focus).is_some();
+            self.wants = whole.then(|| (asked, self.place, wants.clone()));
             session.want(session::Owner::Index, editor, wants);
         }
         Some(info)
@@ -536,7 +559,7 @@ impl Codex {
     /// The middle column's rows the cursor can be on (its items and its documents) in order,
     /// and the cursor's position among them, as drawn.
     fn column(&self, editor: &Editor) -> Option<(Vec<Row>, Option<usize>)> {
-        let (_, _, index) = self.index.as_ref()?;
+        let (_, _, index) = self.index.as_ref().filter(|_| !self.held)?;
         let column = index.middle()?;
         session::with(editor, |session| {
             let map = session.map.as_ref()?;

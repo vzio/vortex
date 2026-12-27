@@ -515,7 +515,7 @@ fn contrast_of_codex_tints_is_enough_in_every_built_in_theme() {
     }
 }
 
-/// Codex's relations (the minimap's lines) are set in every built-in theme, not left to the
+/// Codex's relations (a Folio's lines) are set in every built-in theme, not left to the
 /// keyword's color, and read on the background.
 #[test]
 fn contrast_of_codex_relations_is_enough_in_every_built_in_theme() {

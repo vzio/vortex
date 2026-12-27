@@ -14,7 +14,10 @@ use crate::codex::session::{self, Session};
 /// What an empty section of a file's imports says when its server resolved only some of them.
 fn unresolved(node: &Node) -> Option<String> {
     match node.incomplete {
-        Some(Incomplete::Unresolved { sites }) => Some(format!("none, {sites} not resolved")),
+        Some(Incomplete::Unresolved { sites }) => {
+            let s = if sites == 1 { "" } else { "s" };
+            Some(format!("{sites} site{s} not resolved"))
+        }
         _ => None,
     }
 }
@@ -41,23 +44,9 @@ impl Codex {
         };
         let callable =
             |id: NodeId| matches!(model.node(id).kind, NodeKind::Member { callable: true });
-        // a function, or a type's methods
-        let functions = || -> Vec<NodeId> {
-            if callable(id) {
-                return vec![id];
-            }
-            let mut all = Vec::new();
-            let mut stack = node.children.clone();
-            while let Some(child) = stack.pop() {
-                if model.node(child).gone {
-                    continue;
-                }
-                if callable(child) {
-                    all.push(child);
-                }
-                stack.extend(model.node(child).children.iter().copied());
-            }
-            all
+        let functions = || {
+            let map = session.map.as_ref();
+            map.and_then(|map| Self::functions_of(map, model, id))
         };
         let loading = "loading...".to_string();
         // asked again once its server has loaded the workspace
@@ -147,7 +136,9 @@ impl Codex {
                 if !answers(Ask::CallHierarchy) {
                     return Some(no_server("calls"));
                 }
-                let functions = functions();
+                let Some(functions) = functions() else {
+                    return Some(loading);
+                };
                 let known = |function: NodeId| match kind {
                     SectionKind::Callers => model.callers_known(function),
                     _ => model.calls_answered(function),
@@ -166,8 +157,13 @@ impl Codex {
                     // (never `none`: there may be calls that nobody sees)
                     let none = kind == SectionKind::Callers
                         && !functions.iter().any(|&f| model.is_called(f));
-                    return none.then(|| match model.places(id, Relation::Named).len() {
-                        0 => "none found".to_string(),
+                    let file = model.file_of(id).map(|file| model.path(file));
+                    if none && session::loading_server(editor, file.as_deref()).is_some() {
+                        return Some(loading);
+                    }
+                    return none.then(|| match (names, model.places(id, Relation::Named).len()) {
+                        (RelatedState::Failed(why), _) => format!("none confirmed ({why})"),
+                        (_, 0) => "none found".to_string(),
                         _ => "none confirmed".to_string(),
                     });
                 } else {
@@ -198,9 +194,13 @@ impl Codex {
             return None;
         }
         let places = if count == 1 { "place" } else { "places" };
+        let file = model.file_of(id).map(|file| model.path(file));
+        let loading = session::loading_server(editor, file.as_deref()).is_some();
         Some(match Self::server_of_calls(editor, model, id) {
+            // (it is asked again for each once it has read everything)
+            Some(_) if loading => (format!("+{count} by name, not checked yet"), false),
             Some(server) => (format!("+{count} by name, unknown to {server}"), false),
-            None => (format!("Called by name in {count} {places}"), true),
+            None => (format!("By name: {count} {places}"), true),
         })
     }
 }

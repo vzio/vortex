@@ -228,6 +228,8 @@ fn is_noise(text: &str) -> bool {
             "pylint",
             "flake8",
             "noqa",
+            // (what the reader is asked to do)
+            "please",
         ]
         .contains(&first)
         || [

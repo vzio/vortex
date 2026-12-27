@@ -38,6 +38,8 @@ const STATUS: &str = "experimental/serverStatus";
 struct State {
     settled: bool,
     loaded: bool,
+    /// It couldn't be initialized.
+    failed: bool,
     /// When the server was initialized, and when progress last began or ended since.
     initialized: Option<Instant>,
     changed: Option<Instant>,
@@ -73,6 +75,14 @@ impl State {
         loaded.into_iter().chain(most).min()
     }
 
+    /// The same until it has settled, or is known never to.
+    fn until_known(&self, now: Instant) -> Option<Duration> {
+        match self.failed {
+            true => Some(Duration::ZERO),
+            false => self.until_settled(now),
+        }
+    }
+
     /// The same until no progress runs that began after it had loaded: nothing if none does. One
     /// that runs for longer than `MOST` is no loading.
     fn until_no_more(&self, now: Instant) -> Option<Duration> {
@@ -106,6 +116,17 @@ impl Settling {
     pub fn initialized_at(&self, at: Instant) {
         self.state.lock().initialized = Some(at);
         self.news.notify_waiters();
+    }
+
+    /// The server couldn't be initialized: it answers nothing, however long one waits.
+    pub fn failed(&self) {
+        self.state.lock().failed = true;
+        self.news.notify_waiters();
+    }
+
+    /// Whether it couldn't be initialized.
+    pub fn has_failed(&self) -> bool {
+        self.state.lock().failed
     }
 
     /// Reads a notification of the server. Returns whether it is only for this.
@@ -175,6 +196,11 @@ impl Settling {
         self.until(State::until_settled).await
     }
 
+    /// Returns once the server has settled, or couldn't be initialized.
+    pub async fn known(&self) {
+        self.until(State::until_known).await
+    }
+
     /// Returns once the server has loaded the workspace.
     pub async fn loaded(&self) {
         self.until(State::until_loaded).await
@@ -207,6 +233,20 @@ impl Settling {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn a_server_that_failed_is_not_waited_for() {
+        let settling = std::sync::Arc::new(Settling::default());
+        let waits = tokio::spawn({
+            let settling = settling.clone();
+            async move { settling.known().await }
+        });
+        tokio::task::yield_now().await;
+        assert!(!waits.is_finished());
+        settling.failed();
+        waits.await.unwrap();
+        assert!(settling.has_failed() && !settling.is_settled() && !settling.has_loaded());
+    }
 
     fn says(settling: &Settling, method: &str, params: Value) -> bool {
         let notification = json!({ "jsonrpc": "2.0", "method": method, "params": params });

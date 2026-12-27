@@ -165,7 +165,7 @@ pub fn mark_folio(drawing: &mut Drawing, on_folio: &[NodeId]) {
     }
 }
 
-/// [`render`] with the weights given (the minimap's, around its hovered item).
+/// [`render`] with the weights given.
 pub fn render_with(
     graph: &Graph,
     layout: &Layout,

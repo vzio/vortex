@@ -1,6 +1,6 @@
 //! Codex's Atlas had another name once. This keeps the old name out of the text users
-//! read (the tutor and `docs/`). The `?` help and the minimap caption are checked in
-//! `tests/test/codex_minimap.rs`.
+//! read (the tutor and `docs/`). The `?` help is checked in
+//! `tests/test/codex_list.rs`.
 mod sources;
 
 #[test]

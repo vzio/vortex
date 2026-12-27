@@ -300,7 +300,8 @@ impl Reading<'_> {
             let mut line: Vec<Piece> = Vec::new();
             let first = out.len();
             while pos < to {
-                while pos == highlighter.next_event_offset() {
+                // (the first can be of something that began before)
+                while pos >= highlighter.next_event_offset() {
                     let (event, new) = highlighter.advance();
                     if event == HighlightEvent::Refresh {
                         stack.clear();

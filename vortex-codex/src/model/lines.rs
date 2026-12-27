@@ -1,6 +1,8 @@
 //! Where in their files the ends of a relation meet: the lines of a call, an import, a reference.
 
-use super::{EdgeKind, Model, NodeId, Relation};
+use std::path::PathBuf;
+
+use super::{EdgeKind, Load, Model, NodeId, Relation};
 
 impl Model {
     /// Whether `id` is `of` or something in it.
@@ -27,6 +29,23 @@ impl Model {
         lines
     }
 
+    /// The files and the lines (from 0) of the calls of the function `id` that are known.
+    pub fn calls_told(&self, id: NodeId) -> Vec<(PathBuf, u32)> {
+        let edges = self.edges.iter();
+        let edges = edges.filter(|edge| edge.kind == EdgeKind::Calls && edge.to == id);
+        let bound = edges.filter_map(|edge| {
+            let path = self.root.join(self.path(self.file_of(edge.from)?));
+            Some(edge.lines.iter().map(move |&line| (path.clone(), line)))
+        });
+        // those that wait for the symbols of their files
+        let waiting = self.callers_pending.get(&id).into_iter().flatten();
+        let waiting = waiting.flat_map(|caller| {
+            let sites = caller.sites.iter();
+            sites.map(|&(line, _)| (caller.path.clone(), line))
+        });
+        bound.flatten().chain(waiting).collect()
+    }
+
     /// The lines (from 0, sorted) of the places in `node` that `relation` of `symbol` found: the
     /// ones its entry stands for.
     pub fn places_in(&self, symbol: NodeId, relation: Relation, node: NodeId) -> Vec<u32> {
@@ -39,6 +58,29 @@ impl Model {
         lines.sort_unstable();
         lines.dedup();
         lines
+    }
+
+    /// The files (at most `most`) whose symbols aren't known, that calls from and to `ids` or places
+    /// of their relations are in: until they are, only the file can be told, and not what in it.
+    pub fn files_untold(&self, ids: &[NodeId], most: usize) -> Vec<NodeId> {
+        let untold = |file: &NodeId| {
+            let state = self.files.get(file);
+            state.is_some_and(|state| matches!(state.symbols, Load::NotAsked | Load::Loading))
+        };
+        let calls = self.edges.iter().filter(|edge| {
+            edge.kind == EdgeKind::Calls && edge.to_at.is_some() && ids.contains(&edge.from)
+        });
+        let related = self.related.iter().filter(|((id, _), _)| ids.contains(id));
+        let places = related.flat_map(|(_, related)| &related.places);
+        let mut files: Vec<NodeId> = calls
+            .map(|edge| edge.to)
+            .chain(places.filter_map(|place| self.file(&place.path)))
+            .filter(untold)
+            .collect();
+        files.sort();
+        files.dedup();
+        files.truncate(most);
+        files
     }
 
     /// Whether something is known to call `id`.

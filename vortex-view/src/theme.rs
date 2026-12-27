@@ -588,7 +588,7 @@ impl Theme {
     }
 
     /// The background of Codex's cursor: `ui.codex.cursor`, or else the selection's.
-    /// Codex's relations (the minimap's lines of imports and calls): `ui.codex.relation`, else
+    /// Codex's relations (a Folio's lines of imports and calls): `ui.codex.relation`, else
     /// `keyword`'s color: a hue of its own, not the tree lines' grey nor a tint.
     pub fn codex_relation(&self) -> Style {
         let style = self
