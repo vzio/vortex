@@ -61,18 +61,22 @@ struct Definition {
 /// How many import sites (its `@import` captures) and symbols (its definitions) `text`, the file
 /// at `path`, has, and the symbols' names; `None` when its language has no tags query.
 pub fn counts(loader: &Loader, path: &Path, text: &Rope) -> Option<Counts> {
-    fn add(symbols: &[Symbol], names: &mut Vec<Name>) {
+    fn add(symbols: &[Symbol], tests: &[Span], names: &mut Vec<Name>) {
         for symbol in symbols {
+            let at = symbol.name_at;
+            let within = |span: &Span| span.start.0 <= at.0 && at.0 <= span.end.0;
             names.push(Name {
                 name: symbol.name.as_str().into(),
-                at: symbol.name_at,
+                at,
+                what: symbol.what,
+                test: tests.iter().any(within),
             });
-            add(&symbol.children, names);
+            add(&symbol.children, tests, names);
         }
     }
     let sites = sites(loader, path, text, OffsetEncoding::Utf8)?;
     let mut names = Vec::new();
-    add(&sites.definitions, &mut names);
+    add(&sites.definitions, &sites.tests, &mut names);
     names.shrink_to_fit();
     Some(Counts {
         entry: !sites.entries.is_empty(),
@@ -80,6 +84,7 @@ pub fn counts(loader: &Loader, path: &Path, text: &Rope) -> Option<Counts> {
         symbols: names.len() as u32,
         names,
         tests: crate::scan::lines_in(text, &sites.tests),
+        generated: crate::scan::is_generated(text),
     })
 }
 
