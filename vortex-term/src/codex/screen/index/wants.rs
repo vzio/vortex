@@ -47,10 +47,9 @@ impl Codex {
     /// What the Index needs asked, of the page that is open and nothing under the cursor (moving
     /// through a list asks nobody anything): the symbols of its file; of a function its callers
     /// and calls, and the calls that have its name; its relations. And the imports of every file
-    /// (their importers weigh), those under the cursor first, then those under the focus.
+    /// (their importers weigh), those under the focus first.
     pub(super) fn index_wants(&self, map: &Map, model: &Model) -> Wants {
         let is_code = |id: NodeId| matches!(model.node(id).kind, NodeKind::File { code: true, .. });
-        let cursor = Self::alive(model, self.place.cursor);
         let focus = self.place.focus;
         let mut wants = Wants::default();
         wants.symbols = model
@@ -70,20 +69,13 @@ impl Codex {
             wants.related.push((focus, Relation::Named));
         }
         let under = |folder: NodeId| model.root.join(model.path(folder));
-        let (cursor_path, focus_path) = (under(cursor), under(self.place.focus));
-        let mut files: Vec<(u8, PathBuf, NodeId)> = model
+        let focus_path = under(focus);
+        let mut files: Vec<(bool, PathBuf, NodeId)> = model
             .files()
             .filter(|&id| is_code(id))
             .map(|id| {
                 let path = model.root.join(model.path(id));
-                let rank = if path.starts_with(&cursor_path) {
-                    0
-                } else if path.starts_with(&focus_path) {
-                    1
-                } else {
-                    2
-                };
-                (rank, path, id)
+                (!path.starts_with(&focus_path), path, id)
             })
             .collect();
         files.sort();

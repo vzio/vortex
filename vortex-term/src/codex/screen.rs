@@ -555,7 +555,9 @@ impl Codex {
                     self.index = held;
                 }
                 let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
-                let mut header = map.graph.path(Self::index_id(map, model, self.place.focus));
+                let path = map.graph.path(Self::index_id(map, model, self.place.focus));
+                // (a package has no file before it)
+                let mut header = path.trim_start_matches(" > ").to_string();
                 if header.is_empty() {
                     header = map.graph.node(Graph::ROOT).name.clone();
                 }

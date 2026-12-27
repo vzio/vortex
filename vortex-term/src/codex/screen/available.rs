@@ -53,7 +53,7 @@ pub(super) fn note(
         Offering::NotAsked => {
             let Some(path) = importer(model, id) else {
                 return Some(match session.weights_in() {
-                    true => "no import of it\nto ask at".to_string(),
+                    true => "not imported here".to_string(),
                     false => loading,
                 });
             };

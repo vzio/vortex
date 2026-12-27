@@ -431,11 +431,11 @@ impl Codex {
             session.want_offers(editor, id);
         }
         let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
-        // what to ask next, when the place or the map changed
+        // what to ask next, when the page or the map changed (not for each row that the cursor is on)
         if self
             .wants
             .as_ref()
-            .is_none_or(|(v, place, _)| *v != asked || *place != self.place)
+            .is_none_or(|(v, place, _)| *v != asked || place.focus != self.place.focus)
         {
             let wants = self.index_wants(map, model);
             let whole = Self::functions_of(map, model, self.place.focus).is_some();
