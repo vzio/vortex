@@ -42,6 +42,7 @@ function opens it in the editor.
 | --- | --- | --- |
 | Index | The first view: a list of what is where, the heaviest first, with the thing under the cursor beside it | [The Index](the-index.md) |
 | Bibliography | The sections of a file or a symbol: imports, callers, references, dependencies | [The Bibliography](bibliography.md) |
+| Search | Names, comments, code and messages in the whole repository, on `s` | [Searching](search.md) |
 | Atlas | The whole repository as one picture, on `e` | [The Atlas](atlas.md) |
 | Archive | The history of the repository, on `a` or `:archive` | [The Archive](archive.md) |
 | Folio | A page with only the files and symbols you choose, and the relations among them | [Folios](folios.md) |
@@ -139,7 +140,7 @@ be drawn.
 
 A key that acts on the Index, typed before there is one, is kept. The kept keys are pressed in order
 once the Index is there. `esc` leaves Codex, or takes back a level or a number typed before it. `V`
-leaves Codex, and `?` and `s` open at once.
+leaves Codex. `?` and `s` open at once, and what is typed after `s` is typed into the search.
 
 ## Keys everywhere in Codex
 
@@ -147,21 +148,14 @@ leaves Codex, and `?` and `s` open at once.
 | --- | --- |
 | `e` | Switches between the Index and the Atlas |
 | `a` | Opens the [Archive](archive.md), with its map on the item under the cursor |
-| `s` | Finds a file or a symbol by name, with completion |
+| `s`, `/` | [Search](search.md) names, comments, code and messages |
 | `ga` | Goes back to the last place in Codex |
 | `f`, `b`, `U`, `C`, `O`, `I`, `F` | Send to the [Folio](folios.md#sending-items) and show it |
 | `V` | Leaves Codex |
 | `?` | Lists the keys |
-| `/` | The same as `s` |
 
-The [Index](the-index.md#keys) and the [Atlas](atlas.md#keys) have keys of their own.
-
-`s` finds folders, files, packages, and the symbols of every code file, also of those that you have
-not looked at. A name is enough: `http` finds `http.rs`. When several have the same name, the
-completion shows their paths. A path, or the end of one, is found too: `net/http.rs`,
-`src/net/http.rs > get`. When nothing has the name, the prompt says so, and how much is
-read if Codex is not done. A package is known once an import of it is resolved, and is found by the
-name that the import has, too.
+The [Index](the-index.md#keys), the [Atlas](atlas.md#keys) and the [search](search.md#keys) have keys of
+their own.
 
 The line above the statusline describes the item under the cursor: its name and path, its lines of
 code, when it last changed, its imports, or its callers and callees, and its signature. It says
@@ -183,8 +177,7 @@ opens with [the book](#the-book), the Atlas moves smoothly and the
 - Codex shows one repository at a time.
 - [The book](#the-book) needs a terminal of at least 56 columns by 16 rows.
 - The symbols counted while Codex reads a repository are those that the
-  [tags queries](../../reference/queries/tags.md) name. A language without one counts none, and `s`
-  finds the symbols of its files only once you have looked at them.
+  [tags queries](../../reference/queries/tags.md) name. A language without one counts none.
 - A file inside a [submodule](facts.md#submodules) belongs to the repository of the submodule:
   opening Codex on it opens that repository.
 - `:codex-browse` without a name works from a buffer, not from Codex itself.

@@ -271,6 +271,18 @@ async fn in_the_atlas_zoom_search_history_and_toggles() {
     assert!(super::git_log::status(&session.app).is_empty());
 }
 
+async fn until_rows(session: &mut Session, wanted: &[&str]) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        let rows = screen_rows(&session.app).join("\n");
+        if wanted.iter().all(|wanted| rows.contains(wanted)) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "{wanted:?} in {rows}");
+        session.run_for(Duration::from_millis(30)).await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn s_finds_what_was_never_looked_at_and_tells_namesakes_apart() {
     let (_dir, root) = repo();
@@ -296,28 +308,15 @@ async fn s_finds_what_was_never_looked_at_and_tells_namesakes_apart() {
         .await;
     // what several have is offered by its path, and found by it
     session.keys("shttp").await;
-    let rows = screen_rows(&session.app).join("\n");
-    assert!(
-        rows.contains("src/net/http.rs") && rows.contains("docs/tool/http.rs"),
-        "{rows}"
-    );
+    until_rows(&mut session, &["  src/net", "  docs/tool"]).await;
     session.keys("<esc>stool/http.rs<ret>").await;
     session
         .wait_for_place("docs/tool", "docs/tool/http.rs")
         .await;
     // nothing by that name: said, and the cursor stays
-    session.keys("snowhere").await;
-    let rows = screen_rows(&session.app).join("\n");
-    assert!(
-        rows.contains("No file, symbol or package is called 'nowhere'"),
-        "{rows}"
-    );
-    session.keys("<ret>").await;
-    session.run_for(Duration::from_millis(60)).await;
-    assert_eq!(
-        super::git_log::status(&session.app),
-        "No file, symbol or package is called 'nowhere'"
-    );
+    session.keys("snowhere<ret>").await;
+    until_rows(&mut session, &["nothing has these words"]).await;
+    session.keys("<esc>").await;
     assert_eq!(place(&session).unwrap().1, "docs/tool/http.rs");
 }
 

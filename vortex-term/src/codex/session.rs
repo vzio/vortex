@@ -154,7 +154,9 @@ pub struct Session {
     counted: reading::Counted,
     /// The names tree-sitter saw in each code file: what `s` finds in the files that nothing has
     /// been asked about yet.
-    pub names: HashMap<NodeId, Vec<vortex_codex::scan::Name>>,
+    pub names: HashMap<NodeId, Arc<[vortex_codex::scan::Name]>>,
+    /// The code files that say that a tool wrote them: what a search finds there comes last.
+    pub generated: HashSet<NodeId>,
     /// Import sites being counted in the background.
     counting: bool,
     /// The walk of the history hasn't come to the end of its last 90 days, which weigh.
@@ -418,6 +420,7 @@ impl Session {
             failed: None,
             counted: Default::default(),
             names: HashMap::new(),
+            generated: HashSet::new(),
             counting: false,
             recent_pending: false,
             recount: true,
@@ -741,7 +744,13 @@ impl Session {
                     }
                     for (path, mut counts) in counts {
                         if let Some(file) = model.file(&path) {
-                            self.names.insert(file, std::mem::take(&mut counts.names));
+                            let names = std::mem::take(&mut counts.names);
+                            match counts.generated {
+                                true => self.generated.insert(file),
+                                false => self.generated.remove(&file),
+                            };
+                            self.names
+                                .insert(file, vortex_codex::search::in_order(names));
                             model.set_counted(file, counts);
                         }
                     }

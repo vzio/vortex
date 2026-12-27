@@ -25,16 +25,13 @@
 //! - Both are kept in model ids, which stay the same for the session (the graph's are made again
 //!   as answers arrive).
 
-use std::cell::RefCell;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::time::Instant;
 
 use tui::buffer::Buffer as Surface;
 use vortex_codex::model::{Load, Model, Nested, NodeId, NodeKind};
 use vortex_codex_layout::{
-    describe, nearest, next_group, Camera, Cell, Direction, Drawing, Graph, Kind,
-    NodeId as GraphId, View,
+    describe, nearest, next_group, Camera, Cell, Direction, Drawing, Graph, NodeId as GraphId, View,
 };
 use vortex_view::{
     graphics::{Rect, Style},
@@ -53,10 +50,10 @@ use vortex_codex_layout::sections::SectionKind;
 mod atlas;
 mod available;
 mod beside;
-mod find;
 mod index;
 mod index_paint;
 mod marks;
+mod search;
 
 /// Where Codex opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,7 +166,10 @@ pub struct Codex {
     /// What was last asked of the task, and for which state (the map's version, the plans
     /// done, the place).
     wants: Option<((u64, u64), Place, Wants)>,
-    search: Rc<RefCell<Option<String>>>,
+    /// The page of `s`.
+    search: search::Search,
+    /// The line that a search found where the cursor is.
+    line: Option<search::Line>,
     opened: Instant,
     /// What was asked for and isn't there, to say after the frame.
     missing: Option<String>,
@@ -240,7 +240,8 @@ impl Codex {
             cursor: Graph::ROOT,
             size: (80, 24),
             wants: None,
-            search: Rc::new(RefCell::new(None)),
+            search: Default::default(),
+            line: None,
             opened: animate::now(),
             missing: None,
             expanded: false,
@@ -491,8 +492,14 @@ impl Codex {
             return;
         }
         let (width, height) = (area.width as usize, area.height as usize - 2);
+        if self.is_searching() {
+            self.search_on(editor);
+        }
+        if self.is_searching() {
+            self.render_search(editor, area, surface);
+            return;
+        }
         self.size = (width, height);
-        let mut not_found = None;
         let ready = session::with(editor, |session| {
             session.sync(editor);
             session.poll();
@@ -556,13 +563,6 @@ impl Codex {
                         }
                     }
                 }
-            }
-            let search = match super::waiting::before_search(editor) {
-                true => None,
-                false => self.search.borrow_mut().take(),
-            };
-            if let Some(query) = search {
-                not_found = self.search_for(session, &query).err();
             }
             if std::mem::take(&mut self.arrived) {
                 session.forget_failures_of(&[self.place.focus, self.place.cursor]);
@@ -667,9 +667,6 @@ impl Codex {
             Some((header, header_progress, info))
         })
         .flatten();
-        if let Some(message) = not_found {
-            editor.set_error(message);
-        }
         if self.target.is_none() && self.cursor_at.is_none() {
             if let Some(users) = self.leads.take() {
                 self.lead(editor, users);
@@ -753,7 +750,16 @@ impl Codex {
         });
     }
 
-    /// Whether there is an Index (or an Atlas) on the screen: the keys act on it.
+    /// Whether what the keys act on is on the screen: not while a search is about to go to what it
+    /// finds.
+    pub(super) fn takes_keys(&self) -> bool {
+        match self.is_searching() {
+            true => !self.is_going(),
+            false => self.shown(),
+        }
+    }
+
+    /// Whether there is an Index (or an Atlas) on the screen.
     pub fn shown(&self) -> bool {
         match self.expanded {
             true => self.drawing.is_some(),
@@ -764,6 +770,7 @@ impl Codex {
     /// Moves to a new place, recording the one it leaves.
     fn go(&mut self, place: Place) {
         self.text = None;
+        self.line = None;
         self.cursor_at = None;
         self.listed = None;
         if place != self.place {
@@ -850,54 +857,10 @@ impl Codex {
         true
     }
 
-    /// Goes to what `query` names best ([`find`]), the cursor on it. Says why when there is none.
-    fn search_for(&mut self, session: &session::Session, query: &str) -> Result<(), String> {
-        let Some(map) = &session.map else {
-            return Ok(());
-        };
-        let Some(found) = find::candidates(session, query).into_iter().next() else {
-            return Err(find::nothing(session, query));
-        };
-        let mut sought = None;
-        let (focus, cursor) = match found.found {
-            find::Found::Node(id) => {
-                let Some(&cursor) = map.to_model.get(&id) else {
-                    return Ok(());
-                };
-                let package = map.graph.node(id).kind == Kind::Dependency;
-                if package && !self.expanded {
-                    // into it, as `Enter` on a dependency: the Index has no level that lists it
-                    self.want_section = Some(SectionKind::Available);
-                    self.go(Place {
-                        focus: cursor,
-                        cursor,
-                        camera: None,
-                        section: 0,
-                    });
-                    return Ok(());
-                }
-                // the map's: an `impl` block's methods are under their type there
-                let parent = map.graph.node(id).parent.unwrap_or(Graph::ROOT);
-                let focus = map.to_model.get(&parent).copied();
-                (focus.unwrap_or(Model::ROOT), cursor)
-            }
-            // its file's symbols are asked for now
-            find::Found::Name { file, at } => {
-                sought = Some((file, Sought::At(at)));
-                (file, file)
-            }
-        };
-        self.go(Place {
-            focus,
-            cursor,
-            camera: None,
-            section: 0,
-        });
-        self.cursor_at = sought;
-        Ok(())
-    }
-
     pub fn handle_key(&mut self, key: KeyEvent, cx: &mut crate::commands::Context) -> KeyResult {
+        if self.is_searching() {
+            return self.search_key(key, cx.editor);
+        }
         let shift_only = key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT;
         if !shift_only {
             return KeyResult::Ignored;
@@ -918,7 +881,7 @@ impl Codex {
             }
             // (`/` searches everywhere else)
             KeyCode::Char('s' | '/') => {
-                self.search_prompt(cx);
+                self.open_search();
                 return KeyResult::Consumed;
             }
             KeyCode::Char('a') => {
@@ -1005,48 +968,12 @@ impl Codex {
         crate::archive::open_at(editor, self.root.clone(), place);
     }
 
-    /// `s`: a prompt for a node's name, completed from the map's names. When none has what is
-    /// typed, it says so, or how much is read.
-    fn search_prompt(&mut self, cx: &mut crate::commands::Context) {
-        let shared = self.search.clone();
-        let nothing = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let said = nothing.clone();
-        let mut prompt = crate::ui::Prompt::new(
-            "codex:".into(),
-            None,
-            move |editor, input: &str| {
-                *nothing.borrow_mut() = None;
-                if input.trim().is_empty() {
-                    return Vec::new();
-                }
-                let names = session::with(editor, |session| {
-                    let names = find::completions(session, input, 20);
-                    if names.is_empty() {
-                        *nothing.borrow_mut() = Some(find::nothing(session, input));
-                    }
-                    names
-                });
-                names
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|name| (0.., name.into()))
-                    .collect()
-            },
-            move |_cx, input: &str, event| {
-                if event == crate::ui::PromptEvent::Validate && !input.is_empty() {
-                    *shared.borrow_mut() = Some(input.to_string());
-                }
-            },
-        );
-        prompt.doc_fn = Box::new(move |_| said.borrow().clone().map(Into::into));
-        cx.callback.push(Box::new(move |compositor, _| {
-            compositor.push(Box::new(prompt))
-        }));
-    }
-
     /// The right of the statusline: the index number being typed (its missing digits as `_`),
     /// else the focus's level.
     pub fn status(&self, editor: &Editor) -> String {
+        if self.is_searching() {
+            return "search".to_string();
+        }
         if !self.digits.is_empty() {
             let width = self
                 .index()
@@ -1162,7 +1089,7 @@ pub fn help(expanded: bool) -> KeyHelp {
             (
                 "find and go",
                 vec![
-                    ("s", "find a file or a symbol by name or path"),
+                    ("s /", "search names, comments, code and messages"),
                     ("ga", "back to the last place"),
                     ("e", other),
                     ("a", "the Archive: the history of the repository"),
@@ -1195,7 +1122,7 @@ mod tests {
             let columns = help.text().lines().map(|line| line.chars().count());
             assert!(rows <= 24, "{rows}");
             assert!(columns.max().unwrap() + 4 <= 80, "{}", help.text());
-            assert!(help.text().contains("find a file or a symbol"));
+            assert!(help.text().contains("search names"));
         }
         assert!(!super::help(false).text().contains("nearest card"));
     }

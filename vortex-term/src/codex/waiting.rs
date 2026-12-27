@@ -20,8 +20,8 @@ use crate::job::Jobs;
 struct Waiting {
     screen: ScreenId,
     keys: VecDeque<KeyEvent>,
-    /// How many of them were typed before the name searched for (`s`).
-    before_search: usize,
+    /// They wait for a search to go to what it finds.
+    going: bool,
 }
 
 impl Waiting {
@@ -39,6 +39,13 @@ impl Waiting {
         matches!(last, Some(KeyCode::Char('0'..='9')))
     }
 
+    /// Whether the last keys are typed into the search.
+    fn searches(&self) -> bool {
+        let keys = self.keys.iter().rev();
+        let mut last = keys.take_while(|key| !matches!(key.code, KeyCode::Esc | KeyCode::Enter));
+        last.any(|key| matches!(key.code, KeyCode::Char('s' | '/')))
+    }
+
     fn has_atlas_toggle(&self) -> bool {
         let toggles = self.keys.iter();
         toggles.filter(|key| key.code == KeyCode::Char('e')).count() % 2 == 1
@@ -50,19 +57,14 @@ pub(crate) fn any(editor: &Editor) -> bool {
     editor.extensions.has::<Waiting>()
 }
 
-/// Whether a name searched for has to wait for keys typed before it.
-pub(super) fn before_search(editor: &Editor) -> bool {
-    let waiting = editor.extensions.get::<Waiting>();
-    waiting.is_some_and(|waiting| waiting.before_search > 0)
-}
-
 /// Keeps `key` for later if it needs an Index and there is none yet, or if others typed before it
 /// are still kept. Returns whether it did.
 pub(super) fn keep(editor: &mut Editor, screen: ScreenId, key: KeyEvent) -> bool {
     let Some(codex) = editor.screens.state::<Codex>(screen) else {
         return false;
     };
-    let (shown, expanded) = (codex.shown(), codex.expanded());
+    let (shown, expanded) = (codex.takes_keys(), codex.expanded());
+    let going = codex.is_searching() && !shown;
     let mut waiting = editor.extensions.remove::<Waiting>();
     waiting = waiting.filter(|waiting| waiting.screen == screen);
     if shown && waiting.is_none() {
@@ -70,36 +72,39 @@ pub(super) fn keep(editor: &mut Editor, screen: ScreenId, key: KeyEvent) -> bool
     }
     let plain = key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT;
     let atlas = expanded != waiting.as_ref().is_some_and(Waiting::has_atlas_toggle);
-    let keeps = plain
-        && match key.code {
-            KeyCode::Enter => true,
-            KeyCode::Char('j' | 'k' | 'h' | 'l' | '0'..='9') => true,
-            KeyCode::Char('f' | 'b' | 'F' | 'U' | 'C' | 'O' | 'I') => true,
-            KeyCode::Char('H' | 'J' | 'K' | 'L' | '+' | '=' | '-' | 't' | 'c') => atlas,
-            // these need no Index: they wait only for their turn
-            KeyCode::Char('e' | 'm' | 'a') => waiting.is_some(),
-            // back out of where the keys before it lead, or out of Codex
-            KeyCode::Esc => waiting
-                .as_ref()
-                .is_some_and(|waiting| waiting.depth() > 0 || waiting.ends_in_a_number()),
-            _ => false,
-        };
+    // (its `s` was pressed already, or is among them)
+    let searches = waiting
+        .as_ref()
+        .is_some_and(|waiting| codex.is_searching() || waiting.searches());
+    let keeps = searches
+        || going && plain && key.code != KeyCode::Esc
+        || plain
+            && match key.code {
+                // (nothing before it: the search needs no Index)
+                KeyCode::Char('s' | '/') => waiting.is_some(),
+                KeyCode::Enter => true,
+                KeyCode::Char('j' | 'k' | 'h' | 'l' | '0'..='9') => true,
+                KeyCode::Char('f' | 'b' | 'F' | 'U' | 'C' | 'O' | 'I') => true,
+                KeyCode::Char('H' | 'J' | 'K' | 'L' | '+' | '=' | '-' | 't' | 'c') => atlas,
+                // these need no Index: they wait only for their turn
+                KeyCode::Char('e' | 'a') => waiting.is_some(),
+                // back out of where the keys before it lead, or out of Codex
+                KeyCode::Esc => waiting
+                    .as_ref()
+                    .is_some_and(|waiting| waiting.depth() > 0 || waiting.ends_in_a_number()),
+                _ => false,
+            };
     if keeps {
         let waiting = waiting.get_or_insert_with(|| Waiting {
             screen,
             keys: VecDeque::new(),
-            before_search: 0,
+            going: false,
         });
         waiting.keys.push_back(key);
     } else if plain {
         match key.code {
             // out of Codex, whatever came before
             KeyCode::Char('V') | KeyCode::Esc => waiting = None,
-            KeyCode::Char('s' | '/') => {
-                if let Some(waiting) = &mut waiting {
-                    waiting.before_search = waiting.keys.len();
-                }
-            }
             _ => {}
         }
     }
@@ -121,15 +126,19 @@ pub(crate) fn before_frame(event: &mut BeforeFrame) {
     let Some(codex) = codex.filter(|_| focused) else {
         return;
     };
-    if !codex.shown() {
+    if !codex.takes_keys() {
+        waiting.going = codex.is_searching();
         editor.extensions.insert(waiting);
+        return;
+    }
+    // the search found nothing: they were meant for where it leads, not for its text
+    if std::mem::take(&mut waiting.going) && codex.is_searching() {
         return;
     }
     let Some(key) = waiting.keys.pop_front() else {
         return;
     };
     let screen = waiting.screen;
-    waiting.before_search = waiting.before_search.saturating_sub(1);
     if !waiting.keys.is_empty() {
         editor.extensions.insert(waiting);
         vortex_event::request_redraw();

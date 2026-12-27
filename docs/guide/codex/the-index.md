@@ -81,8 +81,7 @@ beside it, and one narrower than 60 columns has only the list.
 
 The first line names the item whose contents the list shows. While Codex is still reading, it says
 what, such as `rust-analyzer is still loading`, `reading the code, 1204 of 3170 files` or
-`reading who imports what, 246 of 507 files`. When everything is read, it says nothing more. The line above the statusline describes the item under the
-cursor.
+`reading who imports what, 246 of 507 files`. When X
 
 At the top of the repository, a band above the list has the first sentence of the README, or of the
 manifest's description, and `Starts in` with the files where the program starts. It is shown on a
@@ -166,8 +165,8 @@ shown in their place.
 Where the item does not have that section, the key does nothing.
 
 `h` goes back from where `l`, `u`, `d` or `ret` on an entry led you, to the same place with the
-cursor where it was. After a search, or where Codex opened, there is nowhere to go back to, and `h`
-goes up a level.
+cursor where it was, and from what a search led to. Where Codex opened, there is nowhere to go back
+to, and `h` goes up a level.
 
 ## Order and numbers
 
