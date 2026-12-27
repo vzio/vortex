@@ -726,10 +726,7 @@ impl Codex {
                 }
                 let mut style = self.style(&theme, cell);
                 if under_cursor {
-                    style = style.patch(Style {
-                        bg: selection.bg,
-                        ..Default::default()
-                    });
+                    style = style.patch(selection);
                 }
                 let at = (area.x + x as u16, area.y + 1 + y as u16);
                 surface[at].set_char(cell.ch).set_style(style);

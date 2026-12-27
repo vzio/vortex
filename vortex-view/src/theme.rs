@@ -587,7 +587,6 @@ impl Theme {
             .add_modifier(Modifier::BOLD)
     }
 
-    /// The background of Codex's cursor: `ui.codex.cursor`, or else the selection's.
     /// Codex's relations (a Folio's lines of imports and calls): `ui.codex.relation`, else
     /// `keyword`'s color: a hue of its own, not the tree lines' grey nor a tint.
     pub fn codex_relation(&self) -> Style {
@@ -656,13 +655,15 @@ impl Theme {
         }
     }
 
+    /// Codex's cursor: the background of `ui.codex.cursor`, or else the selection's. A theme that
+    /// has neither (the terminal's own colours) shows it reversed.
     pub fn codex_cursor(&self) -> Style {
         let style = self
             .try_get_exact("ui.codex.cursor")
             .unwrap_or_else(|| self.get("ui.selection"));
-        Style {
-            bg: style.bg,
-            ..Style::default()
+        match style.bg {
+            Some(bg) => Style::default().bg(bg),
+            None => Style::default().add_modifier(Modifier::REVERSED),
         }
     }
 
@@ -906,6 +907,16 @@ impl TryFrom<Value> for ThemePalette {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_s_cursor_is_seen_in_every_theme() {
+        let parsed = |text: &str| Theme::from(toml::from_str::<Value>(text).unwrap());
+        let colored = parsed("\"ui.selection\" = { fg = \"red\", bg = \"blue\" }");
+        assert_eq!(colored.codex_cursor(), Style::default().bg(Color::Blue));
+        let reversed = Style::default().add_modifier(Modifier::REVERSED);
+        let terminal = parsed("\"ui.selection\" = { modifiers = [\"reversed\"] }");
+        assert_eq!(terminal.codex_cursor(), reversed);
+    }
 
     #[test]
     fn test_parse_style_string() {

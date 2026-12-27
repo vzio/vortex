@@ -654,7 +654,7 @@ the foreground of the others.
 
 | Scope | What it styles | Falls back to |
 | --- | --- | --- |
-| `ui.codex.cursor` | The cursor | `ui.selection` |
+| `ui.codex.cursor` | The cursor, by its background | `ui.selection`; reversed where that has no background |
 | `ui.codex.relation` | Lines of imports and calls | `keyword` |
 | `ui.codex.tint.1` | The tint of a top folder; the six are used in turn | `type` |
 | `ui.codex.tint.2` | The second tint | `string` |

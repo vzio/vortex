@@ -42,29 +42,26 @@ impl Codex {
             let Some(rect) = column.marked.and_then(|marked| column.rect(marked)) else {
                 continue;
             };
-            let bg = match column.role {
-                Role::Middle => cursor.bg,
-                Role::Crumbs => way.bg,
+            let mark = match column.role {
+                Role::Middle => Some(cursor),
+                Role::Crumbs => way.bg.map(|bg| Style::default().bg(bg)),
             };
-            marks.push((rect, bg));
+            marks.push((rect, mark));
         }
         let sheet = &index.sheet;
         for y in 0..sheet.height.min(area.height as usize) {
             for x in 0..sheet.width.min(area.width as usize) {
                 let glyph = sheet.get(x, y);
-                let bg = marks
+                let mark = marks
                     .iter()
                     .find(|(rect, _)| rect.contains(x as i32, y as i32))
-                    .and_then(|(_, bg)| *bg);
-                if glyph.ch == ' ' && bg.is_none() {
+                    .and_then(|(_, mark)| *mark);
+                if glyph.ch == ' ' && mark.is_none() {
                     continue;
                 }
                 let mut style = Self::paint_style(theme, glyph.paint);
-                if bg.is_some() {
-                    style = style.patch(Style {
-                        bg,
-                        ..Default::default()
-                    });
+                if let Some(mark) = mark {
+                    style = style.patch(mark);
                 }
                 let at = (area.x + x as u16, area.y + y as u16);
                 surface[at].set_char(glyph.ch).set_style(style);
