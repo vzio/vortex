@@ -88,6 +88,11 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     let language = loader.language_for_filename(path)?;
     loader.tag_query(language)?;
     let syntax = Syntax::new(text.slice(..), language, loader).ok()?;
+    Some(sites_in(loader, &syntax, text, encoding))
+}
+
+/// [`sites`] of a text already parsed.
+pub fn sites_in(loader: &Loader, syntax: &Syntax, text: &Rope, encoding: OffsetEncoding) -> Sites {
     let position = |byte: u32| {
         let char = text.byte_to_char(byte as usize);
         let pos = pos_to_lsp_pos(text, char, encoding);
@@ -209,7 +214,7 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     sites.mark(&mut definitions);
     sites.definitions = definitions;
     sites.imports.dedup();
-    Some(sites)
+    sites
 }
 
 impl Sites {

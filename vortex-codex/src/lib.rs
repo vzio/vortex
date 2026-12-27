@@ -10,11 +10,13 @@
 //! - [`recent`]: what changes often and when each file last changed, from the same walk.
 //! - [`rules`]: which files and folders stand aside by their paths, from the settings.
 //! - [`scan`]: the repository at once, folders and files with their lines of code.
+//! - [`source`]: a file read to be shown: its comments, where each definition begins and ends.
 //! - [`syntax`]: a file's definitions, imports and call sites, from its `tags.scm` query.
 //! - [`lsp`]: what the language servers are asked (document symbols, definitions of imports,
 //!   call hierarchy, implementations, type definitions, references, hovers), by capability.
 //! - [`model`]: the nodes and edges, streamed in, invalidated per file, turned into the map's
 //!   [`vortex_codex_layout::Graph`].
+//! - [`words`]: what files, folders and definitions say of themselves, in their own words.
 //!
 //! Nothing here runs until Codex opens: the editor links it, never calls it on its own.
 
@@ -27,4 +29,6 @@ pub mod model;
 pub mod recent;
 pub mod rules;
 pub mod scan;
+pub mod source;
 pub mod syntax;
+pub mod words;

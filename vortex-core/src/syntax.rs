@@ -419,6 +419,12 @@ impl Loader {
         self.language(lang).tag_query(self)
     }
 
+    /// The highlights query (with the locals): its captures tell comments, for one.
+    pub fn highlight_query(&self, lang: Language) -> Option<&Query> {
+        let config = self.language(lang).syntax_config(self)?;
+        Some(&config.highlight_query.query)
+    }
+
     fn rainbow_query(&self, lang: Language) -> Option<&RainbowQuery> {
         self.language(lang).rainbow_query(self)
     }
