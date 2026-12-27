@@ -413,7 +413,7 @@ impl<S: Fn(Offers)> Asking<S> {
             offers = self.symbols_of(place.as_ref()).await;
         }
         if offers.is_empty() && !completes {
-            anyhow::bail!("{name} doesn't answer completions");
+            anyhow::bail!("not supported\n{name} doesn't answer completions");
         }
         self.mark(path, separator.as_deref(), &mut offers, used)
             .await;
