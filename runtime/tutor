@@ -951,27 +951,24 @@
 =================================================================
 
  Codex is the book of the repository: its folders, files, types
- and functions. It opens on the Index, three columns of what is
- where, each item numbered from the heaviest (lines, imports;
- what says entry point, such as a main, weighs five times)
- down. The left column is the way down from the repository's
- root to where you are; the middle one the current level (a
- folder's files, a file's symbols and its Bibliography); the
- right one the same for the item under the cursor. Beside them,
- when the screen is wide enough, the minimap (the Atlas in
- small) draws where the cursor is: the repository's shape on a
- folder, a small graph of what cites what on a file or a
- function. Everything on it comes from the language servers,
- the syntax queries and git, never from a guess. When it opens
- it starts the servers of the code languages it finds, in the
- background (editor.codex start-servers, on by default).
+ and functions. It opens on the Index: one list of what is in a
+ folder, a file or a type, numbered from the heaviest (lines,
+ imports; where the program starts, such as a main, weighs five
+ times), and beside the list what the cursor is on, as itself:
+ the code of a function with the comment over it, the words of a
+ folder from its README and what each part is for, a file's words
+ and what it defines. On the left, when the screen has room, is
+ the path from the repository to where you are. At the top of
+ the repository a band says what it is and where it starts.
+ Everything comes from the language servers, the syntax trees and
+ git, never from a guess: where nothing is said, nothing shows.
+ When it opens it starts the servers of the code languages it
+ finds, in the background (editor.codex start-servers, on by
+ default).
 
   V              Codex at the file, on the function under the
                  cursor
   space V        Codex at the file's folder
-
- The card of a function says its length and its branches: "120
- loc, 34 branches".
 
  On a Markdown buffer V still shows the rendered page. :codex
  [path] opens it at a file or folder, or at the repository, and
@@ -983,40 +980,57 @@
 
  In the Index:
 
-  j k            the cursor down, up the middle column
-  h              up a level
+  j k            the cursor down, up the list; gg ge to its ends
+  Tab            to the next section of the list
   l              into the item under the cursor
+  u              who calls it, imports it or refers to it
+  d              what it calls, imports or holds
+  h              back to where you came from, else up a level
+  C-d C-u        move what is beside, half a page
+  C-f C-b        page the list (the wheel moves what it is over)
   Enter          open a file or a function in the editor; on a
-                 folder, as l; on an entry of the Bibliography,
-                 see below
+                 folder, as l; on an entry of a section, see
+                 below
   0-9            type an item's number in its section: the
                  cursor goes along at every digit (digits are
                  numbers here, not counts)
-  m              show or hide the minimap
   space E        the item in the file tree; V there opens Codex
                  on an entry of the tree
-  space L        the commits that changed the file; Esc comes back
-  Esc            back from a half-typed number; else up a level;
-                 at the top, leave Codex
+  space L        the commits of the file; Esc comes back
+  Esc            back from a half-typed number; else as h; at
+                 the top, leave Codex
 
- Tests weigh nothing: they come last in their column, with their
- names faded. [editor.codex] tests says which files and folders
- are tests.
+ A row has the name, then one fact, then its number. A letter or
+ a dot before a name marks changes that aren't committed, as in
+ the file tree. The first line of the screen says what is still
+ being read, and nothing once it is all in. Tests weigh nothing:
+ they come last, with their names faded ([editor.codex] tests
+ says which files and folders are tests), and so does generated
+ and vendored code ([editor.codex] generated, and what git's
+ attributes call linguist-generated or linguist-vendored).
 
  The Bibliography is what a file or a symbol cites and is cited
- by, as numbered sections after its own children. A file has
- Symbols, Imports, Imported by, Dependencies (the packages it
- uses, with how many places) and Changes with (the files that
- change in the same commits: "7 of 12 commits"). A function or
- a type has Callers, Callees, Implementations, Definition, Type
- definition and References. A section that no running server can
- answer is left out, and an empty one says why and what to do
- (no rust server running, see vx --health rust). "(cycle
- dependency)" marks a file that imports one that imports it
- back, directly or through others.
+ by, as numbered sections of the list. A file has Symbols,
+ Imports, Imported by, Dependencies (the packages it uses, with
+ how many places) and Changes with (the files that change in the
+ same commits: "7 of 12 commits"). A function or a type has
+ Callers, Callees, Implementations, Definition, Type definition
+ and References. A section that says why it is empty tells you
+ what to do (no rust server running, see vx --health rust).
+ "(cycle dependency)" marks a file that imports one that imports
+ it back, directly or through others. Beside the list, a caller,
+ a reference or an importer is shown at the call, with a bar by
+ the marked lines.
+
+ A language server leaves out the calls it can't resolve and
+ does not say so. Codex looks for the function's name in the
+ code: what the server does not account for is a row of its own,
+ "+1 by name, unconfirmed". It may be this function or another
+ of the same name; l lists the places. Without a server the
+ places by name are listed at once.
 
   Enter          on an entry of a section: go to that node, and
-                 ga to come back
+                 h to come back
   Enter          on a Dependencies entry: go into the package,
                  which lists who imports it and the parts of it
                  that are used
@@ -1035,25 +1049,18 @@
  last 90 days weighs more: "hot: 41 commits in 90 days".
  [editor.codex] history-commits sets how many (0 turns it off).
 
- Try it: put the cursor on a function and press V. The Index
- opens on its file with the cursor on the function; the right
- column and the minimap show its callers and callees. Press l to
- go into it, Enter on a caller to go there, and ga to come back.
- Then press l twice more on a file's Dependencies, Enter on a
- package, and Enter on a used part. Below, go into a module of
- Available, then into a type of it, and Enter on a method.
+ Try it, in a project with a language server: put the cursor on
+ a function and press V. The Index opens on its file with the
+ cursor on the function, and its code beside the list. Press u:
+ the list has who calls it, and beside it the first caller, at
+ the call. C-d and C-u read around it, j goes to the next caller.
+ Press h: you are back on the function. Then press d for what it
+ calls, and h again. On a file's Dependencies, press Enter on a
+ package and Enter on a used part; below, go with l into a module
+ of Available, then into a type, and Enter on a method.
 
- Files with changes that aren't committed have the letters of the
- file tree (M, U, A), and the folders that hold them a dot.
-
- The minimap and the Atlas glide: the camera pans and zooms to
- where you move, and the minimap fades between the folder and
- the relations pictures. :set codex.animations.minimap false
- and :set codex.animations.atlas false turn it off.
-
- Generated and vendored code weighs nothing and comes last in the
- Index: [editor.codex] generated lists it, and what git's
- attributes call linguist-generated or linguist-vendored counts.
+ The Atlas glides: the camera pans and zooms to where you move.
+ :set codex.animations.atlas false turns it off.
 
  The expanded view, the Atlas, shows the whole
  repository as cards:

@@ -1,40 +1,47 @@
 # Codex
 
-Codex is a map of a repository: its folders, its files, their types and functions, and what connects
-them. Use it to find your way in code that you do not know, and to see what a change touches.
+Language servers and syntax trees know an enormous amount about a codebase, and editors show almost
+nothing of it. Codex mines that information and presents it in a terminal, in a way that is
+comfortable to use and good to look at: what a repository consists of, what each part says it is for,
+its code, who calls a function and what it calls.
 
-Press `V` in a source file:
+A page says what is known and no more. What a language server confirms and what is only found by name
+are told apart, and a page says so while a server is still at work. Use Codex to find your way in
+code that you do not know, and to see what a change touches.
+
+Press `V` in a source file, then `u` on a function to see who calls it:
 
 ```text
-src
-■ greeter      ┌ 1 render/ ───────────────────────────┐ Symbols (2)
-■ src/         │ 3 files, 21 loc                      │ 1 ■ Session - 2 methods
-               ├ 2 session.rs ────────────────────────┤ 2 ■ message - 0 callers
-               │ 30 loc, 3 functions, 1 type          │ Imports (3)
-               ├ 3 args.rs ───────────────────────────┤ 1 ■ mod.rs - .../src/render/
-               │ 15 loc, 1 function, 1 type           │ 2 ■ plain.rs - .../src/render/
-               ├ 4 main.rs ───────────────────────────┤ 3 ■ style.rs - .../src/render/
-               │ 11 loc, 1 function                   │ Imported by (1)
-               └──────────────────────────────────────┘ 1 ■ main.rs - .../src/
-                                                        Dependencies
-                                                          none
-                                                        Changes with (1)
-                                                        1 ■ args.rs - src/, 4 of 4 commits
+src/session.rs > Session > greet
+ greeter         Callers  1                     7  fn main() {
+  src/           main       .../src/main.rs 1   8      let args = args::parse();
+   session.rs    +1 by name, unconfirmed    1   9      let mut session = session::Session::new(args.
+    Session                                              name);
+    greet        Callees  3                    10      for _ in 0..args.times {
+                 message .../src/session.rs 1  11▌         session.greet();
+                 style  .../render/style.rs 2  12      }
+                 write  .../render/plain.rs 3  13      #[cfg(feature = "loud")]
+                                               14      session.greet();
+                 References  1                 15  }
+                 main  .../main.rs, line 11 1
 
-session.rs  src/session.rs  30 loc  imports 1 in, 3 out
- NOR  codex greeter                                                                   index, folder
+main  src/main.rs > main  9 loc  2 callees  fn()
+ NOR  codex greeter                                                                 index, function
 ```
 
-`j` and `k` move, `l` goes into the item under the cursor, `h` goes back out, and `ret` on a file or
-a function opens it in the editor.
+On the left is the path to `greet`. In the middle is what calls it, what it calls and what refers to
+it. Beside the list is the caller, at the call. The second line under Callers is a call that the
+language server does not account for, [found by its name](bibliography.md#calls-by-name).
+
+`j` and `k` move, `l` goes into the item under the cursor, `h` goes back, and `ret` on a file or a
+function opens it in the editor.
 
 ## The parts of Codex
 
 | Part | What it is for | Page |
 | --- | --- | --- |
-| Index | The first view: three columns of what is where, the heaviest first | [The Index](the-index.md) |
+| Index | The first view: a list of what is where, the heaviest first, with the thing under the cursor beside it | [The Index](the-index.md) |
 | Bibliography | The sections of a file or a symbol: imports, callers, references, dependencies | [The Bibliography](bibliography.md) |
-| Minimap | The picture beside the columns that follows the cursor | [The minimap](minimap.md) |
 | Atlas | The whole repository as one picture, on `e` | [The Atlas](atlas.md) |
 | Archive | The history of the repository, on `a` or `:archive` | [The Archive](archive.md) |
 | Folio | A page with only the files and symbols you choose, and the relations among them | [Folios](folios.md) |
@@ -157,17 +164,17 @@ read if Codex is not done. A package is known once an import of it is resolved, 
 name that the import has, too.
 
 The line above the statusline describes the item under the cursor: its name and path, its lines of
-code, its imports, or its callers and callees, and its signature. It says
+code, when it last changed, its imports, or its callers and callees, and its signature. It says
 `possibly incomplete (N sites)` when some calls or imports in the text were not resolved by the
-language server. The first line, after the path of the item in the centre, says what is still
-loading.
+language server. The first line, after the path, says what is still being read, and nothing once all
+of it is in.
 
 ## Settings
 
 [`[editor.codex]`](../../reference/configuration.md#editorcodex) decides whether Codex starts
 language servers and how much history it reads, and
 [`[editor.codex.animations]`](../../reference/configuration.md#editorcodexanimations) whether Codex
-opens with [the book](#the-book), the minimap and the Atlas move smoothly and the
+opens with [the book](#the-book), the Atlas moves smoothly and the
 [Archive](archive.md#playing-the-history) plays. The colours are the `ui.codex.*`
 [scopes](../../reference/themes.md#scopes).
 

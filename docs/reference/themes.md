@@ -361,7 +361,7 @@ mode](../guide/markdown/render-mode.md).
 
 | Scope | What it styles | Falls back to |
 | --- | --- | --- |
-| `markup.heading` | Headings, and the focused item in Codex | |
+| `markup.heading` | Headings, and the focused item in the Atlas | |
 | `markup.heading.marker` | The `#` of a heading | |
 | `markup.heading.1` | Headings of level 1 | |
 | `markup.heading.2` | Headings of level 2 | |
@@ -477,7 +477,7 @@ unsaved changes with `diff.plus`, `diff.delta` and `warning`.
 | `ui.selection.primary` | The primary selection | |
 | `ui.cursorline.primary` | The line of the primary cursor, with `editor.cursorline` | |
 | `ui.cursorline.secondary` | The lines of other cursors | |
-| `ui.cursorline` | The path to the cursor in Codex, and both of the above by the general rule | |
+| `ui.cursorline` | The place in Codex's path, and both of the above by the general rule | |
 | `ui.cursorcolumn.primary` | The column of the primary cursor, with `editor.cursorcolumn` | `ui.cursorcolumn`, `ui.cursorline.primary` |
 | `ui.cursorcolumn.secondary` | The columns of other cursors | `ui.cursorcolumn`, `ui.cursorline.secondary` |
 | `ui.cursorcolumn` | Both columns | |
@@ -498,7 +498,7 @@ unsaved changes with `diff.plus`, `diff.delta` and `warning`.
 | `ui.virtual` | All text that Vortex adds, by the general rule | |
 | `ui.virtual.ruler` | Rulers. With no such scope, a red background | |
 | `ui.virtual.whitespace` | [Visible whitespace](../guide/whitespace.md) | |
-| `ui.virtual.indent-guide` | Indent guides, and lines in Codex | † `ui.virtual.whitespace` |
+| `ui.virtual.indent-guide` | Indent guides, and lines in the Atlas | † `ui.virtual.whitespace` |
 | `ui.virtual.wrap` | The mark of a [wrapped line](../guide/soft-wrap.md) | |
 | `ui.virtual.jump-label` | [Jump labels](../guide/moving.md) | |
 | `ui.virtual.inlay-hint` | Inlay hints | |
@@ -647,8 +647,9 @@ The [timeline](../guide/debugging/playback.md) on the mode bar has these:
 ### Codex and Folios
 
 [Codex](../guide/codex/README.md) also uses `ui.text`, `ui.text.inactive`, `ui.text.directory`,
-`ui.linenr`, `ui.window`, `ui.background`, `ui.cursorline`, `ui.virtual.indent-guide` and
-`markup.heading`. Of the `ui.codex.*` scopes only one colour is used: the background of the cursor,
+`ui.linenr`, `ui.linenr.selected`, `ui.window`, `ui.background`, `ui.cursorline`,
+`ui.cursorline.primary`, `ui.virtual.indent-guide`, `markup.heading` and the scopes of syntax
+highlighting. Of the `ui.codex.*` scopes only one colour is used: the background of the cursor,
 the foreground of the others.
 
 | Scope | What it styles | Falls back to |

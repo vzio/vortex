@@ -1,31 +1,25 @@
 # The Bibliography
 
 The Bibliography is what a file or a symbol uses and is used by, as sections of numbered entries in
-the [Index](the-index.md). Every entry is one `ret` away from being the item you look at.
+the list of the [Index](the-index.md). Every entry is one `ret` away from being the item you look at.
 
-With the cursor on `args.rs`, its sections are:
+With the cursor on `write`, the only function of `plain.rs`, the list has these sections, and the
+function is beside it:
 
 ```text
-Symbols (2)
-┌ 1 parse ─────────────────────────────┐
-│ 6 loc, fn() -> Args                  │
-├ 2 Args ──────────────────────────────┤
-│ 2 fields, 5 loc                      │
-└──────────────────────────────────────┘
-Imports
-  none
-Imported by (1)
-┌ 1 main.rs ───────────────────────────┐
-│ .../src/                             │
-└──────────────────────────────────────┘
-Dependencies (1)
-┌ 1 std ───────────────────────────────┐
-│ 1 site                               │
-└──────────────────────────────────────┘
-Changes with (1)
-┌ 1 session.rs ────────────────────────┐
-│ .../src/, 4 of 4 commits             │
-└──────────────────────────────────────┘
+src/render/plain.rs
+ greeter         Symbols  1                    3  /// Writes `text` on a line of its own, between `
+  src/           write                5 loc 1       codes`.
+   render/                                     4  pub fn write(text: &str, codes: (&str, &str)) {
+    plain.rs     Imported by  2                5      let mut out = std::io::stdout().lock();
+                 session.rs        .../src/ 1  6      let _ = writeln!(out, "{}{text}{}", codes.0,
+                 mod.rs     .../src/render/ 2           codes.1);
+                                               7  }
+                 Dependencies  1
+                 core                1 site 1
+
+write  src/render/plain.rs > write  5 loc  fn(text: &str, codes: (&str, &str))
+ NOR  codex greeter                                                                     index, file
 ```
 
 ## Sections
@@ -41,8 +35,10 @@ Changes with (1)
 | Module of a package | Available |
 | Type of a package | Members |
 
-A trait counts as an interface. Folders have no sections: they show their children. When a [Folio
-document](folio-documents.md) mentions the item, a section `Folios` lists it.
+A trait counts as an interface. Folders have no sections: they show their folders and files. When a
+[Folio document](folio-documents.md) mentions the item, a section `Folios` lists it. A heading has the
+number of its entries, such as `Imports  3`. `tab` goes to the next section, and [`u` and
+`d`](the-index.md#going-in-and-back) go from an item to one of its sections.
 
 | Section | What it lists |
 | --- | --- |
@@ -68,11 +64,94 @@ An entry of References is the innermost function or type around the reference, l
 `line 42`, or `3 times, from line 42`. The heading counts the references, and says `loading...`
 while more arrive.
 
+## Calls by name
+
+A language server does not say which calls it could not resolve: code behind a feature that is off, a
+call on a value whose type it does not work out, a file it has not been told about. On the page of a
+function, Codex therefore compares the server's callers with the places of the repository where
+something of the function's name is called, which the syntax trees show. It asks the server about
+each place that the answer does not account for:
+
+- a place that leads to the function is one more caller;
+- a place that leads elsewhere is the call of something else, and is left out;
+- a place about which the server says nothing is shown as what it is: a name.
+
+So there are two kinds of entry, and only one is confirmed:
+
+| Where | What it means |
+| --- | --- |
+| Under `Callers` | The language server says that this calls the function |
+| Under `+1 by name, unconfirmed` | Something of this name is called here. It may be this function, or another of the same name |
+
+The second kind is one row until you open it:
+
+```text
+src/session.rs > Session > greet
+ greeter         Callers  1                    Something called greet is called here too.
+  src/           main       .../src/main.rs 1  rust-analyzer doesn't say what it is: it may be this
+   session.rs    +1 by name, unconfirmed    1  one, or another with the same name.
+    Session
+    greet        Callees  3                    src/main.rs:14
+                 message .../src/session.rs 1
+                 style  .../render/style.rs 2
+                 write  .../render/plain.rs 3
+
+                 References  1
+                 main  .../main.rs, line 11 1
+
+ NOR  codex greeter                                                                 index, function
+```
+
+`l` or `ret` on the row lists the entries under it, and beside the list each is shown at its call:
+
+```text
+src/session.rs > Session > greet
+ greeter         Callers  1                     7  fn main() {
+  src/           main       .../src/main.rs 1   8      let args = args::parse();
+   session.rs                                   9      let mut session = session::Session::new(args.
+    Session      +1 by name, unconfirmed                 name);
+    greet        main  .../main.rs, line 14 1  10      for _ in 0..args.times {
+                                               11          session.greet();
+                 Callees  3                    12      }
+                 message .../src/session.rs 1  13      #[cfg(feature = "loud")]
+                 style  .../render/style.rs 2  14▌     session.greet();
+                 write  .../render/plain.rs 3  15  }
+
+                 References  1
+                 main  .../main.rs, line 11 1
+
+main  src/main.rs > main  9 loc  2 callees  fn()
+ NOR  codex greeter                                                                 index, function
+```
+
+While the server is loading, the row says `not checked yet`. Without a language server, nothing is
+confirmed, and the places are listed at once under `By name`. They are left out where the server
+tells of the function's references, which are the same places.
+
+`Callers` without an entry says `none found`, or `none confirmed` when there are calls that may be of
+this function:
+
+- `none confirmed`: there are places by name.
+- `none confirmed (2 call a namesake)`: the server says that the calls with this name are of another
+  function so named, such as the method of a base class or a trait that this one overrides.
+- `none confirmed (a common name)`: more than 40 places have the name.
+
+What can still be missing:
+
+- A call that is not written with the function's name, such as one through a variable that holds the
+  function, or under another name that it was imported as.
+- When more than 40 places are left unaccounted for, the name is too common to say anything about this
+  function, and none of them is shown.
+- Files larger than 2 MiB, and files of a language whose [tags
+  query](../../reference/queries/tags.md) does not mark calls, are not searched.
+- The comparison is made on the page of a function. The callers on the page of a type are the
+  server's alone.
+
 ## Going to an entry
 
 | Entry | What `ret` does |
 | --- | --- |
-| An import, caller, callee, implementation or definition, or a file that changes with this one | Goes to it in Codex, among its neighbours |
+| An import, caller, callee, implementation or definition, a file that changes with this one, or an entry found by name | Goes to it in Codex, among its neighbours |
 | A reference | Opens the editor at the first reference in that entry |
 | A dependency | Goes into the package, as `l` does |
 | A used part of a package | Shows its documentation in a popup |
@@ -80,7 +159,10 @@ while more arrive.
 | A document in `Folios` | Opens it at its first mention of the item |
 | A symbol of this file, or a member of this type | Opens the editor at its line |
 
-`ga` goes back to where you were.
+`h` goes back to where you were, and `ga` to the last place in Codex.
+
+The code beside the list shows a caller, a reference or an importer at the call, the reference or the
+import, so most entries need no `ret` to be read.
 
 ## Dependencies
 
@@ -93,21 +175,8 @@ to see:
 - **Used**: the parts of it that the repository uses, with the number of places;
 - **Available**: what it offers from outside: modules, types, functions, macros and constants.
 
-```text
-Imported by (1)
-1 ■ main.rs - src/, 3 sites
-Used (10)
-01 ■ sleep - 2 places
-02 ■ spawn - 2 places
-03 ■ mpsc - 1 place
-v 7 more
-Available (16)
-01 ■ fs - Asynchronous file utilities.
-02 ■ io - Traits, helpers, and type definitions~
-06 ■ sync - used, Synchronization primitives for~
-09 ■ join() - macro_rules! join
-13 ■ spawn - used, fn(F) -> JoinHandle<~
-```
+An entry of Available says after its name what it is, such as `macro_rules! join`, or the first line
+of its documentation. One that the repository uses says `used`.
 
 `ret` on a used part asks the language server for its documentation. No network is used.
 `:codex-browse PACKAGE` opens a package directly, with the cursor in Available. The name may leave
@@ -120,8 +189,8 @@ While Codex looks for the package, the first line says `looking for PACKAGE`.
 ### What a package offers
 
 `l` on an entry of Available goes into the package: a module lists its own contents under Available,
-and a type its public methods and fields under Members. A card shows the signature and the first line
-of the documentation. `ret` opens the source at the definition. An entry whose place Codex does not
+and a type its public methods and fields under Members. Beside the list is what Codex knows of the entry,
+such as its signature and the first line of its documentation. `ret` opens the source at the definition. An entry whose place Codex does not
 find stays listed, and `ret` says so.
 
 An entry marked `used` is used by the repository, or holds something that is. The standard library of
@@ -149,23 +218,26 @@ section, and again when HEAD has moved.
 
 ## Empty sections
 
-An empty section says why:
+A section without entries is left out, except when it has something to say: why it has nothing yet,
+or nothing at all. `Callers`, `Imported by` and `References` also say when there is none.
 
 | Text | Meaning |
 | --- | --- |
 | `none` | The language server answered, and there is nothing |
-| `none, 3 not resolved` | The server did not say where 3 of the file's imports lead |
+| `none found`, `none confirmed` | No call is known. With `none confirmed`, there are [calls by name](#calls-by-name) |
+| `3 not resolved` | The server did not say where 3 of the file's imports lead |
 | `loading...` | The answer has not come yet |
+| `no functions in it` | A type without methods has no calls to ask for |
 | `starting NAME...` | The language server is starting |
 | `no rust server running`, `open a .rs file, or`, `see vx --health rust` | No language server for the language runs. The second line is left out when opening a file would not help |
 | `no rust server configured` | [`languages.toml`](../../reference/languages.md) has none for the language |
-| `NAME doesn't answer calls` | The server runs, but does not offer this |
+| `not supported`, `NAME doesn't answer calls` | The server runs, but does not offer this |
 | `the workspace isn't trusted` | Language servers do not start in an [untrusted workspace](../workspace-trust.md) |
 | `language servers are off` | `editor.lsp.enable` is `false` |
 | `no answer` | The request failed. Codex asks again when you go into the item, or come back to it |
-| `NAME doesn't answer completions` | The server cannot list what a package offers |
+| `not supported`, `NAME doesn't answer completions` | The server cannot list what a package offers |
 | `only the imported` | Available lists the modules that the repository imports. The package may have others |
-| `no place in the repository`, `to ask at` | No import of the package leads the server to it, so it cannot be asked what the package offers |
+| `not imported here` | No import of the package leads the server to it, so it cannot be asked what the package offers |
 | `its place in the package`, `isn't known` | The source of the type was not found, so its members are not listed |
 | `no git history`, `off (history-commits = 0)` | Changes with has no history to read |
 
@@ -173,7 +245,8 @@ Implementations and References are left out altogether when no running server an
 
 ## Limitations
 
-- The sections are as complete as the answers of the language server. See [Where the facts come
+- The sections are as complete as the answers of the language server, but for the [calls by
+  name](#calls-by-name). See [Where the facts come
   from](facts.md#what-the-language-server-does-not-know).
 - Available lists what the server completes after the package's name in a file that imports it. A
   package whose modules are imported by strings of their own, such as the standard library of Go,
@@ -181,5 +254,5 @@ Implementations and References are left out altogether when no running server an
 - The members of a type of a package are those that the file of its definition gives it. Methods that
   come from an interface, or are written in another file, are not listed.
 - References can take long in a large repository. They are asked for one symbol at a time, and only
-  while you look at it.
+  while its page is open.
 - Moves and renames of files are not followed in the history.
