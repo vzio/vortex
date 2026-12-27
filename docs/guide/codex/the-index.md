@@ -80,8 +80,8 @@ The path is shown on a screen at least 100 columns wide. A narrower screen has t
 beside it, and one narrower than 60 columns has only the list.
 
 The first line names the item whose contents the list shows. While Codex is still reading, it says
-what, such as `rust-analyzer is still loading` or `reading who imports what, 246 of 507 files`. When
-everything is read, it says nothing more. The line above the statusline describes the item under the
+what, such as `rust-analyzer is still loading`, `reading the code, 1204 of 3170 files` or
+`reading who imports what, 246 of 507 files`. When everything is read, it says nothing more. The line above the statusline describes the item under the
 cursor.
 
 At the top of the repository, a band above the list has the first sentence of the README, or of the

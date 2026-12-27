@@ -1111,6 +1111,9 @@ fn progress(session: &session::Session, loading: Option<String>) -> String {
     if open(calls) || open(callers) {
         parts.push("asking who calls what".to_string());
     }
+    if let Some((done, total)) = session.names_read().filter(|&read| open(read)) {
+        parts.push(format!("reading the code, {done} of {total} files"));
+    }
     if open(imports) {
         let (done, total) = imports;
         parts.push(format!("reading who imports what, {done} of {total} files"));

@@ -967,3 +967,16 @@ fn a_package_is_found_by_the_name_that_the_code_gives_it() {
     assert_eq!(found("lr"), None);
     assert_eq!(found("glru/v2"), None);
 }
+
+#[test]
+fn the_longest_files_are_read_last() {
+    let mut model = Model::new("/r".into());
+    let files = [("a.h", 90_000), ("b.c", 100), ("c.c", 9_000)];
+    for (path, lines) in files {
+        model.add_file(Path::new(path), Some("c".to_string()), true, lines);
+    }
+    let order: Vec<PathBuf> = ["b.c", "c.c", "a.h"]
+        .map(|path| Path::new("/r").join(path))
+        .into();
+    assert_eq!(model.uncounted(), order);
+}

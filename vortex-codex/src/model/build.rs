@@ -248,15 +248,20 @@ impl Model {
         node.tests = counted.tests;
     }
 
-    /// The code files whose import sites are not counted yet, as paths on disk.
+    /// The code files whose import sites are not counted yet, as paths on disk. The longest come
+    /// last: hundreds of megabytes of tables that a tool wrote don't hold up the code.
     pub fn uncounted(&self) -> Vec<PathBuf> {
-        self.files()
+        const LONG: u32 = 10_000;
+        let mut files: Vec<NodeId> = self
+            .files()
             .filter(|&id| {
                 let node = &self.nodes[id.index()];
                 matches!(node.kind, NodeKind::File { code: true, .. }) && node.sites.is_none()
             })
-            .map(|id| self.root.join(self.path(id)))
-            .collect()
+            .collect();
+        files.sort_by_key(|&id| self.node(id).lines > LONG);
+        let path = |id| self.root.join(self.path(id));
+        files.into_iter().map(path).collect()
     }
 
     pub fn stamp(&self, file: NodeId) -> Option<Stamp> {
