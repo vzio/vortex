@@ -198,10 +198,15 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
         }
     }
     let mut related = Vec::new();
+    let mut named = None;
     for &(symbol, relation) in &wants.related {
         let Some(file) = model.file_of(symbol) else {
             continue;
         };
+        if relation == Relation::Named {
+            named = Some((symbol, file));
+            continue;
+        }
         let ready = model
             .state(file)
             .is_some_and(|state| matches!(state.symbols, Load::Ready { .. }));
@@ -227,6 +232,14 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
             relation,
             server,
         });
+    }
+    // the names, once the callers they are compared with are known
+    if let Some((function, file)) = named {
+        let server_of = |model: &Model, file, servers: &mut Vec<Arc<Client>>| {
+            server(model, file, Ask::CallHierarchy, servers)
+        };
+        let job = named_job(model, function, file, &mut plan, server_of);
+        related.splice(0..0, job);
     }
     let mut imports = Vec::new();
     let (mut answered, mut answerable) = (0, 0);
@@ -279,4 +292,89 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
         }
     }
     plan
+}
+
+/// The job that compares what the server of the function `function` of `file` says of its callers
+/// with the calls that have its name, and the files to look in; none while there is nothing to
+/// compare with yet, or when it was done.
+fn named_job(
+    model: &mut Model,
+    function: NodeId,
+    file: NodeId,
+    plan: &mut Plan,
+    mut server_of: impl FnMut(&Model, NodeId, &mut Vec<Arc<Client>>) -> Option<usize>,
+) -> Option<Job> {
+    let state = model.state(file)?;
+    if !matches!(state.symbols, Load::Ready { .. }) {
+        return None;
+    }
+    let generation = state.generation;
+    let node = model.node(function);
+    let (at, span, name) = (node.name_at?, node.span?, node.name.clone());
+    let server = server_of(model, file, &mut plan.servers);
+    if server.is_some() && !model.callers_answered(function) {
+        return None;
+    }
+    match model.related_state(function, Relation::Named) {
+        RelatedState::NotAsked => model.ask_related(function, Relation::Named),
+        RelatedState::Loading { .. } => {}
+        RelatedState::Ready | RelatedState::Failed(_) => return None,
+    }
+    let language = |id: NodeId| match &model.node(id).kind {
+        NodeKind::File {
+            language,
+            code: true,
+        } => language.clone(),
+        _ => None,
+    };
+    let own = language(file);
+    let mut files: Vec<_> = Vec::new();
+    for id in model.files() {
+        let same = match (language(id), server) {
+            (None, _) => false,
+            (language, None) => language == own,
+            (_, server) => server_of(model, id, &mut plan.servers) == server,
+        };
+        if same {
+            files.push(model.root.join(model.path(id)));
+        }
+    }
+    plan.files = files.into();
+    Some(Job::Named {
+        file: model.root.join(model.path(file)),
+        generation,
+        at,
+        lines: (span.start.0, span.end.0),
+        // (some servers name a method with its type, or its parameters)
+        name: bare(&name).to_string(),
+        server,
+    })
+}
+
+/// The name in what a server calls a function: `(*Server).Run` is `Run`, `run(int)` is `run`.
+fn bare(name: &str) -> &str {
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let end = match name.rfind(").") {
+        Some(at) => &name[at + 2..],
+        None => name.split('(').next().unwrap_or(name),
+    };
+    end.rsplit(|c| !word(c))
+        .find(|part| !part.is_empty())
+        .unwrap_or(end)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_name_that_is_written_where_it_is_called() {
+        for (said, name) in [
+            ("run", "run"),
+            ("(*Server).Run", "Run"),
+            ("run(int, String)", "run"),
+            ("Server.run", "run"),
+            ("<function>", "function"),
+        ] {
+            assert_eq!(super::bare(said), name, "{said}");
+        }
+    }
 }

@@ -7,6 +7,7 @@
 //!   the history.
 //! - [`documents`]: the temporary documents opened on a language server for the map, never
 //!   written to disk.
+//! - [`named`]: the calls of a name, whatever a server says of them, to compare with its answer.
 //! - [`recent`]: what changes often and when each file last changed, from the same walk.
 //! - [`rules`]: which files and folders stand aside by their paths, from the settings.
 //! - [`scan`]: the repository at once, folders and files with their lines of code.
@@ -26,6 +27,7 @@ pub mod coupling;
 pub mod documents;
 pub mod lsp;
 pub mod model;
+pub mod named;
 pub mod recent;
 pub mod rules;
 pub mod scan;

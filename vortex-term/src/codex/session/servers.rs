@@ -15,6 +15,7 @@ pub fn ask_of(relation: Relation) -> Ask {
         Relation::Definition => Ask::Definition,
         Relation::TypeDefinition => Ask::TypeDefinition,
         Relation::References => Ask::References,
+        Relation::Named => Ask::CallHierarchy,
     }
 }
 
@@ -115,6 +116,13 @@ pub fn is_down(editor: &Editor, path: &Path) -> bool {
         clients.any(|client| client.name() == name && is_ready(client))
     };
     !servers.is_empty() && !servers.iter().any(|features| ready(&features.name))
+}
+
+/// The first server that hasn't loaded the workspace yet: what it says may leave something out.
+pub fn loading_server(editor: &Editor) -> Option<String> {
+    let mut clients = editor.language_servers.iter_clients();
+    let loading = clients.find(|client| !client.settling().has_loaded())?;
+    Some(loading.name().to_string())
 }
 
 /// Whether `client` can be asked: before it has loaded the workspace it answers with nothing,

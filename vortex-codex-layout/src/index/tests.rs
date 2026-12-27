@@ -156,10 +156,10 @@ fn a_function_lists_its_callers_and_callees_numbered_each() {
     graph.edge(check, hash, EdgeKind::Calls, 1, false);
     let facts = Facts::new(&graph);
     let mut view = IndexView::new(check, 160, 40);
-    view.cursor = Some((1, hash));
+    view.cursor = Some((2, hash));
     let drawn = index(&graph, &facts, &view);
     let middle = drawn.middle().unwrap();
-    assert_eq!(middle.marked_item(), Some((1, hash)));
+    assert_eq!(middle.marked_item(), Some((2, hash)));
     assert_eq!(names(&graph, &middle.sections[0].items), ["serve", "run"]);
     let text = drawn.sheet.to_text();
     // a relation's entry says where it lives, and each section is numbered from 1
@@ -249,10 +249,65 @@ fn an_empty_section_is_one_row_or_none() {
     ];
     let drawn = index(&graph, &facts, &view);
     let entries = &drawn.middle().unwrap().entries;
-    assert_eq!(entries[..2], [Entry::Heading(0), Entry::Heading(1)]);
+    assert_eq!(entries[..2], [Entry::Heading(0), Entry::Heading(2)]);
     let text = drawn.sheet.to_text();
     assert!(text.contains("Callers  loading..."), "{text}");
     assert!(text.contains("Callees  no server: see the docs"), "{text}");
+}
+
+#[test]
+fn calls_that_only_have_the_name_are_a_row_of_the_callers_until_it_is_opened() {
+    let mut graph = files(2);
+    let file = graph.find("src/f000.rs").unwrap();
+    let other = graph.find("src/f001.rs").unwrap();
+    let go = graph.symbol(file, Kind::Member, "go", 10);
+    let run = graph.symbol(other, Kind::Member, "run", 10);
+    let stop = graph.symbol(other, Kind::Member, "stop", 10);
+    for id in [go, run, stop] {
+        graph.set_callable(id, true);
+    }
+    graph.edge(run, go, EdgeKind::Calls, 1, false);
+    graph.edge(stop, go, EdgeKind::Named, 1, false);
+    let facts = Facts::new(&graph);
+    let mut view = IndexView::new(go, 120, 20);
+    let title = "+1 by name, unknown to demo-server";
+    view.named = Some((go, title.to_string(), false));
+    let drawn = index(&graph, &facts, &view);
+    let middle = drawn.middle().unwrap();
+    let rows = [Entry::Heading(0), Entry::Item(0, 0), Entry::Item(1, 0)];
+    assert_eq!(middle.entries[..3], rows);
+    assert_eq!(middle.text(2).unwrap().2.title, title);
+    let text = drawn.sheet.to_text();
+    assert!(text.contains("Callers  1") && !text.contains("stop"), "{text}");
+    // opened, the functions are under it, apart from the callers
+    view.named = Some((go, title.to_string(), true));
+    let drawn = index(&graph, &facts, &view);
+    let middle = drawn.middle().unwrap();
+    assert_eq!(names(&graph, &middle.sections[1].items), ["stop"]);
+    assert_eq!(middle.sections[1].heading(), Some(title));
+    // and what nobody asked about isn't said
+    view.named = None;
+    let text = index(&graph, &facts, &view).sheet.to_text();
+    assert!(!text.contains("name"), "{text}");
+}
+
+#[test]
+fn a_cursor_that_waits_for_a_section_goes_to_no_other() {
+    let mut graph = files(1);
+    let file = graph.find("src/f000.rs").unwrap();
+    let go = graph.symbol(file, Kind::Member, "go", 10);
+    let log = graph.symbol(file, Kind::Member, "log", 10);
+    for id in [go, log] {
+        graph.set_callable(id, true);
+    }
+    graph.edge(go, log, EdgeKind::Calls, 1, false);
+    let facts = Facts::new(&graph);
+    let mut view = IndexView::new(go, 120, 20);
+    view.cursor = Some((0, go));
+    view.waits = true;
+    assert_eq!(index(&graph, &facts, &view).hovered(), None);
+    view.waits = false;
+    assert_eq!(index(&graph, &facts, &view).hovered(), Some((2, log)));
 }
 
 #[test]

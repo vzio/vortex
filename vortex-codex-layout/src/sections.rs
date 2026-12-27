@@ -7,7 +7,8 @@
 //!   repository it imports) and **Imported by** (the files that import it), **Dependencies**
 //!   (the packages outside the repository it imports, with their import sites) and **Changes
 //!   with** (the files that change in the same commits). A data or prose file has only the last.
-//! - A **function or method**: **Callers** and **Callees**, in the repository (calls into a
+//! - A **function or method**: **Callers** (with what only its name says may call it, apart) and
+//!   **Callees**, in the repository (calls into a
 //!   package outside it are left out: they are no place to go), **Implementations** for a method
 //!   of a trait or an interface, **Definition** and **Type definition** where they are elsewhere,
 //!   and **References**, grouped by file.
@@ -45,6 +46,9 @@ pub enum SectionKind {
     /// The files that change in the same commits as a file.
     ChangesWith,
     Callers,
+    /// The functions that call something with the name of a function where its server doesn't tell
+    /// what: by the name alone. One row until it is opened ([`crate::index::IndexView::named`]).
+    Named,
     Callees,
     /// The types (or methods) implementing a trait or an interface (or one of its methods).
     Implementations,
@@ -76,6 +80,7 @@ impl SectionKind {
             SectionKind::Dependencies => "Dependencies",
             SectionKind::ChangesWith => "Changes with",
             SectionKind::Callers => "Callers",
+            SectionKind::Named => "By name",
             SectionKind::Callees => "Callees",
             SectionKind::Implementations => "Implementations",
             SectionKind::Definition => "Definition",
@@ -126,6 +131,7 @@ impl SectionKind {
             SectionKind::Dependencies => "packages",
             SectionKind::ChangesWith => "files",
             SectionKind::Callers => "callers",
+            SectionKind::Named => "places",
             SectionKind::Callees => "callees",
             SectionKind::Implementations => "implementations",
             SectionKind::Definition => "definitions",
@@ -160,6 +166,8 @@ pub struct Section {
     pub total: Option<usize>,
     /// Its entries that aren't nodes (Folio documents), after its items.
     pub texts: Vec<Text>,
+    /// Its heading, when it isn't its kind's.
+    pub title: Option<String>,
     /// Its entries are what a package offers: in the package's order, each with its signature and
     /// the first line of its documentation.
     pub offered: bool,
@@ -191,6 +199,7 @@ impl Section {
             labels: HashMap::new(),
             total: None,
             texts: Vec::new(),
+            title: None,
             offered: false,
         }
     }
@@ -215,6 +224,11 @@ impl Section {
     /// Entry `index` if it is a text.
     pub fn text(&self, index: usize) -> Option<&Text> {
         self.texts.get(index.checked_sub(self.items.len())?)
+    }
+
+    /// Its heading; a folder's children have none.
+    pub fn heading(&self) -> Option<&str> {
+        self.title.as_deref().or(self.kind.heading())
     }
 
     /// What its heading counts.
@@ -295,7 +309,11 @@ pub fn kinds(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<SectionKind> {
             SectionKind::Callers,
             SectionKind::Callees,
         ],
-        Kind::Member if node.callable => vec![SectionKind::Callers, SectionKind::Callees],
+        Kind::Member if node.callable => vec![
+            SectionKind::Callers,
+            SectionKind::Named,
+            SectionKind::Callees,
+        ],
         Kind::Member => Vec::new(),
     };
     let interface = node.interface
@@ -395,7 +413,8 @@ pub fn section(graph: &Graph, facts: &Facts, id: NodeId, kind: SectionKind) -> S
                     .collect(),
             )
         }
-        SectionKind::References => references(graph, facts, id),
+        SectionKind::References => references(graph, facts, id, kind, EdgeKind::References),
+        SectionKind::Named => references(graph, facts, id, kind, EdgeKind::Named),
         SectionKind::Used => counted(graph, facts, kind, used(graph, facts, id), "place"),
         // given by the screen
         SectionKind::Folios | SectionKind::Outline => Section::new(kind, Vec::new()),
@@ -555,7 +574,7 @@ fn used(graph: &Graph, facts: &Facts, package: NodeId) -> HashMap<NodeId, u32> {
         .map(|&part| {
             let places = EdgeKind::ALL
                 .iter()
-                .filter(|&&kind| kind != EdgeKind::ChangesWith)
+                .filter(|kind| !matches!(kind, EdgeKind::ChangesWith | EdgeKind::Named))
                 .flat_map(|&kind| facts.edges_in(graph, part, kind))
                 .map(|edge| edge.count.max(1))
                 .sum();
@@ -583,14 +602,20 @@ fn changes_with(graph: &Graph, facts: &Facts, file: NodeId) -> Section {
 /// The symbols (or files) holding references to `id`, grouped by file: the files with the
 /// most references first (then by path), those that stand aside last, within a file by line. Each says where its first
 /// reference is (`line 42`, `3 times, from line 42`); the heading counts the references.
-fn references(graph: &Graph, facts: &Facts, id: NodeId) -> Section {
+fn references(
+    graph: &Graph,
+    facts: &Facts,
+    id: NodeId,
+    kind: SectionKind,
+    edges: EdgeKind,
+) -> Section {
     struct Holder {
         id: NodeId,
         count: u32,
         line: u32,
     }
     let mut by_file: HashMap<NodeId, Vec<Holder>> = HashMap::new();
-    for edge in facts.edges_in(graph, id, EdgeKind::References) {
+    for edge in facts.edges_in(graph, id, edges) {
         let file = graph.file_of(edge.from).unwrap_or(edge.from);
         let holders = by_file.entry(file).or_default();
         let line = edge.line.unwrap_or(u32::MAX);
@@ -615,7 +640,7 @@ fn references(graph: &Graph, facts: &Facts, id: NodeId) -> Section {
         .collect();
     files.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.cmp(&b.2)));
     files.sort_by_key(|&(file, ..)| facts.standing.is_aside(file));
-    let mut section = Section::new(SectionKind::References, Vec::new());
+    let mut section = Section::new(kind, Vec::new());
     let mut total = 0;
     for (file, _, _) in files {
         let mut holders = by_file.remove(&file).unwrap_or_default();
@@ -831,7 +856,7 @@ mod tests {
         assert_eq!(area_sections[0].kind, SectionKind::Callers);
         assert_eq!(names(&graph, &area_sections[0].items), ["draw", "main"]);
         // a package is no place to go
-        assert_eq!(names(&graph, &area_sections[1].items), ["log"]);
+        assert_eq!(names(&graph, &area_sections[2].items), ["log"]);
         // a type: its members, then its methods' callers and callees from outside it
         let shape_sections = of(shape);
         assert_eq!(shape_sections[0].kind, SectionKind::Members);

@@ -170,6 +170,11 @@ pub struct IndexView {
     pub absent: Vec<(NodeId, SectionKind)>,
     /// The nodes on the Folio: their rows are marked (their name in [`Paint::Folio`]).
     pub on_folio: Vec<NodeId>,
+    /// What the row says of the calls that only have the name of a function
+    /// ([`SectionKind::Named`]), and whether they are listed under it: the row alone is a [`Text`].
+    pub named: Option<(NodeId, String, bool)>,
+    /// The cursor waits for the first item of its section: until there is one, it is on none.
+    pub waits: bool,
     /// Sections of entries that aren't nodes, by the node they are below, after its own: the
     /// repository's Folio documents, those that mention a file or a symbol.
     pub texts: Vec<(NodeId, Section)>,
@@ -192,6 +197,8 @@ impl IndexView {
             notes: Vec::new(),
             absent: Vec::new(),
             on_folio: Vec::new(),
+            named: None,
+            waits: false,
             texts: Vec::new(),
             text_cursor: None,
             in_folios: Vec::new(),

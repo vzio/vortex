@@ -71,6 +71,8 @@ fn found_kinds(
                 RelationKind::Calls
             }
             EdgeKind::Calls | EdgeKind::References => RelationKind::Uses,
+            // the Folio draws what is known
+            EdgeKind::Named => continue,
             EdgeKind::Implements => RelationKind::Implements,
             EdgeKind::TypeDefinition => RelationKind::TypeOf,
             EdgeKind::ChangesWith => RelationKind::ChangesWith,

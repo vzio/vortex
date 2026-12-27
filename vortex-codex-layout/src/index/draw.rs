@@ -58,6 +58,9 @@ fn marked(list: &Draft, view: &IndexView) -> Option<usize> {
         view.cursor
             .is_some_and(|(_, id)| list.sections[s].items.get(i) == Some(&id))
     };
+    if view.waits {
+        return position(&|s, _| s == section);
+    }
     position(&|s, i| s == section && holds(s, i))
         .or_else(|| position(&holds))
         .or_else(|| position(&|s, _| s == section))
@@ -250,7 +253,7 @@ fn row_of(
         Entry::Heading(section) => {
             let of = &list.sections[section];
             let mut at = left;
-            let heading = of.kind.heading().unwrap_or_default();
+            let heading = of.heading().unwrap_or_default();
             at += sheet.text(at, y, heading, room, Paint::Heading);
             let note = list.notes[section].as_deref();
             let said = match (of.is_empty(), note) {

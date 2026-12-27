@@ -58,6 +58,7 @@ fn calls(model: &mut Model, from: &str, at: u32, to: &str, to_at: u32, count: u3
                 at: Some((to_at, 4)),
             },
             count,
+            lines: Vec::new(),
             incomplete: None,
         }],
         took: Duration::ZERO,
@@ -228,6 +229,7 @@ fn the_graph_carries_details_and_incompleteness() {
                 part: None,
             },
             count: 2,
+            lines: vec![0],
             incomplete: Some(Incomplete::Unresolved { sites: 1 }),
         }],
         took: Duration::ZERO,
@@ -290,6 +292,7 @@ fn callers(model: &mut Model, file: &str, function: (u32, u32), from: Vec<Caller
         generation,
         function,
         callers: from,
+        more: false,
         error: None,
         took: Duration::ZERO,
     })
@@ -325,13 +328,13 @@ fn callers_wait_for_their_files_symbols_and_bind_to_their_functions() {
     let caller = Caller {
         path: PathBuf::from("/repo/src/a.rs"),
         at: (1, 3),
-        count: 2,
+        sites: vec![(4, 8), (6, 8)],
     };
     // outside the repository: no place of it
     let outside = Caller {
         path: PathBuf::from("/elsewhere/lib.rs"),
         at: (0, 0),
-        count: 1,
+        sites: vec![(3, 0)],
     };
     assert_eq!(
         callers(&mut model, "src/b.rs", (0, 3), vec![caller, outside]),
@@ -367,6 +370,7 @@ fn callers_wait_for_their_files_symbols_and_bind_to_their_functions() {
                 at: Some((0, 3)),
             },
             count: 2,
+            lines: vec![4, 6],
             incomplete: None,
         }],
         took: Duration::ZERO,
@@ -375,9 +379,63 @@ fn callers_wait_for_their_files_symbols_and_bind_to_their_functions() {
         model.edges().map(|edge| edge.count).collect::<Vec<_>>(),
         [2]
     );
+    let run = model.symbol_at(a, (1, 3)).unwrap();
+    assert_eq!(model.sites_of(run, go, EdgeKind::Calls), [4, 6]);
+    assert_eq!(model.sites_of(a, go, EdgeKind::Calls), [4, 6]);
+    assert!(model.is_called(go) && !model.is_called(run));
     // any change asks every function's callers again
     model.invalidate(Path::new("README.md"), Why::Changed { lines: 0 });
     assert!(!model.callers_known(go) && !model.callers_answered(go));
+}
+
+#[test]
+fn calls_with_only_a_name_are_told_apart_from_the_callers() {
+    let mut model = model();
+    let functions = vec![member("run", 1, 5), member("stop", 6, 9)];
+    symbols(&mut model, "src/a.rs", functions);
+    symbols(&mut model, "src/b.rs", vec![member("go", 0, 5)]);
+    let b = model.file(Path::new("src/b.rs")).unwrap();
+    let go = model.symbol_at(b, (0, 3)).unwrap();
+    callers(&mut model, "src/b.rs", (0, 3), Vec::new());
+    assert!(!model.is_called(go));
+    let generation = model.state(b).unwrap().generation;
+    let path = PathBuf::from("/repo/src/a.rs");
+    // one that the server led here when it was asked for that place: a caller like the others
+    model.apply(Update::Callers {
+        file: PathBuf::from("src/b.rs"),
+        generation,
+        function: (0, 3),
+        callers: vec![Caller {
+            path: path.clone(),
+            at: (2, 8),
+            sites: vec![(2, 8)],
+        }],
+        more: true,
+        error: None,
+        took: Duration::ZERO,
+    });
+    assert!(model.is_called(go));
+    // and one that it says nothing of
+    model.ask_related(go, Relation::Named);
+    model.apply(Update::Related {
+        file: PathBuf::from("src/b.rs"),
+        generation,
+        symbol: (0, 3),
+        relation: Relation::Named,
+        places: vec![Place { path, at: (7, 8) }],
+        outside: Vec::new(),
+        first: true,
+        done: true,
+        error: None,
+    });
+    let a = model.file(Path::new("src/a.rs")).unwrap();
+    let stop = model.symbol_at(a, (7, 8)).unwrap();
+    assert_eq!(model.places_in(go, Relation::Named, stop), [7]);
+    assert!(model.sites_of(stop, go, EdgeKind::Calls).is_empty());
+    let (graph, _) = model.graph();
+    let edges = graph.edges().iter();
+    let named = edges.filter(|edge| edge.kind == vortex_codex_layout::EdgeKind::Named);
+    assert_eq!(named.count(), 1);
 }
 
 #[test]
@@ -392,6 +450,7 @@ fn a_failed_answer_of_callers_is_remembered_until_a_change() {
         generation,
         function: (0, 3),
         callers: Vec::new(),
+        more: false,
         error: Some("timeout".into()),
         took: Duration::ZERO,
     });

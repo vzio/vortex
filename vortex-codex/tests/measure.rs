@@ -611,7 +611,7 @@ async fn measure() {
                 match asks::outgoing_calls(&client, &opened.uri, function.name_at).await {
                     Ok(calls) => {
                         call_times.add(start.elapsed());
-                        let resolved: u32 = calls.iter().map(|(_, count)| count).sum();
+                        let resolved: u32 = calls.iter().map(|(_, sites)| sites.len() as u32).sum();
                         let sites_in = sites
                             .calls
                             .iter()

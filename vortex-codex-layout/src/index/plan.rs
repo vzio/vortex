@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::cards::{self, Facts};
 use crate::graph::{Graph, Kind, NodeId};
-use crate::sections::{self, Section, SectionKind};
+use crate::sections::{self, Section, SectionKind, Text};
 
 use super::{settled, Entry, IndexView};
 
@@ -83,7 +83,9 @@ fn entries_of(sections: &[Section], notes: &[Option<String>]) -> Vec<Entry> {
         if empty && notes[at].is_none() && !section.kind.says_none() {
             continue;
         }
-        match section.kind.heading() {
+        match section.heading() {
+            // (one row, of the section over it)
+            Some(_) if section.kind == SectionKind::Named && section.items.is_empty() => {}
             Some(_) => {
                 if !entries.is_empty() && !(empty && short) {
                     entries.push(Entry::Blank);
@@ -116,6 +118,18 @@ pub(super) fn draft(
             if !section.offered {
                 section.items = settled(graph, facts, std::mem::take(&mut section.items), held);
             }
+        }
+    }
+    let named = sections.iter_mut().find(|s| s.kind == SectionKind::Named);
+    if let Some(section) = named.filter(|section| !section.is_empty()) {
+        let said = view.named.as_ref().filter(|(node, ..)| *node == id);
+        match said {
+            Some((_, title, true)) => section.title = Some(title.clone()),
+            Some((_, title, false)) => {
+                let row = Text::new(title, "");
+                *section = Section::of_texts(SectionKind::Named, vec![row]);
+            }
+            None => *section = Section::new(SectionKind::Named, Vec::new()),
         }
     }
     let texts = view.texts.iter().filter(|(node, _)| *node == id);

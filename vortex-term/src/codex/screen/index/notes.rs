@@ -83,7 +83,10 @@ impl Codex {
             SectionKind::Members if file.is_none() => {
                 return available::note(session, editor, model, id)
             }
-            SectionKind::Members | SectionKind::Folios | SectionKind::Outline => return None,
+            SectionKind::Members
+            | SectionKind::Named
+            | SectionKind::Folios
+            | SectionKind::Outline => return None,
             SectionKind::Imports => {
                 if !answers(Ask::Definition) {
                     no_server("imports")
@@ -146,21 +149,58 @@ impl Codex {
                 }
                 let functions = functions();
                 let known = |function: NodeId| match kind {
-                    SectionKind::Callers => model.callers_answered(function),
+                    SectionKind::Callers => model.callers_known(function),
                     _ => model.calls_answered(function),
                 };
                 let failed = match kind {
                     SectionKind::Callers => functions.iter().any(|&f| model.callers_failed(f)),
                     _ => functions.iter().any(|&f| model.calls_failed(f)),
                 };
+                let names = model.related_state(id, Relation::Named);
+                let comparing = kind == SectionKind::Callers
+                    && callable(id)
+                    && matches!(names, RelatedState::NotAsked | RelatedState::Loading { .. });
                 if failed {
                     no_answer()
-                } else if functions.iter().all(|&f| known(f)) {
-                    return None;
+                } else if functions.iter().all(|&f| known(f)) && !comparing {
+                    // (never `none`: there may be calls that nobody sees)
+                    let none = kind == SectionKind::Callers
+                        && !functions.iter().any(|&f| model.is_called(f));
+                    return none.then(|| match model.places(id, Relation::Named).len() {
+                        0 => "none found".to_string(),
+                        _ => "none confirmed".to_string(),
+                    });
                 } else {
                     loading
                 }
             }
+        })
+    }
+}
+
+impl Codex {
+    /// The server that is asked for the calls of the function `id`, by its name.
+    pub(in crate::codex::screen) fn server_of_calls(
+        editor: &Editor,
+        model: &Model,
+        id: NodeId,
+    ) -> Option<String> {
+        let path = model.root.join(model.path(model.file_of(id)?));
+        let client = session::client_for(editor, &path, Ask::CallHierarchy)?;
+        Some(client.name().to_string())
+    }
+
+    /// What the row of the calls that only have the name of `id` says, and whether they are listed
+    /// at once: where no server tells of any, they are all there is.
+    pub(super) fn named_row(editor: &Editor, model: &Model, id: NodeId) -> Option<(String, bool)> {
+        let count = model.places(id, Relation::Named).len();
+        if count == 0 {
+            return None;
+        }
+        let places = if count == 1 { "place" } else { "places" };
+        Some(match Self::server_of_calls(editor, model, id) {
+            Some(server) => (format!("+{count} by name, unknown to {server}"), false),
+            None => (format!("Called by name in {count} {places}"), true),
         })
     }
 }
@@ -172,6 +212,7 @@ fn relation_name(relation: Relation) -> &'static str {
         Relation::Definition => "definitions",
         Relation::TypeDefinition => "type definitions",
         Relation::References => "references",
+        Relation::Named => "calls",
     }
 }
 

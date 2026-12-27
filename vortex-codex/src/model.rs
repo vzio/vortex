@@ -30,6 +30,7 @@ mod access;
 mod apply;
 mod build;
 mod graph;
+mod lines;
 mod offers;
 #[cfg(test)]
 mod tests;
@@ -107,6 +108,8 @@ pub struct Node {
     pub lines: u32,
     /// Where a symbol is in its file.
     pub span: Option<Span>,
+    /// Where its name is.
+    pub name_at: Option<(u32, u32)>,
     /// The server's one line about it: a signature, a type.
     pub detail: Option<String>,
     /// A symbol's visibility, when known (see [`Symbol::public`]).
@@ -192,6 +195,8 @@ pub struct Edge {
     /// When the edge leads to a place in a file whose symbols weren't known: the place, so that
     /// it is bound to the symbol there once they are.
     pub to_at: Option<(u32, u32)>,
+    /// The lines (from 0) of its sites in the file of `from`, sorted: a call's.
+    pub lines: Vec<u32>,
 }
 
 /// What makes two edges the same edge: their counts add up. Edges into different places of a
@@ -230,12 +235,12 @@ pub enum Request {
 }
 
 /// A function that calls another, as `callHierarchy/incomingCalls` gives it: where its name is
-/// in its file, and how many call sites.
+/// in its file, and where the calls are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Caller {
     pub path: PathBuf,
     pub at: (u32, u32),
-    pub count: u32,
+    pub sites: Vec<(u32, u32)>,
 }
 
 /// A symbol of a file, as a server (or the tags query) gives it, with its members.
@@ -309,6 +314,9 @@ pub enum Relation {
     TypeDefinition,
     /// `textDocument/references`, streamed.
     References,
+    /// Calls that have the symbol's name, and that its server doesn't tell of ([`crate::named`]):
+    /// only the name says that they may be of it.
+    Named,
 }
 
 /// A place an answer points at.
@@ -367,6 +375,8 @@ pub struct Found {
     /// The sites counted; 0 for no edge, only the `incomplete` mark on `from` (sites the server
     /// resolved to nothing, when nothing else was found to carry the mark).
     pub count: u32,
+    /// The lines of the sites in the file, where the answer tells them (calls).
+    pub lines: Vec<u32>,
     pub incomplete: Option<Incomplete>,
 }
 
@@ -377,6 +387,7 @@ impl Found {
             from,
             to: Target::File { path, at: None },
             count: 0,
+            lines: Vec::new(),
             incomplete: Some(Incomplete::Unresolved { sites }),
         }
     }
@@ -434,6 +445,8 @@ pub enum Update {
         /// Where the function's name is.
         function: (u32, u32),
         callers: Vec<Caller>,
+        /// Found after the answer ([`crate::named`]): added to it.
+        more: bool,
         error: Option<String>,
         took: Duration,
     },

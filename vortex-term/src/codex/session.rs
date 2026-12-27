@@ -48,7 +48,7 @@ mod servers;
 pub use history::Walked;
 use plan::merge;
 pub use plan::{plan, Wants};
-pub use servers::{answers, ask_of, client_for, is_down, is_starting, no_server};
+pub use servers::{answers, ask_of, client_for, is_down, is_starting, loading_server, no_server};
 
 /// The least time between two rebuilds of the graph while answers stream in.
 pub const REBUILD: Duration = Duration::from_millis(150);
@@ -1070,7 +1070,7 @@ impl Session {
             let index = match job {
                 Job::Symbols { .. } => 0,
                 Job::Calls { .. } => 1,
-                Job::Callers { .. } | Job::Related { .. } => 2,
+                Job::Callers { .. } | Job::Related { .. } | Job::Named { .. } => 2,
                 // counted over the whole repository: the plan holds only the next few
                 Job::Imports { .. } => continue,
             };

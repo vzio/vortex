@@ -426,12 +426,18 @@ pub async fn definition(
     Ok(locations(answer))
 }
 
-/// The calls made by the function at `at`: each callee's place, and how many call sites.
+/// Where a call hierarchy's call sites begin.
+fn begins(ranges: &[lsp::Range]) -> Vec<(u32, u32)> {
+    let start = |range: &lsp::Range| (range.start.line, range.start.character);
+    ranges.iter().map(start).collect()
+}
+
+/// The calls made by the function at `at`: each callee's place, and where it is called.
 pub async fn outgoing_calls(
     client: &Client,
     uri: &lsp::Url,
     at: (u32, u32),
-) -> Result<Vec<(lsp::Location, u32)>> {
+) -> Result<Vec<(lsp::Location, Vec<(u32, u32)>)>> {
     let items = client
         .cancellable_call::<lsp::request::CallHierarchyPrepare>(&lsp::CallHierarchyPrepareParams {
             text_document_position_params: lsp::TextDocumentPositionParams {
@@ -460,20 +466,20 @@ pub async fn outgoing_calls(
                     uri: call.to.uri,
                     range: call.to.selection_range,
                 },
-                call.from_ranges.len().max(1) as u32,
+                begins(&call.from_ranges),
             ));
         }
     }
     Ok(calls)
 }
 
-/// The functions calling the one at `at`: where each caller's name is, and how many call
-/// sites it has.
+/// The functions calling the one at `at`: where each caller's name is, and where in it the calls
+/// are.
 pub async fn incoming_calls(
     client: &Client,
     uri: &lsp::Url,
     at: (u32, u32),
-) -> Result<Vec<(lsp::Location, u32)>> {
+) -> Result<Vec<(lsp::Location, Vec<(u32, u32)>)>> {
     let items = client
         .cancellable_call::<lsp::request::CallHierarchyPrepare>(&lsp::CallHierarchyPrepareParams {
             text_document_position_params: lsp::TextDocumentPositionParams {
@@ -502,7 +508,7 @@ pub async fn incoming_calls(
                     uri: call.from.uri,
                     range: call.from.selection_range,
                 },
-                call.from_ranges.len().max(1) as u32,
+                begins(&call.from_ranges),
             ));
         }
     }
@@ -768,11 +774,15 @@ pub async fn imports(
             },
         };
         match found.iter_mut().find(|edge| edge.to == to) {
-            Some(edge) => edge.count += 1,
+            Some(edge) => {
+                edge.count += 1;
+                edge.lines.push(site.at.0);
+            }
             None => found.push(Found {
                 from: None,
                 to,
                 count: 1,
+                lines: vec![site.at.0],
                 incomplete: None,
             }),
         }
@@ -803,7 +813,10 @@ pub async fn calls(
     let mut found = Vec::new();
     for function in functions {
         let calls = outgoing_calls(client, uri, function.name_at).await?;
-        let resolved: u32 = calls.iter().map(|(_, count)| count).sum();
+        let resolved: u32 = calls
+            .iter()
+            .map(|(_, sites)| sites.len().max(1) as u32)
+            .sum();
         let sites = call_sites
             .iter()
             .filter(|site| function.span.contains(site.at.0, site.at.1))
@@ -812,14 +825,15 @@ pub async fn calls(
             sites: sites - resolved,
         });
         let before = found.len();
-        for (location, count) in calls {
+        for (location, sites) in calls {
             let Some(to) = target(root, &location, roots, None) else {
                 continue;
             };
             found.push(Found {
                 from: Some(function.name_at),
                 to,
-                count,
+                count: sites.len().max(1) as u32,
+                lines: sites.iter().map(|&(line, _)| line).collect(),
                 incomplete,
             });
         }
