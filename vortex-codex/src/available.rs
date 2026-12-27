@@ -299,7 +299,7 @@ impl<S: Fn(Offers)> Asking<S> {
         let folder = folder.to_string_lossy().into_owned();
         let whole = |unit: &Unit| unit.part.is_none() || folder.starts_with(&unit.name);
         if units.is_empty() {
-            anyhow::bail!("no place in the repository\nto ask at");
+            anyhow::bail!("not imported here");
         }
         if units.len() > 1 || !whole(&units[0]) {
             units.sort_by(|a, b| a.name.cmp(&b.name));

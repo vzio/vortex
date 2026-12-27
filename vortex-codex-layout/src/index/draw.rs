@@ -254,10 +254,10 @@ fn row_of(
             let of = &list.sections[section];
             let mut at = left;
             let heading = of.heading().unwrap_or_default();
-            at += sheet.text(at, y, heading, room, Paint::Heading);
+            at += sheet.text(at, y, &cards::cut(heading, room), room, Paint::Heading);
             let note = list.notes[section].as_deref();
             let said = match (of.is_empty(), note) {
-                (true, note) => note.unwrap_or("none").to_string(),
+                (true, note) => note.unwrap_or("none found").to_string(),
                 (false, None) => of.count().to_string(),
                 (false, Some(note)) => format!("{}  {note}", of.count()),
             };
@@ -266,7 +266,7 @@ fn row_of(
             return;
         }
         Entry::Note(section) => {
-            let note = list.notes[section].as_deref().unwrap_or("none");
+            let note = list.notes[section].as_deref().unwrap_or("none found");
             sheet.text(left, y, &cards::cut(note, room), room, Paint::Text);
             return;
         }

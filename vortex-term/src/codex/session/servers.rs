@@ -30,11 +30,11 @@ pub fn answers(editor: &Editor, path: &Path, ask: Ask) -> bool {
 /// already started the language's servers: opening a file wouldn't help.
 pub fn no_server(editor: &Editor, started: bool, path: &Path, what: &str) -> String {
     if !editor.config().lsp.enable {
-        return format!("no server for {what}\nlanguage servers are off\n(lsp.enable)");
+        return format!("no server\nlanguage servers are off\n(lsp.enable)");
     }
     let loader = editor.syn_loader.load();
     let Some(language) = loader.language_for_filename(path) else {
-        return format!("no server for {what}\nno language for this file");
+        return format!("no server\nno language for this file");
     };
     let config = loader.language(language).config().clone();
     let lang = &config.language_id;

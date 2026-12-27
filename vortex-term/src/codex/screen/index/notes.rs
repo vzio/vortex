@@ -40,7 +40,7 @@ impl Codex {
         // why nothing answers, and what to do about it
         let no_server = |what: &str| match file {
             Some(file) => session::no_server(editor, session.servers_started, &path(file), what),
-            None => format!("no server for {what}"),
+            None => "no server".to_string(),
         };
         let callable =
             |id: NodeId| matches!(model.node(id).kind, NodeKind::Member { callable: true });
@@ -139,6 +139,10 @@ impl Codex {
                 let Some(functions) = functions() else {
                     return Some(loading);
                 };
+                // (nobody was asked anything, which isn't that nothing was found)
+                if functions.is_empty() {
+                    return Some("no functions in it".to_string());
+                }
                 let known = |function: NodeId| match kind {
                     SectionKind::Callers => model.callers_known(function),
                     _ => model.calls_answered(function),
@@ -193,14 +197,13 @@ impl Codex {
         if count == 0 {
             return None;
         }
-        let places = if count == 1 { "place" } else { "places" };
         let file = model.file_of(id).map(|file| model.path(file));
         let loading = session::loading_server(editor, file.as_deref()).is_some();
         Some(match Self::server_of_calls(editor, model, id) {
             // (it is asked again for each once it has read everything)
             Some(_) if loading => (format!("+{count} by name, not checked yet"), false),
             Some(server) => (format!("+{count} by name, unknown to {server}"), false),
-            None => (format!("By name: {count} {places}"), true),
+            None => ("By name".to_string(), true),
         })
     }
 }

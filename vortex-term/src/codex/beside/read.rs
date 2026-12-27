@@ -413,10 +413,10 @@ impl Reading<'_> {
         if small > 0 {
             let all = lines.iter().any(|line| line.number.is_some());
             let text = match (all, small) {
-                (true, 1) => "and 1 constant of one line".to_string(),
-                (true, n) => format!("and {n} constants of one line"),
-                (false, 1) => "1 constant of one line".to_string(),
-                (false, n) => format!("{n} constants of one line"),
+                (true, 1) => "and 1 more of one line".to_string(),
+                (true, n) => format!("and {n} more of one line"),
+                (false, 1) => "1 definition of one line".to_string(),
+                (false, n) => format!("{n} definitions of one line"),
             };
             lines.push(Line::said(text, Look::Dim));
         }

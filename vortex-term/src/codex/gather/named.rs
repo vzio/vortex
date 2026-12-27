@@ -4,7 +4,8 @@
 //! A server doesn't say which calls it couldn't resolve. Of the places with the name that it didn't
 //! tell of, each is asked by itself (its definition): one that leads here is one more caller, one
 //! that leads elsewhere is of something else, and one without an answer is what the page says it
-//! doesn't know. A name that so many places have that asking them all would take long says nothing
+//! doesn't know. (A method that overrides another is called where the other is: when all calls lead
+//! elsewhere the page says so, and not that there is none.) A name that so many places have that asking them all would take long says nothing
 //! of this function, and nothing is said.
 
 use std::path::{Path, PathBuf};
@@ -60,14 +61,15 @@ impl Gather {
         // its own name, where the query takes a definition for a call, and what it calls itself
         places.retain(|(path, place)| path != file || !(lines.0..=lines.1).contains(&place.0));
         let mut callers = Vec::new();
-        let mut common = false;
+        let mut unsure = None;
         if let Some(client) = client {
             places.retain(|(path, place)| !told.contains(&(path.clone(), place.0)));
             if places.len() > ASKED {
-                common = true;
+                unsure = Some("a common name".to_string());
                 places.clear();
             }
             let mut open = Vec::new();
+            let mut elsewhere = 0;
             for (path, place) in std::mem::take(&mut places) {
                 match self.leads(client, &path, place, (file, *lines), plan).await {
                     Said::Here => callers.push(Caller {
@@ -75,11 +77,15 @@ impl Gather {
                         at: place,
                         sites: vec![place],
                     }),
-                    Said::Elsewhere => {}
+                    Said::Elsewhere => elsewhere += 1,
                     Said::Nothing => open.push((path, place)),
                 }
             }
             places = open;
+            if elsewhere > 0 && told.is_empty() && callers.is_empty() {
+                let calls = if elsewhere == 1 { "calls" } else { "call" };
+                unsure = Some(format!("{elsewhere} {calls} a namesake"));
+            }
         }
         places.truncate(SHOWN);
         if !callers.is_empty() {
@@ -106,7 +112,7 @@ impl Gather {
             outside: Vec::new(),
             first: true,
             done: true,
-            error: common.then(|| "a common name".to_string()),
+            error: unsure,
         }));
         Some(())
     }

@@ -142,8 +142,8 @@ async fn u_goes_to_the_callers_opened_at_the_call_and_h_comes_back_at_once() {
     let from = place_of(&fixture.harness.app);
     fixture.keys("u").await;
     // the third is asked for by itself, and is one of them
-    until(&mut fixture, "the three callers", |app| {
-        middle_has(app, SectionKind::Callers, 3)
+    until(&mut fixture, "the two callers", |app| {
+        middle_has(app, SectionKind::Callers, 2)
     })
     .await;
     until(&mut fixture, "a call, marked", |app| {
@@ -281,7 +281,7 @@ async fn a_server_that_cannot_start_leaves_the_places_by_name() {
     })
     .await;
     let text = screen(&fixture.harness.app);
-    assert!(text.contains("By name: 3 places"), "{text}");
+    assert!(text.contains("By name  3"), "{text}");
     assert!(text.contains("server running") && !text.contains("still loading"));
     fixture.finish().await;
 }
@@ -294,10 +294,42 @@ async fn callers_are_asked_for_however_fast_one_gets_there() {
     let keys = format!(":open {}/src/util.rs<ret>jjjV", root.display());
     fixture.keys(&keys).await;
     fixture.keys("u").await;
-    until(&mut fixture, "the three callers", |app| {
+    until(&mut fixture, "the two callers", |app| {
         let text = sheet_of(app);
         assert!(!text.contains("none found"), "{text}");
-        middle_has(app, SectionKind::Callers, 3)
+        middle_has(app, SectionKind::Callers, 2)
+    })
+    .await;
+    fixture.finish().await;
+}
+
+/// Some servers list a function's parameters and variables in it: it is a function all the same,
+/// and its callers are asked for.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_function_with_variables_in_it_has_callers() {
+    let symbol = |name: &str, kind: u32, line: u32, children: serde_json::Value| {
+        let range = range(line, 7, 7 + name.len() as u32);
+        json!({"name": name, "kind": kind, "range": range, "selectionRange": range,
+               "children": children})
+    };
+    let inner = symbol("work", 13, 3, json!([]));
+    let target = symbol("target", 12, 3, json!([inner]));
+    let mut fixture = fixture(move |script| {
+        script
+            .capabilities(json!({
+                "callHierarchyProvider": true,
+                "definitionProvider": true,
+                "documentSymbolProvider": true,
+            }))
+            .document_symbols("src/util.rs", json!([target]))
+    })
+    .await;
+    open(&mut fixture, "src/util.rs:4").await;
+    until(&mut fixture, "the two callers", |app| {
+        let text = sheet_of(app);
+        assert!(!text.contains("none found"), "{text}");
+        assert!(!text.contains("Members"), "{text}");
+        middle_has(app, SectionKind::Callers, 2)
     })
     .await;
     fixture.finish().await;

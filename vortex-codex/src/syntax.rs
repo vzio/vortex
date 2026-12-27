@@ -239,6 +239,15 @@ impl Sites {
     /// Says of `symbols`, a server's or the query's own definitions, what the query says of the
     /// names at their positions.
     pub fn mark(&self, symbols: &mut [Symbol]) {
+        // a name that a function was given to is a function, whatever a server calls it
+        let mut functions = Vec::new();
+        crate::lsp::collect_callables(&self.definitions, &mut functions);
+        let functions: std::collections::HashSet<_> =
+            functions.iter().map(|function| function.name_at).collect();
+        each(symbols, &|symbol| {
+            symbol.callable |= functions.contains(&symbol.name_at);
+        });
+        crate::lsp::settle_functions(symbols);
         each(symbols, &|symbol| {
             symbol.test = self.test_names.contains(&symbol.name_at);
         });
