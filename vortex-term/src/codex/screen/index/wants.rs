@@ -51,12 +51,11 @@ impl Codex {
     pub(super) fn index_wants(&self, map: &Map, model: &Model) -> Wants {
         let is_code = |id: NodeId| matches!(model.node(id).kind, NodeKind::File { code: true, .. });
         let focus = self.place.focus;
-        let mut wants = Wants::default();
-        wants.symbols = model
-            .file_of(focus)
-            .filter(|&id| is_code(id))
-            .into_iter()
-            .collect();
+        let file = model.file_of(focus).filter(|&id| is_code(id));
+        let mut wants = Wants {
+            symbols: file.into_iter().collect(),
+            ..Wants::default()
+        };
         // (a type that the map doesn't have yet is asked about with the next one)
         let functions = Self::functions_of(map, model, focus).unwrap_or_default();
         let mut told = functions.clone();

@@ -388,7 +388,7 @@ impl Reading<'_> {
                 lines,
                 digits: all.digits,
                 name: None,
-                at: Some(0).filter(|_| before > 0),
+                at: (before > 0).then_some(0),
             };
         }
         let of = self.lines(&source, shown, &[], None);
