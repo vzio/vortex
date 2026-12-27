@@ -14,10 +14,7 @@ use crate::codex::session::{self, Session};
 /// What an empty section of a file's imports says when its server resolved only some of them.
 fn unresolved(node: &Node) -> Option<String> {
     match node.incomplete {
-        Some(Incomplete::Unresolved { sites }) => {
-            let s = if sites == 1 { "" } else { "s" };
-            Some(format!("{sites} site{s} not resolved"))
-        }
+        Some(Incomplete::Unresolved { sites }) => Some(format!("{sites} not resolved")),
         _ => None,
     }
 }

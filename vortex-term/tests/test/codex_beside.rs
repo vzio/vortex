@@ -395,3 +395,17 @@ async fn the_page_stays_when_the_server_tells_it_again() {
     .await;
     fixture.finish().await;
 }
+
+/// The imports of a file are often known before what it defines, which comes first all the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_cursor_waits_for_what_a_file_defines() {
+    let mut fixture = fixture(|script| script.delay("textDocument/documentSymbol", 400)).await;
+    open(&mut fixture, "src/lib.rs").await;
+    until(&mut fixture, "on what it defines", |app| {
+        let (_, cursor) = place_of(app).unwrap();
+        assert!(!cursor.starts_with("src/util.rs"), "{cursor}");
+        cursor.starts_with("src/lib.rs > ")
+    })
+    .await;
+    fixture.finish().await;
+}

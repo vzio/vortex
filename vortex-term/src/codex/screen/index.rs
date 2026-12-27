@@ -33,7 +33,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use vortex_codex::lsp::Ask;
-use vortex_codex::model::{Model, NodeId};
+use vortex_codex::model::{Load, Model, NodeId, NodeKind};
 use vortex_codex_layout::index::{self as layout, Index, IndexView};
 use vortex_codex_layout::sections::{self, Section, SectionKind, Text};
 use vortex_codex_layout::{describe, Graph, Kind, NodeId as GraphId};
@@ -264,7 +264,10 @@ impl Codex {
             view.cursor = Some((self.place.section, cursor));
             view.scroll = self.scroll;
             view.on_folio = on_folio.clone();
-            view.waits = self.want_section.is_some() && cursor == focus;
+            // (what a file defines comes first in its list, and often after its imports are known)
+            view.waits = cursor == focus
+                && (self.want_section.is_some()
+                    || Self::defines_later(map, model, self.place, behind));
             view.named = Self::named_row(editor, model, self.place.focus).map(|(title, open)| {
                 let open = open || self.named_open == Some(self.place.focus);
                 (focus, title, open)
@@ -443,6 +446,25 @@ impl Codex {
             session.want(session::Owner::Index, editor, wants);
         }
         Some(info)
+    }
+
+    /// Whether what the focused file defines isn't known yet, or not to this map.
+    fn defines_later(map: &Map, model: &Model, place: Place, behind: u64) -> bool {
+        let file = place.focus;
+        if place.cursor != file
+            || !matches!(model.node(file).kind, NodeKind::File { code: true, .. })
+        {
+            return false;
+        }
+        match model.state(file).map(|state| &state.symbols) {
+            Some(Load::Ready { .. }) if behind > 0 => {
+                let mut symbols = model.node(file).children.iter();
+                !symbols.any(|id| map.to_graph.contains_key(id))
+            }
+            Some(Load::Ready { .. }) => false,
+            Some(Load::Failed(_)) => false,
+            _ => true,
+        }
     }
 
     /// The middle column's order holds from now on (as drawn). Outside the session.
