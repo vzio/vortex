@@ -32,18 +32,16 @@ fn names(graph: &Graph, ids: &[NodeId]) -> Vec<String> {
 }
 
 #[test]
-fn texts_follow_a_nodes_sections_and_take_the_cursor_with_their_outline() {
+fn texts_follow_a_nodes_sections_and_take_the_cursor() {
     let graph = files(3);
     let facts = Facts::new(&graph);
-    let mut view = IndexView::new(Graph::ROOT, 100, 30);
+    let mut view = IndexView::new(Graph::ROOT, 160, 30);
     let documents = vec![
         Text::new("Auth flow", "2 diagrams · 1 snippet"),
         Text::new("Notes", "text only"),
     ];
-    view.texts.push((
-        Graph::ROOT,
-        Section::of_texts(SectionKind::Folios, documents),
-    ));
+    let folios = Section::of_texts(SectionKind::Folios, documents);
+    view.texts.push((Graph::ROOT, folios));
     let src = graph.find("src").unwrap();
     view.in_folios.push((src, 2));
     let drawn = index(&graph, &facts, &view);
@@ -52,19 +50,21 @@ fn texts_follow_a_nodes_sections_and_take_the_cursor_with_their_outline() {
     assert_eq!(kinds, [SectionKind::Children, SectionKind::Folios]);
     assert_eq!(middle.sections[0].label(src), Some("in 2 folios"));
     let text = drawn.sheet.to_text();
-    assert!(text.contains("Folios (2)"), "{text}");
-    assert!(text.contains("Auth flow"), "{text}");
-    // the cursor on the second document: no node under it, its outline on the right
+    for said in [
+        "src/",
+        "in 2 folios 1",
+        "Folios  2",
+        "Auth flow",
+        "text only 2",
+    ] {
+        assert!(text.contains(said), "{said}:\n{text}");
+    }
     view.text_cursor = Some((1, 1));
-    view.outline = vec![Text::new("# Notes", "")];
     let drawn = index(&graph, &facts, &view);
     let middle = drawn.middle().unwrap();
-    let (section, at, marked) = middle.text(middle.marked.unwrap()).unwrap();
-    assert_eq!((section, at, marked.title.as_str()), (1, 1, "Notes"));
-    assert_eq!(drawn.hovered(), None);
-    let right = drawn.column(Role::Right).unwrap();
-    assert_eq!(right.sections[0].kind, SectionKind::Outline);
-    assert!(drawn.sheet.to_text().contains("# Notes"));
+    let (_, index, text) = middle.text(middle.marked.unwrap()).unwrap();
+    assert_eq!((index, text.title.as_str()), (1, "Notes"));
+    assert_eq!(middle.marked_item(), None);
 }
 
 #[test]
@@ -100,30 +100,6 @@ fn the_items_on_the_folio_are_marked() {
             "{x},{y} outside {rect:?}"
         );
         assert_eq!(drawn.sheet.get(x, y).ch, plain.sheet.get(x, y).ch);
-    }
-}
-
-#[test]
-fn numbers_are_padded_to_the_section() {
-    assert_eq!((digits(4), number(0, digits(4))), (1, "1".to_string()));
-    assert_eq!(number(6, digits(250)), "007");
-    assert_eq!(number(249, digits(250)), "250");
-    assert_eq!(number(9, digits(10)), "10");
-}
-
-#[test]
-fn the_tier_is_the_richest_that_fits_and_one_per_column() {
-    for (count, tier) in [(4, Tier::Full), (12, Tier::Compact), (250, Tier::Block)] {
-        let graph = files(count);
-        let drawn = draw(&graph, "src", 160, 44);
-        let column = drawn.middle().unwrap();
-        assert_eq!(column.sections[0].items.len(), count);
-        assert_eq!(column.tier, tier, "{count} items");
-        let heights: Vec<i32> = column.rects.iter().map(|rect| rect.h).collect();
-        assert!(
-            heights.windows(2).all(|pair| pair[0] == pair[1]),
-            "{heights:?}"
-        );
     }
 }
 
@@ -164,81 +140,6 @@ fn import_sites_and_importers_weigh_too() {
 }
 
 #[test]
-fn three_columns_the_breadcrumbs_the_current_level_and_below_the_cursor() {
-    let mut graph = Graph::new("demo");
-    graph.file("src/ui/widgets/view.rs", 100);
-    let file = graph.file("src/ui/widgets/editor_component.rs", 300);
-    graph.symbol(file, Kind::Member, "render", 30);
-    graph.file("src/main.rs", 50);
-    let drawn = draw(&graph, "src/ui/widgets", 200, 40);
-    let roles: Vec<(Role, String)> = drawn
-        .columns
-        .iter()
-        .map(|column| (column.role, graph.path(column.parent)))
-        .collect();
-    assert_eq!(
-        roles,
-        [
-            (Role::Crumbs, "src/ui/widgets".to_string()),
-            (Role::Middle, "src/ui/widgets".to_string()),
-            (
-                Role::Right,
-                "src/ui/widgets/editor_component.rs".to_string()
-            ),
-        ]
-    );
-    // every ancestor, the root first, the focus marked, whole names
-    let crumbs = drawn.column(Role::Crumbs).unwrap();
-    assert_eq!(
-        names(&graph, &crumbs.sections[0].items),
-        ["demo", "src", "ui", "widgets"]
-    );
-    assert_eq!(crumbs.marked, Some(3));
-    let text = drawn.sheet.to_text();
-    for line in ["■ demo", "■ src/", "■ ui/", "■ widgets/"] {
-        assert!(text.contains(line), "{line}\n{text}");
-    }
-    // a file's right column: its symbols, then imports, importers, dependencies and the
-    // files changing with it, each with a heading
-    let right = drawn.column(Role::Right).unwrap();
-    let kinds: Vec<SectionKind> = right.sections.iter().map(|section| section.kind).collect();
-    assert_eq!(
-        kinds,
-        [
-            SectionKind::Symbols,
-            SectionKind::Imports,
-            SectionKind::ImportedBy,
-            SectionKind::Dependencies,
-            SectionKind::ChangesWith,
-        ]
-    );
-    assert!(text.contains("Symbols (1)"), "{text}");
-    assert!(text.contains("Imported by"), "{text}");
-    assert!(text.contains("none"), "{text}");
-    // exactly three columns, however deep
-    assert_eq!(drawn.columns.len(), 3);
-}
-
-#[test]
-fn the_breadcrumbs_keep_whole_names_however_deep() {
-    let mut graph = Graph::new("demo");
-    let deep = "a_long_folder_name/second_level/third/fourth/fifth/sixth/seventh";
-    graph.file(&format!("{deep}/leaf.rs"), 10);
-    let drawn = draw(&graph, deep, 200, 40);
-    let crumbs = drawn.column(Role::Crumbs).unwrap();
-    assert_eq!(crumbs.sections[0].items.len(), 8);
-    let text = drawn.sheet.to_text();
-    assert!(text.contains("■ a_long_folder_name/"), "{text}");
-    assert!(text.contains("■ seventh/"), "{text}");
-    // on a short screen: the root, then the nearest
-    let short = draw(&graph, deep, 200, 5);
-    let text = short.sheet.to_text();
-    assert!(text.contains("■ demo"), "{text}");
-    assert!(text.contains("..."), "{text}");
-    assert!(text.contains("■ seventh/"), "{text}");
-}
-
-#[test]
 fn a_function_lists_its_callers_and_callees_numbered_each() {
     let mut graph = Graph::new("demo");
     let a = graph.file("src/auth/login.rs", 100);
@@ -254,62 +155,122 @@ fn a_function_lists_its_callers_and_callees_numbered_each() {
     graph.edge(serve, check, EdgeKind::Calls, 1, false);
     graph.edge(check, hash, EdgeKind::Calls, 1, false);
     let facts = Facts::new(&graph);
-    // the cursor on check, in the file's symbols: the right column is its calls
-    let mut view = IndexView::new(a, 200, 40);
-    view.cursor = Some((0, check));
-    let drawn = index(&graph, &facts, &view);
-    let right = drawn.column(Role::Right).unwrap();
-    assert_eq!(right.sections[0].kind, SectionKind::Callers);
-    assert_eq!(names(&graph, &right.sections[0].items), ["serve", "run"]);
-    assert_eq!(names(&graph, &right.sections[1].items), ["hash"]);
-    // into check: the middle column is its callers and callees, each numbered from 1
-    let mut view = IndexView::new(check, 200, 40);
+    let mut view = IndexView::new(check, 160, 40);
     view.cursor = Some((1, hash));
     let drawn = index(&graph, &facts, &view);
     let middle = drawn.middle().unwrap();
     assert_eq!(middle.marked_item(), Some((1, hash)));
-    assert_eq!(middle.number(1, 0), "1");
+    assert_eq!(names(&graph, &middle.sections[0].items), ["serve", "run"]);
     let text = drawn.sheet.to_text();
-    assert!(text.contains("Callers (2)"), "{text}");
-    assert!(text.contains("Callees (1)"), "{text}");
-    // a relation's entry says where it lives
-    assert!(text.contains(".../src/main.rs"), "{text}");
+    // a relation's entry says where it lives, and each section is numbered from 1
+    let rows = [
+        "Callers  2",
+        ".../src/main.rs 1",
+        "Callees  1",
+        "auth/login.rs 1",
+    ];
+    for said in rows {
+        assert!(text.contains(said), "{said}:\n{text}");
+    }
 }
 
 #[test]
-fn the_minimap_takes_the_rest_when_it_is_enough() {
+fn the_path_the_list_and_the_room_beside_share_the_width() {
+    assert_eq!(columns(200), (16, 56, 128));
+    assert_eq!(columns(120), (16, 36, 68));
+    assert_eq!(columns(80), (0, 28, 52));
+    // with little room, the list has it all
+    assert_eq!(columns(50), (0, 50, 0));
     let graph = files(4);
-    let facts = Facts::new(&graph);
-    let src = graph.find("src").unwrap();
-    let mut view = IndexView::new(src, 200, 40);
-    view.minimap = true;
-    let wide = index(&graph, &facts, &view);
-    let room = wide.minimap.expect("room for the minimap");
-    assert!(room.w as usize >= MINIMAP_MIN);
-    assert_eq!(room.right() as usize, 200);
-    // the separator just before it
-    let separator = wide.sheet.get(room.x as usize - 1, 0);
-    assert_eq!((separator.ch, separator.paint), ('│', Paint::Separator));
-    // too narrow: no minimap
-    view.width = 90;
-    assert!(index(&graph, &facts, &view).minimap.is_none());
-    // not wanted: none
-    view.width = 200;
-    view.minimap = false;
-    assert!(index(&graph, &facts, &view).minimap.is_none());
+    let drawn = draw(&graph, "src", 120, 20);
+    assert_eq!(drawn.beside, Some(Rect::new(52, 0, 68, 20)));
+    let path = drawn.column(Role::Crumbs).unwrap();
+    assert_eq!(path.marked, Some(1));
+    let text = drawn.sheet.to_text();
+    assert!(text.starts_with(" demo            f000.rs"), "{text}");
+    assert!(text.contains("\n  src/           f001.rs"), "{text}");
+    let narrow = draw(&graph, "src", 80, 20);
+    assert!(narrow.column(Role::Crumbs).is_none());
 }
 
 #[test]
-fn the_middle_column_flows_into_sub_columns_and_numbers_go_on() {
-    let graph = files(80);
-    let drawn = draw(&graph, "src", 200, 30);
-    let column = drawn.middle().unwrap();
-    assert!(column.sub_columns >= 3, "{}", column.sub_columns);
-    assert_eq!(column.shown, 0..80, "all shown, no scrolling");
+fn a_row_is_its_name_then_a_fact_then_its_number() {
+    let graph = files(12);
+    let drawn = draw(&graph, "src", 80, 20);
     let text = drawn.sheet.to_text();
-    assert!(text.contains("01 ■ f000.rs"), "{text}");
-    assert!(text.contains("80 ■ f079.rs"), "{text}");
-    assert!(!text.contains(" more"), "{text}");
+    let mut rows = text.lines();
+    assert_eq!(rows.next().unwrap(), " f000.rs         120 loc  1");
+    assert_eq!(rows.nth(9).unwrap(), " f010.rs          20 loc 11");
+    // a name that needs the room has it, and keeps its number
+    let mut graph = files(1);
+    graph.file("src/a_file_with_a_long_name_here.rs", 900);
+    let text = draw(&graph, "src", 80, 20).sheet.to_text();
+    let row = text.lines().next().unwrap();
+    assert_eq!(row, " a_file_with_a_long_name~ 1");
+}
+
+#[test]
+fn a_long_path_keeps_the_repository_and_the_nearest() {
+    let mut graph = Graph::new("demo");
+    let folders: Vec<String> = (0..12).map(|n| format!("folder{n:02}")).collect();
+    let file = graph.file(&format!("{}/a.rs", folders.join("/")), 10);
+    let facts = Facts::new(&graph);
+    let text = index(&graph, &facts, &IndexView::new(file, 120, 8))
+        .sheet
+        .to_text();
+    let path: Vec<&str> = text
+        .lines()
+        .map(|line| line.get(..16).unwrap_or(line).trim())
+        .collect();
+    assert_eq!(path[..3], ["demo", "...", "folder07/"], "{text}");
+    assert_eq!(path[7], "a.rs", "{text}");
+}
+
+#[test]
+fn an_empty_section_is_one_row_or_none() {
+    let mut graph = files(1);
+    let file = graph.find("src/f000.rs").unwrap();
+    let alone = graph.symbol(file, Kind::Member, "alone", 10);
+    graph.set_callable(alone, true);
+    let facts = Facts::new(&graph);
+    let mut view = IndexView::new(alone, 120, 20);
+    view.absent = vec![(alone, SectionKind::References)];
+    let text = index(&graph, &facts, &view).sheet.to_text();
+    assert!(text.contains("Callers  none"), "{text}");
+    assert!(!text.contains("Callees"), "{text}");
+    // what loads says so, all under each other
+    view.notes = vec![
+        (alone, SectionKind::Callers, "loading...".into()),
+        (
+            alone,
+            SectionKind::Callees,
+            "no server\nsee the docs".into(),
+        ),
+    ];
+    let drawn = index(&graph, &facts, &view);
+    let entries = &drawn.middle().unwrap().entries;
+    assert_eq!(entries[..2], [Entry::Heading(0), Entry::Heading(1)]);
+    let text = drawn.sheet.to_text();
+    assert!(text.contains("Callers  loading..."), "{text}");
+    assert!(text.contains("Callees  no server: see the docs"), "{text}");
+}
+
+#[test]
+fn constants_of_one_line_come_after_what_does_something() {
+    use crate::graph::SymbolKind;
+    let mut graph = files(0);
+    let file = graph.file("src/jv.c", 900);
+    let mut add = |name: &str, lines: u32, what: SymbolKind| {
+        let id = graph.symbol(file, Kind::Member, name, lines);
+        graph.set_what(id, what);
+        graph.set_callable(id, what == SymbolKind::Function);
+    };
+    add("DEAD_KEY", 1, SymbolKind::Macro);
+    add("table", 40, SymbolKind::Variable);
+    add("jv_free", 30, SymbolKind::Function);
+    add("jv_true", 1, SymbolKind::Function);
+    let order = names(&graph, &order(&graph, &Facts::new(&graph), file));
+    assert_eq!(order, ["table", "jv_free", "jv_true", "DEAD_KEY"]);
 }
 
 #[test]
@@ -317,17 +278,15 @@ fn a_column_without_room_scrolls_with_arrows_and_its_position() {
     let graph = files(250);
     let facts = Facts::new(&graph);
     let src = graph.find("src").unwrap();
-    // one sub-column of blocks
     let mut view = IndexView::new(src, 70, 24);
     let items = order(&graph, &facts, src);
     view.cursor = Some((0, items[120]));
     let drawn = index(&graph, &facts, &view);
     let column = drawn.middle().unwrap();
-    assert_eq!(column.tier, Tier::Block);
     assert!(column.shown.contains(&120));
     let text = drawn.sheet.to_text();
     assert!(
-        text.contains(&format!("^ {} more", column.shown.start)),
+        text.contains(&format!("^ {}  v ", column.shown.start)),
         "{text}"
     );
     assert!(text.contains("121 / 250"), "{text}");
@@ -367,12 +326,12 @@ fn the_empty_sections_below_the_last_item_come_into_sight_with_it() {
 
 #[test]
 fn keep_visible_moves_as_little_as_it_can() {
-    assert_eq!(keep_visible(0, Some(5), 10, 1, 100), 0);
-    assert_eq!(keep_visible(0, Some(10), 10, 1, 100), 1);
-    assert_eq!(keep_visible(50, Some(10), 10, 1, 100), 10);
-    assert_eq!(keep_visible(95, Some(99), 10, 1, 100), 90);
-    assert_eq!(keep_visible(0, Some(30), 30, 10, 100), 10);
-    assert_eq!(keep_visible(0, None, 30, 10, 20), 0);
+    assert_eq!(keep_visible(0, Some(5), 10, 100), 0);
+    assert_eq!(keep_visible(0, Some(10), 10, 100), 1);
+    assert_eq!(keep_visible(50, Some(10), 10, 100), 10);
+    assert_eq!(keep_visible(95, Some(99), 10, 100), 90);
+    assert_eq!(keep_visible(0, Some(30), 30, 100), 1);
+    assert_eq!(keep_visible(0, None, 30, 20), 0);
 }
 
 #[test]
@@ -406,40 +365,7 @@ fn the_columns_draw_no_connections() {
 }
 
 #[test]
-fn full_and_compact_cards_carry_their_number_and_name_on_their_border() {
-    let graph = files(4);
-    let text = draw(&graph, "src", 120, 40).sheet.to_text();
-    assert!(text.contains("┌ 1 f000.rs ─"), "{text}");
-    assert!(text.contains("├ 2 f001.rs ─"), "{text}");
-    assert!(text.contains("│ 40 loc"), "{text}");
-    let graph = files(12);
-    let text = draw(&graph, "src", 120, 40).sheet.to_text();
-    assert!(text.contains("┌ 01 f000.rs ─"), "{text}");
-}
-
-#[test]
-fn a_reference_keeps_whole_segments_and_its_label_in_a_narrow_card() {
-    let place = ".../server/http/api.rs";
-    let label = "2 times";
-    assert_eq!(
-        joined_cut(place, label, 40),
-        ".../server/http/api.rs, 2 times"
-    );
-    assert_eq!(joined_cut(place, label, 26), ".../http/api.rs, 2 times");
-    assert_eq!(joined_cut(place, label, 19), ".../api.rs, 2 times");
-    // no room for `.../`: the name alone, never `.../api.~`
-    assert_eq!(joined_cut(place, label, 18), "api.rs, 2 times");
-    // from the name alone and the label up, a name is never cut
-    for room in 15..40 {
-        let text = joined_cut(place, label, room);
-        assert!(text.chars().count() <= room, "{text}");
-        assert!(!text.contains("api.~"), "{text}");
-        assert!(text.ends_with(label), "{room}: {text}");
-    }
-}
-
-#[test]
-fn an_entry_a_package_offers_has_its_signature_and_its_documentation_on_the_card() {
+fn an_entry_a_package_offers_has_its_signature_and_its_documentation() {
     use crate::graph::{Offered, SymbolKind};
     let mut graph = files(1);
     let tokio = graph.dependency("tokio");
@@ -452,17 +378,13 @@ fn an_entry_a_package_offers_has_its_signature_and_its_documentation_on_the_card
     let spawn = graph.offer(tokio, None, Kind::Member, "spawn", offered);
     graph.set_callable(spawn, true);
     let facts = Facts::new(&graph);
-    let text = |height| {
-        let view = IndexView::new(tokio, 100, height);
-        index(&graph, &facts, &view).sheet.to_text()
-    };
-    let full = text(30);
-    assert!(full.contains("Available (1)"), "{full}");
-    for line in ["1 spawn()", "used", "fn spawn(F)", "Spawns a task."] {
-        assert!(full.contains(line), "{line}:\n{full}");
-    }
-    let block = text(6);
-    assert!(block.contains("spawn() - used, fn spawn(F)"), "{block}");
+    let view = IndexView::new(tokio, 100, 30);
+    let text = index(&graph, &facts, &view).sheet.to_text();
+    assert!(text.contains("Available  1"), "{text}");
+    assert!(text.contains("spawn()"), "{text}");
+    assert!(text.contains("used 1"), "{text}");
+    let said = offered_lines(&graph, spawn);
+    assert_eq!(said, ["fn spawn(F)", "Spawns a task."]);
 }
 
 #[test]
@@ -479,7 +401,6 @@ fn what_stands_aside_comes_last_and_faded_and_keeps_its_number() {
     assert_eq!(order[3..], ["big", "small.rs"]);
     let drawn = index(&graph, &facts, &IndexView::new(src, 160, 44));
     let column = drawn.middle().unwrap();
-    assert_eq!(column.number(0, 3), "4");
     for entry in column.shown.clone() {
         let (Some((_, id)), Some(rect)) = (column.item(entry), column.rect(entry)) else {
             continue;

@@ -103,6 +103,18 @@ impl SectionKind {
         )
     }
 
+    /// Whether having none says something (that no file imports this one), so that its heading shows
+    /// then too.
+    pub fn says_none(self) -> bool {
+        matches!(
+            self,
+            SectionKind::Children
+                | SectionKind::Callers
+                | SectionKind::ImportedBy
+                | SectionKind::References
+        )
+    }
+
     /// The word for its entries, for `+12 callers`.
     pub fn noun(self) -> &'static str {
         match self {

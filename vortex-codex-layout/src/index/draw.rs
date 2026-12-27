@@ -1,188 +1,71 @@
-//! Drawing the Index: the columns placed on a sheet.
+//! Drawing the Index: the path and the list placed on a sheet.
 
-use crate::cards::{self, Facts, BLIP};
+use crate::cards::{self, Facts};
 use crate::graph::{Graph, Kind, NodeId};
 use crate::layout::Rect;
-use crate::sections::{Section, SectionKind, Text};
+use crate::sections::{Section, SectionKind};
 
 use super::{
-    block_text, compact_text, crumbs_draft, crumbs_need, digits, draft, fit, full_text,
-    heading_text, joined_cut, keep_visible, need, number, one_line, plan, text_draft, tier_of,
-    Column, Draft, Entry, Index, IndexView, Paint, Plan, Role, Sheet, Tier, CRUMBS_WIDTH, GAP,
-    MIDDLE_WIDTH, MINIMAP_MIN, RIGHT_WIDTH,
+    columns, digits, draft, fact, joined_cut, keep_visible, Column, Draft, Entry, Index, IndexView,
+    Paint, Role, Sheet,
 };
 
 /// Draws the Index of `view`.
 pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
     let (width, height) = (view.width, view.height);
     let mut sheet = Sheet::new(width, height);
-
-    // the current level, its cursor, what is below the cursor
-    let mut middle = draft(
-        graph,
-        facts,
-        view,
-        Role::Middle,
-        view.focus,
-        view.order.as_deref(),
-    );
-    let at = |section: usize, id: NodeId| {
-        middle.entries.iter().position(|entry| {
-            matches!(entry, Entry::Item(s, i) if *s == section && middle.sections[*s].items.get(*i) == Some(&id))
-        })
-    };
-    let on_text = view
-        .text_cursor
-        .filter(|&(section, index)| {
-            middle
-                .sections
-                .get(section)
-                .is_some_and(|s| s.text(index).is_some())
-        })
-        .and_then(|(section, index)| {
-            middle
-                .entries
-                .iter()
-                .position(|entry| *entry == Entry::Item(section, index))
-        });
-    middle.marked = on_text.or_else(|| {
-        view.cursor
-            .and_then(|(section, id)| {
-                // the cursor's node in its section, else anywhere (it moved between sections)
-                at(section, id)
-                    .or_else(|| (0..middle.sections.len()).find_map(|section| at(section, id)))
-            })
-            .or_else(|| {
-                // the cursor's section's first item (the cursor waits on the focus), else the first
-                let section = view.cursor.map_or(0, |(section, _)| section);
-                let first_in = |wanted: Option<usize>| {
-                    middle.entries.iter().position(|entry| match entry {
-                        Entry::Item(section, _) => wanted.is_none_or(|wanted| *section == wanted),
-                        _ => false,
-                    })
-                };
-                first_in(Some(section)).or_else(|| first_in(None))
-            })
-    });
-    let cursor = middle.marked.and_then(|entry| match middle.entries[entry] {
-        Entry::Item(section, index) => middle.sections[section].items.get(index).copied(),
-        _ => None,
-    });
-    let right = match cursor {
-        Some(cursor) => Some(draft(graph, facts, view, Role::Right, cursor, None)),
-        // a text: what is below it
-        None if on_text.is_some() && !view.outline.is_empty() => {
-            let outline = Section::of_texts(SectionKind::Outline, view.outline.clone());
-            Some(text_draft(
-                graph,
-                facts,
-                view,
-                Role::Right,
-                view.focus,
-                vec![outline],
-            ))
-        }
-        None => None,
-    };
-    let crumbs = crumbs_draft(graph, view.focus);
-
-    // the widths: each column its need; the minimap the rest when it is enough, less what the
-    // middle column's sub-columns take of it
-    let middle_tier = tier_of(&middle, height);
-    let right_tier = right.as_ref().map(|right| tier_of(right, height));
-    let clamp = |need: usize, (least, most): (usize, usize)| need.clamp(least, most);
-    let (crumbs_width, mut middle_width, mut right_width) = fit(
-        width,
-        clamp(crumbs_need(graph, &crumbs), CRUMBS_WIDTH),
-        clamp(need(graph, facts, &middle, middle_tier), MIDDLE_WIDTH),
-        right
-            .as_ref()
-            .zip(right_tier)
-            .map(|(right, tier)| clamp(need(graph, facts, right, tier), RIGHT_WIDTH)),
-    );
-    let used =
-        crumbs_width.map_or(0, |c| c + GAP) + middle_width + right_width.map_or(0, |r| r + GAP);
-    let mut rest = width.saturating_sub(used);
-    let minimap = view.minimap && rest >= MINIMAP_MIN + GAP;
-    let reserve = if minimap { MINIMAP_MIN + GAP } else { 0 };
-    let most = 1 + (rest - reserve) / (middle_width + GAP);
-    let middle_plan = plan(&middle, middle_tier, height, most);
-    rest -= (middle_plan.sub_columns - 1) * (middle_width + GAP);
-    if !minimap {
-        // without the minimap, what is left widens the columns
-        if middle_plan.sub_columns == 1 {
-            let wider = rest.min(MIDDLE_WIDTH.1.saturating_sub(middle_width));
-            middle_width += wider;
-            rest -= wider;
-        }
-        if let Some(right_width) = right_width.as_mut() {
-            let wider = rest.min(RIGHT_WIDTH.1.saturating_sub(*right_width));
-            *right_width += wider;
-        }
+    let mut list = draft(graph, facts, view, view.focus, view.order.as_deref());
+    list.marked = marked(&list, view);
+    let (path, list_width, beside) = columns(width);
+    let mut drawn = Vec::new();
+    if path > 0 {
+        drawn.push(place_path(&mut sheet, graph, view.focus, path));
     }
-
-    let mut columns = Vec::new();
-    let mut x = 0;
-    if let Some(crumbs_width) = crumbs_width {
-        columns.push(place_crumbs(&mut sheet, graph, crumbs, crumbs_width));
-        x += crumbs_width + GAP;
-    }
-    let sub_columns = middle_plan.sub_columns;
-    columns.push(place(
-        &mut sheet,
-        graph,
-        facts,
-        middle,
-        middle_plan,
-        x,
-        middle_width,
-        view.scroll,
-    ));
-    x += sub_columns * (middle_width + GAP) - GAP;
-    if let (Some(right), Some(tier), Some(right_width)) = (right, right_tier, right_width) {
-        let plan = plan(&right, tier, height, 1);
-        columns.push(place(
-            &mut sheet,
-            graph,
-            facts,
-            right,
-            plan,
-            x + GAP,
-            right_width,
-            0,
-        ));
-        x += GAP + right_width;
-    }
-    let minimap = minimap.then(|| {
-        // the separator, then the minimap to the right edge
-        let separator = x + GAP;
-        for y in 0..height {
-            sheet.put(separator, y, '│', Paint::Separator);
-        }
-        let left = separator + 1;
-        Rect::new(
-            left as i32,
-            0,
-            width.saturating_sub(left) as i32,
-            height as i32,
-        )
-    });
+    drawn.push(place_list(&mut sheet, graph, list, path, list_width, view));
     let aside = |id: NodeId| facts.standing.is_aside(id).then_some(Paint::Aside);
-    repaint(&mut sheet, &columns, &[Paint::Name, Paint::Folder], aside);
-    let names = [Paint::Name, Paint::Folder, Paint::Aside, Paint::Mark];
-    let on_folio = |id: NodeId| view.on_folio.contains(&id).then_some(Paint::Folio);
+    repaint(&mut sheet, &drawn, &[Paint::Name, Paint::Folder], aside);
     if !view.on_folio.is_empty() {
-        repaint(&mut sheet, &columns, &names, on_folio);
+        let names = [Paint::Name, Paint::Folder, Paint::Aside];
+        let on_folio = |id: NodeId| view.on_folio.contains(&id).then_some(Paint::Folio);
+        repaint(&mut sheet, &drawn, &names, on_folio);
     }
+    let x = path + list_width;
+    let room = Rect::new(x as i32, 0, beside as i32, height as i32);
     Index {
         sheet,
-        columns,
-        minimap,
+        columns: drawn,
+        beside: (beside > 0).then_some(room),
     }
 }
 
-/// Paints the cells of `from` in the rows of the items that `paint` has a paint for. The path in the
-/// breadcrumbs is left alone, but for the Folio's.
+/// The entry the cursor is on: a text, the cursor's node in its section, else anywhere (it moved
+/// between sections), else the first item of its section (the cursor waits on the focus), else the
+/// first of all.
+fn marked(list: &Draft, view: &IndexView) -> Option<usize> {
+    let position = |is: &dyn Fn(usize, usize) -> bool| {
+        list.entries
+            .iter()
+            .position(|entry| matches!(entry, Entry::Item(s, i) if is(*s, *i)))
+    };
+    if let Some((section, index)) = view.text_cursor {
+        let text = list.sections.get(section).and_then(|s| s.text(index));
+        if text.is_some() {
+            return position(&|s, i| (s, i) == (section, index));
+        }
+    }
+    let section = view.cursor.map_or(0, |(section, _)| section);
+    let holds = |s: usize, i: usize| {
+        view.cursor
+            .is_some_and(|(_, id)| list.sections[s].items.get(i) == Some(&id))
+    };
+    position(&|s, i| s == section && holds(s, i))
+        .or_else(|| position(&holds))
+        .or_else(|| position(&|s, _| s == section))
+        .or_else(|| position(&|_, _| true))
+}
+
+/// Paints the cells of `from` in the rows of the items that `paint` has a paint for. The path is left
+/// alone, but for the Folio's.
 fn repaint(
     sheet: &mut Sheet,
     columns: &[Column],
@@ -200,284 +83,147 @@ fn repaint(
             if column.role == Role::Crumbs && paint == Paint::Aside {
                 continue;
             }
-            for y in rect.y.max(0)..rect.bottom() {
-                for x in rect.x.max(0)..rect.right() {
-                    let (x, y) = (x as usize, y as usize);
-                    if x >= sheet.width || y >= sheet.height {
-                        continue;
-                    }
-                    let glyph = sheet.get(x, y);
-                    if from.contains(&glyph.paint) {
-                        sheet.put(x, y, glyph.ch, paint);
-                    }
+            let y = rect.y as usize;
+            for x in rect.x as usize..(rect.right() as usize).min(sheet.width) {
+                let glyph = sheet.get(x, y);
+                if from.contains(&glyph.paint) {
+                    sheet.put(x, y, glyph.ch, paint);
                 }
             }
         }
     }
 }
 
-/// Places and draws the breadcrumbs: one line each, the root first; when they are more than
-/// the rows, the root, `...`, then the nearest.
-fn place_crumbs(sheet: &mut Sheet, graph: &Graph, draft: Draft, width: usize) -> Column {
+/// Places and draws the path: a line each, the repository first; when they are more than the rows,
+/// the repository, `...`, then the nearest.
+fn place_path(sheet: &mut Sheet, graph: &Graph, focus: NodeId, width: usize) -> Column {
     let height = sheet.height;
-    let chain = &draft.sections[0].items;
+    let mut chain: Vec<NodeId> = graph.ancestors(focus).collect();
+    chain.reverse();
     let count = chain.len();
     let start = if count > height && height >= 3 {
         count - (height - 2)
     } else {
         0
     };
+    // each a cell further in than the one it is in, as long as that leaves room for its name
+    let mut line = |id: NodeId, y: usize, depth: usize| {
+        let x = 1 + depth.min(3);
+        let room = width.saturating_sub(x + 1);
+        let name = cards::cut(&cards::title(graph, id), room);
+        sheet.text(x, y, &name, room, name_paint(graph, id));
+    };
     let mut y = 0;
     if start > 0 {
-        crumb(sheet, graph, chain[0], y, width);
-        sheet.text(0, 1, "...", width, Paint::Marker);
+        line(chain[0], 0, 0);
         y = 2;
     }
     let mut rects = Vec::new();
-    for &id in &chain[start..count.min(start + height)] {
-        crumb(sheet, graph, id, y, width);
+    for (depth, &id) in chain.iter().enumerate().skip(start).take(height) {
+        line(id, y, depth);
         rects.push(Rect::new(0, y as i32, width as i32, 1));
         y += 1;
     }
-    let shown = start..(start + rects.len());
+    if start > 0 {
+        sheet.text(1, 1, "...", width, Paint::Marker);
+    }
     Column {
-        role: draft.role,
-        parent: draft.parent,
-        sections: draft.sections,
-        entries: draft.entries,
+        role: Role::Crumbs,
+        parent: focus,
+        entries: (0..count).map(|index| Entry::Item(0, index)).collect(),
+        sections: vec![Section::new(SectionKind::Children, chain)],
         note: None,
-        tier: Tier::Block,
         x: 0,
         width,
-        sub_columns: 1,
-        shown,
+        shown: start..start + rects.len(),
         rects,
-        marked: draft.marked,
+        marked: count.checked_sub(1),
     }
 }
 
-/// A breadcrumb: `■ name/`, the whole name while it fits.
-fn crumb(sheet: &mut Sheet, graph: &Graph, id: NodeId, y: usize, width: usize) {
-    sheet.put(0, y, BLIP, Paint::Mark);
-    let name = cards::cut(&cards::title(graph, id), width.saturating_sub(2));
-    sheet.text(2, y, &name, width.saturating_sub(2), name_paint(graph, id));
-}
-
-/// Places and draws a column.
-#[allow(clippy::too_many_arguments)]
-fn place(
+/// Places and draws the list.
+fn place_list(
     sheet: &mut Sheet,
     graph: &Graph,
-    facts: &Facts,
-    draft: Draft,
-    plan: Plan,
+    list: Draft,
     x: usize,
     width: usize,
-    scroll: usize,
+    view: &IndexView,
 ) -> Column {
-    let count = draft.entries.len();
-    let total = plan.capacity * plan.sub_columns;
-    let step = if plan.sub_columns > 1 {
-        plan.capacity
-    } else {
-        1
+    let count = list.entries.len();
+    let top = usize::from(list.note.is_some());
+    if let Some(note) = &list.note {
+        sheet.text(x + 1, 0, note, width.saturating_sub(2), Paint::Text);
+    }
+    let room = sheet.height.saturating_sub(top);
+    let cut = count > room;
+    // the last row says how many more there are
+    let capacity = if cut { room.saturating_sub(1) } else { room };
+    let shown = match cut {
+        false => 0..count,
+        true => {
+            let start = scroll(&list, view.scroll, capacity);
+            start..(start + capacity).min(count)
+        }
     };
-    let start = if plan.cut {
-        let from = if draft.role == Role::Middle {
-            scroll
-        } else {
-            0
-        };
-        // what the cursor can't go on, the headings and the notes of empty sections beside its
-        // item, comes into sight with it: else the last ones never would
-        let item =
-            |entry: &usize| matches!(draft.entries.get(*entry), None | Some(Entry::Item(..)));
-        let below = draft
-            .marked
-            .map(|at| (at + 1..).find(item).unwrap_or(at + 1) - 1);
-        let above = draft
-            .marked
-            .map(|at| (0..at).rev().find(item).map_or(0, |entry| entry + 1));
-        [below, above, draft.marked]
-            .into_iter()
-            .fold(from, |from, entry| {
-                keep_visible(from, entry, total, step, count)
-            })
-    } else {
-        0
-    };
-    let shown = start..(start + total).min(count);
-    let top = usize::from(plan.cut);
     let mut rects = Vec::new();
-    let mut y_note = 0;
-    if let Some(note) = &draft.note {
-        sheet.text(x, 0, note, width, Paint::Text);
-        y_note = 1;
+    for (row, entry) in list.entries[shown.clone()].iter().enumerate() {
+        let y = top + row;
+        rects.push(Rect::new(x as i32, y as i32, width as i32, 1));
+        row_of(sheet, graph, &list, *entry, x, y, width);
     }
-    for (sub, chunk) in draft.entries[shown.clone()]
-        .chunks(plan.capacity)
-        .enumerate()
-    {
-        let left = x + sub * (width + GAP);
-        let mut y = top + y_note;
-        for (row, entry) in chunk.iter().enumerate() {
-            let at = shown.start + sub * plan.capacity + row;
-            let rows = plan.rows[at];
-            rects.push(Rect::new(left as i32, y as i32, width as i32, rows as i32));
-            match *entry {
-                Entry::Heading(section) => {
-                    let text =
-                        heading_text(&draft.sections[section], draft.more[section].as_deref());
-                    sheet.text(left, y, &text, width, Paint::Heading);
-                }
-                Entry::Note(section) => {
-                    let note = &draft.notes[section];
-                    let lines = match plan.tier {
-                        Tier::Block => vec![one_line(note)],
-                        _ => note.lines().map(str::to_string).collect(),
-                    };
-                    for (line, text) in lines.iter().take(rows.max(1)).enumerate() {
-                        sheet.text(
-                            left + 2,
-                            y + line,
-                            text,
-                            width.saturating_sub(2),
-                            Paint::Text,
-                        );
-                    }
-                }
-                Entry::Item(section, index) if draft.sections[section].text(index).is_some() => {
-                    let text = draft.sections[section].text(index).expect("a text");
-                    let count = draft.sections[section].len();
-                    let number = number(index, digits(count));
-                    match plan.tier {
-                        Tier::Block => text_row(sheet, text, &number, left, y, width),
-                        _ => {
-                            let corners = if index == 0 {
-                                ('┌', '┐')
-                            } else {
-                                ('├', '┤')
-                            };
-                            text_header(sheet, &text.title, &number, left, y, width, corners);
-                            if rows > 1 {
-                                content(sheet, &text.line, left, y + 1, width);
-                            }
-                            if index + 1 == count {
-                                bottom(sheet, left, y + rows, width);
-                                y += 1;
-                            }
-                        }
-                    }
-                }
-                Entry::Item(section, index) => {
-                    let id = draft.sections[section].items[index];
-                    let number = number(index, digits(draft.sections[section].len()));
-                    let said = draft.said(at, id);
-                    match plan.tier {
-                        Tier::Block => {
-                            let line = block_text(graph, facts, &said);
-                            // a package's entry is cut at its end, any other keeps its label
-                            let placed = match said.is_offered() {
-                                true => ("", ""),
-                                false => (said.place, said.label),
-                            };
-                            block(sheet, graph, id, &line, placed, &number, left, y, width);
-                        }
-                        tier => {
-                            let corners = if index == 0 {
-                                ('┌', '┐')
-                            } else {
-                                ('├', '┤')
-                            };
-                            header(sheet, graph, id, &number, left, y, width, corners);
-                            let lines = match tier {
-                                Tier::Full => full_text(graph, facts, &said),
-                                _ => vec![compact_text(graph, &said)],
-                            };
-                            for line in 0..rows - 1 {
-                                let text = lines.get(line).map_or("", String::as_str);
-                                if line == 0 && !said.place.is_empty() {
-                                    // where it lives: cut at a folder
-                                    let room = width.saturating_sub(4);
-                                    let text = joined_cut(said.place, said.label, room);
-                                    content(sheet, &text, left, y + 1 + line, width);
-                                } else {
-                                    content(sheet, text, left, y + 1 + line, width);
-                                }
-                            }
-                            // the section's last card closes its stack
-                            if index + 1 == draft.sections[section].len() {
-                                bottom(sheet, left, y + rows, width);
-                                y += 1;
-                            }
-                        }
-                    }
-                }
-            }
-            y += rows;
-        }
-    }
-    if plan.cut {
-        // the arrows at the cut edges, the position at the bottom right
-        let last = x + (plan.sub_columns - 1) * (width + GAP);
-        let bottom = sheet.height.saturating_sub(1);
-        if shown.start > 0 {
-            sheet.text(
-                x,
-                0,
-                &format!("^ {} more", shown.start),
-                width,
-                Paint::Marker,
-            );
-        }
-        if shown.end < count {
-            let more = format!("v {} more", count - shown.end);
-            sheet.text(last, bottom, &more, width, Paint::Marker);
-        }
-        // the cursor's number in its section, else the entries shown
-        let position = match draft.marked.map(|marked| draft.entries[marked]) {
-            Some(Entry::Item(section, index)) => {
-                format!("{} / {}", index + 1, draft.sections[section].len())
-            }
-            _ => format!("{}-{} / {count}", shown.start + 1, shown.end),
+    if cut && sheet.height > 0 {
+        let last = sheet.height - 1;
+        let more = match (shown.start, count - shown.end) {
+            (0, below) => format!("v {below} more"),
+            (above, 0) => format!("^ {above} more"),
+            (above, below) => format!("^ {above}  v {below} more"),
         };
-        let length = position.chars().count();
-        if length < width {
-            sheet.text(
-                last + width - length,
-                bottom,
-                &position,
-                width,
-                Paint::Marker,
-            );
+        sheet.text(x + 1, last, &more, width.saturating_sub(2), Paint::Marker);
+        if let Some(Entry::Item(section, index)) = list.marked.map(|marked| list.entries[marked]) {
+            let position = format!("{} / {}", index + 1, list.sections[section].len());
+            let length = position.chars().count();
+            if more.chars().count() + length + 3 <= width {
+                sheet.text(
+                    x + width - 1 - length,
+                    last,
+                    &position,
+                    length,
+                    Paint::Marker,
+                );
+            }
         }
     }
     Column {
-        role: draft.role,
-        parent: draft.parent,
-        sections: draft.sections,
-        entries: draft.entries,
-        note: draft.note,
-        tier: plan.tier,
+        role: Role::Middle,
+        parent: view.focus,
+        sections: list.sections,
+        entries: list.entries,
+        note: list.note,
         x,
         width,
-        sub_columns: plan.sub_columns,
         shown,
         rects,
-        marked: draft.marked,
+        marked: list.marked,
     }
 }
 
-/// A stack's bottom border: `└──────┘`.
-fn bottom(sheet: &mut Sheet, x: usize, y: usize, width: usize) {
-    if width < 2 {
-        return;
-    }
-    sheet.put(x, y, '└', Paint::Border);
-    for dx in 1..width - 1 {
-        sheet.put(x + dx, y, '─', Paint::Border);
-    }
-    sheet.put(x + width - 1, y, '┘', Paint::Border);
+/// The first entry to show: what the cursor can't go on, the headings and the empty sections beside
+/// its item, comes into sight with it: else the last ones never would.
+fn scroll(list: &Draft, from: usize, capacity: usize) -> usize {
+    let count = list.entries.len();
+    let item = |entry: &usize| matches!(list.entries.get(*entry), None | Some(Entry::Item(..)));
+    let below = list
+        .marked
+        .map(|at| (at + 1..).find(item).unwrap_or(at + 1) - 1);
+    let above = list
+        .marked
+        .map(|at| (0..at).rev().find(item).map_or(0, |entry| entry + 1));
+    [below, above, list.marked]
+        .into_iter()
+        .fold(from, |from, entry| {
+            keep_visible(from, entry, capacity, count)
+        })
 }
 
 fn name_paint(graph: &Graph, id: NodeId) -> Paint {
@@ -487,153 +233,91 @@ fn name_paint(graph: &Graph, id: NodeId) -> Paint {
     }
 }
 
-/// A block: `07 ■ auth.rs - 124 loc`; a relation's entry says where it lives instead, cut
-/// from its start when it doesn't fit (the end tells it apart): `■ login() - ~auth/login.rs`.
-#[allow(clippy::too_many_arguments)]
-fn block(
+/// Draws a row: ` name            fact  12`.
+fn row_of(
     sheet: &mut Sheet,
     graph: &Graph,
-    id: NodeId,
-    line: &str,
-    (place, label): (&str, &str),
-    number: &str,
+    list: &Draft,
+    entry: Entry,
     x: usize,
     y: usize,
     width: usize,
 ) {
-    let mut at = x;
-    let mut room = width;
-    let write = |sheet: &mut Sheet, text: &str, paint: Paint, at: &mut usize, room: &mut usize| {
-        let written = sheet.text(*at, y, text, *room, paint);
-        *at += written;
-        *room -= written;
+    let room = width.saturating_sub(2);
+    let left = x + 1;
+    let (section, index) = match entry {
+        Entry::Blank => return,
+        Entry::Heading(section) => {
+            let of = &list.sections[section];
+            let mut at = left;
+            let heading = of.kind.heading().unwrap_or_default();
+            at += sheet.text(at, y, heading, room, Paint::Heading);
+            let note = list.notes[section].as_deref();
+            let said = match (of.is_empty(), note) {
+                (true, note) => note.unwrap_or("none").to_string(),
+                (false, None) => of.count().to_string(),
+                (false, Some(note)) => format!("{}  {note}", of.count()),
+            };
+            let room = (left + room).saturating_sub(at + 2);
+            sheet.text(at + 2, y, &cards::cut(&said, room), room, Paint::Text);
+            return;
+        }
+        Entry::Note(section) => {
+            let note = list.notes[section].as_deref().unwrap_or("none");
+            sheet.text(left, y, &cards::cut(note, room), room, Paint::Text);
+            return;
+        }
+        Entry::Item(section, index) => (section, index),
     };
-    if !number.is_empty() {
-        write(sheet, number, Paint::Number, &mut at, &mut room);
-        write(sheet, " ", Paint::Blank, &mut at, &mut room);
-    }
-    write(sheet, &BLIP.to_string(), Paint::Mark, &mut at, &mut room);
-    write(sheet, " ", Paint::Blank, &mut at, &mut room);
-    let title = cards::title(graph, id);
-    let title_length = title.chars().count();
-    let said = !(place.is_empty() && label.is_empty());
-    let line = if said && line.chars().count() > room && title_length + 4 < room {
-        let keep = room - title_length - 3;
-        format!("{title} - {}", joined_cut(place, label, keep))
-    } else {
-        cards::cut(line, room)
+    let of = &list.sections[section];
+    // the number, at the edge
+    let digits = digits(of.len());
+    let number = (index + 1).to_string();
+    let edge = left + room;
+    let room = room.saturating_sub(digits + 1);
+    sheet.text(
+        edge - number.len().min(edge),
+        y,
+        &number,
+        digits,
+        Paint::Number,
+    );
+    let (title, paint, said) = match (of.text(index), of.items.get(index)) {
+        (Some(text), _) => (text.title.clone(), Paint::Name, Said::Fact(&text.line)),
+        (None, Some(&id)) => {
+            let label = of.label(id).unwrap_or_default();
+            let place = list.places.get(&id).filter(|_| of.kind.is_relation());
+            let said = match place {
+                Some(place) => Said::Place(place, label),
+                None => Said::Fact(label),
+            };
+            (cards::title(graph, id), name_paint(graph, id), said)
+        }
+        (None, None) => return,
     };
-    let split = title_length.min(line.chars().count());
-    let name: String = line.chars().take(split).collect();
-    let what: String = line.chars().skip(split).collect();
-    write(sheet, &name, name_paint(graph, id), &mut at, &mut room);
-    write(sheet, &what, Paint::Text, &mut at, &mut room);
-}
-
-/// A card's top border, with its number and name: `┌ 07 auth.rs ─────┐`.
-#[allow(clippy::too_many_arguments)]
-fn header(
-    sheet: &mut Sheet,
-    graph: &Graph,
-    id: NodeId,
-    number: &str,
-    x: usize,
-    y: usize,
-    width: usize,
-    corners: (char, char),
-) {
-    let title = cards::title(graph, id);
-    let paint = name_paint(graph, id);
-    titled(sheet, (&title, paint), number, x, y, width, corners);
-}
-
-/// The top border of a text's card: `┌ 1 Auth flow ─────┐`.
-fn text_header(
-    sheet: &mut Sheet,
-    title: &str,
-    number: &str,
-    x: usize,
-    y: usize,
-    width: usize,
-    corners: (char, char),
-) {
-    titled(sheet, (title, Paint::Name), number, x, y, width, corners);
-}
-
-/// A top border with a number and a title.
-fn titled(
-    sheet: &mut Sheet,
-    (title, paint): (&str, Paint),
-    number: &str,
-    x: usize,
-    y: usize,
-    width: usize,
-    (left, right): (char, char),
-) {
-    if width < 2 {
+    // the name, whole if it can be; what is said of it in what is left
+    let name = cards::cut(&title, room);
+    let written = sheet.text(left, y, &name, room, paint);
+    let rest = room.saturating_sub(written + 1);
+    if rest < 4 {
         return;
     }
-    let inner = width - 2;
-    sheet.put(x, y, left, Paint::Border);
-    sheet.put(x + width - 1, y, right, Paint::Border);
-    for dx in 1..=inner {
-        sheet.put(x + dx, y, '─', Paint::Border);
-    }
-    let mut at = x + 1;
-    let mut room = inner;
-    for (text, paint) in [
-        (" ", Paint::Border),
-        (number, Paint::Number),
-        (" ", Paint::Border),
-    ] {
-        let written = sheet.text(at, y, text, room, paint);
-        at += written;
-        room -= written;
-    }
-    // the name, then a blank before the rest of the border
-    let name = cards::cut(title, room.saturating_sub(1));
-    let written = sheet.text(at, y, &name, room, paint);
-    if written < room {
-        sheet.put(at + written, y, ' ', Paint::Border);
+    let own = of.items.get(index).filter(|_| !of.kind.is_relation());
+    let said = match said {
+        Said::Place(place, label) => joined_cut(place, label, rest),
+        Said::Fact("") => own.map(|&id| fact(graph, id)).unwrap_or_default(),
+        Said::Fact(fact) => cards::cut(fact, rest),
+    };
+    let length = said.chars().count();
+    if length <= rest {
+        sheet.text(left + room - length, y, &said, length, Paint::Text);
     }
 }
 
-/// A text as a block: `1 ■ Auth flow - 2 diagrams · 3 snippets`.
-pub(super) fn text_block(text: &Text) -> String {
-    match text.line.is_empty() {
-        true => text.title.clone(),
-        false => format!("{} - {}", text.title, text.line),
-    }
-}
-
-/// Draws a text as a block.
-fn text_row(sheet: &mut Sheet, text: &Text, number: &str, x: usize, y: usize, width: usize) {
-    let mut at = x;
-    let mut room = width;
-    for (part, paint) in [
-        (number, Paint::Number),
-        (if number.is_empty() { "" } else { " " }, Paint::Blank),
-        (&BLIP.to_string() as &str, Paint::Mark),
-        (" ", Paint::Blank),
-        (cards::cut(&text.title, room).as_str(), Paint::Name),
-    ] {
-        let written = sheet.text(at, y, part, room, paint);
-        at += written;
-        room -= written;
-    }
-    if !text.line.is_empty() && room > 3 {
-        let rest = cards::cut(&format!(" - {}", text.line), room);
-        sheet.text(at, y, &rest, room, Paint::Text);
-    }
-}
-
-/// A card's content row: `│ 124 loc, 3 functions   │`.
-fn content(sheet: &mut Sheet, text: &str, x: usize, y: usize, width: usize) {
-    if width < 2 {
-        return;
-    }
-    sheet.put(x, y, '│', Paint::Border);
-    sheet.put(x + width - 1, y, '│', Paint::Border);
-    let room = width.saturating_sub(4);
-    sheet.text(x + 2, y, &cards::cut(text, room), room, Paint::Text);
+/// What a row says after its name.
+enum Said<'a> {
+    /// Where it lives, and its label.
+    Place(&'a str, &'a str),
+    /// Its label, else nothing: a fact of the node.
+    Fact(&'a str),
 }

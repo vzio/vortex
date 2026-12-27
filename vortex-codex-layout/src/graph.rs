@@ -151,6 +151,10 @@ impl SymbolKind {
         )
     }
 
+    pub fn is_field(self) -> bool {
+        matches!(self, SymbolKind::Field)
+    }
+
     /// The word for it on a card; empty when unknown.
     pub fn label(self) -> &'static str {
         match self {
