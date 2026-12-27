@@ -291,6 +291,24 @@ pub fn sentence(text: &str) -> &str {
     text
 }
 
+/// `text` without the name of the file that it begins with: `async.h - calls that wait` says only
+/// `calls that wait`.
+fn unnamed(text: &str) -> &str {
+    let (name, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    let file = name.trim_end_matches(':');
+    let named = file.rsplit_once('.').is_some_and(|(stem, ending)| {
+        !stem.is_empty()
+            && (1..=4).contains(&ending.len())
+            && ending.chars().all(|c| c.is_ascii_alphanumeric())
+    });
+    let rest = rest.trim_start();
+    let said = rest.trim_start_matches(['-', '\u{2013}', '\u{2014}', ':']);
+    match named && (rest.is_empty() || said.len() < rest.len() || file.len() < name.len()) {
+        true => said.trim_start(),
+        false => text,
+    }
+}
+
 /// What the file of `source` says it is for: the first comment that is the file's and says it.
 /// `source` may be its head alone ([`HEAD`]).
 pub fn of_file(loader: &Loader, source: &Source) -> Vec<String> {
@@ -311,7 +329,11 @@ pub fn of_file(loader: &Loader, source: &Source) -> Vec<String> {
             continue;
         };
         at = comment.lines.end;
-        let said = of_comment(&comment.text);
+        let mut said = of_comment(&comment.text);
+        if let Some(first) = said.first_mut() {
+            *first = unnamed(first).to_string();
+        }
+        said.retain(|words| !words.is_empty());
         if said.is_empty() {
             continue;
         }

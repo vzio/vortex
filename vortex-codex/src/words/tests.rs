@@ -153,3 +153,18 @@ fn a_folder_has_its_own_words_never_those_of_one_around_it() {
     assert_eq!(words("post"), "Sends the post.");
     assert_eq!(words("http"), "Package http serves pages.");
 }
+
+#[test]
+fn a_file_does_not_say_its_own_name() {
+    for (text, said) in [
+        ("async.h: Calls that wait", "Calls that wait"),
+        ("acpi.h - ACPI Interface", "ACPI Interface"),
+        ("uart.h -- Defines", "Defines"),
+        ("jv.c", ""),
+        ("Node.js is needed for this", "Node.js is needed for this"),
+        ("Calls async.h - or not", "Calls async.h - or not"),
+        ("e.g. this one", "e.g. this one"),
+    ] {
+        assert_eq!(super::unnamed(text), said);
+    }
+}
