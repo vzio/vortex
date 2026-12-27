@@ -24,9 +24,10 @@ pub(super) fn shown(index: &Index, map: &Map) -> Vec<NodeId> {
             lists
                 && entries.any(|entry| match entry {
                     Entry::Blank => false,
-                    Entry::Heading(at) | Entry::Note(at) | Entry::Item(at, _) => {
-                        column.sections.get(at).is_some_and(|s| s.kind == kind)
-                    }
+                    Entry::Heading(at)
+                    | Entry::Note(at)
+                    | Entry::More(at, _)
+                    | Entry::Item(at, _) => column.sections.get(at).is_some_and(|s| s.kind == kind),
                 })
         };
         if package && (on_screen(SectionKind::Available) || on_screen(SectionKind::Members)) {

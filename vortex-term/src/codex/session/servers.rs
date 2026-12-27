@@ -55,7 +55,7 @@ pub fn no_server(editor: &Editor, started: bool, path: &Path, what: &str) -> Str
         })
         .collect();
     if let Some(client) = running.iter().find(|client| is_ready(client)) {
-        return format!("{} doesn't answer {what}", client.name());
+        return format!("not supported\n{} doesn't answer {what}", client.name());
     }
     if let Some(client) = running.iter().find(|client| is_coming(client)) {
         return format!("starting {}...", client.name());

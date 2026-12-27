@@ -129,6 +129,9 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
             }
         }
     }
+    if !node.age.is_empty() {
+        parts.push(node.age.clone());
+    }
     if node.tests > 0 && !facts.standing.is_aside(id) {
         // why it weighs less than its lines
         parts.push(format!("{} loc of tests", count(node.tests as u64)));

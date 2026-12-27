@@ -196,7 +196,12 @@ impl Codex {
         }
         let file = model.file_of(id).map(|file| model.path(file));
         let loading = session::loading_server(editor, file.as_deref()).is_some();
-        Some(match Self::server_of_calls(editor, model, id) {
+        let calls = Self::server_of_calls(editor, model, id);
+        // (its references are the same places, and a server's word)
+        if calls.is_none() && !model.places(id, Relation::References).is_empty() {
+            return None;
+        }
+        Some(match calls {
             // (it is asked again for each once it has read everything)
             Some(_) if loading => (format!("+{count} by name, not checked yet"), false),
             Some(_) => (format!("+{count} by name, unconfirmed"), false),

@@ -79,6 +79,7 @@ fn entries_of(sections: &[Section], notes: &[Option<String>]) -> Vec<Entry> {
     let mut entries = Vec::new();
     // whether the last section was one row: the next such row goes right under it
     let mut short = false;
+    let mut told: Vec<&str> = Vec::new();
     for (at, section) in sections.iter().enumerate() {
         let empty = section.is_empty();
         if empty && notes[at].is_none() && !section.kind.says_none() {
@@ -97,6 +98,13 @@ fn entries_of(sections: &[Section], notes: &[Option<String>]) -> Vec<Entry> {
             None => {}
         }
         short = empty;
+        if let Some((_, more)) = notes[at].as_deref().and_then(|note| note.split_once('\n')) {
+            // (once: the calls and the references often lack the same server)
+            if empty && !told.contains(&more) {
+                told.push(more);
+                entries.extend((1..=more.lines().count()).map(|line| Entry::More(at, line)));
+            }
+        }
         entries.extend((0..section.len()).map(|index| Entry::Item(at, index)));
     }
     entries
@@ -152,7 +160,7 @@ pub(super) fn draft(
     let note_of = |section: &Section| {
         let mut notes = view.notes.iter();
         let note = notes.find(|(node, kind, _)| *node == id && *kind == section.kind);
-        note.map(|(_, _, note)| one_line(note))
+        note.map(|(_, _, note)| note.clone())
     };
     let notes: Vec<Option<String>> = sections.iter().map(note_of).collect();
     // a data or prose file says what it is above the files that change with it

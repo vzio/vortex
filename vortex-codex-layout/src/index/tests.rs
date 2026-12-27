@@ -252,7 +252,10 @@ fn an_empty_section_is_one_row_or_none() {
     assert_eq!(entries[..2], [Entry::Heading(0), Entry::Heading(2)]);
     let text = drawn.sheet.to_text();
     assert!(text.contains("Callers  loading..."), "{text}");
-    assert!(text.contains("Callees  no server: see the docs"), "{text}");
+    // what to do about it is under it
+    assert!(text.contains("Callees  no server\n"), "{text}");
+    assert!(text.contains("  see the docs"), "{text}");
+    assert_eq!(entries[2], Entry::More(2, 1));
 }
 
 #[test]

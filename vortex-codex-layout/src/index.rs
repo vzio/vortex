@@ -217,6 +217,8 @@ pub enum Entry {
     Item(usize, usize),
     /// Section `0` is empty and has no heading: what it says instead.
     Note(usize),
+    /// Line `1` of what the empty section `0` says, under its first one: what to do about it.
+    More(usize, usize),
 }
 
 /// A column as drawn.
