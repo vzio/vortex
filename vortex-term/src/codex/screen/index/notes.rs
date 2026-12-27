@@ -202,7 +202,7 @@ impl Codex {
         Some(match Self::server_of_calls(editor, model, id) {
             // (it is asked again for each once it has read everything)
             Some(_) if loading => (format!("+{count} by name, not checked yet"), false),
-            Some(server) => (format!("+{count} by name, unknown to {server}"), false),
+            Some(_) => (format!("+{count} by name, unconfirmed"), false),
             None => ("By name".to_string(), true),
         })
     }

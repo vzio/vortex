@@ -118,8 +118,13 @@ impl Codex {
 
     /// `u` and `d`: who calls, imports or names the cursor's item, and what it calls, imports or
     /// holds: its level, at that section.
-    pub(super) fn lead(&mut self, editor: &Editor, users: bool) {
+    pub(in crate::codex::screen) fn lead(&mut self, editor: &Editor, users: bool) {
         if self.text.is_some() {
+            return;
+        }
+        if self.target.is_some() || self.cursor_at.is_some() {
+            // the place it opens on isn't known yet: as soon as it is
+            self.leads = Some(users);
             return;
         }
         let found = session::with(editor, |session| {

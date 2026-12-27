@@ -194,6 +194,10 @@ pub struct Codex {
     text: Option<TextAt>,
     /// The places left with `l`, `u` and `d`, for `h`.
     trail: Vec<index::lead::Step>,
+    /// The cursor's symbol, told again, was in the focus.
+    own: bool,
+    /// `u` (or `d`, if false), pressed before the symbol that Codex opens on was known.
+    leads: Option<bool>,
     /// The function whose calls by name are listed.
     named_open: Option<NodeId>,
     /// What the cursor is on, beside the list, and what stands over it.
@@ -246,6 +250,8 @@ impl Codex {
             before_digits: None,
             settle: index::Settle::default(),
             want_section: None,
+            own: false,
+            leads: None,
             package: None,
             text: None,
             trail: Vec::new(),
@@ -359,6 +365,7 @@ impl Codex {
             Target::Place { file, at } => match model.file(&file) {
                 Some(id) => {
                     self.cursor_at = Some((id, Sought::At(at)));
+                    self.own = true;
                     place(id, id)
                 }
                 None => place(Model::ROOT, Model::ROOT),
@@ -424,7 +431,17 @@ impl Codex {
         // itself comes first
         let focus = self.place.focus;
         let was_inside = model.node(focus).gone && model.symbol_path(focus).is_some();
-        self.inside = was_inside.then(|| (self.index_section_kind(), focus));
+        // (the section that it waits for, when it was told again before that had anything)
+        let section = self.want_section.or_else(|| self.index_section_kind());
+        self.inside = was_inside.then(|| {
+            let section = section.map(|kind| match kind {
+                SectionKind::Named => SectionKind::Callers,
+                kind => kind,
+            });
+            (section, focus)
+        });
+        // one of its own symbols, not one that a section of it leads to
+        self.own = model.node(self.place.cursor).parent == Some(focus);
         self.cursor_at = [focus, self.place.cursor]
             .into_iter()
             .filter(|&id| model.node(id).gone)
@@ -531,6 +548,11 @@ impl Codex {
                             self.place.focus = symbol;
                             self.want_section = section;
                             self.retrace(was, symbol);
+                        } else if std::mem::take(&mut self.own) {
+                            // its server says it is in another one: the page is that one's
+                            self.listed = None;
+                        } else {
+                            self.listed = Some(self.place.focus);
                         }
                     }
                 }
@@ -647,6 +669,12 @@ impl Codex {
         .flatten();
         if let Some(message) = not_found {
             editor.set_error(message);
+        }
+        if self.target.is_none() && self.cursor_at.is_none() {
+            if let Some(users) = self.leads.take() {
+                self.lead(editor, users);
+                vortex_event::request_redraw();
+            }
         }
         // one more frame soon while something moves, none otherwise
         if self.animating() {

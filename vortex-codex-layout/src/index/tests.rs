@@ -270,7 +270,7 @@ fn calls_that_only_have_the_name_are_a_row_of_the_callers_until_it_is_opened() {
     graph.edge(stop, go, EdgeKind::Named, 1, false);
     let facts = Facts::new(&graph);
     let mut view = IndexView::new(go, 120, 20);
-    let title = "+1 by name, unknown to demo-server";
+    let title = "+1 by name, unconfirmed";
     view.named = Some((go, title.to_string(), false));
     let drawn = index(&graph, &facts, &view);
     let middle = drawn.middle().unwrap();

@@ -169,7 +169,8 @@ async fn a_call_that_the_server_leaves_out_is_said_to_be_there() {
     open(&mut fixture, "src/util.rs").await;
     fixture.keys("u").await;
     until(&mut fixture, "the row of the place by name", |app| {
-        middle_has(app, SectionKind::Callers, 2) && sheet_of(app).contains("+1 by name, unknown")
+        middle_has(app, SectionKind::Callers, 2)
+            && sheet_of(app).contains("+1 by name, unconfirmed")
     })
     .await;
     assert!(!sheet_of(&fixture.harness.app).contains("third"));
@@ -204,7 +205,7 @@ async fn no_callers_isn_t_said_while_a_name_is_open() {
     until(&mut fixture, "the row of the places by name", |app| {
         let text = sheet_of(app);
         assert!(!text.contains("none found"), "{text}");
-        text.contains("Callers  none confirmed") && text.contains("+3 by name, unknown")
+        text.contains("Callers  none confirmed") && text.contains("+3 by name, unconfirmed")
     })
     .await;
     fixture.finish().await;
@@ -330,6 +331,66 @@ async fn a_function_with_variables_in_it_has_callers() {
         assert!(!text.contains("none found"), "{text}");
         assert!(!text.contains("Members"), "{text}");
         middle_has(app, SectionKind::Callers, 2)
+    })
+    .await;
+    fixture.finish().await;
+}
+
+/// `target` as its server nests it once it has loaded, in a type that the syntax doesn't tell of.
+fn nested_later(script: Script) -> Script {
+    let symbol = |name: &str, kind: u32, lines: (u32, u32), children: serde_json::Value| {
+        let name_at = range(3, 7, 7 + name.len() as u32);
+        let whole = json!({"start": {"line": lines.0, "character": 0},
+                           "end": {"line": lines.1, "character": 20}});
+        json!({"name": name, "kind": kind, "range": whole, "selectionRange": name_at,
+               "children": children})
+    };
+    let target = symbol("target", 6, (3, 3), json!([]));
+    script
+        .capabilities(json!({
+            "callHierarchyProvider": true,
+            "definitionProvider": true,
+            "documentSymbolProvider": true,
+        }))
+        .document_symbols_closed(
+            "src/util.rs",
+            json!([symbol("Holder", 5, (2, 3), json!([target]))]),
+        )
+        .loading(1500)
+}
+
+/// Whether the cursor or the page is on what is called `name`.
+fn is_on(app: &Application, name: &str) -> bool {
+    place_of(app).is_some_and(|(focus, cursor)| focus.ends_with(name) || cursor.ends_with(name))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_cursor_stays_on_its_function_when_the_server_nests_it() {
+    let mut fixture = fixture(nested_later).await;
+    let root = fixture.root.clone();
+    let keys = format!(":open {}/src/util.rs<ret>jjjV", root.display());
+    fixture.keys(&keys).await;
+    until(&mut fixture, "on target", |app| is_on(app, "target")).await;
+    until(&mut fixture, "nested", |app| {
+        let on = place_of(app);
+        assert!(is_on(app, "target"), "{on:?}");
+        on.unwrap().1.ends_with("Holder > target")
+    })
+    .await;
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_page_stays_when_the_server_tells_it_again() {
+    let mut fixture = fixture(nested_later).await;
+    let root = fixture.root.clone();
+    let keys = format!(":open {}/src/util.rs<ret>jjjVu", root.display());
+    fixture.keys(&keys).await;
+    // `u` came before the function was known; its callers, before and after the server loaded
+    until(&mut fixture, "on the first caller", |app| {
+        place_of(app).is_some_and(|(focus, cursor)| {
+            focus.ends_with("Holder > target") && cursor.starts_with("src/lib.rs")
+        }) && middle_has(app, SectionKind::Callers, 2)
     })
     .await;
     fixture.finish().await;

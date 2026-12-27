@@ -518,6 +518,7 @@ impl Codex {
         // `:codex-browse` waited for
         self.digits.clear();
         self.want_section = None;
+        self.leads = None;
         self.package = None;
         Some(match key.code {
             KeyCode::Char('j') => {
