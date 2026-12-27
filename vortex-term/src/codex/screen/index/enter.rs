@@ -24,6 +24,11 @@ impl Codex {
             Docs(NodeId),
             Down,
         }
+        if self.text.is_some() && self.section_kind(self.place.section) == Some(SectionKind::Named)
+        {
+            self.down(cx.editor);
+            return KeyResult::Consumed;
+        }
         if self.text.is_some() {
             // a Folio document: opened, at its first mention of the focus
             let opened = session::with(cx.editor, |session| {
@@ -106,7 +111,7 @@ impl Codex {
         match entered {
             Some(Enter::Open(path, line)) => KeyResult::Open(path, line),
             Some(Enter::Go(place)) => {
-                self.go(place);
+                self.follow(place);
                 KeyResult::Consumed
             }
             Some(Enter::Docs(part)) => {

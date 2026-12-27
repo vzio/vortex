@@ -39,18 +39,19 @@ use std::path::Path;
 use std::sync::Arc;
 
 use vortex_codex::lsp::Ask;
-use vortex_codex::model::{Model, NodeId, NodeKind};
+use vortex_codex::model::{Model, NodeId};
 use vortex_codex_layout::index::{self as layout, Index, IndexView};
 use vortex_codex_layout::sections::{self, Section, SectionKind, Text};
 use vortex_codex_layout::{describe, Graph, Kind, NodeId as GraphId};
 use vortex_view::{input::KeyEvent, keyboard::KeyCode, Editor};
 
 use super::super::session::{self, Map, Session};
-use super::{available, live_children, Codex, KeyResult, Place};
+use super::{available, Codex, KeyResult, Place};
 use crate::folios::runs::store::{self, Store};
 use crate::folios::scan::Documents;
 
 mod enter;
+pub(super) mod lead;
 mod notes;
 mod wants;
 
@@ -244,19 +245,17 @@ impl Codex {
             let mut view = IndexView::new(focus, width, height);
             view.cursor = Some((self.place.section, cursor));
             view.scroll = self.scroll;
-            view.minimap = self.minimap;
             view.on_folio = on_folio.clone();
-            // the Folio documents: below the focus and the cursor's node, and what they mention
-            let mut below = vec![focus];
-            if cursor != focus {
-                below.push(cursor);
-            }
-            for id in below {
-                let texts = folio_texts(&docs, runs, &map.graph, id);
-                if !texts.is_empty() {
-                    view.texts
-                        .push((id, Section::of_texts(SectionKind::Folios, texts)));
-                }
+            view.waits = self.want_section.is_some() && cursor == focus;
+            view.named = Self::named_row(editor, model, self.place.focus).map(|(title, open)| {
+                let open = open || self.named_open == Some(self.place.focus);
+                (focus, title, open)
+            });
+            // the Folio documents: below the focus, and what they mention
+            let texts = folio_texts(&docs, runs, &map.graph, focus);
+            if !texts.is_empty() {
+                let texts = Section::of_texts(SectionKind::Folios, texts);
+                view.texts.push((focus, texts));
             }
             view.in_folios = docs
                 .by_path
@@ -267,13 +266,6 @@ impl Codex {
             view.in_folios.sort();
             if let Some((_, section, index)) = self.text {
                 view.text_cursor = Some((section, index));
-                if let Some(&at) = documents_below(&docs, &map.graph, focus).get(index) {
-                    view.outline = docs.entries[at]
-                        .outline(runs)
-                        .into_iter()
-                        .map(|(_, line)| Text::new(line, ""))
-                        .collect();
-                }
             }
             view.order = self.settle.order.as_ref().map(|order| {
                 order
@@ -286,11 +278,9 @@ impl Codex {
                     })
                     .collect()
             });
-            // what the empty sections of the focus and of the cursor's node say
-            for id in [self.place.focus, Self::alive(model, self.place.cursor)] {
-                let Some(&graph) = map.to_graph.get(&id) else {
-                    continue;
-                };
+            // what the empty sections of the focus say
+            let id = self.place.focus;
+            if let Some(&graph) = map.to_graph.get(&id) {
                 for kind in sections::kinds(&map.graph, &map.facts, graph) {
                     if let Some(note) = Self::section_note(session, editor, model, id, kind) {
                         view.notes.push((graph, kind, note));
@@ -387,10 +377,6 @@ impl Codex {
                 .unwrap_or_default(),
         };
 
-        // the minimap, for the item the cursor is on, or a document's first diagram
-        self.update_folio_map(&docs, map);
-        self.update_minimap(session, editor, version);
-
         // the order holds once the weights are in (every file's import sites counted, every
         // file's importers known) and the focus's symbols too, and a map has them all
         let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
@@ -410,19 +396,26 @@ impl Codex {
             }
         }
 
+        // what stands beside it, and over the repository's level
+        let room = self.index.as_ref().and_then(|(_, _, index)| index.beside);
+        if let Some(room) = room {
+            self.want_beside(session, editor, &docs, room.w.max(2) as usize - 1);
+        }
+        self.want_band(session, editor);
+
         // what packages offer, once its section shows
         let index = self.index.as_ref().map(|(_, _, index)| index);
         for id in available::shown(index?, session.map.as_ref()?) {
             session.want_offers(editor, id);
         }
-        let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
+        let model = session.model.as_ref()?;
         // what to ask next, when the place or the map changed
         if self
             .wants
             .as_ref()
             .is_none_or(|(v, place, _)| *v != asked || *place != self.place)
         {
-            let wants = self.index_wants(map, model);
+            let wants = self.index_wants(model);
             self.wants = Some((asked, self.place, wants.clone()));
             session.want(session::Owner::Index, editor, wants);
         }
@@ -513,22 +506,26 @@ impl Codex {
                 KeyResult::Consumed
             }
             KeyCode::Char('h') => {
-                self.up(cx.editor);
+                self.out(cx.editor);
                 KeyResult::Consumed
             }
-            KeyCode::Esc => match self.place.focus == Model::ROOT {
+            KeyCode::Char(way @ ('u' | 'd')) => {
+                self.lead(cx.editor, way == 'u');
+                KeyResult::Consumed
+            }
+            KeyCode::Tab => {
+                self.next_section(cx.editor);
+                KeyResult::Consumed
+            }
+            KeyCode::Esc => match self.is_at_top() {
                 true => KeyResult::Close,
                 false => {
-                    self.up(cx.editor);
+                    self.out(cx.editor);
                     KeyResult::Consumed
                 }
             },
             KeyCode::Char('l') => {
                 self.down(cx.editor);
-                KeyResult::Consumed
-            }
-            KeyCode::Char('m') => {
-                self.minimap = !self.minimap;
                 KeyResult::Consumed
             }
             KeyCode::Enter => self.enter_item(cx),
@@ -640,6 +637,20 @@ impl Codex {
         self.go_row(editor, rows[to]);
     }
 
+    /// The mouse's wheel at a cell of the terminal: the code beside, or the list.
+    pub fn wheel(&mut self, editor: &Editor, (x, y): (u16, u16), down: bool) {
+        if self.expanded {
+            return;
+        }
+        let by = editor.config().scroll_lines.unsigned_abs();
+        let area = self.beside.area;
+        if (area.x..area.right()).contains(&x) && (area.y..area.bottom()).contains(&y) {
+            self.beside.roll(down, by);
+        } else {
+            self.step(editor, if down { by as isize } else { -(by as isize) });
+        }
+    }
+
     /// The commands of the keymap that mean something in the Index: `gg`, `ge` and the paging
     /// keys. Returns whether `name` is one.
     pub fn command(&mut self, name: &str, editor: &Editor) -> bool {
@@ -647,6 +658,14 @@ impl Codex {
             return false;
         }
         let index = self.index.as_ref();
+        // the code beside, while there is one
+        if index.is_some_and(|(_, _, index)| index.beside.is_some()) {
+            let down = matches!(name, "page_cursor_half_down" | "half_page_down");
+            if down || matches!(name, "page_cursor_half_up" | "half_page_up") {
+                self.beside.page(down);
+                return true;
+            }
+        }
         let page = |down| match index.and_then(|(_, _, index)| index.middle()) {
             Some(column) => page_rows(column, down) as isize,
             None => 1,
@@ -666,57 +685,6 @@ impl Codex {
             },
         );
         true
-    }
-
-    /// `h`: up a level, the cursor on where it was.
-    fn up(&mut self, editor: &Editor) {
-        let Some(parent) = session::with(editor, |session| {
-            let model = session.model.as_ref()?;
-            let focus = Self::alive(model, self.place.focus);
-            Some((focus, model.node(focus).parent?))
-        })
-        .flatten() else {
-            return;
-        };
-        let (focus, parent) = parent;
-        self.text = None;
-        self.go(Place {
-            focus: parent,
-            cursor: focus,
-            section: 0,
-            camera: None,
-        });
-    }
-
-    /// `l`: into the cursor's item, when something is below it (a folder, a code file, a type,
-    /// a function).
-    fn down(&mut self, editor: &Editor) {
-        if self.text.is_some() {
-            return;
-        }
-        let into = session::with(editor, |session| {
-            let (model, map) = (session.model.as_ref()?, session.map.as_ref()?);
-            let cursor = Self::alive(model, self.place.cursor);
-            let node = model.node(cursor);
-            let below = map
-                .to_graph
-                .get(&cursor)
-                .is_some_and(|&id| !sections::kinds(&map.graph, &map.facts, id).is_empty());
-            let enters = below
-                || live_children(model, cursor) > 0
-                || matches!(node.kind, NodeKind::File { code: true, .. })
-                || node.nested == vortex_codex::model::Nested::Unscanned;
-            (enters && cursor != self.place.focus).then_some(cursor)
-        })
-        .flatten();
-        if let Some(cursor) = into {
-            self.go(Place {
-                focus: cursor,
-                cursor,
-                section: 0,
-                camera: None,
-            });
-        }
     }
 }
 

@@ -1,7 +1,6 @@
-//! The animated minimap and Atlas (see docs/guide/codex/minimap.md and docs/guide/codex/atlas.md):
-//! the camera glides to where a key put it instead of snapping, and the minimap cross-fades when it
-//! changes between structure and relations. Only the camera moves: every frame is the same world
-//! drawn by the same painter ([`vortex_codex_layout::glide`]).
+//! The animated Atlas (see docs/guide/codex/atlas.md): the camera glides to where a key put it
+//! instead of snapping. Only the camera moves: every frame is the same world drawn by the same
+//! painter ([`vortex_codex_layout::glide`]).
 //!
 //! - **Durations** are the constants below, one place for all of them.
 //! - **Frames** are timed against the clock and asked for one at a time ([`crate::animate`]):
@@ -9,8 +8,8 @@
 //! - **Retargeting**: a key that moves the camera again starts a new glide from the camera of
 //!   the moment; nothing queues. What the key does other than the camera (the cursor, the
 //!   columns, the info line) is done at once: the keys always work on the view at rest.
-//! - **Toggles**: `codex.animations.minimap` and `codex.animations.atlas` (`"auto"`, `true`,
-//!   `false`), read at every frame. Off, the views snap as they always did.
+//! - **Toggle**: `codex.animations.atlas` (`"auto"`, `true`, `false`), read at every frame. Off,
+//!   the view snaps.
 
 use std::time::{Duration, Instant};
 
@@ -21,10 +20,6 @@ use vortex_codex_layout::Camera;
 use crate::animate::progress;
 pub use crate::animate::{now, set_clock, Wake, FRAME};
 
-/// How long the minimap's camera takes to catch up.
-pub const MINIMAP: Duration = Duration::from_millis(200);
-/// How long the minimap's cross-fade between structure and relations takes.
-pub const FADE: Duration = Duration::from_millis(200);
 /// How long the Atlas's camera takes to catch up.
 pub const ATLAS: Duration = Duration::from_millis(250);
 
@@ -53,8 +48,8 @@ impl Motion {
         canvas: (usize, usize),
         farthest: f64,
     ) -> Option<(Camera, &mut Held)> {
-        // a camera is a center and a scale, whatever the canvas: a new size (the minimap's
-        // room as the columns change, a resized terminal) glides on
+        // a camera is a center and a scale, whatever the canvas: a new size (a resized
+        // terminal) glides on
         if !on {
             self.stop();
             self.target = Some(rest);
@@ -107,26 +102,6 @@ impl Motion {
     pub fn start_from(&mut self, camera: Camera) {
         self.reset();
         self.target = Some(camera);
-    }
-}
-
-/// A cross-fade from a picture to the next.
-#[derive(Debug)]
-pub struct Fade<T> {
-    /// The picture fading out.
-    pub from: T,
-    start: Instant,
-}
-
-impl<T> Fade<T> {
-    pub fn new(from: T, now: Instant) -> Self {
-        Self { from, start: now }
-    }
-
-    /// How far along it is at `now`, from 0 to 1 (linear: the two pictures' brightness
-    /// trade evenly).
-    pub fn progress(&self, now: Instant) -> f64 {
-        progress(self.start, FADE, now)
     }
 }
 
@@ -198,30 +173,27 @@ mod tests {
         let start = Instant::now();
         let (a, b, c) = (camera(0.0, 4.0), camera(30.0, 1.0), camera(-20.0, 2.0));
         let mut motion = Motion::default();
-        motion.frame(a, true, start, MINIMAP, CANVAS, 100.0);
-        motion.frame(b, true, start, MINIMAP, CANVAS, 100.0);
-        let mid = start + MINIMAP / 2;
-        let here = motion.camera(mid, MINIMAP).unwrap();
+        motion.frame(a, true, start, ATLAS, CANVAS, 100.0);
+        motion.frame(b, true, start, ATLAS, CANVAS, 100.0);
+        let mid = start + ATLAS / 2;
+        let here = motion.camera(mid, ATLAS).unwrap();
         // retargeted at mid: the frame then is where it was, and it ends a full length later
-        let now = motion
-            .frame(c, true, mid, MINIMAP, CANVAS, 100.0)
-            .unwrap()
-            .0;
+        let now = motion.frame(c, true, mid, ATLAS, CANVAS, 100.0).unwrap().0;
         assert_eq!(now, here);
         assert!(motion
             .frame(
                 c,
                 true,
-                mid + MINIMAP - Duration::from_millis(1),
-                MINIMAP,
+                mid + ATLAS - Duration::from_millis(1),
+                ATLAS,
                 CANVAS,
                 100.0
             )
             .is_some());
         assert!(motion
-            .frame(c, true, mid + MINIMAP, MINIMAP, CANVAS, 100.0)
+            .frame(c, true, mid + ATLAS, ATLAS, CANVAS, 100.0)
             .is_none());
-        assert_eq!(motion.camera(mid + MINIMAP, MINIMAP), Some(c));
+        assert_eq!(motion.camera(mid + ATLAS, ATLAS), Some(c));
     }
 
     #[test]

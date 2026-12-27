@@ -52,11 +52,11 @@ use vortex_codex_layout::sections::SectionKind;
 
 mod atlas;
 mod available;
+mod beside;
 mod find;
 mod index;
 mod index_paint;
 mod marks;
-mod minimap;
 
 /// Where Codex opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,10 +173,6 @@ pub struct Codex {
     before_digits: Option<(Place, Option<TextAt>)>,
     /// The middle column's order, once it holds.
     settle: index::Settle,
-    /// The minimap beside the columns, when there is room (`m`).
-    minimap: bool,
-    /// The last minimap drawn.
-    minimap_cache: Option<minimap::MinimapCache>,
     /// The section of the focus the cursor goes to once it has an item (`:codex-browse`).
     want_section: Option<vortex_codex_layout::sections::SectionKind>,
     /// A package asked for and not known yet, and the place shown meanwhile: the package's
@@ -184,17 +180,14 @@ pub struct Codex {
     package: Option<(String, Place)>,
     /// The cursor on a Folio document.
     text: Option<TextAt>,
-    /// The first diagram of the document under the cursor, drawn in the minimap's room: for
-    /// the documents read, the document and the room's size.
-    folio_map: Option<(minimap::FolioMapKey, vortex_codex_layout::folio::Page)>,
+    /// The places left with `l`, `u` and `d`, for `h`.
+    trail: Vec<index::lead::Step>,
+    /// The function whose calls by name are listed.
+    named_open: Option<NodeId>,
+    /// What the cursor is on, beside the list, and what stands over it.
+    beside: beside::Beside,
     /// The changes that aren't committed, marked in the Index.
     marks: marks::Marks,
-    /// The minimap's camera gliding to the cursor's item, and the frame of the moment (none
-    /// at rest: the minimap drawn is the cache's).
-    minimap_motion: animate::Motion,
-    minimap_frame: Option<(Camera, vortex_codex_layout::minimap::Minimap)>,
-    /// The cross-fade between structure and relations: from the picture shown before.
-    minimap_fade: Option<animate::Fade<vortex_codex_layout::minimap::Minimap>>,
     /// The Atlas's camera gliding to where the keys put it, and the frame of the moment (none
     /// at rest: the drawing drawn is the keys' one).
     atlas_motion: animate::Motion,
@@ -237,16 +230,13 @@ impl Codex {
             digits: String::new(),
             before_digits: None,
             settle: index::Settle::default(),
-            minimap: true,
-            minimap_cache: None,
             want_section: None,
             package: None,
             text: None,
-            folio_map: None,
+            trail: Vec::new(),
+            named_open: None,
+            beside: beside::Beside::default(),
             marks: marks::Marks::default(),
-            minimap_motion: animate::Motion::default(),
-            minimap_frame: None,
-            minimap_fade: None,
             atlas_motion: animate::Motion::default(),
             atlas_frame: None,
             atlas_weights: None,
@@ -261,8 +251,6 @@ impl Codex {
         self.lease = None;
         self.drawing = None;
         self.index = None;
-        self.minimap_cache = None;
-        self.folio_map = None;
         self.wants = None;
         self.stop_animations();
     }
@@ -270,9 +258,6 @@ impl Codex {
     /// Every animation ends where it was going: the next frame is at rest, and none is asked
     /// for.
     fn stop_animations(&mut self) {
-        self.minimap_motion.reset();
-        self.minimap_frame = None;
-        self.minimap_fade = None;
         self.atlas_motion.reset();
         self.atlas_frame = None;
         self.atlas_weights = None;
@@ -281,32 +266,12 @@ impl Codex {
 
     /// Whether something moves (a frame is due soon), for tests.
     pub fn animating(&self) -> bool {
-        self.minimap_frame.is_some() || self.minimap_fade.is_some() || self.atlas_frame.is_some()
+        self.atlas_frame.is_some()
     }
 
     /// The frame asked for, if any, for tests: none while nothing moves.
     pub fn frame_wake(&self) -> Option<Instant> {
         self.wake.at()
-    }
-
-    /// The camera the minimap's structure was last drawn at (the glide's, or the one at rest),
-    /// for tests; `None` in relations.
-    pub fn minimap_camera(&self) -> Option<Camera> {
-        match &self.minimap_frame {
-            Some((camera, _)) => Some(*camera),
-            None => self
-                .minimap_cache
-                .as_ref()
-                .filter(|cache| cache.map.mode == vortex_codex_layout::minimap::Mode::Structure)
-                .and_then(|_| self.minimap_motion.camera(animate::now(), animate::MINIMAP)),
-        }
-    }
-
-    /// The cross-fade under way: the picture fading out and how far along it is, for tests.
-    pub fn minimap_fading(&self) -> Option<(&vortex_codex_layout::minimap::Minimap, f64)> {
-        self.minimap_fade
-            .as_ref()
-            .map(|fade| (&fade.from, fade.progress(animate::now())))
     }
 
     /// The focus and the cursor, as paths in the repository (for tests and the statusline).
@@ -495,7 +460,7 @@ impl Codex {
         let ready = session::with(editor, |session| {
             session.sync(editor);
             session.poll();
-            let header_progress = progress(session);
+            let header_progress = progress(session, session::loading_server(editor));
             let (Some(model), Some(map)) = (session.model.as_mut(), session.map.as_ref()) else {
                 return None;
             };
@@ -547,7 +512,8 @@ impl Codex {
                 session.forget_failures_of(&[self.place.focus, self.place.cursor]);
             }
             if !self.expanded {
-                let info = self.update_index(session, editor, width, height)?;
+                let band = self.beside.band_rows(width, height);
+                let info = self.update_index(session, editor, width, height - band)?;
                 let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
                 let mut header = map.graph.path(Self::index_id(map, model, self.place.focus));
                 if header.is_empty() {
@@ -669,8 +635,8 @@ impl Codex {
             );
         };
         if !self.expanded {
-            self.paint_index(&theme, area, height, surface);
-            self.paint_marks(editor, area, height, surface);
+            self.paint_index(&theme, area, surface);
+            self.paint_marks(editor, area, surface);
             info_line(surface);
             return;
         }
@@ -808,6 +774,7 @@ impl Codex {
         let Some(last) = self.back.pop() else {
             return false;
         };
+        self.trail.clear();
         self.back.push(self.place);
         self.place = last;
         self.arrived = true;
@@ -874,16 +841,7 @@ impl Codex {
         match key.code {
             KeyCode::Char('V') => return KeyResult::Close,
             KeyCode::Char('e') => {
-                // the Atlas opens from the minimap's view, when one is shown and it may glide
-                let shown = self.minimap_camera().filter(|_| {
-                    !self.expanded
-                        && self.folio_map.is_none()
-                        && self.index().is_some_and(|index| index.minimap.is_some())
-                });
                 self.stop_animations();
-                if let Some(camera) = shown {
-                    self.atlas_motion.start_from(camera);
-                }
                 self.expanded = !self.expanded;
                 // the views ask different things (the Atlas, calls): plan again
                 self.wants = None;
@@ -1066,22 +1024,25 @@ fn live_children(model: &Model, id: NodeId) -> usize {
         .count()
 }
 
-/// The header's counts of what streams in.
-fn progress(session: &session::Session) -> String {
-    let [symbols, calls, callers, imports] = session.progress();
-    let mut parts = Vec::new();
-    for (name, (done, total)) in [
-        ("symbols", symbols),
-        ("calls", calls),
-        ("callers", callers),
-        ("imports", imports),
-    ] {
-        if total > 0 && done < total {
-            parts.push(format!("{name} {done}/{total}"));
-        }
-    }
+/// What is still being read, in words; nothing when all of it is in.
+fn progress(session: &session::Session, loading: Option<String>) -> String {
     if session.model.is_none() {
-        parts.push("scanning".into());
+        return "reading the folders".to_string();
+    }
+    let mut parts = Vec::new();
+    // (a server that is still loading may leave out what it hasn't seen)
+    parts.extend(loading.map(|server| format!("{server} is still loading")));
+    let [symbols, calls, callers, imports] = session.progress();
+    let open = |(done, total): (usize, usize)| done < total;
+    if open(symbols) {
+        parts.push("reading what the file defines".to_string());
+    }
+    if open(calls) || open(callers) {
+        parts.push("asking who calls what".to_string());
+    }
+    if open(imports) {
+        let (done, total) = imports;
+        parts.push(format!("reading who imports what, {done} of {total} files"));
     }
     parts.join(", ")
 }
@@ -1093,15 +1054,15 @@ pub fn help(expanded: bool) -> KeyHelp {
         false => (
             "the Index",
             vec![
-                ("j k", "down, up; also gg ge and the paging keys"),
-                ("h l", "up a level; into the item under the cursor"),
-                ("Enter", "open the file or the symbol in the editor"),
-                ("", "an entry of a section: go there (ga comes back)"),
-                ("", "a package: into it; a reference: the editor there"),
+                ("j k", "down, up; also gg ge C-f C-b; Tab: next section"),
                 ("0-9", "the item with that number in its section"),
-                ("m", "the minimap on, off"),
+                ("C-d C-u", "the code beside, down and up"),
+                ("l h", "into the item under the cursor; back"),
+                ("u", "who calls it, imports it, names it"),
+                ("d", "what it calls, imports, holds"),
+                ("Enter", "the editor there; an entry of a section: go to it"),
                 ("space E L", "the item in the file tree; the file's commits"),
-                ("Esc", "drop the number; up a level; out at the top"),
+                ("Esc", "drop the number; back; out at the top"),
             ],
         ),
         true => (

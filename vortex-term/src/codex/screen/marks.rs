@@ -5,7 +5,6 @@
 use std::path::Path;
 
 use tui::buffer::Buffer as Surface;
-use vortex_codex_layout::cards::CUT;
 use vortex_codex_layout::graph::Kind;
 use vortex_codex_layout::index::Role;
 use vortex_loader::workspace_trust::TrustQuery;
@@ -36,15 +35,10 @@ impl Marks {
 }
 
 impl Codex {
-    /// Draws the mark of each file and folder shown at the end of its first row: a letter, and a
+    /// Draws the mark of each file and folder shown in the cell before its name: a letter, and a
     /// dot on a folder.
-    pub(super) fn paint_marks(
-        &self,
-        editor: &Editor,
-        area: Rect,
-        height: usize,
-        surface: &mut Surface,
-    ) {
+    pub(super) fn paint_marks(&self, editor: &Editor, area: Rect, surface: &mut Surface) {
+        let area = self.columns_area(area);
         let Some((_, _, index)) = &self.index else {
             return;
         };
@@ -66,32 +60,12 @@ impl Codex {
                     let Some(mark) = marks.get(&self.root.join(graph.path(id))) else {
                         continue;
                     };
-                    let (Ok(x), Ok(y), Ok(w)) = (
-                        usize::try_from(rect.x),
-                        usize::try_from(rect.y),
-                        usize::try_from(rect.w),
-                    ) else {
+                    let at = (area.x + rect.x as u16, area.y + rect.y as u16);
+                    if at.0 >= area.right() || at.1 >= area.bottom() {
                         continue;
-                    };
-                    let end = (x + w).min(area.width as usize);
-                    if w < 6 || end < x + w || y >= height {
-                        continue;
-                    }
-                    let at = |x: usize| (area.x + x as u16, area.y + 1 + y as u16);
-                    let blank = |x: usize| matches!(&*surface[at(x)].symbol, " " | "─");
-                    // inside a card's border
-                    let boxed = matches!(&*surface[at(end - 1)].symbol, "┐" | "┤");
-                    let last = if boxed { end - 3 } else { end - 1 };
-                    let cut = !(blank(last) && blank(last - 1));
-                    if boxed {
-                        surface[at(last + 1)].set_symbol(" ");
-                    }
-                    surface[at(last - 1)].set_symbol(" ");
-                    if cut {
-                        surface[at(last - 2)].set_char(CUT);
                     }
                     let symbol = if is_folder { "●" } else { mark.letter() };
-                    surface[at(last)]
+                    surface[at]
                         .set_symbol(symbol)
                         .set_style(mark.style(&editor.theme));
                 }

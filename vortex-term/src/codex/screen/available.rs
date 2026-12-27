@@ -23,6 +23,7 @@ pub(super) fn shown(index: &Index, map: &Map) -> Vec<NodeId> {
             let mut entries = column.shown.clone().map(|at| column.entries[at]);
             lists
                 && entries.any(|entry| match entry {
+                    Entry::Blank => false,
                     Entry::Heading(at) | Entry::Note(at) | Entry::Item(at, _) => {
                         column.sections.get(at).is_some_and(|s| s.kind == kind)
                     }
