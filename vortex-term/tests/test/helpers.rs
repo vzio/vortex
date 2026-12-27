@@ -333,11 +333,13 @@ pub fn test_editor_config() -> vortex_view::editor::Config {
         // Codex's animations are off: existing tests see the snapping views as before; the
         // animation tests turn them on.
         codex: vortex_view::editor::CodexConfig {
-            animations: vortex_view::editor::CodexAnimations {
-                opening: vortex_view::animations::Animation::Off,
-                minimap: vortex_view::animations::Animation::Off,
-                atlas: vortex_view::animations::Animation::Off,
-                archive: vortex_view::animations::Animation::Off,
+            animations: {
+                let off = vortex_view::animations::Animation::Off;
+                let mut animations = vortex_view::editor::CodexAnimations::default();
+                animations.opening = off;
+                animations.atlas = off;
+                animations.archive = off;
+                animations
             },
             ..Default::default()
         },

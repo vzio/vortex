@@ -25,10 +25,10 @@ use vortex_view::graphics::Rect;
 use vortex_view::screen::ScreenKind;
 
 use super::codex_bibliography::{
-    cursor_is, cursor_to, editor_place, open_codex, symbol, traits_fixture, FUNCTION,
+    cursor_is, cursor_to, editor_place, into, open_codex, symbol, traits_fixture, FUNCTION,
 };
 use super::codex_facts::{describe, range, Fixture};
-use super::codex_minimap::{middle_has, right_has, until};
+use super::codex_list::{middle_has, until};
 use super::codex_streaming::place_of;
 use super::fake_lsp::{Log, Script};
 use super::git_log::screen_rows;
@@ -280,9 +280,12 @@ async fn add_path(fixture: &mut Fixture, path: &str) {
     .await;
 }
 
-/// Up to the folder: the Index lists the files of the folder and asks their symbols.
+/// Up to the folder, and through the page of `symbols_of`'s file, which asks its symbols.
 async fn up_to_the_folder(fixture: &mut Fixture, symbols_of: &str) {
     fixture.keys("h").await;
+    let file = symbols_of.split(" > ").next().unwrap();
+    cursor_to(fixture, file).await;
+    fixture.keys("l").await;
     let wanted = symbols_of.to_string();
     until(
         fixture,
@@ -290,6 +293,7 @@ async fn up_to_the_folder(fixture: &mut Fixture, symbols_of: &str) {
         move |app| graph_has(app, &wanted),
     )
     .await;
+    fixture.keys("h").await;
 }
 
 /// What the drawing of the Folio must always be: orthogonal lines, arrows on the directed
@@ -481,12 +485,19 @@ async fn calls_fixture(file: &str, delay_ms: u64) -> Fixture {
 async fn calls_codex() -> Fixture {
     let mut fixture = calls_fixture("src/app.rs", 1500).await;
     open_codex(&mut fixture, "src").await;
-    for path in [START_PATH, RUN_PATH, FIRST_PATH, SECOND_PATH] {
-        let wanted = path.to_string();
-        until(&mut fixture, "every symbol in the map", move |app| {
-            graph_has(app, &wanted)
+    // a file's symbols are asked when its page is open
+    for (file, path) in [
+        ("src/start.rs", START_PATH),
+        ("src/one.rs", FIRST_PATH),
+        ("src/two.rs", SECOND_PATH),
+    ] {
+        cursor_to(&mut fixture, file).await;
+        fixture.keys("l").await;
+        until(&mut fixture, "the symbols of the file", move |app| {
+            graph_has(app, path)
         })
         .await;
+        fixture.keys("h").await;
     }
     cursor_to(&mut fixture, "src/app.rs").await;
     fixture.keys("l").await;
@@ -870,11 +881,7 @@ async fn folio_add_from_a_buffer_outside_any_symbol_sends_the_file() {
 #[tokio::test(flavor = "multi_thread")]
 async fn b_on_an_implementation_sends_it_and_the_trait_with_the_relation() {
     let mut fixture = trait_codex().await;
-    until(&mut fixture, "the implementors listed", |app| {
-        right_has(app, SectionKind::Implementations, 2)
-    })
-    .await;
-    // into the trait: its Implementations are the middle column's
+    // into the trait: its Implementations are in the list
     fixture.keys("l").await;
     until(&mut fixture, "inside the trait", |app| {
         middle_has(app, SectionKind::Implementations, 2)
@@ -1019,6 +1026,7 @@ async fn what_failed_is_asked_again_when_the_person_comes_back() {
     let mut fixture = users_fixture(0).await;
     open_codex(&mut fixture, "src/lib.rs").await;
     cursor_to(&mut fixture, "src/lib.rs > target").await;
+    into(&mut fixture).await;
     let state = |app: &Application| {
         session::with(&app.editor, |session| {
             let model = session.model.as_ref().unwrap();
@@ -1053,7 +1061,8 @@ async fn what_failed_is_asked_again_when_the_person_comes_back() {
     assert!(failed(&fixture.harness.app));
     settle(&mut fixture, 100).await;
     assert!(failed(&fixture.harness.app), "nothing asks by itself");
-    fixture.keys("l").await;
+    fixture.keys("h").await;
+    into(&mut fixture).await;
     until(&mut fixture, "the references again", |app| {
         state(app) == RelatedState::Ready
     })

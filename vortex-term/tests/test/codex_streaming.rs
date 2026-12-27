@@ -16,7 +16,7 @@ use vortex_term::application::Application;
 use vortex_term::codex::{session, Codex};
 
 use super::codex_facts::{range, Fixture};
-use super::codex_minimap::until;
+use super::codex_list::until;
 use super::fake_lsp::Script;
 use super::helpers::{hasty, kinds};
 

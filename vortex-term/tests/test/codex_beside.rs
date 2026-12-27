@@ -36,6 +36,11 @@ const UTIL: &str = "// What the others share.\n\n/// Does the work.\npub fn targ
 /// `first`, `second` and `third` (src/lib.rs) call `target` (src/util.rs). The server knows of the
 /// first two calls, and tells of them; `lost` says how much of that it leaves out.
 async fn fixture(lost: impl Fn(Script) -> Script) -> Fixture {
+    fixture_on("src/lib.rs", lost).await
+}
+
+/// The same with `open` in the editor.
+async fn fixture_on(open: &str, lost: impl Fn(Script) -> Script) -> Fixture {
     let script = move |root: &Path| {
         let target = Fixture::item(root, "src/util.rs", "target", 3, 7, 13);
         let mut script = Script::new()
@@ -67,8 +72,24 @@ async fn fixture(lost: impl Fn(Script) -> Script) -> Fixture {
                 .definition(third, place),
         )
     };
-    let files = [("src/lib.rs", LIB), ("src/util.rs", UTIL)];
-    Fixture::start(&files, Some(&script), "src/lib.rs", Position::new(0, 0)).await
+    let files = [
+        ("src/lib.rs", LIB),
+        ("src/util.rs", UTIL),
+        ("notes.txt", "Notes.\n"),
+    ];
+    Fixture::start(&files, Some(&script), open, Position::new(0, 0)).await
+}
+
+/// What a server that tells of a file's symbols says of src/lib.rs.
+fn lib_symbols() -> serde_json::Value {
+    let functions = [("first", 2, 5), ("second", 7, 9), ("third", 11, 13)];
+    json!(functions.map(|(name, first, last)| {
+        let name_at = range(first, 7, 7 + name.len() as u32);
+        let whole = json!({"start": {"line": first, "character": 0},
+                           "end": {"line": last, "character": 1}});
+        json!({"name": name, "kind": 12, "range": whole, "selectionRange": name_at,
+               "children": []})
+    }))
 }
 
 fn screen(app: &Application) -> String {
@@ -142,12 +163,12 @@ async fn u_goes_to_the_callers_opened_at_the_call_and_h_comes_back_at_once() {
     let from = place_of(&fixture.harness.app);
     fixture.keys("u").await;
     // the third is asked for by itself, and is one of them
-    until(&mut fixture, "the two callers", |app| {
-        middle_has(app, SectionKind::Callers, 2)
+    until(&mut fixture, "the three callers", |app| {
+        middle_has(app, SectionKind::Callers, 3)
     })
     .await;
     until(&mut fixture, "a call, marked", |app| {
-        screen(app).contains("▌    util::target();")
+        screen(app).contains("▌     util::target();")
     })
     .await;
     assert!(!screen(&fixture.harness.app).contains("by name"));
@@ -184,7 +205,7 @@ async fn a_call_that_the_server_leaves_out_is_said_to_be_there() {
     .await;
     fixture.keys("l").await;
     until(&mut fixture, "the function it is in", |app| {
-        middle_has(app, SectionKind::Named, 1) && screen(app).contains("▌    util::target();")
+        middle_has(app, SectionKind::Named, 1) && screen(app).contains("▌     util::target();")
     })
     .await;
     assert!(sheet_of(&fixture.harness.app).contains("third()"));
@@ -270,7 +291,7 @@ async fn moving_through_a_list_asks_the_server_nothing() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_that_cannot_start_leaves_the_places_by_name() {
-    let mut fixture = fixture(Script::fails).await;
+    let mut fixture = fixture_on("notes.txt", Script::fails).await;
     open(&mut fixture, "src/util.rs").await;
     until(&mut fixture, "on target", |app| {
         place_of(app).is_some_and(|(_, cursor)| cursor == "src/util.rs > target")
@@ -295,10 +316,10 @@ async fn callers_are_asked_for_however_fast_one_gets_there() {
     let keys = format!(":open {}/src/util.rs<ret>jjjV", root.display());
     fixture.keys(&keys).await;
     fixture.keys("u").await;
-    until(&mut fixture, "the two callers", |app| {
+    until(&mut fixture, "the three callers", |app| {
         let text = sheet_of(app);
         assert!(!text.contains("none found"), "{text}");
-        middle_has(app, SectionKind::Callers, 2)
+        middle_has(app, SectionKind::Callers, 3)
     })
     .await;
     fixture.finish().await;
@@ -323,14 +344,17 @@ async fn a_function_with_variables_in_it_has_callers() {
                 "documentSymbolProvider": true,
             }))
             .document_symbols("src/util.rs", json!([target]))
+            .document_symbols("src/lib.rs", lib_symbols())
     })
     .await;
-    open(&mut fixture, "src/util.rs:4").await;
-    until(&mut fixture, "the two callers", |app| {
+    let root = fixture.root.clone();
+    let keys = format!(":open {}/src/util.rs<ret>jjjVu", root.display());
+    fixture.keys(&keys).await;
+    until(&mut fixture, "the three callers", |app| {
         let text = sheet_of(app);
         assert!(!text.contains("none found"), "{text}");
         assert!(!text.contains("Members"), "{text}");
-        middle_has(app, SectionKind::Callers, 2)
+        middle_has(app, SectionKind::Callers, 3)
     })
     .await;
     fixture.finish().await;
@@ -339,7 +363,7 @@ async fn a_function_with_variables_in_it_has_callers() {
 /// `target` as its server nests it once it has loaded, in a type that the syntax doesn't tell of.
 fn nested_later(script: Script) -> Script {
     let symbol = |name: &str, kind: u32, lines: (u32, u32), children: serde_json::Value| {
-        let name_at = range(3, 7, 7 + name.len() as u32);
+        let name_at = range(lines.0, 7, 7 + name.len() as u32);
         let whole = json!({"start": {"line": lines.0, "character": 0},
                            "end": {"line": lines.1, "character": 20}});
         json!({"name": name, "kind": kind, "range": whole, "selectionRange": name_at,
@@ -356,6 +380,7 @@ fn nested_later(script: Script) -> Script {
             "src/util.rs",
             json!([symbol("Holder", 5, (2, 3), json!([target]))]),
         )
+        .document_symbols_closed("src/lib.rs", lib_symbols())
         .loading(1500)
 }
 
@@ -390,7 +415,7 @@ async fn the_page_stays_when_the_server_tells_it_again() {
     until(&mut fixture, "on the first caller", |app| {
         place_of(app).is_some_and(|(focus, cursor)| {
             focus.ends_with("Holder > target") && cursor.starts_with("src/lib.rs")
-        }) && middle_has(app, SectionKind::Callers, 2)
+        }) && middle_has(app, SectionKind::Callers, 3)
     })
     .await;
     fixture.finish().await;

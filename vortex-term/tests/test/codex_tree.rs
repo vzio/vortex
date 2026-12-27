@@ -8,7 +8,7 @@ use vortex_term::application::Application;
 
 use super::codex_facts::Fixture;
 use super::codex_index::settled;
-use super::codex_minimap::until;
+use super::codex_list::until;
 use super::codex_streaming::place_of;
 use super::git_log::screen_rows;
 
@@ -49,20 +49,20 @@ fn shows(app: &Application, text: &str) -> bool {
     screen_rows(app).iter().any(|row| row.contains(text))
 }
 
-/// The mark after `name` on its row, and whether it has the colour `scope`.
+/// Whether `mark`, in the colour of `scope`, stands in the cell before `name` on its row.
 fn marked(app: &Application, name: &str, mark: &str, scope: &str) -> bool {
     let rows = screen_rows(app);
     rows.iter().enumerate().any(|(y, row)| {
         let Some(at) = row.find(name) else {
             return false;
         };
-        let from = row[..at].chars().count() as u16;
+        let Some(x) = (row[..at].chars().count() as u16).checked_sub(1) else {
+            return false;
+        };
         let colour = app.editor.theme.get(scope).fg;
-        // up to the end of its card
-        (from + name.len() as u16..app.screen().area.width)
-            .map_while(|x| app.screen().get(x, y as u16))
-            .take_while(|cell| !matches!(&*cell.symbol, "┐" | "┤"))
-            .any(|cell| &*cell.symbol == mark && cell.style().fg == colour)
+        app.screen()
+            .get(x, y as u16)
+            .is_some_and(|cell| &*cell.symbol == mark && cell.style().fg == colour)
     })
 }
 

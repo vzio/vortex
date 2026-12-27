@@ -12,7 +12,7 @@ use vortex_view::editor::MarkdownViewStartup;
 use super::codex_cold::give_up_waiting;
 use super::codex_facts::Fixture;
 use super::codex_folio::{calls_script, APP, LONELY, ONE, START, TWO};
-use super::codex_minimap::until;
+use super::codex_list::until;
 use super::fake_lsp::Script;
 use super::git_log::git;
 

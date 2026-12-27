@@ -46,6 +46,7 @@ mod test {
     mod codex_animations;
     mod codex_aside;
     mod codex_available;
+    mod codex_beside;
     mod codex_bibliography;
     mod codex_cold;
     mod codex_facts;
@@ -54,7 +55,7 @@ mod test {
     mod codex_history;
     mod codex_index;
     mod codex_left_out;
-    mod codex_minimap;
+    mod codex_list;
     mod codex_opening;
     mod codex_servers;
     mod codex_streaming;

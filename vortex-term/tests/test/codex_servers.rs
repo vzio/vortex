@@ -12,7 +12,7 @@ use vortex_term::application::Application;
 
 use super::codex_bibliography::{cursor_is, cursor_to, open_codex, symbol, FUNCTION};
 use super::codex_facts::Fixture;
-use super::codex_minimap::until;
+use super::codex_list::until;
 use super::codex_streaming::place_of;
 use super::fake_lsp::Script;
 
@@ -83,7 +83,7 @@ async fn until_fixture(fixture: &mut Fixture, what: &str, check: impl Fn(&Fixtur
     }
 }
 
-/// Codex on `src`, the cursor on `run`. What Codex reads arrives while the keys are pressed, and may
+/// Codex on the page of `run`, from `src`. What Codex reads arrives while the keys are pressed, and may
 /// move the cursor to another file or leave `l` nothing to enter: each key goes by where the cursor
 /// is then.
 async fn on_run(fixture: &mut Fixture) {
@@ -105,6 +105,7 @@ async fn on_run(fixture: &mut Fixture) {
         }
         fixture.harness.pump_for(Duration::from_millis(30)).await;
     }
+    fixture.keys("l").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

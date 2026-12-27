@@ -1,6 +1,7 @@
 //! What a package offers from outside: the Index's **Available**.
 
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use vortex_codex_layout::index::Role;
@@ -8,13 +9,14 @@ use vortex_codex_layout::sections::SectionKind;
 use vortex_core::Position;
 
 use super::codex_bibliography::{
-    asked, cursor_is, cursor_to, editor_place, labels, middle_says, middle_text, open_codex,
-    place_is, right_says, right_text,
+    asked, cursor_is, cursor_to, editor_place, into, labels, middle_says, middle_text, open_codex,
+    place_is,
 };
 use super::codex_facts::Fixture;
-use super::codex_minimap::until;
+use super::codex_list::until;
 use super::codex_streaming::Dependency;
 use super::fake_lsp::Script;
+use super::git_log::screen_rows;
 
 const LIB: &str = "use serde_like::de::Reader;\n\npub fn here() {}\n";
 const COMPLETION: &str = "textDocument/completion";
@@ -141,7 +143,7 @@ async fn offered(dep: &Dependency) -> Fixture {
     let mut fixture = fixture(dep, true).await;
     fixture.keys(":codex-browse serde_like<ret>").await;
     until(&mut fixture, "all it offers", |app| {
-        middle_says(app, "Available (4)") && middle_says(app, "Does the thing.")
+        middle_says(app, "Available  4")
     })
     .await;
     fixture
@@ -155,14 +157,17 @@ async fn a_package_lists_what_it_offers_and_marks_what_is_used() {
     assert!(cursor_is(&fixture.harness.app, "src/lib.rs > here"));
     assert_eq!(asked(&fixture, COMPLETION), 0);
     cursor_to(&mut fixture, "serde_like").await;
+    // on the package nothing is asked of it either
+    assert_eq!(asked(&fixture, COMPLETION), 0);
+    into(&mut fixture).await;
     until(&mut fixture, "what it offers", |app| {
-        right_says(app, "Available (4)") && right_says(app, "Does the thing.")
+        middle_says(app, "Available  4")
     })
     .await;
-    let text = right_text(&fixture.harness.app);
+    let text = middle_text(&fixture.harness.app);
     // modules, types, the rest; the module it uses something of is marked, and nothing twice
     let at = |name: &str| text.find(name).unwrap_or_else(|| panic!("{name}: {text}"));
-    let available = at("Available (4)");
+    let available = at("Available  4");
     let rest = &text[available..];
     let places: Vec<usize> = [" de ", " Shape ", " ensure() ", " thing() "]
         .iter()
@@ -170,19 +175,27 @@ async fn a_package_lists_what_it_offers_and_marks_what_is_used() {
         .collect();
     assert!(places.is_sorted(), "{text}");
     assert_eq!(
-        labels(&fixture.harness.app, Role::Right, SectionKind::Available),
+        labels(&fixture.harness.app, Role::Middle, SectionKind::Available),
         ["used", "", "", ""]
     );
     assert!(!rest.contains("self"), "{text}");
+    // beside the list, the documentation of what the cursor is on
+    cursor_to(&mut fixture, "serde_like > thing").await;
+    until(&mut fixture, "its documentation", |app| {
+        screen_rows(app).join("\n").contains("Does the thing.")
+    })
+    .await;
     // the numbers of what is used are what they were
     assert!(
-        text.contains("Used (1)") && text.contains("Imported by (1)"),
+        text.contains("Used  1") && text.contains("Imported by  1"),
         "{text}"
     );
     // kept: looking again asks nothing
     let before = asked(&fixture, COMPLETION);
-    fixture.keys("k").await;
+    fixture.keys("h").await;
     cursor_to(&mut fixture, "serde_like").await;
+    into(&mut fixture).await;
+    fixture.harness.pump_for(Duration::from_millis(200)).await;
     assert_eq!(asked(&fixture, COMPLETION), before);
     fixture.finish().await;
 }
@@ -222,7 +235,7 @@ async fn what_the_code_uses_is_offered_where_the_server_completes_only_types_fir
     .await;
     fixture.keys(":codex-browse serde_like<ret>").await;
     until(&mut fixture, "the function too", |app| {
-        middle_says(app, "Available (2)") && middle_says(app, "thing()")
+        middle_says(app, "Available  2") && middle_says(app, "thing()")
     })
     .await;
     fixture.finish().await;
@@ -240,7 +253,7 @@ async fn going_in_shows_a_modules_contents_and_a_types_members() {
     ));
     fixture.keys("l").await;
     until(&mut fixture, "the module's contents", |app| {
-        middle_says(app, "Available (2)") && middle_says(app, "read()")
+        middle_says(app, "Available  2") && middle_says(app, "read()")
     })
     .await;
     assert_eq!(
@@ -249,16 +262,12 @@ async fn going_in_shows_a_modules_contents_and_a_types_members() {
     );
     fixture.keys("h").await;
     cursor_to(&mut fixture, "serde_like > Shape").await;
+    into(&mut fixture).await;
     until(&mut fixture, "the type's members", |app| {
-        right_says(app, "Members (2)") && right_says(app, "parse()")
+        middle_says(app, "Members  2") && middle_says(app, "parse()") && middle_says(app, "raw")
     })
     .await;
-    assert!(!right_says(&fixture.harness.app, "hidden"));
-    fixture.keys("l").await;
-    until(&mut fixture, "inside the type", |app| {
-        middle_says(app, "Members (2)") && middle_says(app, "raw")
-    })
-    .await;
+    assert!(!middle_says(&fixture.harness.app, "hidden"));
     fixture.finish().await;
 }
 
@@ -288,8 +297,10 @@ async fn a_server_without_completions_is_named() {
     let dep = package();
     let mut fixture = fixture(&dep, false).await;
     cursor_to(&mut fixture, "serde_like").await;
+    into(&mut fixture).await;
     until(&mut fixture, "why there is nothing", |app| {
-        right_says(app, "doesn't answer completions")
+        middle_says(app, "Available  not supported")
+            && middle_says(app, "fake doesn't answer completions")
     })
     .await;
     assert_eq!(asked(&fixture, COMPLETION), 0);
@@ -355,10 +366,15 @@ async fn what_an_import_names_is_offered_though_the_server_completes_only_the_re
     fixture.keys(":codex-browse queue-like<ret>").await;
     // by its own names, not by the import's
     until(&mut fixture, "the imported ones too", |app| {
-        middle_says(app, "Available (3)")
-            && ["1 Job", "2 Other", "3 Queue"]
-                .iter()
-                .all(|name| middle_says(app, name))
+        let text = middle_text(app);
+        let numbered = |name: &str, number: &str| {
+            text.lines()
+                .any(|line| line.trim_start().starts_with(name) && line.ends_with(number))
+        };
+        middle_says(app, "Available  3")
+            && numbered("Job", " 1")
+            && numbered("Other", " 2")
+            && numbered("Queue", " 3")
     })
     .await;
     fixture.finish().await;
