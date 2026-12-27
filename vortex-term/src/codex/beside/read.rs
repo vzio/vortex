@@ -596,7 +596,7 @@ fn document(
 
 fn markdown(loader: &Arc<Loader>, text: String, theme: &vortex_view::Theme, out: &mut Vec<Line>) {
     let loader = Arc::new(ArcSwap::from(loader.clone()));
-    let view = crate::ui::Markdown::new(text, loader);
+    let view = crate::ui::Markdown::new(super::words_only::words_only(&text), loader);
     for line in view.parse(Some(theme)).lines {
         let pieces: Vec<Piece> = line
             .0

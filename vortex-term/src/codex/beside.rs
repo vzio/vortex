@@ -22,6 +22,7 @@ use vortex_view::graphics::Style;
 use vortex_view::Theme;
 
 mod read;
+mod words_only;
 
 /// How many things are kept, to go back to at once.
 const THINGS: usize = 32;
