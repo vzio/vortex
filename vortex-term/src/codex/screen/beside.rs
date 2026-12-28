@@ -239,8 +239,8 @@ fn rows_of(thing: &Thing, width: usize) -> Vec<Row> {
                     let split =
                         |at: usize| rest[at..].starts_with(word) && rest[..at].ends_with(word);
                     if split(end) {
-                        let near = rest[..end].rfind(|c| !word(c));
-                        let near = near.map(|at| at + 1).filter(|&at| end - at <= room / 3);
+                        let near = rest[..end].trim_end_matches(word).len();
+                        let near = (near > 0 && end - near <= room / 3).then_some(near);
                         // (the word is all there is of this piece: it goes on the next row whole)
                         let whole =
                             used > 0 && end <= room / 3 && !rest[..end].contains(|c| !word(c));
@@ -702,5 +702,36 @@ impl Codex {
         }
         let what = format!("{focus:?} by name");
         (what, hash((server, places.len())), Subject::Said(lines))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whatever is written before the word that goes on the next row, at any width.
+    #[test]
+    fn a_long_line_is_cut_between_letters() {
+        for text in [
+            "// a:User→b_long_word→c",
+            "日本語のテキスト and→more",
+            "é→é.é→long",
+        ] {
+            let line = Line {
+                number: Some(1),
+                ..Line::said(text, Look::Plain)
+            };
+            let thing = Thing {
+                lines: vec![line],
+                digits: 1,
+                ..Thing::default()
+            };
+            for width in 0..40 {
+                let rows = rows_of(&thing, width);
+                let pieces = rows.iter().flat_map(|row| &row.pieces);
+                let whole: String = pieces.map(|(text, _)| text.as_str()).collect();
+                assert_eq!(whole, text, "{width}");
+            }
+        }
     }
 }
