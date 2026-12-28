@@ -26,7 +26,7 @@ pub(in crate::codex::screen) struct Step {
 
 impl Codex {
     /// Goes to `place`, to come back from it with `h`.
-    pub(super) fn follow(&mut self, place: Place) {
+    pub(in crate::codex::screen) fn follow(&mut self, place: Place) {
         let step = Step {
             from: self.place,
             text: self.text,

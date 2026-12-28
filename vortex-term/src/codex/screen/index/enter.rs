@@ -99,7 +99,9 @@ impl Codex {
                 _ => {}
             }
             let path = model.root.join(model.path(cursor));
-            let line = node.span.map(|span| span.start.0 as usize);
+            let found = self.found_line(model.file_of(cursor), node.name_at.map(|at| at.0));
+            let line = found.or(node.span.map(|span| span.start.0));
+            let line = line.map(|line| line as usize);
             match node.kind {
                 NodeKind::File { .. } | NodeKind::Type | NodeKind::Member { .. } => {
                     Some(Enter::Open(path, line))

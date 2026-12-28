@@ -1073,11 +1073,28 @@
 
  In both:
 
-  s              find a file or a symbol by name, or by the end
-                 of its path (net/http.rs)
+  s  /           search names, comments, code and messages
   ga             back to the last place
   ?              the keys
-  /              as s
+
+ The search looks while you type, with the code of the hit under
+ the cursor beside the list. Type a name, a part of a path, a few
+ words for what the code does, or paste an error message as the
+ program printed it: it leads to the line that writes it, also
+ when the code has {} or %s where the message has a value.
+
+  down up        another hit (C-n and C-p too)
+  C-d C-u        read on in its code
+  Enter          go there; h comes back
+  Esc            close the search; s opens it with the same text,
+                 which typing replaces
+
+ Try it, from an error to its cause, in a project of yours: take
+ a message that the program has shown you, press V and s, and
+ paste it. The first hit is the line that writes it, marked, and
+ the row names the function. Press Enter, then u: these are the
+ callers, one of them led here. Look at the condition around
+ each call, and h until you are back.
 
  The line at the bottom says what the cursor is on. "possibly
  incomplete" means the server could not resolve every call or

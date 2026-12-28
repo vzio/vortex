@@ -78,6 +78,14 @@ impl ScreenUi for CodexUi {
         press(cx, screen, key.event)
     }
 
+    /// Text pasted into the search.
+    fn handle_paste(&self, editor: &mut Editor, text: &str) {
+        let Some(screen) = editor.tree.focused_screen() else {
+            return;
+        };
+        screens::with_state::<Codex, _>(editor, screen, |codex, _| codex.paste(text));
+    }
+
     /// The wheel moves what it is over.
     fn handle_mouse(
         &self,

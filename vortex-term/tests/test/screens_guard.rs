@@ -760,8 +760,6 @@ fn after(kind: Kind, focused: bool, label: &str) -> State {
         (Kind::Hex, true, "gw") => State::Gone,
         // the edit keys run on the source, and the page goes
         (Kind::Markdown, true, "\"ap" | "U") => State::Gone,
-        // `Esc` leaves Codex from its top level (`q` is not Codex's: the macro leaves it open)
-        (Kind::Codex, true, "gw") => State::Gone,
         // `Esc` leaves the Archive
         (Kind::Archive, true, "gw") => State::Gone,
         // `Esc` and `q` hide the panel

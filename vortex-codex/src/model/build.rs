@@ -150,6 +150,12 @@ impl Model {
         id
     }
 
+    /// Whether `file` stands aside: by its path, with a folder it is in, or as generated.
+    pub fn stands_aside(&self, file: NodeId) -> bool {
+        let mut up = std::iter::successors(Some(file), |&id| self.node(id).parent);
+        up.any(|id| self.node(id).aside) || self.generated.contains(&file)
+    }
+
     /// The files, as paths on disk, that git's attributes call generated or vendored. Returns
     /// whether they weren't those already.
     pub fn set_generated(&mut self, files: &[PathBuf]) -> bool {

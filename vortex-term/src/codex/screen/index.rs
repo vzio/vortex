@@ -685,10 +685,13 @@ impl Codex {
 
     /// The mouse's wheel at a cell of the terminal: the code beside, or the list.
     pub fn wheel(&mut self, editor: &Editor, (x, y): (u16, u16), down: bool) {
+        let by = editor.config().scroll_lines.unsigned_abs();
+        if self.is_searching() {
+            return self.search_wheel((x, y), down, by);
+        }
         if self.expanded {
             return;
         }
-        let by = editor.config().scroll_lines.unsigned_abs();
         let area = self.beside.area;
         if (area.x..area.right()).contains(&x) && (area.y..area.bottom()).contains(&y) {
             self.beside.roll(down, by);
@@ -700,6 +703,9 @@ impl Codex {
     /// The commands of the keymap that mean something in the Index: `gg`, `ge` and the paging
     /// keys. Returns whether `name` is one.
     pub fn command(&mut self, name: &str, editor: &Editor) -> bool {
+        if self.is_searching() {
+            return self.search_command(name);
+        }
         if self.expanded {
             return false;
         }

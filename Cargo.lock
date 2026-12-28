@@ -3085,6 +3085,8 @@ dependencies = [
  "anyhow",
  "arc-swap",
  "futures-util",
+ "grep-regex",
+ "grep-searcher",
  "ignore",
  "log",
  "memchr",

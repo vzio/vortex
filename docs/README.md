@@ -105,6 +105,7 @@ If you are new to Vortex, read [Installation](getting-started/installation.md) a
 | [Codex](guide/codex/README.md) | A map of the repository: what it is made of and how to move in it |
 | [The Index](guide/codex/the-index.md) | Folders, files and symbols, and what each is |
 | [The Bibliography](guide/codex/bibliography.md) | What uses what |
+| [Searching](guide/codex/search.md) | From a name, a few words or an error message to the code |
 | [The Atlas](guide/codex/atlas.md) | The repository as a picture |
 | [The Archive](guide/codex/archive.md) | The history of the repository: its commits, and its files at each |
 | [Folios](guide/codex/folios.md) | Pages of related code, side by side |

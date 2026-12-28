@@ -31,6 +31,7 @@ pub mod named;
 pub mod recent;
 pub mod rules;
 pub mod scan;
+pub mod search;
 pub mod source;
 pub mod syntax;
 pub mod words;

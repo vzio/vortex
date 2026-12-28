@@ -15,7 +15,8 @@ use std::sync::Arc;
 use tui::buffer::Buffer as Surface;
 use vortex_codex::model::{EdgeKind, Model, NodeId, NodeKind, Relation};
 use vortex_codex_layout::sections::{self, SectionKind};
-use vortex_codex_layout::{index as layout, Graph, Kind};
+use vortex_codex_layout::{index as layout, Graph, Kind, NodeId as GraphId};
+use vortex_core::syntax::Loader;
 use vortex_core::unicode::width::UnicodeWidthChar;
 use vortex_view::graphics::{Modifier, Rect, Style};
 use vortex_view::{Editor, Theme};
@@ -71,14 +72,14 @@ pub(super) struct Beside {
     band_at: Option<((u64, u64), Key)>,
 }
 
-fn hash(of: impl Hash) -> u64 {
+pub(super) fn hash(of: impl Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
     of.hash(&mut hasher);
     hasher.finish()
 }
 
 /// The file at `path`, as the editor has it when it is open.
-fn text_at(editor: &Editor, looks: u64, path: PathBuf) -> Text {
+pub(super) fn text_at(editor: &Editor, looks: u64, path: PathBuf) -> Text {
     let doc = editor.document_by_path(&path);
     Text {
         stamp: hash((looks, doc.map(|doc| doc.version()))),
@@ -88,6 +89,11 @@ fn text_at(editor: &Editor, looks: u64, path: PathBuf) -> Text {
 }
 
 impl Beside {
+    /// Wants `subject`, whatever the Index is on.
+    pub(super) fn want(&mut self, key: Key, loader: &Arc<Loader>, subject: Subject) {
+        self.reader.want(key, loader, || subject);
+    }
+
     /// The rows it can go on, half of what is in sight.
     pub(super) fn page(&mut self, down: bool) {
         self.roll(down, (self.area.height as usize / 2).max(1));
@@ -189,6 +195,55 @@ impl Beside {
             paint_row(theme, thing, row, at, surface);
         }
     }
+}
+
+/// A folder, as itself: the state of it, and what to read.
+pub(super) fn folder(map: &Map, model: &Model, looks: u64, node: NodeId) -> (u64, Subject) {
+    let (mut parts, mut rest) = (Vec::new(), Vec::new());
+    let at = map.to_graph.get(&node).copied().unwrap_or(Graph::ROOT);
+    for id in layout::order(&map.graph, &map.facts, at) {
+        let part = map.graph.node(id);
+        let name = vortex_codex_layout::cards::title(&map.graph, id);
+        if part.kind == Kind::File && part.lines == 0 {
+            rest.push(name);
+            continue;
+        }
+        parts.push(Part {
+            name,
+            path: model.root.join(map.graph.path(id)),
+            is_folder: part.kind == Kind::Folder,
+        });
+    }
+    let names: Vec<&String> = parts.iter().map(|part| &part.name).collect();
+    let stamp = hash((looks, names, &rest));
+    let subject = Subject::Folder {
+        path: model.root.join(model.path(node)),
+        root: model.root.clone(),
+        looks,
+        parts,
+        rest,
+    };
+    (stamp, subject)
+}
+
+/// What is outside the repository: what the map knows of it.
+pub(super) fn known(map: &Map, at: Option<GraphId>) -> (u64, Subject) {
+    let mut said = Vec::new();
+    if let Some(at) = at {
+        let offered = layout::offered_lines(&map.graph, at);
+        let lines = match offered.is_empty() {
+            true => layout::full_lines_of(&map.graph, &map.facts, at),
+            false => offered,
+        };
+        said.push(vortex_codex_layout::cards::title(&map.graph, at));
+        said.extend(lines);
+    }
+    let line = |(nth, text): (usize, &String)| {
+        let look = if nth == 0 { Look::Plain } else { Look::Dim };
+        Line::said(text, look)
+    };
+    let lines = said.iter().enumerate().map(line).collect();
+    (hash(&said), Subject::Said(lines))
 }
 
 fn columns(text: &str) -> usize {
@@ -553,41 +608,23 @@ impl Codex {
         let relation = kind.filter(|kind| kind.is_relation() && cursor != focus);
         let node = model.node(cursor);
         let path = model.root.join(model.path(cursor));
+        // (what a search found there)
+        let found = self.found_line(model.file_of(cursor), node.name_at.map(|at| at.0));
         let marks = match relation {
             Some(SectionKind::Callers) => model.sites_of(cursor, focus, EdgeKind::Calls),
             Some(SectionKind::ImportedBy) => model.sites_of(cursor, focus, EdgeKind::Imports),
             Some(SectionKind::References) => model.places_in(focus, Relation::References, cursor),
             Some(SectionKind::Named) => model.places_in(focus, Relation::Named, cursor),
-            _ => Vec::new(),
+            _ => found.into_iter().collect(),
         };
-        let what = format!("{cursor:?} {:?}", relation.map(|kind| (kind, focus)));
+        let what = format!(
+            "{cursor:?} {:?} {found:?}",
+            relation.map(|kind| (kind, focus))
+        );
         let at = map.to_graph.get(&cursor).copied();
         match &node.kind {
             NodeKind::Repo | NodeKind::Folder => {
-                let (mut parts, mut rest) = (Vec::new(), Vec::new());
-                let at = at.unwrap_or(Graph::ROOT);
-                for id in layout::order(&map.graph, &map.facts, at) {
-                    let part = map.graph.node(id);
-                    let name = vortex_codex_layout::cards::title(&map.graph, id);
-                    if part.kind == Kind::File && part.lines == 0 {
-                        rest.push(name);
-                        continue;
-                    }
-                    parts.push(Part {
-                        name,
-                        path: model.root.join(map.graph.path(id)),
-                        is_folder: part.kind == Kind::Folder,
-                    });
-                }
-                let names: Vec<&String> = parts.iter().map(|part| &part.name).collect();
-                let stamp = hash((looks, names, &rest));
-                let subject = Subject::Folder {
-                    path,
-                    root: model.root.clone(),
-                    looks,
-                    parts,
-                    rest,
-                };
+                let (stamp, subject) = folder(map, model, looks, cursor);
                 (what, stamp, subject)
             }
             NodeKind::File { code, .. } => {
@@ -651,22 +688,8 @@ impl Codex {
             }
             // outside the repository: what the map knows
             _ => {
-                let mut said = Vec::new();
-                if let Some(at) = at {
-                    let offered = layout::offered_lines(&map.graph, at);
-                    let lines = match offered.is_empty() {
-                        true => layout::full_lines_of(&map.graph, &map.facts, at),
-                        false => offered,
-                    };
-                    said.push(vortex_codex_layout::cards::title(&map.graph, at));
-                    said.extend(lines);
-                }
-                let line = |(nth, text): (usize, &String)| {
-                    let look = if nth == 0 { Look::Plain } else { Look::Dim };
-                    Line::said(text, look)
-                };
-                let lines = said.iter().enumerate().map(line).collect();
-                (what, hash(&said), Subject::Said(lines))
+                let (stamp, subject) = known(map, at);
+                (what, stamp, subject)
             }
         }
     }
