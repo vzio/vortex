@@ -1,7 +1,7 @@
 //! The Codex screen: the repository as a book. Two views of one place:
 //!
-//! - **The Index** (the default, `index`): Miller columns of the focus's children, numbered by
-//!   weight, with its parents on the left and the cursor's children on the right.
+//! - **The Index** (the default, `index`): the list of what is in the focus, numbered by
+//!   weight, and beside it what the cursor is on, as itself (`beside`): the code of a function.
 //! - **The Atlas** (`e`, the expanded view): the whole repository drawn from the focus,
 //!   as below.
 //!
@@ -33,11 +33,11 @@ use std::time::Instant;
 use tui::buffer::Buffer as Surface;
 use vortex_codex::model::{Load, Model, Nested, NodeId, NodeKind};
 use vortex_codex_layout::{
-    describe, nearest, next_group, zoom::STEP, Camera, Cell, Class, Direction, Drawing, Graph,
-    Kind, NodeId as GraphId, View,
+    describe, nearest, next_group, Camera, Cell, Direction, Drawing, Graph, Kind,
+    NodeId as GraphId, View,
 };
 use vortex_view::{
-    graphics::{Modifier, Rect, Style},
+    graphics::{Rect, Style},
     input::KeyEvent,
     keyboard::{KeyCode, KeyModifiers},
     Editor,
@@ -50,7 +50,9 @@ use crate::ui::keyhelp::KeyHelp;
 use vortex_codex_layout::index::{Index, IndexView};
 use vortex_codex_layout::sections::SectionKind;
 
+mod atlas;
 mod available;
+mod beside;
 mod find;
 mod index;
 mod index_paint;
@@ -117,16 +119,21 @@ impl Sought {
 
     fn find(&self, model: &Model, file: NodeId) -> Option<NodeId> {
         match self {
-            Sought::At(at) => model.symbol_at(file, *at),
-            // several can have one path (an overload, a `cfg`): the nearest to where it was
-            Sought::Path(path, line) => model
-                .symbols(file)
-                .into_iter()
-                .filter(|&id| model.symbol_path(id).as_ref() == Some(path))
-                .min_by_key(|&id| {
+            Sought::At(at) => model.symbol_on(file, *at),
+            // several can have one path (an overload, a `cfg`): the nearest to where it was; and
+            // what tree-sitter found beside its type, a server says is in it
+            Sought::Path(path, line) => {
+                let name = path.rsplit(" > ").next().unwrap_or(path);
+                let far = |id: NodeId| {
                     let start = model.node(id).span.map(|span| span.start.0);
-                    start.map_or(u32::MAX, |start| start.abs_diff(*line))
-                }),
+                    let same = model.symbol_path(id).as_ref() == Some(path);
+                    (!same, start.map_or(u32::MAX, |start| start.abs_diff(*line)))
+                };
+                let symbols = model.symbols(file).into_iter();
+                symbols
+                    .filter(|&id| model.node(id).name == name)
+                    .min_by_key(|&id| far(id))
+            }
         }
     }
 }
@@ -140,6 +147,13 @@ pub struct Codex {
     place: Place,
     /// A symbol of the focused file to put the cursor on, once the file's are known.
     cursor_at: Option<(NodeId, Sought)>,
+    /// That symbol was the focus, and is to be it again: the section the cursor was in, and the
+    /// symbol as it was known.
+    inside: Option<(Option<SectionKind>, NodeId)>,
+    /// The page whose list had the cursor's item when it was last drawn.
+    listed: Option<NodeId>,
+    /// The Index drawn is one of an older map, kept in sight for a moment.
+    held: bool,
     back: Vec<Place>,
     tree_lines: bool,
     /// Colors by top folder.
@@ -171,10 +185,6 @@ pub struct Codex {
     before_digits: Option<(Place, Option<TextAt>)>,
     /// The middle column's order, once it holds.
     settle: index::Settle,
-    /// The minimap beside the columns, when there is room (`m`).
-    minimap: bool,
-    /// The last minimap drawn.
-    minimap_cache: Option<index::MinimapCache>,
     /// The section of the focus the cursor goes to once it has an item (`:codex-browse`).
     want_section: Option<vortex_codex_layout::sections::SectionKind>,
     /// A package asked for and not known yet, and the place shown meanwhile: the package's
@@ -182,17 +192,18 @@ pub struct Codex {
     package: Option<(String, Place)>,
     /// The cursor on a Folio document.
     text: Option<TextAt>,
-    /// The first diagram of the document under the cursor, drawn in the minimap's room: for
-    /// the documents read, the document and the room's size.
-    folio_map: Option<(index::FolioMapKey, vortex_codex_layout::folio::Page)>,
+    /// The places left with `l`, `u` and `d`, for `h`.
+    trail: Vec<index::lead::Step>,
+    /// The cursor's symbol, told again, was in the focus.
+    own: bool,
+    /// `u` (or `d`, if false), pressed before the symbol that Codex opens on was known.
+    leads: Option<bool>,
+    /// The function whose calls by name are listed.
+    named_open: Option<NodeId>,
+    /// What the cursor is on, beside the list, and what stands over it.
+    beside: beside::Beside,
     /// The changes that aren't committed, marked in the Index.
     marks: marks::Marks,
-    /// The minimap's camera gliding to the cursor's item, and the frame of the moment (none
-    /// at rest: the minimap drawn is the cache's).
-    minimap_motion: animate::Motion,
-    minimap_frame: Option<(Camera, vortex_codex_layout::minimap::Minimap)>,
-    /// The cross-fade between structure and relations: from the picture shown before.
-    minimap_fade: Option<animate::Fade<vortex_codex_layout::minimap::Minimap>>,
     /// The Atlas's camera gliding to where the keys put it, and the frame of the moment (none
     /// at rest: the drawing drawn is the keys' one).
     atlas_motion: animate::Motion,
@@ -218,6 +229,9 @@ impl Codex {
                 section: 0,
             },
             cursor_at: None,
+            inside: None,
+            listed: None,
+            held: false,
             back: Vec::new(),
             tree_lines: true,
             tint: true,
@@ -235,16 +249,15 @@ impl Codex {
             digits: String::new(),
             before_digits: None,
             settle: index::Settle::default(),
-            minimap: true,
-            minimap_cache: None,
             want_section: None,
+            own: false,
+            leads: None,
             package: None,
             text: None,
-            folio_map: None,
+            trail: Vec::new(),
+            named_open: None,
+            beside: beside::Beside::default(),
             marks: marks::Marks::default(),
-            minimap_motion: animate::Motion::default(),
-            minimap_frame: None,
-            minimap_fade: None,
             atlas_motion: animate::Motion::default(),
             atlas_frame: None,
             atlas_weights: None,
@@ -259,8 +272,6 @@ impl Codex {
         self.lease = None;
         self.drawing = None;
         self.index = None;
-        self.minimap_cache = None;
-        self.folio_map = None;
         self.wants = None;
         self.stop_animations();
     }
@@ -268,9 +279,6 @@ impl Codex {
     /// Every animation ends where it was going: the next frame is at rest, and none is asked
     /// for.
     fn stop_animations(&mut self) {
-        self.minimap_motion.reset();
-        self.minimap_frame = None;
-        self.minimap_fade = None;
         self.atlas_motion.reset();
         self.atlas_frame = None;
         self.atlas_weights = None;
@@ -279,53 +287,12 @@ impl Codex {
 
     /// Whether something moves (a frame is due soon), for tests.
     pub fn animating(&self) -> bool {
-        self.minimap_frame.is_some() || self.minimap_fade.is_some() || self.atlas_frame.is_some()
+        self.atlas_frame.is_some()
     }
 
     /// The frame asked for, if any, for tests: none while nothing moves.
     pub fn frame_wake(&self) -> Option<Instant> {
         self.wake.at()
-    }
-
-    /// The camera the Atlas was last drawn at (the glide's, or the one at rest), for tests.
-    pub fn atlas_camera(&self) -> Option<Camera> {
-        match &self.atlas_frame {
-            Some((camera, _)) => Some(*camera),
-            None => self.drawing.as_ref().map(|(_, view, _)| view.camera),
-        }
-    }
-
-    /// The Atlas's camera at rest, the one the keys work on, for tests.
-    pub fn atlas_rest(&self) -> Option<Camera> {
-        self.drawing.as_ref().map(|(_, view, _)| view.camera)
-    }
-
-    /// The Atlas's drawing as last painted (a frame while it glides), for tests.
-    pub fn atlas_painted(&self) -> Option<&Drawing> {
-        match &self.atlas_frame {
-            Some((_, drawing)) => Some(drawing),
-            None => self.drawing(),
-        }
-    }
-
-    /// The camera the minimap's structure was last drawn at (the glide's, or the one at rest),
-    /// for tests; `None` in relations.
-    pub fn minimap_camera(&self) -> Option<Camera> {
-        match &self.minimap_frame {
-            Some((camera, _)) => Some(*camera),
-            None => self
-                .minimap_cache
-                .as_ref()
-                .filter(|cache| cache.map.mode == vortex_codex_layout::minimap::Mode::Structure)
-                .and_then(|_| self.minimap_motion.camera(animate::now(), animate::MINIMAP)),
-        }
-    }
-
-    /// The cross-fade under way: the picture fading out and how far along it is, for tests.
-    pub fn minimap_fading(&self) -> Option<(&vortex_codex_layout::minimap::Minimap, f64)> {
-        self.minimap_fade
-            .as_ref()
-            .map(|fade| (&fade.from, fade.progress(animate::now())))
     }
 
     /// The focus and the cursor, as paths in the repository (for tests and the statusline).
@@ -384,6 +351,7 @@ impl Codex {
             camera: None,
             section: 0,
         };
+        self.listed = None;
         self.place = match target {
             Target::Repo => place(Model::ROOT, Model::ROOT),
             Target::Path(path) => match model.find(&path) {
@@ -397,6 +365,7 @@ impl Codex {
             Target::Place { file, at } => match model.file(&file) {
                 Some(id) => {
                     self.cursor_at = Some((id, Sought::At(at)));
+                    self.own = true;
                     place(id, id)
                 }
                 None => place(Model::ROOT, Model::ROOT),
@@ -460,7 +429,20 @@ impl Codex {
         }
         // inside a symbol that is gone, the cursor's item was one of its sections': the symbol
         // itself comes first
-        self.cursor_at = [self.place.focus, self.place.cursor]
+        let focus = self.place.focus;
+        let was_inside = model.node(focus).gone && model.symbol_path(focus).is_some();
+        // (the section that it waits for, when it was told again before that had anything)
+        let section = self.want_section.or_else(|| self.index_section_kind());
+        self.inside = was_inside.then(|| {
+            let section = section.map(|kind| match kind {
+                SectionKind::Named => SectionKind::Callers,
+                kind => kind,
+            });
+            (section, focus)
+        });
+        // one of its own symbols, not one that a section of it leads to
+        self.own = model.node(self.place.cursor).parent == Some(focus);
+        self.cursor_at = [focus, self.place.cursor]
             .into_iter()
             .filter(|&id| model.node(id).gone)
             .find_map(|id| {
@@ -514,7 +496,13 @@ impl Codex {
         let ready = session::with(editor, |session| {
             session.sync(editor);
             session.poll();
-            let header_progress = progress(session);
+            let model = session.model.as_ref();
+            let file = model.and_then(|model| {
+                let focus = Self::alive(model, self.place.focus);
+                Some(model.path(model.file_of(focus)?))
+            });
+            let loading = session::loading_server(editor, file.as_deref());
+            let header_progress = progress(session, loading);
             let (Some(model), Some(map)) = (session.model.as_mut(), session.map.as_ref()) else {
                 return None;
             };
@@ -549,9 +537,23 @@ impl Codex {
                     if drawn || symbol.is_none() || maps_behind == 0 {
                         self.cursor_at = None;
                     }
+                    let inside = match drawn || self.cursor_at.is_none() {
+                        true => self.inside.take(),
+                        false => None,
+                    };
                     if let Some(symbol) = symbol.filter(|_| drawn) {
                         self.place.cursor = symbol;
                         self.place.section = 0;
+                        if let Some((section, was)) = inside {
+                            self.place.focus = symbol;
+                            self.want_section = section;
+                            self.retrace(was, symbol);
+                        } else if std::mem::take(&mut self.own) {
+                            // its server says it is in another one: the page is that one's
+                            self.listed = None;
+                        } else {
+                            self.listed = Some(self.place.focus);
+                        }
                     }
                 }
             }
@@ -566,9 +568,18 @@ impl Codex {
                 session.forget_failures_of(&[self.place.focus, self.place.cursor]);
             }
             if !self.expanded {
-                let info = self.update_index(session, editor, width, height)?;
+                let band = self.beside.band_rows(width, height);
+                // (the symbol whose page it is is being told again: what was drawn stays until then)
+                let held = self.inside.is_some().then(|| self.index.clone()).flatten();
+                let info = self.update_index(session, editor, width, height - band)?;
+                self.held = held.is_some();
+                if held.is_some() {
+                    self.index = held;
+                }
                 let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
-                let mut header = map.graph.path(Self::index_id(map, model, self.place.focus));
+                let path = map.graph.path(Self::index_id(map, model, self.place.focus));
+                // (a package has no file before it)
+                let mut header = path.trim_start_matches(" > ").to_string();
                 if header.is_empty() {
                     header = map.graph.node(Graph::ROOT).name.clone();
                 }
@@ -659,6 +670,12 @@ impl Codex {
         if let Some(message) = not_found {
             editor.set_error(message);
         }
+        if self.target.is_none() && self.cursor_at.is_none() {
+            if let Some(users) = self.leads.take() {
+                self.lead(editor, users);
+                vortex_event::request_redraw();
+            }
+        }
         // one more frame soon while something moves, none otherwise
         if self.animating() {
             self.wake.next_frame();
@@ -688,8 +705,8 @@ impl Codex {
             );
         };
         if !self.expanded {
-            self.paint_index(&theme, area, height, surface);
-            self.paint_marks(editor, area, height, surface);
+            self.paint_index(&theme, area, surface);
+            self.paint_marks(editor, area, surface);
             info_line(surface);
             return;
         }
@@ -709,10 +726,7 @@ impl Codex {
                 }
                 let mut style = self.style(&theme, cell);
                 if under_cursor {
-                    style = style.patch(Style {
-                        bg: selection.bg,
-                        ..Default::default()
-                    });
+                    style = style.patch(selection);
                 }
                 let at = (area.x + x as u16, area.y + 1 + y as u16);
                 surface[at].set_char(cell.ch).set_style(style);
@@ -747,120 +761,11 @@ impl Codex {
         }
     }
 
-    fn style(&self, theme: &vortex_view::Theme, cell: Cell) -> Style {
-        let tint = (self.tint && cell.group > 0).then(|| theme.codex_tint(cell.group as usize - 1));
-        let text = theme.get("ui.text");
-        let bold = Style::default().add_modifier(Modifier::BOLD);
-        match cell.class {
-            Class::Blank => theme.get("ui.background"),
-            Class::Border => tint.unwrap_or_else(|| theme.get("ui.text.inactive")),
-            Class::Title => tint.unwrap_or(text).patch(bold),
-            Class::FocusBorder | Class::FocusTitle => theme.get("markup.heading").patch(bold),
-            Class::Text => text,
-            Class::Block => tint.unwrap_or(text),
-            Class::Blip => tint.unwrap_or_else(|| theme.get("ui.text.inactive")),
-            Class::Tree => theme.get("ui.virtual.indent-guide"),
-            Class::Folio => theme.codex_folio(),
-        }
-    }
-
-    /// The view of the current place.
-    fn view(&self, map: &Map, model: &Model, width: usize, height: usize) -> View {
-        let focus = Self::graph_id(map, model, self.place.focus);
-        let mut view = View::expanded(&map.layout, focus, width, height);
-        if let Some(camera) = self.place.camera {
-            view.camera = camera;
-        }
-        view.tree_lines = self.tree_lines;
-        view
-    }
-
-    /// What the view needs asked: the focus's file's symbols and its functions' calls (the ones
-    /// drawn nearest the cursor first), the drawn files' symbols, every file's imports nearest
-    /// the cursor first.
-    fn wants(&self, map: &Map, model: &Model) -> Wants {
-        let Some((_, view, drawing)) = &self.drawing else {
-            return Wants::default();
-        };
-        let cursor = self.cursor;
-        let at = map
-            .layout
-            .point(cursor)
-            .or_else(|| map.layout.point(view.focus))
-            .unwrap_or_default();
-        // a node without a place yet (it arrived after the layout) comes last
-        let distance = |id: GraphId| {
-            map.layout
-                .point(id)
-                .map_or(f64::INFINITY, |point| point.distance(at))
-        };
-        let to_model = |id: GraphId| map.to_model.get(&id).copied();
-        let is_file = |id: NodeId| matches!(model.node(id).kind, NodeKind::File { .. });
-        let focus_file = model.file_of(self.place.focus).or_else(|| {
-            let cursor = Self::alive(model, self.place.cursor);
-            model.file_of(cursor).filter(|_| is_file(self.place.focus))
-        });
-        let mut drawn: Vec<(f64, GraphId)> = drawing
-            .placement
-            .cards
-            .iter()
-            .map(|card| (distance(card.id), card.id))
-            .collect();
-        drawn.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        let mut wants = Wants::default();
-        wants.symbols.extend(focus_file);
-        for &(_, id) in &drawn {
-            if let Some(file) = to_model(id).filter(|&id| is_file(id)) {
-                if Some(file) != focus_file {
-                    wants.symbols.push(file);
-                }
-            }
-        }
-        if let Some(file) = focus_file {
-            let callable =
-                |id: NodeId| matches!(model.node(id).kind, NodeKind::Member { callable: true });
-            let ours = |id: NodeId| callable(id) && model.file_of(id) == Some(file);
-            // the cursor's function first, even before the map (rebuilt at most every
-            // `REBUILD`) draws the symbols that just arrived; then the drawn ones nearest the
-            // cursor, then the rest of the file nearest the cursor's line
-            let cursor = Self::alive(model, self.place.cursor);
-            let mut functions: Vec<NodeId> =
-                Some(cursor).filter(|&id| ours(id)).into_iter().collect();
-            for id in drawn.iter().filter_map(|&(_, id)| to_model(id)) {
-                if ours(id) && !functions.contains(&id) {
-                    functions.push(id);
-                }
-            }
-            let line = |id: NodeId| model.node(id).span.map(|span| span.start.0);
-            let from = self
-                .cursor_at
-                .as_ref()
-                .map(|(_, sought)| sought.line())
-                .or_else(|| line(cursor))
-                .unwrap_or(0);
-            let mut rest: Vec<NodeId> = model
-                .symbols(file)
-                .into_iter()
-                .filter(|&id| ours(id) && !functions.contains(&id))
-                .collect();
-            rest.sort_by_key(|&id| line(id).map_or(u32::MAX, |line| line.abs_diff(from)));
-            functions.extend(rest);
-            wants.calls = functions;
-        }
-        let mut files: Vec<(f64, NodeId)> = model
-            .files()
-            .filter(|&id| matches!(model.node(id).kind, NodeKind::File { code: true, .. }))
-            .filter_map(|id| Some((distance(*map.to_graph.get(&id)?), id)))
-            .collect();
-        files.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        wants.imports = files.into_iter().map(|(_, id)| id).collect();
-        wants
-    }
-
     /// Moves to a new place, recording the one it leaves.
     fn go(&mut self, place: Place) {
         self.text = None;
         self.cursor_at = None;
+        self.listed = None;
         if place != self.place {
             self.back.push(self.place);
             self.place = place;
@@ -937,7 +842,9 @@ impl Codex {
         let Some(last) = self.back.pop() else {
             return false;
         };
+        self.trail.clear();
         self.back.push(self.place);
+        self.listed = None;
         self.place = last;
         self.arrived = true;
         true
@@ -990,142 +897,6 @@ impl Codex {
         Ok(())
     }
 
-    /// The node under the cursor and the drawing it is in, in the graph.
-    fn current(&self) -> Option<(&View, &Drawing)> {
-        self.drawing
-            .as_ref()
-            .map(|(_, view, drawing)| (view, drawing))
-    }
-
-    /// Moves the cursor to `to`, scrolling the map when its card is at the canvas's edge.
-    fn move_cursor(&mut self, editor: &Editor, to: GraphId) {
-        self.cursor_at = None;
-        let Some((view, drawing)) = self.current() else {
-            return;
-        };
-        let (width, height) = (view.width as i32, view.height as i32);
-        let mut camera = view.camera;
-        if let Some(card) = drawing.placement.card(to) {
-            let rect = card.rect;
-            let margin = 1;
-            let dx = if rect.x < margin {
-                rect.x - margin
-            } else if rect.right() > width - margin {
-                (rect.right() - width + margin).min(rect.x - margin)
-            } else {
-                0
-            };
-            let dy = if rect.y < margin {
-                rect.y - margin
-            } else if rect.bottom() > height - margin {
-                (rect.bottom() - height + margin).min(rect.y - margin)
-            } else {
-                0
-            };
-            if dx != 0 || dy != 0 {
-                camera = camera.panned(dx, dy);
-            }
-        }
-        let moved_camera = camera != view.camera;
-        let cursor = session::with(editor, |session| {
-            session.map.as_ref()?.to_model.get(&to).copied()
-        })
-        .flatten();
-        if let Some(cursor) = cursor {
-            self.place.cursor = cursor;
-            if moved_camera {
-                self.place.camera = Some(camera);
-            }
-        }
-    }
-
-    /// `Enter`: one level in on the cursor's node, or the editor on a function or the focused
-    /// file.
-    fn enter(&mut self, editor: &Editor) -> KeyResult {
-        let opened = session::with(editor, |session| {
-            let model = session.model.as_ref()?;
-            let cursor = Self::alive(model, self.place.cursor);
-            let node = model.node(cursor);
-            let path = model.root.join(model.path(cursor));
-            let line = node.span.map(|span| span.start.0 as usize);
-            Some(match &node.kind {
-                NodeKind::Member { .. } => Err((path, line)),
-                NodeKind::Type
-                    if cursor == self.place.focus || live_children(model, cursor) == 0 =>
-                {
-                    Err((path, line))
-                }
-                NodeKind::File { .. } if cursor == self.place.focus => Err((path, None)),
-                NodeKind::Dependency => Ok(None),
-                _ => Ok(Some(cursor)),
-            })
-        })
-        .flatten();
-        match opened {
-            Some(Err((path, line))) => KeyResult::Open(path, line),
-            Some(Ok(Some(focus))) => {
-                self.go(Place {
-                    focus,
-                    cursor: focus,
-                    camera: None,
-                    section: 0,
-                });
-                KeyResult::Consumed
-            }
-            _ => KeyResult::Consumed,
-        }
-    }
-
-    /// `Esc`: one level out, or `Close` at the repository.
-    fn leave_level(&mut self, editor: &Editor) -> KeyResult {
-        if self.place.focus == Model::ROOT {
-            return KeyResult::Close;
-        }
-        let parent = session::with(editor, |session| {
-            let model = session.model.as_ref()?;
-            let focus = Self::alive(model, self.place.focus);
-            Some((focus, model.node(focus).parent.unwrap_or(Model::ROOT)))
-        })
-        .flatten();
-        match parent {
-            Some((child, parent)) => {
-                self.go(Place {
-                    focus: parent,
-                    cursor: child,
-                    camera: None,
-                    section: 0,
-                });
-                KeyResult::Consumed
-            }
-            None => KeyResult::Close,
-        }
-    }
-
-    /// `+` `-`: the view scaled around the focus, between the closest zoom and the whole
-    /// repository.
-    fn zoom(&mut self, editor: &Editor, closer: bool) {
-        let Some((view, _)) = self.current() else {
-            return;
-        };
-        let farthest = session::with(editor, |session| {
-            let map = session.map.as_ref()?;
-            Some(Camera::fit(&map.layout, Graph::ROOT, view.width, view.height).scale)
-        })
-        .flatten()
-        .unwrap_or(f64::MAX);
-        let factor = if closer { 1.0 / STEP } else { STEP };
-        let center = session::with(editor, |session| {
-            let map = session.map.as_ref()?;
-            map.layout.point(view.focus)
-        })
-        .flatten();
-        let mut camera = view.camera.zoomed(factor, farthest);
-        if let Some(center) = center {
-            camera.center = center;
-        }
-        self.place.camera = Some(camera);
-    }
-
     pub fn handle_key(&mut self, key: KeyEvent, cx: &mut crate::commands::Context) -> KeyResult {
         let shift_only = key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT;
         if !shift_only {
@@ -1139,16 +910,7 @@ impl Codex {
         match key.code {
             KeyCode::Char('V') => return KeyResult::Close,
             KeyCode::Char('e') => {
-                // the Atlas opens from the minimap's view, when one is shown and it may glide
-                let shown = self.minimap_camera().filter(|_| {
-                    !self.expanded
-                        && self.folio_map.is_none()
-                        && self.index().is_some_and(|index| index.minimap.is_some())
-                });
                 self.stop_animations();
-                if let Some(camera) = shown {
-                    self.atlas_motion.start_from(camera);
-                }
                 self.expanded = !self.expanded;
                 // the views ask different things (the Atlas, calls): plan again
                 self.wants = None;
@@ -1331,22 +1093,30 @@ fn live_children(model: &Model, id: NodeId) -> usize {
         .count()
 }
 
-/// The header's counts of what streams in.
-fn progress(session: &session::Session) -> String {
-    let [symbols, calls, callers, imports] = session.progress();
-    let mut parts = Vec::new();
-    for (name, (done, total)) in [
-        ("symbols", symbols),
-        ("calls", calls),
-        ("callers", callers),
-        ("imports", imports),
-    ] {
-        if total > 0 && done < total {
-            parts.push(format!("{name} {done}/{total}"));
-        }
-    }
+/// What is still being read, in words; nothing when all of it is in.
+fn progress(session: &session::Session, loading: Option<String>) -> String {
     if session.model.is_none() {
-        parts.push("scanning".into());
+        return "reading the folders".to_string();
+    }
+    // (what it says until then may leave something out)
+    if let Some(server) = loading {
+        return format!("{server} is still loading");
+    }
+    let mut parts = Vec::new();
+    let [symbols, calls, callers, imports] = session.progress();
+    let open = |(done, total): (usize, usize)| done < total;
+    if open(symbols) {
+        parts.push("reading what the file defines".to_string());
+    }
+    if open(calls) || open(callers) {
+        parts.push("asking who calls what".to_string());
+    }
+    if let Some((done, total)) = session.names_read().filter(|&read| open(read)) {
+        parts.push(format!("reading the code, {done} of {total} files"));
+    }
+    if open(imports) {
+        let (done, total) = imports;
+        parts.push(format!("reading who imports what, {done} of {total} files"));
     }
     parts.join(", ")
 }
@@ -1358,15 +1128,15 @@ pub fn help(expanded: bool) -> KeyHelp {
         false => (
             "the Index",
             vec![
-                ("j k", "down, up; also gg ge and the paging keys"),
-                ("h l", "up a level; into the item under the cursor"),
-                ("Enter", "open the file or the symbol in the editor"),
-                ("", "an entry of a section: go there (ga comes back)"),
-                ("", "a package: into it; a reference: the editor there"),
+                ("j k", "down, up; also gg ge C-f C-b; Tab: next section"),
                 ("0-9", "the item with that number in its section"),
-                ("m", "the minimap on, off"),
+                ("C-d C-u", "the code beside, down and up"),
+                ("l h", "into the item under the cursor; back"),
+                ("u", "who calls it, imports it, names it"),
+                ("d", "what it calls, imports, holds"),
+                ("Enter", "the editor there; an entry of a section: go to it"),
                 ("space E L", "the item in the file tree; the file's commits"),
-                ("Esc", "drop the number; up a level; out at the top"),
+                ("Esc", "drop the number; back; out at the top"),
             ],
         ),
         true => (

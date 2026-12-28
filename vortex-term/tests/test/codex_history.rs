@@ -1,5 +1,5 @@
-//! Codex: what the history says of the files in the Index. What changes often weighs more, a card
-//! says when its file last changed, and an order that holds is left alone when the history comes in.
+//! Codex: what the history says of the files in the Index. What changes often weighs more and says so,
+//! and an order that holds is left alone when the history comes in.
 
 use std::path::{Path, PathBuf};
 
@@ -9,7 +9,7 @@ use vortex_term::codex::session;
 
 use super::codex_facts::Fixture;
 use super::codex_index::{column, settled};
-use super::codex_minimap::until;
+use super::codex_list::until;
 use super::codex_streaming::place_of;
 
 /// Runs git in `root`, a commit made on day `day` of 2020.
@@ -57,14 +57,12 @@ async fn what_changes_often_comes_first_and_says_so() {
     until(&mut fixture, "the order settled", settled).await;
     // the last 90 days are counted from the last commit, years ago
     assert_eq!(column(&fixture.harness.app), ["busy.rs", "quiet.rs"]);
-    until(&mut fixture, "the ages", |app| {
+    fixture.keys("1").await;
+    until(&mut fixture, "what makes it heavy", |app| {
         let rows = super::git_log::screen_rows(app).join("\n");
-        rows.contains("40 loc, ") && rows.contains(" years ago")
+        rows.contains("hot: 11 commits in 90 days") && rows.contains(" years ago")
     })
     .await;
-    fixture.keys("1").await;
-    let rows = fixture.rows().join("\n");
-    assert!(rows.contains("hot: 11 commits in 90 days"), "{rows}");
     fixture.keys("j").await;
     let rows = fixture.rows().join("\n");
     assert!(!rows.contains("hot:"), "{rows}");

@@ -185,7 +185,7 @@ pub async fn document_symbols(client: &Client, uri: &lsp::Url) -> Result<Vec<Sym
             ..Symbol::default()
         }
     }
-    Ok(match answer {
+    let mut symbols = match answer {
         None => Vec::new(),
         Some(lsp::DocumentSymbolResponse::Nested(symbols)) => {
             symbols.into_iter().map(nested).collect()
@@ -211,7 +211,26 @@ pub async fn document_symbols(client: &Client, uri: &lsp::Url) -> Result<Vec<Sym
             flat.sort_by_key(|symbol| (symbol.span.start, std::cmp::Reverse(symbol.span.end)));
             nest_flat(flat)
         }
-    })
+    };
+    settle_functions(&mut symbols);
+    Ok(symbols)
+}
+
+/// A function is one whatever is in it: some servers tell of its parameters and variables as of
+/// the members of a type. Of what is in it only the functions and the types stay, and what holds
+/// some.
+pub(crate) fn settle_functions(symbols: &mut [Symbol]) {
+    fn stays(symbol: &Symbol) -> bool {
+        // (a variable with something in it is a container only for what is in it)
+        symbol.callable || symbol.what.has_members() || symbol.children.iter().any(stays)
+    }
+    for symbol in symbols {
+        if symbol.callable {
+            symbol.container = false;
+            symbol.children.retain(stays);
+        }
+        settle_functions(&mut symbol.children);
+    }
 }
 
 /// Nests symbols sorted by start (outer first) by their spans.
@@ -426,12 +445,18 @@ pub async fn definition(
     Ok(locations(answer))
 }
 
-/// The calls made by the function at `at`: each callee's place, and how many call sites.
+/// Where a call hierarchy's call sites begin.
+fn begins(ranges: &[lsp::Range]) -> Vec<(u32, u32)> {
+    let start = |range: &lsp::Range| (range.start.line, range.start.character);
+    ranges.iter().map(start).collect()
+}
+
+/// The calls made by the function at `at`: each callee's place, and where it is called.
 pub async fn outgoing_calls(
     client: &Client,
     uri: &lsp::Url,
     at: (u32, u32),
-) -> Result<Vec<(lsp::Location, u32)>> {
+) -> Result<Vec<(lsp::Location, Vec<(u32, u32)>)>> {
     let items = client
         .cancellable_call::<lsp::request::CallHierarchyPrepare>(&lsp::CallHierarchyPrepareParams {
             text_document_position_params: lsp::TextDocumentPositionParams {
@@ -460,20 +485,20 @@ pub async fn outgoing_calls(
                     uri: call.to.uri,
                     range: call.to.selection_range,
                 },
-                call.from_ranges.len().max(1) as u32,
+                begins(&call.from_ranges),
             ));
         }
     }
     Ok(calls)
 }
 
-/// The functions calling the one at `at`: where each caller's name is, and how many call
-/// sites it has.
+/// The functions calling the one at `at`: where each caller's name is, and where in it the calls
+/// are.
 pub async fn incoming_calls(
     client: &Client,
     uri: &lsp::Url,
     at: (u32, u32),
-) -> Result<Vec<(lsp::Location, u32)>> {
+) -> Result<Vec<(lsp::Location, Vec<(u32, u32)>)>> {
     let items = client
         .cancellable_call::<lsp::request::CallHierarchyPrepare>(&lsp::CallHierarchyPrepareParams {
             text_document_position_params: lsp::TextDocumentPositionParams {
@@ -502,7 +527,7 @@ pub async fn incoming_calls(
                     uri: call.from.uri,
                     range: call.from.selection_range,
                 },
-                call.from_ranges.len().max(1) as u32,
+                begins(&call.from_ranges),
             ));
         }
     }
@@ -768,11 +793,15 @@ pub async fn imports(
             },
         };
         match found.iter_mut().find(|edge| edge.to == to) {
-            Some(edge) => edge.count += 1,
+            Some(edge) => {
+                edge.count += 1;
+                edge.lines.push(site.at.0);
+            }
             None => found.push(Found {
                 from: None,
                 to,
                 count: 1,
+                lines: vec![site.at.0],
                 incomplete: None,
             }),
         }
@@ -803,7 +832,10 @@ pub async fn calls(
     let mut found = Vec::new();
     for function in functions {
         let calls = outgoing_calls(client, uri, function.name_at).await?;
-        let resolved: u32 = calls.iter().map(|(_, count)| count).sum();
+        let resolved: u32 = calls
+            .iter()
+            .map(|(_, sites)| sites.len().max(1) as u32)
+            .sum();
         let sites = call_sites
             .iter()
             .filter(|site| function.span.contains(site.at.0, site.at.1))
@@ -812,14 +844,15 @@ pub async fn calls(
             sites: sites - resolved,
         });
         let before = found.len();
-        for (location, count) in calls {
+        for (location, sites) in calls {
             let Some(to) = target(root, &location, roots, None) else {
                 continue;
             };
             found.push(Found {
                 from: Some(function.name_at),
                 to,
-                count,
+                count: sites.len().max(1) as u32,
+                lines: sites.iter().map(|&(line, _)| line).collect(),
                 incomplete,
             });
         }
@@ -878,6 +911,26 @@ mod tests {
         assert_eq!(nested[0].children.len(), 2);
         assert!(nested[0].container);
         assert!(!nested[1].container);
+    }
+
+    #[test]
+    fn a_function_with_variables_in_it_is_no_type() {
+        let mut outer = symbol("outer", 0, 20);
+        let mut variable = symbol("variable", 1, 2);
+        (variable.callable, variable.what) = (false, SymbolKind::Unknown);
+        let mut holder = variable.clone();
+        holder.children = vec![symbol("inner", 3, 4)];
+        outer.children = vec![variable.clone(), holder, symbol("nested", 5, 6)];
+        outer.container = true;
+        let mut kept = variable;
+        kept.children = vec![symbol("free", 21, 22)];
+        let mut symbols = vec![outer, kept];
+        settle_functions(&mut symbols);
+        assert!(!symbols[0].container);
+        let names: Vec<_> = symbols[0].children.iter().map(|s| &s.children).collect();
+        assert_eq!(names.len(), 2);
+        assert_eq!(names[0][0].name, "inner");
+        assert_eq!(symbols[1].children.len(), 1);
     }
 
     #[test]

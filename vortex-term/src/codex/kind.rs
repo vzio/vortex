@@ -3,7 +3,7 @@
 use tui::buffer::Buffer as Surface;
 use vortex_view::{
     graphics::Rect,
-    input::KeyEvent,
+    input::{KeyEvent, MouseEvent, MouseEventKind},
     screen::{Screen, ScreenId, ScreenKind, ScreenType},
     tree::ScreenView,
     Editor,
@@ -76,6 +76,24 @@ impl ScreenUi for CodexUi {
             return Some(EventResult::Consumed(None));
         }
         press(cx, screen, key.event)
+    }
+
+    /// The wheel moves what it is over.
+    fn handle_mouse(
+        &self,
+        cx: &mut Context,
+        screen: ScreenId,
+        mouse: &MouseEvent,
+    ) -> Option<EventResult> {
+        let down = match mouse.kind {
+            MouseEventKind::ScrollDown => true,
+            MouseEventKind::ScrollUp => false,
+            _ => return None,
+        };
+        screens::with_state::<Codex, _>(cx.editor, screen, |codex, editor| {
+            codex.wheel(editor, (mouse.column, mouse.row), down)
+        });
+        Some(EventResult::Consumed(None))
     }
 
     /// `gg`, `ge` and the paging keys, as the keymap has them.

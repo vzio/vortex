@@ -89,3 +89,8 @@
 (except_clause "except" @branch)
 ((case_clause "case" @branch (case_pattern) @_pattern)
   (#not-eq? @_pattern "_"))
+
+; Codex: `@doc` is a string that documents what it is in.
+(module . (comment)* . (expression_statement (string) @doc))
+(function_definition body: (block . (expression_statement (string) @doc)))
+(class_definition body: (block . (expression_statement (string) @doc)))

@@ -1,5 +1,5 @@
 //! Folio documents in Codex's Index (see docs/guide/codex/folio-documents.md): the Folios section
-//! at the repository's level, a document's outline and first diagram under the cursor,
+//! at the repository's level, a document rendered beside the list with its first diagram,
 //! `in 2 folios` on what they mention, the Bibliography's Folios section, `Enter` on each, and the
 //! documents read again after a save.
 //!
@@ -163,15 +163,11 @@ async fn the_repository_lists_its_documents_after_its_folders_and_files() {
     let middle = index(&session).unwrap().middle().unwrap();
     let kinds: Vec<SectionKind> = middle.sections.iter().map(|s| s.kind).collect();
     assert_eq!(kinds, [SectionKind::Children, SectionKind::Folios]);
-    assert!(
-        sheet(&session).contains("Folios (2)"),
-        "{}",
-        sheet(&session)
-    );
+    assert!(sheet(&session).contains("Folios  2"), "{}", sheet(&session));
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_document_under_the_cursor_shows_its_outline_and_enter_opens_it() {
+async fn a_document_under_the_cursor_is_shown_beside_and_enter_opens_it() {
     let (_dir, root) = folio_repo();
     let mut session = open(&root, "").await;
     wait_until(&mut session, "the Folios section", |session| {
@@ -182,22 +178,13 @@ async fn a_document_under_the_cursor_shows_its_outline_and_enter_opens_it() {
         on_document(session, "Auth flow")
     })
     .await;
-    let outline: Vec<String> = section(&session, Role::Right, SectionKind::Outline)
-        .expect("the outline in the right column")
-        .texts
-        .iter()
-        .map(|text| text.title.clone())
-        .collect();
-    assert_eq!(
-        outline,
-        ["# Auth flow", "src/lib.rs:1-4", "diagram 1 · 2 items"]
-    );
-    // its first diagram in the minimap's room, and what it is in the info line
+    // its Markdown rendered with its first diagram, and what it is in the info line
+    wait_until(&mut session, "the document beside the list", |session| {
+        let rows = screen_rows(&session.app).join("\n");
+        rows.contains("Login starts in") && rows.contains("init")
+    })
+    .await;
     let rows = screen_rows(&session.app).join("\n");
-    assert!(
-        rows.contains("main"),
-        "the diagram's cards are drawn:\n{rows}"
-    );
     assert!(
         rows.contains("Auth flow · .vortex/folios/auth.md · 1 diagram · 1 snippet"),
         "{rows}"
@@ -268,8 +255,9 @@ async fn a_symbol_lists_the_documents_that_name_it() {
         place(session).is_some_and(|(_, cursor)| cursor == "src/lib.rs > close")
     })
     .await;
+    session.keys("l").await;
     wait_until(&mut session, "close's Folios section", |session| {
-        texts(session, Role::Right) == [("Auth flow".to_string(), "line 3".to_string())]
+        texts(session, Role::Middle) == [("Auth flow".to_string(), "line 3".to_string())]
     })
     .await;
 }

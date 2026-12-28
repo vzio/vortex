@@ -262,16 +262,6 @@ impl Weights {
         }
     }
 
-    /// The same weights around another focus, without links with it (nothing to count: the
-    /// minimap's tree).
-    pub fn around(&self, focus: NodeId) -> Self {
-        Self {
-            shared: self.shared.clone(),
-            strength: Vec::new(),
-            focus,
-        }
-    }
-
     /// Walks up from `a` and from `b` to their nearest common ancestor (not included), calling
     /// `visit` with each node on the way and whether it is on `a`'s side.
     pub(crate) fn up_to_common(&self, a: NodeId, b: NodeId, visit: impl FnMut(bool, NodeId)) {

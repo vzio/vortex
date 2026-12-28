@@ -635,8 +635,10 @@ async fn no_server_means_tags_only() {
             node(model, root, "src/one.rs", Some("beta")).is_some()
         })
         .await;
-    // up to the folder: the Index shows both files, it asks the symbols of both
+    // up to the folder and into the other file: its symbols are asked then
     fixture.keys("h").await;
+    super::codex_bibliography::cursor_to(&mut fixture, "src/two.rs").await;
+    fixture.keys("l").await;
     fixture
         .until_model("the functions of both files", |model, root| {
             node(model, root, "src/one.rs", Some("beta")).is_some()

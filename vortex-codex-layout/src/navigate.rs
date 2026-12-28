@@ -113,8 +113,9 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
     let node = graph.node(id);
     let mut parts = vec![crate::cards::title(graph, id)];
     let path = graph.path(id);
+    let path = path.trim_start_matches(" > ");
     if !path.is_empty() && path != node.name {
-        parts.push(path);
+        parts.push(path.to_string());
     }
     match node.kind {
         Kind::Folder if node.unscanned => {
@@ -127,6 +128,9 @@ pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
                 parts.push(format!("{} loc", count(lines)));
             }
         }
+    }
+    if !node.age.is_empty() {
+        parts.push(node.age.clone());
     }
     if node.tests > 0 && !facts.standing.is_aside(id) {
         // why it weighs less than its lines

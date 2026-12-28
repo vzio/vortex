@@ -82,10 +82,12 @@ pub enum EdgeKind {
     Definition,
     /// A symbol's type is defined there.
     TypeDefinition,
+    /// A call of something with the name of a function, that may be of it: only the name says so.
+    Named,
 }
 
 impl EdgeKind {
-    pub const ALL: [EdgeKind; 7] = [
+    pub const ALL: [EdgeKind; 8] = [
         EdgeKind::Imports,
         EdgeKind::Calls,
         EdgeKind::References,
@@ -93,6 +95,7 @@ impl EdgeKind {
         EdgeKind::ChangesWith,
         EdgeKind::Definition,
         EdgeKind::TypeDefinition,
+        EdgeKind::Named,
     ];
 
     pub fn label(self) -> &'static str {
@@ -104,6 +107,7 @@ impl EdgeKind {
             EdgeKind::ChangesWith => "changes-with",
             EdgeKind::Definition => "definition",
             EdgeKind::TypeDefinition => "type-definition",
+            EdgeKind::Named => "named",
         }
     }
 
@@ -149,6 +153,10 @@ impl SymbolKind {
                 | SymbolKind::TypeAlias
                 | SymbolKind::Object
         )
+    }
+
+    pub fn is_field(self) -> bool {
+        matches!(self, SymbolKind::Field)
     }
 
     /// The word for it on a card; empty when unknown.
@@ -508,9 +516,15 @@ impl Graph {
     /// keeps the first line.
     pub fn edge_at(&mut self, from: NodeId, to: NodeId, kind: EdgeKind, count: u32, line: u32) {
         self.edge(from, to, kind, count, false);
-        let index = self.edge_index[&(from, to, kind)];
-        let edge = &mut self.edges[index];
-        edge.line = Some(edge.line.map_or(line, |first| first.min(line)));
+        self.at_line(from, to, kind, line);
+    }
+
+    /// Says that the sites of an edge there is start at `line`, or before.
+    pub fn at_line(&mut self, from: NodeId, to: NodeId, kind: EdgeKind, line: u32) {
+        if let Some(&index) = self.edge_index.get(&(from, to, kind)) {
+            let edge = &mut self.edges[index];
+            edge.line = Some(edge.line.map_or(line, |first| first.min(line)));
+        }
     }
 
     pub fn set_branches(&mut self, id: NodeId, branches: Option<u32>) {

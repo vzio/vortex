@@ -2,24 +2,31 @@
 
 use vortex_core::Position;
 use vortex_term::application::Application;
+use vortex_term::codex::Codex;
 
 use super::codex_facts::Fixture;
 use super::codex_index::{column, settled};
-use super::codex_minimap::until;
+use super::codex_list::until;
+use super::codex_streaming::codex_of;
 use super::git_log::screen_rows;
 
 const CODE: &str = "pub fn work() {}\n";
 
-/// Whether the card with `title`, its number and its name, has the colour of what stands aside.
-fn is_faded(app: &Application, title: &str) -> bool {
+/// Whether the list's row of `name` has the colour of what stands aside.
+fn is_faded(app: &Application, name: &str) -> bool {
     let aside = app.editor.theme.get("ui.text.inactive").fg;
     assert!(aside.is_some());
+    let index = codex_of(app).and_then(Codex::index).expect("the Index");
+    let list = index.middle().unwrap();
     let rows = screen_rows(app);
     let mut places = rows.iter().enumerate().flat_map(|(y, row)| {
-        let found = row.match_indices(title);
-        found.map(move |(at, _)| (row[..at].chars().count() as u16 + 2, y as u16))
+        let found = row.match_indices(name);
+        found.map(move |(at, _)| (row[..at].chars().count(), y as u16))
     });
-    places.any(|(x, y)| app.screen().get(x, y).unwrap().style().fg == aside)
+    places.any(|(x, y)| {
+        (list.x..list.x + list.width).contains(&x)
+            && app.screen().get(x as u16, y).unwrap().style().fg == aside
+    })
 }
 
 async fn open(files: &[(&str, &str)], tests: Option<&[&str]>, folder: &str) -> Fixture {
@@ -48,7 +55,7 @@ async fn test_files_come_last_faded_and_numbered() {
     let mut fixture = open(&files, None, "src").await;
     let app = &fixture.harness.app;
     assert_eq!(column(app), ["work.rs", "tests", "work_test.rs"]);
-    assert!(is_faded(app, "3 work_test.rs") && !is_faded(app, "1 work.rs"));
+    assert!(is_faded(app, "work_test.rs") && !is_faded(app, "work.rs"));
     // its number goes to it, and in it everything is there
     fixture.keys("3").await;
     let place = super::codex_streaming::place_of(&fixture.harness.app).unwrap();
@@ -82,7 +89,7 @@ async fn a_file_weighs_its_code_and_its_test_module_is_faded() {
     })
     .await;
     let app = &fixture.harness.app;
-    assert!(is_faded(app, "2 checks"), "{:#?}", screen_rows(app));
-    assert!(!is_faded(app, "1 small"));
+    assert!(is_faded(app, "checks"), "{:#?}", screen_rows(app));
+    assert!(!is_faded(app, "small"));
     fixture.finish().await;
 }

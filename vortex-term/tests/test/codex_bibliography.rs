@@ -2,8 +2,8 @@
 //! (`tests/fake_lsp/main.rs`) and a repository made with the `git` command: what each node's
 //! sections list (Dependencies, Changes with, import cycles, Implementations, Definition, Type
 //! definition, References streamed and grouped), which are left out where no server answers them,
-//! `Enter` on each kind of entry (and `ga` back), a package as a node with its docs, the Atlas's
-//! relations and `:codex-browse`.
+//! `Enter` on each kind of entry (and `ga` back), a package as a node with its docs, and
+//! `:codex-browse`.
 //!
 //! The sections' contents are read from the Index the screen holds (`Codex::index`), its text
 //! from the sheet it drew. Every wait has a deadline (`until`), never a fixed sleep alone.
@@ -13,13 +13,12 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use vortex_codex_layout::index::{Index, Role};
-use vortex_codex_layout::minimap::Mode;
 use vortex_codex_layout::sections::{Section, SectionKind};
 use vortex_core::Position;
 use vortex_term::application::Application;
 
 use super::codex_facts::{range, Fixture};
-use super::codex_minimap::{middle_has, minimap_of, right_has, until};
+use super::codex_list::{middle_has, until};
 use super::codex_streaming::{codex_of, place_of, Dependency};
 use super::fake_lsp::Script;
 use super::git_log::git;
@@ -81,15 +80,6 @@ pub(super) fn middle_text(app: &Application) -> String {
     column_text(app, Role::Middle)
 }
 
-pub(super) fn right_text(app: &Application) -> String {
-    column_text(app, Role::Right)
-}
-
-/// Whether a column's text (its rows joined) contains `text`.
-pub(super) fn right_says(app: &Application, text: &str) -> bool {
-    right_text(app).contains(text)
-}
-
 pub(super) fn middle_says(app: &Application, text: &str) -> bool {
     middle_text(app).contains(text)
 }
@@ -100,6 +90,16 @@ pub(super) fn cursor_is(app: &Application, want: &str) -> bool {
 
 pub(super) fn place_is(app: &Application, focus: &str, cursor: &str) -> bool {
     place_of(app) == Some((focus.to_string(), cursor.to_string()))
+}
+
+/// `l` into the cursor's item: what is below it is the list.
+pub(super) async fn into(fixture: &mut Fixture) {
+    let cursor = place_of(&fixture.harness.app).unwrap().1;
+    fixture.keys("l").await;
+    until(fixture, "into the item", |app| {
+        place_of(app).is_some_and(|(focus, _)| focus == cursor)
+    })
+    .await;
 }
 
 /// Moves the cursor to the item of the middle column called `want` (as `focus_and_cursor` names
@@ -213,23 +213,26 @@ async fn two_importers(dep: &Dependency) -> Fixture {
 async fn a_file_lists_the_packages_it_imports_with_the_sites() {
     let dep = Dependency::new();
     let mut fixture = two_importers(&dep).await;
-    // the folder: the cursor is on a file, its Bibliography is the right column
+    // the folder: into a file, its Bibliography is the list
     open_codex(&mut fixture, "src").await;
     cursor_to(&mut fixture, "src/lib.rs").await;
+    into(&mut fixture).await;
     until(&mut fixture, "the three sites of lib.rs", |app| {
-        labels(app, Role::Right, SectionKind::Dependencies) == ["3 sites"]
+        labels(app, Role::Middle, SectionKind::Dependencies) == ["3 sites"]
     })
     .await;
     assert!(
-        right_says(&fixture.harness.app, "Dependencies (1)"),
+        middle_says(&fixture.harness.app, "Dependencies  1"),
         "{}",
-        right_text(&fixture.harness.app)
+        middle_text(&fixture.harness.app)
     );
-    assert!(right_says(&fixture.harness.app, "serde_like"));
+    assert!(middle_says(&fixture.harness.app, "serde_like"));
     // the other file has one site: singular
+    fixture.keys("h").await;
     cursor_to(&mut fixture, "src/other.rs").await;
+    into(&mut fixture).await;
     until(&mut fixture, "the one site of other.rs", |app| {
-        labels(app, Role::Right, SectionKind::Dependencies) == ["1 site"]
+        labels(app, Role::Middle, SectionKind::Dependencies) == ["1 site"]
     })
     .await;
     fixture.finish().await;
@@ -314,35 +317,41 @@ async fn changes_with_lists_the_files_changed_in_the_same_commits() {
     let mut fixture = history_fixture().await;
     open_codex(&mut fixture, "src").await;
     cursor_to(&mut fixture, "src/a.rs").await;
+    into(&mut fixture).await;
     // the walk runs in the background: the section fills when it is done
     until(&mut fixture, "the files coupled to a.rs", |app| {
-        right_has(app, SectionKind::ChangesWith, 1)
+        middle_has(app, SectionKind::ChangesWith, 1)
     })
     .await;
     // b.rs only: its 4 commits of a.rs's 12 (the huge commit is not counted in either number)
     assert_eq!(
-        labels(&fixture.harness.app, Role::Right, SectionKind::ChangesWith),
+        labels(&fixture.harness.app, Role::Middle, SectionKind::ChangesWith),
         ["4 of 12 commits"]
     );
-    let text = right_text(&fixture.harness.app);
-    assert!(text.contains("Changes with (1)"), "{text}");
+    let text = middle_text(&fixture.harness.app);
+    assert!(text.contains("Changes with  1"), "{text}");
     assert!(text.contains("b.rs"), "{text}");
     assert!(!text.contains("c.rs") && !text.contains("d.rs"), "{text}");
     // d.rs changes in 3 commits, all with a.rs: not symmetric
+    fixture.keys("h").await;
     cursor_to(&mut fixture, "src/d.rs").await;
+    into(&mut fixture).await;
     until(&mut fixture, "a.rs coupled to d.rs", |app| {
-        labels(app, Role::Right, SectionKind::ChangesWith) == ["3 of 3 commits"]
+        labels(app, Role::Middle, SectionKind::ChangesWith) == ["3 of 3 commits"]
     })
     .await;
-    assert!(right_says(&fixture.harness.app, "a.rs"));
+    assert!(middle_says(&fixture.harness.app, "a.rs"));
     // c.rs shares only 2 commits with a.rs, and a.rs is in only 2 of c.rs's commits too:
     // nothing under the thresholds, and it says so
+    fixture.keys("h").await;
     cursor_to(&mut fixture, "src/c.rs").await;
-    until(&mut fixture, "c.rs has none", |app| right_says(app, "none")).await;
-    assert!(
-        section(&fixture.harness.app, Role::Right, SectionKind::ChangesWith)
-            .is_some_and(|section| section.items.is_empty())
-    );
+    into(&mut fixture).await;
+    // an empty section of this kind is left out
+    until(&mut fixture, "c.rs's symbols", |app| {
+        middle_says(app, "Symbols")
+    })
+    .await;
+    assert!(!middle_says(&fixture.harness.app, "Changes with"));
     fixture.finish().await;
 }
 
@@ -388,7 +397,7 @@ async fn enter_on_a_changes_with_entry_goes_to_that_file_and_ga_comes_back() {
     let mut fixture = history_fixture().await;
     open_codex(&mut fixture, "src").await;
     cursor_to(&mut fixture, "src/a.rs").await;
-    // into a.rs: its Changes with is the middle column's last section
+    // into a.rs: its Changes with is the list's last section
     fixture.keys("l").await;
     until(&mut fixture, "b.rs listed under a.rs", |app| {
         middle_has(app, SectionKind::ChangesWith, 1)
@@ -417,11 +426,12 @@ async fn changes_with_says_there_is_no_git_history_without_a_repository() {
     .await;
     open_codex(&mut fixture, "src").await;
     cursor_to(&mut fixture, "src/a.rs").await;
+    into(&mut fixture).await;
     until(&mut fixture, "the note", |app| {
-        right_says(app, "no git history")
+        middle_says(app, "no git history")
     })
     .await;
-    assert!(right_says(&fixture.harness.app, "Changes with"));
+    assert!(middle_says(&fixture.harness.app, "Changes with"));
     fixture.finish().await;
 }
 
@@ -643,25 +653,23 @@ async fn a_trait_lists_its_implementations_and_a_method_its_own() {
         cursor_is(app, "src/shape.rs > Shape")
     })
     .await;
-    // the trait's right column: its implementations, asked now it is shown
+    // into the trait: its implementations are asked once its page is open
+    into(&mut fixture).await;
     until(&mut fixture, "the implementors of Shape", |app| {
-        right_has(app, SectionKind::Implementations, 2)
+        middle_has(app, SectionKind::Implementations, 2)
     })
     .await;
-    let text = right_text(&fixture.harness.app);
-    assert!(text.contains("Implementations (2)"), "{text}");
+    let text = middle_text(&fixture.harness.app);
+    assert!(text.contains("Implementations  2"), "{text}");
     assert!(text.contains("Circle") && text.contains("Square"), "{text}");
     // a type is no references provider here: no such heading, and it was never asked
     assert!(!text.contains("References"), "{text}");
     assert_eq!(asked(&fixture, "textDocument/references"), 0);
     // the method of a trait has its own
-    fixture.keys("l").await;
-    until(&mut fixture, "the cursor on the method", |app| {
-        cursor_is(app, "src/shape.rs > Shape > area")
-    })
-    .await;
+    cursor_to(&mut fixture, "src/shape.rs > Shape > area").await;
+    into(&mut fixture).await;
     until(&mut fixture, "the implementor of area", |app| {
-        right_has(app, SectionKind::Implementations, 1)
+        middle_has(app, SectionKind::Implementations, 1)
     })
     .await;
     fixture.finish().await;
@@ -671,11 +679,11 @@ async fn a_trait_lists_its_implementations_and_a_method_its_own() {
 async fn enter_on_an_implementation_goes_to_that_symbol_and_ga_comes_back() {
     let mut fixture = traits_fixture(false, "src/shape.rs").await;
     open_codex(&mut fixture, "src/shape.rs").await;
-    until(&mut fixture, "the implementors of Shape", |app| {
-        cursor_is(app, "src/shape.rs > Shape") && right_has(app, SectionKind::Implementations, 2)
+    until(&mut fixture, "the cursor on the trait", |app| {
+        cursor_is(app, "src/shape.rs > Shape")
     })
     .await;
-    // into the trait: its Implementations are the middle column's
+    // into the trait: its Implementations are in the list
     fixture.keys("l").await;
     until(&mut fixture, "inside the trait", |app| {
         middle_has(app, SectionKind::Implementations, 2)
@@ -705,6 +713,7 @@ async fn a_constant_shows_its_type_definition_and_its_definition_where_they_are_
         cursor_is(app, "src/model.rs > Holder")
     })
     .await;
+    into(&mut fixture).await;
     fixture
         .until_model("the definition of Holder answered", |model, root| {
             let Some(file) = model.file(&root.join("src/model.rs")) else {
@@ -720,36 +729,35 @@ async fn a_constant_shows_its_type_definition_and_its_definition_where_they_are_
         })
         .await;
     fixture.harness.pump_for(Duration::from_millis(100)).await;
-    let text = right_text(&fixture.harness.app);
+    let text = middle_text(&fixture.harness.app);
     assert!(!text.contains("Definition"), "{text}");
     assert!(!text.contains("Type definition"), "{text}");
     assert!(!text.contains("References"), "{text}");
     // the constant whose type is elsewhere: its Type definition, and no Definition (the
     // server has none for it)
+    fixture.keys("h").await;
     cursor_to(&mut fixture, "src/model.rs > ORIGIN").await;
+    into(&mut fixture).await;
     until(&mut fixture, "the type of the constant", |app| {
-        right_has(app, SectionKind::TypeDefinition, 1)
+        middle_has(app, SectionKind::TypeDefinition, 1)
     })
     .await;
-    let text = right_text(&fixture.harness.app);
-    assert!(text.contains("Type definition (1)"), "{text}");
+    let text = middle_text(&fixture.harness.app);
+    assert!(text.contains("Type definition  1"), "{text}");
     assert!(text.contains("Circle"), "{text}");
-    assert!(!text.contains("Definition (1)"), "{text}");
+    assert!(!text.contains("Definition  1"), "{text}");
     // the constant whose definition is elsewhere (a re-export would be): its Definition
+    fixture.keys("h").await;
     cursor_to(&mut fixture, "src/model.rs > ALIAS").await;
+    into(&mut fixture).await;
     until(&mut fixture, "the definition of the constant", |app| {
-        right_has(app, SectionKind::Definition, 1)
-    })
-    .await;
-    let text = right_text(&fixture.harness.app);
-    assert!(text.contains("Definition (1)"), "{text}");
-    assert!(text.contains("Circle"), "{text}");
-    // into the constant: Enter on its definition goes to that node among its siblings
-    fixture.keys("l").await;
-    until(&mut fixture, "inside the constant", |app| {
         middle_has(app, SectionKind::Definition, 1)
     })
     .await;
+    let text = middle_text(&fixture.harness.app);
+    assert!(text.contains("Definition  1"), "{text}");
+    assert!(text.contains("Circle"), "{text}");
+    // Enter on its definition goes to that node among its siblings
     cursor_to(&mut fixture, "src/circle.rs > Circle").await;
     fixture.keys("<ret>").await;
     until(&mut fixture, "at Circle among its siblings", |app| {
@@ -813,23 +821,29 @@ async fn references_stream_in_and_are_grouped_by_file_and_symbol() {
     let mut fixture = references_fixture(2500).await;
     open_codex(&mut fixture, "src/lib.rs").await;
     cursor_to(&mut fixture, "src/lib.rs > target").await;
+    // on it nothing is asked
+    assert_eq!(asked(&fixture, "textDocument/references"), 0);
+    into(&mut fixture).await;
     // the first batch: two references, the rest still on its way
     until(&mut fixture, "the first batch counted", |app| {
-        right_says(app, "References (2) loading...")
+        middle_says(app, "References  2  loading...")
     })
     .await;
     // then all four, the heading counting the references and not the symbols they are in
     until(&mut fixture, "the four references", |app| {
-        right_says(app, "References (4)") && !right_says(app, "loading...")
+        middle_says(app, "References  4") && !middle_says(app, "loading...")
     })
     .await;
+    // opened again, the page has them in order
+    fixture.keys("h").await;
+    into(&mut fixture).await;
     // the file with the most references first, a file's by line; each entry says where
     until(&mut fixture, "the entries bound to their symbols", |app| {
-        labels(app, Role::Right, SectionKind::References)
+        labels(app, Role::Middle, SectionKind::References)
             == ["2 times, from line 4", "line 9", "line 2"]
     })
     .await;
-    let text = right_text(&fixture.harness.app);
+    let text = middle_text(&fixture.harness.app);
     let at = |name: &str| text.find(name).unwrap_or_else(|| panic!("{name}:\n{text}"));
     // (`three` is a symbol of the other file: its entry is the file while its symbols are unknown)
     let other = text
@@ -839,7 +853,6 @@ async fn references_stream_in_and_are_grouped_by_file_and_symbol() {
     assert!(at("one") < at("two") && at("two") < other, "{text}");
     // the request carried a token to stream the partial results to
     let log = fixture.log();
-    // (the cursor was on `one` first: that request is not the one scripted)
     let requests: Vec<Value> = log
         .requests("textDocument/references")
         .into_iter()
@@ -860,16 +873,11 @@ async fn enter_on_a_reference_opens_the_editor_at_its_first_reference() {
     let mut fixture = references_fixture(0).await;
     open_codex(&mut fixture, "src/lib.rs").await;
     cursor_to(&mut fixture, "src/lib.rs > target").await;
+    // into `target`: its References are in the list
+    into(&mut fixture).await;
     until(&mut fixture, "the references listed", |app| {
-        right_says(app, "References (4)")
-            && labels(app, Role::Right, SectionKind::References).len() == 3
-    })
-    .await;
-    // into `target`: its References are the middle column's
-    fixture.keys("l").await;
-    until(&mut fixture, "inside target", |app| {
-        place_of(app).is_some_and(|(focus, _)| focus == "src/lib.rs > target")
-            && middle_says(app, "References (4)")
+        middle_says(app, "References  4")
+            && labels(app, Role::Middle, SectionKind::References).len() == 3
     })
     .await;
     // the entry of `two`: its one reference is on line 9 (index 8)
@@ -917,32 +925,43 @@ async fn sections_the_server_cannot_answer_are_left_out_and_never_asked() {
     )
     .await;
     open_codex(&mut fixture, "src/shape.rs").await;
-    until(&mut fixture, "the trait's sections", |app| {
-        cursor_is(app, "src/shape.rs > Shape") && right_says(app, "Callers")
+    until(&mut fixture, "the cursor on the trait", |app| {
+        cursor_is(app, "src/shape.rs > Shape")
     })
     .await;
-    // into the trait too: its method's sections
-    fixture.keys("l").await;
-    fixture.harness.pump_for(Duration::from_millis(600)).await;
-    for text in [
-        right_text(&fixture.harness.app),
-        middle_text(&fixture.harness.app),
-    ] {
+    // into the trait, then into its method
+    into(&mut fixture).await;
+    let check = |app: &Application| {
+        let text = middle_text(app);
         assert!(!text.contains("Implementations"), "{text}");
         assert!(!text.contains("References"), "{text}");
-    }
+    };
+    fixture.harness.pump_for(Duration::from_millis(600)).await;
+    check(&fixture.harness.app);
+    into(&mut fixture).await;
+    until(&mut fixture, "the method's sections", |app| {
+        middle_says(app, "Callers")
+    })
+    .await;
+    fixture.harness.pump_for(Duration::from_millis(600)).await;
+    check(&fixture.harness.app);
     assert_eq!(asked(&fixture, "textDocument/implementation"), 0);
     assert_eq!(asked(&fixture, "textDocument/references"), 0);
     // a server that does advertise them is asked (the same script, with them)
     fixture.finish().await;
     let mut fixture = traits_fixture(true, "src/shape.rs").await;
     open_codex(&mut fixture, "src/shape.rs").await;
+    until(&mut fixture, "the cursor on the trait", |app| {
+        cursor_is(app, "src/shape.rs > Shape")
+    })
+    .await;
+    into(&mut fixture).await;
     until(&mut fixture, "the trait's implementations", |app| {
-        right_has(app, SectionKind::Implementations, 2)
+        middle_has(app, SectionKind::Implementations, 2)
     })
     .await;
     until(&mut fixture, "the references section", |app| {
-        right_says(app, "References")
+        middle_says(app, "References")
     })
     .await;
     assert!(asked(&fixture, "textDocument/references") > 0);
@@ -959,21 +978,21 @@ async fn without_a_server_there_are_no_references_nor_implementations() {
     )
     .await;
     open_codex(&mut fixture, "src/lib.rs").await;
-    until(&mut fixture, "a function's sections", |app| {
+    until(&mut fixture, "on a function", |app| {
         place_of(app).is_some_and(|(_, cursor)| cursor.contains(" > "))
-            && right_says(app, "no server for calls")
+    })
+    .await;
+    into(&mut fixture).await;
+    until(&mut fixture, "a function's sections", |app| {
+        middle_says(app, "no server")
     })
     .await;
     // (a moment for anything that would come late)
     fixture.harness.pump_for(Duration::from_millis(300)).await;
-    for text in [
-        right_text(&fixture.harness.app),
-        middle_text(&fixture.harness.app),
-    ] {
-        assert!(!text.contains("References"), "{text}");
-        assert!(!text.contains("Implementations"), "{text}");
-        assert!(!text.contains("Type definition"), "{text}");
-    }
+    let text = middle_text(&fixture.harness.app);
+    assert!(!text.contains("References"), "{text}");
+    assert!(!text.contains("Implementations"), "{text}");
+    assert!(!text.contains("Type definition"), "{text}");
     fixture.finish().await;
 }
 
@@ -1057,7 +1076,7 @@ async fn enter_on_a_dependency_goes_into_the_package_and_ga_comes_back() {
     );
     let text = middle_text(app);
     assert!(
-        text.contains("Imported by (2)") && text.contains("Used (1)"),
+        text.contains("Imported by  2") && text.contains("Used  1"),
         "{text}"
     );
     assert!(text.contains("thing"), "{text}");
@@ -1170,50 +1189,6 @@ async fn codex_says_that_it_looks_for_a_package_no_import_has_led_to_yet() {
         place_of(app).is_some_and(|(focus, _)| focus == "serde_like") && !says(app)
     })
     .await;
-    fixture.finish().await;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Atlas
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_atlas_draws_a_trait_with_its_callers_and_its_implementations() {
-    let mut fixture = traits_fixture(false, "src/shape.rs").await;
-    open_codex(&mut fixture, "src/shape.rs").await;
-    // the method of the trait: callers on the left, implementations on the right
-    fixture.keys("l").await;
-    until(&mut fixture, "the cursor on the method", |app| {
-        cursor_is(app, "src/shape.rs > Shape > area")
-    })
-    .await;
-    until(&mut fixture, "the relations of the method", |app| {
-        minimap_of(app).is_some_and(|map| {
-            map.mode == Mode::Relations
-                && map.to_text().contains("relations of area()")
-                && map.sides[0].0.len() == 1
-                && map.sides[1].0.len() == 1
-        })
-    })
-    .await;
-    let text = minimap_of(&fixture.harness.app).unwrap().to_text();
-    assert!(text.contains("main"), "{text}");
-    assert!(text.contains("Circle"), "{text}");
-    // the trait itself: its implementations (two)
-    fixture.keys("h").await;
-    until(&mut fixture, "the cursor on the trait", |app| {
-        cursor_is(app, "src/shape.rs > Shape")
-    })
-    .await;
-    until(&mut fixture, "the relations of the trait", |app| {
-        minimap_of(app).is_some_and(|map| {
-            map.mode == Mode::Relations
-                && map.to_text().contains("relations of Shape")
-                && map.sides[1].0.len() == 2
-        })
-    })
-    .await;
-    let text = minimap_of(&fixture.harness.app).unwrap().to_text();
-    assert!(text.contains("Circle") && text.contains("Square"), "{text}");
     fixture.finish().await;
 }
 

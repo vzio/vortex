@@ -3,8 +3,8 @@
 //!
 //! - [`screen`]: the screen's state, its cursor, focus, zoom and keys; [`kind`], what the windows
 //!   and the editor ask of it.
-//! - [`animate`]: the minimap's and the Atlas's camera gliding instead of snapping, their frames
-//!   and their clock.
+//! - [`animate`]: the Atlas's camera gliding instead of snapping, its frames and its clock.
+//! - [`beside`]: what the cursor is on, read in the background to stand beside the Index's list.
 //! - [`session`]: what Codex knows, kept in memory for the session, invalidated per file.
 //! - [`opening`]: what is shown while it reads the repository for the first time: the book that
 //!   opens, or the plain screen; `waiting`, the keys typed meanwhile.
@@ -19,6 +19,7 @@
 //! `vx --codex [path]`.
 
 pub mod animate;
+mod beside;
 pub mod folio;
 mod gather;
 pub mod kind;

@@ -1,37 +1,37 @@
-focus vortex-codex-layout/src/render.rs | cursor 0:vortex-codex-layout/src/render.rs > render | 160x44 | minimap none | Crumbs block 4 entries 4 items, Middle block 32 entries 26 items, Right full 2 entries 0 items
-■ vortex               Symbols (17)                             References
-■ vortex-codex-layout/ 01 ■ render ? - 280 loc                    none
-■ src/                 02 ■ cycles - fn( edges: &BTreeMap<(Nod~
-■ render.rs            03 ■ glyph ? - 29 loc
-                       04 ■ tests - 28 loc
-                       05 ■ Class - 11 fields
-                       06 ■ Summary - 9 fields
-                       07 ■ Painter - 8 fields
-                       08 ■ Drawing - 5 fields
-                       09 ■ Options - 5 fields
-                       10 ■ Line - 7 fields
-                       11 ■ ring - 8 loc
-                       12 ■ Canvas - 3 fields
-                       13 ■ Cell - 2 fields
-                       14 ■ E - 1 loc
-                       15 ■ N - 1 loc
-                       16 ■ S - 1 loc
-                       17 ■ W - 1 loc
-                       Imports (3)
-                       1 ■ layout.rs - vortex-codex-layout/src/
-                       2 ■ graph.rs - vortex-codex-layout/src/
-                       3 ■ zoom.rs - vortex-codex-layout/src/
-                       Imported by (3)
-                       1 ■ codex_spike.rs - vortex-term/src/
-                       2 ■ snapshots.rs - .../tests/
-                       3 ■ lib.rs - vortex-codex-layout/src/
-                       Dependencies (3)
-                       1 ■ alloc - 2 sites
-                       2 ■ std - 1 site
-                       3 ■ core - 1 site
-                       Changes with
-                         none
+focus vortex-codex-layout/src/render.rs | cursor 0:vortex-codex-layout/src/render.rs > render | 160x44 | beside 96x44 | Crumbs 4 entries 4 items, Middle 33 entries 26 items
+ vortex          Symbols  17
+  vortex-codex~  render ?                            280 loc  1
+   src/          cycles                               70 loc  2
+    render.rs    glyph ?                              29 loc  3
+                 tests                                28 loc  4
+                 Class                                26 loc  5
+                 Summary                              18 loc  6
+                 Painter                              16 loc  7
+                 Drawing                              12 loc  8
+                 Options                              12 loc  9
+                 Line                                 10 loc 10
+                 ring                                  8 loc 11
+                 Canvas                                7 loc 12
+                 Cell                                  5 loc 13
+                 E                                           14
+                 N                                           15
+                 S                                           16
+                 W                                           17
 
+                 Imports  3
+                 layout.rs           vortex-codex-layout/src/ 1
+                 graph.rs            vortex-codex-layout/src/ 2
+                 zoom.rs             vortex-codex-layout/src/ 3
+
+                 Imported by  3
+                 codex_spike.rs              vortex-term/src/ 1
+                 snapshots.rs      vortex-codex-layout/tests/ 2
+                 lib.rs              vortex-codex-layout/src/ 3
+
+                 Dependencies  3
+                 alloc                                2 sites 1
+                 std                                   1 site 2
+                 core                                  1 site 3
 
 
 

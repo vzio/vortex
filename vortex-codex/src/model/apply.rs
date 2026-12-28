@@ -192,6 +192,7 @@ impl Model {
             incomplete,
             to_symbol,
             to_at,
+            lines: found.lines,
         })
     }
 
@@ -212,6 +213,9 @@ impl Model {
         if let Some(&at) = index.get(&key) {
             let same = &mut self.edges[at];
             same.count = same.count.max(edge.count);
+            same.lines.extend(edge.lines);
+            same.lines.sort_unstable();
+            same.lines.dedup();
             same.incomplete = same.incomplete.or(edge.incomplete);
             return;
         }
@@ -235,7 +239,7 @@ impl Model {
             }
             let to_symbol = self.symbol_path(function);
             let mut waiting = Vec::new();
-            let mut counts: Vec<(NodeId, u32)> = Vec::new();
+            let mut found: Vec<(NodeId, Vec<u32>)> = Vec::new();
             for caller in callers {
                 // a caller outside the repository is no place of it
                 let Some(file) = self.file(&caller.path) else {
@@ -254,12 +258,16 @@ impl Model {
                 if from == function {
                     continue;
                 }
-                match counts.iter_mut().find(|(id, _)| *id == from) {
-                    Some((_, count)) => *count += caller.count,
-                    None => counts.push((from, caller.count)),
+                let lines = caller.sites.iter().map(|&(line, _)| line);
+                match found.iter_mut().find(|(id, _)| *id == from) {
+                    Some((_, all)) => all.extend(lines),
+                    None => found.push((from, lines.collect())),
                 }
             }
-            for (from, count) in counts {
+            for (from, mut lines) in found {
+                let count = lines.len().max(1) as u32;
+                lines.sort_unstable();
+                lines.dedup();
                 self.merge_call(Edge {
                     from,
                     to: function,
@@ -269,6 +277,7 @@ impl Model {
                     incomplete: None,
                     to_symbol: to_symbol.clone(),
                     to_at: None,
+                    lines,
                 });
                 added = true;
             }
@@ -371,7 +380,10 @@ impl Model {
                     match merged.iter_mut().find(|other| {
                         other.from == edge.from && other.to == edge.to && other.to_at == edge.to_at
                     }) {
-                        Some(other) => other.count += edge.count,
+                        Some(other) => {
+                            other.count += edge.count;
+                            other.lines.extend(edge.lines);
+                        }
                         None => merged.push(edge),
                     }
                 }
@@ -436,6 +448,7 @@ impl Model {
                 generation,
                 function,
                 callers,
+                more,
                 error,
                 took: _,
             } => {
@@ -449,10 +462,11 @@ impl Model {
                     self.callers_failed.insert(symbol);
                     return Changed::Nothing;
                 }
-                if !self.callers_known.insert(symbol) {
+                if !self.callers_known.insert(symbol) && !more {
                     return Changed::Nothing;
                 }
-                self.callers_pending.insert(symbol, callers);
+                let pending = self.callers_pending.entry(symbol).or_default();
+                pending.extend(callers);
                 // that there is none is news too: the map says so only once it is known
                 if self.bind_callers() || self.callers_known(symbol) {
                     Changed::Edges
@@ -585,6 +599,7 @@ impl Model {
         };
         let id = self.push(parent, kind, &symbol.name, lines);
         self.nodes[id.index()].span = Some(symbol.span);
+        self.nodes[id.index()].name_at = Some(symbol.name_at);
         self.nodes[id.index()].branches = symbol.branches;
         self.nodes[id.index()].detail = symbol.detail.clone();
         self.nodes[id.index()].public = symbol.public;
@@ -614,6 +629,25 @@ impl Model {
                 }
             }
             return found;
+        }
+    }
+
+    /// The innermost symbol of `file` for a cursor at `at`: [`Model::symbol_at`], or one that
+    /// begins further down and that is on its line all the same (the cursor stands in its
+    /// indentation, or on what is before its name).
+    pub fn symbol_on(&self, file: NodeId, at: (u32, u32)) -> Option<NodeId> {
+        let exact = self.symbol_at(file, at);
+        let begins = |id: NodeId| self.node(id).span.map(|span| span.start.0);
+        let within = |id: &NodeId| {
+            let span = self.node(*id).span;
+            span.is_some_and(|span| (span.start.0..=span.end.0).contains(&at.0))
+        };
+        let on_line = self.symbols(file).into_iter().filter(within);
+        let on_line = on_line.max_by_key(|&id| (begins(id), std::cmp::Reverse(id)));
+        match (exact, on_line) {
+            (Some(exact), Some(other)) if begins(other) <= begins(exact) => Some(exact),
+            (_, Some(other)) => Some(other),
+            (exact, None) => exact,
         }
     }
 

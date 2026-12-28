@@ -14,6 +14,8 @@
 //! - **The Bibliography's relations** of a symbol (implementations, definitions, references)
 //!   are jobs too. References stream in (the server's partial results) and run beside the other
 //!   jobs, one at a time: a references job no longer in the plan is cancelled.
+//! - **Names**: what a function's server may have left out of its callers is looked for by its
+//!   name ([`named`]), for the page that is open.
 //! - The task ends when the session drops it (the last Codex screen closed): its requests are
 //!   cancelled and its documents closed.
 
@@ -36,6 +38,8 @@ use vortex_lsp::{
 };
 
 use super::session::early::LOADING;
+
+mod named;
 
 /// One thing to ask.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -74,6 +78,18 @@ pub enum Job {
         relation: Relation,
         server: usize,
     },
+    /// The calls that have the name of the function `name` (on `lines`, its name at `at`) and
+    /// that its server doesn't tell of; all of them when there is no server ([`named`]).
+    Named {
+        file: PathBuf,
+        generation: u64,
+        at: (u32, u32),
+        lines: (u32, u32),
+        name: String,
+        /// The calls that are known: the rest is asked one by one.
+        told: Vec<(PathBuf, u32)>,
+        server: Option<usize>,
+    },
 }
 
 impl Job {
@@ -84,7 +100,8 @@ impl Job {
             | Job::Calls { file, .. }
             | Job::Imports { file, .. }
             | Job::Callers { file, .. }
-            | Job::Related { file, .. } => file,
+            | Job::Related { file, .. }
+            | Job::Named { file, .. } => file,
         }
     }
 
@@ -95,7 +112,8 @@ impl Job {
             | Job::Calls { generation, .. }
             | Job::Imports { generation, .. }
             | Job::Callers { generation, .. }
-            | Job::Related { generation, .. } => *generation,
+            | Job::Related { generation, .. }
+            | Job::Named { generation, .. } => *generation,
         }
     }
 
@@ -106,7 +124,7 @@ impl Job {
             | Job::Calls { server, .. }
             | Job::Callers { server, .. }
             | Job::Related { server, .. } => Some(*server),
-            Job::Symbols { server, .. } => *server,
+            Job::Symbols { server, .. } | Job::Named { server, .. } => *server,
         }
     }
 
@@ -114,10 +132,11 @@ impl Job {
     fn is_streamed(&self) -> bool {
         matches!(
             self,
-            Job::Related {
-                relation: Relation::References,
-                ..
-            }
+            Job::Named { .. }
+                | Job::Related {
+                    relation: Relation::References,
+                    ..
+                }
         )
     }
 }
@@ -139,6 +158,8 @@ pub struct Plan {
     pub servers: Vec<Arc<Client>>,
     /// The texts of the buffers open in the editor, by path.
     pub texts: HashMap<PathBuf, Rope>,
+    /// The files a [`Job::Named`] looks in: those of its function's server (or language).
+    pub files: Arc<[PathBuf]>,
     /// The files whose imports are answered, of the files whose imports a server can answer:
     /// the plan holds only the next few (see [`super::session::IMPORTS_AHEAD`]).
     pub imports: (usize, usize),
@@ -378,6 +399,7 @@ impl Gather {
             Job::Calls { function, .. } => (function, Asked::Calls),
             Job::Callers { function, .. } => (function, Asked::Callers),
             Job::Related { path, relation, .. } => (path, Asked::Related(*relation)),
+            Job::Named { name, .. } => (name, Asked::Related(Relation::Named)),
         };
         self.send(Message::Update(Update::Unanswered {
             file: job.file().to_path_buf(),
@@ -492,13 +514,13 @@ impl Gather {
                     Ok(found) => {
                         let callers = found
                             .into_iter()
-                            .filter_map(|(location, count)| {
+                            .filter_map(|(location, sites)| {
                                 let path = location.uri.to_file_path().ok()?;
                                 // the repository's callers only: others are no place of it
                                 path.starts_with(&self.root).then_some(Caller {
                                     path,
                                     at: (location.range.start.line, location.range.start.character),
-                                    count,
+                                    sites,
                                 })
                             })
                             .collect();
@@ -514,6 +536,7 @@ impl Gather {
                         generation: *generation,
                         function: symbol.name_at,
                         callers,
+                        more: false,
                         error,
                         took: start.elapsed(),
                     },
@@ -593,6 +616,8 @@ impl Gather {
                         self.references(client, &uri, job, at, attempt).await;
                         return Some(());
                     }
+                    // (a job of its own)
+                    Relation::Named => return None,
                 };
                 let (places, outside, error) = match answer {
                     Ok(locations) => {
@@ -617,6 +642,7 @@ impl Gather {
                     },
                 );
             }
+            Job::Named { .. } => return self.named(job, plan, attempt).await,
         }
         Some(())
     }

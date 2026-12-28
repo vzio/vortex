@@ -10,7 +10,6 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 use vortex_codex_layout::index::{Index, Role};
-use vortex_codex_layout::sections::SectionKind;
 use vortex_core::Position;
 use vortex_term::application::Application;
 use vortex_term::codex::{session, Codex};
@@ -115,28 +114,29 @@ fn roles(index: &Index) -> Vec<Role> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn three_columns_the_breadcrumbs_the_level_and_what_is_below_the_cursor() {
+async fn the_breadcrumbs_the_level_and_the_code_of_what_the_cursor_is_on() {
     let (_dir, root) = repo();
     let mut session = open_index(&root, "src/net", "src/net/http.rs").await;
-    // the symbols of `http.rs` (the cursor's item) arrive in the column on the right
-    wait_until(&mut session, "the symbols of http.rs", |session| {
-        index(session).column(Role::Right).is_some_and(|column| {
-            column.sections.first().is_some_and(|section| {
-                section.kind == SectionKind::Symbols && section.items.len() == 3
-            })
-        })
+    // the code of `http.rs` (the cursor's item) is beside the list
+    wait_until(&mut session, "the code of http.rs", |session| {
+        screen_rows(&session.app)
+            .join("\n")
+            .contains("pub fn get()")
     })
     .await;
     let index = index(&session);
     assert_eq!(
         roles(index),
-        [Role::Crumbs, Role::Middle, Role::Right],
+        [Role::Crumbs, Role::Middle],
         "{}",
         index.sheet.to_text()
     );
     // left to right
     let xs: Vec<usize> = index.columns.iter().map(|column| column.x).collect();
     assert!(xs.windows(2).all(|pair| pair[0] < pair[1]), "{xs:?}");
+    let beside = index.beside.expect("room beside the list");
+    let middle = index.middle().unwrap();
+    assert!(beside.x as usize >= middle.x + middle.width, "{beside:?}");
     // the breadcrumbs: the repository, `src`, `net`, the last one marked
     let crumbs = index.column(Role::Crumbs).unwrap();
     assert_eq!(crumbs.items().count(), 3, "{}", index.sheet.to_text());
@@ -145,21 +145,11 @@ async fn three_columns_the_breadcrumbs_the_level_and_what_is_below_the_cursor() 
         crumbs.items().last().map(|(_, id)| id)
     );
     // the middle column lists the folder's two files, the cursor on the first
-    let middle = index.middle().unwrap();
     assert_eq!(middle.items().count(), 2);
     assert_eq!(middle.marked_item().map(|(section, _)| section), Some(0));
     // and the sheet shows the names of each
     let text = sheet(&session);
-    for name in [
-        "src",
-        "net",
-        "http.rs",
-        "tcp.rs",
-        "get",
-        "post",
-        "Imports",
-        "Imported by",
-    ] {
+    for name in ["src", "net", "http.rs", "tcp.rs"] {
         assert!(text.contains(name), "{name}:\n{text}");
     }
 }
@@ -293,9 +283,18 @@ async fn the_numbers_of_a_big_folder_are_padded_to_the_same_width() {
     let column = index(&session).middle().unwrap();
     assert_eq!(column.items().count(), 12);
     assert_eq!(column.digits(0), 2);
-    assert_eq!(column.number(0, 0), "01");
+    // the numbers stand at the right edge of the rows
     let text = sheet(&session);
-    assert!(text.contains("01") && text.contains("12"), "{text}");
+    for (name, number) in [("file12.rs", " 1"), ("file01.rs", "12")] {
+        let row: String = text
+            .lines()
+            .find(|row| row.contains(name))
+            .unwrap()
+            .chars()
+            .take(column.x + column.width)
+            .collect();
+        assert!(row.trim_end().ends_with(number), "{name}:\n{text}");
+    }
     // a folder of fewer than ten items: one digit
     let session = open_index(&root, "five", "five/f5.rs").await;
     assert_eq!(index(&session).middle().unwrap().digits(0), 1);
@@ -379,7 +378,7 @@ async fn the_paging_keys_and_gg_ge_move_in_the_index() {
         assert!(rows.contains(name), "{before} isn't in\n{rows}");
     }
     session.wait_for_place("many", "many/file01.rs").await;
-    session.keys("<C-u>").await;
+    session.keys("<pageup>").await;
     session.run_for(Duration::from_millis(60)).await;
     assert_ne!(place(&session).unwrap().1, "many/file01.rs");
     for _ in 0..12 {
@@ -598,27 +597,14 @@ fn call_requests(fixture: &Fixture) -> usize {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_index_asks_calls_only_for_the_functions_it_shows() {
+async fn the_index_asks_calls_only_on_the_page_of_a_function() {
     let mut fixture = calls_fixture().await;
     let root = fixture.root.clone();
     fixture
         .keys(&format!(":codex {}/src<ret>", root.display()))
         .await;
-    // at the folder no function is shown: everything else the Index wants is in (the symbols of
-    // both files, the order settled)
-    until(&mut fixture, "the Index settled with its symbols", |app| {
-        settled(app)
-            && session::with(&app.editor, |s| {
-                s.model.as_ref().is_some_and(|model| {
-                    ["src/lib.rs", "src/util.rs"].iter().all(|file| {
-                        model
-                            .file(&root.join(file))
-                            .is_some_and(|id| !model.symbols(id).is_empty())
-                    })
-                })
-            }) == Some(true)
-    })
-    .await;
+    // at the folder no function is shown: wait for the order to settle
+    until(&mut fixture, "the Index settled", settled).await;
     // a good while for a request that would be asked
     fixture.harness.pump_for(Duration::from_millis(800)).await;
     assert!(!codex_of(&fixture.harness.app).unwrap().expanded());
@@ -628,18 +614,26 @@ async fn the_index_asks_calls_only_for_the_functions_it_shows() {
         "the Index asked for calls at a folder: {:#?}",
         fixture.requests()
     );
-    // into `lib.rs`: its functions are the middle column, their calls are asked
+    // into `lib.rs`: its functions are the list, and still no calls are asked
     if place_of(&fixture.harness.app).is_some_and(|(_, cursor)| cursor != "src/lib.rs") {
         fixture.keys("j").await;
     }
     assert_eq!(place_of(&fixture.harness.app).unwrap().1, "src/lib.rs");
+    fixture.keys("l").await;
+    until(&mut fixture, "inside lib.rs", |app| {
+        place_of(app).is_some_and(|(_, cursor)| cursor.starts_with("src/lib.rs > "))
+    })
+    .await;
+    fixture.harness.pump_for(Duration::from_millis(500)).await;
+    assert_eq!(call_requests(&fixture), 0, "{:#?}", fixture.requests());
+    // into a function: its calls are asked
     fixture.keys("l").await;
     let deadline = Instant::now() + DEADLINE;
     while call_requests(&fixture) == 0 {
         fixture.harness.pump_for(Duration::from_millis(50)).await;
         assert!(
             Instant::now() < deadline,
-            "no calls asked in lib.rs: {:#?}\n{}",
+            "no calls asked for the function: {:#?}\n{}",
             fixture.requests(),
             fixture.rows().join("\n")
         );

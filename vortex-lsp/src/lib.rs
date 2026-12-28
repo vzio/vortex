@@ -1087,6 +1087,7 @@ fn start_client(
 
         if let Err(e) = value {
             log::error!("failed to initialize language server: {}", e);
+            _client.settling().failed();
             return;
         }
 

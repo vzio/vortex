@@ -63,7 +63,7 @@ pub struct Facts {
     calls_out: Vec<u32>,
     /// The edges by the node they leave (`from`) and the node they enter (`to`): each node's
     /// edges are `edges[starts[id]..starts[id + 1]]` (indices into the graph's edges), for the
-    /// Index's sections and the minimap's relations.
+    /// Index's sections.
     from: Links,
     to: Links,
     /// The import cycles between files (the Bibliography's `(cycle dependency)` marks).

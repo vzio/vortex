@@ -29,12 +29,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc, watch};
-use vortex_codex::lsp::{self as asks, Ask};
-use vortex_codex::model::{
-    Changed, History, Load, Model, Nested, NodeId, NodeKind, RelatedState, Relation, Request, Why,
-};
+use vortex_codex::lsp::Ask;
+use vortex_codex::model::{Changed, History, Model, Nested, NodeId, NodeKind, Why};
 use vortex_codex_layout::{Facts, Graph, Layout, NodeId as GraphId};
-use vortex_lsp::{settling::Settling, Client};
+use vortex_lsp::settling::Settling;
 use vortex_view::Editor;
 
 use super::gather::{Gather, Job, Message, Plan};
@@ -43,9 +41,14 @@ mod aside;
 pub mod available;
 pub mod early;
 mod history;
+mod plan;
 pub mod reading;
+mod servers;
 
 pub use history::Walked;
+use plan::merge;
+pub use plan::{plan, Wants};
+pub use servers::{answers, ask_of, client_for, is_down, is_starting, loading_server, no_server};
 
 /// The least time between two rebuilds of the graph while answers stream in.
 pub const REBUILD: Duration = Duration::from_millis(150);
@@ -630,8 +633,11 @@ impl Session {
                 {
                     let settling = client.settling().clone();
                     tokio::spawn(async move {
-                        settling.settled().await;
+                        settling.known().await;
                         vortex_event::request_redraw();
+                        if settling.has_failed() {
+                            return;
+                        }
                         settling.loaded().await;
                         vortex_event::request_redraw();
                     });
@@ -1067,7 +1073,7 @@ impl Session {
             let index = match job {
                 Job::Symbols { .. } => 0,
                 Job::Calls { .. } => 1,
-                Job::Callers { .. } | Job::Related { .. } => 2,
+                Job::Callers { .. } | Job::Related { .. } | Job::Named { .. } => 2,
                 // counted over the whole repository: the plan holds only the next few
                 Job::Imports { .. } => continue,
             };
@@ -1077,423 +1083,4 @@ impl Session {
         counts[3] = self.plan.imports;
         counts
     }
-}
-
-/// What a screen wants asked, in its order; [`plan`] turns it into jobs.
-#[derive(Debug, Default, Clone, PartialEq)]
-pub struct Wants {
-    /// Files whose symbols to show (the focus's first, then the drawn ones nearest the cursor).
-    pub symbols: Vec<NodeId>,
-    /// Functions whose calls (callees) to show, in order (the cursor's first, then the ones on
-    /// screen nearest it).
-    pub calls: Vec<NodeId>,
-    /// Functions whose callers to show, in the same order: asked only for what is shown.
-    pub callers: Vec<NodeId>,
-    /// Files whose imports to show, nearest the cursor first.
-    pub imports: Vec<NodeId>,
-    /// The relations of symbols the Bibliography shows (the focus's and the cursor's).
-    pub related: Vec<(NodeId, Relation)>,
-}
-
-impl Wants {
-    /// Adds what `other` wants and this doesn't, after its own.
-    pub fn extend(&mut self, other: Wants) {
-        fn join<T: Clone + Eq + std::hash::Hash>(list: &mut Vec<T>, more: Vec<T>) {
-            if list.is_empty() {
-                *list = more;
-                return;
-            }
-            let mut seen: HashSet<T> = list.iter().cloned().collect();
-            list.extend(more.into_iter().filter(|item| seen.insert(item.clone())));
-        }
-        join(&mut self.symbols, other.symbols);
-        join(&mut self.calls, other.calls);
-        join(&mut self.callers, other.callers);
-        join(&mut self.imports, other.imports);
-        join(&mut self.related, other.related);
-    }
-
-    /// What it asks of a language server: of what, and the request.
-    pub fn asks(&self) -> impl Iterator<Item = (NodeId, Ask)> + '_ {
-        let functions = self.calls.iter().chain(&self.callers);
-        let imports = self.imports.iter().map(|&file| (file, Ask::Definition));
-        let related = self.related.iter();
-        functions
-            .map(|&function| (function, Ask::CallHierarchy))
-            .chain(imports)
-            .chain(related.map(|&(symbol, relation)| (symbol, ask_of(relation))))
-    }
-}
-
-/// The wants of all owners as one: the Index's symbols, calls, callers and relations first (it
-/// follows the cursor), then the others'; the others' imports first (a few files), then the
-/// Index's (every file of the repository, in the background).
-fn merge(wants: &[Option<Wants>; OWNERS]) -> Wants {
-    let mut all = Wants::default();
-    for wants in wants.iter().flatten() {
-        all.extend(Wants {
-            imports: Vec::new(),
-            ..wants.clone()
-        });
-    }
-    for wants in wants.iter().rev().flatten() {
-        all.extend(Wants {
-            imports: wants.imports.clone(),
-            ..Wants::default()
-        });
-    }
-    all
-}
-
-/// The server request that answers `relation`.
-pub fn ask_of(relation: Relation) -> Ask {
-    match relation {
-        Relation::Implementations => Ask::Implementation,
-        Relation::Definition => Ask::Definition,
-        Relation::TypeDefinition => Ask::TypeDefinition,
-        Relation::References => Ask::References,
-    }
-}
-
-/// Whether a running server answers `ask` for the file at `path` (its language's servers).
-pub fn answers(editor: &Editor, path: &Path, ask: Ask) -> bool {
-    server_for(editor, path, ask, &mut Vec::new()).is_some()
-}
-
-/// Why no running server answers what was asked for the file at `path` (`what`: `imports`,
-/// `calls`), on the first line, and what to do about it on the next ones: a note of the Index,
-/// or one line ([`vortex_codex_layout::index::one_line`]) for an error. `started` says Codex
-/// already started the language's servers: opening a file wouldn't help.
-pub fn no_server(editor: &Editor, started: bool, path: &Path, what: &str) -> String {
-    if !editor.config().lsp.enable {
-        return format!("no server for {what}\nlanguage servers are off\n(lsp.enable)");
-    }
-    let loader = editor.syn_loader.load();
-    let Some(language) = loader.language_for_filename(path) else {
-        return format!("no server for {what}\nno language for this file");
-    };
-    let config = loader.language(language).config().clone();
-    let lang = &config.language_id;
-    let health = format!("see vx --health {lang}");
-    if config.language_servers.is_empty() {
-        return format!("no {lang} server configured\n{health}");
-    }
-    let running: Vec<Arc<Client>> = config
-        .language_servers
-        .iter()
-        .flat_map(|features| {
-            editor
-                .language_servers
-                .iter_clients()
-                .filter(|client| client.name() == features.name)
-                .cloned()
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    if let Some(client) = running.iter().find(|client| is_ready(client)) {
-        return format!("{} doesn't answer {what}", client.name());
-    }
-    if let Some(client) = running.first() {
-        return format!("starting {}...", client.name());
-    }
-    let workspace = path
-        .parent()
-        .map(|dir| vortex_loader::find_workspace_in(dir).0)
-        .unwrap_or_default();
-    let trusted = editor
-        .workspace_trust
-        .query(&workspace, vortex_loader::workspace_trust::TrustQuery::Lsp)
-        .is_trusted();
-    if !trusted {
-        return format!("no {lang} server\nthe workspace isn't trusted\nsee :workspace-trust");
-    }
-    if started {
-        return format!("no {lang} server running\n{health}");
-    }
-    let open = match path.extension().and_then(|ext| ext.to_str()) {
-        Some(ext) => format!("a .{ext} file"),
-        None => path.file_name().map_or("a file".to_string(), |name| {
-            name.to_string_lossy().into_owned()
-        }),
-    };
-    format!("no {lang} server running\nopen {open}, or\n{health}")
-}
-
-/// Whether a server for the file at `path` may still answer: one is starting, or is to be started
-/// (`started` says Codex did that already).
-pub fn is_starting(editor: &Editor, started: bool, path: &Path) -> bool {
-    let config = editor.config();
-    if !config.lsp.enable {
-        return false;
-    }
-    let loader = editor.syn_loader.load();
-    let Some(language) = loader.language_for_filename(path) else {
-        return false;
-    };
-    let servers = &loader.language(language).config().language_servers;
-    if !started && config.codex.start_servers && !servers.is_empty() {
-        return true;
-    }
-    servers.iter().any(|features| {
-        let mut clients = editor.language_servers.iter_clients();
-        clients.any(|client| client.name() == features.name && !is_ready(client))
-    })
-}
-
-/// Whether the language of the file at `path` has servers, and none of them is ready.
-pub fn is_down(editor: &Editor, path: &Path) -> bool {
-    let loader = editor.syn_loader.load();
-    let Some(language) = loader.language_for_filename(path) else {
-        return false;
-    };
-    let servers = &loader.language(language).config().language_servers;
-    let ready = |name: &str| {
-        let mut clients = editor.language_servers.iter_clients();
-        clients.any(|client| client.name() == name && is_ready(client))
-    };
-    !servers.is_empty() && !servers.iter().any(|features| ready(&features.name))
-}
-
-/// Whether `client` can be asked: before it has loaded the workspace it answers with nothing,
-/// which would be taken for a fact.
-fn is_ready(client: &Client) -> bool {
-    client.is_initialized() && client.settling().is_settled()
-}
-
-/// The first running server that answers `ask` for files of `path`'s language.
-pub fn client_for(editor: &Editor, path: &Path, ask: Ask) -> Option<Arc<Client>> {
-    let mut servers = Vec::new();
-    let index = server_for(editor, path, ask, &mut servers)?;
-    servers.into_iter().nth(index)
-}
-
-/// The servers running that answer `ask` for files of `path`'s language, the first one.
-fn server_for(
-    editor: &Editor,
-    path: &Path,
-    ask: Ask,
-    servers: &mut Vec<Arc<Client>>,
-) -> Option<usize> {
-    let loader = editor.syn_loader.load();
-    let language = loader.language_for_filename(path)?;
-    let config = loader.language(language).config().clone();
-    let client = config.language_servers.iter().find_map(|features| {
-        editor
-            .language_servers
-            .iter_clients()
-            .find(|client| {
-                client.name() == features.name && is_ready(client) && asks::supports(client, ask)
-            })
-            .cloned()
-    })?;
-    match servers.iter().position(|known| known.id() == client.id()) {
-        Some(index) => Some(index),
-        None => {
-            servers.push(client);
-            Some(servers.len() - 1)
-        }
-    }
-}
-
-/// The plan for `wants`: each file's requests not answered yet, marked asked (the generation
-/// they must answer for), with the server to ask (none for symbols: the tags query).
-pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
-    let mut plan = Plan {
-        round: model.round(),
-        ..Plan::default()
-    };
-    let root = model.root.clone();
-    let mut by_language: HashMap<(Option<String>, u8), Option<usize>> = HashMap::new();
-    let mut server = |model: &Model, file: NodeId, ask: Ask, servers: &mut Vec<Arc<Client>>| {
-        let language = match &model.node(file).kind {
-            NodeKind::File { language, .. } => language.clone(),
-            _ => None,
-        };
-        let key = (language, ask as u8);
-        *by_language
-            .entry(key)
-            .or_insert_with(|| server_for(editor, &root.join(model.path(file)), ask, servers))
-    };
-    // a request still to answer: its generation, asking for it if nobody did
-    let pending = |model: &mut Model, file: NodeId, request: Request| -> Option<u64> {
-        let state = model.state(file)?;
-        let load = match request {
-            Request::Symbols => &state.symbols,
-            Request::Imports => &state.imports,
-            Request::Calls | Request::Callers => &state.calls,
-        };
-        match load {
-            Load::NotAsked => Some(model.ask(file, request)),
-            Load::Loading => Some(state.generation),
-            Load::Ready { .. } | Load::Failed(_) => None,
-        }
-    };
-    let code = |model: &Model, file: NodeId| {
-        matches!(model.node(file).kind, NodeKind::File { code: true, .. })
-    };
-    let mut symbols = Vec::new();
-    // the files answered callers wait for (their symbols bind them), after the focus's
-    let waiting = model.callers_waiting();
-    let wanted: Vec<NodeId> = wants
-        .symbols
-        .iter()
-        .take(1)
-        .chain(waiting.iter())
-        .chain(wants.symbols.iter().skip(1))
-        .copied()
-        .collect();
-    for &file in &wanted {
-        if !code(model, file) {
-            continue;
-        }
-        let server = server(model, file, Ask::DocumentSymbols, &mut plan.servers);
-        if let Some(generation) = pending(model, file, Request::Symbols) {
-            symbols.push(Job::Symbols {
-                file: root.join(model.path(file)),
-                generation,
-                server,
-            });
-        }
-    }
-    // a function's calls and callers: its file's symbols known (the names' places), a
-    // server that answers the call hierarchy
-    let mut function_job = |model: &Model, function: NodeId, servers: &mut Vec<Arc<Client>>| {
-        let file = model.file_of(function)?;
-        let ready = model
-            .state(file)
-            .is_some_and(|state| matches!(state.symbols, Load::Ready { .. }));
-        if !ready {
-            return None;
-        }
-        let server = server(model, file, Ask::CallHierarchy, servers)?;
-        let generation = model.state(file).map_or(0, |state| state.generation);
-        Some((
-            root.join(model.path(file)),
-            generation,
-            model.symbol_path(function)?,
-            server,
-        ))
-    };
-    let mut calls = Vec::new();
-    for &function in &wants.calls {
-        if model.calls_answered(function) {
-            continue;
-        }
-        if calls.len() >= FUNCTIONS_AHEAD {
-            plan.more_functions = true;
-            break;
-        }
-        if let Some((file, generation, function, server)) =
-            function_job(model, function, &mut plan.servers)
-        {
-            calls.push(Job::Calls {
-                file,
-                generation,
-                function,
-                server,
-            });
-        }
-    }
-    let mut callers = Vec::new();
-    for &function in &wants.callers {
-        if model.callers_answered(function) {
-            continue;
-        }
-        if callers.len() >= FUNCTIONS_AHEAD {
-            plan.more_functions = true;
-            break;
-        }
-        if let Some((file, generation, function, server)) =
-            function_job(model, function, &mut plan.servers)
-        {
-            callers.push(Job::Callers {
-                file,
-                generation,
-                function,
-                server,
-            });
-        }
-    }
-    let mut related = Vec::new();
-    for &(symbol, relation) in &wants.related {
-        let Some(file) = model.file_of(symbol) else {
-            continue;
-        };
-        let ready = model
-            .state(file)
-            .is_some_and(|state| matches!(state.symbols, Load::Ready { .. }));
-        if !ready {
-            continue;
-        }
-        let Some(server) = server(model, file, ask_of(relation), &mut plan.servers) else {
-            continue;
-        };
-        match model.related_state(symbol, relation) {
-            RelatedState::NotAsked => model.ask_related(symbol, relation),
-            RelatedState::Loading { .. } => {}
-            RelatedState::Ready | RelatedState::Failed(_) => continue,
-        }
-        let (Some(path), Some(state)) = (model.symbol_path(symbol), model.state(file)) else {
-            continue;
-        };
-        related.push(Job::Related {
-            file: root.join(model.path(file)),
-            generation: state.generation,
-            symbol,
-            path,
-            relation,
-            server,
-        });
-    }
-    let mut imports = Vec::new();
-    let (mut answered, mut answerable) = (0, 0);
-    for &file in &wants.imports {
-        if !code(model, file) {
-            continue;
-        }
-        let Some(server) = server(model, file, Ask::Definition, &mut plan.servers) else {
-            continue;
-        };
-        answerable += 1;
-        let asked = model.state(file).map(|state| &state.imports);
-        if matches!(asked, Some(Load::Ready { .. } | Load::Failed(_))) {
-            answered += 1;
-            continue;
-        }
-        if imports.len() >= IMPORTS_AHEAD {
-            continue;
-        }
-        if let Some(generation) = pending(model, file, Request::Imports) {
-            imports.push(Job::Imports {
-                file: root.join(model.path(file)),
-                generation,
-                server,
-            });
-        }
-    }
-    plan.imports = (answered, answerable);
-    // the focus's symbols, the Bibliography's relations, the callers and calls on screen (each
-    // function's two together, nearest the cursor first), the drawn files' symbols, the imports
-    let mut symbols = symbols.into_iter();
-    plan.jobs.extend(symbols.next());
-    plan.jobs.extend(related);
-    let (mut callers, mut calls) = (callers.into_iter(), calls.into_iter());
-    loop {
-        let (caller, call) = (callers.next(), calls.next());
-        if caller.is_none() && call.is_none() {
-            break;
-        }
-        plan.jobs.extend(caller);
-        plan.jobs.extend(call);
-    }
-    plan.jobs.extend(symbols);
-    plan.jobs.extend(imports);
-    for doc in editor.documents() {
-        if let Some(path) = doc.path() {
-            if path.starts_with(&root) {
-                plan.texts.insert(path.to_path_buf(), doc.text().clone());
-            }
-        }
-    }
-    plan
 }

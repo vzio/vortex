@@ -11,6 +11,8 @@ Nothing is generated or guessed. This page says what comes from where, and what 
 | Types and functions of a file | The language server | The [tags query](../../reference/queries/tags.md) of the language |
 | Imports, importers, dependencies | The query finds the imports, and the server resolves them | Only the number of imports |
 | Callers, callees | The language server | None |
+| [Calls by name](bibliography.md#calls-by-name) | The tags query finds where the name is called, and the server is asked about the places that it did not report | The places by name alone |
+| What is beside the list: code, comments and the words of folders and files | The disk, the open buffers and tree-sitter | The same |
 | References, implementations, definitions | The language server | None |
 | What a package offers | The language server's completion at a place that imports the package, its symbols and its hovers; the tags query says what is public | None |
 | Files that change together | The git history | The same |
@@ -54,9 +56,10 @@ Codex has found is kept in memory until you quit, so opening it again is immedia
 | --- | --- |
 | Reading the folders and files | When Codex first opens, and again for what has changed |
 | Resolving imports | In the background, for the whole repository, the files nearest the cursor first |
-| Symbols, callers, callees, references | For what is on the screen. The functions of a type are asked about nearest the cursor first, until all are known |
+| Symbols, callers, callees, references | For the page that is open: the file, the type or the function whose contents the list shows. Moving the cursor asks for nothing |
+| What is beside the list | For the item under the cursor, in the background |
 | What a package offers | When its section is on the screen, one level at a time |
-| Reading the git history | The first time you look at a file |
+| Reading the git history | When the Index first draws |
 
 Requests that you make yourself, such as completion or going to a definition, go before those of
 Codex. In a large repository, the imports can take minutes, and the language server itself can use
@@ -72,8 +75,10 @@ Tree-sitter sees the places in the text where something is called or imported. W
 not resolve all of them, the item has a ` ?` after its name, and the line at the bottom says
 `possibly incomplete (3 sites)`. The entries that are shown are still true; some may be missing.
 
-A card says `0 callers` only when the language server has answered that there are none. Before that, or
-when no server can answer, the card leaves the number out. The same holds for callees and importers.
+`Callers` says `none found` only when the language server has answered. Calls that it does not report
+are looked for [by the function's name](bibliography.md#calls-by-name). In the Atlas, a card says
+`0 callers` only when the server has answered that there are none. Before that, or when no server can
+answer, the card leaves the number out. The same holds for callees and importers.
 
 How much a server resolves differs widely. Dependencies that are not installed are not found at all.
 

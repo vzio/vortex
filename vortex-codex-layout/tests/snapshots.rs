@@ -402,8 +402,7 @@ fn cards_never_overlap() {
 
 // ---- The Index ----
 
-use vortex_codex_layout::index::{index, Index, IndexView, Role, Tier};
-use vortex_codex_layout::minimap::{minimap, picture, MinimapView};
+use vortex_codex_layout::index::{index, Entry, Index, IndexView, Role};
 use vortex_codex_layout::EdgeKind;
 
 /// One view of the Index: on the fixture graph (Vortex itself) or on the small synthetic one.
@@ -518,10 +517,9 @@ fn index_cases(graph: &Graph, facts: &Facts) -> Vec<IndexCase> {
     let (docs, term_src) = (find("docs"), find("vortex-term/src"));
     let layout_src = find("vortex-codex-layout/src");
     let render_rs = find("vortex-codex-layout/src/render.rs");
-    let at = |focus: NodeId, cursor: Option<(usize, NodeId)>, size: (usize, usize), map: bool| {
+    let at = |focus: NodeId, cursor: Option<(usize, NodeId)>, size: (usize, usize)| {
         let mut view = IndexView::new(focus, size.0, size.1);
         view.cursor = cursor;
-        view.minimap = map;
         view
     };
     let small = synthetic();
@@ -537,86 +535,60 @@ fn index_cases(graph: &Graph, facts: &Facts) -> Vec<IndexCase> {
         IndexCase {
             name: "index-root",
             synthetic: false,
-            view: at(Graph::ROOT, first(Graph::ROOT), (200, 50), true),
+            view: at(Graph::ROOT, first(Graph::ROOT), (200, 50)),
         },
         IndexCase {
             name: "index-folder",
             synthetic: false,
-            view: at(term_src, first(term_src), (200, 50), true),
+            view: at(term_src, first(term_src), (200, 50)),
         },
         IndexCase {
             name: "index-file",
             synthetic: false,
-            view: at(layout_src, Some((0, render_rs)), (200, 50), true),
+            view: at(layout_src, Some((0, render_rs)), (200, 50)),
         },
         IndexCase {
             name: "index-function",
             synthetic: true,
-            view: at(login, Some((0, authenticate)), (200, 50), true),
+            view: at(login, Some((0, authenticate)), (200, 50)),
         },
         IndexCase {
             name: "index-bibliography-file",
             synthetic: true,
-            view: at(auth, Some((0, login)), (200, 50), true),
+            view: at(auth, Some((0, login)), (200, 50)),
         },
         IndexCase {
             name: "index-bibliography-trait",
             synthetic: true,
-            view: at(login, Some((0, authenticator)), (200, 50), true),
+            view: at(login, Some((0, authenticator)), (200, 50)),
         },
         IndexCase {
             name: "index-docs",
             synthetic: false,
-            view: at(docs, first(docs), (160, 44), false),
+            view: at(docs, first(docs), (160, 44)),
         },
         IndexCase {
             name: "index-symbols",
             synthetic: false,
-            view: at(render_rs, first(render_rs), (160, 44), false),
+            view: at(render_rs, first(render_rs), (160, 44)),
         },
         IndexCase {
             name: "index-narrow",
             synthetic: false,
-            view: at(Graph::ROOT, first(Graph::ROOT), (100, 30), true),
+            view: at(Graph::ROOT, first(Graph::ROOT), (100, 30)),
         },
     ]
 }
 
-fn tier_name(tier: Tier) -> &'static str {
-    match tier {
-        Tier::Full => "full",
-        Tier::Compact => "compact",
-        Tier::Block => "block",
-    }
-}
-
-/// The Index of a case with its minimap, as text.
-fn draw_index(graph: &Graph, world: &Layout, facts: &Facts, case: &IndexCase) -> (Index, String) {
+/// The Index of a case, as text.
+fn draw_index(graph: &Graph, facts: &Facts, case: &IndexCase) -> (Index, String) {
     let view = &case.view;
     let drawn = index(graph, facts, view);
-    let map = drawn
-        .minimap
-        .zip(drawn.hovered())
-        .map(|(room, (_, hovered))| {
-            minimap(
-                graph,
-                world,
-                facts,
-                &MinimapView {
-                    hovered,
-                    level: view.focus,
-                    width: room.w as usize,
-                    height: room.h as usize,
-                    notes: Vec::new(),
-                },
-            )
-        });
-    let columns: Vec<String> = [Role::Crumbs, Role::Middle, Role::Right]
+    let columns: Vec<String> = [Role::Crumbs, Role::Middle]
         .into_iter()
         .map(|role| match drawn.column(role) {
             Some(c) => format!(
-                "{role:?} {} {} entries {} items",
-                tier_name(c.tier),
+                "{role:?} {} entries {} items",
                 c.entries.len(),
                 c.items().count()
             ),
@@ -628,16 +600,16 @@ fn draw_index(graph: &Graph, world: &Layout, facts: &Facts, case: &IndexCase) ->
     });
     let focus = graph.path(view.focus);
     let text = format!(
-        "focus {} | cursor {} | {}x{} | minimap {} | {}\n{}",
+        "focus {} | cursor {} | {}x{} | beside {} | {}\n{}",
         if focus.is_empty() { "." } else { &focus },
         cursor,
         view.width,
         view.height,
         drawn
-            .minimap
+            .beside
             .map_or("none".to_string(), |r| format!("{}x{}", r.w, r.h)),
         columns.join(", "),
-        picture(&drawn, map.as_ref()),
+        drawn.sheet.to_text(),
     );
     (drawn, text)
 }
@@ -645,26 +617,17 @@ fn draw_index(graph: &Graph, world: &Layout, facts: &Facts, case: &IndexCase) ->
 #[test]
 fn snapshots_of_the_index() {
     let graph = fixture();
-    let world = layout(&graph);
     let facts = Facts::new(&graph);
     let small = synthetic();
-    let small_world = layout(&small);
     let small_facts = Facts::new(&small);
     let mut failures = Vec::new();
     for case in index_cases(&graph, &facts) {
-        let (g, w, f) = if case.synthetic {
-            (&small, &small_world, &small_facts)
-        } else {
-            (&graph, &world, &facts)
+        let (g, f) = match case.synthetic {
+            true => (&small, &small_facts),
+            false => (&graph, &facts),
         };
-        let (drawn, text) = draw_index(g, w, f, &case);
-        // the minimap is there when it was asked for and there is room
-        assert_eq!(
-            drawn.minimap.is_some(),
-            case.view.minimap && case.view.width >= 200,
-            "{}",
-            case.name
-        );
+        let (drawn, text) = draw_index(g, f, &case);
+        assert!(drawn.beside.is_some(), "{}", case.name);
         failures.extend(check(case.name, &text));
     }
     assert!(
@@ -673,10 +636,9 @@ fn snapshots_of_the_index() {
     );
 }
 
-/// Each column of an Index is one tier (a block is one row, a compact card two, a full card
-/// more), and the sections' numbers are drawn zero-padded to their digits.
+/// Each row of the list says its item's name first and has its number at the edge.
 #[test]
-fn index_columns_are_uniform_and_numbered() {
+fn index_rows_begin_with_the_name_and_end_with_the_number() {
     let graph = fixture();
     let facts = Facts::new(&graph);
     for case in index_cases(&graph, &facts) {
@@ -684,48 +646,20 @@ fn index_columns_are_uniform_and_numbered() {
             continue;
         }
         let drawn = index(&graph, &facts, &case.view);
-        assert_eq!(drawn.columns.len(), 3, "{}", case.name);
-        for column in &drawn.columns {
-            // the items' cards (a heading or a note is a row)
-            let items = column
-                .shown
-                .clone()
-                .zip(&column.rects)
-                .filter(|&(entry, _)| column.item(entry).is_some());
-            for (_, rect) in items {
-                let ok = match column.tier {
-                    Tier::Block => rect.h == 1,
-                    Tier::Compact => rect.h == 2,
-                    Tier::Full => rect.h >= 2,
-                };
-                assert!(
-                    ok,
-                    "{}: {:?} item of height {}",
-                    case.name, column.tier, rect.h
-                );
-            }
-        }
-        let column = drawn.middle().expect("a middle column");
-        for entry in column.shown.clone() {
-            let Some((section, id)) = column.item(entry) else {
+        let list = drawn.middle().expect("a list");
+        for entry in list.shown.clone() {
+            let Entry::Item(section, at) = list.entries[entry] else {
                 continue;
             };
-            let at = column.sections[section]
-                .items
-                .iter()
-                .position(|&item| item == id)
-                .unwrap();
-            let rect = column.rect(entry).unwrap();
-            let cell: String = (rect.x..rect.x + rect.w)
+            let id = list.sections[section].items[at];
+            let rect = list.rect(entry).unwrap();
+            assert_eq!(rect.h, 1);
+            let row: String = (rect.x..rect.right())
                 .map(|x| drawn.sheet.get(x as usize, rect.y as usize).ch)
                 .collect();
-            let number = column.number(section, at);
-            assert_eq!(number.len(), column.digits(section));
-            assert!(
-                cell.contains(&number),
-                "{}: item {at} has no {number} in {cell:?}",
-                case.name
-            );
+            let begin: String = graph.node(id).name.chars().take(12).collect();
+            assert!(row.trim_start().starts_with(&begin), "{row:?}");
+            assert!(row.trim_end().ends_with(&format!(" {}", at + 1)), "{row:?}");
         }
     }
 }

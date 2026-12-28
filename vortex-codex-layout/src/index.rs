@@ -1,30 +1,26 @@
-//! The Index: Codex's way through a repository, in three columns, with room for the minimap.
+//! The Index: Codex's way through a repository, a list of rows with room beside it for what the
+//! cursor is on.
 //!
-//! - **Left, the breadcrumbs**: every ancestor of the current level, the repository at the top
-//!   down to the current level's parent (the focus, marked), one line each with its whole name.
-//! - **Middle, the current level**: what is below the focus ([`crate::sections::sections`]): a
-//!   folder's folders and files; a file's symbols, then its imports and importers; a function's
-//!   callers and callees; a type's members, callers and callees. The cursor is one of them.
-//! - **Right, what is below the cursor's item**: the same sections for it.
-//! - **Sections**: each but a folder's children has a heading (`Imports (3)`); each is numbered
-//!   on its own; an empty one says why (`loading...`, given by the screen) or `none`.
+//! - **The path**, on the left when the screen is wide enough: every ancestor of the current level,
+//!   the repository at the top down to the level itself (the focus, marked).
+//! - **The list**, what is below the focus ([`crate::sections::sections`]): a folder's folders and
+//!   files; a file's symbols, then its imports and importers; a function's callers and callees; a
+//!   type's members, callers and callees. The cursor is one of them.
+//! - **A row**: the name, then at the right one fact, dim (its lines of code; for an entry of a
+//!   relation, where it lives), and at the edge its number.
+//! - **Sections**: each but a folder's children has a heading (`Imports 3`), and an empty line
+//!   before it; an empty one is its heading and why (`Callers  loading...`, given by the screen), or
+//!   isn't there when that says nothing ([`SectionKind::says_none`]).
 //! - **Order by weight** ([`weight`]): lines of code plus links out (import sites) and in
 //!   (importers); folders first, then files, then symbols, each heaviest first (then the
-//!   largest on disk, then by name), and last what stands aside ([`crate::standing`]). The middle column may be given a settled order instead,
-//!   for its numbers not to shift while facts stream in.
-//! - **Tiers**: every item of a column has the same form, the richest that lets the whole column
-//!   fit: a *full* card (its name and everything [`crate::cards::contents`] says), a *compact* card (its
-//!   name and one line, [`compact_line`]) or a *block* (`■ auth.rs - 124 loc`). An entry of a
-//!   relation (an import, a caller) says where it lives instead (`■ login() - .../auth/login.rs`,
-//!   trimmed to what the column shows: [`crate::sections::trimmed`]).
-//! - **Index numbers**: a section's items are numbered in their order from 1, zero-padded to
-//!   its count (`1`-`4`, `001`-`250`), so `1` is always the heaviest.
-//! - **Widths**: each column takes the width its text needs, between a least and a most; the
-//!   minimap takes the rest when that is at least [`MINIMAP_MIN`] columns (and the view wants
-//!   it), after a separator. The middle column flows into sub-columns while there is width
-//!   (taken from the minimap down to its least); past that, it scrolls, keeping the cursor
-//!   shown, with arrows (`^ 12 more`, `v 30 more`) and the position (`12 / 214`).
-//! - **No connections** in the columns: the minimap draws them ([`crate::minimap`]).
+//!   largest on disk, then by name), then constants of one line, and last what stands aside
+//!   ([`crate::standing`]). The list may be given a settled order instead, for its numbers not to
+//!   shift while facts stream in.
+//! - **Numbers**: a section's items are numbered in their order from 1, so `1` is always the
+//!   heaviest.
+//! - **Widths** ([`columns`]): the path, the list and the room beside. When the list is longer than
+//!   the screen it scrolls, keeping the cursor shown, and its last row says how many more there are
+//!   and the position (`v 30 more`, `12 / 214`).
 //!
 //! Pure and deterministic, as the rest of the crate: the same graph and view give the same
 //! cells.
@@ -45,27 +41,14 @@ pub use draw::*;
 pub use items::*;
 pub use plan::*;
 
-/// Cells between columns.
-pub const GAP: usize = 1;
-/// The breadcrumbs' width, at least and at most.
-pub const CRUMBS_WIDTH: (usize, usize) = (14, 32);
-/// The middle column's width (each of its sub-columns).
-pub const MIDDLE_WIDTH: (usize, usize) = (26, 40);
-/// The right column's width.
-pub const RIGHT_WIDTH: (usize, usize) = (22, 36);
-/// The least width the minimap is drawn in: narrower, it wouldn't show a shape.
-pub const MINIMAP_MIN: usize = 40;
-
-/// The form every item of a column takes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tier {
-    /// A card with all it says.
-    Full,
-    /// A card with its name and one line.
-    Compact,
-    /// One line: `■ auth.rs - 124 loc`.
-    Block,
-}
+/// The path's width, where it has room.
+pub const PATH_WIDTH: usize = 16;
+/// The least screen width with the path beside the list.
+pub const PATH_FROM: usize = 100;
+/// The list's width, at least and at most.
+pub const LIST_WIDTH: (usize, usize) = (28, 56);
+/// The least room for what the cursor is on: with less, the list has the whole width.
+pub const BESIDE_LEAST: usize = 32;
 
 /// Which column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,8 +57,6 @@ pub enum Role {
     Crumbs,
     /// The current level: what is below the focus, the cursor among it.
     Middle,
-    /// What is below the cursor's item.
-    Right,
 }
 
 /// What a cell draws, for the screen's colors.
@@ -83,27 +64,21 @@ pub enum Role {
 pub enum Paint {
     #[default]
     Blank,
-    /// A card's frame.
-    Border,
     /// An index number.
     Number,
     /// The name of a folder (or a repository).
     Folder,
     /// The name of a file or a symbol.
     Name,
-    /// A block's square.
-    Mark,
-    /// What a card or a block says of its node.
+    /// What a row says of its node after its name.
     Text,
-    /// The arrows and the position of a column cut short.
+    /// How many more rows there are, and the position, in a list cut short.
     Marker,
     /// A section's heading.
     Heading,
-    /// The line between the columns and the minimap.
-    Separator,
     /// The name of an item that stands aside ([`crate::standing`]).
     Aside,
-    /// The name and square of an item that is on the Folio.
+    /// The name of an item that is on the Folio.
     Folio,
 }
 
@@ -187,26 +162,25 @@ pub struct IndexView {
     pub scroll: usize,
     pub width: usize,
     pub height: usize,
-    /// What an empty section says, by its node and kind (`loading...`); `none` otherwise. A
-    /// note of several lines says why on its first and what to do on the next ones: on one
-    /// line each where cards have room, else on one line ([`one_line`]).
+    /// What an empty section says, by its node and kind (`loading...`). A note of several lines says
+    /// why on its first and what to do on the next ones: a row has the first.
     pub notes: Vec<(NodeId, SectionKind, String)>,
-    /// Leave room for the minimap when there is enough.
-    pub minimap: bool,
     /// The sections no language server can fill, by node: left out (no server, no
     /// References).
     pub absent: Vec<(NodeId, SectionKind)>,
-    /// The nodes on the Folio: their rows are marked (their name and square in
-    /// [`Paint::Folio`]).
+    /// The nodes on the Folio: their rows are marked (their name in [`Paint::Folio`]).
     pub on_folio: Vec<NodeId>,
+    /// What the row says of the calls that only have the name of a function
+    /// ([`SectionKind::Named`]), and whether they are listed under it: the row alone is a [`Text`].
+    pub named: Option<(NodeId, String, bool)>,
+    /// The cursor waits for the first item of its section: until there is one, it is on none.
+    pub waits: bool,
     /// Sections of entries that aren't nodes, by the node they are below, after its own: the
     /// repository's Folio documents, those that mention a file or a symbol.
     pub texts: Vec<(NodeId, Section)>,
     /// The cursor on a text: entry `1` of section `0` of the middle column (then `cursor` is
     /// left alone).
     pub text_cursor: Option<(usize, usize)>,
-    /// What is below the text under the cursor, in the right column: a document's outline.
-    pub outline: Vec<Text>,
     /// The nodes Folio documents mention, with how many do: `in 2 folios` after their name.
     pub in_folios: Vec<(NodeId, usize)>,
 }
@@ -221,26 +195,30 @@ impl IndexView {
             width,
             height,
             notes: Vec::new(),
-            minimap: false,
             absent: Vec::new(),
             on_folio: Vec::new(),
+            named: None,
+            waits: false,
             texts: Vec::new(),
             text_cursor: None,
-            outline: Vec::new(),
             in_folios: Vec::new(),
         }
     }
 }
 
-/// A row (or a card) of a column.
+/// A row of a column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entry {
-    /// Section `0`'s heading.
+    /// Nothing, before a section's heading.
+    Blank,
+    /// Section `0`'s heading; of an empty one, with what it says instead.
     Heading(usize),
     /// Item `1` of section `0`.
     Item(usize, usize),
-    /// Section `0` is empty: what it says instead.
+    /// Section `0` is empty and has no heading: what it says instead.
     Note(usize),
+    /// Line `1` of what the empty section `0` says, under its first one: what to do about it.
+    More(usize, usize),
 }
 
 /// A column as drawn.
@@ -255,11 +233,8 @@ pub struct Column {
     pub entries: Vec<Entry>,
     /// What it says when it has no sections (a field), or above them (a data file's size).
     pub note: Option<String>,
-    pub tier: Tier,
-    /// Its left edge and the width of each sub-column.
     pub x: usize,
     pub width: usize,
-    pub sub_columns: usize,
     /// The entries shown.
     pub shown: Range<usize>,
     /// Where each shown entry is, in order (the first is `shown.start`'s).
@@ -306,11 +281,6 @@ impl Column {
         digits(self.sections.get(section).map_or(0, Section::len))
     }
 
-    /// Item `index` (from 0) of section `section` with its number, as drawn: `007`.
-    pub fn number(&self, section: usize, index: usize) -> String {
-        number(index, self.digits(section))
-    }
-
     /// Every item, in order, with its section.
     pub fn items(&self) -> impl Iterator<Item = (usize, NodeId)> + '_ {
         self.sections
@@ -325,14 +295,13 @@ impl Column {
     }
 }
 
-/// The Index of a view: its cells, its columns left to right, and the minimap's room.
+/// The Index of a view: its cells, its columns left to right, and the room beside them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Index {
     pub sheet: Sheet,
     pub columns: Vec<Column>,
-    /// Where the minimap goes (right of the separator), when there is room and the view wants
-    /// it.
-    pub minimap: Option<Rect>,
+    /// The room for what the cursor is on, when there is enough.
+    pub beside: Option<Rect>,
 }
 
 impl Index {
@@ -361,7 +330,13 @@ pub fn digits(n: usize) -> usize {
     n.max(1).to_string().len()
 }
 
-/// Item `index` (from 0) numbered from 1, zero-padded to `digits`.
-pub fn number(index: usize, digits: usize) -> String {
-    format!("{:0digits$}", index + 1)
+/// The widths of the path (0: none), the list and the room beside (0: none) on a screen `width`
+/// wide.
+pub fn columns(width: usize) -> (usize, usize, usize) {
+    let path = if width >= PATH_FROM { PATH_WIDTH } else { 0 };
+    let list = (width * 3 / 10).clamp(LIST_WIDTH.0, LIST_WIDTH.1);
+    match width.checked_sub(path + list) {
+        Some(beside) if beside >= BESIDE_LEAST => (path, list, beside),
+        _ => (0, width, 0),
+    }
 }

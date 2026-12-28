@@ -11,12 +11,12 @@
 //! - [`mod@layout`]: an Atlas: one fixed point per node, children on a spiral around their
 //!   parent, from the hierarchy alone.
 //! - [`zoom`]: the camera (a center and a scale over the fixed world) and the weights.
-//! - [`glide`]: a path of cameras from one to another, for the animated minimap and Atlas.
+//! - [`glide`]: a path of cameras from one to another, for the animated Atlas.
 //! - [`cards`]: forms by weight (box, block, blip) and what each card says.
 //! - [`mod@render`]: the whole repository drawn into cells (the Atlas, the expanded
 //!   view): tree lines and cards, belonging only. No import or call lines: connections belong
 //!   to the Folio.
-//! - [`index`]: the Index, columns of a folder's (or a file's) children, numbered by weight.
+//! - [`index`]: the Index, the rows of what is below a folder, a file or a symbol, by weight.
 //! - [`standing`]: how much each node weighs, and what stands aside.
 //! - [`navigate`]: the cursor's moves between cards, and the info line.
 //! - [`block`]: a Folio diagram as text, the body of a ```` ```codex ```` block in a Folio
@@ -33,7 +33,6 @@ pub mod glide;
 pub mod graph;
 pub mod index;
 pub mod layout;
-pub mod minimap;
 pub mod navigate;
 pub mod render;
 pub mod sections;

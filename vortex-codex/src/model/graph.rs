@@ -18,6 +18,9 @@ impl Model {
                 continue;
             };
             graph.edge(from, to, edge.kind, edge.count, edge.incomplete.is_some());
+            if let Some(&line) = edge.lines.first() {
+                graph.at_line(from, to, edge.kind, line);
+            }
         }
         self.related_to_graph(&mut graph, &ids);
         for (&from, list) in &self.coupled {
@@ -92,6 +95,7 @@ impl Model {
                     Relation::References => {
                         graph.edge_at(other, symbol_id, EdgeKind::References, 1, line)
                     }
+                    Relation::Named => graph.edge_at(other, symbol_id, EdgeKind::Named, 1, line),
                     Relation::Definition => {
                         graph.edge(symbol_id, other, EdgeKind::Definition, 1, false)
                     }

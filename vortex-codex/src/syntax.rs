@@ -88,6 +88,11 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     let language = loader.language_for_filename(path)?;
     loader.tag_query(language)?;
     let syntax = Syntax::new(text.slice(..), language, loader).ok()?;
+    Some(sites_in(loader, &syntax, text, encoding))
+}
+
+/// [`sites`] of a text already parsed.
+pub fn sites_in(loader: &Loader, syntax: &Syntax, text: &Rope, encoding: OffsetEncoding) -> Sites {
     let position = |byte: u32| {
         let char = text.byte_to_char(byte as usize);
         let pos = pos_to_lsp_pos(text, char, encoding);
@@ -195,6 +200,24 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
             });
         }
     }
+    // a query that says only the name of a function may say elsewhere where its body is
+    let bodies: std::collections::HashMap<_, _> = functions
+        .iter()
+        .map(|(range, name)| (*name, range))
+        .collect();
+    for definition in &mut definitions {
+        let body = bodies.get(&definition.name_at);
+        if let Some(body) = body.filter(|_| is_callable(&definition.kind)) {
+            let range = &definition.range;
+            if body.start <= range.start && body.end > range.end {
+                definition.span = Span {
+                    start: position(body.start),
+                    end: position(body.end),
+                };
+                definition.range = (*body).clone();
+            }
+        }
+    }
     definitions.sort_by_key(|definition| {
         (
             definition.range.start,
@@ -209,13 +232,22 @@ pub fn sites(loader: &Loader, path: &Path, text: &Rope, encoding: OffsetEncoding
     sites.mark(&mut definitions);
     sites.definitions = definitions;
     sites.imports.dedup();
-    Some(sites)
+    sites
 }
 
 impl Sites {
     /// Says of `symbols`, a server's or the query's own definitions, what the query says of the
     /// names at their positions.
     pub fn mark(&self, symbols: &mut [Symbol]) {
+        // a name that a function was given to is a function, whatever a server calls it
+        let mut functions = Vec::new();
+        crate::lsp::collect_callables(&self.definitions, &mut functions);
+        let functions: std::collections::HashSet<_> =
+            functions.iter().map(|function| function.name_at).collect();
+        each(symbols, &|symbol| {
+            symbol.callable |= functions.contains(&symbol.name_at);
+        });
+        crate::lsp::settle_functions(symbols);
         each(symbols, &|symbol| {
             symbol.test = self.test_names.contains(&symbol.name_at);
         });
@@ -276,6 +308,10 @@ fn branches_of(
     counts
 }
 
+fn is_callable(kind: &str) -> bool {
+    matches!(kind, "function" | "method" | "macro")
+}
+
 /// What a tags query's `definition.<kind>` capture says a definition is.
 fn what(kind: &str) -> SymbolKind {
     match kind {
@@ -305,7 +341,7 @@ fn nest(
         definitions.next_if(|next| parent.is_none_or(|parent| next.range.end <= parent.end))
     {
         let children = nest(definitions, Some(&definition.range));
-        let callable = matches!(definition.kind.as_str(), "function" | "method" | "macro");
+        let callable = is_callable(&definition.kind);
         symbols.push(Symbol {
             name: definition.name,
             what: what(&definition.kind),
@@ -323,6 +359,7 @@ fn nest(
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     fn find<'a>(symbols: &'a [Symbol], name: &str) -> Option<&'a Symbol> {
@@ -537,5 +574,23 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// C's query captures the name of a function alone; its body is part of it all the same.
+    #[test]
+    fn a_function_reaches_to_the_end_of_its_body() {
+        let config = vortex_loader::config::default_lang_config();
+        let loader = Loader::new(config.try_into().unwrap());
+        let text = "static int *\none(int a)\n{\n  return two(a);\n}\n\n#define THREE 3\n";
+        let found = sites(
+            &loader,
+            Path::new("a.c"),
+            &Rope::from(text),
+            OffsetEncoding::Utf8,
+        )
+        .unwrap();
+        let one = find(&found.definitions, "one").unwrap();
+        assert_eq!((one.span.start, one.span.end), ((0, 0), (4, 1)));
+        assert_eq!(one.name_at, (1, 0));
     }
 }

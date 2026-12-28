@@ -11,12 +11,12 @@ use vortex_core::{Position, Transaction};
 use vortex_term::application::Application;
 use vortex_term::codex::session;
 
-use super::codex_bibliography::{open_codex, symbol, FUNCTION};
+use super::codex_bibliography::{cursor_is, into, open_codex, symbol, FUNCTION};
 use super::codex_facts::Fixture;
 use super::codex_folio::{
     calls_script, graph_has, has_item, has_link, with_folio, APP, LONELY, ONE, START, TWO,
 };
-use super::codex_minimap::until;
+use super::codex_list::until;
 use super::fake_lsp::Script;
 
 const FILES: [(&str, &str); 6] = [
@@ -287,6 +287,11 @@ fn round(app: &Application) -> Option<u64> {
 async fn a_type_with_many_methods_is_asked_to_the_end_and_again_after_an_edit() {
     let mut fixture = many().await;
     open_codex(&mut fixture, "src/many.rs").await;
+    until(&mut fixture, "on the type", |app| {
+        cursor_is(app, "src/many.rs > Many")
+    })
+    .await;
+    into(&mut fixture).await;
     until(&mut fixture, "every method answered", |app| {
         answered(app) == MANY
     })

@@ -134,8 +134,10 @@ pub struct CodexAnimations {
     /// The book that opens the first time Codex reads a repository, from the dashboard or at the
     /// start; without it, a plain loading screen.
     pub opening: crate::animations::Animation,
-    /// The minimap's camera glide and its cross-fade between structure and relations.
-    pub minimap: crate::animations::Animation,
+    /// The option of a view that Codex had, which configs may still have: read and ignored, so that
+    /// those configs keep loading.
+    #[serde(default, skip_serializing, rename = "minimap")]
+    _minimap: Ignored,
     /// The Atlas's camera glide: pans, `+`/`-`, focus changes.
     pub atlas: crate::animations::Animation,
     /// The Archive's playing of the history when it opens, and its lights.
@@ -150,15 +152,14 @@ mod codex_animations_tests {
     #[test]
     fn toml_values() {
         let parse = |text: &str| toml::from_str::<CodexConfig>(text);
-        let config = parse("[animations]\nminimap = \"auto\"\natlas = false\n").unwrap();
-        assert_eq!(config.animations.minimap, Animation::Auto);
+        let config = parse("[animations]\natlas = false\n").unwrap();
         assert_eq!(config.animations.atlas, Animation::Off);
+        // one that Codex had, still in somebody's configuration
         let config = parse("[animations]\nminimap = true").unwrap();
-        assert_eq!(config.animations.minimap, Animation::On);
         assert_eq!(config.animations.atlas, Animation::Auto);
         let config = parse("[animations]\nopening = false").unwrap();
         assert_eq!(config.animations.opening, Animation::Off);
-        assert!(parse("[animations]\nminimap = \"sometimes\"").is_err());
+        assert!(parse("[animations]\natlas = \"sometimes\"").is_err());
         assert!(parse("[animations]\nother = true").is_err());
         assert_eq!(
             CodexConfig::default().animations,

@@ -30,9 +30,10 @@ The symbol pickers know these kinds. A definition of any other kind is not liste
 
 | Capture | What it is |
 | --- | --- |
+| `@doc` | What documents a definition. Codex shows it as the words of the definition when the capture is a string, such as a documentation string. Comments are taken from the captures of [highlights](highlights.md) |
 | `@import` | A name that the file imports. A language server is asked where it comes from |
 | `@test` | A test, whole: a function, a class, a module or a call, with its attributes where the pattern captures them. `@name`, in the same match, is its name. The match has no `@definition.KIND` |
-| `@reference.call` | A call, counted when a server does not resolve calls |
+| `@reference.call` | A call, counted when a server does not resolve calls, and where Codex looks for [calls by name](../../guide/codex/bibliography.md#calls-by-name) |
 | `@entry` | Where the program starts: the name of a function, such as `main`, which marks its symbol, or, where nothing has a name, what says it, which marks only the file. A match with it has no `@definition.KIND` and no `@name`, and code injected into the file does not count |
 | `@public` | A name that can be seen outside its file or module. A query that has this capture says that every other name is private |
 | `@public.package` | A `@public` name that is seen only inside its package, such as `pub(crate)` in Rust. The **Available** section leaves it out |

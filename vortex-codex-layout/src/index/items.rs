@@ -31,12 +31,19 @@ pub fn items_of(graph: &Graph, id: NodeId) -> Vec<NodeId> {
         .collect()
 }
 
+/// A constant, a variable or a macro of one line: whatever uses it, it is no logic, and a file of
+/// them would begin with fifty.
+fn is_small(graph: &Graph, id: NodeId) -> bool {
+    let node = graph.node(id);
+    node.kind == Kind::Member && !node.callable && node.lines <= 1 && !node.what.is_field()
+}
+
 /// `ids` in the Index's order: folders, files, then symbols, each heaviest first, then the
-/// largest on disk, then by name. What stands aside comes after everything else, the longest
-/// first.
+/// largest on disk, then by name; then the constants of one line. What stands aside comes after
+/// everything else, the longest first.
 pub fn sort(graph: &Graph, facts: &Facts, ids: &mut [NodeId]) {
     use std::cmp::Reverse;
-    type Key<'a> = (bool, u8, Reverse<[u64; 3]>, &'a str, NodeId);
+    type Key<'a> = (bool, u8, bool, Reverse<[u64; 3]>, &'a str, NodeId);
     let standing = &facts.standing;
     let mut keyed: Vec<Key> = ids
         .iter()
@@ -47,6 +54,7 @@ pub fn sort(graph: &Graph, facts: &Facts, ids: &mut [NodeId]) {
             (
                 aside,
                 kind_rank(node.kind),
+                is_small(graph, id),
                 Reverse([weight(facts, id), lines, node.bytes]),
                 node.name.as_str(),
                 id,
@@ -55,7 +63,7 @@ pub fn sort(graph: &Graph, facts: &Facts, ids: &mut [NodeId]) {
         .collect();
     keyed.sort();
     for (slot, key) in ids.iter_mut().zip(keyed) {
-        *slot = key.4;
+        *slot = key.5;
     }
 }
 

@@ -7,7 +7,7 @@ use vortex_core::Position;
 
 use super::codex_facts::Fixture;
 use super::codex_index::{column, settled};
-use super::codex_minimap::until;
+use super::codex_list::until;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn patterns_lockfiles_and_attributes_keep_code_out_of_the_weights() {

@@ -1,51 +1,51 @@
-focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > authenticate | 200x50 | minimap 106x50 | Crumbs block 5 entries 5 items, Middle compact 17 entries 12 items, Right full 12 entries 9 items
-■ demo         Symbols (3)                              Callers (3)                          │relations of authenticate()
-■ src/         ┌ 1 authenticate() ────────────────────┐ ┌ 1 handle_login() ────────────────┐ │handle_login() - .../routes/api.rs ┐  ┌────────────────────────────┐  ┌─>lookup_user() - .../user.rs
-■ modules/     │ 40 loc                               │ │ .../server/http/routes/api.rs    │ │run() - .../src/cli/main.rs ───────┼─>│ authenticate()             │──┼─>open_session() - .../session.rs
-■ auth/        ├ 2 verify() ──────────────────────────┤ │ 30 loc                           │ │verify() - .../auth/login.rs ──────┘  │ .../modules/auth/login.rs  │  └─>record() - .../logging/audit.rs
-■ login.rs     │ 12 loc                               │ ├ 2 run() ─────────────────────────┤ │                                      └────────────────────────────┘
-               ├ 3 Authenticator ─────────────────────┤ │ .../src/cli/main.rs              │ │
-               │ 8 loc                                │ │ 25 loc                           │ │
-               └──────────────────────────────────────┘ ├ 3 verify() ──────────────────────┤ │
-               Imports (2)                              │ .../src/modules/auth/login.rs    │ │
-               ┌ 1 user.rs ───────────────────────────┐ │ 12 loc                           │ │
-               │ .../src/modules/account/             │ └──────────────────────────────────┘ │
-               ├ 2 session.rs ────────────────────────┤ Callees (3)                          │
-               │ .../modules/auth/ (cycle dependency) │ ┌ 1 lookup_user() ─────────────────┐ │
-               └──────────────────────────────────────┘ │ .../src/modules/account/user.rs  │ │
-               Imported by (3)                          │ 22 loc                           │ │
-               ┌ 1 api.rs ────────────────────────────┐ ├ 2 open_session() ────────────────┤ │
-               │ .../src/server/http/routes/          │ │ .../src/modules/auth/session.rs  │ │
-               ├ 2 session.rs ────────────────────────┤ │ 18 loc                           │ │
-               │ .../modules/auth/ (cycle dependency) │ ├ 3 record() ──────────────────────┤ │
-               ├ 3 main.rs ───────────────────────────┤ │ .../src/logging/audit.rs         │ │
-               │ .../src/cli/                         │ │ 9 loc                            │ │
-               └──────────────────────────────────────┘ └──────────────────────────────────┘ │
-               Dependencies (2)                         References (4)                       │
-               ┌ 1 serde ─────────────────────────────┐ ┌ 1 handle_login() ────────────────┐ │
-               │ 2 sites                              │ │ api.rs, 2 times, from line 42    │ │
-               ├ 2 tokio ─────────────────────────────┤ │ 30 loc                           │ │
-               │ 1 site                               │ ├ 2 run() ─────────────────────────┤ │
-               └──────────────────────────────────────┘ │ .../src/cli/main.rs, line 13     │ │
-               Changes with (2)                         │ 25 loc                           │ │
-               ┌ 1 session.rs ────────────────────────┐ ├ 3 verify() ──────────────────────┤ │
-               │ .../modules/auth/, 7 of 12 commits   │ │ .../auth/login.rs, line 89       │ │
-               ├ 2 api.rs ────────────────────────────┤ │ 12 loc                           │ │
-               │ .../http/routes/, 4 of 12 commits    │ └──────────────────────────────────┘ │
-               └──────────────────────────────────────┘                                      │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
-                                                                                             │
+focus src/modules/auth/login.rs | cursor 0:src/modules/auth/login.rs > authenticate | 200x50 | beside 128x50 | Crumbs 5 entries 5 items, Middle 21 entries 12 items
+ demo            Symbols  3
+  src/           authenticate()                                40 loc 1
+   modules/      verify()                                      12 loc 2
+    auth/        Authenticator                                  8 loc 3
+    login.rs
+                 Imports  2
+                 user.rs                     .../src/modules/account/ 1
+                 session.rs  .../src/modules/auth/ (cycle dependency) 2
+
+                 Imported by  3
+                 api.rs                   .../src/server/http/routes/ 1
+                 session.rs  .../src/modules/auth/ (cycle dependency) 2
+                 main.rs                                 .../src/cli/ 3
+
+                 Dependencies  2
+                 serde                                        2 sites 1
+                 tokio                                         1 site 2
+
+                 Changes with  2
+                 session.rs    .../src/modules/auth/, 7 of 12 commits 1
+                 api.rs  .../src/server/http/routes/, 4 of 12 commits 2
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
