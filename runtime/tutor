@@ -985,9 +985,9 @@
   l              into the item under the cursor
   u              who calls it, imports it or refers to it; of
                  a type, who keeps it; of a field, what sets it
-  d              what it calls, imports or holds
+  d              what it does, calls, imports or holds
   h              back to where you came from, else up a level
-                 (it first closes a part that l opened)
+                 (it first closes what l opened)
   C-d C-u        move what is beside, half a page
   C-f C-b        page the list (the wheel moves what it is over)
   Enter          open a file or a function in the editor; on a
@@ -999,8 +999,8 @@
   space E        the item in the file tree; V there opens Codex
                  on an entry of the tree
   space L        the commits of the file; Esc comes back
-  Esc            back from a half-typed number; else as h; at
-                 the top, leave Codex
+  Esc            back from a half-typed number; else back,
+                 closing nothing; at the top, leave Codex
 
  A row has the name, then one fact, then its number. A letter or
  a dot before a name marks changes that aren't committed, as in
@@ -1015,14 +1015,41 @@
  by, as numbered sections of the list. A file has Symbols,
  Imports, Imported by, Dependencies (the packages it uses, with
  how many places) and Changes with (the files that change in the
- same commits: "7 of 12 commits"). A function has Callers,
- Callees, Implementations, Definition, Type definition and
+ same commits: "7 of 12 commits"). A function has its callers,
+ What it does, Implementations, Definition, Type definition and
  References. A section that says why it is empty tells you what
  to do (no rust server running, see vx --health rust).
  "(cycle dependency)" marks a file that imports one that imports
  it back, directly or through others. Beside the list, a caller,
  a reference or an importer is shown at the call, with a bar by
  the marked lines.
+
+ The page of a function says what it does. On top, its callers
+ are one row, "Called at 2 places": l lists them, each with when
+ it calls: "if ready(), for p in peers()", "unless left at line
+ 13", "maybe", or "later:" in a function that is handed on.
+ Under it are the steps of the function, in the order of the
+ code and quoted from it: what it calls and changes, where it
+ decides and where it leaves. A step that begins with ▸ has
+ more in it; ▹ leads to something known by name only. After →
+ is what a closed row leads to, "+7" counts the steps it does
+ not name, and "can fail" means something in it can end the
+ function. This is so in Rust, Go, TypeScript, JavaScript,
+ Python, Java, Kotlin, C#, C, C++, Zig, Swift and PHP; in
+ another language, and in a function that the grammar can't
+ read, the list has Callers and Callees.
+
+  l              open the row in place: a branch or a loop
+                 shows its steps, a call the steps of what it
+                 calls
+  h              close it; with nothing open, go back
+  z              open every branch and loop (no calls); again,
+                 close everything
+  d              the page of what the row calls
+  u              who calls what the row calls; on a row that
+                 calls nothing of yours, this function's callers
+  Enter          a step's line, in the editor
+  Esc            back, whatever is open
 
  A language server leaves out the calls it can't resolve and
  does not say so. Codex looks for the function's name in the
@@ -1073,12 +1100,14 @@
  Try it, in a project with a language server: put the cursor on
  a function and press V. The Index opens on its file with the
  cursor on the function, and its code beside the list. Press u:
- the list has who calls it, and beside it the first caller, at
- the call. C-d and C-u read around it, j goes to the next caller.
- Press h: you are back on the function. Then press d for what it
- calls, and h again. On a file's Dependencies, press Enter on a
- package and Enter on a used part; below, go with l into a module
- of Available, then into a type, and Enter on a method.
+ the list has who calls it and when, and beside it the first
+ caller, at the call. C-d and C-u read around it, j goes to the
+ next caller. Press h: you are back on the function. Then press
+ d for what it does: l opens a row that begins with ▸, h closes
+ it, and h again goes back. On a file's Dependencies, press
+ Enter on a package and Enter on a used part; below, go with l
+ into a module of Available, then into a type, and Enter on a
+ method.
 
  Try it, from a type to who keeps it: in a project with a
  language server, put the cursor on the name of a type that a
@@ -1119,12 +1148,19 @@
   Esc            close the search; s opens it with the same text,
                  which typing replaces
 
- Try it, from an error to its cause, in a project of yours: take
- a message that the program has shown you, press V and s, and
- paste it. The first hit is the line that writes it, marked, and
- the row names the function. Press Enter, then u: these are the
- callers, one of them led here. Look at the condition around
- each call, and h until you are back.
+ Try it, from an error message to its cause, in a project with
+ a language server: take a message that the program has shown
+ you, press V and then s, and paste it. The first hit is the
+ line that writes it, marked, and the row names the function.
+ Press Enter to go there, then l for the page of the function.
+ Go to the row that writes the message, and if it is in one
+ that begins with ▸ press l to open it: the rows over it say
+ when it is written. Then gg to the row on top, "Called at ...",
+ and l: the callers, each with the conditions under which it
+ calls. One of them led here. Read its conditions, and the code
+ beside it.
+ To climb, press l on that caller, then l on its own top row,
+ and h to come back, one step at a time.
 
  The line at the bottom says what the cursor is on. "possibly
  incomplete" means the server could not resolve every call or
@@ -1195,9 +1231,10 @@
  cut.
 
  Try it: in Codex put the cursor on a file and press f, then on
- a function and press f. On an entry of its Callers press b.
- Then on a struct press U and watch its users arrive. Press F,
- move with h j k l, Enter to open a card, and Esc to close.
+ a function and press f. Press l on it, l on its top row, and b
+ on a caller. Then on a struct press U and watch its users
+ arrive. Press F, move with h j k l, Enter to open a card, and
+ Esc to close.
 
 
 
