@@ -12,7 +12,8 @@
 use std::path::PathBuf;
 
 use vortex_codex_layout::{
-    layout, render, Camera, Class, Facts, Form, Graph, Kind, Layout, NodeId, Point, View,
+    layout, render, render_with, Camera, Class, Facts, Form, Graph, Kind, Layout, NodeId, Point,
+    View, Weights,
 };
 
 /// The focus files: the browser's loader, the editor, and this crate's renderer.
@@ -170,6 +171,48 @@ fn places_dont_move_with_what_streams_in_or_with_zoom() {
         assert!(((x2 - cx) - (x1 - cx) * ratio).abs() < 1e-6);
         assert!(((y2 - cy) - (y1 - cy) * ratio).abs() < 1e-6);
     }
+}
+
+/// The map of the Archive: folders and files alone, by their size, without the code or a link.
+#[test]
+fn snapshots_of_the_map() {
+    let graph = fixture();
+    let mut bare = Graph::new(&graph.node(Graph::ROOT).name);
+    let mut sizes = vec![0];
+    for (id, node) in graph.nodes().skip(1) {
+        match node.kind {
+            Kind::Folder => _ = bare.folder(&graph.path(id)),
+            Kind::File => {
+                let file = bare.file(&graph.path(id), 0);
+                let size = node.bytes.max(node.lines as u64 * 30);
+                bare.set_bytes(file, size);
+                sizes.resize(bare.len(), 0);
+                sizes[file.index()] = size;
+            }
+            _ => {}
+        }
+    }
+    let world = layout(&bare);
+    let by_size = Weights::by_size(&bare, &sizes);
+    let file = bare.find(FOCI[0].1).unwrap();
+    let folder = bare.node(file).parent.unwrap();
+    let mut failures = Vec::new();
+    for (name, focus, closer) in [
+        ("map-root", Graph::ROOT, 1.0),
+        ("map-root-closer", Graph::ROOT, 0.25),
+        ("map-folder", folder, 1.0),
+        ("map-folder-farther", folder, 8.0),
+    ] {
+        let weights = by_size.refocused(&bare, focus);
+        let mut view = View::expanded(&world, focus, SIZE.0, SIZE.1);
+        view.camera = view.camera.zoomed(closer, f64::MAX);
+        let drawing = render_with(&bare, &world, &Facts::default(), &weights, &view);
+        failures.extend(check(name, &drawing.canvas.to_text()));
+    }
+    assert!(
+        failures.is_empty(),
+        "{failures:#?}\n(UPDATE_SNAPSHOTS=1 writes them again)"
+    );
 }
 
 /// A folder's files are closer to it than to the other folders' centers, on the whole: they
