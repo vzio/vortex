@@ -2,7 +2,7 @@
 //! a node (its *system*: it and everything around it) fits its disk on the screen, never closer
 //! than the closest zoom, where cards have the room the layout made for them. Zooming in or out
 //! scales around the same center; what is drawn at a scale is decided by the forms
-//! ([`crate::cards`]), by weight and room.
+//! ([`crate::map::cards`]), by weight and room.
 //!
 //! [`Weights`] say how much each node matters around a focus: its size, and its distance from the
 //! focus in the tree.
@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use crate::graph::{Ancestry, Graph, NodeId};
-use crate::layout::{Layout, Point, COLUMNS_PER_UNIT};
+use crate::map::layout::{Layout, Point, COLUMNS_PER_UNIT};
 
 /// Where the view looks: the world point at the canvas's center, and how many world units a
 /// unit of the screen (3 columns, 1 row) shows.
@@ -171,7 +171,7 @@ impl Weights {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::layout;
+    use crate::map::layout::layout;
 
     #[test]
     fn weights_count_size_and_distance() {

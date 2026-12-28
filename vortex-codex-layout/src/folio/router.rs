@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::layout::Rect;
+use crate::rect::Rect;
 
 use super::*;
 

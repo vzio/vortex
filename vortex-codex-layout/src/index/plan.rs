@@ -2,9 +2,10 @@
 
 use std::collections::HashMap;
 
-use crate::cards::{self, Facts};
+use crate::facts::Facts;
 use crate::graph::{Graph, Kind, NodeId};
 use crate::sections::{self, Section, SectionKind, Text};
+use crate::text;
 
 use super::{settled, Entry, IndexView};
 
@@ -51,14 +52,14 @@ fn joined(place: &str, label: &str) -> String {
 pub(super) fn joined_cut(place: &str, label: &str, room: usize) -> String {
     let full = joined(place, label);
     if full.chars().count() <= room || place.is_empty() {
-        return cards::cut(&full, room);
+        return text::cut(&full, room);
     }
     let rest = full.chars().count() - place.chars().count();
     // (where it lives says more than how often)
     if rest + 8 > room {
-        return cards::cut(&cards::trim_path(place, room), room);
+        return text::cut(&text::trim_path(place, room), room);
     }
-    joined(&cards::trim_path(place, room - rest), label)
+    joined(&text::trim_path(place, room - rest), label)
 }
 
 /// A note of several lines on one: its first line (why), `: `, the next ones (what to do).
@@ -271,21 +272,21 @@ pub fn fact(graph: &Graph, id: NodeId) -> String {
         Kind::File => node.lines as u64,
         // a constant's or a field's is one: not worth saying
         Kind::Type | Kind::Member => match node.lines {
-            0 | 1 => return cards::holds(graph, id).unwrap_or_default(),
+            0 | 1 => return text::holds(graph, id).unwrap_or_default(),
             lines => lines as u64,
         },
     };
     match node.kind {
-        _ if lines > 0 => format!("{} loc", cards::count(lines)),
+        _ if lines > 0 => format!("{} loc", text::count(lines)),
         Kind::Folder if node.unscanned => "not scanned".to_string(),
         Kind::Folder => {
             let files = |&&child: &&NodeId| graph.node(child).kind == Kind::File;
             match node.children.iter().filter(files).count() as u64 {
                 0 => String::new(),
-                files => cards::plural(files, "file", "files"),
+                files => text::plural(files, "file", "files"),
             }
         }
-        Kind::File => cards::size(node.bytes),
+        Kind::File => text::size(node.bytes),
         _ => String::new(),
     }
 }

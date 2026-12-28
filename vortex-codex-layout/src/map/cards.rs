@@ -16,15 +16,14 @@
 
 use std::collections::HashMap;
 
-use crate::graph::{Ancestry, EdgeKind, Graph, Kind, NodeId, SymbolKind};
-use crate::layout::{Layout, Rect};
-use crate::standing::Standing;
-use crate::zoom::{Camera, Weights};
+use crate::graph::{Graph, Kind, NodeId};
+use crate::map::layout::Layout;
+use crate::map::zoom::{Camera, Weights};
+use crate::rect::Rect;
+use crate::text::{cut, plural, size, title};
 
 /// The mark of a blip, and of a block before its line.
 pub const BLIP: char = '■';
-/// The mark of a line cut short.
-pub const CUT: char = '~';
 /// A box's widest.
 pub const MAX_WIDTH: usize = 36;
 /// A block's widest.
@@ -49,180 +48,6 @@ pub struct Card {
     pub rect: Rect,
     /// A box's lines (its name first), a block's one line, nothing for a blip.
     pub lines: Vec<String>,
-}
-
-/// What the graph says of each node beyond its own fields: its links, counted once per edge,
-/// for the cards and the info line. Made once per graph.
-#[derive(Debug, Clone, Default)]
-pub struct Facts {
-    imports_in: Vec<u32>,
-    imports_out: Vec<u32>,
-    calls_in: Vec<u32>,
-    calls_out: Vec<u32>,
-    /// The edges by the node they leave (`from`) and the node they enter (`to`): each node's
-    /// edges are `edges[starts[id]..starts[id + 1]]` (indices into the graph's edges), for the
-    /// Index's sections.
-    from: Links,
-    to: Links,
-    /// The import cycles between files (the Bibliography's `(cycle dependency)` marks).
-    pub cycles: crate::cycles::Cycles,
-    /// How much each node weighs in the Index, and what stands aside.
-    pub standing: Standing,
-}
-
-/// Edge indices grouped by one end.
-#[derive(Debug, Clone, Default)]
-struct Links {
-    starts: Vec<u32>,
-    edges: Vec<u32>,
-}
-
-impl Links {
-    fn new(graph: &Graph, end: impl Fn(&crate::graph::Edge) -> NodeId) -> Self {
-        let len = graph.len();
-        let mut starts = vec![0u32; len + 1];
-        for edge in graph.edges() {
-            starts[end(edge).index() + 1] += 1;
-        }
-        for i in 0..len {
-            starts[i + 1] += starts[i];
-        }
-        let mut next = starts.clone();
-        let mut edges = vec![0u32; starts[len] as usize];
-        for (at, edge) in graph.edges().iter().enumerate() {
-            let slot = &mut next[end(edge).index()];
-            edges[*slot as usize] = at as u32;
-            *slot += 1;
-        }
-        Self { starts, edges }
-    }
-
-    fn of(&self, id: NodeId) -> &[u32] {
-        match (self.starts.get(id.index()), self.starts.get(id.index() + 1)) {
-            (Some(&start), Some(&end)) => &self.edges[start as usize..end as usize],
-            _ => &[],
-        }
-    }
-}
-
-impl Facts {
-    pub fn new(graph: &Graph) -> Self {
-        let len = graph.len();
-        let tree = Ancestry::new(graph);
-        let mut facts = Self {
-            imports_in: vec![0; len],
-            imports_out: vec![0; len],
-            calls_in: vec![0; len],
-            calls_out: vec![0; len],
-            from: Links::new(graph, |edge| edge.from),
-            to: Links::new(graph, |edge| edge.to),
-            cycles: crate::cycles::Cycles::new(graph),
-            standing: Standing::default(),
-        };
-        for edge in graph.edges() {
-            let (ins, outs) = match edge.kind {
-                EdgeKind::Imports => (&mut facts.imports_in, &mut facts.imports_out),
-                EdgeKind::Calls => (&mut facts.calls_in, &mut facts.calls_out),
-                _ => continue,
-            };
-            // every node an edge leaves or enters, up to the one holding both ends
-            tree.up_to_common(edge.from, edge.to, |from_side, node| match from_side {
-                true => outs[node.index()] += 1,
-                false => ins[node.index()] += 1,
-            });
-        }
-        facts.standing = Standing::new(graph, &facts.imports_in);
-        facts
-    }
-
-    /// Import edges into and out of `id` (with everything under it).
-    pub fn imports(&self, id: NodeId) -> (u32, u32) {
-        (
-            self.imports_in.get(id.index()).copied().unwrap_or(0),
-            self.imports_out.get(id.index()).copied().unwrap_or(0),
-        )
-    }
-
-    /// Callers and callees of `id` (with everything under it): call edges in and out.
-    pub fn calls(&self, id: NodeId) -> (u32, u32) {
-        (
-            self.calls_in.get(id.index()).copied().unwrap_or(0),
-            self.calls_out.get(id.index()).copied().unwrap_or(0),
-        )
-    }
-
-    /// The edges of `kind` leaving `id` itself (not what is under it), as indices into the
-    /// graph's edges.
-    pub fn edges_out<'a>(
-        &'a self,
-        graph: &'a Graph,
-        id: NodeId,
-        kind: EdgeKind,
-    ) -> impl Iterator<Item = &'a crate::graph::Edge> + 'a {
-        self.from
-            .of(id)
-            .iter()
-            .map(|&at| &graph.edges()[at as usize])
-            .filter(move |edge| edge.kind == kind)
-    }
-
-    /// The edges of `kind` entering `id` itself.
-    pub fn edges_in<'a>(
-        &'a self,
-        graph: &'a Graph,
-        id: NodeId,
-        kind: EdgeKind,
-    ) -> impl Iterator<Item = &'a crate::graph::Edge> + 'a {
-        self.to
-            .of(id)
-            .iter()
-            .map(|&at| &graph.edges()[at as usize])
-            .filter(move |edge| edge.kind == kind)
-    }
-}
-
-/// `1234` as `1234`, `12345` as `12.3k`, `1234567` as `1.2M`.
-pub fn count(n: u64) -> String {
-    match n {
-        0..=9_999 => n.to_string(),
-        10_000..=999_999 => format!("{:.1}k", n as f64 / 1000.0),
-        _ => format!("{:.1}M", n as f64 / 1_000_000.0),
-    }
-}
-
-/// A size on disk: `512 B`, `14 KB`, `1.2 MB`.
-pub fn size(bytes: u64) -> String {
-    match bytes {
-        0..=1023 => format!("{bytes} B"),
-        1024..=1_048_575 => format!("{} KB", (bytes + 512) / 1024),
-        _ => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
-    }
-}
-
-/// `1 caller`, `0 callers`, `12.3k callers`.
-pub fn plural(n: u64, one: &str, many: &str) -> String {
-    format!("{} {}", count(n), if n == 1 { one } else { many })
-}
-
-/// The lines of code of a node and everything under it (a file's own; a symbol's own).
-/// What a folder holding another repository says before its contents are scanned.
-pub const NOT_SCANNED: &str = "repository, not scanned";
-
-/// A node's name as a card says it: a folder ends with `/`, something possibly incomplete
-/// with ` ?`.
-pub fn title(graph: &Graph, id: NodeId) -> String {
-    let node = graph.node(id);
-    let mut name = node.name.clone();
-    if node.kind == Kind::Folder {
-        name.push('/');
-    }
-    if node.kind == Kind::Member && node.callable && node.detail.is_none() {
-        name.push_str("()");
-    }
-    if node.incomplete {
-        name.push_str(" ?");
-    }
-    name
 }
 
 /// The lines a box of `id`, a folder or a file, shows under its name.
@@ -256,78 +81,6 @@ fn held(graph: &Graph, id: NodeId) -> (u64, u64) {
     })
 }
 
-/// A code file's links by import, counted as the Bibliography's sections list them: the
-/// distinct files that import it, and the distinct files it imports (`Ok`) once any import is
-/// resolved; until then only tree-sitter's import sites are known (`Err`).
-pub fn import_links(graph: &Graph, facts: &Facts, file: NodeId) -> (u64, Result<u64, u64>) {
-    let importers = crate::sections::importers(graph, facts, file).len() as u64;
-    let imports = if crate::sections::imports_resolved(graph, facts, file) {
-        Ok(crate::sections::imports(graph, facts, file).len() as u64)
-    } else {
-        Err(graph.node(file).sites as u64)
-    };
-    (importers, imports)
-}
-
-/// `2 callers, 0 callees` of a function or a type; without a side that shows none and that no
-/// server has answered, `None` when that is both.
-pub fn call_line(graph: &Graph, facts: &Facts, id: NodeId) -> Option<String> {
-    let (callers, callees) = facts.calls(id);
-    let (asked_in, asked_out) = calls_asked(graph, id);
-    let sides = [
-        (callers, asked_in, "caller", "callers"),
-        (callees, asked_out, "callee", "callees"),
-    ];
-    let sides: Vec<String> = sides
-        .into_iter()
-        .filter(|(count, asked, ..)| *count > 0 || *asked)
-        .map(|(count, _, one, many)| plural(count as u64, one, many))
-        .collect();
-    (!sides.is_empty()).then(|| sides.join(", "))
-}
-
-/// Whether the callers and the callees of `id`, a function or a type with its methods, were
-/// all answered.
-fn calls_asked(graph: &Graph, id: NodeId) -> (bool, bool) {
-    let node = graph.node(id);
-    let own = (!node.unasked.callers, !node.unasked.callees);
-    node.children.iter().fold(own, |asked, &child| {
-        let below = calls_asked(graph, child);
-        (asked.0 && below.0, asked.1 && below.1)
-    })
-}
-
-/// What a container holds, when it says so: a module its items (`module, 3 items`), a type its
-/// methods (`4 methods`); `None` for a type without methods (never `0 methods`).
-pub fn holds(graph: &Graph, id: NodeId) -> Option<String> {
-    let node = graph.node(id);
-    if node.what == SymbolKind::Module {
-        let items = node.children.len() as u64;
-        return Some(match items {
-            0 => "module".to_string(),
-            n => format!("module, {}", plural(n, "item", "items")),
-        });
-    }
-    let methods = node
-        .children
-        .iter()
-        .filter(|&&child| graph.node(child).callable)
-        .count() as u64;
-    (methods > 0).then(|| plural(methods, "method", "methods"))
-}
-
-/// A symbol's lines, and of a function how many ways there are through it, its branches and one
-/// more: `120 loc, 34 branches`. The branches only where the language's query counts them.
-pub fn length(graph: &Graph, id: NodeId) -> String {
-    let node = graph.node(id);
-    let mut length = format!("{} loc", count(node.lines as u64));
-    if let Some(branches) = node.branches.filter(|_| node.callable) {
-        let branches = plural(branches as u64 + 1, "branch", "branches");
-        length += &format!(", {branches}");
-    }
-    length
-}
-
 /// A block's one line: the name and the one thing that says most of it.
 fn block_line(graph: &Graph, id: NodeId) -> String {
     let node = graph.node(id);
@@ -339,43 +92,6 @@ fn block_line(graph: &Graph, id: NodeId) -> String {
         },
     };
     cut(&format!("{} - {what}", title(graph, id)), MAX_BLOCK)
-}
-
-/// `text` cut to `width` characters, the last one [`CUT`] when cut.
-pub fn cut(text: &str, width: usize) -> String {
-    if text.chars().count() <= width {
-        return text.to_string();
-    }
-    let mut out: String = text.chars().take(width.saturating_sub(1)).collect();
-    out.push(CUT);
-    out
-}
-
-/// The mark that leading folders were dropped from a path.
-pub const MORE: &str = ".../";
-
-/// A path trimmed to `width` characters at whole segments: the leading folders give way to
-/// `.../` (`.../auth/login.rs`), as many trailing ones kept as fit, and the last one (the file's
-/// name, or the folder's) always whole. When not even `.../name` fits, the name alone; only
-/// when the name alone is wider than `width` is it cut, at its end, with [`CUT`]. A trailing
-/// `/` (a folder) and a leading `.../` (an already trimmed path) are kept as they are.
-pub fn trim_path(path: &str, width: usize) -> String {
-    let length = |text: &str| text.chars().count();
-    if length(path) <= width {
-        return path.to_string();
-    }
-    let bare = path.strip_prefix(MORE).unwrap_or(path);
-    let tail = if bare.ends_with('/') { "/" } else { "" };
-    let parts: Vec<&str> = bare.trim_end_matches('/').split('/').collect();
-    // the most trailing segments that fit after `.../`, at least the last
-    for from in 1..parts.len() {
-        let rest = parts[from..].join("/") + tail;
-        if length(MORE) + length(&rest) <= width {
-            return format!("{MORE}{rest}");
-        }
-    }
-    let name = parts.last().copied().unwrap_or("").to_string() + tail;
-    cut(&name, width)
 }
 
 /// A box's lines (name and up to `content` lines) and its size in cells.
@@ -690,50 +406,8 @@ impl Occupancy {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::layout;
-    use crate::zoom::Weights;
-
-    #[test]
-    fn none_is_said_only_once_it_was_answered() {
-        let mut graph = Graph::new("demo");
-        let file = graph.file("src/lib.rs", 100);
-        let run = graph.symbol(file, Kind::Member, "run", 12);
-        let other = graph.symbol(file, Kind::Member, "other", 5);
-        graph.set_callable(run, true);
-        graph.set_callable(other, true);
-        graph.set_sites(file, 4);
-        let unasked = |callers, callees, importers| crate::Unasked {
-            callers,
-            callees,
-            importers,
-        };
-        graph.set_unasked(run, unasked(true, true, false));
-        graph.set_unasked(file, unasked(false, false, true));
-        let facts = Facts::new(&graph);
-        assert_eq!(call_line(&graph, &facts, run), None);
-        let said = |id| crate::describe(&graph, &facts, id);
-        assert!(!said(run).contains("caller"), "{}", said(run));
-        assert!(!said(file).contains("importer"), "{}", said(file));
-        // the callees answered: only they are said
-        graph.set_unasked(run, unasked(true, false, false));
-        let facts = Facts::new(&graph);
-        assert_eq!(call_line(&graph, &facts, run).unwrap(), "0 callees");
-        // a caller seen is one, whatever else there may be
-        graph.edge(other, run, EdgeKind::Calls, 1, false);
-        let facts = Facts::new(&graph);
-        assert_eq!(
-            call_line(&graph, &facts, run).unwrap(),
-            "1 caller, 0 callees"
-        );
-    }
-
-    #[test]
-    fn only_one_is_singular() {
-        assert_eq!(plural(1, "caller", "callers"), "1 caller");
-        assert_eq!(plural(0, "caller", "callers"), "0 callers");
-        assert_eq!(plural(2, "caller", "callers"), "2 callers");
-        assert_eq!(plural(12_345, "caller", "callers"), "12.3k callers");
-    }
+    use crate::map::layout::layout;
+    use crate::map::zoom::Weights;
 
     #[test]
     fn a_card_says_a_folder_s_files_and_a_file_s_size() {
@@ -826,110 +500,5 @@ mod tests {
         }
         let roomy = scene_cards(&small, Graph::ROOT, 160, 48);
         assert!(roomy.cards.iter().all(|c| c.form == Form::Box), "{roomy:?}");
-    }
-
-    #[test]
-    fn the_links_count_the_files_a_section_lists_and_the_sites_until_then() {
-        use crate::sections::{section, SectionKind};
-        let mut graph = Graph::new("demo");
-        let main = graph.file("src/main.rs", 100);
-        let a = graph.file("src/a.rs", 50);
-        let b = graph.file("src/b.rs", 50);
-        let c = graph.file("src/c.rs", 50);
-        let a_one = graph.symbol(a, Kind::Member, "one", 3);
-        let a_two = graph.symbol(a, Kind::Member, "two", 3);
-        let b_one = graph.symbol(b, Kind::Member, "one", 3);
-        graph.set_sites(main, 6);
-        // only tree-sitter's sites so far
-        let facts = Facts::new(&graph);
-        assert_eq!(import_links(&graph, &facts, main), (0, Err(6)));
-        // six sites resolve to three files (two of them to symbols of the same file)
-        for (to, count) in [(a_one, 2), (a_two, 1), (b_one, 1), (c, 2)] {
-            graph.edge(main, to, EdgeKind::Imports, count, false);
-        }
-        let facts = Facts::new(&graph);
-        assert_eq!(import_links(&graph, &facts, main), (0, Ok(3)));
-        assert_eq!(
-            section(&graph, &facts, main, SectionKind::Imports).count(),
-            3
-        );
-        // importers likewise: distinct files, not edges
-        assert_eq!(import_links(&graph, &facts, a), (1, Err(0)));
-        assert_eq!(
-            import_links(&graph, &facts, a).0,
-            section(&graph, &facts, a, SectionKind::ImportedBy).count() as u64
-        );
-    }
-
-    #[test]
-    fn trimmed_paths_drop_whole_segments_and_keep_the_name() {
-        let path = "vortex-term/src/codex/screen.rs";
-        assert_eq!(trim_path(path, 40), path);
-        assert_eq!(trim_path(path, 31), path);
-        assert_eq!(trim_path(path, 30), ".../src/codex/screen.rs");
-        assert_eq!(trim_path(path, 23), ".../src/codex/screen.rs");
-        assert_eq!(trim_path(path, 22), ".../codex/screen.rs");
-        assert_eq!(trim_path(path, 19), ".../codex/screen.rs");
-        assert_eq!(trim_path(path, 18), ".../screen.rs");
-        assert_eq!(trim_path(path, 13), ".../screen.rs");
-        // not even `.../name`: the name alone, whole
-        assert_eq!(trim_path(path, 12), "screen.rs");
-        assert_eq!(trim_path(path, 9), "screen.rs");
-        // a name longer than the width is cut at its end, as a last resort
-        assert_eq!(trim_path(path, 8), "screen.~");
-        assert_eq!(
-            trim_path("a/averyveryverylongname.rs", 14),
-            "averyveryvery~"
-        );
-        assert_eq!(trim_path("a/b/c.rs", 1), "~");
-        // a trimmed path trims again, a folder keeps its slash
-        assert_eq!(
-            trim_path(".../src/modules/auth/login.rs", 24),
-            ".../auth/login.rs"
-        );
-        assert_eq!(trim_path("vortex-codex-layout/src/", 12), ".../src/");
-        assert_eq!(trim_path("vortex-codex-layout/src/", 5), "src/");
-        // never a name cut in the middle of a path
-        for width in 1..40 {
-            let text = trim_path(path, width);
-            assert!(text.chars().count() <= width, "{text}");
-            assert!(!text.contains(".../") || !text.contains(CUT), "{text}");
-        }
-    }
-
-    #[test]
-    fn a_module_says_what_it_holds_and_never_zero_methods() {
-        let mut graph = Graph::new("demo");
-        let file = graph.file("src/lib.rs", 200);
-        let module = graph.symbol(file, Kind::Type, "cycles", 60);
-        graph.set_what(module, SymbolKind::Module);
-        for name in ["one", "two", "three"] {
-            graph.symbol(module, Kind::Member, name, 5);
-        }
-        // a struct without methods: its detail, or its kind and lines
-        let plain = graph.symbol(file, Kind::Type, "Plain", 12);
-        graph.set_what(plain, SymbolKind::Struct);
-        let typed = graph.symbol(file, Kind::Type, "Typed", 12);
-        graph.set_detail(typed, Some("struct Typed".into()));
-        let unknown = graph.symbol(file, Kind::Type, "Odd", 4);
-        // a type with methods: unchanged
-        let app = graph.symbol(file, Kind::Type, "App", 40);
-        graph.set_what(app, SymbolKind::Struct);
-        for name in ["new", "run"] {
-            let method = graph.symbol(app, Kind::Member, name, 5);
-            graph.set_callable(method, true);
-        }
-        let facts = Facts::new(&graph);
-        for id in [module, plain, typed, unknown, app] {
-            assert!(!crate::index::compact_line(&graph, id).contains("0 methods"));
-            assert!(!crate::index::full_lines_of(&graph, &facts, id)
-                .join(" ")
-                .contains("0 methods"));
-        }
-        assert_eq!(
-            crate::index::compact_line(&graph, module),
-            "module, 3 items, 60 loc"
-        );
-        assert_eq!(crate::index::compact_line(&graph, plain), "struct, 12 loc");
     }
 }

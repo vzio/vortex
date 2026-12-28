@@ -15,8 +15,8 @@ use serde_json::json;
 use vortex_codex::model::{RelatedState, Relation, Update};
 use vortex_codex_layout::folio::{self as layout, Ink, ItemKind, RelationKind, Slot};
 use vortex_codex_layout::index::Paint;
-use vortex_codex_layout::layout as layout_rect;
 use vortex_codex_layout::sections::SectionKind;
+use vortex_codex_layout::Rect as Cells;
 use vortex_core::Position;
 use vortex_term::application::Application;
 use vortex_term::codex::folio::{FolioScreen, FolioState};
@@ -341,7 +341,7 @@ fn assert_drawing_sane(app: &Application) {
     // the cards: one for each item, inside the page, none over another
     let items = with_folio(app, |state| state.folio.len()).unwrap_or(0);
     assert_eq!(page.cards.len(), items, "a card for each item:\n{text}");
-    let cards: Vec<layout_rect::Rect> = page
+    let cards: Vec<Cells> = page
         .cards
         .iter()
         .map(|card| card.expect("every item has a card"))

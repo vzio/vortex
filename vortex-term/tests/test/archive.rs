@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use vortex_codex::archive::{Age, Did, Moment, Size};
 use vortex_codex_layout::Point;
+use vortex_term::animate;
 use vortex_term::archive::{session, Archive, KIND};
-use vortex_term::codex::animate;
 
 use super::git_log::{on_screen, screen_rows, status, Session};
 use super::helpers::{kinds, test_config, AppBuilder};

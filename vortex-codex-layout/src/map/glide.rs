@@ -17,8 +17,8 @@
 //! - **Retargeting** is a new glide from the camera of the moment ([`Glide::at`]): nothing
 //!   queues behind the one under way.
 
-use crate::layout::{Point, COLUMNS_PER_UNIT};
-use crate::zoom::Camera;
+use crate::map::layout::{Point, COLUMNS_PER_UNIT};
+use crate::map::zoom::Camera;
 
 /// Samples of the pan's integral along a glide.
 const SAMPLES: usize = 64;
@@ -298,13 +298,13 @@ mod tests {
         graph: &crate::graph::Graph,
         glide: &Glide,
         frames: usize,
-    ) -> Vec<std::collections::HashMap<crate::graph::NodeId, crate::cards::Form>> {
-        use crate::render::{render, View};
-        let world = crate::layout::layout(graph);
+    ) -> Vec<std::collections::HashMap<crate::graph::NodeId, crate::map::cards::Form>> {
+        use crate::map::render::{render, View};
+        let world = crate::map::layout::layout(graph);
         let sizes: Vec<u64> = graph.nodes().map(|(_, node)| node.bytes).collect();
-        let weights = crate::zoom::Weights::by_size(graph, &sizes);
+        let weights = crate::map::zoom::Weights::by_size(graph, &sizes);
         let focus = crate::graph::Graph::ROOT;
-        let mut held = crate::cards::Held::default();
+        let mut held = crate::map::cards::Held::default();
         (1..frames)
             .map(|i| {
                 let view = View {
@@ -326,18 +326,18 @@ mod tests {
     }
 
     /// How rich a form is: a box over a block over a blip.
-    fn rank(form: crate::cards::Form) -> u8 {
+    fn rank(form: crate::map::cards::Form) -> u8 {
         match form {
-            crate::cards::Form::Box => 2,
-            crate::cards::Form::Block => 1,
-            crate::cards::Form::Blip => 0,
+            crate::map::cards::Form::Box => 2,
+            crate::map::cards::Form::Block => 1,
+            crate::map::cards::Form::Blip => 0,
         }
     }
 
     #[test]
     fn cards_never_flicker_between_forms_while_the_camera_moves() {
         let graph = repository();
-        let world = crate::layout::layout(&graph);
+        let world = crate::map::layout::layout(&graph);
         let fit = Camera::fit(&world, crate::graph::Graph::ROOT, 120, 40);
         let close = Camera {
             center: world.point(graph.find("d1").unwrap()).unwrap(),

@@ -10,10 +10,12 @@
 //! - **Groups**: each cell says the group (top folder) of what it draws, for the tints; a tree
 //!   line has its child's.
 
-use crate::cards::{place, title, Form, Held, Placement, Scene, BLIP};
 use crate::graph::{Graph, Kind, NodeId};
-use crate::layout::{Layout, Rect};
-use crate::zoom::{Camera, Weights};
+use crate::map::cards::{place, Form, Held, Placement, Scene, BLIP};
+use crate::map::layout::Layout;
+use crate::map::zoom::{Camera, Weights};
+use crate::rect::Rect;
+use crate::text::title;
 
 /// What a cell is, for its style.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -309,7 +311,7 @@ fn line_cells(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32, char)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::layout;
+    use crate::map::layout::layout;
 
     #[test]
     fn a_tree_line_is_dashed_and_diagonal_where_it_slants() {

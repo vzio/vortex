@@ -16,14 +16,14 @@ use std::time::{Duration, Instant};
 use tui::buffer::Buffer as Surface;
 use vortex_codex::archive::{add_paths, Age, Did, Moment, UNKNOWN_SIZE};
 use vortex_codex_layout::{
-    describe, glide, nearest, next_group, render, zoom::STEP, Camera, Cell, Class, Direction,
-    Drawing, Facts, Form, Graph, Kind, Layout, NodeId, View, Weights,
+    describe, map::glide, map::zoom::STEP, nearest, next_group, render, Camera, Cell, Class,
+    Direction, Drawing, Facts, Form, Graph, Kind, Layout, NodeId, View, Weights,
 };
 use vortex_view::graphics::{Modifier, Rect, Style};
 use vortex_view::Theme;
 
+use super::motion::{Motion, GLIDE};
 use super::session::Past;
-use crate::codex::animate::{Motion, ATLAS};
 use crate::ui::diff_view::blend;
 
 /// How long a light takes to go out, once its commit is passed.
@@ -336,7 +336,7 @@ impl Map {
         self.camera = Some(rest);
         let frame = self
             .motion
-            .frame(rest, animated, now, ATLAS, size, whole.scale);
+            .frame(rest, animated, now, GLIDE, size, whole.scale);
         let (camera, held) = match frame {
             Some((camera, held)) => (camera, Some(held)),
             None => (rest, None),

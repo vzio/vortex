@@ -1,6 +1,6 @@
 //! Tests of the Index.
 
-use crate::cards::Facts;
+use crate::facts::Facts;
 use crate::graph::{EdgeKind, Graph, Kind, NodeId};
 use crate::sections::{Section, SectionKind, Text};
 
