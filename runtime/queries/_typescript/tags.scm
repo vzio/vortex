@@ -1,3 +1,32 @@
+(function_declaration
+  name: (identifier) @name) @definition.function
+
+(class_declaration
+  name: (type_identifier) @name) @definition.class
+
+(method_definition
+  name: [(property_identifier) (private_property_identifier)] @name) @definition.method
+
+(enum_declaration
+  name: (identifier) @name) @definition.enum
+
+(type_alias_declaration
+  name: (type_identifier) @name) @definition.type
+
+; The API browser (this fork): names of exported declarations.
+(export_statement
+  declaration: (_
+    name: (_) @public))
+
+(lexical_declaration
+  (variable_declarator
+    name: (identifier) @name
+    value: [(arrow_function) (function_expression)]) @definition.function)
+
+(public_field_definition
+  name: [(property_identifier) (private_property_identifier)] @name
+  value: [(arrow_function) (function_expression)]) @definition.method
+
 (function_signature
   name: (identifier) @name) @definition.function
 
@@ -47,5 +76,5 @@
 (call_expression
   function: [
     (identifier) @name
-    (member_expression property: (property_identifier) @name)
+    (member_expression property: [(property_identifier) (private_property_identifier)] @name)
   ]) @reference.call

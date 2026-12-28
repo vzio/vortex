@@ -4,8 +4,8 @@
   declarator: (qualified_identifier name: (identifier) @definition.function))
 
 (class_specifier
-  name: (type_identifier) @definition.class
-  body: (field_declaration_list))
+  name: (type_identifier) @name
+  body: (field_declaration_list)) @definition.class
 
 (namespace_definition
   name: (namespace_identifier) @definition.module)

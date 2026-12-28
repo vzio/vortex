@@ -2,6 +2,12 @@
 
 (class_declaration (base_list (_) @name)) @reference.class
 
+(struct_declaration name: (identifier) @name) @definition.struct
+
+(record_declaration name: (identifier) @name) @definition.class
+
+(enum_declaration name: (identifier) @name) @definition.enum
+
 (interface_declaration name: (identifier) @name) @definition.interface
 
 (interface_declaration (base_list (_) @name)) @reference.interface

@@ -2,7 +2,7 @@
   (comment)* @doc
   .
   (method_definition
-    name: (property_identifier) @name) @definition.method
+    name: [(property_identifier) (private_property_identifier)] @name) @definition.method
   (#not-eq? @name "constructor")
   (#strip! @doc "^[\\s\\*/]+|^[\\s\\*/]$")
   (#select-adjacent! @doc @definition.method)
@@ -64,10 +64,14 @@
   left: [
     (identifier) @name
     (member_expression
-      property: (property_identifier) @name)
+      property: [(property_identifier) (private_property_identifier)] @name)
   ]
   right: [(arrow_function) (function_expression)]
 ) @definition.function
+
+(field_definition
+  property: [(property_identifier) (private_property_identifier)] @name
+  value: [(arrow_function) (function_expression)]) @definition.method
 
 (pair
   key: (property_identifier) @name
@@ -81,7 +85,7 @@
 
 (call_expression
   function: (member_expression
-    property: (property_identifier) @name)
+    property: [(property_identifier) (private_property_identifier)] @name)
   arguments: (_) @reference.call)
 
 (new_expression
