@@ -9,13 +9,16 @@
   declarator: (type_identifier) @definition.type)
 
 (struct_specifier
-  name: (type_identifier) @definition.struct)
+  name: (type_identifier) @name
+  body: (field_declaration_list)) @definition.struct
 
 (enum_specifier
-  name: (type_identifier) @definition.enum)
+  name: (type_identifier) @name
+  body: (enumerator_list)) @definition.enum
 
 (union_specifier
-  name: (type_identifier) @definition.struct)
+  name: (type_identifier) @name
+  body: (field_declaration_list)) @definition.struct
 
 ; Codex (this fork): included headers, to resolve to files; call sites, to count the calls a
 ; server's call hierarchy didn't resolve.

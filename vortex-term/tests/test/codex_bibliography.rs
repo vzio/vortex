@@ -751,7 +751,7 @@ async fn a_constant_shows_its_type_definition_and_its_definition_where_they_are_
     cursor_to(&mut fixture, "src/model.rs > ALIAS").await;
     into(&mut fixture).await;
     until(&mut fixture, "the definition of the constant", |app| {
-        middle_has(app, SectionKind::Definition, 1)
+        middle_has(app, SectionKind::Definition, 1) && !middle_says(app, "asking")
     })
     .await;
     let text = middle_text(&fixture.harness.app);
@@ -960,8 +960,8 @@ async fn sections_the_server_cannot_answer_are_left_out_and_never_asked() {
         middle_has(app, SectionKind::Implementations, 2)
     })
     .await;
-    until(&mut fixture, "the references section", |app| {
-        middle_says(app, "References")
+    until(&mut fixture, "the trait's life", |app| {
+        !middle_says(app, "asking") && !middle_says(app, "by name only")
     })
     .await;
     assert!(asked(&fixture, "textDocument/references") > 0);

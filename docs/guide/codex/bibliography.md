@@ -2,6 +2,8 @@
 
 The Bibliography is what a file or a symbol uses and is used by, as sections of numbered entries in
 the list of the [Index](the-index.md). Every entry is one `ret` away from being the item you look at.
+In [most languages](#languages), the sections of a type and of a field tell its
+[life](#the-life-of-a-type): where one is made, what keeps it and what changes it.
 
 With the cursor on `write`, the only function of `plain.rs`, the list has these sections, and the
 function is beside it:
@@ -28,9 +30,11 @@ write  src/render/plain.rs > write  5 loc  fn(text: &str, codes: (&str, &str))
 | --- | --- |
 | Code file | Symbols, Imports, Imported by, Dependencies, Changes with |
 | Other file, such as Markdown or JSON | Changes with |
-| Type | Members, Callers, Callees, Implementations (of an interface), Definition, Type definition, References |
+| Type | [Its life](#the-life-of-a-type), Implementations (of an interface), Definition, Type definition |
+| Field, or variable or constant of a module | [Its life](#the-life-of-a-field), Definition, Type definition |
 | Function or method | Callers, Callees, Implementations (of a method of an interface), Definition, Type definition, References |
-| Field or constant | Definition, Type definition, References |
+| Type, in a language [without lives](#languages) | Members, Callers, Callees, Implementations (of an interface), Definition, Type definition, References |
+| Field or constant, in a language without lives | Definition, Type definition, References |
 | Package outside the repository | Imported by, Used, Available |
 | Module of a package | Available |
 | Type of a package | Members |
@@ -63,6 +67,177 @@ other, directly or through others.
 An entry of References is the innermost function or type around the reference, listed once:
 `line 42`, or `3 times, from line 42`. The heading counts the references, and says `loading...`
 while more arrive.
+
+## The life of a type
+
+The page of a type tells what becomes of its values: what one holds, where one is made, who keeps
+it, who uses it, what changes it and how it ends. With the cursor on `Session`, `l` shows it:
+
+```text
+src/session.rs > Session
+ greeter         Has  2                                        1  //! One run of the program.
+  src/           name     String                           1   2
+   session.rs    greeted  usize                            2   3  use crate::render::{plain, style,
+    Session                                                         Style};
+                 Made in  1                                    4
+                 main  by new                                  5  /// Who is greeted, and how often
+                                                                    it has happened.
+                 Used  2                                       6  pub struct Session {
+                 new    makes one                          1   7▌     name: String,
+                 greet  by main                            2   8      greeted: usize,
+                                                               9  }
+                 Seen to change it  1                         10
+                 greet  changes greeted                       11  impl Session {
+                                                              12      /// A session that has greeted
+                 ▸ +1 by name  unknown to rust-analyzer                  nobody yet.
+
+src/session.rs:7  name: String
+ NOR  codex greeter                                                                     index, type
+```
+
+Each row names something and says what that does with the type. Beside the list is the place that
+says so, and the line above the statusline has the file, the line and all that the row says.
+
+A part is there when there is something to tell of it. The parts come in this order:
+
+| Part | What it lists |
+| --- | --- |
+| Has | Its fields, with their types |
+| Made in | The places where a new one is made |
+| Kept in | The fields and variables that hold one |
+| Used | The functions that take one, and its own functions that are called from outside of it |
+| Its other functions | Its own functions that nothing else is seen to call: `by itself`, `by tests, no other call seen` or `no call seen` |
+| Seen to change it | The functions that are seen to set or change one of its fields, or to call something on one |
+| Put there, replaced, let go | The places that set or change what keeps it |
+| Its end | What the language runs when one goes, and the methods that use one up. Only where this is known |
+| Named elsewhere | What else names it, such as a function that gives one back, or a type that is one of it |
+| In tests | What names it in tests |
+
+### Where one is made
+
+A function that only makes one and gives it back is not the place where it is made: its caller is.
+The row names the caller, and says `by new` with the name of the function that it calls. A function
+that no call is seen of is listed itself, with `no call of it seen`. A copy or a clone of one is not
+a new one.
+
+### Who keeps it
+
+A row of Kept in is a field or a variable whose type holds one, directly or through a wrapper, such
+as an option, a shared pointer, a list, a map or a pointer. A variable of a module keeps it
+`as long as the program`. In a Go repository that manages certificates, the page of `Cache` says:
+
+```text
+                 Kept in  2
+                 defaultCache      *Cache, as long as the~ 1
+                 Config.certCache  *Cache  ← ACMEIssuer, ~ 2
+```
+
+| A row says | What it means |
+| --- | --- |
+| `← A ← B` | What keeps the keeper, and what keeps that, up to four steps. Several keepers at one step are listed together |
+| `← A, a ring` | The chain comes back to `A` and ends there. `← itself`: the type keeps its own kind |
+| `as X, if it is one` | The field is of the interface or base type `X`, which this type implements or extends. It may hold one |
+| `handed to NAME` | A new one goes to a function that takes anything, such as one that serves what it is given. Who keeps it then is not known |
+
+`l` on a keeper goes to the life of the type that holds the field, or of the variable. `u` goes
+there straight to its Kept in, so you climb from a type to what keeps it, and on from there. `d`
+goes to its Has.
+
+### Who uses and changes it
+
+Used has two kinds of rows. `handed to NAME` is a function that takes one, with the type as it is
+written there. A method of the type says who calls it, as `by Config, main`, or `makes one`. Calls
+on an interface or a base type, which may or may not reach this type, are counted apart, as in
+`maybe 2 calls through Writer`.
+
+A row of Seen to change it says which fields a function sets or changes, or what it calls on them.
+What only may change a field, because it calls something on it or hands it on, is gathered in the
+row `maybe also`. The list never claims to be complete. When nothing is seen, the row is
+`none seen`, and says `what it holds may still change`.
+
+A function that makes a new one, and one that fills it, such as a constructor, are not listed there.
+
+### Closed rows
+
+A part that is long, or that matters less, is one row that begins with `▸` and names some of what is
+in it:
+
+- In tests and Named elsewhere;
+- Has, and Its other functions, with more than four entries;
+- any part with more than 24 entries;
+- the places [found by name](#places-found-by-name).
+
+`l` or `ret` on the row opens the part, and `h` closes it. A page with fewer than five rows in all
+closes none but the places found by name, and has no headings: each row says itself what it does,
+such as `makes one` or `keeps one`.
+
+## The life of a field
+
+The page of a field, or of a variable or constant of a module, tells what is done with its value.
+`l` on a row of Has goes there:
+
+```text
+src/session.rs > Session > greeted
+ greeter         Session.new  sets it: Self { name, greet~     1  //! One run of the program.
+  src/                                                         2
+   session.rs    Session.greet  changes it: self.greeted ~     3  use crate::render::{plain, style,
+    Session      Session.greet  reads it: let text = mess~          Style};
+    greeted                                                    4
+```
+
+| Part | The places that |
+| --- | --- |
+| Set | Give it a value. `where it is declared` shows the value of its declaration |
+| Changed | Make another value of the one that it has, or set a part of it |
+| Called on it, or handed out | Call something on it, or hand on its place, which may change it |
+| Decides | Read it to decide what happens, as a condition does |
+| Read | Read it in any other way |
+| Its outside name, in text | Write the name that it has outside of the code, such as a column name in SQL, taken from its tag or attribute. These are found by the name only |
+| In tests | Name it in tests |
+
+Each row has the line of code. A row that says `copied into Type.field` leads on: `l` goes to the
+life of that field. With fewer than five places there are no headings, as on the page of a type.
+
+## Places found by name
+
+The life of a type or a field is told from the places that the language server reports. Some places
+write the name and are not among them, and the server does not say what they mean: code that is not
+part of the build, for one. They are gathered in a row such as `+2 by name`, with
+`unknown to rust-analyzer`, which `l` opens:
+
+```text
+                 With this name, unknown to rust-analyzer  1
+                 greet  by name only: session.greet();
+```
+
+A row of another part that says `by name only` is such a place whose text shows what it does, such
+as the declaration of a field. When several things have the name, no places are listed by name.
+
+Without a language server the whole page is found by names, and a line over it says
+`by name only: ` and why, such as `no language server`. Where several things have the name, only the
+places near the declaration count. A name that is written in more than 150 files is not looked for
+in all of them: the line says `by name only, and a common one`, and the page has the places in the
+file of the declaration.
+
+Over the rows, the page says how far it is. As long as more may come, no row says that something
+was not seen:
+
+| Text | Meaning |
+| --- | --- |
+| `loading...` | Nothing is told yet |
+| `asking rust-analyzer, 12 of 40` | Questions are still being answered. Rows are added and can change |
+| `rust-analyzer still loads: more may come` | The server has not read the workspace yet |
+| `rust-analyzer left 2 questions unanswered` | A request failed, and something may be missing |
+| `no place seen that names it` | Nothing was found |
+| `couldn't be told` | The page could not be made |
+
+### Languages
+
+Lives are told in Rust, Go, TypeScript, TSX, JavaScript, JSX, C#, Python, Java, Kotlin, C, C++, Zig
+and Swift: the languages with a [lives query](../../reference/queries/lives.md). In another
+language, such as PHP or Ruby, a type has Members, Callers, Callees, Implementations, Definition,
+Type definition and References, and a field has the last three. So does a type whose declaration the
+grammar cannot read.
 
 ## Calls by name
 
@@ -144,8 +319,8 @@ What can still be missing:
   function, and none of them is shown.
 - Files larger than 2 MiB, and files of a language whose [tags
   query](../../reference/queries/tags.md) does not mark calls, are not searched.
-- The comparison is made on the page of a function. The callers on the page of a type are the
-  server's alone.
+- The comparison is made on the page of a function. A type in a language [without
+  lives](#languages) has the server's callers alone.
 
 ## Going to an entry
 
@@ -158,6 +333,10 @@ What can still be missing:
 | An entry of Available, or a member of a type of a package | Opens its source in the editor |
 | A document in `Folios` | Opens it at its first mention of the item |
 | A symbol of this file, or a member of this type | Opens the editor at its line |
+| A row of a [life](#the-life-of-a-type) | Opens the editor at the place that the row is about. On a closed row, opens the part |
+
+On a row of a life, `l` goes to what the row names, and `u` and `d` go on from there as they [do in
+the list](the-index.md#going-in-and-back).
 
 `h` goes back to where you were, and `ga` to the last place in Codex.
 
@@ -219,7 +398,8 @@ section, and again when HEAD has moved.
 ## Empty sections
 
 A section without entries is left out, except when it has something to say: why it has nothing yet,
-or nothing at all. `Callers`, `Imported by` and `References` also say when there is none.
+or nothing at all. `Callers`, `Imported by` and `References` also say when there is none. A [life
+of a type or a field](#places-found-by-name) says how far it is in one line over its rows.
 
 | Text | Meaning |
 | --- | --- |
@@ -253,6 +433,10 @@ Implementations and References are left out altogether when no running server an
   lists only the modules that the repository imports, and says `only the imported`.
 - The members of a type of a package are those that the file of its definition gives it. Methods that
   come from an interface, or are written in another file, are not listed.
-- References can take long in a large repository. They are asked for one symbol at a time, and only
-  while its page is open.
+- References and lives can take long in a large repository. They are asked for one symbol at a
+  time, and only while its page is open.
+- A life does not follow what is done with a value through a local variable or through the result of
+  a function, except where a part above says that it does.
+- Without a language server, or with one that does not list the symbols of a file, `l` on a row of
+  Has does nothing.
 - Moves and renames of files are not followed in the history.

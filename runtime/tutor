@@ -983,9 +983,11 @@
   j k            the cursor down, up the list; gg ge to its ends
   Tab            to the next section of the list
   l              into the item under the cursor
-  u              who calls it, imports it or refers to it
+  u              who calls it, imports it or refers to it; of
+                 a type, who keeps it; of a field, what sets it
   d              what it calls, imports or holds
   h              back to where you came from, else up a level
+                 (it first closes a part that l opened)
   C-d C-u        move what is beside, half a page
   C-f C-b        page the list (the wheel moves what it is over)
   Enter          open a file or a function in the editor; on a
@@ -1013,10 +1015,10 @@
  by, as numbered sections of the list. A file has Symbols,
  Imports, Imported by, Dependencies (the packages it uses, with
  how many places) and Changes with (the files that change in the
- same commits: "7 of 12 commits"). A function or a type has
- Callers, Callees, Implementations, Definition, Type definition
- and References. A section that says why it is empty tells you
- what to do (no rust server running, see vx --health rust).
+ same commits: "7 of 12 commits"). A function has Callers,
+ Callees, Implementations, Definition, Type definition and
+ References. A section that says why it is empty tells you what
+ to do (no rust server running, see vx --health rust).
  "(cycle dependency)" marks a file that imports one that imports
  it back, directly or through others. Beside the list, a caller,
  a reference or an importer is shown at the call, with a bar by
@@ -1043,6 +1045,25 @@
   Enter          on a reference: the editor, at the first
                  reference in that entry
 
+ The page of a type is its life: Has (its fields), Made in,
+ Kept in, Used, Its other functions, Seen to change it, Put
+ there, replaced, let go, Its end, Named elsewhere and In tests.
+ A part shows when there is something in it. The page of a field
+ or of a module's variable has what sets it, changes it, calls
+ on it, decides by it and reads it. This is so in Rust, Go,
+ TypeScript, JavaScript, C#, Python, Java, Kotlin, C, C++, Zig
+ and Swift; in another language a type has Members, Callers,
+ Callees and References. Made in names the caller of a function
+ that only makes one and gives it back: "by new". "+2 by name"
+ holds places that write the name and that the server does not
+ account for. Seen to change it never claims to be complete.
+
+  l              on a row: to what it names; on a closed row
+                 (▸), open it
+  u  d           on a row: who keeps, what it has, of what the
+                 row names
+  Enter          on a row: its place, in the editor
+
  :codex-browse [package] opens Codex on a package, or, without
  one, on the file's Dependencies. Changes with reads git's
  newest commits in the background, and what changed often in the
@@ -1058,6 +1079,15 @@
  calls, and h again. On a file's Dependencies, press Enter on a
  package and Enter on a used part; below, go with l into a module
  of Available, then into a type, and Enter on a method.
+
+ Try it, from a type to who keeps it: in a project with a
+ language server, put the cursor on the name of a type that a
+ field of another type holds, and press V, then u: the page of
+ the type, at Kept in. Each row is a field or a variable that
+ holds one, and "← A ← B" is what keeps that, upwards. Read the
+ field beside the list, and j to another. Press u: you climb to
+ the type that holds it, at its own Kept in. Press l on a row
+ there to go on, and h to come back, one step at a time.
 
  The Atlas glides: the camera pans and zooms to where you move.
  :set codex.animations.atlas false turns it off.

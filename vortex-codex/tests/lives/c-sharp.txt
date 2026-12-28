@@ -1,0 +1,226 @@
+Invoice < IBillable
+
+== src/Invoice.cs
+using System;
+using System.Collections.Generic;
+
+namespace Billing
+{
+    /// An Invoice to be paid.
+    public class Invoice : IBillable, IDisposable
+    {
+        [JsonPropertyName("invoice_number")]
+        public string Number { get; set; }
+        private readonly List<string> entries = new();
+        private decimal total;
+        private Status status = Status.Draft;
+
+        public Invoice(string number)
+        {
+            Number = number;
+        }
+
+        public void Append(string entry, decimal amount)
+        {
+            if (status == Status.Sent)
+            {
+                return;
+            }
+            entries.Add(entry);
+            total += amount;
+        }
+
+        public void Send()
+        {
+            status = Status.Sent;
+        }
+
+        public static Invoice Blank() => new("blank");
+
+        public void Dispose()
+        {
+            entries.Clear();
+        }
+    }
+
+    public static class InvoiceRules
+    {
+        public static bool IsLarge(this Invoice bill, out decimal margin)
+        {
+            margin = 0;
+            return bill != null;
+        }
+    }
+
+    public enum Status { Draft, Sent }
+
+    public interface IBillable { }
+}
+== src/Ledger.cs
+using System.Collections.Generic;
+
+namespace Billing;
+
+public class Ledger
+{
+    private readonly Dictionary<string, Invoice> byNumber = new();
+    public Invoice? Latest { get; private set; }
+
+    public Invoice Open(string key)
+    {
+        var fresh = new Invoice(key) { Number = key };
+        byNumber.Add(key, fresh);
+        Latest = fresh;
+        return fresh;
+    }
+
+    public void Flush(Printer printer)
+    {
+        foreach (var item in byNumber.Values)
+        {
+            printer.Print(item);
+        }
+        Latest?.Send();
+    }
+}
+== src/Office.cs
+namespace Billing;
+
+public record Receipt(string Reference, decimal Paid);
+
+public class Office
+{
+    private Ledger ledger = new Ledger();
+    public IBillable Pending;
+
+    public void Start()
+    {
+        var opened = ledger.Open("first");
+        if (opened.IsLarge(out var spread))
+        {
+            ledger.Flush(new Printer());
+        }
+    }
+
+    public Receipt Close()
+    {
+        var latest = ledger.Latest;
+        if (latest is null)
+        {
+            return new Receipt("none", 0);
+        }
+        latest.Append("closing", 1);
+        return new Receipt(latest.Number, 2);
+    }
+
+    public void Replace(Ledger other)
+    {
+        ledger = other;
+    }
+}
+== src/Registry.cs
+namespace Billing;
+
+public static class Registry
+{
+    public static Office Head = new Office();
+    public const string Query = "select invoice_number from invoices";
+
+    public static void Reset()
+    {
+        Head.Replace(new Ledger());
+        Head = new Office();
+    }
+}
+== tests/InvoiceTests.cs
+namespace Billing.Tests;
+
+public class InvoiceTests
+{
+    public void Appends()
+    {
+        var subject = Invoice.Blank();
+        subject.Append("a", 1);
+    }
+}
+
+--- Invoice
+Has: Number | string
+Has: entries | List<string>
+Has: total | decimal
+Has: status | Status
+Made: Office.Start | by Open
+Kept: Ledger.byNumber | Dictionary<string, Invoice>  ← Office ← Registry
+Kept: Ledger.Latest | Invoice?  ← Office ← Registry
+Kept: Office.Pending | as IBillable, if it is one: IBillable
+Used: Append | by Office
+Used: Send | by Ledger
+Used: Blank | makes one
+Used: IsLarge | by Office
+SeenToChange: Append | changes entries, total
+SeenToChange: Send | sets status
+SeenToChange: Dispose | changes entries
+Put: Ledger.Open | byNumber.Add(key, fresh);
+Put: Ledger.Open | Latest = fresh;
+End: its own clean-up | public void Dispose()
+Named: Ledger.Open | gives one back
+Tests: InvoiceTests.Appends | var subject = Invoice.Blank();
+
+--- status
+Set: where it is declared | = Status.Draft
+Set: Invoice.Send | status = Status.Sent;
+Decides: Invoice.Append | if (status == Status.Sent)
+
+--- total
+Changed: Invoice.Append | total += amount;
+
+--- Ledger
+Has: byNumber | Dictionary<string, Invoice>
+Has: Latest | Invoice?
+Made: Office |
+Made: Registry.Reset |
+Kept: Office.ledger | ← Registry
+Used: handed to Office.Replace | Ledger
+Used: Open | by Office
+Used: Flush | by Office
+SeenToChange: Open | sets Latest; changes byNumber
+SeenToChange: Flush | Latest?.Send(…)
+Put: Office.Replace | ledger = other;
+
+--- Head
+Set: where it is declared | = new Office()
+Set: Registry.Reset | Head = new Office();
+Lent: Registry.Reset | Head.Replace(new Ledger());
+
+--- Number
+Set: Invoice | Number = number;
+Set: Ledger.Open | var fresh = new Invoice(key) { Number = key };
+Read: Office.Close | return new Receipt(latest.Number, 2);
+Outside: Registry | "select invoice_number from invoices" (by name)
+
+--- entries
+Set: where it is declared | = new()
+Changed: Invoice.Append | entries.Add(entry);
+Changed: Invoice.Dispose | entries.Clear();
+
+--- Invoice without a server
+Has: Number | string
+Has: entries | List<string>
+Has: total | decimal
+Has: status | Status
+Made: Ledger.Open | no call of it seen
+Made: Invoice.Blank | others have this name too
+Kept: Ledger.byNumber | Dictionary<string, Invoice>
+Kept: Ledger.Latest | Invoice?
+Used: Append | by Office
+Used: Send | by Ledger
+Used: Blank | makes one
+Used: IsLarge | by Office
+SeenToChange: Append | changes total; entries.Add(…)
+SeenToChange: Send | sets status
+SeenToChange: Dispose | entries.Clear(…)
+Put: Ledger.Open | byNumber.Add(key, fresh);
+Put: Ledger.Open | Latest = fresh;
+End: its own clean-up | public void Dispose()
+Named: Ledger.Open | gives one back
+Tests: InvoiceTests.Appends | var subject = Invoice.Blank();

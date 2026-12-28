@@ -35,17 +35,19 @@ use vortex_codex_layout::{Facts, Graph, Layout, NodeId as GraphId};
 use vortex_lsp::settling::Settling;
 use vortex_view::Editor;
 
-use super::gather::{Gather, Job, Message, Plan};
+use super::gather::{life::Told, Gather, Job, Message, Plan};
 
 mod aside;
 pub mod available;
 pub mod early;
 mod history;
+pub mod lives;
 mod plan;
 pub mod reading;
 mod servers;
 
 pub use history::Walked;
+use lives::Of;
 use plan::merge;
 pub use plan::{plan, Wants};
 pub use servers::{answers, ask_of, client_for, is_down, is_starting, loading_server, no_server};
@@ -181,6 +183,9 @@ pub struct Session {
     vcs: Option<(Arc<vortex_vcs::DiffProviderRegistry>, bool, usize)>,
     /// What each kind of screen wants asked ([`Owner`]), merged into one plan.
     wants: [Option<Wants>; OWNERS],
+    /// The lives told of types, fields and variables, the one told last at the end.
+    lives: Vec<(Of, Told)>,
+    twins: lives::Twins,
     /// Counts the times the screens must say again what they want: the task started again,
     /// or a screen's wants were dropped.
     pub restarts: u64,
@@ -194,6 +199,8 @@ pub struct Session {
     ready_servers: usize,
     /// The files whose symbols came from the tags query: no server answered then.
     pub untold: HashSet<NodeId>,
+    /// Whether a server or a file of [`Session::untold`] is new since they were last looked at.
+    untold_since: bool,
     /// What servers answered that hadn't loaded the workspace.
     pub early: early::Early,
     /// The servers waited for until they have.
@@ -432,6 +439,8 @@ impl Session {
             opened: Instant::now(),
             vcs: None,
             wants: [None, None, None],
+            lives: Vec::new(),
+            twins: Default::default(),
             restarts: 0,
             folio: None,
             folio_docs: None,
@@ -441,6 +450,7 @@ impl Session {
             early: Default::default(),
             settling: HashSet::new(),
             untold: HashSet::new(),
+            untold_since: false,
         }
     }
 
@@ -507,6 +517,7 @@ impl Session {
             root: self.root.clone(),
             sender: self.sender.clone(),
             folders: Default::default(),
+            files: Default::default(),
         };
         let handle = tokio::spawn(gather.run(receiver));
         self.done.clear();
@@ -542,7 +553,10 @@ impl Session {
         let Some(model) = self.model.as_mut() else {
             return;
         };
-        let plan = plan(editor, model, &merged);
+        let mut plan = plan(editor, model, &merged);
+        if plan.jobs.iter().any(|job| matches!(job, Job::Life { .. })) {
+            plan.twins = self.twins();
+        }
         self.send_plan(plan);
     }
 
@@ -579,6 +593,7 @@ impl Session {
         let Some(model) = &mut self.model else {
             return;
         };
+        let before = self.untold.len();
         self.untold.retain(|&file| {
             let path = model.root.join(model.path(file));
             let answers = answers(editor, &path, Ask::DocumentSymbols);
@@ -587,6 +602,9 @@ impl Session {
             }
             !answers
         });
+        if self.untold.len() != before {
+            self.restarts += 1;
+        }
     }
 
     /// `owner` wants nothing any more (its screen closed): the others say again what they want.
@@ -651,6 +669,10 @@ impl Session {
         if ready != self.ready_servers {
             self.ready_servers = ready;
             self.restarts += 1;
+            self.untold_since = true;
+        }
+        // (also a file read without a server while one got ready)
+        if std::mem::take(&mut self.untold_since) {
             self.ask_untold(editor);
         }
         if !self.early.is_empty() {
@@ -778,6 +800,12 @@ impl Session {
                         Changed::Nothing => {}
                     }
                 }
+                Message::Life {
+                    file,
+                    generation,
+                    at,
+                    told,
+                } => self.told(&file, generation, at, told),
                 // one of an earlier round is to be done again
                 Message::Done(_, round) if round != self.plan.round => {}
                 Message::Done(job, _) => {
@@ -785,7 +813,10 @@ impl Session {
                         if let Some(file) = self.model.as_ref().and_then(|model| model.file(file)) {
                             match server {
                                 Some(_) => self.untold.remove(&file),
-                                None => self.untold.insert(file),
+                                None => {
+                                    self.untold_since = true;
+                                    self.untold.insert(file)
+                                }
                             };
                         }
                     }
@@ -1082,7 +1113,10 @@ impl Session {
             let index = match job {
                 Job::Symbols { .. } => 0,
                 Job::Calls { .. } => 1,
-                Job::Callers { .. } | Job::Related { .. } | Job::Named { .. } => 2,
+                Job::Callers { .. }
+                | Job::Related { .. }
+                | Job::Named { .. }
+                | Job::Life { .. } => 2,
                 // counted over the whole repository: the plan holds only the next few
                 Job::Imports { .. } => continue,
             };

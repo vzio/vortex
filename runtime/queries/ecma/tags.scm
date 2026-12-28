@@ -108,14 +108,16 @@
 (generator_function_declaration name: (identifier) @name) @branches
 (function_expression name: (identifier) @name) @branches
 (generator_function name: (identifier) @name) @branches
-(method_definition name: (property_identifier) @name) @branches
+(method_definition
+  name: [(property_identifier) (private_property_identifier)] @name) @branches
 (variable_declarator
   name: (identifier) @name
   value: [(arrow_function) (function_expression) (generator_function)]) @branches
 (assignment_expression
   left: [
     (identifier) @name
-    (member_expression property: (property_identifier) @name)
+    (member_expression
+      property: [(property_identifier) (private_property_identifier)] @name)
   ]
   right: [(arrow_function) (function_expression)]) @branches
 (pair

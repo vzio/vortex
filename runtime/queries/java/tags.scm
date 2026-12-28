@@ -1,30 +1,30 @@
 (class_declaration
-  name: (identifier) @definition.class)
+  name: (identifier) @name) @definition.class
 
 (interface_declaration
-  name: (identifier) @definition.interface)
+  name: (identifier) @name) @definition.interface
 
 (record_declaration
-  name: (identifier) @definition.class)
+  name: (identifier) @name) @definition.class
 
 (enum_declaration
-  name: (identifier) @definition.class)
+  name: (identifier) @name) @definition.class
 
 (method_declaration
-  name: (identifier) @definition.function)
+  name: (identifier) @name) @definition.function
 
 (constructor_declaration
-  name: (identifier) @definition.function)
+  name: (identifier) @name) @definition.function
 
 (compact_constructor_declaration
-  name: (identifier) @definition.function)
+  name: (identifier) @name) @definition.function
 
 (field_declaration
   declarator: (variable_declarator
-    name: (identifier) @definition.constant))
+    name: (identifier) @name)) @definition.constant
 
 (enum_constant
-  name: (identifier) @definition.constant)
+  name: (identifier) @name) @definition.constant
 
 ; Tests: methods with a JUnit (or TestNG) test annotation, which is among their modifiers.
 ((method_declaration

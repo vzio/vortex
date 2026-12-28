@@ -1,0 +1,195 @@
+== src/job.js
+const { EventEmitter } = require("events");
+
+/** One Job to run. */
+export class Job extends EventEmitter {
+  state = "new";
+
+  constructor(heading, urgency = 0) {
+    super();
+    this.title = heading;
+    this.priority = urgency;
+    this.attempts = 0;
+    this.tags = new Set();
+    this.lease = null;
+  }
+
+  begin() {
+    if (this.state === "done") return false;
+    this.attempts += 1;
+    this.state = "running";
+    this.tags.add("seen");
+    return true;
+  }
+
+  describeSelf() {
+    return `${this.title} (${this.priority})`;
+  }
+
+  [Symbol.dispose]() {
+    this.lease = null;
+  }
+
+  static draft(heading) {
+    return new Job(heading);
+  }
+}
+
+Job.prototype.cancel = function () {
+  this.state = "cancelled";
+};
+== src/scheduler.js
+import { Job } from "./job.js";
+
+export class Scheduler {
+  constructor() {
+    this.backlog = [];
+    this.byTitle = new Map();
+    this.running = null;
+  }
+
+  submit(title) {
+    const job = new Job(title, 1);
+    this.backlog.push(job);
+    this.byTitle.set(title, job);
+    return job;
+  }
+
+  step() {
+    this.running = this.backlog.shift();
+    switch (this.running.priority) {
+      case 0:
+        break;
+      default:
+        this.running.begin();
+    }
+  }
+
+  forget(title) {
+    delete this.byTitle[title];
+  }
+}
+== src/worker.js
+import { Scheduler } from "./scheduler.js";
+import { Job } from "./job.js";
+
+export let shared = new Scheduler();
+
+export class Worker {
+  current = Job.draft("idle");
+
+  constructor(queue) {
+    this.queue = queue;
+  }
+
+  reassign(next) {
+    this.queue = next;
+  }
+
+  report() {
+    const { priority: weight, title: label } = this.current;
+    const summary = { label, weight };
+    send(summary, this.current.attempts);
+  }
+}
+
+export function boot() {
+  shared = new Scheduler();
+  return new Worker(shared);
+}
+== src/card.jsx
+import { Component } from "react";
+
+export class Card extends Component {
+  render() {
+    return <p>{this.props.job.state}</p>;
+  }
+}
+
+export function board(entries) {
+  return entries.map((entry) => <Card key={entry.title} job={entry} />);
+}
+== tests/job.test.js
+import { Job } from "../src/job.js";
+
+test("begins", () => {
+  const sample = new Job("x");
+  expect(sample.begin()).toBe(true);
+});
+
+--- Job
+Has: state | "new"
+Has: title | heading
+Has: priority | urgency
+Has: attempts | 0
+Has: tags | new Set()
+Has: lease | null
+Made: Scheduler.submit |
+Made: Worker | by draft
+Kept: Worker.current |
+Used: begin | by Scheduler
+Used: draft | makes one
+Inside: describeSelf | no call seen
+Inside: cancel | no call seen
+SeenToChange: begin | sets state; changes attempts, tags
+SeenToChange: Job | sets lease
+SeenToChange: cancel | sets state
+End: its own clean-up | [Symbol.dispose]() {
+Tests: sample | const sample = new Job("x");
+
+--- priority
+Set: where it is declared | = urgency
+Decides: Scheduler.step | switch (this.running.priority) {
+Read: Job.describeSelf | return `${this.title} (${this.priority})`;
+Read: Worker.report | const { priority: weight, title: label } = this.current;
+
+--- state
+Set: where it is declared | = "new"
+Set: Job.begin | this.state = "running";
+Set: Job.cancel | this.state = "cancelled";
+Decides: Job.begin | if (this.state === "done") return false;
+Read: Card.render | return <p>{this.props.job.state}</p>;
+
+--- Scheduler
+Has: backlog | []
+Has: byTitle | new Map()
+Has: running | null
+Made: shared |
+Made: boot |
+Kept: shared | as long as the program
+Inside: submit | no call seen
+Inside: step | no call seen
+Inside: forget | no call seen
+SeenToChange: submit | changes backlog, byTitle
+SeenToChange: step | sets running; changes backlog; running.begin(…)
+SeenToChange: forget | changes byTitle
+Put: boot | shared = new Scheduler();
+
+--- shared
+Set: where it is declared | = new Scheduler()
+Set: boot | shared = new Scheduler();
+Read: boot | return new Worker(shared);
+
+--- Card
+Made: board |
+Inside: render | no call seen
+
+--- Job without a server
+Has: state | "new"
+Has: title | heading
+Has: priority | urgency
+Has: attempts | 0
+Has: tags | new Set()
+Has: lease | null
+Made: Scheduler.submit |
+Made: Worker | by draft
+Kept: Worker.current |
+Used: begin | by Scheduler
+Used: draft | makes one
+Inside: describeSelf | others have this name too
+Inside: cancel | others have this name too
+SeenToChange: begin | sets state; changes attempts; tags.add(…)
+SeenToChange: Job | sets lease
+SeenToChange: cancel | sets state
+End: its own clean-up | [Symbol.dispose]() {
+Tests: sample | const sample = new Job("x");

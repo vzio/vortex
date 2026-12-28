@@ -46,8 +46,11 @@ use crate::folios::scan::Documents;
 
 mod enter;
 pub(super) mod lead;
+mod life;
 mod notes;
 mod wants;
+
+pub(super) use life::Lives;
 
 /// The settling of the middle column's order.
 #[derive(Debug, Clone, Default)]
@@ -255,6 +258,7 @@ impl Codex {
             }
         }
         let focus = Self::index_id(map, model, self.place.focus);
+        let life = self.life_sections(session, editor);
         // laid out again at once when it moved the cursor (onto the first item, when it waited
         // on the focus): the notes are the new cursor's
         let mut hovered = None;
@@ -264,9 +268,17 @@ impl Codex {
             view.cursor = Some((self.place.section, cursor));
             view.scroll = self.scroll;
             view.on_folio = on_folio.clone();
+            let mut untold = false;
+            if let Some((sections, note, more)) = &life {
+                (view.life, view.note) = (Some(sections.clone()), note.clone());
+                view.field = Self::field_of(map, model, self.place.focus)
+                    .map(|name| (name, Self::field_sections(map, model, self.place.focus)));
+                untold = *more && sections.is_empty();
+            }
             // (what a file defines comes first in its list, and often after its imports are known)
             view.waits = cursor == focus
                 && (self.want_section.is_some()
+                    || untold
                     || Self::defines_later(map, model, self.place, behind));
             view.named = Self::named_row(editor, model, self.place.focus).map(|(title, open)| {
                 let open = open || self.named_open == Some(self.place.focus);
@@ -372,6 +384,10 @@ impl Codex {
             vortex_event::request_redraw();
         }
         let info = match self.document(&docs, map) {
+            _ if self.is_on_life() => self.row_said(model).unwrap_or_else(|| {
+                let focus = Self::index_id(map, model, self.place.focus);
+                describe(&map.graph, &map.facts, focus)
+            }),
             Some(at) => {
                 let entry = &docs.entries[at];
                 let path = entry.path.strip_prefix(&model.root).unwrap_or(&entry.path);
@@ -440,7 +456,7 @@ impl Codex {
             .as_ref()
             .is_none_or(|(v, place, _)| *v != asked || place.focus != self.place.focus)
         {
-            let wants = self.index_wants(map, model);
+            let wants = self.index_wants(session, map, model);
             let whole = Self::functions_of(map, model, self.place.focus).is_some();
             self.wants = whole.then(|| (asked, self.place, wants.clone()));
             session.want(session::Owner::Index, editor, wants);
@@ -488,7 +504,12 @@ impl Codex {
 
     /// The middle column's sections as drawn, in model ids.
     fn drawn_order(&self, map: &Map) -> Option<Vec<Vec<NodeId>>> {
-        let column = self.index.as_ref()?.2.middle()?;
+        let (_, view, index) = self.index.as_ref()?;
+        if view.life.is_some() {
+            // (its rows are told in their order)
+            return Some(Vec::new());
+        }
+        let column = index.middle()?;
         Some(
             column
                 .sections
@@ -628,7 +649,7 @@ impl Codex {
 
     /// The document the cursor is on, if it is on one: its index among `docs`.
     pub(super) fn document(&self, docs: &Documents, map: &Map) -> Option<usize> {
-        let (focus, _, index) = self.text?;
+        let (focus, _, index) = self.text.filter(|_| !self.is_on_life())?;
         let focus = map.to_graph.get(&focus)?;
         documents_below(docs, &map.graph, *focus)
             .get(index)

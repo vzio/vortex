@@ -139,21 +139,16 @@ fn javascript_and_typescript() {
     for extension in ["js", "jsx", "ts", "tsx"] {
         let loader = loader();
         let file = format!("x.{extension}");
-        // TypeScript's query has no definition for a function that is assigned: only a
-        // server has a symbol for it, matched by the position of the name
+        // TypeScript's query has no definition for a function that a part of an object gets: only
+        // a server has a symbol for it, matched by the position of the name
         let script = extension.starts_with('j');
         let constant: &[&str] = if script { &["handler"] } else { &[] };
-        let routes: &[&str] = if script {
-            &["GET", "POST", "PUT"]
-        } else {
-            &["GET", "PUT"]
-        };
         let cases: [(&str, &[&str]); 8] = [
             ("export function handler(event) {}\n", &["handler"]),
             ("export default async function handler(q, s) {}\n", &["handler"]),
             (
                 "export async function GET() {}\nexport const POST = async () => {};\nexport function PUT() {}\n",
-                routes,
+                &["GET", "POST", "PUT"],
             ),
             ("exports.handler = async (event) => {};\n", constant),
             ("module.exports.handler = function () {};\n", constant),
@@ -174,8 +169,6 @@ fn javascript_and_typescript() {
             let found = read(&loader, &file, text);
             let mut names = Vec::new();
             marked(&found.definitions, &mut names);
-            // TSX's query defines no functions of its own: a server's symbols are marked
-            let expected: &[&str] = if extension == "tsx" { &[] } else { expected };
             assert_eq!(names, expected, "{file}: {text}");
         }
         // the last three have no entry point at all
@@ -187,7 +180,7 @@ fn javascript_and_typescript() {
         let mut names = Vec::new();
         let found = read(&loader, &file, text);
         marked(&found.definitions, &mut names);
-        assert_eq!(names, constant, "{file}");
+        assert_eq!(names, ["handler"], "{file}");
         // the name's position, where a server's symbol is matched
         assert!(found.entries.contains(&(0, 13)), "{file}");
         let found = read(&loader, &file, "export function handler() {}\n");

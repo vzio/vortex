@@ -45,6 +45,7 @@ pub struct LanguageData {
     textobject_query: OnceLock<Option<TextObjectQuery>>,
     tag_query: OnceLock<Option<TagQuery>>,
     rainbow_query: OnceLock<Option<RainbowQuery>>,
+    lives_query: OnceLock<Option<Query>>,
 }
 
 impl LanguageData {
@@ -56,6 +57,7 @@ impl LanguageData {
             textobject_query: OnceLock::new(),
             tag_query: OnceLock::new(),
             rainbow_query: OnceLock::new(),
+            lives_query: OnceLock::new(),
         }
     }
 
@@ -200,6 +202,34 @@ impl LanguageData {
                     .flatten()
             })
             .as_ref()
+    }
+
+    /// Compiles the lives.scm query for a language: what is done with values and types.
+    /// This function should only be used by this module or the xtask crate.
+    pub fn compile_lives_query(
+        grammar: Grammar,
+        config: &LanguageConfiguration,
+    ) -> Result<Option<Query>> {
+        let name = &config.language_id;
+        let text = read_query(name, "lives.scm");
+        if text.is_empty() {
+            return Ok(None);
+        }
+        let query = Query::new(grammar, &text, |_, predicate| {
+            Err(InvalidPredicateError::unknown(predicate))
+        });
+        let query =
+            query.with_context(|| format!("Failed to compile lives.scm query for '{name}'"))?;
+        Ok(Some(query))
+    }
+
+    fn lives_query(&self, loader: &Loader) -> Option<&Query> {
+        let compile = || {
+            let grammar = self.syntax_config(loader)?.grammar;
+            let query = Self::compile_lives_query(grammar, &self.config);
+            query.map_err(|err| log::error!("{err:#}")).ok().flatten()
+        };
+        self.lives_query.get_or_init(compile).as_ref()
     }
 
     /// Compiles the rainbows.scm query for a language.
@@ -417,6 +447,11 @@ impl Loader {
 
     pub fn tag_query(&self, lang: Language) -> Option<&TagQuery> {
         self.language(lang).tag_query(self)
+    }
+
+    /// See docs/reference/queries/lives.md.
+    pub fn lives_query(&self, lang: Language) -> Option<&Query> {
+        self.language(lang).lives_query(self)
     }
 
     /// The highlights query (with the locals): its captures tell comments, for one.
@@ -693,6 +728,16 @@ impl Syntax {
             |lang| loader.tag_query(lang).map(|q| &q.query),
             range,
         )
+    }
+
+    /// The matches of each language's lives.scm.
+    pub fn lives<'a>(
+        &'a self,
+        source: RopeSlice<'a>,
+        loader: &'a Loader,
+    ) -> QueryMatchIter<'a, 'a, impl FnMut(Language) -> Option<&'a Query> + 'a, ()> {
+        let query = |lang| loader.lives_query(lang);
+        QueryMatchIter::new(&self.inner, source, query, ..)
     }
 
     pub fn rainbow_highlights(

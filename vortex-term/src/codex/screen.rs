@@ -200,6 +200,8 @@ pub struct Codex {
     leads: Option<bool>,
     /// The function whose calls by name are listed.
     named_open: Option<NodeId>,
+    /// The pages of types, fields and variables.
+    lives: index::Lives,
     /// What the cursor is on, beside the list, and what stands over it.
     beside: beside::Beside,
     /// The changes that aren't committed, marked in the Index.
@@ -257,6 +259,7 @@ impl Codex {
             text: None,
             trail: Vec::new(),
             named_open: None,
+            lives: Default::default(),
             beside: beside::Beside::default(),
             marks: marks::Marks::default(),
             atlas_motion: animate::Motion::default(),
@@ -304,7 +307,9 @@ impl Codex {
                 Some(symbol) => format!("{} > {symbol}", model.path(id).display()),
                 None => model.path(id).display().to_string(),
             };
-            Some((name(self.place.focus), name(self.place.cursor)))
+            // (on a row of a life: what it names)
+            let cursor = self.row_node(model).unwrap_or(self.place.cursor);
+            Some((name(self.place.focus), name(cursor)))
         })
         .flatten()
     }
@@ -483,6 +488,14 @@ impl Codex {
         Graph::ROOT
     }
 
+    /// The name of `id` where it is a field, which the graph has as its type.
+    fn field_of(map: &Map, model: &Model, id: NodeId) -> Option<String> {
+        let node = model.node(id);
+        let field = matches!(node.kind, NodeKind::Member { callable: false })
+            && map.to_graph.get(&id) == map.to_graph.get(&node.parent?);
+        (field && !node.gone).then(|| node.name.clone())
+    }
+
     pub fn render(&mut self, editor: &mut Editor, area: Rect, surface: &mut Surface) {
         self.ensure_lease(editor);
         session::start_servers(editor);
@@ -554,7 +567,11 @@ impl Codex {
                         if let Some((section, was)) = inside {
                             self.place.focus = symbol;
                             self.want_section = section;
-                            self.retrace(was, symbol);
+                            match was == file {
+                                // a row led into this file: only that step goes to the symbol
+                                true => self.arrive(symbol),
+                                false => self.retrace(was, symbol),
+                            }
                         } else if std::mem::take(&mut self.own) {
                             // its server says it is in another one: the page is that one's
                             self.listed = None;
@@ -577,7 +594,10 @@ impl Codex {
                     self.index = held;
                 }
                 let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
-                let path = map.graph.path(Self::index_id(map, model, self.place.focus));
+                let mut path = map.graph.path(Self::index_id(map, model, self.place.focus));
+                if let Some(field) = Self::field_of(map, model, self.place.focus) {
+                    path = format!("{path} > {field}");
+                }
                 // (a package has no file before it)
                 let mut header = path.trim_start_matches(" > ").to_string();
                 if header.is_empty() {
@@ -800,6 +820,9 @@ impl Codex {
     /// What the Folio's commands send from Codex: the cursor's node, and the focus when the
     /// cursor is on an entry of its Bibliography (the other end of the relation).
     pub fn folio_target(&self) -> (NodeId, Option<NodeId>) {
+        if self.is_on_life() {
+            return (self.place.cursor, Some(self.place.focus));
+        }
         let relation = !self.expanded
             && self.place.cursor != self.place.focus
             && self
@@ -815,7 +838,8 @@ impl Codex {
         use super::folio;
         let cursor = session::with(cx.editor, |session| {
             let model = session.model.as_ref()?;
-            Some(Self::alive(model, self.place.cursor))
+            let cursor = self.row_node(model).unwrap_or(self.place.cursor);
+            Some(Self::alive(model, cursor))
         })
         .flatten();
         let Some(cursor) = cursor else {
@@ -942,7 +966,7 @@ impl Codex {
     /// The file or the folder under the cursor, on disk; the file of a symbol. None on what the
     /// repository doesn't hold.
     pub fn path(&self, editor: &Editor) -> Option<PathBuf> {
-        if self.text.is_some() {
+        if self.text.is_some() && !self.is_on_life() {
             // a Folio document, listed beside the folders and files
             return session::with(editor, |session| {
                 let docs = session.folio_docs.clone()?;
@@ -952,7 +976,8 @@ impl Codex {
         }
         session::with(editor, |session| {
             let model = session.model.as_ref()?;
-            let path = model.path(Self::alive(model, self.place.cursor));
+            let cursor = self.row_node(model).unwrap_or(self.place.cursor);
+            let path = model.path(Self::alive(model, cursor));
             let path = model.root.join(path);
             path.exists().then_some(path)
         })?
@@ -962,7 +987,8 @@ impl Codex {
     fn open_archive(&self, editor: &mut Editor) {
         let place = session::with(editor, |session| {
             let model = session.model.as_ref()?;
-            Some(model.path(Self::alive(model, self.place.cursor)))
+            let cursor = self.row_node(model).unwrap_or(self.place.cursor);
+            Some(model.path(Self::alive(model, cursor)))
         });
         let place = place.flatten().unwrap_or_default();
         crate::archive::open_at(editor, self.root.clone(), place);

@@ -1,0 +1,155 @@
+== Sources/Link.swift
+import Foundation
+
+/// A link to one peer.
+final class Link {
+    let peer: String
+    var window: Int = 64
+    var used = 0
+    var backlog: [Int] = []
+    @Column("remote_label") var label: String = ""
+
+    init(host: String) {
+        self.peer = host
+    }
+
+    func send(_ bytes: Int) {
+        if used + bytes > window { return }
+        used += bytes
+        backlog.append(bytes)
+    }
+
+    func throttle(to rate: Int) {
+        window = rate
+    }
+
+    func drain() {
+        backlog.removeAll()
+    }
+
+    deinit {
+        drain()
+    }
+}
+== Sources/Hub.swift
+protocol Service {
+    func run()
+}
+
+final class Hub {
+    var routes: [String: Link] = [:]
+    var standby: Link?
+    var quota = 0
+
+    func attach(_ name: String) {
+        let made = Link(host: name)
+        made.send(1)
+        routes.updateValue(made, forKey: name)
+    }
+
+    func promote(_ next: Link) {
+        standby = next
+        quota = next.window
+    }
+}
+
+extension Hub: Service {
+    func run() {
+        standby?.send(1)
+        if let spare = standby, spare.used > 0 {
+            spare.drain()
+        }
+    }
+}
+== Sources/App.swift
+struct App {
+    let hub: Hub
+    let control: Link
+}
+
+var instance = App(hub: Hub(), control: Link.init(host: "ctl"))
+
+func boot() {
+    instance.hub.promote(Link(host: "extra"))
+    print("select remote_label from links")
+}
+== tests/LinkTests.swift
+func testSends() {
+    let sample = Link(host: "x")
+    sample.send(1)
+}
+
+--- Link
+Has: peer | String
+Has: window | Int
+Has: used | 0
+Has: backlog | [Int]
+Has: label | String
+Made: Hub.attach |
+Made: instance |
+Made: boot |
+Kept: Hub.routes | [String: Link]  ← App ← instance
+Kept: Hub.standby | Link?  ← App ← instance
+Kept: App.control | ← instance
+Used: handed to Hub.promote | Link
+Used: send | by Hub
+Used: drain | by Hub
+Inside: throttle | no call seen
+SeenToChange: send | changes used, backlog
+SeenToChange: throttle | sets window
+SeenToChange: drain | changes backlog
+Put: Hub.attach | routes.updateValue(made, forKey: name)
+Put: Hub.promote | standby = next
+End: its own clean-up | deinit {
+Tests: testSends | let sample = Link(host: "x")
+
+--- window
+Set: where it is declared | = 64
+Set: Link.throttle | window = rate
+Decides: Link.send | if used + bytes > window { return }
+Read: Hub.promote | copied into Hub.quota
+
+--- Hub
+Has: routes | [String: Link]
+Has: standby | Link?
+Has: quota | 0
+Made: instance |
+Kept: App.hub | ← instance
+Used: promote | by boot
+Inside: attach | no call seen
+Inside: run | no call seen
+SeenToChange: attach | changes routes
+SeenToChange: promote | sets standby, quota
+SeenToChange: run | standby?.send(…)
+
+--- instance
+Set: where it is declared | = App(hub: Hub(), control: Link.init(host: "ctl"))
+Lent: boot | instance.hub.promote(Link(host: "extra"))
+
+--- label
+Set: where it is declared | = ""
+Outside: boot | "select remote_label from links" (by name)
+
+--- Link without a server
+Has: peer | String
+Has: window | Int
+Has: used | 0
+Has: backlog | [Int]
+Has: label | String
+Made: Hub.attach |
+Made: instance |
+Made: boot |
+Kept: Hub.routes | [String: Link]
+Kept: Hub.standby | Link?
+Kept: App.control |
+Used: handed to Hub.promote | Link
+Used: send | by Hub
+Used: drain | by Hub
+Inside: throttle | others have this name too
+SeenToChange: send | changes used; backlog.append(…)
+SeenToChange: throttle | sets window
+SeenToChange: drain | backlog.removeAll(…)
+Put: Hub.attach | routes.updateValue(made, forKey: name)
+Put: Hub.promote | standby = next
+End: its own clean-up | deinit {
+Tests: testSends | let sample = Link(host: "x")

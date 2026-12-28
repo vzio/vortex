@@ -98,6 +98,21 @@ impl Model {
         Some(self.symbol_at(file, place.at).unwrap_or(file))
     }
 
+    /// What `relation` leads to from the symbol `id`, each once, without itself.
+    pub fn related_to(&self, id: NodeId, relation: Relation) -> Vec<NodeId> {
+        let Some(related) = self.related.get(&(id, relation)) else {
+            return Vec::new();
+        };
+        let places = related.places.iter().filter_map(|place| self.bind(place));
+        let mut nodes = Vec::new();
+        for node in places.chain(related.outside.iter().copied()) {
+            if node != id && !nodes.contains(&node) {
+                nodes.push(node);
+            }
+        }
+        nodes
+    }
+
     /// The first reference to `target` inside `node` (the node a References entry stands for),
     /// to open the editor there.
     pub fn reference_in(&self, target: NodeId, node: NodeId) -> Option<&Place> {

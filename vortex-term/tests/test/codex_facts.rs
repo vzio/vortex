@@ -88,7 +88,7 @@ impl Fixture {
     /// [`Fixture::start_with`], the server's `command` in place of the fake server's binary
     /// (still given the script), and the configuration changed by `configure`. The editor waits
     /// for the server to attach to the buffer only when it is the fake one and `open` is a file it
-    /// is the server of: rust, or typescript.
+    /// is the server of: rust, typescript or lua.
     pub(super) async fn build(
         files: &[(&str, &str)],
         script: Option<&dyn Fn(&Path) -> Script>,
@@ -110,10 +110,9 @@ impl Fixture {
         let aux = tempfile::tempdir().unwrap();
         let mut config = test_config();
         config.editor.idle_timeout = PATIENT;
-        let language = match open.ends_with(".ts") {
-            true => "typescript",
-            false => "rust",
-        };
+        let served = [(".rs", "rust"), (".ts", "typescript"), (".lua", "lua")];
+        let served = served.iter().find(|(end, _)| open.ends_with(end));
+        let language = served.map_or("rust", |(_, language)| language);
         let loader = match script {
             Some(script) => {
                 config.editor.lsp.enable = true;
@@ -131,8 +130,7 @@ impl Fixture {
             .with_lang_loader(loader)
             .with_file(root.join(open), Some(at));
         let mut harness = Harness::new(builder).unwrap();
-        if script.is_some() && command.is_none() && (open.ends_with(".rs") || open.ends_with(".ts"))
-        {
+        if script.is_some() && command.is_none() && served.is_some() {
             harness
                 .until("the fake server is initialized and attached", |app| {
                     app.editor

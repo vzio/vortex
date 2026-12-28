@@ -14,7 +14,7 @@ pub fn ask_of(relation: Relation) -> Ask {
         Relation::Implementations => Ask::Implementation,
         Relation::Definition => Ask::Definition,
         Relation::TypeDefinition => Ask::TypeDefinition,
-        Relation::References => Ask::References,
+        Relation::References | Relation::Life => Ask::References,
         Relation::Named => Ask::CallHierarchy,
     }
 }
