@@ -361,8 +361,7 @@ async fn calls_fixture() -> Fixture {
         Position::new(9, 4),
     )
     .await;
-    // the calls are the Atlas's: the Index asks for none
-    fixture.keys("Ve").await;
+    chosen(&mut fixture, "third").await;
     fixture
         .until_model("a call edge from third", |model, root| {
             let (Some(third), Some(util)) = (
@@ -377,6 +376,18 @@ async fn calls_fixture() -> Fixture {
     fixture
 }
 
+/// Opens Codex on the function `name` of `src/lib.rs`, and puts it on the Folio, which asks for its
+/// calls.
+async fn chosen(fixture: &mut Fixture, name: &str) {
+    fixture.keys("V").await;
+    let start = Instant::now();
+    while !(fixture.rows().iter()).any(|row| row.contains(&format!("src/lib.rs > {name}"))) {
+        assert!(start.elapsed() < DEADLINE, "{:#?}", fixture.rows());
+        fixture.harness.step(Duration::from_millis(50)).await;
+    }
+    fixture.keys("fF").await;
+}
+
 /// The lines of the `prepareCallHierarchy` requests, in order.
 fn prepared_lines(fixture: &Fixture) -> Vec<u64> {
     fixture
@@ -388,24 +399,24 @@ fn prepared_lines(fixture: &Fixture) -> Vec<u64> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn calls_stream_in_function_by_function() {
-    let fixture = calls_fixture().await;
-    // one request per function, none twice
-    let mut lines = prepared_lines(&fixture);
-    lines.sort_unstable();
-    assert_eq!(lines, [0, 4, 8], "{:#?}", fixture.requests());
-    fixture.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn calls_stream_in_nearest_first() {
-    let fixture = calls_fixture().await;
-    assert_eq!(
-        prepared_lines(&fixture).first(),
-        Some(&8),
-        "the first call hierarchy request is for the function under the cursor: {:#?}",
-        fixture.requests()
-    );
+async fn calls_are_asked_for_the_functions_chosen_and_once() {
+    let mut fixture = calls_fixture().await;
+    assert_eq!(prepared_lines(&fixture), [8], "{:#?}", fixture.requests());
+    // the other two, and the first of them again
+    for (keys, name) in [
+        ("<esc>kfF", "second"),
+        ("<esc>kfF", "first"),
+        ("<esc>jfF", "second"),
+    ] {
+        fixture.keys(keys).await;
+        fixture
+            .until_model("its calls", |model, root| {
+                node(model, root, "src/lib.rs", Some(name)).is_some_and(|id| model.calls_known(id))
+            })
+            .await;
+    }
+    fixture.harness.pump_for(Duration::from_millis(200)).await;
+    assert_eq!(prepared_lines(&fixture), [8, 4, 0]);
     fixture.finish().await;
 }
 
@@ -491,8 +502,7 @@ async fn incomplete_fixture(lib: &'static str, resolved: bool) -> Fixture {
         Position::new(1, 4),
     )
     .await;
-    // the calls are the Atlas's: the Index asks for none
-    fixture.keys("Ve").await;
+    chosen(&mut fixture, "twice").await;
     fixture
         .until_model("the calls of twice asked", |model, root| {
             node(model, root, "src/lib.rs", Some("twice")).is_some_and(|id| model.calls_known(id))
@@ -512,7 +522,8 @@ async fn assert_incomplete_with_two_sites(mut fixture: Fixture) {
         );
     })
     .unwrap();
-    // the cursor is on it: the info line says so
+    // back in the Index the cursor is on it: the info line says so
+    fixture.keys("<esc>").await;
     let start = Instant::now();
     while !fixture
         .rows()

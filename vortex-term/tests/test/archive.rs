@@ -291,6 +291,41 @@ async fn playing(root: &Path, file: &str) -> (Session, Clock) {
     (session, clock)
 }
 
+/// The map's camera takes its time with the animation, and ends where it would be without it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_map_glides() {
+    let (_dir, root) = small();
+    let (mut session, mut clock) = playing(&root, "src/main.rs").await;
+    // to the end of the play, and its lights out
+    session.keys("<ret><tab>").await;
+    clock.frame(&mut session, 10_000).await;
+    assert!(screen(&session).is_on_map());
+    assert!(screen(&session).frame_wake().is_none(), "at rest");
+    let mut rests = Vec::new();
+    for keys in ["+", "+", "-", "-"] {
+        let before = screen_rows(&session.app);
+        session.keys(keys).await;
+        assert_eq!(screen_rows(&session.app), before, "{keys}: it snapped");
+        for _ in 0..24 {
+            clock.frame(&mut session, 10).await;
+            assert!(screen(&session).frame_wake().is_some(), "{keys}: too soon");
+        }
+        clock.frame(&mut session, 10).await;
+        assert!(screen(&session).frame_wake().is_none(), "{keys}: too late");
+        rests.push(screen_rows(&session.app));
+    }
+    // off at once, and the same places
+    session
+        .keys(":set codex.animations.archive false<ret>")
+        .await;
+    for (keys, rest) in ["+", "+", "-", "-"].iter().zip(&rests) {
+        session.keys(keys).await;
+        assert!(screen(&session).frame_wake().is_none(), "{keys}");
+        let rows = screen_rows(&session.app);
+        assert_eq!(rows[..rows.len() - 1], rest[..rest.len() - 1], "{keys}");
+    }
+}
+
 /// Through the whole play, and the walk after it, a file has one place.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_never_moves() {
@@ -591,38 +626,33 @@ async fn ga_comes_back_to_the_commit() {
 async fn codex_opens_it_at_its_cursor() {
     let (_dir, root) = small();
     let mut session = session_on(&root.join("src/main.rs"), false);
-    for view in ["", "e"] {
-        session
-            .keys(&format!(":codex {}<ret>", root.display()))
-            .await;
-        // on whichever folder weighs most by then
-        wait(&mut session, "Codex", |session| {
-            super::codex::place(session)
-                .is_some_and(|(focus, cursor)| focus.is_empty() && !cursor.is_empty())
-        })
+    session
+        .keys(&format!(":codex {}<ret>", root.display()))
         .await;
-        let (_, at) = super::codex::place(&session).unwrap();
-        if !view.is_empty() {
-            session.keys(view).await;
-        }
-        session.keys("a").await;
-        wait(&mut session, "the Archive", |session| {
-            archive(session).is_some_and(|archive| archive.shown().is_some())
-        })
-        .await;
-        assert_eq!(screen(&session).map_cursor(), at);
-        // back to Codex, or out of both
-        session.keys("<esc>").await;
-        let kind = session.app.editor.focused_screen().map(|it| it.kind);
-        assert_eq!(kind, Some(kinds::CODEX));
-        session.keys("a").await;
-        assert!(archive(&session).is_some());
-        session.keys("V").await;
-        assert!(session.app.editor.focused_screen().is_none());
-        session.keys("ga").await;
-        assert!(archive(&session).is_some(), "ga after V is the Archive");
-        session.keys("V").await;
-    }
+    // on whichever folder weighs most by then
+    wait(&mut session, "Codex", |session| {
+        super::codex::place(session)
+            .is_some_and(|(focus, cursor)| focus.is_empty() && !cursor.is_empty())
+    })
+    .await;
+    let (_, at) = super::codex::place(&session).unwrap();
+    session.keys("a").await;
+    wait(&mut session, "the Archive", |session| {
+        archive(session).is_some_and(|archive| archive.shown().is_some())
+    })
+    .await;
+    assert_eq!(screen(&session).map_cursor(), at);
+    // back to Codex, or out of both
+    session.keys("<esc>").await;
+    let kind = session.app.editor.focused_screen().map(|it| it.kind);
+    assert_eq!(kind, Some(kinds::CODEX));
+    session.keys("a").await;
+    assert!(archive(&session).is_some());
+    session.keys("V").await;
+    assert!(session.app.editor.focused_screen().is_none());
+    session.keys("ga").await;
+    assert!(archive(&session).is_some(), "ga after V is the Archive");
+    session.keys("V").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

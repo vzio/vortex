@@ -508,7 +508,6 @@ impl Codex {
         self.follow(Place {
             focus,
             cursor,
-            camera: None,
             section: 0,
         });
         self.want_section = section;
