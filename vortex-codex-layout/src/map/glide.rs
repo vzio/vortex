@@ -286,9 +286,10 @@ mod tests {
     fn repository() -> crate::graph::Graph {
         let mut graph = crate::graph::Graph::new("demo");
         for index in 0..400 {
-            let path = format!("d{}/e{}/f{index}.rs", index % 6, index % 13);
-            let file = graph.file(&path, 0);
-            graph.set_bytes(file, 20 + (index * 37) % 900);
+            graph.file(
+                &format!("d{}/e{}/f{index}.rs", index % 6, index % 13),
+                20 + (index * 37) % 900,
+            );
         }
         graph
     }
@@ -298,12 +299,14 @@ mod tests {
         graph: &crate::graph::Graph,
         glide: &Glide,
         frames: usize,
+        hold: bool,
     ) -> Vec<std::collections::HashMap<crate::graph::NodeId, crate::map::cards::Form>> {
+        use crate::map::cards::{Public, World};
         use crate::map::render::{render, View};
         let world = crate::map::layout::layout(graph);
-        let sizes: Vec<u64> = graph.nodes().map(|(_, node)| node.bytes).collect();
-        let weights = crate::map::zoom::Weights::by_size(graph, &sizes);
+        let facts = crate::facts::Facts::new(graph);
         let focus = crate::graph::Graph::ROOT;
+        let weights = crate::Weights::by_links(graph).refocused(graph, focus);
         let mut held = crate::map::cards::Held::default();
         (1..frames)
             .map(|i| {
@@ -314,7 +317,14 @@ mod tests {
                     height: 40,
                     tree_lines: true,
                 };
-                let drawing = render(graph, &world, &weights, &view, Some(&mut held));
+                let world = World {
+                    graph,
+                    layout: &world,
+                    facts: &facts,
+                    weights: &weights,
+                    public: &Public::default(),
+                };
+                let drawing = render(&world, &view, hold.then_some(&mut held));
                 drawing
                     .placement
                     .cards
@@ -345,7 +355,7 @@ mod tests {
         };
         for (from, to) in [(fit, close), (close, fit)] {
             let glide = Glide::new(from, to, 120, 40, fit.scale);
-            let frames = forms(&graph, &glide, 60);
+            let frames = forms(&graph, &glide, 60, true);
             let mut flickers = 0;
             for (id, _) in graph.nodes() {
                 let seen: Vec<u8> = frames

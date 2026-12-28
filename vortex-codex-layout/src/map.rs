@@ -1,5 +1,6 @@
-//! The map of the Archive: the folders and files of a repository, each a card at a place of its own.
-//! It shows what is in what, and nothing else.
+//! The map of a repository: the Atlas's, of its folders, files and symbols, and the Archive's, of the
+//! folders and files that there were at a commit. Each is a card at a place of its own. It shows
+//! what is in what, and nothing else.
 //!
 //! - [`mod@layout`]: one fixed point per node, children on a spiral around their parent, from the
 //!   hierarchy alone.

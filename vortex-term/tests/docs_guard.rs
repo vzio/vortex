@@ -356,7 +356,11 @@ const HELP: &[(&str, &[&str])] = &[
     ("debug/panel.rs", &["guide/debugging/panel.md"]),
     (
         "codex/screen.rs",
-        &["guide/codex/README.md", "guide/codex/the-index.md"],
+        &[
+            "guide/codex/README.md",
+            "guide/codex/the-index.md",
+            "guide/codex/atlas.md",
+        ],
     ),
     ("codex/folio/keys.rs", &["guide/codex/folios.md"]),
     ("archive/keys.rs", &["guide/codex/archive.md"]),

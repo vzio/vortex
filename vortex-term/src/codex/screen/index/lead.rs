@@ -89,6 +89,7 @@ impl Codex {
             focus: parent,
             cursor: focus,
             section: 0,
+            camera: None,
         });
     }
 
@@ -134,6 +135,7 @@ impl Codex {
                 focus: cursor,
                 cursor,
                 section: 0,
+                camera: None,
             });
         }
     }
@@ -200,6 +202,7 @@ impl Codex {
             focus: cursor,
             cursor,
             section: 0,
+            camera: None,
         });
         match kind {
             SectionKind::Life(part) => self.want_part(part),

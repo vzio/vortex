@@ -1,9 +1,13 @@
-//! A view of the whole repository drawn into character cells: tree lines and cards. It shows
-//! **belonging only**: which folder holds which file.
+//! A view of the whole repository drawn into character cells: tree lines and cards.
+//!
+//! This is the Atlas, the skim of the repository, and the map of the Archive. It shows **belonging only**: which
+//! folder holds which file, which file which function. It draws no import and no call lines, no
+//! arrow tip, no count: connections belong to the Folio, and a skim stays calm
+//! without them.
 //!
 //! - **Characters**: ASCII and the box-drawing and block characters the fork already draws.
 //!   Boxes are light (`┌─┐`; a folder's corners rounded `╭╮`), the focus's heavy (`┏━┓`); a
-//!   block is `■` and its line (`■ name - 14 KB`); a blip is `■`.
+//!   block is `■` and its line (`■ name - 124 loc`); a blip is `■`.
 //! - **Tree lines** (optional, on by default): faint dashed lines (`╌` `╎` `╱` `╲`) from a node
 //!   to each of its children drawn, under everything else, so a folder reads as the centre of
 //!   what it holds.
@@ -11,9 +15,9 @@
 //!   line has its child's.
 
 use crate::graph::{Graph, Kind, NodeId};
-use crate::map::cards::{place, Form, Held, Placement, Scene, BLIP};
+use crate::map::cards::{place, place_holding, Form, Held, Placement, Public, Scene, World, BLIP};
 use crate::map::layout::Layout;
-use crate::map::zoom::{Camera, Weights};
+use crate::map::zoom::Camera;
 use crate::rect::Rect;
 use crate::text::title;
 
@@ -37,6 +41,8 @@ pub enum Class {
     Blip,
     /// A tree line.
     Tree,
+    /// The name or square of a card that is on the Folio.
+    Folio,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,29 +140,59 @@ pub struct Drawing {
     pub placement: Placement,
 }
 
-/// Draws `view`: a frame of an animation when `held` is given, whose cards keep the forms held
-/// ([`Held`]).
-pub fn render(
-    graph: &Graph,
-    layout: &Layout,
-    weights: &Weights,
-    view: &View,
-    held: Option<&mut Held>,
-) -> Drawing {
+impl Drawing {
+    /// The files whose cards would name their public functions, which `public` doesn't have.
+    pub fn unread(&self, graph: &Graph, public: &Public) -> Vec<NodeId> {
+        let cards = self.placement.cards.iter();
+        let boxes = cards
+            .filter(|card| card.form == Form::Box)
+            .map(|card| card.id);
+        boxes
+            .filter(|id| !public.files.contains_key(id))
+            .filter(|&id| graph.node(id).kind == Kind::File && !graph.node(id).children.is_empty())
+            .collect()
+    }
+}
+
+/// Draws `view` of `world`; a frame of an animation when `held` is given: the cards keep the forms
+/// held ([`Held`]).
+pub fn render(world: &World, view: &View, held: Option<&mut Held>) -> Drawing {
     let scene = Scene {
-        graph,
-        layout,
-        weights,
+        world: *world,
         camera: view.camera,
         width: view.width.max(1),
         height: view.height.max(1),
         focus: view.focus,
     };
-    paint(graph, layout, place(&scene, held), view)
+    let placement = match held {
+        Some(held) => place_holding(&scene, held),
+        None => place(&scene),
+    };
+    paint(world.graph, world.layout, placement, view)
+}
+
+/// Marks the cards of the nodes on the Folio: their names and blocks in [`Class::Folio`].
+pub fn mark_folio(drawing: &mut Drawing, on_folio: &[NodeId]) {
+    for &id in on_folio {
+        let Some(card) = drawing.placement.card(id) else {
+            continue;
+        };
+        let rect = card.rect;
+        for y in rect.y..rect.bottom() {
+            for x in rect.x..rect.right() {
+                if let Some(index) = drawing.canvas.at(x, y) {
+                    let cell = &mut drawing.canvas.cells[index];
+                    if matches!(cell.class, Class::Title | Class::FocusTitle | Class::Block) {
+                        cell.class = Class::Folio;
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Paints a placement.
-fn paint(graph: &Graph, layout: &Layout, placement: Placement, view: &View) -> Drawing {
+pub fn paint(graph: &Graph, layout: &Layout, placement: Placement, view: &View) -> Drawing {
     let (width, height) = (view.width.max(1), view.height.max(1));
     let mut canvas = Canvas::new(width, height);
     let screen = Rect::new(0, 0, width as i32, height as i32);
@@ -230,7 +266,7 @@ fn paint(graph: &Graph, layout: &Layout, placement: Placement, view: &View) -> D
                 };
                 let [h, v, tl, tr, bl, br] = if focus {
                     ['━', '┃', '┏', '┓', '┗', '┛']
-                } else if matches!(node.kind, Kind::Folder | Kind::Repo) {
+                } else if matches!(node.kind, Kind::Folder | Kind::Repo | Kind::Dependency) {
                     ['─', '│', '╭', '╮', '╰', '╯']
                 } else {
                     ['─', '│', '┌', '┐', '└', '┘']
@@ -272,7 +308,7 @@ fn paint(graph: &Graph, layout: &Layout, placement: Placement, view: &View) -> D
 }
 
 /// The cells of a tree line from `a` to `b` (Bresenham), with the glyph of each step.
-fn line_cells(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32, char)> {
+pub(crate) fn line_cells(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32, char)> {
     let (dx, dy) = ((b.0 - a.0).abs(), -(b.1 - a.1).abs());
     let (sx, sy) = (
         if a.0 < b.0 { 1 } else { -1 },
@@ -311,7 +347,21 @@ fn line_cells(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32, char)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::facts::Facts;
+    use crate::graph::EdgeKind;
     use crate::map::layout::layout;
+    use crate::map::zoom::Weights;
+
+    fn render(graph: &Graph, layout: &Layout, facts: &Facts, view: &View) -> Drawing {
+        let world = World {
+            graph,
+            layout,
+            facts,
+            weights: &Weights::by_links(graph).refocused(graph, view.focus),
+            public: &Public::default(),
+        };
+        super::render(&world, view, None)
+    }
 
     #[test]
     fn a_tree_line_is_dashed_and_diagonal_where_it_slants() {
@@ -324,29 +374,164 @@ mod tests {
 
     fn graph() -> Graph {
         let mut graph = Graph::new("demo");
-        for path in ["src/main.rs", "src/lib.rs", "src/ui/view.rs", "README.md"] {
-            graph.file(path, 0);
-        }
+        let main = graph.file("src/main.rs", 120);
+        let lib = graph.file("src/lib.rs", 900);
+        let view = graph.file("src/ui/view.rs", 400);
+        graph.file("README.md", 0);
+        graph.edge(main, lib, EdgeKind::Imports, 3, false);
+        graph.edge(view, lib, EdgeKind::Imports, 1, false);
+        graph.edge(lib, view, EdgeKind::Imports, 2, false);
         graph
-    }
-
-    fn drawn(graph: &Graph, world: &Layout, view: &View) -> Drawing {
-        render(graph, world, &Weights::by_size(graph, &[]), view, None)
     }
 
     #[test]
     fn a_node_the_layout_never_placed_is_skipped_until_it_is() {
+        // a dependency an answer revealed after the layout was made (the crash of `V`: calls
+        // into `std` while the focused file's functions were asked)
         let mut graph = graph();
         let world = layout(&graph);
-        let src = graph.find("src").unwrap();
-        let late = graph.file("late.rs", 0);
-        assert!(!world.contains(late));
-        let drawing = drawn(&graph, &world, &View::fit(&world, late, 100, 30));
-        assert!(drawing.placement.card(late).is_none());
-        assert!(drawing.placement.card(src).is_some());
+        let lib = graph.find("src/lib.rs").unwrap();
+        let serde = graph.dependency("serde");
+        graph.edge(lib, serde, EdgeKind::Imports, 1, false);
+        assert!(!world.contains(serde));
+        let facts = Facts::new(&graph);
+        let view = View::fit(&world, serde, 100, 30);
+        let drawing = render(&graph, &world, &facts, &view);
+        assert!(drawing.placement.card(serde).is_none());
+        assert!(drawing.placement.card(lib).is_some());
         // the next layout places it
         let world = layout(&graph);
-        let drawing = drawn(&graph, &world, &View::fit(&world, late, 100, 30));
-        assert!(drawing.placement.card(late).is_some());
+        let view = View::fit(&world, serde, 100, 30);
+        let drawing = render(&graph, &world, &facts, &view);
+        assert!(world.contains(serde));
+        assert!(
+            drawing.placement.card(serde).is_some(),
+            "{}",
+            drawing.canvas.to_text()
+        );
+    }
+
+    #[test]
+    fn the_cards_on_the_folio_are_marked() {
+        let graph = graph();
+        let world = layout(&graph);
+        let facts = Facts::new(&graph);
+        let lib = graph.find("src/lib.rs").unwrap();
+        let view = View::fit(&world, Graph::ROOT, 120, 40);
+        let plain = render(&graph, &world, &facts, &view);
+        let mut drawing = plain.clone();
+        mark_folio(&mut drawing, &[lib]);
+        let rect = drawing.placement.card(lib).unwrap().rect;
+        let mut marked = 0;
+        for (index, cell) in drawing.canvas.cells.iter().enumerate() {
+            let (x, y) = (index % drawing.canvas.width, index / drawing.canvas.width);
+            if cell.class == Class::Folio {
+                marked += 1;
+                assert!(rect.contains(x as i32, y as i32));
+                assert_eq!(cell.ch, plain.canvas.cells[index].ch);
+            } else {
+                assert_eq!(*cell, plain.canvas.cells[index]);
+            }
+        }
+        assert!(marked > 0, "{}", drawing.canvas.to_text());
+    }
+
+    #[test]
+    fn the_same_view_draws_the_same_cells() {
+        let graph = graph();
+        let world = layout(&graph);
+        let facts = Facts::new(&graph);
+        let view = View::fit(&world, Graph::ROOT, 100, 30);
+        let a = render(&graph, &world, &facts, &view);
+        let b = render(&graph, &world, &facts, &view);
+        assert_eq!(a.canvas, b.canvas);
+    }
+
+    #[test]
+    fn a_block_reads_mark_name_dash_what_it_is() {
+        let mut graph = Graph::new("demo");
+        graph.file("src/main.rs", 120);
+        graph.file("src/lib.rs", 900);
+        graph.file("src/ui/view.rs", 400);
+        let world = layout(&graph);
+        let facts = Facts::new(&graph);
+        // far enough out that the files are blocks, not boxes
+        let mut found = false;
+        'sizes: for w in (30..=200).step_by(5) {
+            let view = View::fit(&world, Graph::ROOT, w, w / 3);
+            let drawing = render(&graph, &world, &facts, &view);
+            let text = drawing.canvas.to_text();
+            let Some(card) = drawing.placement.cards.iter().find(|card| {
+                card.form == Form::Block
+                    && card.lines[0] == "■ lib.rs - 900 loc"
+                    && card.rect.right() <= w as i32
+            }) else {
+                continue;
+            };
+            assert!(text.contains("■ lib.rs - 900 loc"), "{text}");
+            let cell = drawing
+                .canvas
+                .get(card.rect.x as usize, card.rect.y as usize);
+            assert_eq!((cell.ch, cell.class), ('■', Class::Block), "{text}");
+            found = true;
+            break 'sizes;
+        }
+        assert!(found, "no size drew lib.rs as a block");
+    }
+
+    #[test]
+    fn imports_and_calls_draw_no_line() {
+        let mut graph = Graph::new("demo");
+        let a = graph.file("src/a.rs", 300);
+        graph.file("src/b.rs", 300);
+        let c = graph.file("lib/c.rs", 300);
+        let f = graph.symbol(a, Kind::Member, "f", 20);
+        let g = graph.symbol(c, Kind::Member, "g", 20);
+        graph.set_callable(f, true);
+        graph.set_callable(g, true);
+        let world = layout(&graph);
+        let facts = Facts::new(&graph);
+        let view = View::fit(&world, Graph::ROOT, 120, 40);
+        let bare = render(&graph, &world, &facts, &view);
+        // the same cards painted for the graph with its edges
+        graph.edge(a, c, EdgeKind::Imports, 5, false);
+        graph.edge(f, g, EdgeKind::Calls, 5, false);
+        let linked = paint(&graph, &world, bare.placement.clone(), &view);
+        assert_eq!(bare.canvas, linked.canvas);
+        // no heavy or double line, junction or arrow (the focus's border is heavy)
+        for cell in &linked.canvas.cells {
+            let heavy = "━┃═║┿╂→←↑↓".contains(cell.ch);
+            assert!(!heavy || cell.class == Class::FocusBorder, "{}", cell.ch);
+        }
+    }
+
+    #[test]
+    fn cells_carry_their_top_folder() {
+        let mut graph = Graph::new("demo");
+        let a = graph.file("alpha/a.rs", 900);
+        let b = graph.file("beta/b.rs", 900);
+        let world = layout(&graph);
+        let facts = Facts::new(&graph);
+        let view = View::fit(&world, Graph::ROOT, 160, 60);
+        let drawing = render(&graph, &world, &facts, &view);
+        let group_of = |id: NodeId| {
+            let card = drawing.placement.card(id).expect("card");
+            drawing
+                .canvas
+                .get(card.rect.x as usize, card.rect.y as usize)
+                .group
+        };
+        let (ga, gb) = (group_of(a), group_of(b));
+        assert!(ga != 0 && gb != 0 && ga != gb, "{ga} {gb}");
+        // a tree line has its child's group
+        let lines: Vec<u16> = drawing
+            .canvas
+            .cells
+            .iter()
+            .filter(|cell| cell.class == Class::Tree)
+            .map(|cell| cell.group)
+            .collect();
+        assert!(!lines.is_empty());
+        assert!(lines.contains(&ga) && lines.contains(&gb), "{lines:?}");
     }
 }

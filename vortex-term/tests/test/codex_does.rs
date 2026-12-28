@@ -58,7 +58,7 @@ pub fn main() {
 
 /// `serve` calls `open` of src/pool.rs, by another name, and `greet`. The server tells of both
 /// calls when it is asked for each, and of no caller.
-fn script(root: &Path) -> Script {
+pub(super) fn script(root: &Path) -> Script {
     let at = |line: u32| json!({"uri_suffix": "src/lib.rs", "line": line});
     let item = |file: &str, name: &str, line: u32, from: u32| {
         Fixture::item(root, file, name, line, from, from + name.len() as u32)
@@ -75,7 +75,7 @@ fn script(root: &Path) -> Script {
         .definition(at(10), Fixture::location(root, "src/lib.rs", 16, 3, 8))
 }
 
-async fn fixture(script: Option<&dyn Fn(&Path) -> Script>) -> Fixture {
+pub(super) async fn fixture(script: Option<&dyn Fn(&Path) -> Script>) -> Fixture {
     let files = [
         ("src/lib.rs", LIB),
         ("src/pool.rs", POOL),
@@ -141,7 +141,7 @@ const CLOSED: [&str; 4] = [
     "  → Ok(())",
 ];
 
-async fn serve(fixture: &mut Fixture) {
+pub(super) async fn serve(fixture: &mut Fixture) {
     page(fixture, "src/lib.rs", "serve").await;
     until(fixture, "what it does", |app| {
         steps(app).iter().any(|row| row.contains("▸ let pool"))

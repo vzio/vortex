@@ -337,6 +337,7 @@ pub fn test_editor_config() -> vortex_view::editor::Config {
                 let off = vortex_view::animations::Animation::Off;
                 let mut animations = vortex_view::editor::CodexAnimations::default();
                 animations.opening = off;
+                animations.atlas = off;
                 animations.archive = off;
                 animations
             },

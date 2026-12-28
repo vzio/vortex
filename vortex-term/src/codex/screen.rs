@@ -1,8 +1,25 @@
-//! The Codex screen, the Index: the list of what is in the focus, numbered by weight (`index`), and
-//! beside it what the cursor is on, as itself (`beside`): the code of a function.
+//! The Codex screen: the repository as a book. Two views of one place:
 //!
-//! - **Focus and cursor**: the focus is the node whose contents the list shows; the cursor is the
-//!   item the info line describes.
+//! - **The Index** (the default, `index`): the list of what is in the focus, numbered by
+//!   weight, and beside it what the cursor is on, as itself (`beside`): the code of a function.
+//! - **The Atlas** (`e`, the expanded view): the whole repository drawn from the focus,
+//!   as below.
+//!
+//! In the Atlas:
+//!
+//! - **Focus and cursor**: the focus is the node whose system the view fits (its children
+//!   around it); the cursor is the card the info line describes. `h` `j` `k` `l` move the cursor
+//!   to the nearest card in a direction without moving the map (it scrolls only when the cursor
+//!   reaches its edge); `H` `J` `K` `L` jump to the next group. `Enter` focuses the cursor's node
+//!   (re-centred, re-weighed: one level in), or opens the editor on a function, or on the focused
+//!   file; `Esc` focuses the parent (one level out) and leaves at the repository; `V` leaves from
+//!   anywhere.
+//! - **The view**: the Atlas, the whole repository drawn from the focus at the camera's
+//!   scale, belonging only (tree lines and cards: no import or call lines, which belong to the
+//!   Folio, a later view). It pans when the cursor reaches the edge.
+//! - **Zoom**: `+` `-` scale the view around the focus (the world never moves: a zoom is a scale).
+//! - **Colors**: by top folder (tints, `c` toggles them, on by default); `t` toggles the tree
+//!   lines.
 //! - **History**: every focus change is recorded; `ga` swaps with the last place (and with the
 //!   window's history when there is none).
 //! - Both are kept in model ids, which stay the same for the session (the graph's are made again
@@ -13,7 +30,7 @@ use std::time::Instant;
 
 use tui::buffer::Buffer as Surface;
 use vortex_codex::model::{Load, Model, Nested, NodeId, NodeKind};
-use vortex_codex_layout::{Graph, NodeId as GraphId};
+use vortex_codex_layout::{Camera, Direction, Graph, NodeId as GraphId};
 use vortex_view::{
     graphics::Rect,
     input::KeyEvent,
@@ -21,13 +38,14 @@ use vortex_view::{
     Editor,
 };
 
+use super::animate;
 use super::opening::plain;
 use super::session::{self, Lease, Map, Wants};
-use crate::animate;
 use crate::ui::keyhelp::KeyHelp;
 use vortex_codex_layout::index::{Index, IndexView};
 use vortex_codex_layout::sections::SectionKind;
 
+mod atlas;
 mod available;
 mod beside;
 mod index;
@@ -54,13 +72,14 @@ pub enum Target {
     Package { name: String, file: Option<PathBuf> },
 }
 
-/// A focus and its cursor: a history entry.
+/// A focus, its cursor and its camera: a history entry.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Place {
     focus: NodeId,
     cursor: NodeId,
     /// The cursor's section among the focus's (the Index's middle column).
     section: usize,
+    camera: Option<Camera>,
 }
 
 /// A Folio document of the middle column (an entry that isn't a node): the focus it was for, its
@@ -87,6 +106,12 @@ enum Sought {
 }
 
 impl Sought {
+    fn line(&self) -> u32 {
+        match self {
+            Sought::At((line, _)) | Sought::Path(_, line) => *line,
+        }
+    }
+
     fn find(&self, model: &Model, file: NodeId) -> Option<NodeId> {
         match self {
             Sought::At(at) => model.symbol_on(file, *at),
@@ -125,6 +150,8 @@ pub struct Codex {
     /// The Index drawn is one of an older map, kept in sight for a moment.
     held: bool,
     back: Vec<Place>,
+    /// The canvas's size at the last draw.
+    size: (usize, usize),
     /// What was last asked of the task, and for which state (the map's version, the plans
     /// done, the place).
     wants: Option<((u64, u64), Place, Wants)>,
@@ -135,6 +162,8 @@ pub struct Codex {
     opened: Instant,
     /// What was asked for and isn't there, to say after the frame.
     missing: Option<String>,
+    /// The Atlas (`e`), in place of the Index while it is open.
+    atlas: atlas::Atlas,
     /// The last Index: the map's version, the view it was made for, the columns.
     index: Option<(u64, IndexView, Index)>,
     /// The focus column's scroll (its first item shown), kept between draws.
@@ -168,7 +197,7 @@ pub struct Codex {
     beside: beside::Beside,
     /// The changes that aren't committed, marked in the Index.
     marks: marks::Marks,
-    /// The next frame asked for, while there is no Index yet.
+    /// The next frame asked for while something moves.
     wake: animate::Wake,
     /// The person just came to the place: what failed about it is asked again.
     arrived: bool,
@@ -183,6 +212,7 @@ impl Codex {
             place: Place {
                 focus: Model::ROOT,
                 cursor: Model::ROOT,
+                camera: None,
                 section: 0,
             },
             cursor_at: None,
@@ -190,11 +220,13 @@ impl Codex {
             listed: None,
             held: false,
             back: Vec::new(),
+            size: (80, 24),
             wants: None,
             search: Default::default(),
             line: None,
             opened: animate::now(),
             missing: None,
+            atlas: Default::default(),
             index: None,
             scroll: 0,
             digits: String::new(),
@@ -220,6 +252,7 @@ impl Codex {
     /// for history to keep it.
     pub fn lighten(&mut self) {
         self.lease = None;
+        self.atlas.lighten();
         self.index = None;
         self.wants = None;
         self.wake.cancel();
@@ -260,6 +293,7 @@ impl Codex {
         let place = |focus: NodeId, cursor: NodeId| Place {
             focus,
             cursor,
+            camera: None,
             section: 0,
         };
         self.listed = None;
@@ -399,6 +433,8 @@ impl Codex {
             self.render_search(editor, area, surface);
             return;
         }
+        self.size = (width, height);
+        let expanded = self.expanded();
         let ready = session::with(editor, |session| {
             session.sync(editor);
             session.poll();
@@ -413,6 +449,8 @@ impl Codex {
                 return None;
             };
             self.resolve_target(model, map);
+            self.settle_in_atlas(map, model);
+            let untouched = self.atlas.is_untouched(&self.place);
             self.keep_symbol(model);
             self.place.focus = Self::alive(model, self.place.focus);
             self.place.cursor = Self::alive(model, self.place.cursor);
@@ -454,6 +492,8 @@ impl Codex {
                             self.place.focus = symbol;
                             self.want_section = section;
                             match was == file {
+                                // (the Index does it, once it is back)
+                                _ if expanded => {}
                                 // a row led into this file: only that step goes to the symbol
                                 true => self.arrive(symbol),
                                 false => self.retrace(was, symbol),
@@ -470,24 +510,31 @@ impl Codex {
             if std::mem::take(&mut self.arrived) {
                 session.forget_failures_of(&[self.place.focus, self.place.cursor]);
             }
-            let band = self.beside.band_rows(width, height);
-            // (the symbol whose page it is is being told again: what was drawn stays until then)
-            let held = self.inside.is_some().then(|| self.index.clone()).flatten();
-            let info = self.update_index(session, editor, width, height - band)?;
-            self.held = held.is_some();
-            if held.is_some() {
-                self.index = held;
+            if untouched {
+                self.atlas.settle(&self.place);
             }
-            let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
-            let mut path = map.graph.path(Self::index_id(map, model, self.place.focus));
-            if let Some(field) = Self::field_of(map, model, self.place.focus) {
-                path = format!("{path} > {field}");
+            if !expanded {
+                let band = self.beside.band_rows(width, height);
+                // (the symbol whose page it is is being told again: what was drawn stays until then)
+                let held = self.inside.is_some().then(|| self.index.clone()).flatten();
+                let info = self.update_index(session, editor, width, height - band)?;
+                self.held = held.is_some();
+                if held.is_some() {
+                    self.index = held;
+                }
+                let (map, model) = (session.map.as_ref()?, session.model.as_ref()?);
+                let mut path = map.graph.path(Self::index_id(map, model, self.place.focus));
+                if let Some(field) = Self::field_of(map, model, self.place.focus) {
+                    path = format!("{path} > {field}");
+                }
+                // (a package has no file before it)
+                let mut header = path.trim_start_matches(" > ").to_string();
+                if header.is_empty() {
+                    header = map.graph.node(Graph::ROOT).name.clone();
+                }
+                return Some((header, header_progress, info));
             }
-            // (a package has no file before it)
-            let mut header = path.trim_start_matches(" > ").to_string();
-            if header.is_empty() {
-                header = map.graph.node(Graph::ROOT).name.clone();
-            }
+            let (header, info) = self.draw_atlas(session, editor, (width, height))?;
             Some((header, header_progress, info))
         })
         .flatten();
@@ -497,7 +544,12 @@ impl Codex {
                 vortex_event::request_redraw();
             }
         }
-        self.wake.cancel();
+        // one more frame soon while something moves, none otherwise
+        match self.atlas.speaks_at() {
+            _ if self.animating() => self.wake.next_frame(),
+            Some(at) if animate::now() < at => self.wake.frame_at(at),
+            _ => self.wake.cancel(),
+        }
         if let Some(message) = self.missing.take() {
             editor.set_error(message);
         }
@@ -511,15 +563,16 @@ impl Codex {
             None => format!("{header}  {header_progress}"),
         };
         surface.set_stringn(area.x, area.y, &line, area.width as usize, inactive);
-        self.paint_index(&theme, area, surface);
-        self.paint_marks(editor, area, surface);
-        surface.set_stringn(
-            area.x,
-            area.y + area.height - 1,
-            &info,
-            area.width as usize,
-            theme.get("ui.text"),
-        );
+        match expanded {
+            true => self.paint_atlas(&theme, area, surface),
+            false => {
+                self.paint_index(&theme, area, surface);
+                self.paint_marks(editor, area, surface);
+            }
+        }
+        let text = theme.get("ui.text");
+        let last = area.y + area.height - 1;
+        surface.set_stringn(area.x, last, &info, area.width as usize, text);
     }
 
     /// What is read so far, while there is nothing to draw of it; nothing at first.
@@ -549,9 +602,12 @@ impl Codex {
         }
     }
 
-    /// Whether there is an Index on the screen.
+    /// Whether there is an Index (or an Atlas) on the screen.
     pub fn shown(&self) -> bool {
-        self.index.is_some()
+        match self.expanded() {
+            true => self.atlas.is_drawn(),
+            false => self.index.is_some(),
+        }
     }
 
     /// Moves to a new place, recording the one it leaves.
@@ -575,10 +631,12 @@ impl Codex {
         })
         .flatten()
         .unwrap_or(Model::ROOT);
+        self.shut_atlas();
         self.go(Place {
             focus: parent,
             cursor: node,
             section: 0,
+            camera: None,
         });
     }
 
@@ -588,7 +646,8 @@ impl Codex {
         if self.is_on_row() {
             return (self.place.cursor, Some(self.place.focus));
         }
-        let relation = self.place.cursor != self.place.focus
+        let relation = !self.expanded()
+            && self.place.cursor != self.place.focus
             && self
                 .index_section_kind()
                 .is_some_and(|kind| kind.is_relation());
@@ -653,27 +712,62 @@ impl Codex {
         if !shift_only {
             return KeyResult::Ignored;
         }
-        if let Some(result) = self.index_key(key, cx) {
-            return result;
+        if !self.expanded() {
+            if let Some(result) = self.index_key(key, cx) {
+                return result;
+            }
         }
         match key.code {
-            KeyCode::Char('V') => KeyResult::Close,
+            KeyCode::Char('V') => return KeyResult::Close,
+            KeyCode::Char('e') => {
+                match self.expanded() {
+                    true => self.leave_atlas(cx.editor),
+                    false => self.open_atlas(),
+                }
+                return KeyResult::Consumed;
+            }
             // (`/` searches everywhere else)
             KeyCode::Char('s' | '/') => {
                 self.open_search();
-                KeyResult::Consumed
+                return KeyResult::Consumed;
             }
             KeyCode::Char('a') => {
                 self.open_archive(cx.editor);
-                KeyResult::Consumed
+                return KeyResult::Consumed;
             }
             KeyCode::Char('?') => {
-                cx.callback.push(help().push());
-                KeyResult::Consumed
+                cx.callback.push(help(self.expanded()).push());
+                return KeyResult::Consumed;
             }
-            KeyCode::Char(c @ ('f' | 'b' | 'F' | 'U' | 'C' | 'O' | 'I')) => self.folio_key(c, cx),
-            _ => KeyResult::Ignored,
+            KeyCode::Char(c @ ('f' | 'b' | 'F' | 'U' | 'C' | 'O' | 'I')) => {
+                return self.folio_key(c, cx);
+            }
+            _ if !self.expanded() => return KeyResult::Ignored,
+            _ => {}
         }
+        let direction = |c: char| match c.to_ascii_lowercase() {
+            'h' => Some(Direction::Left),
+            'j' => Some(Direction::Down),
+            'k' => Some(Direction::Up),
+            'l' => Some(Direction::Right),
+            _ => None,
+        };
+        match key.code {
+            // (nothing is drawn yet: there is no level to leave)
+            KeyCode::Esc if !self.shown() => self.leave_atlas(cx.editor),
+            KeyCode::Esc => return self.leave_level(cx.editor),
+            KeyCode::Enter => return self.enter(cx.editor),
+            KeyCode::Char(c @ ('h' | 'j' | 'k' | 'l' | 'H' | 'J' | 'K' | 'L')) => {
+                let dir = direction(c).expect("a direction key");
+                self.step_on_atlas(dir, c.is_ascii_uppercase());
+            }
+            KeyCode::Char('+' | '=') => self.zoom(true),
+            KeyCode::Char('-') => self.zoom(false),
+            KeyCode::Char('t') => self.atlas.tree_lines = !self.atlas.tree_lines,
+            KeyCode::Char('c') => self.atlas.tint = !self.atlas.tint,
+            _ => return KeyResult::Ignored,
+        }
+        KeyResult::Consumed
     }
 
     /// The file or the folder under the cursor, on disk; the file of a symbol. None on what the
@@ -723,6 +817,7 @@ impl Codex {
             let missing = width.saturating_sub(self.digits.len());
             return format!("#{}{}", self.digits, "_".repeat(missing));
         }
+        let view = if self.expanded() { "atlas" } else { "index" };
         session::with(editor, |session| {
             let model = session.model.as_ref()?;
             let node = model.node(Self::alive(model, self.place.focus));
@@ -739,7 +834,10 @@ impl Codex {
                 },
                 NodeKind::Dependency => "dependency",
             };
-            Some(format!("index, {kind}"))
+            Some(match self.place.camera {
+                Some(_) if self.expanded() => format!("{view}, {kind}, zoomed"),
+                _ => format!("{view}, {kind}"),
+            })
         })
         .flatten()
         .unwrap_or_default()
@@ -783,8 +881,41 @@ fn progress(session: &session::Session, loading: Option<String>) -> String {
     parts.join(", ")
 }
 
-/// The keys of Codex, for `?`: few enough for a terminal of 24 lines.
-pub fn help() -> KeyHelp {
+/// The keys of Codex, for `?`: those of the view shown (the Atlas when `expanded`), few enough
+/// for a terminal of 24 lines.
+pub fn help(expanded: bool) -> KeyHelp {
+    let view = match expanded {
+        false => (
+            "the Index",
+            vec![
+                ("j k", "down, up; also gg ge C-f C-b; Tab: next section"),
+                ("0-9", "the item with that number in its section"),
+                ("C-d C-u", "the code beside, down and up"),
+                ("l h", "into the item, or open a row; fold it, or back"),
+                ("z", "in a function: open all, or fold all"),
+                ("u d", "who calls, imports, names it; what it does, holds"),
+                ("Enter", "the editor there; an entry of a section: go to it"),
+                ("space E L", "the item in the file tree; the file's commits"),
+                ("Esc", "drop the number; back; out at the top"),
+            ],
+        ),
+        true => (
+            "the Atlas",
+            vec![
+                ("h j k l", "to the nearest card"),
+                ("H J K L", "to the next group"),
+                ("Enter", "into the card; on a function, the editor"),
+                ("+ -", "closer, farther"),
+                ("t", "tree lines on, off"),
+                ("c", "tints per top folder on, off"),
+                ("Esc", "out one level; out of Codex at the top"),
+            ],
+        ),
+    };
+    let other = match expanded {
+        false => "the Atlas: the same place on the map",
+        true => "the Index: the same place as a list",
+    };
     KeyHelp::new(
         "Codex",
         &[
@@ -793,25 +924,12 @@ pub fn help() -> KeyHelp {
                 vec![
                     ("s /", "search names, comments, code and messages"),
                     ("ga", "back to the last place"),
+                    ("e", other),
                     ("a", "the Archive: the history of the repository"),
                     ("V", "out of Codex"),
                 ],
             ),
-            (
-                "the Index",
-                vec![
-                    ("j k", "down, up; also gg ge C-f C-b; Tab: next section"),
-                    ("0-9", "the item with that number in its section"),
-                    ("C-d C-u", "the code beside, down and up"),
-                    ("l h", "into the item, or open a row; fold it, or back"),
-                    ("z", "in a function: open all, or fold all"),
-                    ("u", "who calls it, imports it, names it"),
-                    ("d", "what it does, calls, imports, holds"),
-                    ("Enter", "the editor there; an entry of a section: go to it"),
-                    ("space E L", "the item in the file tree; the file's commits"),
-                    ("Esc", "drop the number; back; out at the top"),
-                ],
-            ),
+            view,
             (
                 "the Folio",
                 vec![
@@ -830,12 +948,15 @@ pub fn help() -> KeyHelp {
 mod tests {
     #[test]
     fn the_keys_fit_in_a_small_terminal() {
-        let help = super::help();
-        // with the box's borders and margins
-        let rows = help.text().lines().count() + 2;
-        let columns = help.text().lines().map(|line| line.chars().count());
-        assert!(rows <= 24, "{rows}");
-        assert!(columns.max().unwrap() + 4 <= 80, "{}", help.text());
-        assert!(help.text().contains("search names"));
+        for expanded in [false, true] {
+            let help = super::help(expanded);
+            // with the box's borders and margins
+            let rows = help.text().lines().count() + 2;
+            let columns = help.text().lines().map(|line| line.chars().count());
+            assert!(rows <= 24, "{rows}");
+            assert!(columns.max().unwrap() + 4 <= 80, "{}", help.text());
+            assert!(help.text().contains("search names"));
+        }
+        assert!(!super::help(false).text().contains("nearest card"));
     }
 }

@@ -7,10 +7,9 @@ use std::time::{Duration, Instant};
 
 use termina::event::{Event, KeyEvent};
 use vortex_loader::workspace_trust::WorkspaceTrust;
-use vortex_term::animate;
 use vortex_term::application::Application;
 use vortex_term::args::Args;
-use vortex_term::codex::{opening, session};
+use vortex_term::codex::{animate, opening, session};
 use vortex_term::compositor::Component;
 use vortex_term::config::Config;
 use vortex_view::animations::Animation;

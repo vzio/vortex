@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use vortex_codex::archive::{Age, Did, Moment, Size};
 use vortex_codex_layout::Point;
-use vortex_term::animate;
 use vortex_term::archive::{session, Archive, KIND};
+use vortex_term::codex::animate;
 
 use super::git_log::{on_screen, screen_rows, status, Session};
 use super::helpers::{kinds, test_config, AppBuilder};
@@ -626,33 +626,38 @@ async fn ga_comes_back_to_the_commit() {
 async fn codex_opens_it_at_its_cursor() {
     let (_dir, root) = small();
     let mut session = session_on(&root.join("src/main.rs"), false);
-    session
-        .keys(&format!(":codex {}<ret>", root.display()))
+    for view in ["", "e"] {
+        session
+            .keys(&format!(":codex {}<ret>", root.display()))
+            .await;
+        // on whichever folder weighs most by then
+        wait(&mut session, "Codex", |session| {
+            super::codex::place(session)
+                .is_some_and(|(focus, cursor)| focus.is_empty() && !cursor.is_empty())
+        })
         .await;
-    // on whichever folder weighs most by then
-    wait(&mut session, "Codex", |session| {
-        super::codex::place(session)
-            .is_some_and(|(focus, cursor)| focus.is_empty() && !cursor.is_empty())
-    })
-    .await;
-    let (_, at) = super::codex::place(&session).unwrap();
-    session.keys("a").await;
-    wait(&mut session, "the Archive", |session| {
-        archive(session).is_some_and(|archive| archive.shown().is_some())
-    })
-    .await;
-    assert_eq!(screen(&session).map_cursor(), at);
-    // back to Codex, or out of both
-    session.keys("<esc>").await;
-    let kind = session.app.editor.focused_screen().map(|it| it.kind);
-    assert_eq!(kind, Some(kinds::CODEX));
-    session.keys("a").await;
-    assert!(archive(&session).is_some());
-    session.keys("V").await;
-    assert!(session.app.editor.focused_screen().is_none());
-    session.keys("ga").await;
-    assert!(archive(&session).is_some(), "ga after V is the Archive");
-    session.keys("V").await;
+        let (_, at) = super::codex::place(&session).unwrap();
+        if !view.is_empty() {
+            session.keys(view).await;
+        }
+        session.keys("a").await;
+        wait(&mut session, "the Archive", |session| {
+            archive(session).is_some_and(|archive| archive.shown().is_some())
+        })
+        .await;
+        assert_eq!(screen(&session).map_cursor(), at);
+        // back to Codex, or out of both
+        session.keys("<esc>").await;
+        let kind = session.app.editor.focused_screen().map(|it| it.kind);
+        assert_eq!(kind, Some(kinds::CODEX));
+        session.keys("a").await;
+        assert!(archive(&session).is_some());
+        session.keys("V").await;
+        assert!(session.app.editor.focused_screen().is_none());
+        session.keys("ga").await;
+        assert!(archive(&session).is_some(), "ga after V is the Archive");
+        session.keys("V").await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

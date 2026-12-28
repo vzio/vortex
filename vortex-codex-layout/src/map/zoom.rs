@@ -4,12 +4,12 @@
 //! scales around the same center; what is drawn at a scale is decided by the forms
 //! ([`crate::map::cards`]), by weight and room.
 //!
-//! [`Weights`] say how much each node matters around a focus: its size, and its distance from the
-//! focus in the tree.
+//! [`Weights`] say how much each node matters around a focus: its links to the focus, its links
+//! in and out, its size, and its distance from the focus in the tree.
 
 use std::sync::Arc;
 
-use crate::graph::{Ancestry, Graph, NodeId};
+use crate::graph::{Ancestry, EdgeKind, Graph, NodeId};
 use crate::map::layout::{Layout, Point, COLUMNS_PER_UNIT};
 
 /// Where the view looks: the world point at the canvas's center, and how many world units a
@@ -98,10 +98,12 @@ pub fn fit_scale(radius: f64, width: usize, height: usize) -> f64 {
 }
 
 /// Each node's weight around a focus.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Weights {
     /// What doesn't depend on the focus.
     shared: Arc<Shared>,
+    /// Links between the node (with all under it) and the focus (with all under it).
+    strength: Vec<u32>,
     focus: NodeId,
 }
 
@@ -109,44 +111,148 @@ impl Default for Weights {
     fn default() -> Self {
         Self {
             shared: Arc::default(),
+            strength: Vec::new(),
             focus: Graph::ROOT,
         }
     }
 }
 
-#[derive(Debug, Default)]
+impl std::fmt::Debug for Weights {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Weights")
+            .field("nodes", &self.shared.tree.len())
+            .field("focus", &self.focus)
+            .finish()
+    }
+}
+
+/// The weights that don't depend on the focus.
+#[derive(Default)]
 struct Shared {
-    /// The size of the node with all under it.
-    size: Vec<u64>,
+    /// Links in and out of the node (with all under it), whatever the other end.
+    degree: Vec<u32>,
+    /// Lines of code of it and all under it.
+    lines: Vec<u64>,
     tree: Ancestry,
+    /// The kinds of links that weigh.
+    kinds: Vec<EdgeKind>,
 }
 
 impl Weights {
-    /// The weights around the root: by the size of each node, given by its index, a folder's being
-    /// all that is in it (absent or not).
-    pub fn by_size(graph: &Graph, sizes: &[u64]) -> Self {
+    /// The weights around the root by what the Atlas weighs: imports, calls and lines of code.
+    /// Computed once for all its foci ([`Weights::refocused`]).
+    pub fn by_links(graph: &Graph) -> Self {
+        Self::shared(graph, &[EdgeKind::Imports, EdgeKind::Calls])
+    }
+
+    fn shared(graph: &Graph, kinds: &[EdgeKind]) -> Self {
+        let len = graph.len();
         let tree = Ancestry::new(graph);
-        let mut size: Vec<u64> = (0..tree.len())
-            .map(|at| sizes.get(at).copied().unwrap_or(0))
-            .collect();
-        // children come after their parent
-        for at in (1..size.len()).rev() {
-            if let Some(parent) = tree.parent(NodeId(at as u32)) {
-                size[parent.index()] += size[at];
+        // each end's ancestors up to (not including) the nearest common one
+        let mut degree = vec![0u32; len];
+        for edge in graph.edges() {
+            if !kinds.contains(&edge.kind) {
+                continue;
+            }
+            tree.up_to_common(edge.from, edge.to, |_, node| {
+                degree[node.index()] = degree[node.index()].saturating_add(edge.count);
+            });
+        }
+        let mut lines = vec![0u64; len];
+        for (id, _) in graph.nodes().collect::<Vec<_>>().into_iter().rev() {
+            let node = graph.node(id);
+            let own = match node.kind {
+                crate::graph::Kind::File | crate::graph::Kind::Dependency => node.lines as u64,
+                _ => 0,
+            };
+            lines[id.index()] += own;
+            if let Some(parent) = node.parent {
+                if !node.kind.is_inside_file() {
+                    lines[parent.index()] += lines[id.index()];
+                }
+            }
+        }
+        for (id, node) in graph.nodes() {
+            if node.kind.is_inside_file() {
+                lines[id.index()] = node.lines as u64;
             }
         }
         Self {
-            shared: Arc::new(Shared { size, tree }),
+            shared: Arc::new(Shared {
+                degree,
+                lines,
+                tree,
+                kinds: kinds.to_vec(),
+            }),
+            strength: Vec::new(),
             focus: Graph::ROOT,
         }
     }
 
-    /// The same weights around another focus.
-    pub fn refocused(&self, focus: NodeId) -> Self {
+    /// The weights around the root of a graph without links or lines of code: by the size of each
+    /// node, given by its index, a folder's being all that is in it (absent or not).
+    pub fn by_size(graph: &Graph, sizes: &[u64]) -> Self {
+        let len = graph.len();
+        let mut shared = Shared {
+            degree: vec![0; len],
+            lines: (0..len)
+                .map(|at| sizes.get(at).copied().unwrap_or(0))
+                .collect(),
+            tree: Ancestry::new(graph),
+            kinds: Vec::new(),
+        };
+        // children come after their parent
+        for at in (1..len).rev() {
+            if let Some(parent) = shared.tree.parent(NodeId(at as u32)) {
+                shared.lines[parent.index()] += shared.lines[at];
+            }
+        }
+        Self {
+            shared: Arc::new(shared),
+            strength: Vec::new(),
+            focus: Graph::ROOT,
+        }
+    }
+
+    /// The same weights around another focus, links with it counted: one pass over the links,
+    /// walking up the tree only from the ones that cross the focus.
+    pub fn refocused(&self, graph: &Graph, focus: NodeId) -> Self {
+        let shared = &self.shared;
+        let mut strength = vec![0u32; shared.tree.len()];
+        for edge in graph.edges() {
+            if !shared.kinds.contains(&edge.kind) {
+                continue;
+            }
+            let other = match (self.inside(focus, edge.from), self.inside(focus, edge.to)) {
+                (true, false) => edge.to,
+                (false, true) => edge.from,
+                _ => continue,
+            };
+            // the other end's ancestors up to the one that holds the focus
+            shared.tree.up_to_common(other, focus, |first, node| {
+                if first {
+                    strength[node.index()] = strength[node.index()].saturating_add(edge.count);
+                }
+            });
+        }
         Self {
             shared: self.shared.clone(),
+            strength,
             focus,
         }
+    }
+
+    /// Whether `id` is `ancestor` or under it.
+    fn inside(&self, ancestor: NodeId, id: NodeId) -> bool {
+        self.shared.tree.contains(ancestor, id)
+    }
+
+    pub fn strength(&self, id: NodeId) -> u32 {
+        self.strength.get(id.index()).copied().unwrap_or(0)
+    }
+
+    pub fn degree(&self, id: NodeId) -> u32 {
+        self.shared.degree.get(id.index()).copied().unwrap_or(0)
     }
 
     /// Its distance from the focus in the tree: up to the nearest common ancestor, then down.
@@ -161,10 +267,17 @@ impl Weights {
         steps
     }
 
-    /// One number to sort by: size, and nearness. Never a name.
+    pub fn lines(&self, id: NodeId) -> u64 {
+        self.shared.lines.get(id.index()).copied().unwrap_or(0)
+    }
+
+    /// One number to sort by: links with the focus count most, then nearness, then links in
+    /// and out (a hub), then size. Never a name.
     pub fn score(&self, id: NodeId) -> f64 {
-        let size = self.shared.size.get(id.index()).copied().unwrap_or(0);
-        (1.0 + size as f64).log2() * 0.75 - 2.0 * self.distance(id).min(50) as f64
+        let strength = (1.0 + self.strength(id) as f64).log2() * 3.0;
+        let degree = (1.0 + self.degree(id) as f64).log2() * 1.5;
+        let size = (1.0 + self.lines(id) as f64).log2() * 0.75;
+        strength + degree + size - 2.0 * self.distance(id).min(50) as f64
     }
 }
 
@@ -174,21 +287,25 @@ mod tests {
     use crate::map::layout::layout;
 
     #[test]
-    fn weights_count_size_and_distance() {
+    fn weights_count_links_and_distance() {
         let mut graph = Graph::new("demo");
-        let a = graph.file("src/a.rs", 0);
-        let b = graph.file("src/b.rs", 0);
-        let c = graph.file("lib/c.rs", 0);
-        let mut sizes = vec![0; graph.len()];
-        for (file, size) in [(a, 10), (b, 10), (c, 30)] {
-            sizes[file.index()] = size;
-        }
-        let weights = Weights::by_size(&graph, &sizes).refocused(a);
+        let a = graph.file("src/a.rs", 10);
+        let b = graph.file("src/b.rs", 10);
+        let c = graph.file("lib/c.rs", 30);
+        graph.edge(a, b, EdgeKind::Imports, 2, false);
+        graph.edge(c, a, EdgeKind::Imports, 5, false);
+        let weights = Weights::shared(&graph, &[EdgeKind::Imports]).refocused(&graph, a);
+        assert_eq!(weights.strength(b), 2);
+        assert_eq!(weights.strength(c), 5);
+        assert_eq!(weights.strength(graph.find("lib").unwrap()), 5);
+        assert_eq!(weights.strength(graph.find("src").unwrap()), 0);
+        assert_eq!(weights.degree(a), 7);
+        // the edge inside src doesn't leave it
+        assert_eq!(weights.degree(graph.find("src").unwrap()), 5);
         assert_eq!(weights.distance(a), 0);
         assert_eq!(weights.distance(b), 2);
         assert_eq!(weights.distance(c), 4);
-        assert_eq!(weights.shared.size[Graph::ROOT.index()], 50);
-        assert!(weights.score(b) > weights.score(c));
+        assert_eq!(weights.lines(Graph::ROOT), 50);
     }
 
     #[test]

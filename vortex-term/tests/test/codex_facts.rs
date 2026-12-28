@@ -327,9 +327,8 @@ async fn imports_stream_in_and_are_lifted_to_folders() {
 const LIB: &str = "pub fn first() {\n    util::target();\n}\n\npub fn second() {\n    util::target();\n}\n\npub fn third() {\n    util::target();\n}\n";
 const UTIL: &str = "pub fn target() {}\n";
 
-/// Codex open on `src/lib.rs` (three functions calling `util::target`), the editor's cursor in
-/// the last one; waits until the call of the last function arrived.
-async fn calls_fixture() -> Fixture {
+/// `src/lib.rs` in the editor, three functions calling `util::target`, the cursor in the last one.
+async fn callers_fixture() -> Fixture {
     let script = |root: &Path| {
         let mut script = Script::new()
             .capabilities(json!({"callHierarchyProvider": true}))
@@ -354,14 +353,20 @@ async fn calls_fixture() -> Fixture {
             }]),
         )
     };
-    let mut fixture = Fixture::start(
-        &[("src/lib.rs", LIB), ("src/util.rs", UTIL)],
-        Some(&script),
-        "src/lib.rs",
-        Position::new(9, 4),
-    )
-    .await;
-    chosen(&mut fixture, "third").await;
+    let files = [("src/lib.rs", LIB), ("src/util.rs", UTIL)];
+    Fixture::start(&files, Some(&script), "src/lib.rs", Position::new(9, 4)).await
+}
+
+/// The Atlas open on that file; waits until the call of the last function arrived.
+async fn calls_fixture() -> Fixture {
+    let mut fixture = callers_fixture().await;
+    // the calls are the Atlas's: the Index asks for none
+    fixture.keys("Ve").await;
+    until_third(&mut fixture).await;
+    fixture
+}
+
+async fn until_third(fixture: &mut Fixture) {
     fixture
         .until_model("a call edge from third", |model, root| {
             let (Some(third), Some(util)) = (
@@ -373,7 +378,6 @@ async fn calls_fixture() -> Fixture {
             has_edge(model, EdgeKind::Calls, third, util)
         })
         .await;
-    fixture
 }
 
 /// Opens Codex on the function `name` of `src/lib.rs`, and puts it on the Folio, which asks for its
@@ -399,8 +403,32 @@ fn prepared_lines(fixture: &Fixture) -> Vec<u64> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn calls_stream_in_function_by_function() {
+    let fixture = calls_fixture().await;
+    // one request per function, none twice
+    let mut lines = prepared_lines(&fixture);
+    lines.sort_unstable();
+    assert_eq!(lines, [0, 4, 8], "{:#?}", fixture.requests());
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn calls_stream_in_nearest_first() {
+    let fixture = calls_fixture().await;
+    assert_eq!(
+        prepared_lines(&fixture).first(),
+        Some(&8),
+        "the first call hierarchy request is for the function under the cursor: {:#?}",
+        fixture.requests()
+    );
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn calls_are_asked_for_the_functions_chosen_and_once() {
-    let mut fixture = calls_fixture().await;
+    let mut fixture = callers_fixture().await;
+    chosen(&mut fixture, "third").await;
+    until_third(&mut fixture).await;
     assert_eq!(prepared_lines(&fixture), [8], "{:#?}", fixture.requests());
     // the other two, and the first of them again
     for (keys, name) in [
@@ -417,6 +445,55 @@ async fn calls_are_asked_for_the_functions_chosen_and_once() {
     }
     fixture.harness.pump_for(Duration::from_millis(200)).await;
     assert_eq!(prepared_lines(&fixture), [8, 4, 0]);
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn public_functions_are_marked() {
+    let lib = "pub fn shown() {}\n\nfn hidden() {}\n";
+    let script = |_: &Path| {
+        let symbol = |name: &str, line: u32, from: u32| {
+            json!({
+                "name": name,
+                "kind": 12,
+                "range": range(line, 0, 17),
+                "selectionRange": range(line, from, from + name.len() as u32),
+            })
+        };
+        Script::new()
+            .capabilities(json!({"documentSymbolProvider": true}))
+            .document_symbols_closed(
+                "src/lib.rs",
+                json!([symbol("shown", 0, 7), symbol("hidden", 2, 3)]),
+            )
+    };
+    let mut fixture = Fixture::start(
+        &[("src/lib.rs", lib)],
+        Some(&script),
+        "src/lib.rs",
+        Position::new(0, 0),
+    )
+    .await;
+    fixture.keys("V").await;
+    fixture
+        .until_model("the symbols of lib.rs", |model, root| {
+            node(model, root, "src/lib.rs", Some("hidden")).is_some()
+        })
+        .await;
+    // what is public is read when the file's card is drawn
+    fixture.keys("e").await;
+    let start = Instant::now();
+    loop {
+        let codex = super::codex_streaming::codex_of(&fixture.harness.app).unwrap();
+        let cards = codex.drawing().map(|drawing| &drawing.placement.cards);
+        let mut lines = cards.into_iter().flatten().flat_map(|card| &card.lines);
+        if lines.any(|line| line == "fn shown") {
+            assert!(!lines.any(|line| line == "fn hidden"));
+            break;
+        }
+        assert!(start.elapsed() < DEADLINE, "{:#?}", fixture.rows());
+        fixture.harness.step(Duration::from_millis(50)).await;
+    }
     fixture.finish().await;
 }
 
@@ -449,7 +526,8 @@ async fn incomplete_fixture(lib: &'static str, resolved: bool) -> Fixture {
         Position::new(1, 4),
     )
     .await;
-    chosen(&mut fixture, "twice").await;
+    // the calls are the Atlas's: the Index asks for none
+    fixture.keys("Ve").await;
     fixture
         .until_model("the calls of twice asked", |model, root| {
             node(model, root, "src/lib.rs", Some("twice")).is_some_and(|id| model.calls_known(id))
@@ -469,8 +547,7 @@ async fn assert_incomplete_with_two_sites(mut fixture: Fixture) {
         );
     })
     .unwrap();
-    // back in the Index the cursor is on it: the info line says so
-    fixture.keys("<esc>").await;
+    // the cursor is on it: the info line says so
     let start = Instant::now();
     while !fixture
         .rows()

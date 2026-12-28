@@ -11,7 +11,8 @@
 use std::path::PathBuf;
 
 use vortex_codex_layout::{
-    layout, render, Class, Drawing, Facts, Form, Graph, Kind, Layout, NodeId, View, Weights,
+    layout, render, Class, Drawing, Facts, Form, Graph, Kind, Layout, NodeId, Public, View,
+    Weights, World,
 };
 
 const SIZE: (usize, usize) = (160, 48);
@@ -92,8 +93,14 @@ impl Map {
     }
 
     fn draw(&self, view: &View) -> Drawing {
-        let weights = self.weights.refocused(view.focus);
-        render(&self.graph, &self.world, &weights, view, None)
+        let world = World {
+            graph: &self.graph,
+            layout: &self.world,
+            facts: &Facts::default(),
+            weights: &self.weights.refocused(&self.graph, view.focus),
+            public: &Public::default(),
+        };
+        render(&world, view, None)
     }
 }
 

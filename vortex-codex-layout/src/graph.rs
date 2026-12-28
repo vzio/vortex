@@ -883,6 +883,17 @@ impl Ancestry {
         self.parent[id.index()]
     }
 
+    /// Whether `id` is `ancestor` or under it.
+    pub(crate) fn contains(&self, ancestor: NodeId, mut id: NodeId) -> bool {
+        while self.depth[id.index()] > self.depth[ancestor.index()] {
+            match self.parent(id) {
+                Some(up) => id = up,
+                None => return false,
+            }
+        }
+        id == ancestor
+    }
+
     /// Walks up from `a` and from `b` to their nearest common ancestor (not included), calling
     /// `visit` with each node on the way and whether it is on `a`'s side.
     pub(crate) fn up_to_common(

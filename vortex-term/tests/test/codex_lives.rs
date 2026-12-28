@@ -130,7 +130,7 @@ fn server(root: &Path, without: Option<&str>) -> Script {
     script
 }
 
-async fn fixture(without: Option<&'static str>) -> Fixture {
+pub(super) async fn fixture(without: Option<&'static str>) -> Fixture {
     let script = move |root: &Path| server(root, without);
     let at = Position::new(1, 12);
     Fixture::start(&FILES, Some(&script), "src/transport.rs", at).await
@@ -141,7 +141,7 @@ fn screen(app: &Application) -> String {
 }
 
 /// Whether the page has the part with so many rows.
-fn has(app: &Application, part: LifePart, count: usize) -> bool {
+pub(super) fn has(app: &Application, part: LifePart, count: usize) -> bool {
     let index = codex_of(app).and_then(Codex::index);
     let sections = index.and_then(Index::middle).map(|list| &list.sections);
     let of_part = |section: &&Section| section.kind == SectionKind::Life(part);
@@ -163,7 +163,7 @@ async fn go_to_page(fixture: &mut Fixture) {
     fixture.keys("l").await;
 }
 
-async fn open_page(fixture: &mut Fixture) {
+pub(super) async fn open_page(fixture: &mut Fixture) {
     go_to_page(fixture).await;
     until(fixture, "its keepers", |app| {
         let done = !screen(app).contains("asking");

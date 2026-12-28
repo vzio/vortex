@@ -210,8 +210,9 @@ async fn a_repository_of_16000_folders_opens_and_answers_at_once() -> anyhow::Re
     assert!(!header.contains("scanning"), "{header}");
     eprintln!("first frame with the map: {first:?}");
 
-    // keys: the help, out of the help, moves in the Index (down, into an item, back up)
-    for keys in ["?", "<esc>", "j", "l", "h"] {
+    // keys: the help, out of the help, moves in the Index (down, into an item, back up), the
+    // Atlas (`e`) with a zoom and the tree lines, and the Index again
+    for keys in ["?", "<esc>", "j", "l", "h", "e", "+", "-", "t", "t", "e"] {
         let took = timed(&mut harness, keys).await;
         eprintln!("key {keys:?}: {took:?}");
         assert!(took < KEY, "{keys:?} took {took:?} (budget {KEY:?})");

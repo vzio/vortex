@@ -13,7 +13,8 @@
 //!   drops what the file said (its symbols, its edges out), asked for again when shown.
 //! - **The graph** is made again from the model when updates arrived, at most
 //!   every [`REBUILD`] while answers stream in, in the background (the screen draws the last
-//!   map meanwhile, so nothing Codex does blocks the editor).
+//!   map meanwhile, so nothing Codex does blocks the editor). The Atlas's layout is made from it
+//!   only while the Atlas is on the screen ([`mod@atlas`]).
 //! - **Wants per screen**: the Index and the Folio each say what they want asked
 //!   ([`Session::want`]); the task gets one plan for both, the Folio's items' imports first.
 //!   A screen whose lease drops takes its wants with it.
@@ -37,6 +38,7 @@ use vortex_view::Editor;
 use super::gather::{life::Told, Gather, Job, Message, Plan};
 
 mod aside;
+pub mod atlas;
 pub mod available;
 pub mod does;
 pub mod early;
@@ -120,13 +122,17 @@ pub struct Session {
     pub root: PathBuf,
     /// `None` until the first scan is done.
     pub model: Option<Model>,
-    pub map: Option<Map>,
+    pub map: Option<Arc<Map>>,
     /// Counts the rebuilds of the map: drawings made from an older one are stale.
     pub version: u64,
     sender: mpsc::UnboundedSender<Message>,
     messages: mpsc::UnboundedReceiver<Message>,
     task: Option<Task>,
     leases: usize,
+    /// Those of Codex screens.
+    codexes: usize,
+    /// What the Atlas is drawn from, once it is opened.
+    pub atlas: atlas::Atlas,
     /// What arrived and isn't in the map yet.
     dirty: bool,
     /// A map being made in the background (it arrives as [`Message::Built`]).
@@ -207,7 +213,7 @@ pub struct Session {
     pub folio_docs: Option<std::sync::Arc<crate::folios::scan::Documents>>,
 }
 
-/// Who wants something asked: the Index of a Codex screen, the Folio, or
+/// Who wants something asked: the Index (or the Atlas) of a Codex screen, the Folio, or
 /// `:folio-repin` for a document's diagrams.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
@@ -239,6 +245,12 @@ impl Drop for Lease {
         if let Some(session) = session.as_mut() {
             session.drop_wants(self.owner);
             session.leases = session.leases.saturating_sub(1);
+            if self.owner == Owner::Index {
+                session.codexes = session.codexes.saturating_sub(1);
+                if session.codexes == 0 {
+                    session.atlas.let_go();
+                }
+            }
             if session.leases == 0 {
                 session.stop();
             }
@@ -262,6 +274,7 @@ pub fn acquire_for(editor: &Editor, root: &Path, owner: Owner) -> Lease {
         }
         let session = cell.as_mut().expect("just made");
         session.leases += 1;
+        session.codexes += usize::from(owner == Owner::Index);
         if session.task.is_none() {
             session.start(editor);
         }
@@ -406,6 +419,8 @@ impl Session {
             messages,
             task: None,
             leases: 0,
+            codexes: 0,
+            atlas: Default::default(),
             dirty: false,
             building: false,
             gap: REBUILD,
@@ -925,12 +940,16 @@ impl Session {
                         self.dirty = true;
                     }
                 }
+                Message::Atlas(made) => {
+                    self.atlas.take(made, self.model.as_ref(), self.version);
+                }
                 Message::Built(map) => {
                     if self.map.is_none() {
                         self.ask_attributes();
                     }
-                    self.map = Some(*map);
+                    self.map = Some(Arc::from(map));
                     self.version += 1;
+                    self.atlas.has_aged();
                     self.building = false;
                     self.built = Instant::now();
                 }

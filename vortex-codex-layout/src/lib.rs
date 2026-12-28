@@ -10,7 +10,8 @@
 //! - [`cycles`]: the import cycles between files.
 //! - [`index`]: the Index, the rows of what is below a folder, a file or a symbol, by weight.
 //! - [`standing`]: how much each node weighs, and what stands aside.
-//! - [`map`]: the map of the Archive: a card per folder and file, at places that never move.
+//! - [`map`]: the Atlas, and the map of the Archive: a card per folder, file and symbol, at places
+//!   that never move.
 //! - [`facts`]: the links of each node, counted, and its info line.
 //! - [`text`]: how things are named, counted and cut.
 //! - [`block`]: a Folio diagram as text, the body of a ```` ```codex ```` block in a Folio
@@ -33,8 +34,8 @@ pub mod text;
 
 pub use facts::{describe, Facts};
 pub use graph::{Edge, EdgeKind, Graph, Kind, Node, NodeId, Offered, SymbolKind, Unasked};
-pub use map::cards::{Card, Form, Placement};
-pub use map::layout::{layout, Layout, Point};
+pub use map::cards::{Card, Form, Placement, Public, World};
+pub use map::layout::{has_place, layout, layout_while, shape, Layout, Point};
 pub use map::navigate::{nearest, next_group};
 pub use map::render::{render, Canvas, Cell, Class, Drawing, View};
 pub use map::zoom::{Camera, Weights};

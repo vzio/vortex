@@ -361,7 +361,7 @@ mode](../guide/markdown/render-mode.md).
 
 | Scope | What it styles | Falls back to |
 | --- | --- | --- |
-| `markup.heading` | Headings, and the focused card on the Archive's map | |
+| `markup.heading` | Headings, and the focused item in the Atlas | |
 | `markup.heading.marker` | The `#` of a heading | |
 | `markup.heading.1` | Headings of level 1 | |
 | `markup.heading.2` | Headings of level 2 | |
@@ -498,7 +498,7 @@ unsaved changes with `diff.plus`, `diff.delta` and `warning`.
 | `ui.virtual` | All text that Vortex adds, by the general rule | |
 | `ui.virtual.ruler` | Rulers. With no such scope, a red background | |
 | `ui.virtual.whitespace` | [Visible whitespace](../guide/whitespace.md) | |
-| `ui.virtual.indent-guide` | Indent guides, and lines on the Archive's map | † `ui.virtual.whitespace` |
+| `ui.virtual.indent-guide` | Indent guides, and lines in the Atlas | † `ui.virtual.whitespace` |
 | `ui.virtual.wrap` | The mark of a [wrapped line](../guide/soft-wrap.md) | |
 | `ui.virtual.jump-label` | [Jump labels](../guide/moving.md) | |
 | `ui.virtual.inlay-hint` | Inlay hints | |
@@ -656,7 +656,7 @@ the foreground of the others.
 | --- | --- | --- |
 | `ui.codex.cursor` | The cursor, by its background | `ui.selection`; reversed where that has no background |
 | `ui.codex.relation` | Lines of imports and calls | `keyword` |
-| `ui.codex.tint.1` | The tint of a top folder on the [Archive](../guide/codex/archive.md#the-map)'s map; the six are used in turn | `type` |
+| `ui.codex.tint.1` | The tint of a top folder; the six are used in turn | `type` |
 | `ui.codex.tint.2` | The second tint | `string` |
 | `ui.codex.tint.3` | The third | `function` |
 | `ui.codex.tint.4` | The fourth | `constant` |

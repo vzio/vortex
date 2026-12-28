@@ -43,7 +43,9 @@ mod test {
     mod change_lists_live;
     mod codex;
     mod codex_animation_settings;
+    mod codex_animations;
     mod codex_aside;
+    mod codex_atlas;
     mod codex_available;
     mod codex_beside;
     mod codex_bibliography;

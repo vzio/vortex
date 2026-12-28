@@ -35,7 +35,7 @@ uses no network.
 | Key or command | Where it opens |
 | --- | --- |
 | `:archive` | At HEAD |
-| `a` in the [Index](the-index.md) | At HEAD, with the map on the file or folder under the cursor |
+| `a` in the [Index](the-index.md) or the [Atlas](atlas.md) | At HEAD, with the map on the file or folder under the cursor |
 | `ga`, after leaving the Archive | At the commit where you left it, without playing |
 
 The Archive covers the window.

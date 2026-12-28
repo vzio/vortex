@@ -1,0 +1,49 @@
+focus  | scale 165.50 | 35 cards (24 covered, 14 hidden)
+
+
+
+
+
+
+                                                                     ╭───────────────────╮
+                                                                     │ vortex-core/      │
+                                                                     │ 2 folders, 1 file │
+                                                                     │ 18.9k loc         │
+                                                                     │ src/ 18.7k        │    ■ vortex-event/ - 1 file
+                                                              ■      │ tests/ 193        │              ╱╌
+                                                               ╌╲    ╰───────────────────╯    ■ vortex-dap/ - 1 file
+                                                    ■■╲          ╲■            ╎                    ╱╌╱╌
+                                                       ╌╲         ╲            ╎      ■ vortex-codex-layout/ - 1 file
+                                                         ╭───────────────────╮ ╎                ╱╌╱╌
+                                  ╭────────────────────╮ │ vortex-view/      │ ╲              ╱╌╱╌
+                                  │ vortex-tui/        │ │ 3 folders, 1 file │  ╎            ╱╱╌
+                                  │ 2 folders, 2 files │ ╰───────────────────╯  ╎          ╱╱╌
+                                  │ 6548 loc           │           ╌╲ ╌╲ ╲      ╎        ╱╱╌
+                                  │ src/ 5221          │           ┏━━━━━━━━━━━━━━━━━━━━━━━━┓           ╭────────────────────╮
+                                  ╰────────────────────╯╌╌╌╌╌╌╲    ┃ vortex                 ┃           │ vortex-term/       │
+                                                               ╌╌╌╌┃ 21 folders, 24 files   ┃           │ 3 folders, 2 files │
+                         ╭───────────────────╮                     ┃ 224.6k loc             ┃           │ 132.1k loc         │ ╭────────╮  ■╌╌╌╌╲
+                         │ vortex-vcs/       │                     ┃ vortex-term/ 132.1k    ┃╌╌╌╌╌╌╌╌╌╌╌│ src/ 81.6k         │╌│ tests/ │╌╌■╌■ test/ - 48 files
+                         │ 2 folders, 1 file │ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┃ vortex-view/ 27.5k     ┃           │ tests/ 50.3k       │ ╰────────╯
+                         │ 8424 loc          │╱                 ■ ╌┃ vortex-core/ 18.9k     ┃   ■       │ benches/ 135       │
+                         │ src/ 8370         │                ╌■╌╱ ┃ vortex-lsp-types/ 8495 ┃       ■■  │ build.rs 9         │
+                         │ benches/ 54       │             ╌╌╱     ┗━━━━━━━━━━━━━━━━━━━━━━━━┛           ╰────────────────────╯
+                         ╰───────────────────╯           ■╱      ╌╌╱           ╎╎ ╎      ╲╌   ■
+                                                              ╌╌╱             ╱ ╎  ╲       ╲╌   ╭────────╮
+                                             ■             ╌╌╱                ╎ ╎  ╎        ■╲╌ │ ui/    │     ■ debug/ - 16 files
+                                            ■  ╭─────────────╮                ■ ╎  ╎           ╲╰────────╯
+                                               │ vortex-lsp/ │                  ╎   ╲            ╲╌        ■ markdown_view/ - 5 files
+                                               ╰─────────────╯    ■ vortex-lsp-types/ - 3 files    ╲╌
+                                                                                     ╲            ╭────────╮
+                                                                                ╭───────────╮     │ xtask/ │
+                                                                                │ tests/    │     ╰────────╯
+                                                                                │ 2 folders │
+                                                                                │ 2176 loc  │
+                                                                                ╰───────────╯
+
+
+
+
+
+
+
