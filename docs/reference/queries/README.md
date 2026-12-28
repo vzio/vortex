@@ -15,6 +15,7 @@ language](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/index.
 | `indents.scm` | The indentation of new lines | [Indents](indents.md) |
 | `textobjects.scm` | Functions, arguments and the like as text objects and motions | [Text objects](text-objects.md) |
 | `tags.scm` | Symbols without a language server | [Tags](tags.md) |
+| `lives.scm` | What is done with types and values, for Codex | [Lives](lives.md) |
 | `rainbows.scm` | A colour for each depth of brackets | [Rainbow brackets](rainbow-brackets.md) |
 
 ## Where they are

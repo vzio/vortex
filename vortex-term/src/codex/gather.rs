@@ -39,6 +39,7 @@ use vortex_lsp::{
 
 use super::session::early::LOADING;
 
+pub mod life;
 mod named;
 
 /// One thing to ask.
@@ -90,6 +91,16 @@ pub enum Job {
         told: Vec<(PathBuf, u32)>,
         server: Option<usize>,
     },
+    /// The life of the type, the field or the variable whose name is at `at` ([`life`]).
+    Life {
+        file: PathBuf,
+        generation: u64,
+        at: (u32, u32),
+        /// Its symbol path.
+        name: String,
+        is_type: bool,
+        server: Option<usize>,
+    },
 }
 
 impl Job {
@@ -101,7 +112,8 @@ impl Job {
             | Job::Imports { file, .. }
             | Job::Callers { file, .. }
             | Job::Related { file, .. }
-            | Job::Named { file, .. } => file,
+            | Job::Named { file, .. }
+            | Job::Life { file, .. } => file,
         }
     }
 
@@ -113,7 +125,8 @@ impl Job {
             | Job::Imports { generation, .. }
             | Job::Callers { generation, .. }
             | Job::Related { generation, .. }
-            | Job::Named { generation, .. } => *generation,
+            | Job::Named { generation, .. }
+            | Job::Life { generation, .. } => *generation,
         }
     }
 
@@ -124,7 +137,9 @@ impl Job {
             | Job::Calls { server, .. }
             | Job::Callers { server, .. }
             | Job::Related { server, .. } => Some(*server),
-            Job::Symbols { server, .. } | Job::Named { server, .. } => *server,
+            Job::Symbols { server, .. } | Job::Named { server, .. } | Job::Life { server, .. } => {
+                *server
+            }
         }
     }
 
@@ -133,6 +148,7 @@ impl Job {
         matches!(
             self,
             Job::Named { .. }
+                | Job::Life { .. }
                 | Job::Related {
                     relation: Relation::References,
                     ..
@@ -158,8 +174,13 @@ pub struct Plan {
     pub servers: Vec<Arc<Client>>,
     /// The texts of the buffers open in the editor, by path.
     pub texts: HashMap<PathBuf, Rope>,
-    /// The files a [`Job::Named`] looks in: those of its function's server (or language).
+    /// The files a [`Job::Named`] or a [`Job::Life`] looks in: those of its symbol's server (or
+    /// language).
     pub files: Arc<[PathBuf]>,
+    /// Those of them that are tests, examples or generated.
+    pub aside: Arc<HashSet<PathBuf>>,
+    /// The names that more than one type of the repository has.
+    pub twins: Arc<HashSet<Box<str>>>,
     /// The files whose imports are answered, of the files whose imports a server can answer:
     /// the plan holds only the next few (see [`super::session::IMPORTS_AHEAD`]).
     pub imports: (usize, usize),
@@ -195,6 +216,13 @@ pub enum Message {
         found: vortex_codex::scan::Found,
     },
     Update(Update),
+    /// What is told of the life of what is named at `at`.
+    Life {
+        file: PathBuf,
+        generation: u64,
+        at: (u32, u32),
+        told: life::Told,
+    },
     /// The server that answers next about this file hasn't loaded the workspace (see
     /// [`super::session::early`]).
     Early(PathBuf, Arc<Settling>),
@@ -229,6 +257,8 @@ pub struct Gather {
     pub sender: UnboundedSender<Message>,
     /// The packages' folders looked at, for the names of dependencies.
     pub folders: asks::Folders,
+    /// The files read for the lives of types.
+    pub files: life::Files,
 }
 
 impl Gather {
@@ -400,6 +430,7 @@ impl Gather {
             Job::Callers { function, .. } => (function, Asked::Callers),
             Job::Related { path, relation, .. } => (path, Asked::Related(*relation)),
             Job::Named { name, .. } => (name, Asked::Related(Relation::Named)),
+            Job::Life { name, .. } => (name, Asked::Related(Relation::Life)),
         };
         self.send(Message::Update(Update::Unanswered {
             file: job.file().to_path_buf(),
@@ -617,7 +648,7 @@ impl Gather {
                         return Some(());
                     }
                     // (a job of its own)
-                    Relation::Named => return None,
+                    Relation::Named | Relation::Life => return None,
                 };
                 let (places, outside, error) = match answer {
                     Ok(locations) => {
@@ -643,6 +674,7 @@ impl Gather {
                 );
             }
             Job::Named { .. } => return self.named(job, plan, attempt).await,
+            Job::Life { .. } => return self.life(job, plan, attempt).await,
         }
         Some(())
     }

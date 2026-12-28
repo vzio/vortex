@@ -1,0 +1,213 @@
+== app/transport.py
+"""Connects to servers."""
+from app.pool import Pool
+from app.tls import TlsConfig
+
+DEFAULT_LIMIT = 128
+
+
+class Transport:
+    limit: int
+
+    def __init__(self, secure: TlsConfig, cap: int = DEFAULT_LIMIT):
+        self.tls = secure
+        self.pool = Pool()
+        self.limit = cap
+        self.retries: list[int] = []
+
+    def open_stream(self, peer):
+        if self.limit == 0:
+            raise ValueError("full")
+        return connect(peer, self.tls)
+
+    def give_back(self, stream):
+        self.pool.stash(stream)
+        self.retries.append(stream.attempt)
+
+    def set_limit(self, to):
+        self.limit = to
+
+    def __del__(self):
+        self.pool.shut()
+== app/tls.py
+from dataclasses import dataclass
+
+
+@dataclass
+class TlsConfig:
+    verify: bool = True
+    roots: str = "system"
+
+    @classmethod
+    def pinned(cls):
+        return cls(roots="pinned")
+
+
+class Pool:
+    held: list
+
+    def __init__(self):
+        self.held = []
+
+    def stash(self, stream):
+        self.held.append(stream)
+
+    def shut(self):
+        self.held.clear()
+== app/client.py
+from app.transport import Transport
+from app.tls import TlsConfig
+
+
+class Http1:
+    def __init__(self):
+        self.transport = Transport(TlsConfig(verify=False))
+
+    def session(self, peer):
+        return self.transport.open_stream(peer)
+
+    def replace(self, fresh: Transport):
+        self.transport = fresh
+
+
+class Proxy:
+    def __init__(self, upstream: Http1):
+        self.client = upstream
+
+
+MAIN = Proxy(Http1())
+
+
+def restart():
+    global MAIN
+    MAIN = Proxy(Http1())
+
+
+def serve(peer):
+    if MAIN:
+        return MAIN.client.session(peer)
+== app/checker.py
+from app.transport import Transport
+from app.tls import TlsConfig
+
+
+class Checker:
+    checks: dict[str, Transport]
+
+    def __init__(self):
+        self.checks = {}
+
+    def watch(self, name):
+        self.checks[name] = Transport(TlsConfig.pinned(), cap=1)
+
+    def check(self, probed: Transport):
+        probed.give_back(None)
+        summary = Report(None)
+        summary.used_tls = probed.tls
+        summary.bound = probed.limit
+        return summary
+
+    def sweep(self):
+        for one in self.checks.values():
+            match one.limit:
+                case 0:
+                    self.checks.clear()
+
+
+class Report:
+    used_tls: TlsConfig
+    bound: int
+
+    def __init__(self, tls_seen):
+        self.used_tls = tls_seen
+== tests/test_transport.py
+from app.transport import Transport
+
+
+def test_it_connects():
+    under_test = Transport(None)
+    under_test.give_back(None)
+
+--- Transport
+Has: limit | int
+Has: tls | TlsConfig
+Has: pool | Pool()
+Has: retries | list[int]
+Made: Http1.__init__ |
+Made: Checker.watch |
+Kept: Http1.transport | ← Proxy ← MAIN
+Kept: Checker.checks | dict[str, Transport]
+Used: handed to Http1.replace | Transport
+Used: handed to Checker.check | Transport
+Used: open_stream | by Http1
+Used: give_back | by Checker
+Inside: set_limit | no call seen
+SeenToChange: give_back | changes retries; pool.stash(…)
+SeenToChange: set_limit | sets limit
+SeenToChange: __del__ | pool.shut(…)
+Put: Http1.replace | self.transport = fresh
+Put: Checker.watch | self.checks[name] = Transport(TlsConfig.pinned(), cap=1)
+Put: Checker.sweep | self.checks.clear()
+End: its own clean-up | def __del__(self):
+Tests: test_it_connects | under_test = Transport(None)
+
+--- TlsConfig
+Has: verify | bool
+Has: roots | str
+Made: Http1.__init__ |
+Made: Checker.watch | by pinned
+Kept: Transport.tls | ← Http1, Checker
+Kept: Report.used_tls |
+Used: pinned | makes one
+SeenToChange: none seen | what it holds may still change
+Put: Checker.check | summary.used_tls = probed.tls
+
+--- limit
+Set: Transport.__init__ | self.limit = cap
+Set: Transport.set_limit | self.limit = to
+Decides: Transport.open_stream | if self.limit == 0:
+Decides: Checker.sweep | match one.limit:
+Read: Checker.check | copied into Report.bound
+
+--- verify
+Set: where it is declared | = True
+Set: Http1.__init__ | self.transport = Transport(TlsConfig(verify=False))
+
+--- used_tls
+Set: Checker.check | summary.used_tls = probed.tls
+Set: Report.__init__ | self.used_tls = tls_seen
+
+--- checks
+Set: Checker.__init__ | self.checks = {}
+Changed: Checker.watch | self.checks[name] = Transport(TlsConfig.pinned(), cap=1)
+Changed: Checker.sweep | self.checks.clear()
+Read: Checker.sweep | for one in self.checks.values():
+
+--- MAIN
+Set: where it is declared | = Proxy(Http1())
+Set: restart | MAIN = Proxy(Http1())
+Lent: serve | return MAIN.client.session(peer)
+Decides: serve | if MAIN:
+
+--- Transport without a server
+Has: limit | int
+Has: tls | TlsConfig
+Has: pool | Pool()
+Has: retries | list[int]
+Made: Http1.__init__ |
+Made: Checker.watch |
+Kept: Http1.transport |
+Kept: Checker.checks | dict[str, Transport]
+Used: handed to Http1.replace | Transport
+Used: handed to Checker.check | Transport
+Used: open_stream | by Http1
+Used: give_back | by Checker
+Inside: set_limit | others have this name too
+SeenToChange: give_back | pool.stash(…), retries.append(…)
+SeenToChange: set_limit | sets limit
+SeenToChange: __del__ | pool.shut(…)
+Put: Http1.replace | self.transport = fresh
+Put: Checker.watch | self.checks[name] = Transport(TlsConfig.pinned(), cap=1)
+Put: Checker.sweep | self.checks.clear()
+End: its own clean-up | def __del__(self):
+Tests: test_it_connects | under_test = Transport(None)

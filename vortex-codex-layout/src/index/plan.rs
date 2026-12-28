@@ -88,6 +88,14 @@ fn entries_of(sections: &[Section], notes: &[Option<String>]) -> Vec<Entry> {
         match section.heading() {
             // (one row, of the section over it)
             Some(_) if section.kind == SectionKind::Named && section.items.is_empty() => {}
+            // (closed: its row says what is in it)
+            Some("") => {
+                if !entries.is_empty() && !std::mem::replace(&mut short, true) {
+                    entries.push(Entry::Blank);
+                }
+                entries.extend((0..section.len()).map(|index| Entry::Item(at, index)));
+                continue;
+            }
             Some(_) => {
                 if !entries.is_empty() && !(empty && short) {
                     entries.push(Entry::Blank);
@@ -141,6 +149,18 @@ pub(super) fn draft(
             None => *section = Section::new(SectionKind::Named, Vec::new()),
         }
     }
+    if let Some(life) = view.life.as_ref().filter(|_| view.focus == id) {
+        use SectionKind::{Callees, Callers, Members, References, TypeDefinition};
+        let told = [Members, Callers, Callees, References];
+        if let Some((_, own)) = &view.field {
+            sections.clone_from(own);
+        } else if graph.node(id).kind == Kind::Type {
+            // (that of a field, which the graph has as the type's own)
+            sections.retain(|section| section.kind != TypeDefinition);
+        }
+        sections.retain(|section| !told.contains(&section.kind) && !section.is_empty());
+        sections.splice(0..0, life.iter().cloned());
+    }
     let texts = view.texts.iter().filter(|(node, _)| *node == id);
     sections.extend(texts.map(|(_, section)| section.clone()));
     if !view.in_folios.is_empty() {
@@ -169,6 +189,7 @@ pub(super) fn draft(
             .iter()
             .any(|section| section.kind == SectionKind::Symbols);
     let note = (sections.is_empty() || data_file).then(|| sections::nothing_below(graph, id));
+    let note = view.note.clone().or(note);
     Draft {
         entries: entries_of(&sections, &notes),
         marked: None,

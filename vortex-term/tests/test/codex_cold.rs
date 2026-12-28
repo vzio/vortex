@@ -215,7 +215,7 @@ async fn what_a_server_did_not_find_while_it_loads_is_asked_again() {
 
 const MANY: usize = 150;
 
-/// `Many` has [`MANY`] methods, each called by `user`.
+/// `Many` has [`MANY`] methods, each called by `user`; in a language whose types have no life told.
 fn many_script(root: &Path) -> Script {
     let mut script = Script::new()
         .capabilities(json!({"documentSymbolProvider": true, "callHierarchyProvider": true}));
@@ -230,29 +230,29 @@ fn many_script(root: &Path) -> Script {
             (line, 11, to),
             json!([]),
         ));
-        let item = Fixture::item(root, "src/many.rs", &name, line, 11, to);
-        script = script.call_item("src/many.rs", line, item);
+        let item = Fixture::item(root, "src/many.lua", &name, line, 11, to);
+        script = script.call_item("src/many.lua", line, item);
     }
     let last = MANY as u32 + 1;
     script.document_symbols_closed(
-        "src/many.rs",
+        "src/many.lua",
         json!([symbol("Many", 23, (0, last), (0, 9, 13), json!(methods))]),
     )
 }
 
 async fn many() -> Fixture {
-    let mut text = "pub trait Many {\n".to_string();
+    let mut text = "local   Many = {\n".to_string();
     for i in 0..MANY {
-        text.push_str(&format!("    pub fn m{i}() {{}}\n"));
+        text.push_str(&format!("    pub fn m{i} = 0,\n"));
     }
     text.push_str("}\n");
     Fixture::start(
         &[
-            ("src/many.rs", &text),
-            ("src/other.rs", "pub fn other() {}\n"),
+            ("src/many.lua", &text),
+            ("src/other.lua", "function other() end\n"),
         ],
         Some(&many_script),
-        "src/other.rs",
+        "src/other.lua",
         Position::new(0, 0),
     )
     .await
@@ -262,7 +262,7 @@ async fn many() -> Fixture {
 fn answered(app: &Application) -> usize {
     vortex_term::codex::session::with(&app.editor, |session| {
         let model = session.model.as_ref()?;
-        let file = model.file(&model.root.join("src/many.rs"))?;
+        let file = model.file(&model.root.join("src/many.lua"))?;
         let symbols = model.symbols(file);
         Some(
             symbols
@@ -286,9 +286,9 @@ fn round(app: &Application) -> Option<u64> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_type_with_many_methods_is_asked_to_the_end_and_again_after_an_edit() {
     let mut fixture = many().await;
-    open_codex(&mut fixture, "src/many.rs").await;
+    open_codex(&mut fixture, "src/many.lua").await;
     until(&mut fixture, "on the type", |app| {
-        cursor_is(app, "src/many.rs > Many")
+        cursor_is(app, "src/many.lua > Many")
     })
     .await;
     into(&mut fixture).await;

@@ -1,0 +1,139 @@
+== src/link.zig
+const std = @import("std");
+
+/// A link to one peer.
+pub const Link = struct {
+    peer: []const u8,
+    window: u32 = 64,
+    used: u32,
+    backlog: std.ArrayList(u32),
+
+    pub fn init(host: []const u8) Link {
+        return .{ .peer = host, .used = 0, .backlog = .empty };
+    }
+
+    pub fn send(self: *Link, gpa: std.mem.Allocator, bytes: u32) !void {
+        if (self.used + bytes > self.window) return;
+        self.used += bytes;
+        try self.backlog.append(gpa, bytes);
+    }
+
+    pub fn throttle(self: *Link, rate: u32) void {
+        self.window = rate;
+    }
+};
+== src/hub.zig
+const std = @import("std");
+const Link = @import("link.zig").Link;
+
+pub const Hub = struct {
+    routes: std.StringHashMap(*Link),
+    standby: ?Link = null,
+    quota: u32,
+
+    pub fn attach(self: *Hub, gpa: std.mem.Allocator, name: []const u8) !void {
+        const made = try gpa.create(Link);
+        made.* = Link.init(name);
+        try self.routes.put(name, made);
+    }
+
+    pub fn promote(self: *Hub, next: Link) void {
+        self.standby = next;
+        self.quota = next.window;
+    }
+
+    pub fn flush(self: *Hub, gpa: std.mem.Allocator) void {
+        if (self.standby) |*spare| {
+            spare.send(gpa, 1) catch {};
+        }
+    }
+};
+== src/app.zig
+const Link = @import("link.zig").Link;
+const Hub = @import("hub.zig").Hub;
+
+const App = struct {
+    hub: Hub,
+    control: Link,
+};
+
+var instance: ?App = null;
+
+pub fn boot() void {
+    const control_link: Link = .{ .peer = "ctl", .window = 8, .used = 0, .backlog = .empty };
+    instance = App{ .hub = undefined, .control = control_link };
+}
+== tests/link_test.zig
+const Link = @import("../src/link.zig").Link;
+
+test "sends" {
+    var sample = Link.init("x");
+    try sample.send(undefined, 1);
+}
+
+--- Link
+Has: peer | []const u8
+Has: window | u32
+Has: used | u32
+Has: backlog | std.ArrayList(u32)
+Made: Hub.attach |
+Made: boot |
+Made: Hub.attach | by init
+Kept: Hub.routes | std.StringHashMap(*Link)  ← App ← instance
+Kept: Hub.standby | ?Link  ← App ← instance
+Kept: App.control | ← instance
+Used: handed to Hub.promote | Link
+Used: init | makes one
+Used: send | by Hub
+Inside: throttle | no call seen
+SeenToChange: send | changes used, backlog
+SeenToChange: throttle | sets window
+Put: Hub.attach | try self.routes.put(name, made);
+Put: Hub.promote | self.standby = next;
+Tests: sends | var sample = Link.init("x");
+
+--- window
+Set: where it is declared | = 64
+Set: Link.throttle | self.window = rate;
+Set: boot | const control_link: Link = .{ .peer = "ctl", .window = 8, .used = 0, .backlog = .empty };
+Decides: Link.send | if (self.used + bytes > self.window) return;
+Read: Hub.promote | copied into Hub.quota
+
+--- Hub
+Has: routes | std.StringHashMap(*Link)
+Has: standby | ?Link
+Has: quota | u32
+Kept: App.hub | ← instance
+Inside: attach | no call seen
+Inside: promote | no call seen
+Inside: flush | no call seen
+SeenToChange: attach | changes routes
+SeenToChange: promote | sets standby, quota
+
+--- instance
+Set: boot | instance = App{ .hub = undefined, .control = control_link };
+
+--- backlog
+Set: Link.init | return .{ .peer = host, .used = 0, .backlog = .empty };
+Set: boot | const control_link: Link = .{ .peer = "ctl", .window = 8, .used = 0, .backlog = .empty };
+Changed: Link.send | try self.backlog.append(gpa, bytes);
+
+--- Link without a server
+Has: peer | []const u8
+Has: window | u32
+Has: used | u32
+Has: backlog | std.ArrayList(u32)
+Made: Hub.attach |
+Made: Hub.attach | by init
+Made: boot |
+Kept: Hub.routes | std.StringHashMap(*Link)
+Kept: Hub.standby | ?Link
+Kept: App.control |
+Used: handed to Hub.promote | Link
+Used: init | makes one
+Used: send | by Hub
+Inside: throttle | others have this name too
+SeenToChange: send | changes used; backlog.append(…)
+SeenToChange: throttle | sets window
+Put: Hub.attach | try self.routes.put(name, made);
+Put: Hub.promote | self.standby = next;

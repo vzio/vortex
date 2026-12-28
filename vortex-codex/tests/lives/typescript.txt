@@ -1,0 +1,332 @@
+Transport < Sender
+Actor < Stage
+
+== src/transport.ts
+import { Pool } from "./pool";
+
+/** What a Transport can do. */
+export interface Sender {
+  openStream(peer: string): Promise<Stream>;
+}
+
+export interface Options {
+  ceiling: number;
+  secure?: boolean;
+}
+
+export class Transport implements Sender {
+  private pool: Pool<Stream> = new Pool<Stream>();
+  private preferred: string[] = [];
+  private limit: number;
+  @Column("open_count") opened = 0;
+
+  constructor(options?: Options, private readonly label: string = "main") {
+    this.limit = options ? options.ceiling : 128;
+  }
+
+  async openStream(peer: string): Promise<Stream> {
+    if (this.limit === 0) {
+      throw new Error(`full: ${this.label}`);
+    }
+    this.opened++;
+    this.preferred.push(peer);
+    return connect(peer, this.limit);
+  }
+
+  giveBack(stream: Stream): void {
+    this.pool.put(stream);
+  }
+
+  setLimit(next: number): void {
+    this.limit = next;
+  }
+
+  static create(): Transport {
+    return new Transport({ ceiling: 8 });
+  }
+}
+== src/v1.ts
+import { Options, Sender, Transport } from "./transport";
+
+export class Http1 {
+  constructor(private transport: Transport = Transport.create()) {}
+
+  async session(peer: string): Promise<Session> {
+    const stream = await this.transport.openStream(peer);
+    return new Session(stream);
+  }
+
+  swapTransport(other: Transport): void {
+    this.transport = other;
+  }
+}
+
+export class Relay {
+  upstream?: Sender;
+  fallback: Options = { ceiling: 4 };
+}
+== src/gateway.ts
+import { Http1 } from "./v1";
+import { Transport } from "./transport";
+
+export class Gateway {
+  client: Http1 = new Http1(new Transport());
+  checks = new Map<string, Transport>();
+  spare: Transport | null = null;
+
+  check(name: string, probe: Transport): void {
+    probe.giveBack(emptyStream());
+    this.checks.set(name, probe);
+    for (const [key, entry] of this.checks) {
+      report(key, entry);
+    }
+  }
+}
+
+export const MAIN = new Gateway();
+export const REPORT = "select open_count from transports";
+== src/panel.tsx
+import { Component } from "react";
+import { Transport } from "./transport";
+
+export class Badge extends Component<{ link: Transport }> {
+  render() {
+    return <span>{this.props.link.opened > 0 ? "busy" : "idle"}</span>;
+  }
+}
+
+export function panel(transport: Transport) {
+  return <Badge link={transport} />;
+}
+== src/request.ts
+export class Request2 {
+  #seen = 0;
+  #tries: Record<string, Attempt> = {};
+
+  get last(): Attempt {
+    return (this.#tries["last"] ??= new Attempt(this.#seen));
+  }
+
+  ask(name: string): string;
+  ask(name: string, again: boolean): string;
+  ask(name: string, again?: boolean): string {
+    this.#seen++;
+    this.#note(name);
+    return name;
+  }
+
+  #note(name: string): void {
+    const attempt = new Attempt(this.#seen);
+    this.#tries[name] = attempt;
+  }
+}
+
+export class Attempt {
+  constructor(public at: number) {}
+}
+
+export const asking = (request: Request2) => async () => {
+  request.ask("a");
+  use(request.last.at);
+};
+
+export type Settings = {
+  retries: number;
+  name?: string;
+};
+
+export const settle = (settings: Settings) => settings.retries > 0 && settings.name;
+== tests/transport.test.ts
+import { Transport } from "../src/transport";
+
+describe("transport", () => {
+  it("opens", async () => {
+    const subject = Transport.create();
+    subject.setLimit(1);
+  });
+});
+
+== src/router.ts
+export class Router {
+  #depth = 0;
+
+  #copy(): Router {
+    const copy = new Router();
+    copy.#depth = this.#depth;
+    return copy;
+  }
+
+  nested(): string {
+    const inner = this.#copy();
+    return inner.titled();
+  }
+
+  titled = (): string => `router ${this.#depth}`;
+}
+
+== src/stage.ts
+export interface Stage {
+  perform(): void;
+}
+
+export class Actor implements Stage {
+  lines = 0;
+
+  perform(): void {
+    this.lines += 1;
+  }
+}
+
+export class Show {
+  later?: () => void;
+
+  constructor(private stage: Stage) {}
+
+  open(): void {
+    this.stage.perform();
+    this.later = this.stage.perform;
+  }
+}
+
+--- Transport
+Has: pool | Pool<Stream>
+Has: preferred | string[]
+Has: limit | number
+Has: opened | 0
+Has: label | string
+Made: Gateway |
+Made: Http1.constructor | by create
+Kept: Http1.transport | ← Gateway ← MAIN
+Kept: Gateway.checks | new Map<string, Transport>()  ← MAIN
+Kept: Gateway.spare | Transport | null  ← MAIN
+Kept: Relay.upstream | as Sender, if it is one: Sender
+Used: handed to Http1.swapTransport | Transport
+Used: handed to Gateway.check | Transport
+Used: handed to panel | Transport
+Used: openStream | by Http1
+Used: giveBack | by Gateway
+Used: create | makes one
+Inside: setLimit | by tests, no other call seen
+SeenToChange: openStream | changes preferred, opened
+SeenToChange: giveBack | pool.put(…)
+SeenToChange: setLimit | sets limit
+Put: Http1.swapTransport | this.transport = other;
+Put: Gateway.check | this.checks.set(name, probe);
+Named: Badge | export class Badge extends Component<{ link: Transport }> {
+Tests: subject | const subject = Transport.create();
+
+--- limit
+Set: Transport.constructor | this.limit = options ? options.ceiling : 128;
+Set: Transport.setLimit | this.limit = next;
+Decides: Transport.openStream | if (this.limit === 0) {
+Read: Transport.openStream | return connect(peer, this.limit);
+
+--- Gateway
+Has: client | Http1
+Has: checks | new Map<string, Transport>()
+Has: spare | Transport | null
+Made: MAIN |
+Kept: MAIN | as long as the program
+Inside: check | no call seen
+SeenToChange: check | changes checks
+
+--- MAIN
+Set: where it is declared | = new Gateway()
+
+--- ceiling
+Set: Transport.create | return new Transport({ ceiling: 8 });
+Set: Relay | fallback: Options = { ceiling: 4 };
+Read: Transport.constructor | this.limit = options ? options.ceiling : 128;
+
+--- Options
+Has: ceiling | number
+Has: secure | boolean
+Made: Relay |
+Kept: Relay.fallback |
+Used: handed to Transport.constructor | Options
+SeenToChange: none seen | what it holds may still change
+
+--- opened
+Set: where it is declared | = 0
+Changed: Transport.openStream | this.opened++;
+Decides: Badge.render | return <span>{this.props.link.opened > 0 ? "busy" : "idle"}</span>;
+Outside: REPORT | "select open_count from transports" (by name)
+
+--- Request2
+Has: #seen | 0
+Has: #tries | Record<string, Attempt>
+Used: handed to asking | Request2
+Used: last | by asking
+Used: ask | by asking
+Inside: #note | by itself
+SeenToChange: last | changes #tries
+SeenToChange: ask | changes #seen
+SeenToChange: #note | changes #tries
+
+--- Attempt
+Has: at | number
+Made: Request2.#note |
+Made: Request2.last |
+Kept: Request2.#tries | Record<string, Attempt>
+SeenToChange: none seen | what it holds may still change
+Put: Request2.last | return (this.#tries["last"] ??= new Attempt(this.#seen));
+Put: Request2.#note | this.#tries[name] = attempt;
+Named: Request2.last | gives one back
+
+--- #seen
+Set: where it is declared | = 0
+Changed: Request2.ask | this.#seen++;
+Read: Request2.last | return (this.#tries["last"] ??= new Attempt(this.#seen));
+Read: Request2.#note | const attempt = new Attempt(this.#seen);
+
+--- Settings
+Has: retries | number
+Has: name | string
+Used: handed to settle | Settings
+SeenToChange: none seen | what it holds may still change
+
+--- Router
+Has: #depth | 0
+Made: Router.nested | by #copy
+Used: #copy | makes one
+Inside: nested | no call seen
+Inside: titled | by itself
+SeenToChange: none seen | what it holds may still change
+
+--- Transport without a server
+Has: pool | Pool<Stream>
+Has: preferred | string[]
+Has: limit | number
+Has: opened | 0
+Has: label | string
+Made: Http1.constructor | by create
+Made: Gateway |
+Kept: Http1.transport |
+Kept: Gateway.checks | new Map<string, Transport>()
+Kept: Gateway.spare | Transport | null
+Used: handed to Http1.swapTransport | Transport
+Used: handed to Gateway.check | Transport
+Used: handed to panel | Transport
+Used: giveBack | by Gateway
+Used: create | makes one
+Inside: openStream | others have this name too
+Inside: setLimit | others have this name too
+SeenToChange: openStream | changes opened; preferred.push(…)
+SeenToChange: giveBack | pool.put(…)
+SeenToChange: setLimit | sets limit
+Put: Http1.swapTransport | this.transport = other;
+Put: Gateway.check | this.checks.set(name, probe);
+Named: Badge | export class Badge extends Component<{ link: Transport }> {
+Tests: subject | const subject = Transport.create();
+
+--- limit without a server
+Set: Transport.constructor | this.limit = options ? options.ceiling : 128;
+Set: Transport.setLimit | this.limit = next;
+Decides: Transport.openStream | if (this.limit === 0) {
+Read: Transport.openStream | return connect(peer, this.limit);
+
+--- Actor
+Has: lines | 0
+Kept: Show.stage | as Stage, if it is one: Stage
+Used: perform | by Show
+SeenToChange: perform | changes lines

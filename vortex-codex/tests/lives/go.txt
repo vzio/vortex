@@ -1,0 +1,187 @@
+== link/link.go
+package link
+
+// Link is a link to one peer.
+type Link struct {
+	Peer    string `json:"peer_name"`
+	window  int
+	used    int
+	backlog []int
+}
+
+func NewLink(host string) *Link {
+	return &Link{Peer: host, window: 64}
+}
+
+func (l *Link) Send(bytes int) {
+	if l.used+bytes > l.window {
+		return
+	}
+	l.used += bytes
+	l.backlog = append(l.backlog, bytes)
+}
+
+func (l *Link) Throttle(rate int) {
+	l.window = rate
+}
+== hub/hub.go
+package hub
+
+import "example.com/app/link"
+
+type Hub struct {
+	routes  map[string]*link.Link
+	standby *link.Link
+	quota   int
+	label   string
+}
+
+func (h *Hub) Attach(name string) {
+	made := link.NewLink(name)
+	made.Send(1)
+	h.routes[name] = made
+}
+
+func (h *Hub) Promote(next *link.Link) {
+	h.standby = next
+	h.label = next.Peer
+}
+
+func (h *Hub) Flush() {
+	if h.standby != nil {
+		h.standby.Send(h.quota)
+	}
+	for _, route := range h.routes {
+		go route.Send(1)
+	}
+}
+== app/app.go
+package app
+
+type App struct {
+	hub     hub.Hub
+	control link.Link
+}
+
+var instance *App
+
+func Boot() {
+	instance = &App{control: link.Link{Peer: "ctl", window: 8}}
+	instance.hub.Promote(new(link.Link))
+	log.Print("select peer_name from links")
+}
+== tests/link_test.go
+package link_test
+
+func TestSends(t *testing.T) {
+	sample := link.NewLink("x")
+	sample.Send(1)
+}
+
+== link/rings.go
+package link
+
+type Ring struct {
+	cursor int
+}
+
+var (
+	rings  = make(map[string]*Ring)
+	unused = []*Ring{}
+	fixed  = []Ring{{1}, {2}}
+)
+
+func NewRing() *Ring {
+	return &Ring{}
+}
+
+func ringOf(name string) *Ring {
+	r, ok := rings[name]
+	if !ok {
+		r = NewRing()
+		rings[name] = r
+	}
+	return r
+}
+
+--- Link
+Has: Peer | string
+Has: window | int
+Has: used | int
+Has: backlog | []int
+Made: Boot |
+Made: Boot |
+Made: Hub.Attach | by NewLink
+Kept: Hub.routes | map[string]*link.Link  ← App ← instance
+Kept: Hub.standby | *link.Link  ← App ← instance
+Kept: App.control | link.Link  ← instance
+Used: handed to Hub.Promote | *link.Link
+Used: Send | by Hub
+Inside: Throttle | no call seen
+SeenToChange: Send | sets backlog; changes used
+SeenToChange: Throttle | sets window
+Put: Hub.Attach | h.routes[name] = made
+Put: Hub.Promote | h.standby = next
+Named: NewLink | gives one back
+Tests: TestSends | sample := link.NewLink("x")
+
+--- window
+Set: NewLink | return &Link{Peer: host, window: 64}
+Set: Link.Throttle | l.window = rate
+Set: Boot | instance = &App{control: link.Link{Peer: "ctl", window: 8}}
+Decides: Link.Send | if l.used+bytes > l.window {
+Outside: Boot | "select peer_name from links" (by name)
+
+--- Hub
+Has: routes | map[string]*link.Link
+Has: standby | *link.Link
+Has: quota | int
+Has: label | string
+Kept: App.hub | hub.Hub  ← instance
+Used: Promote | by Boot
+Inside: Attach | no call seen
+Inside: Flush | no call seen
+SeenToChange: Attach | changes routes
+SeenToChange: Promote | sets standby, label
+SeenToChange: Flush | standby.Send(…)
+
+--- instance
+Set: Boot | instance = &App{control: link.Link{Peer: "ctl", window: 8}}
+Lent: Boot | instance.hub.Promote(new(link.Link))
+
+--- Peer
+Set: NewLink | return &Link{Peer: host, window: 64}
+Set: Boot | instance = &App{control: link.Link{Peer: "ctl", window: 8}}
+Read: Hub.Promote | copied into Hub.label
+Outside: Boot | "select peer_name from links" (by name)
+
+--- Ring
+Has: cursor | int
+Made: fixed |
+Made: ringOf | no call of it seen
+Kept: rings | map[string]*Ring, as long as the program
+Kept: unused | []*Ring, as long as the program
+Kept: fixed | as long as the program
+SeenToChange: none seen | what it holds may still change
+Put: ringOf | rings[name] = r
+Named: NewRing | gives one back
+Named: ringOf | gives one back
+
+--- Link without a server
+Has: Peer | string
+Has: window | int
+Has: used | int
+Has: backlog | []int
+Made: Boot |
+Made: Boot |
+Kept: Hub.routes | map[string]*link.Link
+Kept: Hub.standby | *link.Link
+Kept: App.control | link.Link
+Used: handed to Hub.Promote | *link.Link
+Used: Send | by Hub
+Inside: Throttle | others have this name too
+SeenToChange: Send | sets backlog; changes used
+SeenToChange: Throttle | sets window
+Put: Hub.Attach | h.routes[name] = made
+Put: Hub.Promote | h.standby = next
+Named: NewLink | gives one back

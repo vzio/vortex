@@ -72,6 +72,7 @@ impl Codex {
             SectionKind::Members
             | SectionKind::Named
             | SectionKind::Folios
+            | SectionKind::Life(_)
             | SectionKind::Outline => return None,
             SectionKind::Imports => {
                 if !answers(Ask::Definition) {
@@ -216,7 +217,7 @@ fn relation_name(relation: Relation) -> &'static str {
         Relation::Implementations => "implementations",
         Relation::Definition => "definitions",
         Relation::TypeDefinition => "type definitions",
-        Relation::References => "references",
+        Relation::References | Relation::Life => "references",
         Relation::Named => "calls",
     }
 }

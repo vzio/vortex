@@ -1,0 +1,217 @@
+== src/net/Transport.java
+package app.net;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class Transport implements AutoCloseable {
+    private final TlsConfig tls;
+    private final Pool pool = new Pool();
+    private final List<Integer> attempts = new ArrayList<>();
+    private int limit;
+
+    public Transport(TlsConfig secure, int cap) {
+        this.tls = secure;
+        this.limit = cap;
+    }
+
+    public Stream openStream(Peer peer) {
+        if (this.limit == 0) {
+            throw new IllegalStateException("full");
+        }
+        return Stream.connect(peer, tls);
+    }
+
+    public void giveBack(Stream stream) {
+        pool.stash(stream);
+        attempts.add(stream.attempt);
+    }
+
+    public void throttle(int to) {
+        limit = to;
+        limit++;
+    }
+
+    @Override
+    public void close() {
+        pool.shut();
+    }
+}
+== src/net/TlsConfig.java
+package app.net;
+
+public record TlsConfig(boolean verify, String roots) {
+    public static TlsConfig pinned() {
+        return new TlsConfig(true, "pinned");
+    }
+}
+== src/app/Http1.java
+package app.app;
+
+import app.net.Transport;
+import app.net.TlsConfig;
+
+public class Http1 {
+    private Transport transport = new Transport(new TlsConfig(false, "system"), 4);
+
+    public Session session(Peer peer) {
+        return new Session(transport.openStream(peer));
+    }
+
+    public void replace(Transport fresh) {
+        this.transport = fresh;
+    }
+}
+
+class Proxy {
+    private static Proxy main;
+    private final Http1 client;
+
+    Proxy(Http1 upstream) {
+        this.client = upstream;
+    }
+
+    static void restart() {
+        main = new Proxy(new Http1());
+    }
+}
+== src/app/Checker.java
+package app.app;
+
+import app.net.Transport;
+import app.net.TlsConfig;
+import java.util.HashMap;
+import java.util.Map;
+
+class Checker {
+    private final Map<String, Transport> checks = new HashMap<>();
+
+    void watch(String label) {
+        checks.put(label, new Transport(TlsConfig.pinned(), 1));
+    }
+
+    Report check(Transport probed) {
+        probed.giveBack(null);
+        var summary = new Report();
+        summary.usedTls = probed.tls;
+        summary.bound = probed.limit;
+        return summary;
+    }
+
+    void sweep() {
+        for (var one : checks.values()) {
+            if (one.limit > 8) {
+                checks.clear();
+            }
+        }
+    }
+}
+
+class Report {
+    TlsConfig usedTls;
+    @SerializedName("bound_total")
+    int bound;
+
+    String query() {
+        return "select bound_total from reports";
+    }
+}
+== tests/TransportTest.java
+import app.net.Transport;
+
+class TransportTest {
+    void itConnects() {
+        var underTest = new Transport(null, 1);
+        underTest.giveBack(null);
+    }
+}
+
+--- Transport
+Has: tls | TlsConfig
+Has: pool | Pool
+Has: attempts | List<Integer>
+Has: limit | int
+Made: Http1 |
+Made: Checker.watch |
+Kept: Http1.transport | ← Proxy ← Proxy, a ring
+Kept: Checker.checks | Map<String, Transport>
+Used: handed to Http1.replace | Transport
+Used: handed to Checker.check | Transport
+Used: openStream | by Http1
+Used: giveBack | by Checker
+Inside: throttle | no call seen
+SeenToChange: giveBack | changes attempts; pool.stash(…)
+SeenToChange: throttle | sets limit
+SeenToChange: close | pool.shut(…)
+Put: Http1.replace | this.transport = fresh;
+Put: Checker.watch | checks.put(label, new Transport(TlsConfig.pinned(), 1));
+Put: Checker.sweep | checks.clear();
+End: its own clean-up | public void close() {
+Tests: TransportTest.itConnects | var underTest = new Transport(null, 1);
+
+--- TlsConfig
+Has: verify | boolean
+Has: roots | String
+Made: Http1 |
+Made: Checker.watch | by pinned
+Kept: Transport.tls | ← Http1, Checker
+Kept: Report.usedTls |
+Used: handed to Transport.Transport | TlsConfig
+Used: pinned | makes one
+SeenToChange: none seen | what it holds may still change
+Put: Checker.check | summary.usedTls = probed.tls;
+
+--- limit
+Set: Transport.Transport | this.limit = cap;
+Set: Transport.throttle | limit = to;
+Changed: Transport.throttle | limit++;
+Decides: Transport.openStream | if (this.limit == 0) {
+Decides: Checker.sweep | if (one.limit > 8) {
+Read: Checker.check | copied into Report.bound
+
+--- usedTls
+Set: Checker.check | summary.usedTls = probed.tls;
+
+--- checks
+Set: where it is declared | = new HashMap<>()
+Changed: Checker.watch | checks.put(label, new Transport(TlsConfig.pinned(), 1));
+Changed: Checker.sweep | checks.clear();
+Read: Checker.sweep | for (var one : checks.values()) {
+
+--- main
+Set: Proxy.restart | main = new Proxy(new Http1());
+
+--- bound
+Set: Checker.check | summary.bound = probed.limit;
+Outside: Report.query | "select bound_total from reports" (by name)
+
+--- Transport without a server
+Has: tls | TlsConfig
+Has: pool | Pool
+Has: attempts | List<Integer>
+Has: limit | int
+Made: Http1 |
+Made: Checker.watch |
+Kept: Http1.transport |
+Kept: Checker.checks | Map<String, Transport>
+Used: handed to Http1.replace | Transport
+Used: handed to Checker.check | Transport
+Used: openStream | by Http1
+Used: giveBack | by Checker
+Inside: throttle | others have this name too
+SeenToChange: giveBack | pool.stash(…), attempts.add(…)
+SeenToChange: throttle | sets limit
+SeenToChange: close | pool.shut(…)
+Put: Http1.replace | this.transport = fresh;
+Put: Checker.watch | checks.put(label, new Transport(TlsConfig.pinned(), 1));
+Put: Checker.sweep | checks.clear();
+End: its own clean-up | public void close() {
+Tests: TransportTest.itConnects | var underTest = new Transport(null, 1);
+
+--- limit without a server
+Set: Transport.Transport | this.limit = cap;
+Set: Transport.throttle | limit = to;
+Changed: Transport.throttle | limit++;
+Decides: Transport.openStream | if (this.limit == 0) {
+Decides: Checker.sweep | if (one.limit > 8) {
+Read: Checker.check | summary.bound = probed.limit;

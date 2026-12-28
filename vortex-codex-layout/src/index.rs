@@ -47,6 +47,9 @@ pub const PATH_WIDTH: usize = 16;
 pub const PATH_FROM: usize = 100;
 /// The list's width, at least and at most.
 pub const LIST_WIDTH: (usize, usize) = (28, 56);
+/// The code beside a list of sentences keeps this width, from this width of the screen on.
+pub const CODE_WIDTH: usize = 60;
+pub const WIDE_FROM: usize = 120;
 /// The least room for what the cursor is on: with less, the list has the whole width.
 pub const BESIDE_LEAST: usize = 32;
 
@@ -178,6 +181,13 @@ pub struct IndexView {
     /// Sections of entries that aren't nodes, by the node they are below, after its own: the
     /// repository's Folio documents, those that mention a file or a symbol.
     pub texts: Vec<(NodeId, Section)>,
+    /// The life of the focus, in sections of texts: before its own, some of which it stands for.
+    pub life: Option<Vec<Section>>,
+    /// The list is that of a field of the focus: its name, and its sections but its life. (The
+    /// graph has no node for one.)
+    pub field: Option<(String, Vec<Section>)>,
+    /// What is said over the list: that a server is still being asked, that there is none.
+    pub note: Option<String>,
     /// The cursor on a text: entry `1` of section `0` of the middle column (then `cursor` is
     /// left alone).
     pub text_cursor: Option<(usize, usize)>,
@@ -200,6 +210,9 @@ impl IndexView {
             named: None,
             waits: false,
             texts: Vec::new(),
+            life: None,
+            field: None,
+            note: None,
             text_cursor: None,
             in_folios: Vec::new(),
         }
@@ -331,10 +344,15 @@ pub fn digits(n: usize) -> usize {
 }
 
 /// The widths of the path (0: none), the list and the room beside (0: none) on a screen `width`
-/// wide.
-pub fn columns(width: usize) -> (usize, usize, usize) {
+/// wide. `wide`: the rows of the list are sentences.
+pub fn columns(width: usize, wide: bool) -> (usize, usize, usize) {
     let path = if width >= PATH_FROM { PATH_WIDTH } else { 0 };
-    let list = (width * 3 / 10).clamp(LIST_WIDTH.0, LIST_WIDTH.1);
+    let list = match wide {
+        true if width >= WIDE_FROM => width - path - CODE_WIDTH,
+        true => width * 45 / 100,
+        false => width * 3 / 10,
+    };
+    let list = list.clamp(LIST_WIDTH.0, LIST_WIDTH.1);
     match width.checked_sub(path + list) {
         Some(beside) if beside >= BESIDE_LEAST => (path, list, beside),
         _ => (0, width, 0),

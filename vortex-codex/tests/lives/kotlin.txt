@@ -1,0 +1,175 @@
+== src/net/Transport.kt
+package app.net
+
+class Transport(private val tls: TlsConfig, var limit: Int = 4) {
+    private val pool = Pool()
+    val attempts = mutableListOf<Int>()
+
+    fun openStream(peer: Peer): Stream {
+        if (limit == 0) {
+            throw IllegalStateException("full")
+        }
+        return Stream.connect(peer, tls)
+    }
+
+    fun giveBack(stream: Stream) {
+        pool.stash(stream)
+        attempts.add(stream.attempt)
+    }
+
+    fun throttle(to: Int) {
+        limit = to
+        limit++
+    }
+}
+== src/net/TlsConfig.kt
+package app.net
+
+data class TlsConfig(val verify: Boolean, val roots: String = "system") {
+    companion object {
+        fun pinned(): TlsConfig {
+            return TlsConfig(verify = true, roots = "pinned")
+        }
+    }
+}
+== src/app/Http1.kt
+package app.app
+
+import app.net.Transport
+import app.net.TlsConfig
+
+class Http1(private var transport: Transport) {
+    fun session(peer: Peer) = Session(transport.openStream(peer))
+
+    fun replace(fresh: Transport) {
+        transport = fresh
+    }
+}
+
+class Proxy(val client: Http1)
+
+var main: Proxy? = null
+
+fun restart() {
+    main = Proxy(Http1(Transport(TlsConfig(verify = false))))
+}
+== src/app/Checker.kt
+package app.app
+
+import app.net.Transport
+import app.net.TlsConfig
+
+class Checker {
+    val checks: MutableMap<String, Transport> = mutableMapOf()
+
+    fun watch(label: String) {
+        checks.put(label, Transport(TlsConfig.pinned(), 1))
+    }
+
+    fun check(probed: Transport): Report {
+        probed.giveBack(Stream())
+        val summary = Report()
+        summary.bound = probed.limit
+        return summary
+    }
+
+    fun sweep() {
+        for (one in checks.values) {
+            when (one.limit) {
+                0 -> checks.clear()
+            }
+        }
+    }
+}
+
+class Report {
+    @SerialName("bound_total")
+    var bound: Int = 0
+
+    fun query() = "select bound_total from reports, ${bound} at a time"
+}
+== tests/TransportTest.kt
+import app.net.Transport
+
+class TransportTest {
+    fun itConnects() {
+        val underTest = Transport(TlsConfig(false), 1)
+        underTest.giveBack(Stream())
+    }
+}
+
+--- Transport
+Has: tls | TlsConfig
+Has: limit | Int
+Has: pool | Pool()
+Has: attempts | mutableListOf<Int>()
+Made: restart |
+Made: Checker.watch |
+Kept: Http1.transport | ← Proxy ← main
+Kept: Checker.checks | MutableMap<String, Transport>
+Used: handed to Http1.replace | Transport
+Used: handed to Checker.check | Transport
+Used: openStream | by Http1
+Used: giveBack | by Checker
+Inside: throttle | no call seen
+SeenToChange: giveBack | changes attempts; pool.stash(…)
+SeenToChange: throttle | sets limit
+Put: Http1.replace | transport = fresh
+Put: Checker.watch | checks.put(label, Transport(TlsConfig.pinned(), 1))
+Put: Checker.sweep | 0 -> checks.clear()
+Tests: TransportTest.itConnects | val underTest = Transport(TlsConfig(false), 1)
+
+--- TlsConfig
+Has: verify | Boolean
+Has: roots | String
+Made: restart |
+Made: Checker.watch | by pinned
+Kept: Transport.tls | ← Http1, Checker
+Used: pinned | makes one
+SeenToChange: none seen | what it holds may still change
+Tests: TransportTest.itConnects | val underTest = Transport(TlsConfig(false), 1)
+
+--- limit
+Set: where it is declared | = 4
+Set: Transport.throttle | limit = to
+Changed: Transport.throttle | limit++
+Decides: Transport.openStream | if (limit == 0) {
+Decides: Checker.sweep | when (one.limit) {
+Read: Checker.check | copied into Report.bound
+
+--- checks
+Set: where it is declared | = mutableMapOf()
+Changed: Checker.watch | checks.put(label, Transport(TlsConfig.pinned(), 1))
+Changed: Checker.sweep | 0 -> checks.clear()
+Read: Checker.sweep | for (one in checks.values) {
+
+--- main
+Set: where it is declared | = null
+Set: restart | main = Proxy(Http1(Transport(TlsConfig(verify = false))))
+
+--- bound
+Set: where it is declared | = 0
+Set: Checker.check | summary.bound = probed.limit
+Read: Report.query | fun query() = "select bound_total from reports, ${bound} at a time"
+Outside: Report.query | select bound_total from reports, (by name)
+
+--- Transport without a server
+Has: tls | TlsConfig
+Has: limit | Int
+Has: pool | Pool()
+Has: attempts | mutableListOf<Int>()
+Made: restart |
+Made: Checker.watch |
+Kept: Http1.transport |
+Kept: Checker.checks | MutableMap<String, Transport>
+Used: handed to Http1.replace | Transport
+Used: handed to Checker.check | Transport
+Used: openStream | by Http1
+Used: giveBack | by Checker
+Inside: throttle | others have this name too
+SeenToChange: giveBack | pool.stash(…), attempts.add(…)
+SeenToChange: throttle | sets limit
+Put: Http1.replace | transport = fresh
+Put: Checker.watch | checks.put(label, Transport(TlsConfig.pinned(), 1))
+Put: Checker.sweep | 0 -> checks.clear()
+Tests: TransportTest.itConnects | val underTest = Transport(TlsConfig(false), 1)

@@ -198,13 +198,17 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
         }
     }
     let mut related = Vec::new();
-    let mut named = None;
+    let (mut named, mut life) = (None, None);
     for &(symbol, relation) in &wants.related {
         let Some(file) = model.file_of(symbol) else {
             continue;
         };
         if relation == Relation::Named {
             named = Some((symbol, file));
+            continue;
+        }
+        if relation == Relation::Life {
+            life = Some((symbol, file));
             continue;
         }
         let ready = model
@@ -239,6 +243,13 @@ pub fn plan(editor: &Editor, model: &mut Model, wants: &Wants) -> Plan {
             server(model, file, Ask::CallHierarchy, servers)
         };
         let job = named_job(model, function, file, &mut plan, server_of);
+        related.splice(0..0, job);
+    }
+    if let Some((symbol, file)) = life {
+        let server_of = |model: &Model, file, servers: &mut Vec<Arc<Client>>| {
+            server(model, file, Ask::References, servers)
+        };
+        let job = life_job(model, symbol, file, &mut plan, server_of);
         related.splice(0..0, job);
     }
     let mut imports = Vec::new();
@@ -320,26 +331,7 @@ fn named_job(
         RelatedState::Loading { .. } => {}
         RelatedState::Ready | RelatedState::Failed(_) => return None,
     }
-    let language = |id: NodeId| match &model.node(id).kind {
-        NodeKind::File {
-            language,
-            code: true,
-        } => language.clone(),
-        _ => None,
-    };
-    let own = language(file);
-    let mut files: Vec<_> = Vec::new();
-    for id in model.files() {
-        let same = match (language(id), server) {
-            (None, _) => false,
-            (language, None) => language == own,
-            (_, server) => server_of(model, id, &mut plan.servers) == server,
-        };
-        if same {
-            files.push(model.root.join(model.path(id)));
-        }
-    }
-    plan.files = files.into();
+    look_in(model, file, server, plan, server_of);
     Some(Job::Named {
         file: model.root.join(model.path(file)),
         generation,
@@ -350,6 +342,77 @@ fn named_job(
         told: model.calls_told(function),
         server,
     })
+}
+
+/// The job that tells the life of `symbol` of `file`, a type, a field or a variable, and the files to
+/// look in; none while its file isn't read, or when it is told.
+fn life_job(
+    model: &mut Model,
+    symbol: NodeId,
+    file: NodeId,
+    plan: &mut Plan,
+    mut server_of: impl FnMut(&Model, NodeId, &mut Vec<Arc<Client>>) -> Option<usize>,
+) -> Option<Job> {
+    let state = model.state(file)?;
+    if !matches!(state.symbols, Load::Ready { .. }) {
+        return None;
+    }
+    let generation = state.generation;
+    let node = model.node(symbol);
+    let (at, is_type) = (node.name_at?, matches!(node.kind, NodeKind::Type));
+    let is_type = is_type || node.what.has_members();
+    let name = model.symbol_path(symbol)?;
+    let server = server_of(model, file, &mut plan.servers);
+    match model.related_state(symbol, Relation::Life) {
+        RelatedState::NotAsked => model.ask_related(symbol, Relation::Life),
+        RelatedState::Loading { .. } => {}
+        RelatedState::Ready | RelatedState::Failed(_) => return None,
+    }
+    look_in(model, file, server, plan, server_of);
+    Some(Job::Life {
+        file: model.root.join(model.path(file)),
+        generation,
+        at,
+        name,
+        is_type,
+        server,
+    })
+}
+
+/// The files that something of `file` can be named in: those of its server, or, without one, of its
+/// language.
+fn look_in(
+    model: &Model,
+    file: NodeId,
+    server: Option<usize>,
+    plan: &mut Plan,
+    mut server_of: impl FnMut(&Model, NodeId, &mut Vec<Arc<Client>>) -> Option<usize>,
+) {
+    let language = |id: NodeId| match &model.node(id).kind {
+        NodeKind::File {
+            language,
+            code: true,
+        } => language.clone(),
+        _ => None,
+    };
+    let own = language(file);
+    let (mut files, mut aside) = (Vec::new(), HashSet::new());
+    for id in model.files() {
+        let same = match (language(id), server) {
+            (None, _) => false,
+            (language, None) => language == own,
+            (_, server) => server_of(model, id, &mut plan.servers) == server,
+        };
+        if same {
+            let path = model.root.join(model.path(id));
+            if model.stands_aside(id) {
+                aside.insert(path.clone());
+            }
+            files.push(path);
+        }
+    }
+    plan.files = files.into();
+    plan.aside = Arc::new(aside);
 }
 
 /// The name in what a server calls a function: `(*Server).Run` is `Run`, `run(int)` is `run`.

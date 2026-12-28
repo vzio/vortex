@@ -317,6 +317,9 @@ pub enum Relation {
     /// Calls that have the symbol's name, and that its server doesn't tell of ([`crate::named`]):
     /// only the name says that they may be of it.
     Named,
+    /// Its life ([`crate::life`]), of a type, a field or a variable: the screen's session holds it,
+    /// and only whether it is told is known here.
+    Life,
 }
 
 /// A place an answer points at.

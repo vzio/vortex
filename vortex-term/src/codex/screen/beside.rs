@@ -41,7 +41,7 @@ const STARTS: usize = 3;
 #[derive(Debug, Clone, PartialEq)]
 struct At {
     place: (NodeId, NodeId, usize),
-    text: Option<usize>,
+    text: Option<(usize, usize)>,
     /// The map's version, the looks at the disk, the documents of the editor.
     state: (u64, u64, i32),
     width: usize,
@@ -543,7 +543,7 @@ impl Codex {
             .map_or(-1, |doc| doc.version());
         let at = At {
             place: (focus, cursor, self.place.section),
-            text: self.text.map(|(_, _, index)| index),
+            text: self.text.map(|(_, section, index)| (section, index)),
             state: (session.version, session.looks, versions),
             width: room,
             theme: editor.theme.name().to_string(),
@@ -597,6 +597,11 @@ impl Codex {
             (what, stamp, subject)
         };
         let kind = self.index_section_kind();
+        if self.is_on_life() {
+            if let Some(subject) = self.row_subject(editor, session, model) {
+                return subject;
+            }
+        }
         if self.text.is_some() {
             if kind == Some(SectionKind::Named) {
                 return self.unknown_calls(editor, model, focus);

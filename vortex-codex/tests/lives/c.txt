@@ -1,0 +1,134 @@
+== include/link.h
+#include <stddef.h>
+
+/* A link to one peer. */
+typedef struct {
+  const char *peer;
+  int window;
+  int used;
+  struct queue *backlog;
+  void (*on_close)(void *);
+} link_t;
+
+typedef struct {
+  link_t *uplink;
+  int quota;
+} relay_t;
+
+typedef struct {
+  link_t *members[8];
+  int count;
+} pool_t;
+== src/link.c
+#include "link.h"
+
+link_t *link_open(const char *host, int cap) {
+  link_t *fresh = malloc(sizeof(link_t));
+  fresh->peer = host;
+  fresh->window = cap;
+  fresh->used = 0;
+  return fresh;
+}
+
+void link_send(link_t *self, int bytes) {
+  if (self->used + bytes > self->window) {
+    self->on_close(self);
+    return;
+  }
+  self->used += bytes;
+  queue_push(self->backlog, bytes);
+}
+
+void link_throttle(link_t *self, int rate) { self->window = rate; }
+== src/relay.c
+#include "link.h"
+
+static relay_t main_relay = {0};
+
+void relay_start(void) {
+  main_relay.uplink = link_open("db", 128);
+  main_relay.quota = main_relay.uplink->window;
+}
+
+void relay_swap(relay_t *relay, link_t *next) {
+  relay->uplink = next;
+  printf("swapped %d\n", relay->quota);
+}
+== src/pool.c
+#include "link.h"
+
+static pool_t shared;
+
+void pool_add(pool_t *into, link_t *item) {
+  into->members[into->count++] = item;
+  link_send(item, 1);
+}
+
+void pool_fill(void) {
+  link_t spare = {.peer = "spare", .window = 4};
+  pool_add(&shared, &spare);
+  memset(&shared, 0, sizeof shared);
+}
+== tests/link_test.c
+#include "link.h"
+
+int main(void) {
+  link_t probe = {.window = 1};
+  link_send(&probe, 1);
+  return 0;
+}
+
+--- link_t
+Made: pool_fill |
+Made: relay_start | by link_open
+Kept: relay_t.uplink | ← main_relay
+Kept: pool_t.members | ← shared
+Used: handed to link_send | link_t
+Used: handed to link_throttle | link_t
+Used: handed to relay_swap | link_t
+Used: handed to pool_add | link_t
+Put: relay_start | main_relay.uplink = link_open("db", 128);
+Put: relay_swap | relay->uplink = next;
+Put: pool_add | into->members[into->count++] = item;
+Named: link_open | gives one back
+Named: link_open | link_t *fresh = malloc(sizeof(link_t));
+Tests: main | link_t probe = {.window = 1};
+
+--- window
+Set: link_open | fresh->window = cap;
+Set: link_throttle | void link_throttle(link_t *self, int rate) { self->window = rate; }
+Set: pool_fill | link_t spare = {.peer = "spare", .window = 4};
+Decides: link_send | if (self->used + bytes > self->window) {
+Read: relay_start | copied into relay_t.quota
+Tests: main | link_t probe = {.window = 1};
+
+--- relay_t
+Made: main_relay |
+Kept: main_relay | as long as the program
+Used: handed to relay_swap | relay_t
+
+--- shared
+Changed: pool_fill | memset(&shared, 0, sizeof shared);
+Lent: pool_fill | pool_add(&shared, &spare);
+Read: pool_fill | memset(&shared, 0, sizeof shared);
+
+--- count
+Changed: pool_add | into->members[into->count++] = item;
+
+--- on_close
+Read: link_send | self->on_close(self);
+
+--- link_t without a server
+Made: pool_fill |
+Kept: relay_t.uplink |
+Kept: pool_t.members |
+Used: handed to link_send | link_t
+Used: handed to link_throttle | link_t
+Used: handed to relay_swap | link_t
+Used: handed to pool_add | link_t
+Put: relay_start | main_relay.uplink = link_open("db", 128);
+Put: relay_swap | relay->uplink = next;
+Put: pool_add | into->members[into->count++] = item;
+Named: link_open | gives one back
+Named: link_open | link_t *fresh = malloc(sizeof(link_t));
+Tests: main | link_t probe = {.window = 1};

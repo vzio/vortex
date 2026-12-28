@@ -1,0 +1,171 @@
+== src/channel.hpp
+#include <string>
+#include <vector>
+
+// A channel to one peer.
+class Channel {
+ public:
+  Channel(std::string peer, int cap) : peer_(std::move(peer)), window_(cap) {}
+  ~Channel() { drain(); }
+  void send(int bytes) {
+    if (used_ + bytes > window_) {
+      return;
+    }
+    used_ += bytes;
+    backlog_.push_back(bytes);
+  }
+  void throttle(int rate) { window_ = rate; }
+  void drain() { backlog_.clear(); }
+  int allowance() const { return window_; }
+
+ private:
+  std::string peer_;
+  int window_;
+  int used_ = 0;
+  std::vector<int> backlog_;
+};
+== src/meter.hpp
+class Meter {
+ public:
+  void record(int bytes);
+
+ private:
+  int total_{0};
+  int slots_[4];
+  int cursor_ = 0;
+};
+== src/meter.cpp
+#include "meter.hpp"
+
+void Meter::record(int bytes) {
+  total_ += bytes;
+  slots_[cursor_++] = bytes;
+}
+== src/hub.hpp
+#include "channel.hpp"
+
+class Service {
+ public:
+  virtual void run() = 0;
+};
+
+class Hub : public Service {
+ public:
+  void attach(const std::string& name) {
+    auto made = std::make_unique<Channel>(name, 64);
+    made->send(1);
+    routes_.emplace(name, std::move(made));
+  }
+  void promote(Channel next) {
+    standby_ = next;
+    quota_ = next.allowance();
+  }
+  void run() override {
+    for (auto& [key, route] : routes_) route->send(1);
+  }
+
+ private:
+  std::map<std::string, std::unique_ptr<Channel>> routes_;
+  std::optional<Channel> standby_;
+  int quota_{0};
+};
+== src/app.cpp
+#include "hub.hpp"
+
+struct App {
+  Hub hub;
+  Channel control{"ctl", 8};
+};
+
+static App instance;
+
+void boot() {
+  auto* extra = new Channel("extra", 2);
+  instance.hub.promote(*extra);
+}
+== tests/channel_test.cpp
+#include "channel.hpp"
+
+TEST(ChannelTest, Sends) {
+  Channel probe("x", 1);
+  probe.send(1);
+}
+
+--- Channel
+Has: peer_ | std::string
+Has: window_ | int
+Has: used_ | int
+Has: backlog_ | std::vector<int>
+Made: Hub.attach |
+Made: boot |
+Kept: Hub.routes_ | std::map<std::string, std::unique_ptr<Channel>>  ← App ← instance
+Kept: Hub.standby_ | std::optional<Channel>  ← App ← instance
+Kept: App.control | ← instance
+Used: handed to Hub.promote | Channel
+Used: send | by Hub
+Used: allowance | by Hub
+Inside: throttle | no call seen
+Inside: drain | by itself
+SeenToChange: send | changes used_, backlog_
+SeenToChange: throttle | sets window_
+SeenToChange: drain | changes backlog_
+Put: Hub.attach | routes_.emplace(name, std::move(made));
+Put: Hub.promote | standby_ = next;
+End: its own clean-up | ~Channel() { drain(); }
+Tests: TEST | Channel probe("x", 1);
+
+--- window_
+Set: Channel.Channel | Channel(std::string peer, int cap) : peer_(std::move(peer)), window_(cap) {}
+Set: Channel.throttle | void throttle(int rate) { window_ = rate; }
+Decides: Channel.send | if (used_ + bytes > window_) {
+Read: Channel.allowance | int allowance() const { return window_; }
+
+--- Hub
+Has: routes_ | std::map<std::string, std::unique_ptr<Channel>>
+Has: standby_ | std::optional<Channel>
+Has: quota_ | int
+Kept: App.hub | ← instance
+Used: promote | by boot
+Inside: attach | no call seen
+Inside: run | no call seen
+SeenToChange: attach | changes routes_
+SeenToChange: promote | sets standby_, quota_
+
+--- instance
+Lent: boot | instance.hub.promote(*extra);
+
+--- used_
+Set: where it is declared | = 0
+Changed: Channel.send | used_ += bytes;
+Decides: Channel.send | if (used_ + bytes > window_) {
+
+--- total_
+Set: where it is declared | = {0}
+Changed: Meter.record | total_ += bytes;
+
+--- cursor_
+Set: where it is declared | = 0
+Changed: Meter.record | slots_[cursor_++] = bytes;
+
+--- Channel without a server
+Has: peer_ | std::string
+Has: window_ | int
+Has: used_ | int
+Has: backlog_ | std::vector<int>
+Made: Hub.attach |
+Made: boot |
+Kept: Hub.routes_ | std::map<std::string, std::unique_ptr<Channel>>
+Kept: Hub.standby_ | std::optional<Channel>
+Kept: App.control |
+Used: handed to Hub.promote | Channel
+Used: send | by Hub
+Used: allowance | by Hub
+Inside: throttle | others have this name too
+Inside: drain | by itself
+SeenToChange: send | changes used_; backlog_.push_back(…)
+SeenToChange: throttle | sets window_
+SeenToChange: drain | backlog_.clear(…)
+Put: Hub.attach | routes_.emplace(name, std::move(made));
+Put: Hub.promote | standby_ = next;
+End: its own clean-up | ~Channel() { drain(); }
+Tests: TEST | Channel probe("x", 1);

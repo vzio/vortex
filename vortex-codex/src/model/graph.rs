@@ -95,6 +95,7 @@ impl Model {
                     Relation::References => {
                         graph.edge_at(other, symbol_id, EdgeKind::References, 1, line)
                     }
+                    Relation::Life => {}
                     Relation::Named => graph.edge_at(other, symbol_id, EdgeKind::Named, 1, line),
                     Relation::Definition => {
                         graph.edge(symbol_id, other, EdgeKind::Definition, 1, false)

@@ -174,13 +174,36 @@ fn a_function_lists_its_callers_and_callees_numbered_each() {
     }
 }
 
+/// The life of a type or a variable comes first in its list, and often last from the server: the
+/// cursor doesn't go to what is under it meanwhile.
+#[test]
+fn the_cursor_waits_for_a_life_that_is_not_told_yet() {
+    let mut graph = Graph::new("demo");
+    let a = graph.file("a.rs", 100);
+    let limit = graph.symbol(a, Kind::Member, "LIMIT", 1);
+    let number = graph.symbol(a, Kind::Type, "Number", 10);
+    graph.edge(limit, number, EdgeKind::TypeDefinition, 1, false);
+    let facts = Facts::new(&graph);
+    let mut view = IndexView::new(limit, 100, 20);
+    view.cursor = Some((0, limit));
+    view.waits = true;
+    view.life = Some(Vec::new());
+    let drawn = index(&graph, &facts, &view);
+    let middle = drawn.middle().unwrap();
+    assert_eq!(middle.sections[0].kind, SectionKind::TypeDefinition);
+    assert_eq!(middle.marked_item(), None);
+    view.life = None;
+    let drawn = index(&graph, &facts, &view);
+    assert_eq!(drawn.middle().unwrap().marked_item(), Some((0, number)));
+}
+
 #[test]
 fn the_path_the_list_and_the_room_beside_share_the_width() {
-    assert_eq!(columns(200), (16, 56, 128));
-    assert_eq!(columns(120), (16, 36, 68));
-    assert_eq!(columns(80), (0, 28, 52));
+    assert_eq!(columns(200, false), (16, 56, 128));
+    assert_eq!(columns(120, false), (16, 36, 68));
+    assert_eq!(columns(80, false), (0, 28, 52));
     // with little room, the list has it all
-    assert_eq!(columns(50), (0, 50, 0));
+    assert_eq!(columns(50, false), (0, 50, 0));
     let graph = files(4);
     let drawn = draw(&graph, "src", 120, 20);
     assert_eq!(drawn.beside, Some(Rect::new(52, 0, 68, 20)));

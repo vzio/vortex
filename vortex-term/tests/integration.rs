@@ -56,6 +56,7 @@ mod test {
     mod codex_index;
     mod codex_left_out;
     mod codex_list;
+    mod codex_lives;
     mod codex_opening;
     mod codex_search;
     mod codex_servers;

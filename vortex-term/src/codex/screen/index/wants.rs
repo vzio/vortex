@@ -6,7 +6,7 @@ use vortex_codex::model::{Model, NodeId, NodeKind, Relation};
 use vortex_codex_layout::NodeId as GraphId;
 
 use super::super::Codex;
-use crate::codex::session::{Map, Wants};
+use crate::codex::session::{Map, Session, Wants};
 
 /// The most files whose symbols are asked for to tell what the places in them are in.
 const FILES: usize = 40;
@@ -48,7 +48,7 @@ impl Codex {
     /// through a list asks nobody anything): the symbols of its file; of a function its callers
     /// and calls, and the calls that have its name; its relations. And the imports of every file
     /// (their importers weigh), those under the focus first.
-    pub(super) fn index_wants(&self, map: &Map, model: &Model) -> Wants {
+    pub(super) fn index_wants(&self, session: &Session, map: &Map, model: &Model) -> Wants {
         let is_code = |id: NodeId| matches!(model.node(id).kind, NodeKind::File { code: true, .. });
         let focus = self.place.focus;
         let file = model.file_of(focus).filter(|&id| is_code(id));
@@ -58,12 +58,24 @@ impl Codex {
         };
         // (a type that the map doesn't have yet is asked about with the next one)
         let functions = Self::functions_of(map, model, focus).unwrap_or_default();
+        // (its life tells who calls and names it)
+        let lives = session.tells_life(model, focus);
+        let functions = if lives { Vec::new() } else { functions };
         let mut told = functions.clone();
         told.push(focus);
         wants.symbols.extend(model.files_untold(&told, FILES));
         wants.calls = functions.clone();
         wants.callers = functions;
         wants.related = Self::relations_of(model, focus);
+        if lives {
+            wants
+                .related
+                .retain(|(_, relation)| *relation != Relation::References);
+        }
+        // (also where it couldn't be told: the file may be changed meanwhile)
+        if session.asks_life(model, focus) {
+            wants.related.push((focus, Relation::Life));
+        }
         if matches!(model.node(focus).kind, NodeKind::Member { callable: true }) {
             wants.related.push((focus, Relation::Named));
         }

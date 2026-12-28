@@ -35,17 +35,19 @@ use vortex_codex_layout::{Facts, Graph, Layout, NodeId as GraphId};
 use vortex_lsp::settling::Settling;
 use vortex_view::Editor;
 
-use super::gather::{Gather, Job, Message, Plan};
+use super::gather::{life::Told, Gather, Job, Message, Plan};
 
 mod aside;
 pub mod available;
 pub mod early;
 mod history;
+pub mod lives;
 mod plan;
 pub mod reading;
 mod servers;
 
 pub use history::Walked;
+use lives::Of;
 use plan::merge;
 pub use plan::{plan, Wants};
 pub use servers::{answers, ask_of, client_for, is_down, is_starting, loading_server, no_server};
@@ -181,6 +183,9 @@ pub struct Session {
     vcs: Option<(Arc<vortex_vcs::DiffProviderRegistry>, bool, usize)>,
     /// What each kind of screen wants asked ([`Owner`]), merged into one plan.
     wants: [Option<Wants>; OWNERS],
+    /// The lives told of types, fields and variables, the one told last at the end.
+    lives: Vec<(Of, Told)>,
+    twins: lives::Twins,
     /// Counts the times the screens must say again what they want: the task started again,
     /// or a screen's wants were dropped.
     pub restarts: u64,
@@ -434,6 +439,8 @@ impl Session {
             opened: Instant::now(),
             vcs: None,
             wants: [None, None, None],
+            lives: Vec::new(),
+            twins: Default::default(),
             restarts: 0,
             folio: None,
             folio_docs: None,
@@ -510,6 +517,7 @@ impl Session {
             root: self.root.clone(),
             sender: self.sender.clone(),
             folders: Default::default(),
+            files: Default::default(),
         };
         let handle = tokio::spawn(gather.run(receiver));
         self.done.clear();
@@ -545,7 +553,10 @@ impl Session {
         let Some(model) = self.model.as_mut() else {
             return;
         };
-        let plan = plan(editor, model, &merged);
+        let mut plan = plan(editor, model, &merged);
+        if plan.jobs.iter().any(|job| matches!(job, Job::Life { .. })) {
+            plan.twins = self.twins();
+        }
         self.send_plan(plan);
     }
 
@@ -789,6 +800,12 @@ impl Session {
                         Changed::Nothing => {}
                     }
                 }
+                Message::Life {
+                    file,
+                    generation,
+                    at,
+                    told,
+                } => self.told(&file, generation, at, told),
                 // one of an earlier round is to be done again
                 Message::Done(_, round) if round != self.plan.round => {}
                 Message::Done(job, _) => {
@@ -1096,7 +1113,10 @@ impl Session {
             let index = match job {
                 Job::Symbols { .. } => 0,
                 Job::Calls { .. } => 1,
-                Job::Callers { .. } | Job::Related { .. } | Job::Named { .. } => 2,
+                Job::Callers { .. }
+                | Job::Related { .. }
+                | Job::Named { .. }
+                | Job::Life { .. } => 2,
                 // counted over the whole repository: the plan holds only the next few
                 Job::Imports { .. } => continue,
             };

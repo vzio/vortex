@@ -14,6 +14,8 @@
 //! - A **type**: its members, then the callers and callees of its methods from outside it, and
 //!   the same as a function from Implementations on.
 //! - A field or a constant: Definition, Type definition and References.
+//! - A type, a field or a variable whose language tells what is done with it: its life
+//!   ([`LifePart`]) in the place of its members, its calls and its references.
 //! - A **package**: **Imported by**, **Used**, the parts of it the repository uses, and
 //!   **Available**, what it offers from outside, in its own order (modules, types, the rest). A
 //!   module of a package has what it holds as **Available** too, a type of one its **Members**.
@@ -65,6 +67,81 @@ pub enum SectionKind {
     Folios,
     /// What a Folio document holds, below one: its headings, diagrams and snippets.
     Outline,
+    /// A part of the life of a type, a field or a variable: [`Text`]s given by the screen, in the
+    /// place of the members, the calls and the references ([`crate::index::IndexView::life`]).
+    Life(LifePart),
+}
+
+/// The parts of a life, in the order in which a page has them: of a type, then of a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum LifePart {
+    Has,
+    Made,
+    Kept,
+    Used,
+    /// Its functions that nobody else was seen to call.
+    Inside,
+    SeenToChange,
+    Put,
+    End,
+    Named,
+    Set,
+    Changed,
+    Lent,
+    Decides,
+    Read,
+    /// The name that it has outside of the code, in texts.
+    Outside,
+    /// Places that have a name of it, and of which no server knows more.
+    Unknown,
+    Tests,
+}
+
+impl LifePart {
+    pub fn heading(self) -> &'static str {
+        match self {
+            LifePart::Has => "Has",
+            LifePart::Made => "Made in",
+            LifePart::Kept => "Kept in",
+            LifePart::Used => "Used",
+            LifePart::Inside => "Its other functions",
+            LifePart::SeenToChange => "Seen to change it",
+            LifePart::Put => "Put there, replaced, let go",
+            LifePart::End => "Its end",
+            LifePart::Named => "Named elsewhere",
+            LifePart::Set => "Set",
+            LifePart::Changed => "Changed",
+            LifePart::Lent => "Called on it, or handed out",
+            LifePart::Decides => "Decides",
+            LifePart::Read => "Read",
+            LifePart::Outside => "Its outside name, in text",
+            LifePart::Unknown => "By name",
+            LifePart::Tests => "In tests",
+        }
+    }
+
+    /// What one of its rows does, on a page that is too short for headings.
+    pub fn does(self) -> &'static str {
+        match self {
+            LifePart::Has => "in it",
+            LifePart::Made => "makes one",
+            LifePart::Kept => "keeps one",
+            LifePart::Used => "used",
+            LifePart::Inside => "of its own",
+            LifePart::SeenToChange => "changes it",
+            LifePart::Put => "puts one there",
+            LifePart::End => "its end",
+            LifePart::Named => "names it",
+            LifePart::Set => "sets it",
+            LifePart::Changed => "changes it",
+            LifePart::Lent => "may change it",
+            LifePart::Decides => "decides by it",
+            LifePart::Read => "reads it",
+            LifePart::Outside => "its outside name",
+            LifePart::Unknown => "by name",
+            LifePart::Tests => "a test",
+        }
+    }
 }
 
 impl SectionKind {
@@ -89,6 +166,7 @@ impl SectionKind {
             SectionKind::Available => "Available",
             SectionKind::Folios => "Folios",
             SectionKind::Outline => "Outline",
+            SectionKind::Life(part) => part.heading(),
         })
     }
 
@@ -104,6 +182,7 @@ impl SectionKind {
                 | SectionKind::Available
                 | SectionKind::Folios
                 | SectionKind::Outline
+                | SectionKind::Life(_)
         )
     }
 
@@ -140,6 +219,7 @@ impl SectionKind {
             SectionKind::Available => "items",
             SectionKind::Folios => "documents",
             SectionKind::Outline => "parts",
+            SectionKind::Life(_) => "places",
         }
     }
 }
@@ -179,6 +259,8 @@ pub struct Text {
     pub title: String,
     /// What it says under its title (or after it, as a block); may be empty.
     pub line: String,
+    /// It is known by its name only.
+    pub by_name: bool,
 }
 
 impl Text {
@@ -186,6 +268,7 @@ impl Text {
         Self {
             title: title.into(),
             line: line.into(),
+            by_name: false,
         }
     }
 }
@@ -416,7 +499,9 @@ pub fn section(graph: &Graph, facts: &Facts, id: NodeId, kind: SectionKind) -> S
         SectionKind::Named => references(graph, facts, id, kind, EdgeKind::Named),
         SectionKind::Used => counted(graph, facts, kind, used(graph, facts, id), "place"),
         // given by the screen
-        SectionKind::Folios | SectionKind::Outline => Section::new(kind, Vec::new()),
+        SectionKind::Folios | SectionKind::Outline | SectionKind::Life(_) => {
+            Section::new(kind, Vec::new())
+        }
     }
 }
 

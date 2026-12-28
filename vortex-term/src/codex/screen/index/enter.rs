@@ -24,6 +24,9 @@ impl Codex {
             Docs(NodeId),
             Down,
         }
+        if self.is_on_life() {
+            return self.enter_row();
+        }
         if self.text.is_some() && self.section_kind(self.place.section) == Some(SectionKind::Named)
         {
             self.down(cx.editor);

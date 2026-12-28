@@ -1,0 +1,268 @@
+== src/transport.rs
+/// Connects to servers.
+pub struct Transport {
+    tls: TlsConfig,
+    pool: Arc<Pool<Stream>>,
+    preferred: Arc<Preferred>,
+    limit: usize,
+}
+
+impl Transport {
+    pub fn new(options: Option<Options>) -> Self {
+        let limit = options.map_or(128, |o| o.limit);
+        Transport {
+            tls: TlsConfig::default(),
+            pool: Arc::new(Pool::with(limit)),
+            preferred: Arc::new(Preferred::default()),
+            limit,
+        }
+    }
+
+    pub async fn open_stream(&self, peer: &Peer) -> Result<Stream> {
+        if self.limit == 0 {
+            return Err(Error::Full);
+        }
+        connect(peer, &self.tls).await
+    }
+
+    pub fn give_back(&self, stream: Stream) {
+        self.pool.put(stream);
+    }
+
+    pub fn set_limit(&mut self, to: usize) {
+        self.limit = to;
+    }
+
+    pub fn into_pool(self) -> Arc<Pool<Stream>> {
+        self.pool
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_connects() {
+        let transport = Transport::new(None);
+        transport.give_back(Stream::empty());
+    }
+}
+== src/v1.rs
+use crate::transport::Transport;
+
+pub struct Http1 {
+    transport: Transport,
+}
+
+impl Http1 {
+    pub fn create() -> Self {
+        Http1 { transport: Transport::new(None) }
+    }
+
+    pub async fn session(&self, peer: &Peer) -> Result<Session> {
+        let stream = self.transport.open_stream(peer).await?;
+        Ok(Session::of(stream))
+    }
+
+    pub fn replace(&mut self, with: Transport) {
+        self.transport = with;
+    }
+}
+== src/proxy.rs
+use crate::v1::Http1;
+
+pub struct Proxy {
+    client: Arc<Http1>,
+}
+
+static MAIN: OnceLock<Proxy> = OnceLock::empty();
+== src/pool.rs
+use crate::transport::Transport;
+
+pub struct Checker {
+    checks: HashMap<String, Transport>,
+}
+
+impl Checker {
+    fn check(&self, transport: &Transport) {
+        transport.give_back(Stream::empty());
+    }
+}
+
+== src/keys.rs
+pub struct Keys {
+    n: usize,
+}
+
+fn tell() {
+    println!("the Keys");
+    println!("Keys {}", other(Keys { n: 1 }));
+}
+
+== src/tree.rs
+use std::rc::Weak;
+
+pub struct Branch {
+    leaves: Vec<Rc<Leaf>>,
+    names: Names,
+}
+
+pub struct Leaf {
+    parent: Weak<Branch>,
+}
+
+pub struct Names {
+    known: Vec<String>,
+}
+
+impl Names {
+    pub fn insert(&mut self, name: String) {
+        self.known.push(name);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.known.is_empty()
+    }
+}
+
+impl Branch {
+    pub fn grow(&mut self, name: &str) {
+        self.names.insert(name.to_string());
+        self.leaves.push(Rc::from(Leaf { parent: Weak::default() }));
+    }
+
+    pub fn is_bare(&self) -> bool {
+        self.names.is_empty()
+    }
+}
+
+== src/balancer.rs
+#[derive(Clone)]
+pub struct Balancer {
+    peers: Vec<String>,
+}
+
+impl Balancer {
+    pub fn among(peers: Vec<String>) -> Self {
+        Self { peers }
+    }
+}
+
+fn background_service<T>(name: &str, task: T) -> Service<T> {
+    Service::named(name, task)
+}
+
+fn serve() {
+    let balancer = Balancer::among(Vec::default());
+    let other = balancer.clone();
+    let service = background_service("health check", balancer);
+    run(service);
+}
+
+pub struct App {
+    port: u16,
+}
+
+fn main() {
+    let app = App { port: 80 };
+    axum::serve(app);
+}
+
+--- Transport
+Has: tls | TlsConfig
+Has: pool | Arc<Pool<Stream>>
+Has: preferred | Arc<Preferred>
+Has: limit | usize
+Made: Http1.create | by new
+Kept: Http1.transport | ← Proxy ← MAIN
+Kept: Checker.checks | HashMap<String, Transport>
+Used: handed to Http1.replace | Transport
+Used: handed to Checker.check | &Transport
+Used: new | makes one
+Used: open_stream | by Http1
+Used: give_back | by Checker
+Inside: set_limit | no call seen
+Inside: into_pool | no call seen
+SeenToChange: give_back | pool.put(…)
+SeenToChange: set_limit | sets limit
+Put: Http1.replace | self.transport = with;
+End: into_pool | uses it up
+Tests: it_connects | let transport = Transport::new(None);
+
+--- limit
+Set: Transport.new | limit,
+Set: Transport.set_limit | self.limit = to;
+Decides: Transport.open_stream | if self.limit == 0 {
+Read: Transport.new | let limit = options.map_or(128, |o| o.limit);
+Read: Transport.new | pool: Arc::new(Pool::with(limit)),
+
+--- Proxy
+Has: client | Arc<Http1>
+Kept: MAIN | OnceLock<Proxy>, as long as the program
+SeenToChange: none seen | what it holds may still change
+End: no clean-up seen | ends with its keeper
+
+--- Keys
+Has: n | usize
+Made: tell |
+SeenToChange: none seen | what it holds may still change
+
+--- Leaf
+Has: parent | Weak<Branch>
+Made: Branch.grow |
+Kept: Branch.leaves | Vec<Rc<Leaf>>  ← Leaf, a ring
+SeenToChange: none seen | what it holds may still change
+Put: Branch.grow | self.leaves.push(Rc::from(Leaf { parent: Weak::default() }));
+End: no clean-up seen | ends with its keeper
+
+--- Names
+Has: known | Vec<String>
+Kept: Branch.names | ← Leaf ← Branch, a ring
+Used: insert | by Branch
+Used: is_empty | by Branch
+SeenToChange: insert | changes known
+End: no clean-up seen | ends with its keeper
+
+--- Balancer
+Has: peers | Vec<String>
+Made: serve | by among
+Kept: handed to background_service | in serve
+Used: among | makes one
+SeenToChange: none seen | what it holds may still change
+
+--- names
+Lent: Branch.grow | self.names.insert(name.to_string());
+Read: Branch.is_bare | self.names.is_empty()
+
+--- App
+Has: port | u16
+Made: main |
+Kept: handed to serve | in main
+SeenToChange: none seen | what it holds may still change
+
+--- Transport without a server
+Has: tls | TlsConfig
+Has: pool | Arc<Pool<Stream>>
+Has: preferred | Arc<Preferred>
+Has: limit | usize
+Made: Http1.create | by new
+Kept: Http1.transport |
+Kept: Checker.checks | HashMap<String, Transport>
+Used: handed to Http1.replace | Transport
+Used: handed to Checker.check | &Transport
+Used: new | makes one
+Used: open_stream | by Http1
+Used: give_back | by Checker
+Inside: set_limit | others have this name too
+Inside: into_pool | others have this name too
+SeenToChange: give_back | pool.put(…)
+SeenToChange: set_limit | sets limit
+Put: Http1.replace | self.transport = with;
+Tests: it_connects | let transport = Transport::new(None);
+
+--- limit without a server
+Set: Transport.new | limit,
+Set: Transport.set_limit | self.limit = to;
+Decides: Transport.open_stream | if self.limit == 0 {
+Read: Transport.new | let limit = options.map_or(128, |o| o.limit);

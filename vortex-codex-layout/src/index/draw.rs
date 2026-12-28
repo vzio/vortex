@@ -3,7 +3,7 @@
 use crate::cards::{self, Facts};
 use crate::graph::{Graph, Kind, NodeId};
 use crate::layout::Rect;
-use crate::sections::{Section, SectionKind};
+use crate::sections::{Section, SectionKind, Text};
 
 use super::{
     columns, digits, draft, fact, joined_cut, keep_visible, Column, Draft, Entry, Index, IndexView,
@@ -16,10 +16,10 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
     let mut sheet = Sheet::new(width, height);
     let mut list = draft(graph, facts, view, view.focus, view.order.as_deref());
     list.marked = marked(&list, view);
-    let (path, list_width, beside) = columns(width);
+    let (path, list_width, beside) = columns(width, view.life.is_some());
     let mut drawn = Vec::new();
     if path > 0 {
-        drawn.push(place_path(&mut sheet, graph, view.focus, path));
+        drawn.push(place_path(&mut sheet, graph, view, path));
     }
     drawn.push(place_list(&mut sheet, graph, list, path, list_width, view));
     let aside = |id: NodeId| facts.standing.is_aside(id).then_some(Paint::Aside);
@@ -58,6 +58,10 @@ fn marked(list: &Draft, view: &IndexView) -> Option<usize> {
         view.cursor
             .is_some_and(|(_, id)| list.sections[s].items.get(i) == Some(&id))
     };
+    if view.waits && view.life.as_ref().is_some_and(Vec::is_empty) {
+        // (it is told later than the sections after it)
+        return None;
+    }
     if view.waits {
         return position(&|s, _| s == section);
     }
@@ -99,8 +103,11 @@ fn repaint(
 
 /// Places and draws the path: a line each, the repository first; when they are more than the rows,
 /// the repository, `...`, then the nearest.
-fn place_path(sheet: &mut Sheet, graph: &Graph, focus: NodeId, width: usize) -> Column {
-    let height = sheet.height;
+fn place_path(sheet: &mut Sheet, graph: &Graph, view: &IndexView, width: usize) -> Column {
+    let focus = view.focus;
+    // (a field has the last row)
+    let field = view.field.as_ref().map(|(name, _)| name);
+    let height = sheet.height - usize::from(field.is_some() && sheet.height > 3);
     let mut chain: Vec<NodeId> = graph.ancestors(focus).collect();
     chain.reverse();
     let count = chain.len();
@@ -129,6 +136,11 @@ fn place_path(sheet: &mut Sheet, graph: &Graph, focus: NodeId, width: usize) -> 
     }
     if start > 0 {
         sheet.text(1, 1, "...", width, Paint::Marker);
+    }
+    if let Some(name) = field.filter(|_| y < sheet.height) {
+        let x = 1 + count.min(3);
+        let room = width.saturating_sub(x + 1);
+        sheet.text(x, y, &cards::cut(name, room), room, Paint::Text);
     }
     Column {
         role: Role::Crumbs,
@@ -259,6 +271,8 @@ fn row_of(
             let note = note.and_then(|note| note.lines().next());
             let said = match (of.is_empty(), note) {
                 (true, note) => note.unwrap_or("none found").to_string(),
+                // (one row that says that there is nothing to name)
+                (false, None) if of.total == Some(0) => String::new(),
                 (false, None) => of.count().to_string(),
                 (false, Some(note)) => format!("{}  {note}", of.count()),
             };
@@ -288,6 +302,33 @@ fn row_of(
         Entry::Item(section, index) => (section, index),
     };
     let of = &list.sections[section];
+    if let (SectionKind::Life(_), Some(text)) = (of.kind, of.text(index)) {
+        let paint = if text.by_name {
+            Paint::Aside
+        } else {
+            Paint::Name
+        };
+        let room = room.saturating_sub(digits(of.len()) + 1);
+        // the names of a section in a column, what is said of them in the next one
+        let long = |text: &Text| text.title.chars().count();
+        let names = of.texts.iter().map(long).max().unwrap_or(0);
+        let column = names.min(room * 11 / 20);
+        let said = match text.line.is_empty() {
+            true => 0,
+            false => (text.line.chars().count() + 2).min(room - column),
+        };
+        let name = cards::cut(&text.title, room - said);
+        let written = sheet.text(left, y, &name, room, paint);
+        let from = (written.max(column) + 2).min(room);
+        let line = cards::cut(&text.line, room - from);
+        sheet.text(left + from, y, &line, room - from, Paint::Text);
+        if of.len() > 1 {
+            let number = (index + 1).to_string();
+            let edge = left + width.saturating_sub(2);
+            sheet.text(edge - number.len(), y, &number, number.len(), Paint::Number);
+        }
+        return;
+    }
     // the number, at the edge
     let digits = digits(of.len());
     let number = (index + 1).to_string();
