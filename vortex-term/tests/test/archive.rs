@@ -291,6 +291,41 @@ async fn playing(root: &Path, file: &str) -> (Session, Clock) {
     (session, clock)
 }
 
+/// The map's camera takes its time with the animation, and ends where it would be without it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_map_glides() {
+    let (_dir, root) = small();
+    let (mut session, mut clock) = playing(&root, "src/main.rs").await;
+    // to the end of the play, and its lights out
+    session.keys("<ret><tab>").await;
+    clock.frame(&mut session, 10_000).await;
+    assert!(screen(&session).is_on_map());
+    assert!(screen(&session).frame_wake().is_none(), "at rest");
+    let mut rests = Vec::new();
+    for keys in ["+", "+", "-", "-"] {
+        let before = screen_rows(&session.app);
+        session.keys(keys).await;
+        assert_eq!(screen_rows(&session.app), before, "{keys}: it snapped");
+        for _ in 0..24 {
+            clock.frame(&mut session, 10).await;
+            assert!(screen(&session).frame_wake().is_some(), "{keys}: too soon");
+        }
+        clock.frame(&mut session, 10).await;
+        assert!(screen(&session).frame_wake().is_none(), "{keys}: too late");
+        rests.push(screen_rows(&session.app));
+    }
+    // off at once, and the same places
+    session
+        .keys(":set codex.animations.archive false<ret>")
+        .await;
+    for (keys, rest) in ["+", "+", "-", "-"].iter().zip(&rests) {
+        session.keys(keys).await;
+        assert!(screen(&session).frame_wake().is_none(), "{keys}");
+        let rows = screen_rows(&session.app);
+        assert_eq!(rows[..rows.len() - 1], rest[..rest.len() - 1], "{keys}");
+    }
+}
+
 /// Through the whole play, and the walk after it, a file has one place.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_never_moves() {

@@ -16,17 +16,17 @@
 //! node too small at this scale to be told from its parent (its whole disk under a column and a
 //! half) is not a candidate: zooming in reveals it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use crate::graph::{EdgeKind, Graph, Kind, NodeId, SymbolKind};
-use crate::layout::{Layout, Rect};
-use crate::standing::Standing;
-use crate::zoom::{Camera, Weights};
+use crate::facts::{call_line, import_links, Facts};
+use crate::graph::{Graph, Kind, NodeId};
+use crate::map::layout::Layout;
+use crate::map::zoom::{Camera, Weights};
+use crate::rect::Rect;
+use crate::text::{count, cut, holds, length, plural, size, title, NOT_SCANNED};
 
 /// The mark of a blip, and of a block before its line.
 pub const BLIP: char = '■';
-/// The mark of a line cut short.
-pub const CUT: char = '~';
 /// A box's widest.
 pub const MAX_WIDTH: usize = 36;
 /// A block's widest.
@@ -53,187 +53,13 @@ pub struct Card {
     pub lines: Vec<String>,
 }
 
-/// What the graph says of each node beyond its own fields: its links, counted once per edge,
-/// for the cards and the info line. Made once per graph.
+/// The public functions of files, which their cards name. The graph doesn't say: whoever draws the
+/// cards looks them up, for the files that have one ([`crate::Drawing::unread`]).
 #[derive(Debug, Clone, Default)]
-pub struct Facts {
-    imports_in: Vec<u32>,
-    imports_out: Vec<u32>,
-    calls_in: Vec<u32>,
-    calls_out: Vec<u32>,
-    /// The edges by the node they leave (`from`) and the node they enter (`to`): each node's
-    /// edges are `edges[starts[id]..starts[id + 1]]` (indices into the graph's edges), for the
-    /// Index's sections.
-    from: Links,
-    to: Links,
-    /// The import cycles between files (the Bibliography's `(cycle dependency)` marks).
-    pub cycles: crate::cycles::Cycles,
-    /// The weights of the Atlas's cards that don't depend on its focus, counted once
-    /// per graph ([`Weights::refocused`], [`Weights::around`]).
-    pub weights: Weights,
-    /// How much each node weighs in the Index, and what stands aside.
-    pub standing: Standing,
-}
-
-/// Edge indices grouped by one end.
-#[derive(Debug, Clone, Default)]
-struct Links {
-    starts: Vec<u32>,
-    edges: Vec<u32>,
-}
-
-impl Links {
-    fn new(graph: &Graph, end: impl Fn(&crate::graph::Edge) -> NodeId) -> Self {
-        let len = graph.len();
-        let mut starts = vec![0u32; len + 1];
-        for edge in graph.edges() {
-            starts[end(edge).index() + 1] += 1;
-        }
-        for i in 0..len {
-            starts[i + 1] += starts[i];
-        }
-        let mut next = starts.clone();
-        let mut edges = vec![0u32; starts[len] as usize];
-        for (at, edge) in graph.edges().iter().enumerate() {
-            let slot = &mut next[end(edge).index()];
-            edges[*slot as usize] = at as u32;
-            *slot += 1;
-        }
-        Self { starts, edges }
-    }
-
-    fn of(&self, id: NodeId) -> &[u32] {
-        match (self.starts.get(id.index()), self.starts.get(id.index() + 1)) {
-            (Some(&start), Some(&end)) => &self.edges[start as usize..end as usize],
-            _ => &[],
-        }
-    }
-}
-
-impl Facts {
-    pub fn new(graph: &Graph) -> Self {
-        let len = graph.len();
-        let weights = Weights::shared(graph, &[EdgeKind::Imports, EdgeKind::Calls]);
-        let mut facts = Self {
-            imports_in: vec![0; len],
-            imports_out: vec![0; len],
-            calls_in: vec![0; len],
-            calls_out: vec![0; len],
-            from: Links::new(graph, |edge| edge.from),
-            to: Links::new(graph, |edge| edge.to),
-            cycles: crate::cycles::Cycles::new(graph),
-            weights: Weights::default(),
-            standing: Standing::default(),
-        };
-        for edge in graph.edges() {
-            let (ins, outs) = match edge.kind {
-                EdgeKind::Imports => (&mut facts.imports_in, &mut facts.imports_out),
-                EdgeKind::Calls => (&mut facts.calls_in, &mut facts.calls_out),
-                _ => continue,
-            };
-            // every node an edge leaves or enters, up to the one holding both ends
-            weights.up_to_common(edge.from, edge.to, |from_side, node| match from_side {
-                true => outs[node.index()] += 1,
-                false => ins[node.index()] += 1,
-            });
-        }
-        facts.weights = weights;
-        facts.standing = Standing::new(graph, &facts.imports_in);
-        facts
-    }
-
-    /// Import edges into and out of `id` (with everything under it).
-    pub fn imports(&self, id: NodeId) -> (u32, u32) {
-        (
-            self.imports_in.get(id.index()).copied().unwrap_or(0),
-            self.imports_out.get(id.index()).copied().unwrap_or(0),
-        )
-    }
-
-    /// Callers and callees of `id` (with everything under it): call edges in and out.
-    pub fn calls(&self, id: NodeId) -> (u32, u32) {
-        (
-            self.calls_in.get(id.index()).copied().unwrap_or(0),
-            self.calls_out.get(id.index()).copied().unwrap_or(0),
-        )
-    }
-
-    /// The edges of `kind` leaving `id` itself (not what is under it), as indices into the
-    /// graph's edges.
-    pub fn edges_out<'a>(
-        &'a self,
-        graph: &'a Graph,
-        id: NodeId,
-        kind: EdgeKind,
-    ) -> impl Iterator<Item = &'a crate::graph::Edge> + 'a {
-        self.from
-            .of(id)
-            .iter()
-            .map(|&at| &graph.edges()[at as usize])
-            .filter(move |edge| edge.kind == kind)
-    }
-
-    /// The edges of `kind` entering `id` itself.
-    pub fn edges_in<'a>(
-        &'a self,
-        graph: &'a Graph,
-        id: NodeId,
-        kind: EdgeKind,
-    ) -> impl Iterator<Item = &'a crate::graph::Edge> + 'a {
-        self.to
-            .of(id)
-            .iter()
-            .map(|&at| &graph.edges()[at as usize])
-            .filter(move |edge| edge.kind == kind)
-    }
-}
-
-/// `1234` as `1234`, `12345` as `12.3k`, `1234567` as `1.2M`.
-pub fn count(n: u64) -> String {
-    match n {
-        0..=9_999 => n.to_string(),
-        10_000..=999_999 => format!("{:.1}k", n as f64 / 1000.0),
-        _ => format!("{:.1}M", n as f64 / 1_000_000.0),
-    }
-}
-
-/// A size on disk: `512 B`, `14 KB`, `1.2 MB`.
-pub fn size(bytes: u64) -> String {
-    match bytes {
-        0..=1023 => format!("{bytes} B"),
-        1024..=1_048_575 => format!("{} KB", (bytes + 512) / 1024),
-        _ => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
-    }
-}
-
-/// `1 caller`, `0 callers`, `12.3k callers`.
-pub fn plural(n: u64, one: &str, many: &str) -> String {
-    format!("{} {}", count(n), if n == 1 { one } else { many })
-}
-
-/// The lines of code of a node and everything under it (a file's own; a symbol's own).
-fn lines_of(graph: &Graph, id: NodeId) -> u64 {
-    graph.total_lines(id)
-}
-
-/// What a folder holding another repository says before its contents are scanned.
-pub const NOT_SCANNED: &str = "repository, not scanned";
-
-/// A node's name as a card says it: a folder ends with `/`, something possibly incomplete
-/// with ` ?`.
-pub fn title(graph: &Graph, id: NodeId) -> String {
-    let node = graph.node(id);
-    let mut name = node.name.clone();
-    if node.kind == Kind::Folder {
-        name.push('/');
-    }
-    if node.kind == Kind::Member && node.callable && node.detail.is_none() {
-        name.push_str("()");
-    }
-    if node.incomplete {
-        name.push_str(" ?");
-    }
-    name
+pub struct Public {
+    /// Of each file read, the symbols that are public; `None` where its language's query doesn't
+    /// say.
+    pub files: HashMap<NodeId, Option<HashSet<NodeId>>>,
 }
 
 /// The folders and files of `id` with their lines of code, heaviest first, those that stand aside
@@ -244,7 +70,7 @@ fn heaviest(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<(NodeId, u64)> {
         .children
         .iter()
         .filter(|&&child| matches!(graph.node(child).kind, Kind::Folder | Kind::File))
-        .map(|&child| (child, lines_of(graph, child)))
+        .map(|&child| (child, graph.total_lines(child)))
         .collect();
     let standing = &facts.standing;
     children.sort_by_key(|&(child, lines)| {
@@ -265,7 +91,7 @@ fn symbols(graph: &Graph, id: NodeId, out: &mut Vec<NodeId>) {
 }
 
 /// The lines a box of `id` shows under its name, most telling first.
-pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
+pub fn contents(graph: &Graph, facts: &Facts, public: &Public, id: NodeId) -> Vec<String> {
     let node = graph.node(id);
     let mut lines = Vec::new();
     match node.kind {
@@ -287,7 +113,7 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
                 counts.push(plural(files, "file", "files"));
             }
             lines.push(counts.join(", "));
-            let loc = lines_of(graph, id);
+            let loc = graph.total_lines(id);
             if loc > 0 {
                 lines.push(format!("{} loc", count(loc)));
             }
@@ -307,20 +133,18 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
                 .copied()
                 .filter(|&s| graph.node(s).callable)
                 .collect();
-            let knows_public = all.iter().any(|&s| graph.node(s).public.is_some());
-            let public: Vec<NodeId> = if knows_public {
-                functions
-                    .iter()
-                    .copied()
-                    .filter(|&s| graph.node(s).public == Some(true))
-                    .collect()
-            } else {
+            let public: Vec<NodeId> = match public.files.get(&id) {
+                // not read yet: nothing is said of them
+                None => Vec::new(),
+                Some(Some(public)) => functions
+                    .into_iter()
+                    .filter(|function| public.contains(function))
+                    .collect(),
                 // without visibility, the functions at the top of the file
-                functions
-                    .iter()
-                    .copied()
+                Some(None) => functions
+                    .into_iter()
                     .filter(|&s| graph.node(s).parent == Some(id))
-                    .collect()
+                    .collect(),
             };
             for &function in public.iter().take(4) {
                 lines.push(format!("fn {}", graph.node(function).name));
@@ -389,19 +213,6 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     lines
 }
 
-/// A code file's links by import, counted as the Bibliography's sections list them: the
-/// distinct files that import it, and the distinct files it imports (`Ok`) once any import is
-/// resolved; until then only tree-sitter's import sites are known (`Err`).
-pub fn import_links(graph: &Graph, facts: &Facts, file: NodeId) -> (u64, Result<u64, u64>) {
-    let importers = crate::sections::importers(graph, facts, file).len() as u64;
-    let imports = if crate::sections::imports_resolved(graph, facts, file) {
-        Ok(crate::sections::imports(graph, facts, file).len() as u64)
-    } else {
-        Err(graph.node(file).sites as u64)
-    };
-    (importers, imports)
-}
-
 /// What a code file's card says of its imports: `3 imports, 1 importer`, or, while only
 /// the import sites are known, `6 import sites` (so they are never taken for the section's
 /// count of files). `None` when there is nothing to say.
@@ -422,53 +233,6 @@ pub fn import_line(graph: &Graph, facts: &Facts, file: NodeId) -> Option<String>
     ))
 }
 
-/// `2 callers, 0 callees` of a function or a type; without a side that shows none and that no
-/// server has answered, `None` when that is both.
-pub fn call_line(graph: &Graph, facts: &Facts, id: NodeId) -> Option<String> {
-    let (callers, callees) = facts.calls(id);
-    let (asked_in, asked_out) = calls_asked(graph, id);
-    let sides = [
-        (callers, asked_in, "caller", "callers"),
-        (callees, asked_out, "callee", "callees"),
-    ];
-    let sides: Vec<String> = sides
-        .into_iter()
-        .filter(|(count, asked, ..)| *count > 0 || *asked)
-        .map(|(count, _, one, many)| plural(count as u64, one, many))
-        .collect();
-    (!sides.is_empty()).then(|| sides.join(", "))
-}
-
-/// Whether the callers and the callees of `id`, a function or a type with its methods, were
-/// all answered.
-fn calls_asked(graph: &Graph, id: NodeId) -> (bool, bool) {
-    let node = graph.node(id);
-    let own = (!node.unasked.callers, !node.unasked.callees);
-    node.children.iter().fold(own, |asked, &child| {
-        let below = calls_asked(graph, child);
-        (asked.0 && below.0, asked.1 && below.1)
-    })
-}
-
-/// What a container holds, when it says so: a module its items (`module, 3 items`), a type its
-/// methods (`4 methods`); `None` for a type without methods (never `0 methods`).
-pub fn holds(graph: &Graph, id: NodeId) -> Option<String> {
-    let node = graph.node(id);
-    if node.what == SymbolKind::Module {
-        let items = node.children.len() as u64;
-        return Some(match items {
-            0 => "module".to_string(),
-            n => format!("module, {}", plural(n, "item", "items")),
-        });
-    }
-    let methods = node
-        .children
-        .iter()
-        .filter(|&&child| graph.node(child).callable)
-        .count() as u64;
-    (methods > 0).then(|| plural(methods, "method", "methods"))
-}
-
 /// What a symbol is and how long: `struct, 12 loc`, or `12 loc` when its kind is unknown.
 pub fn kind_and_lines(graph: &Graph, id: NodeId) -> String {
     let node = graph.node(id);
@@ -477,18 +241,6 @@ pub fn kind_and_lines(graph: &Graph, id: NodeId) -> String {
         "" => lines,
         what => format!("{what}, {lines}"),
     }
-}
-
-/// A symbol's lines, and of a function how many ways there are through it, its branches and one
-/// more: `120 loc, 34 branches`. The branches only where the language's query counts them.
-pub fn length(graph: &Graph, id: NodeId) -> String {
-    let node = graph.node(id);
-    let mut length = format!("{} loc", count(node.lines as u64));
-    if let Some(branches) = node.branches.filter(|_| node.callable) {
-        let branches = plural(branches as u64 + 1, "branch", "branches");
-        length += &format!(", {branches}");
-    }
-    length
 }
 
 /// A block's one line: the name and the one thing that says most of it.
@@ -532,43 +284,6 @@ pub fn block_line(graph: &Graph, facts: &Facts, id: NodeId) -> String {
     cut(&format!("{} - {what}", title(graph, id)), MAX_BLOCK)
 }
 
-/// `text` cut to `width` characters, the last one [`CUT`] when cut.
-pub fn cut(text: &str, width: usize) -> String {
-    if text.chars().count() <= width {
-        return text.to_string();
-    }
-    let mut out: String = text.chars().take(width.saturating_sub(1)).collect();
-    out.push(CUT);
-    out
-}
-
-/// The mark that leading folders were dropped from a path.
-pub const MORE: &str = ".../";
-
-/// A path trimmed to `width` characters at whole segments: the leading folders give way to
-/// `.../` (`.../auth/login.rs`), as many trailing ones kept as fit, and the last one (the file's
-/// name, or the folder's) always whole. When not even `.../name` fits, the name alone; only
-/// when the name alone is wider than `width` is it cut, at its end, with [`CUT`]. A trailing
-/// `/` (a folder) and a leading `.../` (an already trimmed path) are kept as they are.
-pub fn trim_path(path: &str, width: usize) -> String {
-    let length = |text: &str| text.chars().count();
-    if length(path) <= width {
-        return path.to_string();
-    }
-    let bare = path.strip_prefix(MORE).unwrap_or(path);
-    let tail = if bare.ends_with('/') { "/" } else { "" };
-    let parts: Vec<&str> = bare.trim_end_matches('/').split('/').collect();
-    // the most trailing segments that fit after `.../`, at least the last
-    for from in 1..parts.len() {
-        let rest = parts[from..].join("/") + tail;
-        if length(MORE) + length(&rest) <= width {
-            return format!("{MORE}{rest}");
-        }
-    }
-    let name = parts.last().copied().unwrap_or("").to_string() + tail;
-    cut(&name, width)
-}
-
 /// A box's lines (name and up to `content` lines) and its size in cells.
 pub(crate) fn boxed(title: &str, contents: &[String], content: usize) -> (Vec<String>, i32, i32) {
     let mut lines = vec![title.to_string()];
@@ -599,12 +314,20 @@ impl Placement {
     }
 }
 
-/// What a placement looks at.
-pub struct Scene<'a> {
+/// What is drawn: a graph, what is known of it, and the places and the weights made from it.
+#[derive(Clone, Copy)]
+pub struct World<'a> {
     pub graph: &'a Graph,
     pub layout: &'a Layout,
     pub facts: &'a Facts,
+    /// Around the focus of the view.
     pub weights: &'a Weights,
+    pub public: &'a Public,
+}
+
+/// What a placement looks at.
+pub struct Scene<'a> {
+    pub world: World<'a>,
     pub camera: Camera,
     pub width: usize,
     pub height: usize,
@@ -671,11 +394,15 @@ pub fn place_holding(scene: &Scene, held: &mut Held) -> Placement {
 }
 
 fn place_held(scene: &Scene, mut held: Option<&mut Held>) -> Placement {
-    let Scene {
+    let World {
         graph,
         layout,
         facts,
         weights,
+        public,
+    } = scene.world;
+    let Scene {
+        world: _,
         camera,
         width,
         height,
@@ -777,7 +504,7 @@ fn place_held(scene: &Scene, mut held: Option<&mut Held>) -> Placement {
         }
         let most_lines = Hold::allows_box(hold);
         let name = title(graph, id);
-        let content = contents(graph, facts, id);
+        let content = contents(graph, facts, public, id);
         // the rect at the nearest offset from the point where it fits
         let try_at = |rect: Rect, grid: &Occupancy| -> Option<(Rect, Vec<NodeId>)> {
             fits(&rect, grid).map(|under| (rect, under))
@@ -903,8 +630,13 @@ impl Occupancy {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::layout;
-    use crate::zoom::Weights;
+    use crate::graph::{EdgeKind, SymbolKind};
+    use crate::map::layout::layout;
+
+    /// A card's lines, with nothing known of what is public.
+    fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
+        super::contents(graph, facts, &Public::default(), id)
+    }
 
     #[test]
     fn none_is_said_only_once_it_was_answered() {
@@ -943,14 +675,6 @@ mod tests {
         assert_eq!(block_line(&graph, &facts, run), "run() - 1 caller");
     }
 
-    #[test]
-    fn only_one_is_singular() {
-        assert_eq!(plural(1, "caller", "callers"), "1 caller");
-        assert_eq!(plural(0, "caller", "callers"), "0 callers");
-        assert_eq!(plural(2, "caller", "callers"), "2 callers");
-        assert_eq!(plural(12_345, "caller", "callers"), "12.3k callers");
-    }
-
     fn demo() -> Graph {
         let mut graph = Graph::new("demo");
         let main = graph.file("src/main.rs", 120);
@@ -960,10 +684,8 @@ mod tests {
         graph.set_bytes(readme, 14_000);
         let run = graph.symbol(lib, Kind::Member, "run", 30);
         graph.set_callable(run, true);
-        graph.set_public(run, Some(true));
         let helper = graph.symbol(lib, Kind::Member, "helper", 10);
         graph.set_callable(helper, true);
-        graph.set_public(helper, Some(false));
         let app = graph.symbol(lib, Kind::Type, "App", 40);
         graph.edge(main, lib, EdgeKind::Imports, 3, false);
         graph.edge(run, helper, EdgeKind::Calls, 2, false);
@@ -988,10 +710,28 @@ mod tests {
         let graph = demo();
         let facts = Facts::new(&graph);
         let lib = graph.find("src/lib.rs").unwrap();
+        let run = graph.find("src/lib.rs > run").unwrap();
+        let said = |public: Option<Option<HashSet<NodeId>>>| {
+            let files = public.map(|public| (lib, public)).into_iter().collect();
+            super::contents(&graph, &facts, &Public { files }, lib)
+        };
         assert_eq!(
-            contents(&graph, &facts, lib),
+            said(Some(Some(HashSet::from([run])))),
             ["900 loc", "fn run", "App", "0 imports, 1 importer"]
         );
+        // a language that doesn't say what is public: those at the top of the file
+        assert_eq!(
+            said(Some(None)),
+            [
+                "900 loc",
+                "fn run",
+                "fn helper",
+                "App",
+                "0 imports, 1 importer"
+            ]
+        );
+        // the file isn't read yet: nothing is said of them
+        assert_eq!(said(None), ["900 loc", "App", "0 imports, 1 importer"]);
         let src = graph.find("src").unwrap();
         assert_eq!(
             contents(&graph, &facts, src),
@@ -1022,13 +762,16 @@ mod tests {
     fn scene_cards(graph: &Graph, focus: NodeId, width: usize, height: usize) -> Placement {
         let world = layout(graph);
         let facts = Facts::new(graph);
-        let weights = Weights::new(graph, focus, &[EdgeKind::Imports, EdgeKind::Calls]);
+        let weights = Weights::by_links(graph).refocused(graph, focus);
         let camera = Camera::fit(&world, focus, width, height);
         place(&Scene {
-            graph,
-            layout: &world,
-            facts: &facts,
-            weights: &weights,
+            world: World {
+                graph,
+                layout: &world,
+                facts: &facts,
+                weights: &weights,
+                public: &Public::default(),
+            },
             camera,
             width,
             height,
@@ -1132,42 +875,6 @@ mod tests {
 
     fn describe_importers(graph: &Graph, facts: &Facts, file: NodeId) -> u64 {
         import_links(graph, facts, file).0
-    }
-
-    #[test]
-    fn trimmed_paths_drop_whole_segments_and_keep_the_name() {
-        let path = "vortex-term/src/codex/screen.rs";
-        assert_eq!(trim_path(path, 40), path);
-        assert_eq!(trim_path(path, 31), path);
-        assert_eq!(trim_path(path, 30), ".../src/codex/screen.rs");
-        assert_eq!(trim_path(path, 23), ".../src/codex/screen.rs");
-        assert_eq!(trim_path(path, 22), ".../codex/screen.rs");
-        assert_eq!(trim_path(path, 19), ".../codex/screen.rs");
-        assert_eq!(trim_path(path, 18), ".../screen.rs");
-        assert_eq!(trim_path(path, 13), ".../screen.rs");
-        // not even `.../name`: the name alone, whole
-        assert_eq!(trim_path(path, 12), "screen.rs");
-        assert_eq!(trim_path(path, 9), "screen.rs");
-        // a name longer than the width is cut at its end, as a last resort
-        assert_eq!(trim_path(path, 8), "screen.~");
-        assert_eq!(
-            trim_path("a/averyveryverylongname.rs", 14),
-            "averyveryvery~"
-        );
-        assert_eq!(trim_path("a/b/c.rs", 1), "~");
-        // a trimmed path trims again, a folder keeps its slash
-        assert_eq!(
-            trim_path(".../src/modules/auth/login.rs", 24),
-            ".../auth/login.rs"
-        );
-        assert_eq!(trim_path("vortex-codex-layout/src/", 12), ".../src/");
-        assert_eq!(trim_path("vortex-codex-layout/src/", 5), "src/");
-        // never a name cut in the middle of a path
-        for width in 1..40 {
-            let text = trim_path(path, width);
-            assert!(text.chars().count() <= width, "{text}");
-            assert!(!text.contains(".../") || !text.contains(CUT), "{text}");
-        }
     }
 
     #[test]

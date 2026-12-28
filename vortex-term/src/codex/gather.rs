@@ -303,6 +303,8 @@ pub enum Message {
     Generated(Vec<PathBuf>),
     /// The map, made again from the model in the background.
     Built(Box<super::session::Map>),
+    /// What the Atlas is drawn from.
+    Atlas(super::session::atlas::Made),
     /// The history walk is this many commits in.
     Walking(usize),
     /// The history walk is past the last 90 days, with its paths' working tree: what weighs is in.

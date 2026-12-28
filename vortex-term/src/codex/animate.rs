@@ -1,6 +1,6 @@
 //! The animated Atlas (see docs/guide/codex/atlas.md): the camera glides to where a key put it
 //! instead of snapping. Only the camera moves: every frame is the same world drawn by the same
-//! painter ([`vortex_codex_layout::glide`]).
+//! painter ([`vortex_codex_layout::map::glide`]).
 //!
 //! - **Durations** are the constants below, one place for all of them.
 //! - **Frames** are timed against the clock and asked for one at a time ([`crate::animate`]):
@@ -13,8 +13,8 @@
 
 use std::time::{Duration, Instant};
 
-use vortex_codex_layout::cards::Held;
-use vortex_codex_layout::glide::Glide;
+use vortex_codex_layout::map::cards::Held;
+use vortex_codex_layout::map::glide::Glide;
 use vortex_codex_layout::Camera;
 
 use crate::animate::progress;

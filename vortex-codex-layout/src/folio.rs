@@ -35,10 +35,10 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
-use crate::cards;
 use crate::graph::{Graph, Kind, NodeId};
 use crate::index::compact_line;
 use crate::sections;
+use crate::text;
 
 mod arrange;
 mod draw;

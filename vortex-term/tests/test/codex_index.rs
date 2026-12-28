@@ -693,7 +693,7 @@ async fn e_toggles_the_atlas_and_back() {
     let mut session = open_index(&root, "src", "src/net").await;
     assert!(!codex(&session).unwrap().expanded());
     assert_eq!(codex_status(&session), "index, folder");
-    session.keys("e").await;
+    session.open_atlas().await;
     assert!(codex(&session).unwrap().expanded());
     session.run_for(Duration::from_millis(60)).await;
     assert_eq!(codex_status(&session), "atlas, folder");

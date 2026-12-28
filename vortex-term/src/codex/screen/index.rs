@@ -745,7 +745,7 @@ impl Codex {
         if self.is_searching() {
             return self.search_wheel((x, y), down, by);
         }
-        if self.expanded {
+        if self.expanded() {
             return;
         }
         let area = self.beside.area;
@@ -762,7 +762,7 @@ impl Codex {
         if self.is_searching() {
             return self.search_command(name);
         }
-        if self.expanded {
+        if self.expanded() {
             return false;
         }
         let index = self.index.as_ref();

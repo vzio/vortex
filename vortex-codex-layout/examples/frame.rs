@@ -9,11 +9,12 @@
 
 use std::time::{Duration, Instant};
 
-use vortex_codex_layout::cards::Held;
-use vortex_codex_layout::glide::Glide;
 use vortex_codex_layout::index::{index, order, IndexView};
-use vortex_codex_layout::render::{render_held, weights};
-use vortex_codex_layout::{layout, render, Camera, EdgeKind, Facts, Graph, Kind, NodeId, View};
+use vortex_codex_layout::map::cards::Held;
+use vortex_codex_layout::map::glide::Glide;
+use vortex_codex_layout::{
+    layout, render, Camera, EdgeKind, Facts, Graph, Kind, NodeId, Public, View, Weights, World,
+};
 
 const FOCI: &[&str] = &[
     "vortex-term/src/codex/browse/load.rs",
@@ -26,6 +27,7 @@ fn main() {
     let graph = Graph::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
     let world = layout(&graph);
     let facts = Facts::new(&graph);
+    let weights = Weights::by_links(&graph);
     let (w, h) = (160, 48);
     let mut all = Vec::new();
     for (index, focus) in FOCI.iter().enumerate() {
@@ -41,7 +43,7 @@ fn main() {
             if index > 0 && level == "repo" {
                 continue;
             }
-            let mut view = View::expanded(&world, id, w, h);
+            let mut view = View::fit(&world, id, w, h);
             if closest {
                 view.camera = view.camera.zoomed(0.0, f64::MAX);
             }
@@ -49,7 +51,14 @@ fn main() {
             let mut times: Vec<Duration> = (0..runs)
                 .map(|_| {
                     let start = Instant::now();
-                    std::hint::black_box(render(&graph, &world, &facts, &view));
+                    let world = World {
+                        graph: &graph,
+                        layout: &world,
+                        facts: &facts,
+                        weights: &weights.refocused(&graph, view.focus),
+                        public: &Public::default(),
+                    };
+                    std::hint::black_box(render(&world, &view, None));
                     start.elapsed()
                 })
                 .collect();
@@ -146,12 +155,9 @@ fn animations(
     let farthest = Camera::fit(world, Graph::ROOT, w, h).scale;
     let mut times = Vec::new();
     for (from, to) in [(Graph::ROOT, folder), (folder, Graph::ROOT)] {
-        let (a, b) = (
-            View::expanded(world, from, w, h),
-            View::expanded(world, to, w, h),
-        );
+        let (a, b) = (View::fit(world, from, w, h), View::fit(world, to, w, h));
         let glide = Glide::new(a.camera, b.camera, w, h, farthest);
-        let weights = weights(graph, facts, to);
+        let weights = Weights::by_links(graph).refocused(graph, to);
         let mut held = Held::default();
         for i in 1..FRAMES {
             let start = Instant::now();
@@ -159,14 +165,14 @@ fn animations(
                 camera: glide.at(i as f64 / FRAMES as f64),
                 ..b
             };
-            std::hint::black_box(render_held(
+            let world = World {
                 graph,
-                world,
+                layout: world,
                 facts,
-                &weights,
-                &view,
-                Some(&mut held),
-            ));
+                weights: &weights,
+                public: &Public::default(),
+            };
+            std::hint::black_box(render(&world, &view, Some(&mut held)));
             times.push(start.elapsed());
         }
     }

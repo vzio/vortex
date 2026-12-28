@@ -124,7 +124,7 @@ impl Standing {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::Facts;
+    use crate::facts::Facts;
     use crate::graph::EdgeKind;
 
     #[test]

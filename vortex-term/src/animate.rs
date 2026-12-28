@@ -13,7 +13,7 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-pub use vortex_codex_layout::glide::ease;
+pub use vortex_codex_layout::map::glide::ease;
 
 /// The time between frames while something moves: 60 a second.
 pub const FRAME: Duration = Duration::from_micros(16_667);

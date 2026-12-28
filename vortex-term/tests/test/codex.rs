@@ -79,6 +79,16 @@ pub(super) fn place(session: &Session) -> Option<(String, String)> {
 }
 
 impl Session {
+    /// `e`, and the editor runs until the Atlas is drawn.
+    pub(super) async fn open_atlas(&mut self) {
+        self.keys("e").await;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while codex(self).and_then(Codex::drawing).is_none() {
+            assert!(Instant::now() < deadline, "no Atlas is drawn");
+            self.run_for(Duration::from_millis(5)).await;
+        }
+    }
+
     /// Runs the editor until Codex's focus and cursor are these.
     pub(super) async fn wait_for_place(&mut self, focus: &str, cursor: &str) {
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -437,7 +447,7 @@ async fn open_src(root: &std::path::Path) -> Session {
         .keys(&format!(":codex {}/src<ret>", root.display()))
         .await;
     session.wait_for_place("src", "src/net").await;
-    session.keys("e").await;
+    session.open_atlas().await;
     assert!(codex(&session).unwrap().expanded());
     session.run_for(Duration::from_millis(60)).await;
     session

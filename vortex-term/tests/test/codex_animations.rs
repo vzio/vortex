@@ -11,10 +11,12 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use vortex_codex_layout::{Camera, Form, NodeId};
-use vortex_term::codex::{animate, session, Codex};
+use vortex_codex_layout::{Camera, Form, NodeId, Point};
+use vortex_term::codex::session::{self, atlas::Drawn};
+use vortex_term::codex::{animate, Codex};
 
 use super::codex::codex;
 use super::git_log::Session;
@@ -135,7 +137,7 @@ async fn a_glide_lasts_its_duration_however_many_frames_are_drawn() {
     let mut clock = Clock::new();
     let mut session = open_root(&root, true).await;
     // the Atlas opens at rest
-    session.keys("e").await;
+    session.open_atlas().await;
     assert!(!screen(&session).animating());
     let start = rest(&session);
     assert_eq!(screen(&session).atlas_camera(), Some(start));
@@ -209,7 +211,7 @@ async fn off_snaps_and_set_turns_them_on_and_off_at_once() {
         assert!(!screen(&session).animating(), "{key}");
         assert!(screen(&session).frame_wake().is_none(), "{key}");
     }
-    session.keys("e").await;
+    session.open_atlas().await;
     for key in ["-", "+", "<ret>", "<esc>"] {
         session.keys(key).await;
         assert!(!screen(&session).animating(), "{key}");
@@ -236,7 +238,7 @@ async fn keys_mid_glide_retarget_from_the_camera_of_the_moment_without_a_queue()
     let (_dir, root) = repo();
     let mut clock = Clock::new();
     let mut session = open_root(&root, true).await;
-    session.keys("e").await;
+    session.open_atlas().await;
     let start = rest(&session);
     session.keys("+").await;
     clock.advance(Duration::from_millis(50));
@@ -285,7 +287,7 @@ async fn cards_keep_their_forms_through_a_glide() {
     let (_dir, root) = repo();
     let mut clock = Clock::new();
     let mut session = open_root(&root, true).await;
-    session.keys("e").await;
+    session.open_atlas().await;
     settle(&mut session, &mut clock).await;
     // in to the closest zoom and out again, and into a folder and out: each glide's frames
     for keys in ["+++", "---", "<ret>", "<esc>"] {
@@ -316,39 +318,37 @@ async fn a_new_map_mid_glide_moves_nothing() {
     let (_dir, root) = repo();
     let mut clock = Clock::new();
     let mut session = open_root(&root, true).await;
-    session.keys("e").await;
+    session.open_atlas().await;
     settle(&mut session, &mut clock).await;
     session.keys("-").await;
     clock.advance(Duration::from_millis(100));
     frame(&mut session).await;
     let before = screen(&session).atlas_camera().unwrap();
     let target = rest(&session);
-    let points = |session: &Session| {
-        session::with(&session.app.editor, |codex| {
-            let map = codex.map.as_ref()?;
-            Some(
-                map.graph
-                    .nodes()
-                    .filter_map(|(id, _)| Some((map.graph.path(id), map.layout.point(id)?)))
-                    .collect::<HashMap<_, _>>(),
-            )
-        })
-        .flatten()
-        .unwrap()
+    let drawn = |session: &Session| {
+        session::with(&session.app.editor, |codex| codex.atlas.drawn().cloned())
+            .flatten()
+            .unwrap()
     };
-    let old = points(&session);
-    // a new map arrives, laid out again from the graph, as the background does
-    session::with(&session.app.editor, |codex| {
-        if let Some(map) = codex.map.as_mut() {
-            map.layout = vortex_codex_layout::layout(&map.graph);
-        }
-        codex.version += 1;
-    });
+    let points = |drawn: &Drawn| -> HashMap<String, Point> {
+        let graph = &drawn.map.graph;
+        let place = |(id, _)| Some((graph.path(id), drawn.layout().point(id)?));
+        graph.nodes().filter_map(place).collect()
+    };
+    let old = drawn(&session);
+    // a new map arrives, and what the Atlas is drawn from is made again in the background
+    session::with(&session.app.editor, |codex| codex.version += 1);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Arc::ptr_eq(&old, &drawn(&session)) {
+        assert!(Instant::now() < deadline, "nothing new is drawn");
+        frame(&mut session).await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     frame(&mut session).await;
     // the same moment: the same camera, the same target, every node where it was
     assert_eq!(screen(&session).atlas_camera(), Some(before));
     assert_eq!(rest(&session), target);
-    assert_eq!(points(&session), old);
+    assert_eq!(points(&drawn(&session)), points(&old));
     // and it goes on to rest on time
     clock.advance(animate::ATLAS - Duration::from_millis(100));
     frame(&mut session).await;

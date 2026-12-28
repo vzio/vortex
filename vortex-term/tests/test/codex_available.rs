@@ -27,7 +27,7 @@ const STRUCT: u32 = 22;
 const KEYWORD: u32 = 14;
 
 /// `serde_like` with a module, a type in a file of its own, a function and a macro.
-fn package() -> Dependency {
+pub(super) fn package() -> Dependency {
     let dep = Dependency::new();
     for (file, text) in [
         (
@@ -139,7 +139,7 @@ async fn fixture(dep: &Dependency, completes: bool) -> Fixture {
 }
 
 /// The cursor on the package's node, with all it offers.
-async fn offered(dep: &Dependency) -> Fixture {
+pub(super) async fn offered(dep: &Dependency) -> Fixture {
     let mut fixture = fixture(dep, true).await;
     fixture.keys(":codex-browse serde_like<ret>").await;
     until(&mut fixture, "all it offers", |app| {

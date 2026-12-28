@@ -11,10 +11,10 @@
 //!   while it is open (each draw compares the versions of the open buffers, a handful); a file
 //!   changed on disk by its modification time and size, in the walk when Codex opens. Either
 //!   drops what the file said (its symbols, its edges out), asked for again when shown.
-//! - **The graph and its layout** are made again from the model when updates arrived, at most
+//! - **The graph** is made again from the model when updates arrived, at most
 //!   every [`REBUILD`] while answers stream in, in the background (the screen draws the last
-//!   map meanwhile, so nothing Codex does blocks the editor); the layout only when nodes
-//!   changed (a file's symbols: files and folders never move).
+//!   map meanwhile, so nothing Codex does blocks the editor). The Atlas's layout is made from it
+//!   only while the Atlas is on the screen ([`mod@atlas`]).
 //! - **Wants per screen**: the Index and the Folio each say what they want asked
 //!   ([`Session::want`]); the task gets one plan for both, the Folio's items' imports first.
 //!   A screen whose lease drops takes its wants with it.
@@ -31,13 +31,14 @@ use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, watch};
 use vortex_codex::lsp::Ask;
 use vortex_codex::model::{Changed, History, Model, Nested, NodeId, NodeKind, Why};
-use vortex_codex_layout::{Facts, Graph, Layout, NodeId as GraphId};
+use vortex_codex_layout::{Facts, Graph, NodeId as GraphId};
 use vortex_lsp::settling::Settling;
 use vortex_view::Editor;
 
 use super::gather::{life::Told, Gather, Job, Message, Plan};
 
 mod aside;
+pub mod atlas;
 pub mod available;
 pub mod does;
 pub mod early;
@@ -79,7 +80,6 @@ pub fn with<R>(editor: &Editor, f: impl FnOnce(&mut Session) -> R) -> Option<R> 
 /// The graph of the model, with what is made from it.
 pub struct Map {
     pub graph: Graph,
-    pub layout: Layout,
     pub facts: Facts,
     /// The model's nodes in the graph, and back (a field folded into its type maps to the type;
     /// the type maps back to itself).
@@ -88,13 +88,8 @@ pub struct Map {
 }
 
 impl Map {
-    fn new(model: &Model, layout: Option<Layout>) -> Self {
+    fn new(model: &Model) -> Self {
         let (mut graph, mut to_graph) = model.graph();
-        // a layout is kept only while the graph has the same nodes (only edges arrived)
-        let layout = layout
-            .filter(|layout| layout.len() == graph.len())
-            .unwrap_or_else(|| vortex_codex_layout::layout(&graph));
-        // what packages offer is listed, and has no place on the map: the layout is without it
         model.offers_to_graph(&mut graph, &mut to_graph);
         let mut to_model = HashMap::new();
         let mut pairs: Vec<(NodeId, GraphId)> = to_graph.iter().map(|(&m, &g)| (m, g)).collect();
@@ -105,7 +100,6 @@ impl Map {
         let facts = Facts::new(&graph);
         Self {
             graph,
-            layout,
             facts,
             to_graph,
             to_model,
@@ -128,16 +122,19 @@ pub struct Session {
     pub root: PathBuf,
     /// `None` until the first scan is done.
     pub model: Option<Model>,
-    pub map: Option<Map>,
+    pub map: Option<Arc<Map>>,
     /// Counts the rebuilds of the map: drawings made from an older one are stale.
     pub version: u64,
     sender: mpsc::UnboundedSender<Message>,
     messages: mpsc::UnboundedReceiver<Message>,
     task: Option<Task>,
     leases: usize,
+    /// Those of Codex screens.
+    codexes: usize,
+    /// What the Atlas is drawn from, once it is opened.
+    pub atlas: atlas::Atlas,
     /// What arrived and isn't in the map yet.
-    dirty_nodes: bool,
-    dirty_edges: bool,
+    dirty: bool,
     /// A map being made in the background (it arrives as [`Message::Built`]).
     building: bool,
     /// The least time between two rebuilds: [`REBUILD`], or more on a big repository.
@@ -248,6 +245,12 @@ impl Drop for Lease {
         if let Some(session) = session.as_mut() {
             session.drop_wants(self.owner);
             session.leases = session.leases.saturating_sub(1);
+            if self.owner == Owner::Index {
+                session.codexes = session.codexes.saturating_sub(1);
+                if session.codexes == 0 {
+                    session.atlas.let_go();
+                }
+            }
             if session.leases == 0 {
                 session.stop();
             }
@@ -271,6 +274,7 @@ pub fn acquire_for(editor: &Editor, root: &Path, owner: Owner) -> Lease {
         }
         let session = cell.as_mut().expect("just made");
         session.leases += 1;
+        session.codexes += usize::from(owner == Owner::Index);
         if session.task.is_none() {
             session.start(editor);
         }
@@ -415,8 +419,9 @@ impl Session {
             messages,
             task: None,
             leases: 0,
-            dirty_nodes: false,
-            dirty_edges: false,
+            codexes: 0,
+            atlas: Default::default(),
+            dirty: false,
             building: false,
             gap: REBUILD,
             expanding: HashSet::new(),
@@ -510,7 +515,7 @@ impl Session {
                 });
             }
             Some(model) => {
-                self.dirty_edges |= model.set_rules(&rules);
+                self.dirty |= model.set_rules(&rules);
                 self.walk();
             }
         }
@@ -634,7 +639,7 @@ impl Session {
     fn forget_early(&mut self, gone: impl Fn(&Arc<Settling>) -> bool) {
         if let Some(model) = &mut self.model {
             if self.early.forget(model, gone) {
-                self.dirty_edges = true;
+                self.dirty = true;
                 self.restarts += 1;
             }
         }
@@ -712,7 +717,7 @@ impl Session {
                 };
                 model.invalidate(path, Why::Edited { lines });
                 self.steps.forget(path);
-                self.dirty_nodes = true;
+                self.dirty = true;
                 self.recount = true;
             }
         }
@@ -732,7 +737,7 @@ impl Session {
                     self.model = Some(*model);
                     // asked once there is a map to look at
                     self.attributes_pending = true;
-                    self.dirty_nodes = true;
+                    self.dirty = true;
                     self.recount = true;
                 }
                 Message::Changes(changes) => {
@@ -761,7 +766,7 @@ impl Session {
                         }
                     }
                     self.ask_attributes();
-                    self.dirty_nodes = true;
+                    self.dirty = true;
                     self.recount = true;
                 }
                 Message::Sites(counts) => {
@@ -784,13 +789,12 @@ impl Session {
                             model.set_counted(file, counts);
                         }
                     }
-                    // a weight, not a node: the layout stays
-                    self.dirty_edges = true;
+                    self.dirty = true;
                 }
                 Message::Generated(files) => {
                     self.attributes_pending = false;
                     if let Some(model) = &mut self.model {
-                        self.dirty_edges |= model.set_generated(&files);
+                        self.dirty |= model.set_generated(&files);
                     }
                 }
                 Message::Counted => {
@@ -804,8 +808,7 @@ impl Session {
                     };
                     let is_callers = matches!(update, vortex_codex::model::Update::Callers { .. });
                     match model.apply(update) {
-                        Changed::Nodes => self.dirty_nodes = true,
-                        Changed::Edges => self.dirty_edges = true,
+                        Changed::Nodes | Changed::Edges => self.dirty = true,
                         // (the files that they are in have to be read before the map changes, and
                         // the names compared)
                         Changed::Nothing if is_callers => self.planned += 1,
@@ -883,7 +886,7 @@ impl Session {
                     }
                     model.set_scanned(id);
                     found.add_to(model);
-                    self.dirty_nodes = true;
+                    self.dirty = true;
                     self.recount = true;
                 }
                 Message::Walking(walked) => {
@@ -897,7 +900,7 @@ impl Session {
                     let (recent, workdir) = *recent;
                     if let Some(model) = &mut self.model {
                         model.set_recent(&recent, &workdir);
-                        self.dirty_edges = true;
+                        self.dirty = true;
                     }
                     self.recent_pending = false;
                 }
@@ -918,7 +921,7 @@ impl Session {
                         }
                         Err(error) => model.set_history(History::Failed(error)),
                     }
-                    self.dirty_edges = true;
+                    self.dirty = true;
                 }
                 Message::HeadMoved => {
                     // walked again when the Index is drawn; the counts stay meanwhile
@@ -934,16 +937,19 @@ impl Session {
                 Message::Offered(offers) => {
                     if let Some(model) = &mut self.model {
                         model.set_offers(self.early.read(offers));
-                        // no node of the map: its layout stays
-                        self.dirty_edges = true;
+                        self.dirty = true;
                     }
+                }
+                Message::Atlas(made) => {
+                    self.atlas.take(made, self.model.as_ref(), self.version);
                 }
                 Message::Built(map) => {
                     if self.map.is_none() {
                         self.ask_attributes();
                     }
-                    self.map = Some(*map);
+                    self.map = Some(Arc::from(map));
                     self.version += 1;
+                    self.atlas.has_aged();
                     self.building = false;
                     self.built = Instant::now();
                 }
@@ -954,7 +960,7 @@ impl Session {
         let Some(model) = &self.model else {
             return;
         };
-        if !(self.dirty_nodes || self.dirty_edges) || self.building {
+        if !self.dirty || self.building {
             return;
         }
         if self.map.is_some() && self.built.elapsed() < self.gap {
@@ -968,13 +974,9 @@ impl Session {
             }
             return;
         }
-        // made in the background from a copy of the model: the graph, its layout and its
+        // made in the background from a copy of the model: the graph and its
         // facts take time on a big repository, and the screen keeps drawing the last map
         // meanwhile (the model's ids stay the same, so the screen's places stay valid)
-        let layout = match (&self.map, self.dirty_nodes) {
-            (Some(map), false) => Some(map.layout.clone()),
-            _ => None,
-        };
         let copying = Instant::now();
         let model = model.clone();
         // the copy is the editor's thread's share: rebuilds come no closer than five times it,
@@ -983,10 +985,9 @@ impl Session {
         let sender = self.sender.clone();
         self.building = true;
         self.redraw_pending = false;
-        self.dirty_nodes = false;
-        self.dirty_edges = false;
+        self.dirty = false;
         tokio::task::spawn_blocking(move || {
-            let map = Map::new(&model, layout);
+            let map = Map::new(&model);
             let _ = sender.send(Message::Built(Box::new(map)));
             vortex_event::request_redraw();
         });
@@ -1132,7 +1133,7 @@ impl Session {
     /// How many maps from now hold everything that arrived: one for a rebuild under way (it
     /// has what arrived before it started), one more for what arrived since (the next rebuild).
     pub fn maps_behind(&self) -> u64 {
-        u64::from(self.building) + u64::from(self.dirty_nodes || self.dirty_edges)
+        u64::from(self.building) + u64::from(self.dirty)
     }
 
     /// How many of the plan's jobs of each kind are done: `(symbols, calls, callers,

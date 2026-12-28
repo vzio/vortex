@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use tui::buffer::Buffer as Surface;
 use vortex_codex::archive::{add_paths, Age, Did, Moment, UNKNOWN_SIZE};
 use vortex_codex_layout::{
-    describe, glide, nearest, next_group, render, zoom::STEP, Camera, Cell, Class, Direction,
-    Drawing, Facts, Form, Graph, Kind, Layout, NodeId, View, Weights,
+    describe, map::glide, map::zoom::STEP, nearest, next_group, render, Camera, Cell, Class,
+    Direction, Drawing, Facts, Form, Graph, Kind, Layout, NodeId, Public, View, Weights, World,
 };
 use vortex_view::graphics::{Modifier, Rect, Style};
 use vortex_view::Theme;
@@ -360,14 +360,14 @@ impl Map {
             height,
             tree_lines: self.tree_lines,
         };
-        let drawing = render::render_held(
-            &self.graph,
-            &layout,
-            &Facts::default(),
-            &self.weights,
-            &view,
-            held,
-        );
+        let world = World {
+            graph: &self.graph,
+            layout: &layout,
+            facts: &Facts::default(),
+            weights: &self.weights,
+            public: &Public::default(),
+        };
+        let drawing = render(&world, &view, held);
         self.picture = Some((drawn, Picture::new(drawing, &self.moment, &layout, camera)));
     }
 

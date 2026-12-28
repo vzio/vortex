@@ -64,17 +64,17 @@ fn mapped(app: &Application, path: &str) -> bool {
     .unwrap_or(false)
 }
 
-/// Whether the map has a card for the package `name`.
+/// Whether the Atlas has a card for the package `name`.
 fn dependency_mapped(app: &Application, name: &str) -> bool {
     session::with(&app.editor, |s| {
-        let (Some(model), Some(map)) = (s.model.as_ref(), s.map.as_ref()) else {
+        let (Some(model), Some(drawn)) = (s.model.as_ref(), s.atlas.drawn()) else {
             return false;
         };
         has_dependency(model, name)
             && model.package(name).is_some_and(|package| {
-                map.to_graph
-                    .get(&package)
-                    .is_some_and(|&id| map.layout.contains(id))
+                let ids = &drawn.map.to_graph;
+                ids.get(&package)
+                    .is_some_and(|&id| drawn.layout().contains(id))
             })
     })
     .unwrap_or(false)
@@ -307,7 +307,7 @@ async fn symbols_a_package_and_a_new_file_arrive_while_the_map_is_older() {
         "pub fn extra() {\n    1;\n}\n",
     )
     .unwrap();
-    fixture.keys("V").await;
+    fixture.keys("Ve").await;
     let deadline = Instant::now() + Duration::from_secs(20);
     // frames where the model has something the map has not
     let mut older = 0;

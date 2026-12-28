@@ -1,7 +1,7 @@
 //! What part of the page to show, moving between cards, the info line and the legend.
 
-use crate::layout::Rect;
-use crate::navigate::Direction;
+use crate::rect::Direction;
+use crate::rect::Rect;
 
 use super::*;
 
@@ -166,7 +166,7 @@ pub fn describe(folio: &Folio, at: usize) -> String {
         item.kind.word().to_string(),
     ];
     if item.lines > 0 {
-        parts.push(format!("{} loc", cards::count(item.lines as u64)));
+        parts.push(format!("{} loc", text::count(item.lines as u64)));
     }
     if !item.present {
         parts.push(

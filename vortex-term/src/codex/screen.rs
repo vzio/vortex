@@ -30,11 +30,9 @@ use std::time::Instant;
 
 use tui::buffer::Buffer as Surface;
 use vortex_codex::model::{Load, Model, Nested, NodeId, NodeKind};
-use vortex_codex_layout::{
-    describe, nearest, next_group, Camera, Cell, Direction, Drawing, Graph, NodeId as GraphId, View,
-};
+use vortex_codex_layout::{Camera, Direction, Graph, NodeId as GraphId};
 use vortex_view::{
-    graphics::{Rect, Style},
+    graphics::Rect,
     input::KeyEvent,
     keyboard::{KeyCode, KeyModifiers},
     Editor,
@@ -152,15 +150,6 @@ pub struct Codex {
     /// The Index drawn is one of an older map, kept in sight for a moment.
     held: bool,
     back: Vec<Place>,
-    tree_lines: bool,
-    /// Colors by top folder.
-    tint: bool,
-    /// The last drawing, for the keys: the map's version and the view it was made for.
-    drawing: Option<(u64, View, Drawing)>,
-    /// The Folio's version the last drawing marked its items for.
-    drawn_marks: Option<u64>,
-    /// The cursor's card in the last drawing's graph.
-    cursor: GraphId,
     /// The canvas's size at the last draw.
     size: (usize, usize),
     /// What was last asked of the task, and for which state (the map's version, the plans
@@ -173,8 +162,8 @@ pub struct Codex {
     opened: Instant,
     /// What was asked for and isn't there, to say after the frame.
     missing: Option<String>,
-    /// The Atlas (`e`) in place of the Index.
-    expanded: bool,
+    /// The Atlas (`e`), in place of the Index while it is open.
+    atlas: atlas::Atlas,
     /// The last Index: the map's version, the view it was made for, the columns.
     index: Option<(u64, IndexView, Index)>,
     /// The focus column's scroll (its first item shown), kept between draws.
@@ -208,12 +197,6 @@ pub struct Codex {
     beside: beside::Beside,
     /// The changes that aren't committed, marked in the Index.
     marks: marks::Marks,
-    /// The Atlas's camera gliding to where the keys put it, and the frame of the moment (none
-    /// at rest: the drawing drawn is the keys' one).
-    atlas_motion: animate::Motion,
-    atlas_frame: Option<(Camera, Drawing)>,
-    /// The weights the Atlas's frames are drawn with: for the map's version and the focus.
-    atlas_weights: Option<(u64, GraphId, vortex_codex_layout::Weights)>,
     /// The next frame asked for while something moves.
     wake: animate::Wake,
     /// The person just came to the place: what failed about it is asked again.
@@ -237,18 +220,13 @@ impl Codex {
             listed: None,
             held: false,
             back: Vec::new(),
-            tree_lines: true,
-            tint: true,
-            drawing: None,
-            drawn_marks: None,
-            cursor: Graph::ROOT,
             size: (80, 24),
             wants: None,
             search: Default::default(),
             line: None,
             opened: animate::now(),
             missing: None,
-            expanded: false,
+            atlas: Default::default(),
             index: None,
             scroll: 0,
             digits: String::new(),
@@ -265,9 +243,6 @@ impl Codex {
             does: Default::default(),
             beside: beside::Beside::default(),
             marks: marks::Marks::default(),
-            atlas_motion: animate::Motion::default(),
-            atlas_frame: None,
-            atlas_weights: None,
             wake: animate::Wake::default(),
             arrived: true,
         }
@@ -277,24 +252,10 @@ impl Codex {
     /// for history to keep it.
     pub fn lighten(&mut self) {
         self.lease = None;
-        self.drawing = None;
+        self.atlas.lighten();
         self.index = None;
         self.wants = None;
-        self.stop_animations();
-    }
-
-    /// Every animation ends where it was going: the next frame is at rest, and none is asked
-    /// for.
-    fn stop_animations(&mut self) {
-        self.atlas_motion.reset();
-        self.atlas_frame = None;
-        self.atlas_weights = None;
         self.wake.cancel();
-    }
-
-    /// Whether something moves (a frame is due soon), for tests.
-    pub fn animating(&self) -> bool {
-        self.atlas_frame.is_some()
     }
 
     /// The frame asked for, if any, for tests: none while nothing moves.
@@ -315,31 +276,6 @@ impl Codex {
             Some((name(self.place.focus), name(cursor)))
         })
         .flatten()
-    }
-
-    /// The scale of the view, for tests.
-    pub fn scale(&self) -> Option<f64> {
-        self.drawing.as_ref().map(|(_, view, _)| view.camera.scale)
-    }
-
-    /// Tree lines, tints (colors by top folder).
-    pub fn toggles(&self) -> (bool, bool) {
-        (self.tree_lines, self.tint)
-    }
-
-    /// Whether the Atlas (`e`) shows in place of the Index.
-    pub fn expanded(&self) -> bool {
-        self.expanded
-    }
-
-    /// The last drawing, for tests: its cells and cards.
-    pub fn drawing(&self) -> Option<&Drawing> {
-        self.drawing.as_ref().map(|(_, _, drawing)| drawing)
-    }
-
-    /// The style of a cell as drawn, for tests.
-    pub fn cell_style(&self, theme: &vortex_view::Theme, cell: Cell) -> Style {
-        self.style(theme, cell)
     }
 
     /// Takes the lease again if history had lightened it.
@@ -461,24 +397,6 @@ impl Codex {
             });
     }
 
-    /// The node's card in the map; a node not in the map yet (it arrived after the map was
-    /// made) stands for its nearest ancestor that is, until the next map places it.
-    ///
-    /// [`Self::index_id`] says the same for the Index, which also lists what has no place on the
-    /// map: what packages offer.
-    fn graph_id(map: &Map, model: &Model, id: NodeId) -> GraphId {
-        let mut at = Some(Self::alive(model, id));
-        while let Some(id) = at {
-            if let Some(&graph) = map.to_graph.get(&id) {
-                if map.layout.contains(graph) {
-                    return graph;
-                }
-            }
-            at = model.node(id).parent;
-        }
-        Graph::ROOT
-    }
-
     /// The node in the graph; for one that isn't in it yet, its nearest ancestor that is.
     fn index_id(map: &Map, model: &Model, id: NodeId) -> GraphId {
         let mut at = Some(Self::alive(model, id));
@@ -516,6 +434,7 @@ impl Codex {
             return;
         }
         self.size = (width, height);
+        let expanded = self.expanded();
         let ready = session::with(editor, |session| {
             session.sync(editor);
             session.poll();
@@ -530,6 +449,8 @@ impl Codex {
                 return None;
             };
             self.resolve_target(model, map);
+            self.settle_in_atlas(map, model);
+            let untouched = self.atlas.is_untouched(&self.place);
             self.keep_symbol(model);
             self.place.focus = Self::alive(model, self.place.focus);
             self.place.cursor = Self::alive(model, self.place.cursor);
@@ -571,6 +492,8 @@ impl Codex {
                             self.place.focus = symbol;
                             self.want_section = section;
                             match was == file {
+                                // (the Index does it, once it is back)
+                                _ if expanded => {}
                                 // a row led into this file: only that step goes to the symbol
                                 true => self.arrive(symbol),
                                 false => self.retrace(was, symbol),
@@ -587,7 +510,10 @@ impl Codex {
             if std::mem::take(&mut self.arrived) {
                 session.forget_failures_of(&[self.place.focus, self.place.cursor]);
             }
-            if !self.expanded {
+            if untouched {
+                self.atlas.settle(&self.place);
+            }
+            if !expanded {
                 let band = self.beside.band_rows(width, height);
                 // (the symbol whose page it is is being told again: what was drawn stays until then)
                 let held = self.inside.is_some().then(|| self.index.clone()).flatten();
@@ -608,85 +534,7 @@ impl Codex {
                 }
                 return Some((header, header_progress, info));
             }
-            let version = session.version;
-            let asked = session.epoch();
-            let marks = super::folio::marks(session);
-            let map = session.map.as_ref()?;
-            let model = session.model.as_ref()?;
-            let view = self.view(map, model, width, height);
-            self.cursor = Self::graph_id(map, model, self.place.cursor);
-            let marked = marks.as_ref().map(|(at, _)| *at);
-            if self.drawn_marks != marked
-                || self
-                    .drawing
-                    .as_ref()
-                    .is_none_or(|(v, old, _)| *v != version || *old != view)
-            {
-                let mut drawing =
-                    vortex_codex_layout::render(&map.graph, &map.layout, &map.facts, &view);
-                if let Some((_, ids)) = &marks {
-                    vortex_codex_layout::render::mark_folio(&mut drawing, ids);
-                }
-                self.drawing = Some((version, view, drawing));
-                self.drawn_marks = marked;
-            }
-            // the frame of the moment while the camera glides to the view at rest
-            let on = editor.config().codex.animations.atlas.is_on();
-            let farthest = Camera::fit(&map.layout, Graph::ROOT, width, height).scale;
-            let frame = self.atlas_motion.frame(
-                view.camera,
-                on,
-                animate::now(),
-                animate::ATLAS,
-                (width, height),
-                farthest,
-            );
-            self.atlas_frame = match frame {
-                Some((camera, held)) => {
-                    if self
-                        .atlas_weights
-                        .as_ref()
-                        .is_none_or(|(v, focus, _)| *v != version || *focus != view.focus)
-                    {
-                        let weights = vortex_codex_layout::render::weights(
-                            &map.graph, &map.facts, view.focus,
-                        );
-                        self.atlas_weights = Some((version, view.focus, weights));
-                    }
-                    let weights = &self.atlas_weights.as_ref().expect("just made").2;
-                    let mut drawing = vortex_codex_layout::render::render_held(
-                        &map.graph,
-                        &map.layout,
-                        &map.facts,
-                        weights,
-                        &View { camera, ..view },
-                        Some(held),
-                    );
-                    if let Some((_, ids)) = &marks {
-                        vortex_codex_layout::render::mark_folio(&mut drawing, ids);
-                    }
-                    Some((camera, drawing))
-                }
-                None => {
-                    self.atlas_weights = None;
-                    None
-                }
-            };
-            let info = describe(&map.graph, &map.facts, self.cursor);
-            let mut header = map.graph.path(view.focus);
-            if header.is_empty() {
-                header = map.graph.node(Graph::ROOT).name.clone();
-            }
-            // what to ask next, when the view or the map changed
-            if self
-                .wants
-                .as_ref()
-                .is_none_or(|(v, place, _)| *v != asked || *place != self.place)
-            {
-                let wants = self.wants(map, model);
-                self.wants = Some((asked, self.place, wants.clone()));
-                session.want(session::Owner::Index, editor, wants);
-            }
+            let (header, info) = self.draw_atlas(session, editor, (width, height))?;
             Some((header, header_progress, info))
         })
         .flatten();
@@ -697,10 +545,10 @@ impl Codex {
             }
         }
         // one more frame soon while something moves, none otherwise
-        if self.animating() {
-            self.wake.next_frame();
-        } else {
-            self.wake.cancel();
+        match self.atlas.speaks_at() {
+            _ if self.animating() => self.wake.next_frame(),
+            Some(at) if animate::now() < at => self.wake.frame_at(at),
+            _ => self.wake.cancel(),
         }
         if let Some(message) = self.missing.take() {
             editor.set_error(message);
@@ -715,44 +563,16 @@ impl Codex {
             None => format!("{header}  {header_progress}"),
         };
         surface.set_stringn(area.x, area.y, &line, area.width as usize, inactive);
-        let info_line = |surface: &mut Surface| {
-            surface.set_stringn(
-                area.x,
-                area.y + area.height - 1,
-                &info,
-                area.width as usize,
-                theme.get("ui.text"),
-            );
-        };
-        if !self.expanded {
-            self.paint_index(&theme, area, surface);
-            self.paint_marks(editor, area, surface);
-            info_line(surface);
-            return;
-        }
-        let Some(drawing) = self.atlas_painted() else {
-            return;
-        };
-        let cursor_rect = drawing.placement.card(self.cursor).map(|card| card.rect);
-        let selection = theme.codex_cursor();
-        let canvas = &drawing.canvas;
-        for y in 0..canvas.height.min(height) {
-            for x in 0..canvas.width.min(width) {
-                let cell = canvas.get(x, y);
-                let under_cursor =
-                    cursor_rect.is_some_and(|rect| rect.contains(x as i32, y as i32));
-                if cell.ch == ' ' && !under_cursor {
-                    continue;
-                }
-                let mut style = self.style(&theme, cell);
-                if under_cursor {
-                    style = style.patch(selection);
-                }
-                let at = (area.x + x as u16, area.y + 1 + y as u16);
-                surface[at].set_char(cell.ch).set_style(style);
+        match expanded {
+            true => self.paint_atlas(&theme, area, surface),
+            false => {
+                self.paint_index(&theme, area, surface);
+                self.paint_marks(editor, area, surface);
             }
         }
-        info_line(surface);
+        let text = theme.get("ui.text");
+        let last = area.y + area.height - 1;
+        surface.set_stringn(area.x, last, &info, area.width as usize, text);
     }
 
     /// What is read so far, while there is nothing to draw of it; nothing at first.
@@ -784,8 +604,8 @@ impl Codex {
 
     /// Whether there is an Index (or an Atlas) on the screen.
     pub fn shown(&self) -> bool {
-        match self.expanded {
-            true => self.drawing.is_some(),
+        match self.expanded() {
+            true => self.atlas.is_drawn(),
             false => self.index.is_some(),
         }
     }
@@ -811,7 +631,7 @@ impl Codex {
         })
         .flatten()
         .unwrap_or(Model::ROOT);
-        self.expanded = false;
+        self.shut_atlas();
         self.go(Place {
             focus: parent,
             cursor: node,
@@ -826,7 +646,7 @@ impl Codex {
         if self.is_on_row() {
             return (self.place.cursor, Some(self.place.focus));
         }
-        let relation = !self.expanded
+        let relation = !self.expanded()
             && self.place.cursor != self.place.focus
             && self
                 .index_section_kind()
@@ -892,7 +712,7 @@ impl Codex {
         if !shift_only {
             return KeyResult::Ignored;
         }
-        if !self.expanded {
+        if !self.expanded() {
             if let Some(result) = self.index_key(key, cx) {
                 return result;
             }
@@ -900,10 +720,10 @@ impl Codex {
         match key.code {
             KeyCode::Char('V') => return KeyResult::Close,
             KeyCode::Char('e') => {
-                self.stop_animations();
-                self.expanded = !self.expanded;
-                // the views ask different things (the Atlas, calls): plan again
-                self.wants = None;
+                match self.expanded() {
+                    true => self.leave_atlas(cx.editor),
+                    false => self.open_atlas(),
+                }
                 return KeyResult::Consumed;
             }
             // (`/` searches everywhere else)
@@ -916,13 +736,13 @@ impl Codex {
                 return KeyResult::Consumed;
             }
             KeyCode::Char('?') => {
-                cx.callback.push(help(self.expanded).push());
+                cx.callback.push(help(self.expanded()).push());
                 return KeyResult::Consumed;
             }
             KeyCode::Char(c @ ('f' | 'b' | 'F' | 'U' | 'C' | 'O' | 'I')) => {
                 return self.folio_key(c, cx);
             }
-            _ if !self.expanded => return KeyResult::Ignored,
+            _ if !self.expanded() => return KeyResult::Ignored,
             _ => {}
         }
         let direction = |c: char| match c.to_ascii_lowercase() {
@@ -933,34 +753,18 @@ impl Codex {
             _ => None,
         };
         match key.code {
+            // (nothing is drawn yet: there is no level to leave)
+            KeyCode::Esc if !self.shown() => self.leave_atlas(cx.editor),
             KeyCode::Esc => return self.leave_level(cx.editor),
             KeyCode::Enter => return self.enter(cx.editor),
             KeyCode::Char(c @ ('h' | 'j' | 'k' | 'l' | 'H' | 'J' | 'K' | 'L')) => {
-                let Some((view, drawing)) = self.current() else {
-                    return KeyResult::Consumed;
-                };
-                // from the cursor's card, or the focus's when the cursor has none here
-                let from = Some(self.cursor)
-                    .filter(|&cursor| drawing.placement.card(cursor).is_some())
-                    .unwrap_or(view.focus);
                 let dir = direction(c).expect("a direction key");
-                let to = if c.is_ascii_uppercase() {
-                    session::with(cx.editor, |session| {
-                        let map = session.map.as_ref()?;
-                        next_group(&map.graph, &drawing.placement, from, dir)
-                    })
-                    .flatten()
-                } else {
-                    nearest(&drawing.placement, from, dir)
-                };
-                if let Some(to) = to {
-                    self.move_cursor(cx.editor, to);
-                }
+                self.step_on_atlas(dir, c.is_ascii_uppercase());
             }
-            KeyCode::Char('+' | '=') => self.zoom(cx.editor, true),
-            KeyCode::Char('-') => self.zoom(cx.editor, false),
-            KeyCode::Char('t') => self.tree_lines = !self.tree_lines,
-            KeyCode::Char('c') => self.tint = !self.tint,
+            KeyCode::Char('+' | '=') => self.zoom(true),
+            KeyCode::Char('-') => self.zoom(false),
+            KeyCode::Char('t') => self.atlas.tree_lines = !self.atlas.tree_lines,
+            KeyCode::Char('c') => self.atlas.tint = !self.atlas.tint,
             _ => return KeyResult::Ignored,
         }
         KeyResult::Consumed
@@ -1013,7 +817,7 @@ impl Codex {
             let missing = width.saturating_sub(self.digits.len());
             return format!("#{}{}", self.digits, "_".repeat(missing));
         }
-        let view = if self.expanded { "atlas" } else { "index" };
+        let view = if self.expanded() { "atlas" } else { "index" };
         session::with(editor, |session| {
             let model = session.model.as_ref()?;
             let node = model.node(Self::alive(model, self.place.focus));
@@ -1031,7 +835,7 @@ impl Codex {
                 NodeKind::Dependency => "dependency",
             };
             Some(match self.place.camera {
-                Some(_) if self.expanded => format!("{view}, {kind}, zoomed"),
+                Some(_) if self.expanded() => format!("{view}, {kind}, zoomed"),
                 _ => format!("{view}, {kind}"),
             })
         })

@@ -28,8 +28,8 @@
 //! every import the tags query finds, `prepareCallHierarchy` + `outgoingCalls` per function,
 //! `references` and type hierarchy for a few symbols; then the levels' totals: the whole
 //! repository's imports (the folder graph), one folder's (its file graph), one file's calls (its
-//! function graph); then the layout. Memory is the resident size of the server's process tree;
-//! the session cache's is `Model::memory` (`memory_*_kb` in the layout report, and the graph's).
+//! function graph); then the graph. Memory is the resident size of the server's process tree;
+//! the session cache's is `Model::memory` (`memory_*_kb` in the graph report, and the graph's).
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -787,13 +787,10 @@ async fn measure() {
     );
     report.insert("levels".into(), Value::Object(levels));
 
-    // 5. the layout of the whole repository (files and lines), and of its tags skeletons
+    // 5. the graph of the whole repository (files and lines), and of its tags skeletons
     let start = Instant::now();
     let (graph, _) = model.graph();
     let built = start.elapsed();
-    let start = Instant::now();
-    let layout = vortex_codex_layout::layout(&graph);
-    let laid = start.elapsed();
     let mut skeleton = Model::clone(&model);
     let start = Instant::now();
     let mut skeleton_symbols = 0;
@@ -818,48 +815,20 @@ async fn measure() {
     }
     let tagged = start.elapsed();
     let (full, _) = skeleton.graph();
-    let start = Instant::now();
-    let full_layout = vortex_codex_layout::layout(&full);
-    let full_laid = start.elapsed();
-    let focus_id = full
-        .find(
-            &focus
-                .strip_prefix(&root)
-                .unwrap_or(&focus)
-                .to_string_lossy(),
-        )
-        .unwrap_or(vortex_codex_layout::Graph::ROOT);
-    let mut renders = serde_json::Map::new();
-    let facts = vortex_codex_layout::Facts::new(&full);
-    // the Atlas from the repository down to the focus file, one view per level
-    let levels: Vec<_> = full.ancestors(focus_id).collect();
-    for level in levels.into_iter().rev() {
-        let start = Instant::now();
-        let view = vortex_codex_layout::View::expanded(&full_layout, level, 200, 60);
-        let drawing = vortex_codex_layout::render(&full, &full_layout, &facts, &view);
-        renders.insert(
-            format!("depth {}", full.depth(level)),
-            json!({"ms": round(start.elapsed().as_secs_f64() * 1000.0), "cards": drawing.placement.cards.len()}),
-        );
-    }
-    let layout_report = json!({
+    let graph_report = json!({
         "graph_nodes": graph.len(),
         "graph_ms": built.as_millis(),
-        "layout_ms": round(laid.as_secs_f64() * 1000.0),
-        "world_radius": round(layout.fit_radius(vortex_codex_layout::Graph::ROOT)),
         "tags_skeleton_ms": tagged.as_millis(),
         "skeleton_symbols": skeleton_symbols,
         "with_symbols_nodes": full.len(),
-        "with_symbols_layout_ms": round(full_laid.as_secs_f64() * 1000.0),
-        "render_200x60": renders,
         "memory_scan_kb": model.memory() / 1024,
         "memory_with_symbols_kb": skeleton.memory() / 1024,
     });
     println!(
-        "LAYOUT {}",
-        serde_json::to_string_pretty(&layout_report).unwrap()
+        "MAP {}",
+        serde_json::to_string_pretty(&graph_report).unwrap()
     );
-    report.insert("layout".into(), layout_report);
+    report.insert("graph".into(), graph_report);
 
     // 6. the graph, for the snapshots
     if let Ok(out) = std::env::var("CODEX_MEASURE_GRAPH") {

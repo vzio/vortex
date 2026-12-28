@@ -327,9 +327,8 @@ async fn imports_stream_in_and_are_lifted_to_folders() {
 const LIB: &str = "pub fn first() {\n    util::target();\n}\n\npub fn second() {\n    util::target();\n}\n\npub fn third() {\n    util::target();\n}\n";
 const UTIL: &str = "pub fn target() {}\n";
 
-/// Codex open on `src/lib.rs` (three functions calling `util::target`), the editor's cursor in
-/// the last one; waits until the call of the last function arrived.
-async fn calls_fixture() -> Fixture {
+/// `src/lib.rs` in the editor, three functions calling `util::target`, the cursor in the last one.
+async fn callers_fixture() -> Fixture {
     let script = |root: &Path| {
         let mut script = Script::new()
             .capabilities(json!({"callHierarchyProvider": true}))
@@ -354,15 +353,20 @@ async fn calls_fixture() -> Fixture {
             }]),
         )
     };
-    let mut fixture = Fixture::start(
-        &[("src/lib.rs", LIB), ("src/util.rs", UTIL)],
-        Some(&script),
-        "src/lib.rs",
-        Position::new(9, 4),
-    )
-    .await;
+    let files = [("src/lib.rs", LIB), ("src/util.rs", UTIL)];
+    Fixture::start(&files, Some(&script), "src/lib.rs", Position::new(9, 4)).await
+}
+
+/// The Atlas open on that file; waits until the call of the last function arrived.
+async fn calls_fixture() -> Fixture {
+    let mut fixture = callers_fixture().await;
     // the calls are the Atlas's: the Index asks for none
     fixture.keys("Ve").await;
+    until_third(&mut fixture).await;
+    fixture
+}
+
+async fn until_third(fixture: &mut Fixture) {
     fixture
         .until_model("a call edge from third", |model, root| {
             let (Some(third), Some(util)) = (
@@ -374,7 +378,18 @@ async fn calls_fixture() -> Fixture {
             has_edge(model, EdgeKind::Calls, third, util)
         })
         .await;
-    fixture
+}
+
+/// Opens Codex on the function `name` of `src/lib.rs`, and puts it on the Folio, which asks for its
+/// calls.
+async fn chosen(fixture: &mut Fixture, name: &str) {
+    fixture.keys("V").await;
+    let start = Instant::now();
+    while !(fixture.rows().iter()).any(|row| row.contains(&format!("src/lib.rs > {name}"))) {
+        assert!(start.elapsed() < DEADLINE, "{:#?}", fixture.rows());
+        fixture.harness.step(Duration::from_millis(50)).await;
+    }
+    fixture.keys("fF").await;
 }
 
 /// The lines of the `prepareCallHierarchy` requests, in order.
@@ -410,6 +425,30 @@ async fn calls_stream_in_nearest_first() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn calls_are_asked_for_the_functions_chosen_and_once() {
+    let mut fixture = callers_fixture().await;
+    chosen(&mut fixture, "third").await;
+    until_third(&mut fixture).await;
+    assert_eq!(prepared_lines(&fixture), [8], "{:#?}", fixture.requests());
+    // the other two, and the first of them again
+    for (keys, name) in [
+        ("<esc>kfF", "second"),
+        ("<esc>kfF", "first"),
+        ("<esc>jfF", "second"),
+    ] {
+        fixture.keys(keys).await;
+        fixture
+            .until_model("its calls", |model, root| {
+                node(model, root, "src/lib.rs", Some(name)).is_some_and(|id| model.calls_known(id))
+            })
+            .await;
+    }
+    fixture.harness.pump_for(Duration::from_millis(200)).await;
+    assert_eq!(prepared_lines(&fixture), [8, 4, 0]);
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn public_functions_are_marked() {
     let lib = "pub fn shown() {}\n\nfn hidden() {}\n";
     let script = |_: &Path| {
@@ -441,24 +480,20 @@ async fn public_functions_are_marked() {
             node(model, root, "src/lib.rs", Some("hidden")).is_some()
         })
         .await;
-    let root = fixture.root.clone();
-    session::with(&fixture.harness.app.editor, |s| {
-        let model = s.model.as_ref().unwrap();
-        let public = |name: &str| {
-            model
-                .node(node(model, &root, "src/lib.rs", Some(name)).unwrap())
-                .public
-        };
-        assert_eq!(public("shown"), Some(true));
-        assert_eq!(public("hidden"), Some(false));
-        let (graph, ids) = model.graph();
-        let facts = vortex_codex_layout::Facts::new(&graph);
-        let file = ids[&node(model, &root, "src/lib.rs", None).unwrap()];
-        let lines = vortex_codex_layout::cards::contents(&graph, &facts, file);
-        assert!(lines.contains(&"fn shown".to_string()), "{lines:?}");
-        assert!(!lines.contains(&"fn hidden".to_string()), "{lines:?}");
-    })
-    .unwrap();
+    // what is public is read when the file's card is drawn
+    fixture.keys("e").await;
+    let start = Instant::now();
+    loop {
+        let codex = super::codex_streaming::codex_of(&fixture.harness.app).unwrap();
+        let cards = codex.drawing().map(|drawing| &drawing.placement.cards);
+        let mut lines = cards.into_iter().flatten().flat_map(|card| &card.lines);
+        if lines.any(|line| line == "fn shown") {
+            assert!(!lines.any(|line| line == "fn hidden"));
+            break;
+        }
+        assert!(start.elapsed() < DEADLINE, "{:#?}", fixture.rows());
+        fixture.harness.step(Duration::from_millis(50)).await;
+    }
     fixture.finish().await;
 }
 

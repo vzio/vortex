@@ -112,8 +112,6 @@ pub struct Node {
     pub name_at: Option<(u32, u32)>,
     /// The server's one line about it: a signature, a type.
     pub detail: Option<String>,
-    /// A symbol's visibility, when known (see [`Symbol::public`]).
-    pub public: Option<bool>,
     /// A function's branches, as tree-sitter counts them.
     pub branches: Option<u32>,
     /// A file's size on disk (what a file without lines of code shows).

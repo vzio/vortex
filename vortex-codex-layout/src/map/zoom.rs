@@ -2,15 +2,15 @@
 //! a node (its *system*: it and everything around it) fits its disk on the screen, never closer
 //! than the closest zoom, where cards have the room the layout made for them. Zooming in or out
 //! scales around the same center; what is drawn at a scale is decided by the forms
-//! ([`crate::cards`]), by weight and room.
+//! ([`crate::map::cards`]), by weight and room.
 //!
 //! [`Weights`] say how much each node matters around a focus: its links to the focus, its links
 //! in and out, its size, and its distance from the focus in the tree.
 
 use std::sync::Arc;
 
-use crate::graph::{EdgeKind, Graph, NodeId};
-use crate::layout::{Layout, Point, COLUMNS_PER_UNIT};
+use crate::graph::{Ancestry, EdgeKind, Graph, NodeId};
+use crate::map::layout::{Layout, Point, COLUMNS_PER_UNIT};
 
 /// Where the view looks: the world point at the canvas's center, and how many world units a
 /// unit of the screen (3 columns, 1 row) shows.
@@ -102,8 +102,7 @@ pub fn fit_scale(radius: f64, width: usize, height: usize) -> f64 {
 pub struct Weights {
     /// What doesn't depend on the focus.
     shared: Arc<Shared>,
-    /// Links between the node (with all under it) and the focus (with all under it); empty when
-    /// links with the focus don't count ([`Weights::around`]).
+    /// Links between the node (with all under it) and the focus (with all under it).
     strength: Vec<u32>,
     focus: NodeId,
 }
@@ -121,7 +120,7 @@ impl Default for Weights {
 impl std::fmt::Debug for Weights {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Weights")
-            .field("nodes", &self.shared.parent.len())
+            .field("nodes", &self.shared.tree.len())
             .field("focus", &self.focus)
             .finish()
     }
@@ -134,38 +133,28 @@ struct Shared {
     degree: Vec<u32>,
     /// Lines of code of it and all under it.
     lines: Vec<u64>,
-    /// Each node's parent and depth, for the walks up the tree.
-    parent: Vec<Option<NodeId>>,
-    depth: Vec<u16>,
+    tree: Ancestry,
     /// The kinds of links that weigh.
     kinds: Vec<EdgeKind>,
 }
 
 impl Weights {
-    pub fn new(graph: &Graph, focus: NodeId, kinds: &[EdgeKind]) -> Self {
-        Self::shared(graph, kinds).refocused(graph, focus)
+    /// The weights around the root by what the Atlas weighs: imports, calls and lines of code.
+    /// Computed once for all its foci ([`Weights::refocused`]).
+    pub fn by_links(graph: &Graph) -> Self {
+        Self::shared(graph, &[EdgeKind::Imports, EdgeKind::Calls])
     }
 
-    /// The weights around the root, without links with a focus: the part a map computes once
-    /// for all its foci ([`Weights::refocused`], [`Weights::around`]).
-    pub fn shared(graph: &Graph, kinds: &[EdgeKind]) -> Self {
+    fn shared(graph: &Graph, kinds: &[EdgeKind]) -> Self {
         let len = graph.len();
-        let mut parent = vec![None; len];
-        let mut depth = vec![0u16; len];
-        // children come after their parent in the graph's order
-        for (id, node) in graph.nodes() {
-            parent[id.index()] = node.parent;
-            if let Some(up) = node.parent {
-                depth[id.index()] = depth[up.index()].saturating_add(1);
-            }
-        }
+        let tree = Ancestry::new(graph);
         // each end's ancestors up to (not including) the nearest common one
         let mut degree = vec![0u32; len];
         for edge in graph.edges() {
             if !kinds.contains(&edge.kind) {
                 continue;
             }
-            up_to_common(&parent, &depth, edge.from, edge.to, |_, node| {
+            tree.up_to_common(edge.from, edge.to, |_, node| {
                 degree[node.index()] = degree[node.index()].saturating_add(edge.count);
             });
         }
@@ -192,8 +181,7 @@ impl Weights {
             shared: Arc::new(Shared {
                 degree,
                 lines,
-                parent,
-                depth,
+                tree,
                 kinds: kinds.to_vec(),
             }),
             strength: Vec::new(),
@@ -210,19 +198,12 @@ impl Weights {
             lines: (0..len)
                 .map(|at| sizes.get(at).copied().unwrap_or(0))
                 .collect(),
-            parent: vec![None; len],
-            depth: vec![0; len],
+            tree: Ancestry::new(graph),
             kinds: Vec::new(),
         };
-        for (id, node) in graph.nodes() {
-            shared.parent[id.index()] = node.parent;
-            if let Some(up) = node.parent {
-                shared.depth[id.index()] = shared.depth[up.index()].saturating_add(1);
-            }
-        }
         // children come after their parent
         for at in (1..len).rev() {
-            if let Some(parent) = shared.parent[at] {
+            if let Some(parent) = shared.tree.parent(NodeId(at as u32)) {
                 shared.lines[parent.index()] += shared.lines[at];
             }
         }
@@ -237,8 +218,7 @@ impl Weights {
     /// walking up the tree only from the ones that cross the focus.
     pub fn refocused(&self, graph: &Graph, focus: NodeId) -> Self {
         let shared = &self.shared;
-        let (parent, depth) = (&shared.parent, &shared.depth);
-        let mut strength = vec![0u32; parent.len()];
+        let mut strength = vec![0u32; shared.tree.len()];
         for edge in graph.edges() {
             if !shared.kinds.contains(&edge.kind) {
                 continue;
@@ -249,7 +229,7 @@ impl Weights {
                 _ => continue,
             };
             // the other end's ancestors up to the one that holds the focus
-            up_to_common(parent, depth, other, focus, |first, node| {
+            shared.tree.up_to_common(other, focus, |first, node| {
                 if first {
                     strength[node.index()] = strength[node.index()].saturating_add(edge.count);
                 }
@@ -262,22 +242,9 @@ impl Weights {
         }
     }
 
-    /// Walks up from `a` and from `b` to their nearest common ancestor (not included), calling
-    /// `visit` with each node on the way and whether it is on `a`'s side.
-    pub(crate) fn up_to_common(&self, a: NodeId, b: NodeId, visit: impl FnMut(bool, NodeId)) {
-        up_to_common(&self.shared.parent, &self.shared.depth, a, b, visit);
-    }
-
     /// Whether `id` is `ancestor` or under it.
-    fn inside(&self, ancestor: NodeId, mut id: NodeId) -> bool {
-        let Shared { parent, depth, .. } = &*self.shared;
-        while depth[id.index()] > depth[ancestor.index()] {
-            match parent[id.index()] {
-                Some(up) => id = up,
-                None => return false,
-            }
-        }
-        id == ancestor
+    fn inside(&self, ancestor: NodeId, id: NodeId) -> bool {
+        self.shared.tree.contains(ancestor, id)
     }
 
     pub fn strength(&self, id: NodeId) -> u32 {
@@ -290,18 +257,13 @@ impl Weights {
 
     /// Its distance from the focus in the tree: up to the nearest common ancestor, then down.
     pub fn distance(&self, id: NodeId) -> u16 {
-        let len = self.shared.parent.len();
+        let len = self.shared.tree.len();
         if id.index() >= len || self.focus.index() >= len {
             return 0;
         }
         let mut steps = 0u16;
-        up_to_common(
-            &self.shared.parent,
-            &self.shared.depth,
-            id,
-            self.focus,
-            |_, _| steps = steps.saturating_add(1),
-        );
+        let tree = &self.shared.tree;
+        tree.up_to_common(id, self.focus, |_, _| steps = steps.saturating_add(1));
         steps
     }
 
@@ -319,34 +281,10 @@ impl Weights {
     }
 }
 
-/// Walks up from `a` and from `b` to their nearest common ancestor (not included), calling
-/// `visit` with each node on the way and whether it is on `a`'s side.
-fn up_to_common(
-    parent: &[Option<NodeId>],
-    depth: &[u16],
-    mut a: NodeId,
-    mut b: NodeId,
-    mut visit: impl FnMut(bool, NodeId),
-) {
-    while a != b {
-        let (da, db) = (depth[a.index()], depth[b.index()]);
-        if da >= db {
-            visit(true, a);
-            let Some(up) = parent[a.index()] else { return };
-            a = up;
-        }
-        if db >= da && a != b {
-            visit(false, b);
-            let Some(up) = parent[b.index()] else { return };
-            b = up;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::layout;
+    use crate::map::layout::layout;
 
     #[test]
     fn weights_count_links_and_distance() {
@@ -356,7 +294,7 @@ mod tests {
         let c = graph.file("lib/c.rs", 30);
         graph.edge(a, b, EdgeKind::Imports, 2, false);
         graph.edge(c, a, EdgeKind::Imports, 5, false);
-        let weights = Weights::new(&graph, a, &[EdgeKind::Imports]);
+        let weights = Weights::shared(&graph, &[EdgeKind::Imports]).refocused(&graph, a);
         assert_eq!(weights.strength(b), 2);
         assert_eq!(weights.strength(c), 5);
         assert_eq!(weights.strength(graph.find("lib").unwrap()), 5);

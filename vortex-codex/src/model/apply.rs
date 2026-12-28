@@ -602,7 +602,6 @@ impl Model {
         self.nodes[id.index()].name_at = Some(symbol.name_at);
         self.nodes[id.index()].branches = symbol.branches;
         self.nodes[id.index()].detail = symbol.detail.clone();
-        self.nodes[id.index()].public = symbol.public;
         self.nodes[id.index()].entry = symbol.entry;
         self.nodes[id.index()].interface = symbol.interface;
         self.nodes[id.index()].what = symbol.what;

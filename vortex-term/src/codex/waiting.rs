@@ -71,6 +71,11 @@ pub(super) fn keep(editor: &mut Editor, screen: ScreenId, key: KeyEvent) -> bool
         return false;
     }
     let plain = key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT;
+    // out of an Atlas that isn't drawn yet: whatever was to be done in it, and now
+    let leaves = plain && matches!(key.code, KeyCode::Char('e') | KeyCode::Esc);
+    if leaves && expanded && !shown && !codex.is_searching() {
+        return false;
+    }
     let atlas = expanded != waiting.as_ref().is_some_and(Waiting::has_atlas_toggle);
     // (its `s` was pressed already, or is among them)
     let searches = waiting

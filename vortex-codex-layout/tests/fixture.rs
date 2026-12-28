@@ -1,6 +1,6 @@
 //! The fixture graph of Vortex (`tests/fixtures/vortex.graph`) carries what the harness exports.
 
-use vortex_codex_layout::{cards, Facts, Graph};
+use vortex_codex_layout::{map::cards, Facts, Graph};
 
 fn fixture() -> Graph {
     let text = std::fs::read_to_string(concat!(

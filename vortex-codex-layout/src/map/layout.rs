@@ -1,6 +1,6 @@
 //! The world: one fixed point per node, from the hierarchy alone.
 //!
-//! Codex is an Atlas: every node (the repository, a folder, a file, a type, a function) is
+//! Every node (the repository, a folder, a file, a type, a function) is
 //! a point of its own, never drawn inside another. Each node's children are placed around it on a
 //! spiral, largest first, as close to it as they fit without overlapping, and each child's
 //! children around that child, and so on: a folder's files cluster around it like a star system,
@@ -28,7 +28,9 @@
 //! screen and wide screens hold wide systems.
 
 use std::cmp::Reverse;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::sync::LazyLock;
 
 use crate::graph::{Graph, Kind, NodeId};
@@ -66,49 +68,6 @@ impl Point {
     }
 }
 
-/// A rectangle of cells (on a canvas), `x`, `y` its top left.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
-pub struct Rect {
-    pub x: i32,
-    pub y: i32,
-    pub w: i32,
-    pub h: i32,
-}
-
-impl Rect {
-    pub fn new(x: i32, y: i32, w: i32, h: i32) -> Self {
-        Self { x, y, w, h }
-    }
-
-    pub fn right(&self) -> i32 {
-        self.x + self.w
-    }
-
-    pub fn bottom(&self) -> i32 {
-        self.y + self.h
-    }
-
-    pub fn contains(&self, x: i32, y: i32) -> bool {
-        x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
-    }
-
-    pub fn intersects(&self, other: &Rect) -> bool {
-        self.x < other.right()
-            && other.x < self.right()
-            && self.y < other.bottom()
-            && other.y < self.bottom()
-    }
-
-    /// The rectangle grown by `by` cells on every side.
-    pub fn grown(&self, by: i32) -> Rect {
-        Rect::new(self.x - by, self.y - by, self.w + 2 * by, self.h + 2 * by)
-    }
-
-    pub fn center(&self) -> (i32, i32) {
-        (self.x + self.w / 2, self.y + self.h / 2)
-    }
-}
-
 /// Every node's place in the world.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
@@ -128,22 +87,55 @@ impl Layout {
     /// Whether `id` has a place: a node that arrived after the layout was made has none until
     /// the next one (it is neither drawn nor a cursor target until then).
     pub fn contains(&self, id: NodeId) -> bool {
-        id.index() < self.points.len()
+        self.radius
+            .get(id.index())
+            .is_some_and(|radius| !radius.is_nan())
+    }
+
+    /// The same places for another graph of `len` nodes: `was` says what each of them was in this
+    /// one. A node that wasn't in it has no place.
+    pub fn carried(&self, len: usize, was: impl Fn(NodeId) -> Option<NodeId>) -> Self {
+        let mut carried = Self {
+            points: vec![Point::default(); len],
+            radius: vec![f64::NAN; len],
+            own: vec![0.0; len],
+            group: vec![0; len],
+            world: self.world,
+        };
+        for at in 0..len {
+            let was = was(NodeId(at as u32)).filter(|&was| self.contains(was));
+            let Some(was) = was.map(NodeId::index) else {
+                continue;
+            };
+            carried.points[at] = self.points[was];
+            carried.radius[at] = self.radius[was];
+            carried.own[at] = self.own[was];
+            carried.group[at] = self.group[was];
+        }
+        carried
+    }
+
+    /// The first `len` nodes' places alone.
+    fn truncate(&mut self, len: usize) {
+        self.points.truncate(len);
+        self.radius.truncate(len);
+        self.own.truncate(len);
+        self.group.truncate(len);
     }
 
     /// The node's point, if it has a place.
     pub fn point(&self, id: NodeId) -> Option<Point> {
-        self.points.get(id.index()).copied()
+        self.contains(id).then(|| self.points[id.index()])
     }
 
     /// The radius of the disk holding the node and everything under it, if it has a place.
     pub fn radius(&self, id: NodeId) -> Option<f64> {
-        self.radius.get(id.index()).copied()
+        self.contains(id).then(|| self.radius[id.index()])
     }
 
     /// The node's own room, if it has a place.
     pub fn own(&self, id: NodeId) -> Option<f64> {
-        self.own.get(id.index()).copied()
+        self.contains(id).then(|| self.own[id.index()])
     }
 
     /// The node's group (0 for none, or no place).
@@ -243,8 +235,42 @@ fn file_radius(own: f64, lines: u32) -> f64 {
     step.max(own)
 }
 
+/// Says which layout `graph` gives: two graphs of the same shape give the same one. Links, commits
+/// and the few lines that an edit adds don't change it.
+pub fn shape(graph: &Graph) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for (id, node) in graph.nodes().take(placed(graph)) {
+        (node.parent, node.kind, &node.name).hash(&mut hasher);
+        let own = own_radius(graph, id);
+        own.to_bits().hash(&mut hasher);
+        if node.kind == Kind::File {
+            file_radius(own, node.lines).to_bits().hash(&mut hasher);
+        }
+    }
+    hasher.finish()
+}
+
+/// Whether a layout has a place for `id`: what packages offer is listed, not drawn.
+pub fn has_place(graph: &Graph, id: NodeId) -> bool {
+    let node = graph.node(id);
+    let parent = node.parent.filter(|_| node.offered.is_some());
+    parent.is_none_or(|parent| graph.node(parent).children.contains(&id))
+}
+
+/// How many of the nodes have a place: what packages offer comes after all the others.
+fn placed(graph: &Graph) -> usize {
+    let mut nodes = graph.nodes();
+    let first = nodes.find(|&(id, _)| !has_place(graph, id));
+    first.map_or(graph.len(), |(id, _)| id.index())
+}
+
 /// Lays out the world of `graph`.
 pub fn layout(graph: &Graph) -> Layout {
+    layout_while(graph, &|| true).expect("it goes on to the end")
+}
+
+/// [`layout`], given up as soon as `goes_on` says no.
+pub fn layout_while(graph: &Graph, goes_on: &dyn Fn() -> bool) -> Option<Layout> {
     let len = graph.len();
     let mut own = vec![0.0; len];
     let mut radius = vec![0.0; len];
@@ -254,6 +280,9 @@ pub fn layout(graph: &Graph) -> Layout {
     post_order(graph, Graph::ROOT, &mut order);
     let mut world = 0.0;
     for &id in &order {
+        if !goes_on() {
+            return None;
+        }
         let node = graph.node(id);
         own[id.index()] = own_radius(graph, id);
         let children = map_order(graph, id, &radius);
@@ -317,13 +346,15 @@ pub fn layout(graph: &Graph) -> Layout {
             stack.push((child, facing));
         }
     }
-    Layout {
+    let mut layout = Layout {
         points,
         radius,
         own,
         group,
         world,
-    }
+    };
+    layout.truncate(placed(graph));
+    Some(layout)
 }
 
 /// Every node under `id`, children before their parent.
@@ -704,6 +735,74 @@ mod tests {
         let mut edited = demo();
         edited.file("src/lib.rs", 905);
         assert_eq!(layout(&graph), layout(&edited));
+    }
+
+    #[test]
+    fn the_shape_changes_when_the_places_do() {
+        let graph = demo();
+        let mut other = demo();
+        let (main, lib) = (
+            other.find("src/main.rs").unwrap(),
+            other.find("src/lib.rs").unwrap(),
+        );
+        other.edge(main, lib, crate::graph::EdgeKind::Imports, 3, false);
+        other.set_recent(lib, 12);
+        other.file("src/lib.rs", 905);
+        assert_eq!(shape(&graph), shape(&other));
+        assert_eq!(layout(&graph), layout(&other));
+        let longer = {
+            let mut graph = demo();
+            graph.file("src/main.rs", 1200);
+            graph
+        };
+        assert_ne!(shape(&graph), shape(&longer));
+        assert_ne!(layout(&graph), layout(&longer));
+        other.symbol(lib, Kind::Type, "Engine", 200);
+        assert_ne!(shape(&graph), shape(&other));
+    }
+
+    #[test]
+    fn a_layout_is_carried_to_a_graph_with_more_and_less_in_it() {
+        let graph = demo();
+        let world = layout(&graph);
+        let mut next = Graph::new("demo");
+        for path in ["new.rs", "src/ui/view.rs", "src/main.rs"] {
+            next.file(path, 100);
+        }
+        let carried = world.carried(next.len(), |id| graph.find(&next.path(id)));
+        for path in ["src/ui/view.rs", "src/main.rs", "src"] {
+            let (was, now) = (graph.find(path).unwrap(), next.find(path).unwrap());
+            assert_eq!(world.point(was), carried.point(now), "{path}");
+        }
+        let new = next.find("new.rs").unwrap();
+        assert!(!carried.contains(new));
+        assert_eq!((carried.point(new), carried.radius(new)), (None, None));
+        assert_eq!(
+            carried.fit_radius(Graph::ROOT),
+            world.fit_radius(Graph::ROOT)
+        );
+    }
+
+    #[test]
+    fn what_packages_offer_has_no_place_and_moves_nothing() {
+        let mut graph = demo();
+        let serde = graph.dependency("serde");
+        let (world, before) = (layout(&graph), shape(&graph));
+        let offered = crate::Offered::default();
+        let item = graph.offer(serde, None, Kind::Type, "Serialize", offered);
+        assert_eq!((layout(&graph), shape(&graph)), (world, before));
+        assert!(!layout(&graph).contains(item));
+    }
+
+    #[test]
+    fn a_layout_nobody_waits_for_is_given_up() {
+        let asked = std::cell::Cell::new(0);
+        let goes_on = || {
+            asked.set(asked.get() + 1);
+            asked.get() < 4
+        };
+        assert_eq!(layout_while(&demo(), &goes_on), None);
+        assert_eq!(asked.get(), 4);
     }
 
     #[test]
