@@ -97,12 +97,6 @@ impl Motion {
     pub fn reset(&mut self) {
         *self = Self::default();
     }
-
-    /// Starts from `camera` as if it were drawn last: the next rest elsewhere glides from it.
-    pub fn start_from(&mut self, camera: Camera) {
-        self.reset();
-        self.target = Some(camera);
-    }
 }
 
 #[cfg(test)]

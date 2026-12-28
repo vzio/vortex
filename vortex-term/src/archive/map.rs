@@ -159,7 +159,7 @@ impl Map {
             .collect();
         self.graph.show(&new);
         let weights = Weights::by_size(&self.graph, &past.history.weights());
-        self.weights = weights.refocused(&self.graph, self.focus);
+        self.weights = weights.refocused(self.focus);
         self.layout.clone_from(&past.layout);
     }
 
@@ -299,7 +299,7 @@ impl Map {
     fn focus_on(&mut self, focus: NodeId) {
         self.focus = focus;
         self.camera = None;
-        self.weights = self.weights.refocused(&self.graph, focus);
+        self.weights = self.weights.refocused(focus);
     }
 
     /// Makes the picture for a map of `size` at `now`.
@@ -360,14 +360,7 @@ impl Map {
             height,
             tree_lines: self.tree_lines,
         };
-        let drawing = render::render_held(
-            &self.graph,
-            &layout,
-            &Facts::default(),
-            &self.weights,
-            &view,
-            held,
-        );
+        let drawing = render(&self.graph, &layout, &self.weights, &view, held);
         self.picture = Some((drawn, Picture::new(drawing, &self.moment, &layout, camera)));
     }
 

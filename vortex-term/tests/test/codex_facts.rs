@@ -420,59 +420,6 @@ async fn calls_are_asked_for_the_functions_chosen_and_once() {
     fixture.finish().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn public_functions_are_marked() {
-    let lib = "pub fn shown() {}\n\nfn hidden() {}\n";
-    let script = |_: &Path| {
-        let symbol = |name: &str, line: u32, from: u32| {
-            json!({
-                "name": name,
-                "kind": 12,
-                "range": range(line, 0, 17),
-                "selectionRange": range(line, from, from + name.len() as u32),
-            })
-        };
-        Script::new()
-            .capabilities(json!({"documentSymbolProvider": true}))
-            .document_symbols_closed(
-                "src/lib.rs",
-                json!([symbol("shown", 0, 7), symbol("hidden", 2, 3)]),
-            )
-    };
-    let mut fixture = Fixture::start(
-        &[("src/lib.rs", lib)],
-        Some(&script),
-        "src/lib.rs",
-        Position::new(0, 0),
-    )
-    .await;
-    fixture.keys("V").await;
-    fixture
-        .until_model("the symbols of lib.rs", |model, root| {
-            node(model, root, "src/lib.rs", Some("hidden")).is_some()
-        })
-        .await;
-    let root = fixture.root.clone();
-    session::with(&fixture.harness.app.editor, |s| {
-        let model = s.model.as_ref().unwrap();
-        let public = |name: &str| {
-            model
-                .node(node(model, &root, "src/lib.rs", Some(name)).unwrap())
-                .public
-        };
-        assert_eq!(public("shown"), Some(true));
-        assert_eq!(public("hidden"), Some(false));
-        let (graph, ids) = model.graph();
-        let facts = vortex_codex_layout::Facts::new(&graph);
-        let file = ids[&node(model, &root, "src/lib.rs", None).unwrap()];
-        let lines = vortex_codex_layout::cards::contents(&graph, &facts, file);
-        assert!(lines.contains(&"fn shown".to_string()), "{lines:?}");
-        assert!(!lines.contains(&"fn hidden".to_string()), "{lines:?}");
-    })
-    .unwrap();
-    fixture.finish().await;
-}
-
 /// `lib` has `twice` (two call sites) first; `resolved` is the server's outgoing calls of it.
 async fn incomplete_fixture(lib: &'static str, resolved: bool) -> Fixture {
     let script = move |root: &Path| {

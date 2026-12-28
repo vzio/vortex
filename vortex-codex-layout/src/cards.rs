@@ -1,24 +1,22 @@
 //! Forms by weight: each node drawn gets the richest form its weight earns in the room it has.
 //!
-//! - **Box**: a card of text, its name on its first line, then what it says of itself, more of
-//!   it the more room it gets (a folder: its folders and files, its lines of code, its heaviest
-//!   children; a code file: its lines of code, its public functions, its types, its imports; a
-//!   function: its signature, its callers and callees).
+//! - **Box**: a card of text, its name on its first line, then what it says of itself: a folder its
+//!   folders and files, a file its size.
 //! - **Block**: a blip that earned a label: the mark, then one line, never a path:
-//!   `■ auth/ - 6 files`, `■ auth.rs - 124 loc`, `■ auth.jpg - 14 KB`.
+//!   `■ auth/ - 6 files`, `■ auth.jpg - 14 KB`.
 //! - **Blip**: the mark alone (`■`), read with the cursor.
 //!
 //! Placement is greedy, by weight: the focus first, then the heaviest. Each takes the richest
 //! form whose card overlaps no card placed before it (with a cell between them) and covers no
 //! other node's point, except the points of its own descendants, which its card sums up (a
-//! folder's box lists its heaviest files), and, for the two heaviest, the points of lighter
+//! folder's box counts them), and, for the two heaviest, the points of lighter
 //! nodes: where many nodes crowd, most become blocks and blips and the heaviest stay boxes. A
 //! node too small at this scale to be told from its parent (its whole disk under a column and a
 //! half) is not a candidate: zooming in reveals it.
 
 use std::collections::HashMap;
 
-use crate::graph::{EdgeKind, Graph, Kind, NodeId, SymbolKind};
+use crate::graph::{Ancestry, EdgeKind, Graph, Kind, NodeId, SymbolKind};
 use crate::layout::{Layout, Rect};
 use crate::standing::Standing;
 use crate::zoom::{Camera, Weights};
@@ -68,9 +66,6 @@ pub struct Facts {
     to: Links,
     /// The import cycles between files (the Bibliography's `(cycle dependency)` marks).
     pub cycles: crate::cycles::Cycles,
-    /// The weights of the Atlas's cards that don't depend on its focus, counted once
-    /// per graph ([`Weights::refocused`], [`Weights::around`]).
-    pub weights: Weights,
     /// How much each node weighs in the Index, and what stands aside.
     pub standing: Standing,
 }
@@ -113,7 +108,7 @@ impl Links {
 impl Facts {
     pub fn new(graph: &Graph) -> Self {
         let len = graph.len();
-        let weights = Weights::shared(graph, &[EdgeKind::Imports, EdgeKind::Calls]);
+        let tree = Ancestry::new(graph);
         let mut facts = Self {
             imports_in: vec![0; len],
             imports_out: vec![0; len],
@@ -122,7 +117,6 @@ impl Facts {
             from: Links::new(graph, |edge| edge.from),
             to: Links::new(graph, |edge| edge.to),
             cycles: crate::cycles::Cycles::new(graph),
-            weights: Weights::default(),
             standing: Standing::default(),
         };
         for edge in graph.edges() {
@@ -132,12 +126,11 @@ impl Facts {
                 _ => continue,
             };
             // every node an edge leaves or enters, up to the one holding both ends
-            weights.up_to_common(edge.from, edge.to, |from_side, node| match from_side {
+            tree.up_to_common(edge.from, edge.to, |from_side, node| match from_side {
                 true => outs[node.index()] += 1,
                 false => ins[node.index()] += 1,
             });
         }
-        facts.weights = weights;
         facts.standing = Standing::new(graph, &facts.imports_in);
         facts
     }
@@ -212,10 +205,6 @@ pub fn plural(n: u64, one: &str, many: &str) -> String {
 }
 
 /// The lines of code of a node and everything under it (a file's own; a symbol's own).
-fn lines_of(graph: &Graph, id: NodeId) -> u64 {
-    graph.total_lines(id)
-}
-
 /// What a folder holding another repository says before its contents are scanned.
 pub const NOT_SCANNED: &str = "repository, not scanned";
 
@@ -236,49 +225,13 @@ pub fn title(graph: &Graph, id: NodeId) -> String {
     name
 }
 
-/// The folders and files of `id` with their lines of code, heaviest first, those that stand aside
-/// last.
-fn heaviest(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<(NodeId, u64)> {
-    let mut children: Vec<(NodeId, u64)> = graph
-        .node(id)
-        .children
-        .iter()
-        .filter(|&&child| matches!(graph.node(child).kind, Kind::Folder | Kind::File))
-        .map(|&child| (child, lines_of(graph, child)))
-        .collect();
-    let standing = &facts.standing;
-    children.sort_by_key(|&(child, lines)| {
-        let weight = std::cmp::Reverse((standing.weight(child), lines));
-        (standing.is_aside(child), weight, &graph.node(child).name)
-    });
-    children
-}
-
-/// The symbols of a file (or type) in its order, depth first.
-fn symbols(graph: &Graph, id: NodeId, out: &mut Vec<NodeId>) {
-    for &child in &graph.node(id).children {
-        if graph.node(child).kind.is_inside_file() {
-            out.push(child);
-            symbols(graph, child, out);
-        }
-    }
-}
-
-/// The lines a box of `id` shows under its name, most telling first.
-pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
+/// The lines a box of `id`, a folder or a file, shows under its name.
+fn contents(graph: &Graph, id: NodeId) -> Vec<String> {
     let node = graph.node(id);
-    let mut lines = Vec::new();
-    match node.kind {
-        Kind::Folder if node.unscanned => lines.push(NOT_SCANNED.to_string()),
-        Kind::Repo | Kind::Folder => {
-            let (folders, files) = node
-                .children
-                .iter()
-                .fold((0, 0), |(f, l), &child| match graph.node(child).kind {
-                    Kind::Folder => (f + 1, l),
-                    Kind::File => (f, l + 1),
-                    _ => (f, l),
-                });
+    let mut lines = match node.kind {
+        Kind::File => vec![node.detail.clone().unwrap_or_else(|| size(node.bytes))],
+        _ => {
+            let (folders, files) = held(graph, id);
             let mut counts = Vec::new();
             if folders > 0 {
                 counts.push(plural(folders, "folder", "folders"));
@@ -286,107 +239,21 @@ pub fn contents(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
             if files > 0 || folders == 0 {
                 counts.push(plural(files, "file", "files"));
             }
-            lines.push(counts.join(", "));
-            let loc = lines_of(graph, id);
-            if loc > 0 {
-                lines.push(format!("{} loc", count(loc)));
-            }
-            for (child, loc) in heaviest(graph, facts, id).into_iter().take(MAX_LINES) {
-                if loc == 0 {
-                    break;
-                }
-                lines.push(format!("{} {}", title(graph, child), count(loc)));
-            }
+            vec![counts.join(", ")]
         }
-        Kind::File if node.lines > 0 => {
-            lines.push(format!("{} loc", count(node.lines as u64)));
-            let mut all = Vec::new();
-            symbols(graph, id, &mut all);
-            let functions: Vec<NodeId> = all
-                .iter()
-                .copied()
-                .filter(|&s| graph.node(s).callable)
-                .collect();
-            let knows_public = all.iter().any(|&s| graph.node(s).public.is_some());
-            let public: Vec<NodeId> = if knows_public {
-                functions
-                    .iter()
-                    .copied()
-                    .filter(|&s| graph.node(s).public == Some(true))
-                    .collect()
-            } else {
-                // without visibility, the functions at the top of the file
-                functions
-                    .iter()
-                    .copied()
-                    .filter(|&s| graph.node(s).parent == Some(id))
-                    .collect()
-            };
-            for &function in public.iter().take(4) {
-                lines.push(format!("fn {}", graph.node(function).name));
-            }
-            if public.len() > 4 {
-                lines.push(format!("+{} more", public.len() - 4));
-            }
-            let types: Vec<NodeId> = graph
-                .node(id)
-                .children
-                .iter()
-                .copied()
-                .filter(|&s| graph.node(s).kind == Kind::Type)
-                .collect();
-            if !types.is_empty() {
-                let names: Vec<&str> = types
-                    .iter()
-                    .take(3)
-                    .map(|&t| graph.node(t).name.as_str())
-                    .collect();
-                let more = types.len().saturating_sub(3);
-                lines.push(if more > 0 {
-                    format!("{} +{more}", names.join(", "))
-                } else {
-                    names.join(", ")
-                });
-            }
-            lines.extend(import_line(graph, facts, id));
-        }
-        Kind::File => lines.push(node.detail.clone().unwrap_or_else(|| size(node.bytes))),
-        Kind::Type => {
-            if let Some(detail) = &node.detail {
-                lines.push(detail.clone());
-            }
-            match holds(graph, id) {
-                Some(holds) => lines.push(holds),
-                None if node.detail.is_none() => lines.push(kind_and_lines(graph, id)),
-                None => {}
-            }
-            let (callers, callees) = facts.calls(id);
-            if callers + callees > 0 {
-                lines.extend(call_line(graph, facts, id));
-            }
-        }
-        Kind::Member => {
-            if let Some(detail) = &node.detail {
-                lines.push(detail.clone());
-            }
-            if node.callable {
-                lines.extend(call_line(graph, facts, id));
-            }
-            // a constant or a field says its type; without one, its lines
-            if node.lines > 1 || (node.detail.is_none() && !node.callable) {
-                lines.push(length(graph, id));
-            }
-        }
-        Kind::Dependency => {
-            lines.push("package".to_string());
-            let (importers, _) = facts.imports(id);
-            if importers > 0 {
-                lines.push(plural(importers as u64, "importer", "importers"));
-            }
-        }
-    }
+    };
     lines.retain(|line| !line.is_empty());
     lines
+}
+
+/// How many folders and files are in a folder.
+fn held(graph: &Graph, id: NodeId) -> (u64, u64) {
+    let children = graph.node(id).children.iter();
+    children.fold((0, 0), |(f, l), &child| match graph.node(child).kind {
+        Kind::Folder => (f + 1, l),
+        Kind::File => (f, l + 1),
+        _ => (f, l),
+    })
 }
 
 /// A code file's links by import, counted as the Bibliography's sections list them: the
@@ -400,26 +267,6 @@ pub fn import_links(graph: &Graph, facts: &Facts, file: NodeId) -> (u64, Result<
         Err(graph.node(file).sites as u64)
     };
     (importers, imports)
-}
-
-/// What a code file's card says of its imports: `3 imports, 1 importer`, or, while only
-/// the import sites are known, `6 import sites` (so they are never taken for the section's
-/// count of files). `None` when there is nothing to say.
-pub fn import_line(graph: &Graph, facts: &Facts, file: NodeId) -> Option<String> {
-    let (importers, imports) = import_links(graph, facts, file);
-    let imports = match imports {
-        Ok(0) | Err(0) if importers == 0 => return None,
-        Ok(files) => plural(files, "import", "imports"),
-        Err(0) => plural(0, "import", "imports"),
-        Err(sites) => plural(sites, "import site", "import sites"),
-    };
-    if importers == 0 && graph.node(file).unasked.importers {
-        return Some(imports);
-    }
-    Some(format!(
-        "{imports}, {}",
-        plural(importers, "importer", "importers")
-    ))
 }
 
 /// `2 callers, 0 callees` of a function or a type; without a side that shows none and that no
@@ -469,16 +316,6 @@ pub fn holds(graph: &Graph, id: NodeId) -> Option<String> {
     (methods > 0).then(|| plural(methods, "method", "methods"))
 }
 
-/// What a symbol is and how long: `struct, 12 loc`, or `12 loc` when its kind is unknown.
-pub fn kind_and_lines(graph: &Graph, id: NodeId) -> String {
-    let node = graph.node(id);
-    let lines = format!("{} loc", count(node.lines as u64));
-    match node.what.label() {
-        "" => lines,
-        what => format!("{what}, {lines}"),
-    }
-}
-
 /// A symbol's lines, and of a function how many ways there are through it, its branches and one
 /// more: `120 loc, 34 branches`. The branches only where the language's query counts them.
 pub fn length(graph: &Graph, id: NodeId) -> String {
@@ -492,42 +329,14 @@ pub fn length(graph: &Graph, id: NodeId) -> String {
 }
 
 /// A block's one line: the name and the one thing that says most of it.
-pub fn block_line(graph: &Graph, facts: &Facts, id: NodeId) -> String {
+fn block_line(graph: &Graph, id: NodeId) -> String {
     let node = graph.node(id);
     let what = match node.kind {
-        Kind::Folder if node.unscanned => NOT_SCANNED.to_string(),
-        Kind::Repo | Kind::Folder => {
-            let files = node
-                .children
-                .iter()
-                .filter(|&&child| graph.node(child).kind == Kind::File)
-                .count() as u64;
-            let folders = node
-                .children
-                .iter()
-                .filter(|&&child| graph.node(child).kind == Kind::Folder)
-                .count() as u64;
-            if files > 0 || folders == 0 {
-                plural(files, "file", "files")
-            } else {
-                plural(folders, "folder", "folders")
-            }
-        }
-        Kind::File if node.lines > 0 => format!("{} loc", count(node.lines as u64)),
         Kind::File => node.detail.clone().unwrap_or_else(|| size(node.bytes)),
-        Kind::Type => holds(graph, id)
-            .or_else(|| node.detail.clone())
-            .unwrap_or_else(|| kind_and_lines(graph, id)),
-        Kind::Member if node.callable => {
-            let (callers, _) = facts.calls(id);
-            match callers == 0 && node.unasked.callers {
-                true if node.lines == 0 => return cut(&title(graph, id), MAX_BLOCK),
-                true => format!("{} loc", count(node.lines as u64)),
-                false => plural(callers as u64, "caller", "callers"),
-            }
-        }
-        Kind::Member => format!("{} loc", count(node.lines as u64)),
-        Kind::Dependency => "package".to_string(),
+        _ => match held(graph, id) {
+            (folders, 0) if folders > 0 => plural(folders, "folder", "folders"),
+            (_, files) => plural(files, "file", "files"),
+        },
     };
     cut(&format!("{} - {what}", title(graph, id)), MAX_BLOCK)
 }
@@ -570,7 +379,7 @@ pub fn trim_path(path: &str, width: usize) -> String {
 }
 
 /// A box's lines (name and up to `content` lines) and its size in cells.
-pub(crate) fn boxed(title: &str, contents: &[String], content: usize) -> (Vec<String>, i32, i32) {
+fn boxed(title: &str, contents: &[String], content: usize) -> (Vec<String>, i32, i32) {
     let mut lines = vec![title.to_string()];
     lines.extend(contents.iter().take(content).cloned());
     let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
@@ -587,10 +396,6 @@ pub(crate) fn boxed(title: &str, contents: &[String], content: usize) -> (Vec<St
 pub struct Placement {
     pub cards: Vec<Card>,
     pub by_node: HashMap<NodeId, usize>,
-    /// Candidates summed up by a card that covers them.
-    pub covered: usize,
-    /// Candidates without room for even a blip.
-    pub hidden: usize,
 }
 
 impl Placement {
@@ -603,7 +408,6 @@ impl Placement {
 pub struct Scene<'a> {
     pub graph: &'a Graph,
     pub layout: &'a Layout,
-    pub facts: &'a Facts,
     pub weights: &'a Weights,
     pub camera: Camera,
     pub width: usize,
@@ -613,7 +417,7 @@ pub struct Scene<'a> {
 
 /// A node's form held through an animation ([`Held`]), richest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Hold {
+enum Hold {
     /// A box with at most this many lines under its name.
     Box(usize),
     Block,
@@ -650,31 +454,17 @@ pub struct Held {
 }
 
 impl Held {
-    /// The form held for `id`, if it was a candidate since the animation began.
-    pub fn get(&self, id: NodeId) -> Option<Hold> {
+    fn get(&self, id: NodeId) -> Option<Hold> {
         self.forms.get(&id).copied()
     }
-
-    pub fn is_empty(&self) -> bool {
-        self.forms.is_empty()
-    }
 }
 
-/// Places the cards of `scene`.
-pub fn place(scene: &Scene) -> Placement {
-    place_held(scene, None)
-}
-
-/// Places the cards of `scene` with the forms `held` allows, and holds the forms chosen.
-pub fn place_holding(scene: &Scene, held: &mut Held) -> Placement {
-    place_held(scene, Some(held))
-}
-
-fn place_held(scene: &Scene, mut held: Option<&mut Held>) -> Placement {
+/// Places the cards of `scene`; in a frame of an animation, with the forms `held` allows, and holds
+/// the forms chosen.
+pub fn place(scene: &Scene, mut held: Option<&mut Held>) -> Placement {
     let Scene {
         graph,
         layout,
-        facts,
         weights,
         camera,
         width,
@@ -730,7 +520,6 @@ fn place_held(scene: &Scene, mut held: Option<&mut Held>) -> Placement {
     let mut covered: std::collections::HashSet<NodeId> = Default::default();
     for (index, &(id, (cx, cy))) in candidates.iter().enumerate() {
         if covered.contains(&id) {
-            placement.covered += 1;
             continue;
         }
         let is_focus = id == focus;
@@ -772,12 +561,11 @@ fn place_held(scene: &Scene, mut held: Option<&mut Held>) -> Placement {
             .filter(|_| !is_focus)
             .and_then(|held| held.get(id));
         if hold == Some(Hold::Hidden) {
-            placement.hidden += 1;
             continue;
         }
         let most_lines = Hold::allows_box(hold);
         let name = title(graph, id);
-        let content = contents(graph, facts, id);
+        let content = contents(graph, id);
         // the rect at the nearest offset from the point where it fits
         let try_at = |rect: Rect, grid: &Occupancy| -> Option<(Rect, Vec<NodeId>)> {
             fits(&rect, grid).map(|under| (rect, under))
@@ -810,7 +598,7 @@ fn place_held(scene: &Scene, mut held: Option<&mut Held>) -> Placement {
             }
         }
         if chosen.is_none() && Hold::allows_block(hold) {
-            let line = format!("{BLIP} {}", block_line(graph, facts, id));
+            let line = format!("{BLIP} {}", block_line(graph, id));
             let bw = line.chars().count() as i32;
             // the mark on the point, the line after it
             let rect = Rect::new(cx, cy, bw, 1);
@@ -829,7 +617,6 @@ fn place_held(scene: &Scene, mut held: Option<&mut Held>) -> Placement {
             if let Some(held) = held.as_deref_mut() {
                 held.forms.insert(id, Hold::Hidden);
             }
-            placement.hidden += 1;
             continue;
         };
         if let Some(held) = held.as_deref_mut() {
@@ -924,8 +711,6 @@ mod tests {
         graph.set_unasked(file, unasked(false, false, true));
         let facts = Facts::new(&graph);
         assert_eq!(call_line(&graph, &facts, run), None);
-        assert_eq!(block_line(&graph, &facts, run), "run() - 12 loc");
-        assert_eq!(import_line(&graph, &facts, file).unwrap(), "4 import sites");
         let said = |id| crate::describe(&graph, &facts, id);
         assert!(!said(run).contains("caller"), "{}", said(run));
         assert!(!said(file).contains("importer"), "{}", said(file));
@@ -940,7 +725,6 @@ mod tests {
             call_line(&graph, &facts, run).unwrap(),
             "1 caller, 0 callees"
         );
-        assert_eq!(block_line(&graph, &facts, run), "run() - 1 caller");
     }
 
     #[test]
@@ -951,99 +735,58 @@ mod tests {
         assert_eq!(plural(12_345, "caller", "callers"), "12.3k callers");
     }
 
-    fn demo() -> Graph {
+    #[test]
+    fn a_card_says_a_folder_s_files_and_a_file_s_size() {
         let mut graph = Graph::new("demo");
-        let main = graph.file("src/main.rs", 120);
-        let lib = graph.file("src/lib.rs", 900);
-        graph.file("src/ui/view.rs", 400);
+        for path in ["src/main.rs", "src/lib.rs", "src/ui/view.rs", "a/b/c.rs"] {
+            graph.file(path, 0);
+        }
         let readme = graph.file("README.md", 0);
         graph.set_bytes(readme, 14_000);
-        let run = graph.symbol(lib, Kind::Member, "run", 30);
-        graph.set_callable(run, true);
-        graph.set_public(run, Some(true));
-        let helper = graph.symbol(lib, Kind::Member, "helper", 10);
-        graph.set_callable(helper, true);
-        graph.set_public(helper, Some(false));
-        let app = graph.symbol(lib, Kind::Type, "App", 40);
-        graph.edge(main, lib, EdgeKind::Imports, 3, false);
-        graph.edge(run, helper, EdgeKind::Calls, 2, false);
-        let _ = app;
-        graph
+        let of = |path: &str| {
+            let id = graph.find(path).unwrap();
+            (block_line(&graph, id), contents(&graph, id).join("|"))
+        };
+        let said = |block: &str, content: &str| (block.to_string(), content.to_string());
+        assert_eq!(of("src"), said("src/ - 2 files", "1 folder, 2 files"));
+        assert_eq!(of("a"), said("a/ - 1 folder", "1 folder"));
+        assert_eq!(of("README.md"), said("README.md - 14 KB", "14 KB"));
     }
 
     #[test]
-    fn blocks_say_one_thing_and_never_a_path() {
-        let graph = demo();
-        let facts = Facts::new(&graph);
-        let line = |path: &str| block_line(&graph, &facts, graph.find(path).unwrap());
-        assert_eq!(line("src"), "src/ - 2 files");
-        assert_eq!(line("src/lib.rs"), "lib.rs - 900 loc");
-        assert_eq!(line("README.md"), "README.md - 14 KB");
-        assert_eq!(line("src/lib.rs > run"), "run() - 0 callers");
-        assert_eq!(line("src/lib.rs > helper"), "helper() - 1 caller");
-    }
-
-    #[test]
-    fn a_code_file_lists_its_public_functions_then_types_then_imports() {
-        let graph = demo();
-        let facts = Facts::new(&graph);
-        let lib = graph.find("src/lib.rs").unwrap();
-        assert_eq!(
-            contents(&graph, &facts, lib),
-            ["900 loc", "fn run", "App", "0 imports, 1 importer"]
-        );
-        let src = graph.find("src").unwrap();
-        assert_eq!(
-            contents(&graph, &facts, src),
-            [
-                "1 folder, 2 files",
-                "1420 loc",
-                "lib.rs 900",
-                "ui/ 400",
-                "main.rs 120"
-            ]
-        );
-    }
-
-    #[test]
-    fn a_box_grows_with_its_room() {
-        let graph = demo();
-        let facts = Facts::new(&graph);
-        let lib = graph.find("src/lib.rs").unwrap();
-        let content = contents(&graph, &facts, lib);
-        let (small, _, h1) = boxed("lib.rs", &content, 1);
-        let (large, _, h3) = boxed("lib.rs", &content, 3);
+    fn a_box_grows_with_its_content() {
+        let content = ["900 loc", "a line longer than the rest"].map(String::from);
+        let (small, narrow, _) = boxed("lib.rs", &content, 1);
+        let (large, wide, _) = boxed("lib.rs", &content, 3);
         assert_eq!(small, ["lib.rs", "900 loc"]);
-        assert_eq!(large.len(), 4);
-        assert!(h3 > h1);
+        assert_eq!(large.len(), 3);
+        assert!(wide > narrow);
         assert_eq!(cut("abcdefgh", 5), "abcd~");
     }
 
     fn scene_cards(graph: &Graph, focus: NodeId, width: usize, height: usize) -> Placement {
         let world = layout(graph);
-        let facts = Facts::new(graph);
-        let weights = Weights::new(graph, focus, &[EdgeKind::Imports, EdgeKind::Calls]);
+        let sizes: Vec<u64> = graph.nodes().map(|(_, node)| node.bytes).collect();
+        let weights = Weights::by_size(graph, &sizes).refocused(focus);
         let camera = Camera::fit(&world, focus, width, height);
-        place(&Scene {
+        let scene = Scene {
             graph,
             layout: &world,
-            facts: &facts,
             weights: &weights,
             camera,
             width,
             height,
             focus,
-        })
+        };
+        place(&scene, None)
     }
 
     #[test]
     fn cards_never_overlap_and_the_focus_is_always_drawn() {
         let mut graph = Graph::new("big");
         for index in 0..300 {
-            graph.file(
-                &format!("d{}/e{}/f{index}.rs", index % 5, index % 11),
-                50 + index,
-            );
+            let file = graph.file(&format!("d{}/e{}/f{index}.rs", index % 5, index % 11), 0);
+            graph.set_bytes(file, 50 + index);
         }
         for (width, height) in [(160, 48), (60, 20), (20, 8)] {
             let placement = scene_cards(&graph, Graph::ROOT, width, height);
@@ -1061,8 +804,9 @@ mod tests {
         // one folder of many files: its files can't be summed up in subfolders, so most of
         // them are blocks and blips, and only the heaviest are boxes
         let mut graph = Graph::new("big");
-        for index in 0..400 {
-            graph.file(&format!("d/f{index}.rs"), 20 + (index * 37) % 400);
+        for index in 0..120 {
+            let file = graph.file(&format!("d/f{index}.rs"), 0);
+            graph.set_bytes(file, 20 + (index * 37) % 400);
         }
         let folder = graph.find("d").unwrap();
         let crowded = scene_cards(&graph, folder, 80, 24);
@@ -1073,19 +817,19 @@ mod tests {
             .filter(|c| c.form == Form::Blip)
             .count();
         assert!(
-            boxes <= 4 && blips > boxes * 4,
+            boxes < 10 && blips > boxes * 4,
             "{boxes} boxes, {blips} blips"
         );
         let mut small = Graph::new("small");
         for index in 0..4 {
-            small.file(&format!("f{index}.rs"), 80 + index * 40);
+            small.file(&format!("f{index}.rs"), 0);
         }
         let roomy = scene_cards(&small, Graph::ROOT, 160, 48);
         assert!(roomy.cards.iter().all(|c| c.form == Form::Box), "{roomy:?}");
     }
 
     #[test]
-    fn a_card_counts_the_files_its_section_lists_and_the_sites_until_then() {
+    fn the_links_count_the_files_a_section_lists_and_the_sites_until_then() {
         use crate::sections::{section, SectionKind};
         let mut graph = Graph::new("demo");
         let main = graph.file("src/main.rs", 100);
@@ -1098,40 +842,23 @@ mod tests {
         graph.set_sites(main, 6);
         // only tree-sitter's sites so far
         let facts = Facts::new(&graph);
-        assert_eq!(
-            import_line(&graph, &facts, main).unwrap(),
-            "6 import sites, 0 importers"
-        );
+        assert_eq!(import_links(&graph, &facts, main), (0, Err(6)));
         // six sites resolve to three files (two of them to symbols of the same file)
         for (to, count) in [(a_one, 2), (a_two, 1), (b_one, 1), (c, 2)] {
             graph.edge(main, to, EdgeKind::Imports, count, false);
         }
         let facts = Facts::new(&graph);
-        assert_eq!(
-            import_line(&graph, &facts, main).unwrap(),
-            "3 imports, 0 importers"
-        );
+        assert_eq!(import_links(&graph, &facts, main), (0, Ok(3)));
         assert_eq!(
             section(&graph, &facts, main, SectionKind::Imports).count(),
             3
         );
-        assert_eq!(
-            contents(&graph, &facts, main),
-            ["100 loc", "3 imports, 0 importers"].map(String::from)
-        );
         // importers likewise: distinct files, not edges
+        assert_eq!(import_links(&graph, &facts, a), (1, Err(0)));
         assert_eq!(
-            import_line(&graph, &facts, a).unwrap(),
-            "0 imports, 1 importer"
-        );
-        assert_eq!(
-            describe_importers(&graph, &facts, a),
+            import_links(&graph, &facts, a).0,
             section(&graph, &facts, a, SectionKind::ImportedBy).count() as u64
         );
-    }
-
-    fn describe_importers(graph: &Graph, facts: &Facts, file: NodeId) -> u64 {
-        import_links(graph, facts, file).0
     }
 
     #[test]
@@ -1179,25 +906,12 @@ mod tests {
         for name in ["one", "two", "three"] {
             graph.symbol(module, Kind::Member, name, 5);
         }
-        let facts = Facts::new(&graph);
-        assert!(contents(&graph, &facts, module).contains(&"module, 3 items".to_string()));
-        assert_eq!(
-            block_line(&graph, &facts, module),
-            "cycles - module, 3 items"
-        );
         // a struct without methods: its detail, or its kind and lines
         let plain = graph.symbol(file, Kind::Type, "Plain", 12);
         graph.set_what(plain, SymbolKind::Struct);
         let typed = graph.symbol(file, Kind::Type, "Typed", 12);
         graph.set_detail(typed, Some("struct Typed".into()));
         let unknown = graph.symbol(file, Kind::Type, "Odd", 4);
-        let facts = Facts::new(&graph);
-        assert_eq!(contents(&graph, &facts, plain), ["struct, 12 loc"]);
-        assert_eq!(block_line(&graph, &facts, plain), "Plain - struct, 12 loc");
-        assert_eq!(contents(&graph, &facts, typed), ["struct Typed"]);
-        assert_eq!(block_line(&graph, &facts, typed), "Typed - struct Typed");
-        assert_eq!(contents(&graph, &facts, unknown), ["4 loc"]);
-        assert_eq!(block_line(&graph, &facts, unknown), "Odd - 4 loc");
         // a type with methods: unchanged
         let app = graph.symbol(file, Kind::Type, "App", 40);
         graph.set_what(app, SymbolKind::Struct);
@@ -1206,11 +920,7 @@ mod tests {
             graph.set_callable(method, true);
         }
         let facts = Facts::new(&graph);
-        assert_eq!(contents(&graph, &facts, app), ["2 methods"]);
-        assert_eq!(block_line(&graph, &facts, app), "App - 2 methods");
         for id in [module, plain, typed, unknown, app] {
-            assert!(!contents(&graph, &facts, id).join(" ").contains("0 methods"));
-            assert!(!block_line(&graph, &facts, id).contains("0 methods"));
             assert!(!crate::index::compact_line(&graph, id).contains("0 methods"));
             assert!(!crate::index::full_lines_of(&graph, &facts, id)
                 .join(" ")
@@ -1221,23 +931,5 @@ mod tests {
             "module, 3 items, 60 loc"
         );
         assert_eq!(crate::index::compact_line(&graph, plain), "struct, 12 loc");
-    }
-
-    #[test]
-    fn a_constant_shows_its_type_or_else_its_lines() {
-        let mut graph = Graph::new("demo");
-        let file = graph.file("src/lib.rs", 200);
-        let typed = graph.symbol(file, Kind::Member, "MAX", 1);
-        graph.set_what(typed, SymbolKind::Constant);
-        graph.set_detail(typed, Some("usize".into()));
-        let bare = graph.symbol(file, Kind::Member, "NAMES", 4);
-        graph.set_what(bare, SymbolKind::Constant);
-        let one = graph.symbol(file, Kind::Member, "ONE", 1);
-        graph.set_what(one, SymbolKind::Constant);
-        let facts = Facts::new(&graph);
-        assert_eq!(contents(&graph, &facts, typed), ["usize"]);
-        assert_eq!(contents(&graph, &facts, bare), ["4 loc"]);
-        assert_eq!(contents(&graph, &facts, one), ["1 loc"]);
-        assert_eq!(block_line(&graph, &facts, bare), "NAMES - 4 loc");
     }
 }

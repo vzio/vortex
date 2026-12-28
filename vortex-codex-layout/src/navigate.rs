@@ -203,11 +203,7 @@ mod tests {
             .collect();
         let by_node: HashMap<NodeId, usize> =
             cards.iter().enumerate().map(|(i, c)| (c.id, i)).collect();
-        Placement {
-            cards,
-            by_node,
-            ..Default::default()
-        }
+        Placement { cards, by_node }
     }
 
     #[test]

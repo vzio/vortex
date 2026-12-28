@@ -177,21 +177,17 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
     parts.join(", ")
 }
 
-/// A full card's lines: what [`cards::contents`] says, but of a symbol only what the Index
-/// knows (its signature, methods and lines: calls are not gathered for it).
+/// What the Index knows of a package outside the repository, or of a symbol in one: its importers;
+/// its signature, methods and lines (calls are not gathered for it).
 pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     let node = graph.node(id);
     let mut lines = Vec::new();
-    if node.entry {
-        lines.push(ENTRY.to_string());
-    }
-    if !node.kind.is_inside_file() {
-        let mut contents = cards::contents(graph, facts, id);
-        // a file's age beside its lines or its size
-        if let Some(first) = contents.first_mut().filter(|_| !node.age.is_empty()) {
-            *first += &format!(", {}", node.age);
+    if node.kind == Kind::Dependency {
+        lines.push("package".to_string());
+        let (importers, _) = facts.imports(id);
+        if importers > 0 {
+            lines.push(plural(importers as u64, "importer", "importers"));
         }
-        lines.extend(contents);
         return lines;
     }
     if let Some(detail) = &node.detail {

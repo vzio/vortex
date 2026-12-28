@@ -14,7 +14,6 @@ fn files(count: usize) -> Graph {
         for name in ["open", "read", "close"] {
             let function = graph.symbol(file, Kind::Member, name, 3);
             graph.set_callable(function, true);
-            graph.set_public(function, Some(true));
         }
     }
     graph.file("README.md", 0);

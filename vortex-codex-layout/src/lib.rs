@@ -8,14 +8,12 @@
 //!   weighted edges (imports, calls, references, implements, changes with, definitions).
 //! - [`commits`]: the commit graph of the Archive, a row per commit and the lines of its branches.
 //! - [`cycles`]: the import cycles between files.
-//! - [`mod@layout`]: an Atlas: one fixed point per node, children on a spiral around their
-//!   parent, from the hierarchy alone.
+//! - [`mod@layout`]: the map of the Archive: one fixed point per node, children on a spiral around
+//!   their parent, from the hierarchy alone.
 //! - [`zoom`]: the camera (a center and a scale over the fixed world) and the weights.
-//! - [`glide`]: a path of cameras from one to another, for the animated Atlas.
+//! - [`glide`]: a path of cameras from one to another, for the animated map.
 //! - [`cards`]: forms by weight (box, block, blip) and what each card says.
-//! - [`mod@render`]: the whole repository drawn into cells (the Atlas, the expanded
-//!   view): tree lines and cards, belonging only. No import or call lines: connections belong
-//!   to the Folio.
+//! - [`mod@render`]: the whole repository drawn into cells: tree lines and cards.
 //! - [`index`]: the Index, the rows of what is below a folder, a file or a symbol, by weight.
 //! - [`standing`]: how much each node weighs, and what stands aside.
 //! - [`navigate`]: the cursor's moves between cards, and the info line.
@@ -43,5 +41,5 @@ pub use cards::{Card, Facts, Form, Placement};
 pub use graph::{Edge, EdgeKind, Graph, Kind, Node, NodeId, Offered, SymbolKind, Unasked};
 pub use layout::{layout, Layout, Point, Rect};
 pub use navigate::{describe, nearest, next_group, Direction};
-pub use render::{render, render_with, Canvas, Cell, Class, Drawing, View};
+pub use render::{render, Canvas, Cell, Class, Drawing, View};
 pub use zoom::{Camera, Weights};
