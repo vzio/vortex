@@ -574,12 +574,17 @@ mod tests {
         let model = scan(&dir, &loader);
         std::fs::remove_dir_all(&dir).unwrap();
         let (graph, _) = model.graph();
-        let said = |path: &str| {
+        let facts = vortex_codex_layout::Facts::new(&graph);
+        let card = |path: &str| {
             let id = graph.find(path).unwrap();
-            vortex_codex_layout::index::compact_line(&graph, id)
+            (
+                vortex_codex_layout::cards::block_line(&graph, &facts, id),
+                vortex_codex_layout::cards::contents(&graph, &facts, id),
+            )
         };
-        assert_eq!(said("notes.md"), "2 KB");
-        assert_eq!(said("data.json"), "9 B");
+        assert_eq!(card("notes.md").0, "notes.md - 2 KB");
+        assert_eq!(card("notes.md").1, vec!["2 KB"]);
+        assert_eq!(card("data.json").0, "data.json - 9 B");
     }
 
     #[test]

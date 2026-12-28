@@ -206,6 +206,9 @@ pub struct Node {
     pub sites: u32,
     /// How many of a code file's lines are tests: they don't weigh.
     pub tests: u32,
+    /// Whether a symbol is public (`pub`, `export`, a capitalised Go name), from the tags
+    /// query's `@public` captures; `None` when its language's query doesn't say.
+    pub public: Option<bool>,
     /// A function or method: it has callers and callees.
     pub callable: bool,
     /// A file or a function where the program starts: it weighs more.
@@ -306,6 +309,7 @@ impl Graph {
                 bytes: 0,
                 sites: 0,
                 tests: 0,
+                public: None,
                 callable: false,
                 entry: false,
                 missing: 0,
@@ -350,6 +354,7 @@ impl Graph {
             bytes: 0,
             sites: 0,
             tests: 0,
+            public: None,
             callable: false,
             entry: false,
             missing: 0,
@@ -580,6 +585,10 @@ impl Graph {
         self.nodes[id.index()].tests = tests;
     }
 
+    pub fn set_public(&mut self, id: NodeId, public: Option<bool>) {
+        self.nodes[id.index()].public = public;
+    }
+
     pub fn set_unasked(&mut self, id: NodeId, unasked: Unasked) {
         self.nodes[id.index()].unasked = unasked;
     }
@@ -696,8 +705,8 @@ impl Graph {
     /// ```
     ///
     /// Folders come from the files' paths; a file's lines may be followed by its size in bytes
-    /// and its import sites (`120/4100/7`); the flags are `?` possibly incomplete (`?3`: 3
-    /// sites missing), `f` callable, `x` aside; a node's detail comes after its flags.
+    /// and its import sites (`120/4100/7`); the flags are `?` possibly incomplete (`?3`: 3 sites missing), `+` public, `-` not public, `f`
+    /// callable, `x` aside; a node's detail comes after its flags.
     pub fn to_text(&self) -> String {
         let mut text = format!("repo\t{}\n", self.node(Self::ROOT).name);
         for (id, node) in self.nodes().skip(1) {
@@ -710,6 +719,11 @@ impl Graph {
                 if node.missing > 0 {
                     let _ = write!(flags, "{}", node.missing);
                 }
+            }
+            match node.public {
+                Some(true) => flags.push('+'),
+                Some(false) => flags.push('-'),
+                None => {}
             }
             if node.callable {
                 flags.push('f');
@@ -835,6 +849,16 @@ impl Graph {
                     graph.set_interface(id, flags.contains('i'));
                     graph.set_aside(id, flags.contains('x'));
                     graph.set_commits(id, number_after(flags, '#').unwrap_or(0));
+                    graph.set_public(
+                        id,
+                        if flags.contains('+') {
+                            Some(true)
+                        } else if flags.contains('-') {
+                            Some(false)
+                        } else {
+                            None
+                        },
+                    );
                     if let Some(detail) = fields.get(4).filter(|detail| !detail.is_empty()) {
                         graph.set_detail(id, Some(detail.to_string()));
                     }
@@ -850,61 +874,6 @@ fn number_after(flags: &str, mark: char) -> Option<u32> {
     let (_, rest) = flags.split_once(mark)?;
     let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
     digits.parse().ok()
-}
-
-/// Each node's parent and depth, for the walks up the tree.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Ancestry {
-    parent: Vec<Option<NodeId>>,
-    depth: Vec<u16>,
-}
-
-impl Ancestry {
-    pub(crate) fn new(graph: &Graph) -> Self {
-        let mut tree = Self {
-            parent: vec![None; graph.len()],
-            depth: vec![0; graph.len()],
-        };
-        // children come after their parent in the graph's order
-        for (id, node) in graph.nodes() {
-            tree.parent[id.index()] = node.parent;
-            if let Some(up) = node.parent {
-                tree.depth[id.index()] = tree.depth[up.index()].saturating_add(1);
-            }
-        }
-        tree
-    }
-
-    pub(crate) fn len(&self) -> usize {
-        self.parent.len()
-    }
-
-    pub(crate) fn parent(&self, id: NodeId) -> Option<NodeId> {
-        self.parent[id.index()]
-    }
-
-    /// Walks up from `a` and from `b` to their nearest common ancestor (not included), calling
-    /// `visit` with each node on the way and whether it is on `a`'s side.
-    pub(crate) fn up_to_common(
-        &self,
-        mut a: NodeId,
-        mut b: NodeId,
-        mut visit: impl FnMut(bool, NodeId),
-    ) {
-        while a != b {
-            let (da, db) = (self.depth[a.index()], self.depth[b.index()]);
-            if da >= db {
-                visit(true, a);
-                let Some(up) = self.parent(a) else { return };
-                a = up;
-            }
-            if db >= da && a != b {
-                visit(false, b);
-                let Some(up) = self.parent(b) else { return };
-                b = up;
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -946,6 +915,7 @@ mod tests {
         graph.set_incomplete(run, true);
         graph.set_missing(run, 3);
         graph.set_detail(t, Some("struct App".into()));
+        graph.set_public(t, Some(true));
         graph.set_callable(run, true);
         let b = graph.file("src/b.rs", 4);
         let readme = graph.file("README.md", 0);

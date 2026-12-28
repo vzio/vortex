@@ -28,7 +28,7 @@
 use std::ops::Range;
 
 use crate::graph::NodeId;
-use crate::rect::Rect;
+use crate::layout::Rect;
 use crate::sections::{Section, SectionKind, Text};
 
 mod draw;

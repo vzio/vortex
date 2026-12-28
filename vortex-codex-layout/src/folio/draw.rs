@@ -1,7 +1,7 @@
 //! A Folio drawn onto a sheet of cells: the cards and the page.
 
-use crate::rect::Rect;
-use crate::text;
+use crate::cards;
+use crate::layout::Rect;
 
 use super::router::Router;
 use super::*;
@@ -320,7 +320,7 @@ fn card(sheet: &mut Sheet, item: &Item, rect: Rect, tier: Tier) {
         kind.chars().count() + 3
     };
     let name_room = w.saturating_sub(4 + kind_room);
-    let name = text::cut(&item.name, name_room);
+    let name = cards::cut(&item.name, name_room);
     sheet.put(x + 1, y, ' ', border);
     let written = sheet.text(x + 2, y, &name, name_room, name_ink);
     sheet.put(x + 2 + written as i32, y, ' ', border);
@@ -332,9 +332,9 @@ fn card(sheet: &mut Sheet, item: &Item, rect: Rect, tier: Tier) {
     }
     let inner = w.saturating_sub(4);
     let size = if item.lines > 0 {
-        format!("{} loc", text::count(item.lines as u64))
+        format!("{} loc", cards::count(item.lines as u64))
     } else if item.kind == ItemKind::File {
-        text::size(item.bytes)
+        cards::size(item.bytes)
     } else {
         String::new()
     };
@@ -348,7 +348,7 @@ fn card(sheet: &mut Sheet, item: &Item, rect: Rect, tier: Tier) {
             let room = inner.saturating_sub(tail.chars().count() + 1);
             let place = match item.kind {
                 ItemKind::Package | ItemKind::Part => String::new(),
-                _ => text::trim_path(&item.place, room),
+                _ => cards::trim_path(&item.place, room),
             };
             let pad = inner.saturating_sub(place.chars().count() + tail.chars().count());
             vec![format!("{place}{}{tail}", " ".repeat(pad))]
@@ -365,13 +365,13 @@ fn card(sheet: &mut Sheet, item: &Item, rect: Rect, tier: Tier) {
                     lines.push(if item.place.is_empty() {
                         "./".to_string()
                     } else {
-                        text::trim_path(&format!("{}/", item.place), inner)
+                        cards::trim_path(&format!("{}/", item.place), inner)
                     });
                     lines.push(item.detail.clone().unwrap_or(size.clone()));
                 }
                 _ => {
                     lines.extend(item.detail.clone());
-                    lines.push(text::trim_path(&item.place, inner));
+                    lines.push(cards::trim_path(&item.place, inner));
                     if !size.is_empty() {
                         lines.push(size.clone());
                     }
@@ -385,14 +385,14 @@ fn card(sheet: &mut Sheet, item: &Item, rect: Rect, tier: Tier) {
         (false, _) => lines,
         (true, Tier::Compact) => {
             let room = inner.saturating_sub(LOADING.len() + 1);
-            let place = text::trim_path(&item.place, room);
+            let place = cards::trim_path(&item.place, room);
             let pad = inner.saturating_sub(place.chars().count() + LOADING.len());
             vec![format!("{place}{}{LOADING}", " ".repeat(pad))]
         }
-        (true, Tier::Full) => vec![LOADING.to_string(), text::trim_path(&item.place, inner)],
+        (true, Tier::Full) => vec![LOADING.to_string(), cards::trim_path(&item.place, inner)],
     };
     for (row, line) in lines.iter().take(h.saturating_sub(2)).enumerate() {
-        let text = text::cut(line, inner);
+        let text = cards::cut(line, inner);
         sheet.text(x + 2, y + 1 + row as i32, &text, inner, text_ink);
     }
 }

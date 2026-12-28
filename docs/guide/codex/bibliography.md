@@ -508,7 +508,7 @@ a language is a package like any other.
 
 The list is asked for when the section is on the screen, one level at a time, and kept until you
 quit. The names arrive first, then what they say. It has no part in the weights and the numbers of
-the other sections, the search leaves out what is only offered, and a
+the other sections, the Atlas and the search leave out what is only offered, and a
 [Folio](folios.md) does not take it.
 
 ## Files that change together

@@ -1,8 +1,8 @@
 //! Tests of the Folio.
 
 use crate::graph::EdgeKind;
-use crate::rect::Direction;
-use crate::rect::Rect;
+use crate::layout::Rect;
+use crate::navigate::Direction;
 
 use super::*;
 

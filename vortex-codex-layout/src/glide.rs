@@ -17,8 +17,8 @@
 //! - **Retargeting** is a new glide from the camera of the moment ([`Glide::at`]): nothing
 //!   queues behind the one under way.
 
-use crate::map::layout::{Point, COLUMNS_PER_UNIT};
-use crate::map::zoom::Camera;
+use crate::layout::{Point, COLUMNS_PER_UNIT};
+use crate::zoom::Camera;
 
 /// Samples of the pan's integral along a glide.
 const SAMPLES: usize = 64;
@@ -286,9 +286,10 @@ mod tests {
     fn repository() -> crate::graph::Graph {
         let mut graph = crate::graph::Graph::new("demo");
         for index in 0..400 {
-            let path = format!("d{}/e{}/f{index}.rs", index % 6, index % 13);
-            let file = graph.file(&path, 0);
-            graph.set_bytes(file, 20 + (index * 37) % 900);
+            graph.file(
+                &format!("d{}/e{}/f{index}.rs", index % 6, index % 13),
+                20 + (index * 37) % 900,
+            );
         }
         graph
     }
@@ -298,13 +299,14 @@ mod tests {
         graph: &crate::graph::Graph,
         glide: &Glide,
         frames: usize,
-    ) -> Vec<std::collections::HashMap<crate::graph::NodeId, crate::map::cards::Form>> {
-        use crate::map::render::{render, View};
-        let world = crate::map::layout::layout(graph);
-        let sizes: Vec<u64> = graph.nodes().map(|(_, node)| node.bytes).collect();
-        let weights = crate::map::zoom::Weights::by_size(graph, &sizes);
+        hold: bool,
+    ) -> Vec<std::collections::HashMap<crate::graph::NodeId, crate::cards::Form>> {
+        use crate::render::{render_held, weights, View};
+        let world = crate::layout::layout(graph);
+        let facts = crate::cards::Facts::new(graph);
         let focus = crate::graph::Graph::ROOT;
-        let mut held = crate::map::cards::Held::default();
+        let weights = weights(graph, &facts, focus);
+        let mut held = crate::cards::Held::default();
         (1..frames)
             .map(|i| {
                 let view = View {
@@ -314,7 +316,14 @@ mod tests {
                     height: 40,
                     tree_lines: true,
                 };
-                let drawing = render(graph, &world, &weights, &view, Some(&mut held));
+                let drawing = render_held(
+                    graph,
+                    &world,
+                    &facts,
+                    &weights,
+                    &view,
+                    hold.then_some(&mut held),
+                );
                 drawing
                     .placement
                     .cards
@@ -326,18 +335,18 @@ mod tests {
     }
 
     /// How rich a form is: a box over a block over a blip.
-    fn rank(form: crate::map::cards::Form) -> u8 {
+    fn rank(form: crate::cards::Form) -> u8 {
         match form {
-            crate::map::cards::Form::Box => 2,
-            crate::map::cards::Form::Block => 1,
-            crate::map::cards::Form::Blip => 0,
+            crate::cards::Form::Box => 2,
+            crate::cards::Form::Block => 1,
+            crate::cards::Form::Blip => 0,
         }
     }
 
     #[test]
     fn cards_never_flicker_between_forms_while_the_camera_moves() {
         let graph = repository();
-        let world = crate::map::layout::layout(&graph);
+        let world = crate::layout::layout(&graph);
         let fit = Camera::fit(&world, crate::graph::Graph::ROOT, 120, 40);
         let close = Camera {
             center: world.point(graph.find("d1").unwrap()).unwrap(),
@@ -345,7 +354,7 @@ mod tests {
         };
         for (from, to) in [(fit, close), (close, fit)] {
             let glide = Glide::new(from, to, 120, 40, fit.scale);
-            let frames = forms(&graph, &glide, 60);
+            let frames = forms(&graph, &glide, 60, true);
             let mut flickers = 0;
             for (id, _) in graph.nodes() {
                 let seen: Vec<u8> = frames

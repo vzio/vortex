@@ -46,6 +46,7 @@ function opens it in the editor.
 | Index | The first view: a list of what is where, the heaviest first, with the thing under the cursor beside it | [The Index](the-index.md) |
 | Bibliography | The sections of a file or a symbol: imports, callers, what a function does, references, dependencies | [The Bibliography](bibliography.md) |
 | Search | Names, comments, code and messages in the whole repository, on `s` | [Searching](search.md) |
+| Atlas | The whole repository as one picture, on `e` | [The Atlas](atlas.md) |
 | Archive | The history of the repository, on `a` or `:archive` | [The Archive](archive.md) |
 | Folio | A page with only the files and symbols you choose, and the relations among them | [Folios](folios.md) |
 | Folio documents | Folios kept in Markdown files, with your own text and live code | [Folio documents](folio-documents.md) |
@@ -148,6 +149,7 @@ leaves Codex. `?` and `s` open at once, and what is typed after `s` is typed int
 
 | Key | What it does |
 | --- | --- |
+| `e` | Switches between the Index and the Atlas |
 | `a` | Opens the [Archive](archive.md), with its map on the item under the cursor |
 | `s`, `/` | [Search](search.md) names, comments, code and messages |
 | `ga` | Goes back to the last place in Codex |
@@ -155,7 +157,8 @@ leaves Codex. `?` and `s` open at once, and what is typed after `s` is typed int
 | `V` | Leaves Codex |
 | `?` | Lists the keys |
 
-The [Index](the-index.md#keys) and the [search](search.md#keys) have keys of their own.
+The [Index](the-index.md#keys), the [Atlas](atlas.md#keys) and the [search](search.md#keys) have keys of
+their own.
 
 The line above the statusline describes the item under the cursor: its name and path, its lines of
 code, when it last changed, its imports, or its callers and callees, and its signature. It says
@@ -168,7 +171,8 @@ of it is in.
 [`[editor.codex]`](../../reference/configuration.md#editorcodex) decides whether Codex starts
 language servers and how much history it reads, and
 [`[editor.codex.animations]`](../../reference/configuration.md#editorcodexanimations) whether Codex
-opens with [the book](#the-book) and the [Archive](archive.md#playing-the-history) plays. The colours are the `ui.codex.*`
+opens with [the book](#the-book), the Atlas moves smoothly and the
+[Archive](archive.md#playing-the-history) plays. The colours are the `ui.codex.*`
 [scopes](../../reference/themes.md#scopes).
 
 ## Limitations

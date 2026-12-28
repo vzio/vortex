@@ -6,7 +6,7 @@
 //!   the keys do; `kind`, what the windows and the editor ask of it.
 //! - `graph`: the pane of the commit graph. `map`: the files at a commit, and the lights on
 //!   the ones it changed.
-//! - `motion`: the map's camera, which glides. `play`: the pace of the play.
+//! - `play`: the pace of the play.
 //! - [`session`]: what was read, kept in memory for the session. `load`: the reading, in the
 //!   background.
 //!
@@ -21,7 +21,6 @@ mod keys;
 mod kind;
 mod load;
 mod map;
-mod motion;
 mod play;
 mod screen;
 pub mod session;

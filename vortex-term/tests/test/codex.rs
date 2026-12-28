@@ -1,5 +1,5 @@
-//! Codex: opening (`V`, `Space V`, `:codex`, the dashboard's `c`), the keys (`Enter`,
-//! `Esc`, `V`, search, history) and the session (kept in
+//! Codex: opening (`V`, `Space V`, `:codex`, the dashboard's `c`), the keys (moving without
+//! re-centring, `Enter`, `Esc`, `V`, zoom, search, history, toggles) and the session (kept in
 //! memory after closing, an edited buffer invalidated). No language server here: the files'
 //! functions come from their tags query; the facts from a server are in
 //! `codex_facts.rs`.
@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use vortex_codex_layout::{Cell, Class};
 use vortex_term::codex::{session, Codex};
 
 use super::git_log::{screen_rows, Session};
@@ -188,6 +189,25 @@ async fn enter_goes_in_and_esc_goes_out_then_leaves() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn in_the_atlas_moving_the_cursor_moves_neither_the_focus_nor_the_zoom() {
+    let (_dir, root) = repo();
+    let mut session = open_src(&root).await;
+    let scale = codex(&session).unwrap().scale();
+    let mut seen = std::collections::HashSet::new();
+    for key in [
+        "l", "j", "h", "k", "l", "l", "j", "j", "h", "H", "L", "J", "K",
+    ] {
+        session.keys(key).await;
+        session.run_for(Duration::from_millis(10)).await;
+        let (focus, cursor) = place(&session).unwrap();
+        assert_eq!(focus, "src");
+        seen.insert(cursor);
+        assert_eq!(codex(&session).unwrap().scale(), scale);
+    }
+    assert!(seen.len() > 1, "the cursor never moved: {seen:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn slash_finds_as_s_does() {
     let (_dir, root) = repo();
     let mut session = open_src(&root).await;
@@ -213,9 +233,18 @@ async fn enter_on_a_function_opens_the_editor_at_its_line() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn history_and_help() {
+async fn in_the_atlas_zoom_search_history_and_toggles() {
     let (_dir, root) = repo();
     let mut session = open_src(&root).await;
+    let fit = codex(&session).unwrap().scale().unwrap();
+    session.keys("+").await;
+    session.run_for(Duration::from_millis(30)).await;
+    let closer = codex(&session).unwrap().scale().unwrap();
+    assert!(closer < fit, "{closer} < {fit}");
+    session.keys("--").await;
+    session.run_for(Duration::from_millis(30)).await;
+    assert!(codex(&session).unwrap().scale().unwrap() > closer);
+
     // `s` finds a node by name: its parent focused, the cursor on it
     session.keys("stcp<ret>").await;
     session.wait_for_place("src/net", "src/net/tcp.rs").await;
@@ -225,11 +254,18 @@ async fn history_and_help() {
     session.keys("ga").await;
     session.wait_for_place("src/net", "src/net/tcp.rs").await;
 
+    // tree lines on, tints on
+    assert_eq!(codex(&session).unwrap().toggles(), (true, true));
+    session.keys("t").await;
+    assert_eq!(codex(&session).unwrap().toggles(), (false, true));
+    session.keys("c").await;
+    assert_eq!(codex(&session).unwrap().toggles(), (false, false));
+
     // `?` shows the keys in a box, not in the status line
     session.keys("?").await;
     let rows = screen_rows(&session.app);
     assert!(
-        rows.iter().any(|row| row.contains("the code beside, down")),
+        rows.iter().any(|row| row.contains("tree lines on, off")),
         "{rows:#?}"
     );
     assert!(super::git_log::status(&session.app).is_empty());
@@ -394,15 +430,76 @@ async fn files_without_code_show_their_size() {
 }
 
 /// Opens Codex on `src` of the repository (the Index puts the cursor on `src/net`, its first
-/// item) and lets it draw.
+/// item), expands it to the Atlas (`e`) and lets it draw.
 async fn open_src(root: &std::path::Path) -> Session {
     let mut session = open_at(root, "src/main.rs", 1);
     session
         .keys(&format!(":codex {}/src<ret>", root.display()))
         .await;
     session.wait_for_place("src", "src/net").await;
+    session.keys("e").await;
+    assert!(codex(&session).unwrap().expanded());
     session.run_for(Duration::from_millis(60)).await;
     session
+}
+
+fn cell(class: Class, group: u16) -> Cell {
+    Cell {
+        ch: 'x',
+        class,
+        group,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn c_switches_the_tints_off_and_on() {
+    let (_dir, root) = repo();
+    let mut session = open_src(&root).await;
+    let theme = session.app.editor.theme.clone();
+    // a top folder (group, from 1) whose tint is not the inactive color
+    let inactive = theme.get("ui.text.inactive").fg;
+    let group = (1..=8u16)
+        .find(|&group| theme.codex_tint(group as usize - 1).fg != inactive)
+        .expect("some tint differs from the inactive color");
+    let tint = theme.codex_tint(group as usize - 1);
+    let border = cell(Class::Border, group);
+    let style = |session: &Session| codex(session).unwrap().cell_style(&theme, border);
+    // on by default
+    assert!(codex(&session).unwrap().toggles().1);
+    assert_eq!(style(&session).fg, tint.fg);
+    session.keys("c").await;
+    assert!(!codex(&session).unwrap().toggles().1);
+    assert_eq!(style(&session).fg, inactive);
+    session.keys("c").await;
+    assert!(codex(&session).unwrap().toggles().1);
+    assert_eq!(style(&session).fg, tint.fg);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t_hides_and_shows_the_tree_lines() {
+    let (_dir, root) = repo();
+    let mut session = open_src(&root).await;
+    let tree_cells = |session: &Session| {
+        codex(session)
+            .and_then(|codex| codex.drawing())
+            .map(|drawing| {
+                drawing
+                    .canvas
+                    .cells
+                    .iter()
+                    .filter(|cell| cell.class == Class::Tree)
+                    .count()
+            })
+            .unwrap_or(0)
+    };
+    assert!(tree_cells(&session) > 0, "{:#?}", screen_rows(&session.app));
+    session.keys("t").await;
+    session.run_for(Duration::from_millis(60)).await;
+    assert!(!codex(&session).unwrap().toggles().0);
+    assert_eq!(tree_cells(&session), 0);
+    session.keys("t").await;
+    session.run_for(Duration::from_millis(60)).await;
+    assert!(tree_cells(&session) > 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

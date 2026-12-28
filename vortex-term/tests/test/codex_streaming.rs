@@ -74,7 +74,7 @@ fn dependency_mapped(app: &Application, name: &str) -> bool {
             && model.package(name).is_some_and(|package| {
                 map.to_graph
                     .get(&package)
-                    .is_some_and(|&id| id.index() < map.graph.len())
+                    .is_some_and(|&id| map.layout.contains(id))
             })
     })
     .unwrap_or(false)
@@ -257,14 +257,15 @@ pub(super) async fn dependency_fixture(dep: &Dependency, delay_ms: u64) -> Fixtu
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_dependency_adds_a_node_that_the_map_has_at_the_next_rebuild() {
+async fn calls_into_a_dependency_add_a_node_the_map_places_at_the_next_rebuild() {
     // The crash: an answer revealing a package outside the repository adds a node, the map
-    // was made without it, and the screen indexed past it.
+    // keeps the layout made without it, and the screen indexed past it (`V` focuses a file,
+    // whose functions' calls are asked first: calls into `std` hit it at once).
     let dep = Dependency::new();
     // (the answers come after the map with the symbols was made: the server holds them 600 ms)
     let mut fixture = dependency_fixture(&dep, 600).await;
-    // its `use` leads there
-    fixture.keys("V").await;
+    // the Atlas (`e`) is the view that asks for calls
+    fixture.keys("Ve").await;
     fixture
         .until_model("the package in the model", |model, _| {
             has_dependency(model, "serde_like")

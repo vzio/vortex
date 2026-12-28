@@ -1118,7 +1118,19 @@
  the type that holds it, at its own Kept in. Press l on a row
  there to go on, and h to come back, one step at a time.
 
- Anywhere in Codex:
+ The Atlas glides: the camera pans and zooms to where you move.
+ :set codex.animations.atlas false turns it off.
+
+ The expanded view, the Atlas, shows the whole
+ repository as cards:
+
+  e              switch between the Index and the Atlas
+  h j k l        the cursor to the nearest card
+  H J K L        the cursor to the next group
+  + -            closer, farther
+  t  c           tree lines, tints per top folder: on or off
+
+ In both:
 
   s  /           search names, comments, code and messages
   ga             back to the last place
@@ -1155,8 +1167,7 @@
  import it saw.
 
  The Archive is the history of the repository:
- the graph of its commits, and a map of the folders and files
- there were at each.
+ the graph of its commits, and the Atlas as it was at each.
  :archive opens it, and so does a in Codex, on the file or
  folder under the cursor. It plays the history first.
 
@@ -1165,10 +1176,6 @@
   Tab            the focus from the graph to the map, and back
   Enter          on the graph: the commit's changes; on a file
                  of the map: the file as it was then
-  h j k l        on the map: the nearest card
-  H J K L        on the map: the next group of cards
-  + -            on the map: closer, farther
-  t  c           lines, and tints per top folder: on or off
 
  Try it: run :archive, press Enter, then j a few times. Press
  Tab, move to a file with h j k l, and press Enter.
@@ -1200,7 +1207,7 @@
  :folio shows it too, and :folio-add [path] sends a file or a
  symbol (src/auth.rs > Session > open), or the one under the
  cursor. Items already marked on the Folio are bold in the
- Index.
+ Index and the Atlas.
 
  On the Folio:
 

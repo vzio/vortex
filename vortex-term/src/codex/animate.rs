@@ -1,23 +1,27 @@
-//! The map's camera glides to where a key put it instead of snapping. Only the camera moves: every
-//! frame is the same world drawn by the same painter ([`vortex_codex_layout::map::glide`]).
+//! The animated Atlas (see docs/guide/codex/atlas.md): the camera glides to where a key put it
+//! instead of snapping. Only the camera moves: every frame is the same world drawn by the same
+//! painter ([`vortex_codex_layout::glide`]).
 //!
+//! - **Durations** are the constants below, one place for all of them.
 //! - **Frames** are timed against the clock and asked for one at a time ([`crate::animate`]):
-//!   nothing moving, nothing is asked for.
+//!   nothing moving, nothing is asked for, and an idle Codex costs what it did.
 //! - **Retargeting**: a key that moves the camera again starts a new glide from the camera of
-//!   the moment; nothing queues. What the key does other than the camera is done at once: the keys
-//!   always work on the view at rest.
-//! - **Off** (`codex.animations.archive`), the view snaps.
+//!   the moment; nothing queues. What the key does other than the camera (the cursor, the
+//!   columns, the info line) is done at once: the keys always work on the view at rest.
+//! - **Toggle**: `codex.animations.atlas` (`"auto"`, `true`, `false`), read at every frame. Off,
+//!   the view snaps.
 
 use std::time::{Duration, Instant};
 
-use vortex_codex_layout::map::cards::Held;
-use vortex_codex_layout::map::glide::Glide;
+use vortex_codex_layout::cards::Held;
+use vortex_codex_layout::glide::Glide;
 use vortex_codex_layout::Camera;
 
 use crate::animate::progress;
+pub use crate::animate::{now, set_clock, Wake, FRAME};
 
-/// How long the map's camera takes to catch up.
-pub const GLIDE: Duration = Duration::from_millis(250);
+/// How long the Atlas's camera takes to catch up.
+pub const ATLAS: Duration = Duration::from_millis(250);
 
 /// A camera that glides to where it is asked to be.
 #[derive(Debug, Default)]
@@ -93,6 +97,12 @@ impl Motion {
     pub fn reset(&mut self) {
         *self = Self::default();
     }
+
+    /// Starts from `camera` as if it were drawn last: the next rest elsewhere glides from it.
+    pub fn start_from(&mut self, camera: Camera) {
+        self.reset();
+        self.target = Some(camera);
+    }
 }
 
 #[cfg(test)]
@@ -116,18 +126,18 @@ mod tests {
         // few frames or many: the camera of a moment is the same, and it rests at the end
         for frames in [2u32, 5, 60, 240] {
             let mut motion = Motion::default();
-            assert!(motion.frame(a, true, start, GLIDE, CANVAS, 100.0).is_none());
+            assert!(motion.frame(a, true, start, ATLAS, CANVAS, 100.0).is_none());
             let mut seen = Vec::new();
             for i in 0..=frames {
-                let now = start + GLIDE * i / frames;
+                let now = start + ATLAS * i / frames;
                 let camera = motion
-                    .frame(b, true, now, GLIDE, CANVAS, 100.0)
+                    .frame(b, true, now, ATLAS, CANVAS, 100.0)
                     .map(|(camera, _)| camera);
                 seen.push(camera);
             }
             assert_eq!(seen.last(), Some(&None), "rests at the end: {frames}");
             assert!(seen[..frames as usize].iter().all(Option::is_some));
-            let quarter = motion_at(a, b, start, start + GLIDE / 4);
+            let quarter = motion_at(a, b, start, start + ATLAS / 4);
             if frames % 4 == 0 {
                 assert_eq!(seen[frames as usize / 4], Some(quarter));
             }
@@ -137,9 +147,9 @@ mod tests {
     /// The camera a fresh glide from `a` to `b` started at `start` draws at `now`.
     fn motion_at(a: Camera, b: Camera, start: Instant, now: Instant) -> Camera {
         let mut motion = Motion::default();
-        motion.frame(a, true, start, GLIDE, CANVAS, 100.0);
-        motion.frame(b, true, start, GLIDE, CANVAS, 100.0);
-        motion.frame(b, true, now, GLIDE, CANVAS, 100.0).unwrap().0
+        motion.frame(a, true, start, ATLAS, CANVAS, 100.0);
+        motion.frame(b, true, start, ATLAS, CANVAS, 100.0);
+        motion.frame(b, true, now, ATLAS, CANVAS, 100.0).unwrap().0
     }
 
     #[test]
@@ -147,14 +157,14 @@ mod tests {
         let start = Instant::now();
         let (a, b) = (camera(0.0, 4.0), camera(30.0, 1.0));
         let mut motion = Motion::default();
-        motion.frame(a, true, start, GLIDE, CANVAS, 100.0);
-        motion.frame(b, true, start, GLIDE, CANVAS, 100.0);
+        motion.frame(a, true, start, ATLAS, CANVAS, 100.0);
+        motion.frame(b, true, start, ATLAS, CANVAS, 100.0);
         // one frame took 200 ms: the next draws the camera of 200 ms, not of the next 16
         let late = start + Duration::from_millis(200);
-        let camera = motion.frame(b, true, late, GLIDE, CANVAS, 100.0).unwrap().0;
+        let camera = motion.frame(b, true, late, ATLAS, CANVAS, 100.0).unwrap().0;
         assert_eq!(camera, motion_at(a, b, start, late));
         assert!(motion
-            .frame(b, true, start + GLIDE, GLIDE, CANVAS, 100.0)
+            .frame(b, true, start + ATLAS, ATLAS, CANVAS, 100.0)
             .is_none());
     }
 
@@ -163,27 +173,27 @@ mod tests {
         let start = Instant::now();
         let (a, b, c) = (camera(0.0, 4.0), camera(30.0, 1.0), camera(-20.0, 2.0));
         let mut motion = Motion::default();
-        motion.frame(a, true, start, GLIDE, CANVAS, 100.0);
-        motion.frame(b, true, start, GLIDE, CANVAS, 100.0);
-        let mid = start + GLIDE / 2;
-        let here = motion.camera(mid, GLIDE).unwrap();
+        motion.frame(a, true, start, ATLAS, CANVAS, 100.0);
+        motion.frame(b, true, start, ATLAS, CANVAS, 100.0);
+        let mid = start + ATLAS / 2;
+        let here = motion.camera(mid, ATLAS).unwrap();
         // retargeted at mid: the frame then is where it was, and it ends a full length later
-        let now = motion.frame(c, true, mid, GLIDE, CANVAS, 100.0).unwrap().0;
+        let now = motion.frame(c, true, mid, ATLAS, CANVAS, 100.0).unwrap().0;
         assert_eq!(now, here);
         assert!(motion
             .frame(
                 c,
                 true,
-                mid + GLIDE - Duration::from_millis(1),
-                GLIDE,
+                mid + ATLAS - Duration::from_millis(1),
+                ATLAS,
                 CANVAS,
                 100.0
             )
             .is_some());
         assert!(motion
-            .frame(c, true, mid + GLIDE, GLIDE, CANVAS, 100.0)
+            .frame(c, true, mid + ATLAS, ATLAS, CANVAS, 100.0)
             .is_none());
-        assert_eq!(motion.camera(mid + GLIDE, GLIDE), Some(c));
+        assert_eq!(motion.camera(mid + ATLAS, ATLAS), Some(c));
     }
 
     #[test]
@@ -191,15 +201,15 @@ mod tests {
         let start = Instant::now();
         let mut motion = Motion::default();
         assert!(motion
-            .frame(camera(0.0, 1.0), true, start, GLIDE, CANVAS, 100.0)
+            .frame(camera(0.0, 1.0), true, start, ATLAS, CANVAS, 100.0)
             .is_none());
         assert!(motion
-            .frame(camera(50.0, 1.0), false, start, GLIDE, CANVAS, 100.0)
+            .frame(camera(50.0, 1.0), false, start, ATLAS, CANVAS, 100.0)
             .is_none());
         assert!(!motion.moving());
         // on again: from where it rests
         assert!(motion
-            .frame(camera(60.0, 1.0), true, start, GLIDE, CANVAS, 100.0)
+            .frame(camera(60.0, 1.0), true, start, ATLAS, CANVAS, 100.0)
             .is_some());
     }
 }

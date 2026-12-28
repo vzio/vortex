@@ -203,7 +203,7 @@ pub(super) fn folder(map: &Map, model: &Model, looks: u64, node: NodeId) -> (u64
     let at = map.to_graph.get(&node).copied().unwrap_or(Graph::ROOT);
     for id in layout::order(&map.graph, &map.facts, at) {
         let part = map.graph.node(id);
-        let name = vortex_codex_layout::text::title(&map.graph, id);
+        let name = vortex_codex_layout::cards::title(&map.graph, id);
         if part.kind == Kind::File && part.lines == 0 {
             rest.push(name);
             continue;
@@ -235,7 +235,7 @@ pub(super) fn known(map: &Map, at: Option<GraphId>) -> (u64, Subject) {
             true => layout::full_lines_of(&map.graph, &map.facts, at),
             false => offered,
         };
-        said.push(vortex_codex_layout::text::title(&map.graph, at));
+        said.push(vortex_codex_layout::cards::title(&map.graph, at));
         said.extend(lines);
     }
     let line = |(nth, text): (usize, &String)| {
@@ -428,7 +428,7 @@ fn relations(session: &Session, map: &Map, id: vortex_codex_layout::NodeId) -> V
         }
         let mut names: Vec<String> = Vec::new();
         for &item in &section.items {
-            let name = vortex_codex_layout::text::title(graph, item);
+            let name = vortex_codex_layout::cards::title(graph, item);
             if !names.contains(&name) {
                 names.push(name);
             }

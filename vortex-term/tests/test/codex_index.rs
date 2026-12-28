@@ -1,6 +1,6 @@
 //! Codex, the Index: its columns, its keys (`j` `k` `h` `l`, `Enter`, `Esc`), the index numbers
 //! typed with digits, the settling of the focus column's order, no calls asked and no connection
-//! lines drawn.
+//! lines drawn, and `e` to the Atlas and back.
 //!
 //! The repositories are small and made for each test. What the language server gives (imports,
 //! calls) comes from the scripted fake server of `codex_facts.rs`; every wait has a deadline.
@@ -53,6 +53,7 @@ async fn open_index(root: &Path, path: &str, cursor: &str) -> Session {
         .await;
     session.wait_for_place(path, cursor).await;
     session.run_for(Duration::from_millis(60)).await;
+    assert!(!codex(&session).unwrap().expanded());
     session
 }
 
@@ -606,6 +607,7 @@ async fn the_index_asks_calls_only_on_the_page_of_a_function() {
     until(&mut fixture, "the Index settled", settled).await;
     // a good while for a request that would be asked
     fixture.harness.pump_for(Duration::from_millis(800)).await;
+    assert!(!codex_of(&fixture.harness.app).unwrap().expanded());
     assert_eq!(
         call_requests(&fixture),
         0,
@@ -641,7 +643,7 @@ async fn the_index_asks_calls_only_on_the_page_of_a_function() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_index_draws_no_connection_lines() {
-    // connection glyphs: arrows, heavy and double lines
+    // the Atlas's connection glyphs: arrows, heavy and double lines
     const GLYPHS: &str = "→←↑↓━┃═║";
     let mut fixture = imports_fixture(0).await;
     let root = fixture.root.clone();
@@ -686,14 +688,44 @@ async fn the_index_draws_no_connection_lines() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn keys_that_mean_nothing_change_nothing() {
+async fn e_toggles_the_atlas_and_back() {
     let (_dir, root) = repo();
     let mut session = open_index(&root, "src", "src/net").await;
+    assert!(!codex(&session).unwrap().expanded());
+    assert_eq!(codex_status(&session), "index, folder");
+    session.keys("e").await;
+    assert!(codex(&session).unwrap().expanded());
+    session.run_for(Duration::from_millis(60)).await;
+    assert_eq!(codex_status(&session), "atlas, folder");
+    // the Atlas is drawn
+    assert!(codex(&session).unwrap().drawing().is_some());
+    // the place is the same
+    assert_eq!(
+        place(&session),
+        Some(("src".to_string(), "src/net".to_string()))
+    );
+    session.keys("e").await;
+    assert!(!codex(&session).unwrap().expanded());
+    assert_eq!(codex_status(&session), "index, folder");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_the_index_plus_t_and_c_change_nothing() {
+    let (_dir, root) = repo();
+    let mut session = open_index(&root, "src", "src/net").await;
+    let toggles = codex(&session).unwrap().toggles();
+    assert_eq!(toggles, (true, true));
     let rows = screen_rows(&session.app);
-    for key in ["e", "+", "=", "-", "t", "c", "H", "J", "K", "L"] {
+    for key in ["+", "=", "-", "t", "c", "H", "J", "K", "L"] {
         session.keys(key).await;
         session.run_for(Duration::from_millis(30)).await;
         let codex = codex(&session).expect("Codex stays open");
+        assert_eq!(codex.toggles(), toggles, "after {key:?}");
+        assert!(!codex.expanded(), "after {key:?}");
+        assert!(
+            codex.scale().is_none(),
+            "after {key:?}: a camera in the Index"
+        );
         assert_eq!(
             codex.status(&session.app.editor),
             "index, folder",

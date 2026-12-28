@@ -73,6 +73,7 @@ impl Codex {
                 focus: cursor,
                 cursor,
                 section: 0,
+                camera: None,
             };
             match kind {
                 Some(SectionKind::References) => {
@@ -98,6 +99,7 @@ impl Codex {
                         focus: parent,
                         cursor,
                         section: 0,
+                        camera: None,
                     }));
                 }
                 _ => {}

@@ -207,6 +207,7 @@ impl Codex {
                     focus: package,
                     cursor: package,
                     section: 0,
+                    camera: None,
                 };
                 // what it offers, once it is there
                 self.want_section = Some(SectionKind::Available);
@@ -744,6 +745,9 @@ impl Codex {
         if self.is_searching() {
             return self.search_wheel((x, y), down, by);
         }
+        if self.expanded {
+            return;
+        }
         let area = self.beside.area;
         if (area.x..area.right()).contains(&x) && (area.y..area.bottom()).contains(&y) {
             self.beside.roll(down, by);
@@ -757,6 +761,9 @@ impl Codex {
     pub fn command(&mut self, name: &str, editor: &Editor) -> bool {
         if self.is_searching() {
             return self.search_command(name);
+        }
+        if self.expanded {
+            return false;
         }
         let index = self.index.as_ref();
         // the code beside, while there is one

@@ -31,6 +31,7 @@ async fn open_index(root: &Path, path: &str, cursor: &str) -> Session {
         .await;
     session.wait_for_place(path, cursor).await;
     session.run_for(Duration::from_millis(100)).await;
+    assert!(!codex(&session).unwrap().expanded());
     session
 }
 
@@ -543,4 +544,34 @@ async fn the_callers_section_says_loading_until_the_server_answers() {
         "{text}"
     );
     fixture.finish().await;
+}
+
+/// The Atlas has an older name: the name must not come back where users see it
+/// (the screen, the `?` help of the Index and of the Atlas, the status text).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_old_name_of_the_atlas_is_nowhere_on_screen() {
+    let (_dir, root) = repo();
+    let mut session = open_index(&root, "src", "src/net").await;
+    let old = concat!("constel", "lation");
+    let check = |session: &Session, what: &str| {
+        let rows = screen_rows(&session.app).join("\n").to_lowercase();
+        let status = screen(session).status(&session.app.editor).to_lowercase();
+        for text in [&rows, &status] {
+            assert!(!text.contains(old), "{what}: {text}");
+        }
+    };
+    check(&session, "the Index");
+    session.keys("?").await;
+    let help = screen_rows(&session.app).join("\n").to_lowercase();
+    assert!(!help.contains(old), "the Index's help: {help}");
+    session.keys("<esc>e").await;
+    session.run_for(Duration::from_millis(100)).await;
+    assert!(screen(&session).expanded());
+    assert!(screen(&session)
+        .status(&session.app.editor)
+        .contains("atlas"));
+    session.keys("?").await;
+    let help = screen_rows(&session.app).join("\n").to_lowercase();
+    assert!(!help.contains(old), "the Atlas's help: {help}");
+    assert!(help.contains("atlas"), "{help}");
 }

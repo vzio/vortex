@@ -10,27 +10,27 @@ use super::*;
 async fn set_changes_the_animations() -> anyhow::Result<()> {
     let mut app = AppBuilder::new().build()?;
     // the tests' default: off
-    assert_eq!(app.editor.config().codex.animations.archive, Animation::Off);
-    let archive = |expected: Animation| -> Box<dyn Fn(&Application)> {
+    assert_eq!(app.editor.config().codex.animations.atlas, Animation::Off);
+    let atlas = |expected: Animation| -> Box<dyn Fn(&Application)> {
         Box::new(move |app| {
-            assert_eq!(app.editor.config().codex.animations.archive, expected);
+            assert_eq!(app.editor.config().codex.animations.atlas, expected);
         })
     };
     let (a, b, c, d, e) = (
-        archive(Animation::On),
-        archive(Animation::Off),
-        archive(Animation::Auto),
-        archive(Animation::On),
-        archive(Animation::Off),
+        atlas(Animation::On),
+        atlas(Animation::Off),
+        atlas(Animation::Auto),
+        atlas(Animation::On),
+        atlas(Animation::Off),
     );
     test_key_sequences(
         &mut app,
         vec![
-            (Some(":set codex.animations.archive true<ret>"), Some(&*a)),
-            (Some(":set codex.animations.archive false<ret>"), Some(&*b)),
-            (Some(":set codex.animations.archive auto<ret>"), Some(&*c)),
-            (Some(":set codex.animations.archive true<ret>"), Some(&*d)),
-            (Some(":set codex.animations.archive false<ret>"), Some(&*e)),
+            (Some(":set codex.animations.atlas true<ret>"), Some(&*a)),
+            (Some(":set codex.animations.atlas false<ret>"), Some(&*b)),
+            (Some(":set codex.animations.atlas auto<ret>"), Some(&*c)),
+            (Some(":set codex.animations.atlas true<ret>"), Some(&*d)),
+            (Some(":set codex.animations.atlas false<ret>"), Some(&*e)),
         ],
         false,
     )
@@ -41,9 +41,9 @@ async fn set_changes_the_animations() -> anyhow::Result<()> {
 fn the_toml_parses() {
     use vortex_view::editor::Config;
     let config: Config =
-        toml::from_str("[codex.animations]\nopening = \"auto\"\narchive = false\n").unwrap();
-    assert_eq!(config.codex.animations.opening, Animation::Auto);
-    assert_eq!(config.codex.animations.archive, Animation::Off);
-    let bad = toml::from_str::<Config>("[codex.animations]\narchive = \"sometimes\"\n");
+        toml::from_str("[codex.animations]\narchive = \"auto\"\natlas = false\n").unwrap();
+    assert_eq!(config.codex.animations.archive, Animation::Auto);
+    assert_eq!(config.codex.animations.atlas, Animation::Off);
+    let bad = toml::from_str::<Config>("[codex.animations]\natlas = \"sometimes\"\n");
     assert!(bad.is_err());
 }
