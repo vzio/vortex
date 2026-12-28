@@ -194,6 +194,8 @@ pub struct Session {
     ready_servers: usize,
     /// The files whose symbols came from the tags query: no server answered then.
     pub untold: HashSet<NodeId>,
+    /// Whether a server or a file of [`Session::untold`] is new since they were last looked at.
+    untold_since: bool,
     /// What servers answered that hadn't loaded the workspace.
     pub early: early::Early,
     /// The servers waited for until they have.
@@ -441,6 +443,7 @@ impl Session {
             early: Default::default(),
             settling: HashSet::new(),
             untold: HashSet::new(),
+            untold_since: false,
         }
     }
 
@@ -579,6 +582,7 @@ impl Session {
         let Some(model) = &mut self.model else {
             return;
         };
+        let before = self.untold.len();
         self.untold.retain(|&file| {
             let path = model.root.join(model.path(file));
             let answers = answers(editor, &path, Ask::DocumentSymbols);
@@ -587,6 +591,9 @@ impl Session {
             }
             !answers
         });
+        if self.untold.len() != before {
+            self.restarts += 1;
+        }
     }
 
     /// `owner` wants nothing any more (its screen closed): the others say again what they want.
@@ -651,6 +658,10 @@ impl Session {
         if ready != self.ready_servers {
             self.ready_servers = ready;
             self.restarts += 1;
+            self.untold_since = true;
+        }
+        // (also a file read without a server while one got ready)
+        if std::mem::take(&mut self.untold_since) {
             self.ask_untold(editor);
         }
         if !self.early.is_empty() {
@@ -785,7 +796,10 @@ impl Session {
                         if let Some(file) = self.model.as_ref().and_then(|model| model.file(file)) {
                             match server {
                                 Some(_) => self.untold.remove(&file),
-                                None => self.untold.insert(file),
+                                None => {
+                                    self.untold_since = true;
+                                    self.untold.insert(file)
+                                }
                             };
                         }
                     }
