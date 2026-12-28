@@ -14,6 +14,7 @@ Nothing is generated or guessed. This page says what comes from where, and what 
 | [Calls by name](bibliography.md#calls-by-name) | The tags query finds where the name is called, and the server is asked about the places that it did not report | The places by name alone |
 | What is beside the list: code, comments and the words of folders and files | The disk, the open buffers and tree-sitter | The same |
 | References, implementations, definitions | The language server | None |
+| [The life of a type or a field](bibliography.md#the-life-of-a-type) | The language server says where it is named, and the [lives query](../../reference/queries/lives.md) what each place does | The places [by name](bibliography.md#places-found-by-name) |
 | What a package offers | The language server's completion at a place that imports the package, its symbols and its hovers; the tags query says what is public | None |
 | Files that change together | The git history | The same |
 
@@ -56,7 +57,7 @@ Codex has found is kept in memory until you quit, so opening it again is immedia
 | --- | --- |
 | Reading the folders and files | When Codex first opens, and again for what has changed |
 | Resolving imports | In the background, for the whole repository, the files nearest the cursor first |
-| Symbols, callers, callees, references | For the page that is open: the file, the type or the function whose contents the list shows. Moving the cursor asks for nothing |
+| Symbols, callers, callees, references, lives | For the page that is open: the file, the type, the function or the field whose contents the list shows. Moving the cursor asks for nothing |
 | What is beside the list | For the item under the cursor, in the background |
 | What a package offers | When its section is on the screen, one level at a time |
 | Reading the git history | When the Index first draws |
@@ -91,7 +92,8 @@ files.
 ## Limitations
 
 - Without a language server there are no importers, callers or references, and the order of the
-  Index uses lines of code and the number of imports.
+  Index uses lines of code and the number of imports. The life of a type or a field is found by
+  names.
 - `typescript-language-server` finds only a part of the calls, and can take half a minute for a
   large file.
 - A card in the Atlas lists the public functions of a file. In a language whose queries do not say

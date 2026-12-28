@@ -41,7 +41,7 @@ src/session.rs
                  args.rs           .../src/ 1  22      }
                                                23  }
 
-Session  src/session.rs > Session  5 loc  2 callers, 3 callees  2 fields
+Session  src/session.rs > Session  5 loc  2 fields
  NOR  codex greeter                                                                     index, file
 ```
 
@@ -73,7 +73,7 @@ The [keys of all of Codex](README.md#keys-everywhere-in-codex) work here too.
 | Part | What it holds |
 | --- | --- |
 | The path | On the left, from the repository to the item whose contents the list shows, one line each |
-| The list | The folders and files of a folder, or the sections of a file, a type or a function |
+| The list | The folders and files of a folder, or the sections of a file, a type, a function or a field |
 | Beside the list | What the cursor is on |
 
 The path is shown on a screen at least 100 columns wide. A narrower screen has the list and what is
@@ -123,6 +123,8 @@ off here too.
 | Other text file | Its text |
 | Image or other binary file | What it is and its size, never its bytes |
 | Package outside the repository, or a part of one | What Codex knows of it |
+| A row of the [life](bibliography.md#the-life-of-a-type) of a type or a field | The code at the place that the row is about, with its line marked |
+| A closed row of a life | What is in it, with the places. Beside Has, the declaration of the type |
 
 Constants and other definitions of one line are not shown beside a file, which says how many there
 are: `and 3 more of one line`. A file without definitions is shown as its text.
@@ -150,7 +152,8 @@ shown in their place.
 ## Going in and back
 
 `l` goes into a folder, a file, a type or a function. On a function, the list has its
-[callers and callees](bibliography.md).
+[callers and callees](bibliography.md), and on a type its
+[life](bibliography.md#the-life-of-a-type).
 
 `u` and `d` go into the item under the cursor at one of its sections:
 
@@ -158,13 +161,19 @@ shown in their place.
 | --- | --- | --- |
 | Function or method | Callers | Callees |
 | File | Imported by | Imports |
-| Type | References | Members, else Callees |
-| Field or constant | References | Type definition |
+| Type | [Kept in](bibliography.md#who-keeps-it) | Has |
+| Field or variable | [Set](bibliography.md#the-life-of-a-field) | Type definition |
 | Package outside the repository | Imported by | Used, else Available |
 
-Where the item does not have that section, the key does nothing.
+Where the item does not have that section, the key does nothing. On a type or a field with a life,
+where the part is missing, the cursor goes to the first part after its place. In a language [without
+lives](bibliography.md#languages), `u` on a type goes to References and `d` to Members, else to
+Callees, and `u` on a field goes to References.
 
-`h` goes back from where `l`, `u`, `d` or `ret` on an entry led you, to the same place with the
+On a row of a life, `u` and `d` act on what the row names; on a closed row, on the page itself.
+
+`h` first closes a part of a life that you opened. Otherwise it goes back from where `l`, `u`, `d`
+or `ret` on an entry led you, to the same place with the
 cursor where it was, and from what a search led to. Where Codex opened, there is nowhere to go back
 to, and `h` goes up a level.
 

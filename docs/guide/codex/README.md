@@ -3,7 +3,8 @@
 Language servers and syntax trees know an enormous amount about a codebase, and editors show almost
 nothing of it. Codex mines that information and presents it in a terminal, in a way that is
 comfortable to use and good to look at: what a repository consists of, what each part says it is for,
-its code, who calls a function and what it calls.
+its code, who calls a function and what it calls, and the [life of a
+type](bibliography.md#the-life-of-a-type): where one is made, what keeps it and what changes it.
 
 A page says what is known and no more. What a language server confirms and what is only found by name
 are told apart, and a page says so while a server is still at work. Use Codex to find your way in
