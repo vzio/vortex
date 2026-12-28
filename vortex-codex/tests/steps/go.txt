@@ -1,0 +1,177 @@
+== proxy/manager.go
+package proxy
+
+import "context"
+
+type Manager struct {
+	mu      sync.Mutex
+	proxies map[string]*Proxy
+}
+
+func (m *Manager) Start(ctx context.Context, names []string) (err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	defer func() {
+		if err != nil {
+			m.stopAll()
+		}
+	}()
+	type job struct{ name string }
+	var wg sync.WaitGroup
+	for i, name := range names {
+		if _, ok := m.proxies[name]; ok {
+			continue
+		}
+		p, err := m.create(name, i)
+		if err != nil {
+			return fmt.Errorf("create proxy %s, the %d. of all of them: %w", name, i, err)
+		} else if p == nil {
+			break
+		}
+		m.proxies[name] = p
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			p.Run(ctx)
+		}()
+	}
+	go m.watch(ctx)
+	wg.Wait()
+	return nil
+}
+
+func (m *Manager) watch(ctx context.Context) {
+	ticker := time.NewTicker(time.Second)
+	for {
+		select {
+		case <-ticker.C:
+			m.count++
+		case name := <-m.closed:
+			delete(m.proxies, name)
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func (m *Manager) create(name string, index int) (*Proxy, error) {
+	var kind = kindOf(name)
+	switch kind {
+	case "tcp", "udp":
+		return newProxy(name)
+	case "http":
+		if m.closing && m.stopAll() {
+			return nil, errClosing
+		}
+		fallthrough
+	default:
+		{
+			m.mu.Lock()
+			m.last = name
+			m.mu.Unlock()
+		}
+	}
+	switch v := m.last.(type) {
+	case nil:
+		goto done
+	case string:
+		m.events <- v
+	}
+done:
+	return nil, nil
+}
+
+func (m *Manager) stopAll() bool { return true }
+
+func kindOf(name string) string {
+	return strings.ToLower(strings.TrimPrefix(name, "proxy-"))
+}
+
+--- Start
+ 11   m.mu.Lock()
+ 12   defer m.mu.Unlock()
+ 13 ▸ defer func() → maybe m.stopAll  +1
+ 20 ▾ for i, name := range names
+ 21     if _, ok := m.proxies[name]; ok → continue
+ 24   ▸ p, err := m.create(name, i)
+ 25   ▸ if err != nil → return fmt.Errorf(…)
+ 27     else if p == nil → break
+ 30     m.proxies[name] = p
+ 31     wg.Add(1)
+ 32   ▸ go func() → later: wg.Done, then p.Run  +1
+ 37 ▸ go m.watch(ctx)
+ 38   wg.Wait()
+ 39   return nil
+
+--- Start open
+ 11   m.mu.Lock()
+ 12   defer m.mu.Unlock()
+ 13 ▾ defer func()
+ 14   ▸ if err != nil → m.stopAll()
+ 20 ▾ for i, name := range names
+ 21     if _, ok := m.proxies[name]; ok → continue
+ 24   ▸ p, err := m.create(name, i)
+ 25   ▾ if err != nil
+ 26       return fmt.Errorf("create proxy %s, t…", name, i, err)
+ 27     else if p == nil → break
+ 30     m.proxies[name] = p
+ 31     wg.Add(1)
+ 32   ▾ go func()
+ 33       defer wg.Done()
+ 34       p.Run(ctx)
+ 37 ▸ go m.watch(ctx)
+ 38   wg.Wait()
+ 39   return nil
+
+--- watch
+ 43   ticker := time.NewTicker(time.Second)
+ 44 ▾ for
+ 45   ▾ select  3 cases
+ 46       case <-ticker.C → m.count++
+ 48       case name := <-m.closed → delete(m.proxies, name)
+ 50       case <-ctx.Done() → return
+
+--- watch open
+ 43   ticker := time.NewTicker(time.Second)
+ 44 ▾ for
+ 45   ▾ select  3 cases
+ 46       case <-ticker.C → m.count++
+ 48       case name := <-m.closed → delete(m.proxies, name)
+ 50       case <-ctx.Done() → return
+
+--- create
+ 57 ▸ var kind = kindOf(name)
+ 58 ▾ switch kind  3 cases
+ 59     case "tcp", "udp" → return newProxy(name)
+ 61   ▸ case "http" → maybe return …, maybe fallthrough  +2
+ 66   ▸ default → m.mu.Lock, m.last = name, m.mu.Unlock  +1
+ 73 ▸ switch v := m.last.(type)  2 cases → maybe goto done  +1
+ 80   return nil, nil
+
+--- create open
+ 57 ▸ var kind = kindOf(name)
+ 58 ▾ switch kind  3 cases
+ 59     case "tcp", "udp" → return newProxy(name)
+ 61   ▾ case "http"
+ 62     ▸ if m.closing && m.stopAll() → return nil, errClosing
+ 65       fallthrough
+ 66   ▾ default
+ 67     ▾ { … }
+ 68         m.mu.Lock()
+ 69         m.last = name
+ 70         m.mu.Unlock()
+ 73 ▾ switch v := m.last.(type)  2 cases
+ 74     case nil → goto done
+ 76     case string → m.events <- v
+ 80   return nil, nil
+
+--- kindOf
+ 86   return strings.ToLower(strings.TrimPrefix(name, "proxy-"))
+
+--- Start way to m.create
+in for i, name := range names
+not _, ok := m.proxies[name]; ok
+
+--- create way to m.stopAll()
+in switch kind: case "http"
+maybe

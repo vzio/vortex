@@ -46,6 +46,7 @@ pub struct LanguageData {
     tag_query: OnceLock<Option<TagQuery>>,
     rainbow_query: OnceLock<Option<RainbowQuery>>,
     lives_query: OnceLock<Option<Query>>,
+    steps_query: OnceLock<Option<Query>>,
 }
 
 impl LanguageData {
@@ -58,6 +59,7 @@ impl LanguageData {
             tag_query: OnceLock::new(),
             rainbow_query: OnceLock::new(),
             lives_query: OnceLock::new(),
+            steps_query: OnceLock::new(),
         }
     }
 
@@ -210,8 +212,26 @@ impl LanguageData {
         grammar: Grammar,
         config: &LanguageConfiguration,
     ) -> Result<Option<Query>> {
+        Self::compile_plain_query(grammar, config, "lives.scm")
+    }
+
+    /// Compiles the steps.scm query for a language: what a function does, step by step.
+    /// This function should only be used by this module or the xtask crate.
+    pub fn compile_steps_query(
+        grammar: Grammar,
+        config: &LanguageConfiguration,
+    ) -> Result<Option<Query>> {
+        Self::compile_plain_query(grammar, config, "steps.scm")
+    }
+
+    /// Compiles a query without predicates of its own, if the language has it.
+    fn compile_plain_query(
+        grammar: Grammar,
+        config: &LanguageConfiguration,
+        file: &str,
+    ) -> Result<Option<Query>> {
         let name = &config.language_id;
-        let text = read_query(name, "lives.scm");
+        let text = read_query(name, file);
         if text.is_empty() {
             return Ok(None);
         }
@@ -219,7 +239,7 @@ impl LanguageData {
             Err(InvalidPredicateError::unknown(predicate))
         });
         let query =
-            query.with_context(|| format!("Failed to compile lives.scm query for '{name}'"))?;
+            query.with_context(|| format!("Failed to compile {file} query for '{name}'"))?;
         Ok(Some(query))
     }
 
@@ -230,6 +250,15 @@ impl LanguageData {
             query.map_err(|err| log::error!("{err:#}")).ok().flatten()
         };
         self.lives_query.get_or_init(compile).as_ref()
+    }
+
+    fn steps_query(&self, loader: &Loader) -> Option<&Query> {
+        let compile = || {
+            let grammar = self.syntax_config(loader)?.grammar;
+            let query = Self::compile_steps_query(grammar, &self.config);
+            query.map_err(|err| log::error!("{err:#}")).ok().flatten()
+        };
+        self.steps_query.get_or_init(compile).as_ref()
     }
 
     /// Compiles the rainbows.scm query for a language.
@@ -452,6 +481,11 @@ impl Loader {
     /// See docs/reference/queries/lives.md.
     pub fn lives_query(&self, lang: Language) -> Option<&Query> {
         self.language(lang).lives_query(self)
+    }
+
+    /// See docs/reference/queries/steps.md.
+    pub fn steps_query(&self, lang: Language) -> Option<&Query> {
+        self.language(lang).steps_query(self)
     }
 
     /// The highlights query (with the locals): its captures tell comments, for one.
@@ -737,6 +771,16 @@ impl Syntax {
         loader: &'a Loader,
     ) -> QueryMatchIter<'a, 'a, impl FnMut(Language) -> Option<&'a Query> + 'a, ()> {
         let query = |lang| loader.lives_query(lang);
+        QueryMatchIter::new(&self.inner, source, query, ..)
+    }
+
+    /// The matches of each language's steps.scm.
+    pub fn steps<'a>(
+        &'a self,
+        source: RopeSlice<'a>,
+        loader: &'a Loader,
+    ) -> QueryMatchIter<'a, 'a, impl FnMut(Language) -> Option<&'a Query> + 'a, ()> {
+        let query = |lang| loader.steps_query(lang);
         QueryMatchIter::new(&self.inner, source, query, ..)
     }
 

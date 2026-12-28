@@ -16,6 +16,7 @@ language](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/index.
 | `textobjects.scm` | Functions, arguments and the like as text objects and motions | [Text objects](text-objects.md) |
 | `tags.scm` | Symbols without a language server | [Tags](tags.md) |
 | `lives.scm` | What is done with types and values, for Codex | [Lives](lives.md) |
+| `steps.scm` | What a function does, for Codex | [Steps](steps.md) |
 | `rainbows.scm` | A colour for each depth of brackets | [Rainbow brackets](rainbow-brackets.md) |
 
 ## Where they are

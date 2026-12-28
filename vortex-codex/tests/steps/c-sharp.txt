@@ -1,0 +1,219 @@
+== src/Greenhouse/Irrigation.cs
+using System.Collections.Generic;
+
+namespace Greenhouse;
+
+public sealed class Irrigation : Controller
+{
+    private readonly List<Bed> _beds;
+    private int _runs, _failures;
+
+    public Irrigation(IEnumerable<Bed> beds) : base("water")
+    {
+        _beds = new List<Bed>(beds);
+    }
+
+    public int Dry => _beds.Count(bed => bed.Moisture < 20);
+
+    public string Note
+    {
+        get { return _note ?? throw new InvalidOperationException(); }
+        set { _note = value?.Trim(); }
+    }
+
+    public async Task<Report> WaterAsync(int litres, CancellationToken token)
+    {
+        int used = 0, skipped;
+        List<string> log = new();
+        using var meter = Meter.Open("main");
+        await using (var valve = await Valve.OpenAsync(token))
+        {
+            foreach (var bed in _beds)
+            {
+                if (bed.Moisture > 60) continue;
+                else if (used >= litres || token.IsCancellationRequested)
+                {
+                    break;
+                }
+                try
+                {
+                    used += await valve.PourAsync(bed, Need(bed), token);
+                    _runs++;
+                }
+                catch (ValveException error)
+                {
+                    _failures += 1;
+                    throw new IrrigationException(bed.Name, error);
+                }
+                finally
+                {
+                    meter.Read();
+                }
+            }
+        }
+        await foreach (var reading in meter.ReadingsAsync(token))
+            log.Add(reading.ToString());
+        lock (_beds)
+        {
+            _beds.Sort((a, b) => a.Moisture.CompareTo(b.Moisture));
+        }
+        (skipped, used) = Tally(used);
+        return new Report(used, skipped, log.Count > 0 ? log[0] : "nothing");
+    }
+
+    private int Need(Bed bed)
+    {
+        int Scale(int amount) => amount * bed.Size;
+        var per = bed.Plant switch
+        {
+            Plant.Cactus => 0,
+            Plant.Tomato when bed.Size > 2 => Scale(8),
+            Plant.Herb or Plant.Lettuce => Scale(3),
+            _ => throw new ArgumentOutOfRangeException(nameof(bed)),
+        };
+        switch (bed.Soil)
+        {
+            case Soil.Sand:
+            case Soil.Gravel:
+                per += 2;
+                break;
+            case Soil.Clay when per > 1:
+                return per - 1;
+            default:
+                Log("loam");
+                break;
+        }
+        var i = 0;
+        do { i++; } while (i < 3 && !Ready(i));
+        while (per > Limit) per /= 2;
+        for (var day = 0; day < bed.Skips.Count; day++)
+        {
+            if (bed.Skips[day]) goto done;
+        }
+    done:
+        return per;
+    }
+
+    ~Irrigation()
+    {
+        Close();
+    }
+
+    public static Irrigation operator +(Irrigation left, Bed right)
+    {
+#if DEBUG
+        Console.WriteLine(right);
+#else
+        Trace.Add(right);
+#endif
+        Action report = () => Log(right.Name);
+        left.Stopped += delegate { report(); left.Close(); };
+        return left;
+    }
+}
+
+--- Irrigation
+ 10   : base("water")
+ 12   _beds = new List<Bed>(beds)
+
+--- Dry
+ 15   → _beds.Count(bed => bed.Moisture < 20)
+
+--- get
+ 19   return _note ?? throw new InvalidOperationException()
+
+--- set
+ 20   _note = value?.Trim()
+
+--- WaterAsync
+ 25   int used = 0, skipped
+ 26   List<string> log = new()
+ 27   using var meter = Meter.Open("main")
+ 28 ▸ await using (…) → maybe continue, maybe break  +13
+ 53 ▸ await foreach (…) → log.Add, reading.ToString  +1
+ 55 ▸ lock _beds → _beds.Sort, later: a.Moisture.CompareTo  +1
+ 59   (skipped, used) = Tally(used)
+ 60 ▸ return new Report(used, skipped, …) → maybe log[0]  +2
+
+--- WaterAsync open
+ 25   int used = 0, skipped
+ 26   List<string> log = new()
+ 27   using var meter = Meter.Open("main")
+ 28 ▾ await using (var valve = await Valve.OpenAsync(token))
+ 30   ▾ foreach var bed in _beds
+ 32       if bed.Moisture > 60 → continue
+ 33     ▾ else if used >= litres || token.IsCancellationRequest…
+ 35         break
+ 37     ▾ try
+ 39       ▸ used += await valve.PourAsync(bed, Need(bed), token)
+ 40         _runs++
+ 42     ▾ catch ValveException error
+ 44         _failures += 1
+ 45         throw new IrrigationException(bed.Name, error)
+ 47       finally → meter.Read()
+ 53 ▾ await foreach (var reading in meter.ReadingsAsync(token))
+ 54     log.Add(reading.ToString())
+ 55 ▾ lock _beds
+ 57     _beds.Sort((a, b) => a.Moisture.CompareTo(b.Moisture))
+ 59   (skipped, used) = Tally(used)
+ 60 ▾ return new Report(used, skipped, …)
+ 60     if log.Count > 0 → log[0]
+ 60     else → "nothing"
+
+--- Need
+ 65   int Scale(int amount) → later: amount * bed.Size
+ 66 ▸ var per = bed.Plant switch { …, } → maybe throw …  +5
+ 73 ▸ switch bed.Soil  4 cases → maybe break, maybe return …  +3
+ 85   var i = 0
+ 86 ▸ do … while i < 3 && !Ready(i) → i++  +1
+ 87   while per > Limit → per /= 2
+ 88 ▸ for var day = 0; day < bed.Skips.Count; d…  +2
+ 93   return per
+
+--- Need open
+ 65   int Scale(int amount) → later: amount * bed.Size
+ 66 ▾ var per = bed.Plant switch { …, }
+ 66   ▾ bed.Plant switch  4 cases
+ 68       Plant.Cactus → 0
+ 69     ▸ Plant.Tomato when bed.Size > 2 → Scale(8)
+ 70     ▸ Plant.Herb or Plant.Lettuce → Scale(3)
+ 71       _ → throw new ArgumentOutOfRangeException(nameof(bed))
+ 73 ▾ switch bed.Soil  4 cases
+ 75     case Soil.Sand → goes on into the next
+ 76     case Soil.Gravel → per += 2, break
+ 79     case Soil.Clay when per > 1 → return per - 1
+ 81     default → Log("loam"), break
+ 85   var i = 0
+ 86 ▾ do … while i < 3 && !Ready(i)
+ 86     i++
+ 86     maybe Ready(i)
+ 87   while per > Limit → per /= 2
+ 88 ▾ for var day = 0; day < bed.Skips.Count; day++
+ 90     if bed.Skips[day] → goto done
+ 93   return per
+
+--- +
+103   #if DEBUG → Console.WriteLine(right)
+105   #else → Trace.Add(right)
+108   Action report = () => → later: Log(right.Name)
+109 ▸ left.Stopped += delegate → later: report(), left.Close()
+110   return left
+
+--- + open
+103   #if DEBUG → Console.WriteLine(right)
+105   #else → Trace.Add(right)
+108   Action report = () => → later: Log(right.Name)
+109 ▸ left.Stopped += delegate → later: report(), left.Close()
+110   return left
+
+--- WaterAsync way to valve.PourAsync
+in foreach (var bed in _beds)
+not bed.Moisture > 60
+not used >= litres || token.IsCancellationRequested
+
+--- Need way to Scale(8)
+in bed.Plant switch: Plant.Tomato when bed.Size > 2
+
+--- Need way to Log
+unless left at line 71
+in switch (bed.Soil): default

@@ -1,0 +1,188 @@
+== src/main/kotlin/parcel/Sorter.kt
+package parcel
+
+typealias Route = String
+
+class Sorter(private val belt: Belt, private val log: Log) {
+    private val bins = mutableMapOf<Route, MutableList<Parcel>>()
+    var rejected: Int = 0
+        set(value) {
+            log.info("rejected $value")
+            field = value
+        }
+
+    init {
+        belt.start()
+    }
+
+    constructor(belt: Belt) : this(belt, Log.silent()) {
+        belt.calibrate()
+    }
+
+    suspend fun sort(parcels: List<Parcel>, limit: Int = 100): Report? {
+        data class Skip(val id: Long, val why: String)
+        val skipped = mutableListOf<Skip>()
+        var handled = 0
+        val (heavy, light) = parcels.partition { it.weight > 30 }
+        for (parcel in light) {
+            if (parcel.address == null) {
+                skipped.add(Skip(parcel.id, "no address"))
+                continue
+            } else if (handled >= limit || belt.isJammed()) {
+                break
+            }
+            val route = when (val zone = parcel.zone()) {
+                Zone.LOCAL, Zone.NEAR -> "van"
+                in Zone.farAway -> {
+                    log.warn("far: $zone")
+                    "truck"
+                }
+                is Zone.Abroad -> throw UnroutableException(zone)
+                else -> return null
+            }
+            bins.getOrPut(route) { mutableListOf() }.add(parcel)
+            handled++
+        }
+        heavy.forEach { parcel ->
+            if (!parcel.fragile) belt.divert(parcel)
+        }
+        parcels.lastOrNull()?.let { belt.mark(it) }
+        rejected += skipped.size
+        return Report(handled, skipped.map { it.id }, weigh(heavy) ?: 0.0)
+    }
+
+    private fun weigh(parcels: List<Parcel>): Double? =
+        if (parcels.isEmpty()) null else parcels.sumOf { it.weight }
+
+    fun drain(out: Output) {
+        var tries = 0
+        do {
+            tries += 1
+        } while (!out.ready() && tries < 3)
+        while (belt.hasNext()) out.push(belt.next() ?: break)
+        try {
+            out.open().use { stream ->
+                bins.values.flatten().forEach { stream.write(it) }
+            }
+        } catch (e: IOException) {
+            log.error("cannot drain", e)
+            throw DrainException(e)
+        } finally {
+            --tries
+            out.close()
+        }
+        fun label(route: Route): String {
+            return route.uppercase()
+        }
+        val print: (Route) -> Unit = { println(label(it)) }
+        belt.onStop(object : Listener() {
+            override fun stopped() {
+                bins.clear()
+                print("done")
+            }
+        })
+        bins.keys.forEach(print)
+    }
+}
+
+--- constructor
+ 17   this(belt, Log.silent())
+ 18   belt.calibrate()
+
+--- init
+ 14   belt.start()
+
+--- set
+  9   log.info("rejected $value")
+ 10   field = value
+
+--- sort
+ 23   val skipped = mutableListOf<Skip>()
+ 24   var handled = 0
+ 25   val (heavy, light) = parcels.partition { it.weight > 30 }
+ 26 ▸ for parcel in light → maybe continue, maybe break  +17
+ 45 ▸ heavy.forEach { parcel -> … } → maybe belt.divert  +1
+ 48   parcels.lastOrNull()?.let { belt.mark(it) }
+ 49   rejected += skipped.size
+ 50 ▸ return Report(handled, skipped.map {…}, …) → later: it.id  +1
+
+--- sort open
+ 23   val skipped = mutableListOf<Skip>()
+ 24   var handled = 0
+ 25   val (heavy, light) = parcels.partition { it.weight > 30 }
+ 26 ▾ for parcel in light
+ 27   ▾ if parcel.address == null
+ 28       skipped.add(Skip(parcel.id, "no address"))
+ 29       continue
+ 30   ▾ else if handled >= limit || belt.isJammed()
+ 31       break
+ 33   ▾ val route = when (…) { … }
+ 34       Zone.LOCAL, Zone.NEAR → "van"
+ 35       in Zone.farAway → log.warn("far: $zone")
+ 39       is Zone.Abroad → throw UnroutableException(zone)
+ 40       else → return null
+ 42     bins.getOrPut(route) { mutableListOf() }.add(parcel)
+ 43     handled++
+ 45 ▾ heavy.forEach { parcel -> … }
+ 45   ▾ { parcel ->
+ 46       if !parcel.fragile → belt.divert(parcel)
+ 48   parcels.lastOrNull()?.let { belt.mark(it) }
+ 49   rejected += skipped.size
+ 50 ▾ return Report(handled, skipped.map {…}, …)
+ 50     skipped.map { it.id }
+ 50     { → later: it.id
+ 50   ▸ weigh(heavy)
+ 50     Report(handled, skipped.map {…}, …)  +2
+
+--- weigh
+ 54   if parcels.isEmpty() → null
+ 54   else → parcels.sumOf { it.weight }
+
+--- drain
+ 57   var tries = 0
+ 58 ▸ do … while !out.ready() && tries < 3 → tries += 1  +1
+ 61   while belt.hasNext() → out.push(belt.next() ?: break)
+ 62 ▸ try → out.open, use, forEach, stream.write  +3
+ 66 ▸ catch e: IOException → log.error, throw DrainException(e)
+ 69   finally → --tries, out.close()
+ 73 ▸ fun label(route: Route): String → later: return …  +1
+ 76 ▸ val print = { → later: println(label(it))
+ 77 ▸ belt.onStop(object : Listener() {…}) → later: print  +2
+ 83   bins.keys.forEach(print)
+
+--- drain open
+ 57   var tries = 0
+ 58 ▾ do … while !out.ready() && tries < 3
+ 59     tries += 1
+ 60     out.ready()
+ 61   while belt.hasNext() → out.push(belt.next() ?: break)
+ 62 ▾ try
+ 63   ▾ out.open().use { stream -> … }
+ 63     ▾ { stream ->
+ 64         → bins.values.flatten().forEach { stream.write(it) }
+ 66 ▾ catch e: IOException
+ 67     log.error("cannot drain", e)
+ 68     throw DrainException(e)
+ 69   finally → --tries, out.close()
+ 73 ▾ fun label(route: Route): String
+ 74     return route.uppercase()
+ 76 ▸ val print = { → later: println(label(it))
+ 77 ▾ belt.onStop(object : Listener() {…})
+ 78   ▾ override fun stopped()
+ 79       bins.clear()
+ 80     ▸ print("done")
+ 83   bins.keys.forEach(print)
+
+--- sort way to belt.isJammed
+in for (parcel in light)
+not parcel.address == null
+maybe
+
+--- sort way to log.warn
+in for (parcel in light)
+not parcel.address == null
+not handled >= limit || belt.isJammed()
+in when (val zone = parcel.zone()): in Zone.farAway
+
+--- drain way to out.push
+in while (belt.hasNext())

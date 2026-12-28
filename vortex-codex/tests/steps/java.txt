@@ -1,0 +1,201 @@
+== src/main/java/library/LoanDesk.java
+package library;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class LoanDesk implements AutoCloseable {
+    private final Catalog catalog;
+    private final List<Loan> open;
+    private int refused;
+
+    public LoanDesk(Catalog catalog) {
+        this(catalog, new ArrayList<>());
+    }
+
+    private LoanDesk(Catalog catalog, List<Loan> open) {
+        super();
+        this.catalog = catalog;
+        this.open = open;
+    }
+
+    public Receipt lend(Member member, List<String> codes) throws LoanException {
+        record Refusal(String code, String why) {}
+        List<Refusal> refusals = new ArrayList<>();
+        int lent = 0, limit;
+        limit = member.isStaff() ? Integer.MAX_VALUE : catalog.limitFor(member);
+        synchronized (open) {
+            for (String code : codes) {
+                Book book = catalog.find(code);
+                if (book == null) {
+                    refusals.add(new Refusal(code, "unknown"));
+                    continue;
+                } else if (lent >= limit || member.fines() > 0) {
+                    break;
+                }
+                try (Hold hold = catalog.hold(book)) {
+                    open.add(new Loan(member, book, hold.until()));
+                    lent++;
+                } catch (HeldException | TimeoutException e) {
+                    refused += 1;
+                    throw new LoanException("cannot lend " + code, e);
+                } finally {
+                    catalog.touch(book);
+                }
+            }
+        }
+        refusals.forEach(refusal -> log(refusal.code()));
+        return new Receipt(member, lent);
+    }
+
+    double fine(Loan loan, int days) {
+        assert days >= 0 : "negative";
+        double rate = switch (loan.kind()) {
+            case BOOK -> 0.25;
+            case FILM, GAME -> {
+                double base = catalog.base(loan);
+                yield Math.max(base, 1.0);
+            }
+            default -> throw new IllegalStateException();
+        };
+        switch (loan.member().tier()) {
+            case CHILD:
+                return 0;
+            case SENIOR:
+                rate /= 2;
+            case ADULT:
+                rate = Math.min(rate, 1.0);
+                break;
+            default:
+                log("unknown tier");
+        }
+        int i = 0;
+        do {
+            i++;
+        } while (i < days && i * rate < 10);
+        while (rate > 0 && !loan.isClosed()) rate--;
+        for (int d = 0; d < days; d++) {
+            if (catalog.isHoliday(d)) continue;
+        }
+        return rate * i;
+    }
+
+    @Override
+    public void close() {
+        Runnable report = () -> log("open: " + open.size());
+        catalog.onShutdown(new Hook() {
+            @Override
+            public void run() {
+                report.run();
+                open.clear();
+            }
+        });
+    }
+}
+
+record Receipt(Member member, int count) {
+    Receipt {
+        if (count < 0) throw new IllegalArgumentException();
+        else if (member == null) return;
+    }
+}
+
+--- LoanDesk
+ 12   this(catalog, new ArrayList<>())
+
+--- lend
+ 23   List<Refusal> refusals = new ArrayList<>()
+ 24   int lent = 0, limit
+ 25 ▸ limit = member.isStaff() ? Integer.MAX_VA…  +1
+ 26 ▾ synchronized open
+ 27   ▾ for String code : codes
+ 28       Book book = catalog.find(code)
+ 29     ▸ if book == null → refusals.add, Refusal, continue
+ 32       else if lent >= limit || member.fines() > 0 → break
+ 35     ▸ try Hold hold = catalog.hold(book) → open.add  +3
+ 38     ▸ catch HeldException | TimeoutExceptio… → throw …  +2
+ 41       finally → catalog.touch(book)
+ 46   refusals.forEach(refusal -> log(refusal.code()))
+ 47 ▸ return new Receipt(member, lent)
+
+--- lend open
+ 23   List<Refusal> refusals = new ArrayList<>()
+ 24   int lent = 0, limit
+ 25 ▾ limit = member.isStaff() ? Integer.MAX_VA…
+ 25     if member.isStaff() → Integer.MAX_VALUE
+ 25     else → catalog.limitFor(member)
+ 26 ▾ synchronized open
+ 27   ▾ for String code : codes
+ 28       Book book = catalog.find(code)
+ 29     ▾ if book == null
+ 30         refusals.add(new Refusal(code, "unknown"))
+ 31         continue
+ 32       else if lent >= limit || member.fines() > 0 → break
+ 35     ▾ try Hold hold = catalog.hold(book)
+ 36         open.add(new Loan(member, book, hold.until()))
+ 37         lent++
+ 38     ▾ catch HeldException | TimeoutException e
+ 39         refused += 1
+ 40         throw new LoanException("cannot lend " + code, e)
+ 41       finally → catalog.touch(book)
+ 46   refusals.forEach(refusal -> log(refusal.code()))
+ 47 ▸ return new Receipt(member, lent)
+
+--- fine
+ 52 ▸ double rate = switch (loan.kind()) { … } → maybe 0.25  +5
+ 60 ▸ switch loan.member().tier()  4 cases → maybe return 0  +5
+ 71   int i = 0
+ 72   do … while i < days && i * rate < 10 → i++
+ 75   while rate > 0 && !loan.isClosed() → rate--
+ 76 ▸ for int d = 0; d < days; d++ → maybe continue  +2
+ 79   return rate * i
+
+--- fine open
+ 52 ▾ double rate = switch (loan.kind()) { … }
+ 53     case BOOK → 0.25
+ 54   ▾ case FILM, GAME
+ 55       double base = catalog.base(loan)
+ 56       → Math.max(base, 1.0)
+ 58     default → throw new IllegalStateException()
+ 60 ▾ switch loan.member().tier()  4 cases
+ 61     case CHILD → return 0
+ 63     case SENIOR → rate /= 2
+ 65     case ADULT → rate = Math.min(rate, 1.0), break
+ 68     default → log("unknown tier")
+ 71   int i = 0
+ 72   do … while i < days && i * rate < 10 → i++
+ 75   while rate > 0 && !loan.isClosed() → rate--
+ 76 ▾ for int d = 0; d < days; d++
+ 77     if catalog.isHoliday(d) → continue
+ 79   return rate * i
+
+--- close
+ 84 ▸ Runnable report = () -> → later: log, open.size
+ 85 ▾ catalog.onShutdown(new Hook() {…})
+ 86   ▸ @Override public void run() → later: report.run  +1
+
+--- close open
+ 84 ▾ Runnable report = () ->
+ 84     → log("open: " + open.size())
+ 85 ▾ catalog.onShutdown(new Hook() {…})
+ 86   ▾ @Override public void run()
+ 88     ▸ report.run()
+ 89       open.clear()
+
+--- lend way to open.add
+in for (String code : codes)
+not book == null
+not lent >= limit || member.fines() > 0
+
+--- fine way to Math.min
+unless left at line 58
+in switch (loan.member().tier()): case SENIOR or case ADULT
+
+--- lend way to break
+in for (String code : codes)
+not book == null
+if lent >= limit || member.fines() > 0
+
+--- Receipt
+ 97   if count < 0 → throw new IllegalArgumentException()
+ 98   else if member == null → return

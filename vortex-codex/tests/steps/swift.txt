@@ -1,0 +1,168 @@
+== depot/Depot.swift
+import Foundation
+
+final class Depot {
+    private var parcels: Set<Parcel> = []
+    private(set) var closed = false
+
+    var load: Int {
+        parcels.reduce(0, +)
+    }
+
+    var label: String {
+        get { return name.uppercased() }
+        set {
+            name = newValue.trimmed()
+            notify()
+        }
+    }
+
+    init?(name: String, limit: Int) {
+        guard limit > 0, !name.isEmpty else { return nil }
+        self.name = name
+        self.limit = limit
+    }
+
+    deinit { flush() }
+
+    func accept(_ parcel: Parcel) throws -> Bool {
+        if closed {
+            throw DepotError.closed
+        } else if load + parcel.weight > limit && !makeRoom(for: parcel) {
+            return false
+        }
+        parcels.insert(parcel)
+        count += 1
+        let lane = parcel.isFragile ? Lane.slow : pickLane(parcel)
+        let tag = parcel.tag ?? nextTag()
+        notify(lane, tag)
+        return true
+    }
+
+    func drain(from queue: Queue, budget: Int) async throws {
+        var spent = 0
+        defer { flush() }
+        while let parcel = queue.pop(), spent < budget {
+            guard parcel.weight > 0 else { continue }
+            switch parcel.kind {
+            case .letter, .card:
+                spent += 1
+            case .crate(let size) where size > 3:
+                log("large crate")
+                fallthrough
+            case .crate:
+                spent += try await weigh(parcel)
+            @unknown default:
+                break
+            }
+        }
+        repeat {
+            spent -= 1
+        } while spent > budget
+        for lane in lanes where !lane.isEmpty {
+            try lane.close()
+        }
+    }
+
+    func publish() {
+        DispatchQueue.main.async { [weak self] in
+            self?.refresh()
+        }
+        let names = parcels.filter { $0.weight > 1 }.map { parcel in
+            parcel.name.lowercased()
+        }
+        func announce(_ name: String) {
+            print(name)
+        }
+        names.forEach(announce)
+        struct Row { let name: String }
+        let kind = if names.isEmpty { "none" } else { "some" }
+        render(kind)
+    }
+}
+
+--- load
+  8   parcels.reduce(0, +)
+
+--- label
+ 12   return name.uppercased()
+
+--- init
+ 20   guard limit > 0, !name.isEmpty else → return nil
+ 21   self.name = name
+ 22   self.limit = limit
+
+--- accept
+ 28   if closed → throw DepotError.closed
+ 30 ▸ else if load + parcel.weight > limit && !… → return false  +1
+ 33   parcels.insert(parcel)
+ 34   count += 1
+ 35   let lane = parcel.isFragile ? Lane.slow : pickLane(parcel)
+ 36   let tag = parcel.tag ?? nextTag()
+ 37   notify(lane, tag)
+ 38   return true
+
+--- accept open
+ 28   if closed → throw DepotError.closed
+ 30 ▾ else if load + parcel.weight > limit && !makeRoom(…)
+ 31     return false
+ 33   parcels.insert(parcel)
+ 34   count += 1
+ 35   let lane = parcel.isFragile ? Lane.slow : pickLane(parcel)
+ 36   let tag = parcel.tag ?? nextTag()
+ 37   notify(lane, tag)
+ 38   return true
+
+--- accept way to parcels.insert
+not closed
+not load + parcel.weight > limit && !makeRoom(for: parcel)
+
+--- drain
+ 42   var spent = 0
+ 43   defer { flush() }
+ 44 ▾ while let parcel = queue.pop(), spent < budget
+ 45     guard parcel.weight > 0 else → continue
+ 46   ▸ switch parcel.kind  4 cases → maybe fallthrough  +5
+ 58   repeat … while spent > budget → spent -= 1
+ 61   for lane in lanes where !lane.isEmpty → try lane.close()
+
+--- drain open
+ 42   var spent = 0
+ 43   defer { flush() }
+ 44 ▾ while let parcel = queue.pop(), spent < budget
+ 45     guard parcel.weight > 0 else → continue
+ 46   ▾ switch parcel.kind  4 cases
+ 47       case .letter, .card → spent += 1
+ 49     ▾ case .crate(let size) where size > 3
+ 50         log("large crate")
+ 51         fallthrough
+ 52       case .crate → spent += try await weigh(parcel)
+ 54       @unknown default → break
+ 58   repeat … while spent > budget → spent -= 1
+ 61   for lane in lanes where !lane.isEmpty → try lane.close()
+
+--- drain way to weigh(
+in while let parcel = queue.pop(), spent < budget
+not guard parcel.weight > 0 else
+in switch parcel.kind: case .crate
+
+--- publish
+ 67 ▸ DispatchQueue.main.async { […] in …}  +1
+ 70 ▸ let names = parcels.filter {…}.map {…}  +2
+ 73   func announce(_ name: String) → later: print(name)
+ 76   names.forEach(announce)
+ 78   let kind = if names.isEmpty { "none" } else { "some" }
+ 79   render(kind)
+
+--- publish open
+ 67 ▾ DispatchQueue.main.async { […] in …}
+ 67     { [weak self] in → later: self?.refresh()
+ 70 ▾ let names = parcels.filter {…}.map {…}
+ 70     parcels.filter { $0.weight > 1 }
+ 70     { → later: $0.weight > 1
+ 70     ….map { parcel in …}  +1
+ 70     { parcel in → later: parcel.name.lowercased()
+ 73   func announce(_ name: String) → later: print(name)
+ 76   names.forEach(announce)
+ 78   let kind = if names.isEmpty { "none" } else { "some" }
+ 79   render(kind)

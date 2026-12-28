@@ -13,6 +13,7 @@
 //! - [`rules`]: which files and folders stand aside by their paths, from the settings.
 //! - [`scan`]: the repository at once, folders and files with their lines of code.
 //! - [`source`]: a file read to be shown: its comments, where each definition begins and ends.
+//! - [`steps`]: what a function does, step by step, and what must hold to arrive at a place in it.
 //! - [`syntax`]: a file's definitions, imports and call sites, from its `tags.scm` query.
 //! - [`lsp`]: what the language servers are asked (document symbols, definitions of imports,
 //!   call hierarchy, implementations, type definitions, references, hovers), by capability.
@@ -35,5 +36,6 @@ pub mod rules;
 pub mod scan;
 pub mod search;
 pub mod source;
+pub mod steps;
 pub mod syntax;
 pub mod words;

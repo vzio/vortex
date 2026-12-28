@@ -1,0 +1,156 @@
+== src/session.ts
+import { db } from "./db";
+
+interface Options {
+  retries?: number;
+}
+
+export async function signIn(name: string, options: Options = {}): Promise<Session | null> {
+  const user = await findUser(name.trim().toLowerCase());
+  if (!user || user.suspendedAt) {
+    return null;
+  }
+  let session: Session | undefined;
+  try {
+    session = await db.transaction(async (transaction) => {
+      const created = await create(user, transaction);
+      if (!created) return;
+      await created.reload({ transaction });
+      return created;
+    });
+  } catch (error) {
+    logger.error("could not sign in", error);
+    throw new SignInError(name, { cause: error });
+  } finally {
+    metrics.count++;
+  }
+  const label = user.name ? user.name : await fallback(user);
+  user.isNew && (await welcome(user));
+  return session ?? null;
+}
+
+const findUser = async (name: string) => {
+  for (const source of sources) {
+    const user = await source.find(name);
+    if (user) return user;
+  }
+  let tries = 0;
+  do {
+    tries += 1;
+  } while (tries < 3 && !ready());
+  return undefined;
+};
+
+const create = (user: User, transaction: Transaction) =>
+  db.sessions.create({ userId: user.id }, { transaction });
+
+export function listen(stream: Stream, handlers: Handlers) {
+  const lines: string[] = [];
+  stream
+    .on("data", (chunk) => lines.push(chunk))
+    .on("error", (error) => {
+      handlers.failed(error);
+    })
+    .on("end", () => {
+      if (lines.length === 0) {
+        return;
+      }
+      handlers.done(lines.join(""));
+    });
+  switch (stream.kind) {
+    case "file":
+    case "pipe":
+      stream.resume();
+      break;
+    case "socket":
+      stream.setTimeout(1000);
+    default:
+      delete handlers.timeout;
+  }
+  return () => stream.close();
+}
+
+async function fallback(user: User) {
+  return user.email;
+}
+
+--- signIn
+  8 ▸ const user = await findUser(name.trim().toLowerCase())
+  9   if !user || user.suspendedAt → return null
+ 13 ▸ try → later: create, maybe return created  +7
+ 20 ▸ catch error → logger.error, throw new SignInError(…)
+ 23   finally → metrics.count++
+ 26 ▸ const label = user.name ? user.name : await fallback(user)
+ 27   user.isNew && (await welcome(user))
+ 28   return session ?? null
+
+--- signIn open
+  8 ▸ const user = await findUser(name.trim().toLowerCase())
+  9   if !user || user.suspendedAt → return null
+ 13 ▾ try
+ 14   ▾ session = await db.transaction(…)
+ 14     ▾ async (transaction) =>
+ 15       ▸ const created = await create(user, transaction)
+ 16         if !created → return
+ 17         await created.reload({ transaction })
+ 18         return created
+ 20 ▾ catch error
+ 21     logger.error("could not sign in", error)
+ 22     throw new SignInError(name, { cause: error })
+ 23   finally → metrics.count++
+ 26 ▸ const label = user.name ? user.name : await fallback(user)
+ 27   user.isNew && (await welcome(user))
+ 28   return session ?? null
+
+--- findUser
+ 32 ▸ for const source of sources → maybe return user  +3
+ 36   let tries = 0
+ 37 ▸ do … while tries < 3 && !ready() → tries += 1  +1
+ 40   return undefined
+
+--- create
+ 44 ▸ → db.sessions.create({ userId: user.id }, { transaction })
+
+--- listen
+ 47   const lines = []
+ 48 ▾ stream.on("data", …).on(…).on(…)
+ 49     stream.on("data", (chunk) => lines.push(chunk))
+ 49     (chunk) => → later: lines.push(chunk)
+ 50     ….on("error", (error) => …)  +1
+ 50     (error) => → later: handlers.failed(error)
+ 53     ….on("end", () => …)
+ 53   ▸ () => → later: maybe return, maybe handlers.done  +2
+ 59 ▸ switch stream.kind  4 cases → maybe break  +3
+ 69   return () => stream.close()
+
+--- listen open
+ 47   const lines = []
+ 48 ▾ stream.on("data", …).on(…).on(…)
+ 49     stream.on("data", (chunk) => lines.push(chunk))
+ 49     (chunk) => → later: lines.push(chunk)
+ 50     ….on("error", (error) => …)  +1
+ 50     (error) => → later: handlers.failed(error)
+ 53     ….on("end", () => …)
+ 53   ▾ () =>
+ 54       if lines.length === 0 → return
+ 57       handlers.done(lines.join(""))
+ 59 ▾ switch stream.kind  4 cases
+ 60     case "file" → goes on into the next
+ 61     case "pipe" → stream.resume(), break
+ 64     case "socket" → stream.setTimeout(1000)
+ 66     default → delete handlers.timeout
+ 69   return () => stream.close()
+
+--- signIn way to welcome
+not !user || user.suspendedAt
+unless left at line 22
+maybe
+
+--- signIn way to created.reload
+not !user || user.suspendedAt
+later async (transaction) =>
+not !created
+
+--- listen way to handlers.done
+later () =>
+not lines.length === 0

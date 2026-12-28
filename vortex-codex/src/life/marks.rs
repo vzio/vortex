@@ -495,7 +495,7 @@ impl File {
     }
 }
 
-fn units(c: char, encoding: OffsetEncoding) -> usize {
+pub(crate) fn units(c: char, encoding: OffsetEncoding) -> usize {
     match encoding {
         OffsetEncoding::Utf8 => c.len_utf8(),
         OffsetEncoding::Utf16 => c.len_utf16(),
