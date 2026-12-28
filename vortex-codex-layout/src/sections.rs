@@ -29,7 +29,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::cards::Facts;
+use crate::facts::Facts;
 use crate::graph::{EdgeKind, Graph, Kind, NodeId, SymbolKind};
 use crate::index::{items_of, sort, Paint};
 
@@ -236,7 +236,7 @@ impl SectionKind {
     /// So many of its entries: `1 caller`, `12 callers`.
     pub fn some(self, n: usize) -> String {
         let nouns = self.noun();
-        crate::cards::plural(n as u64, nouns.trim_end_matches('s'), nouns)
+        crate::text::plural(n as u64, nouns.trim_end_matches('s'), nouns)
     }
 }
 
@@ -439,7 +439,7 @@ pub fn kinds(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<SectionKind> {
 pub fn nothing_below(graph: &Graph, id: NodeId) -> String {
     let node = graph.node(id);
     match node.kind {
-        Kind::File => format!("not code, {}", crate::cards::size(node.bytes)),
+        Kind::File => format!("not code, {}", crate::text::size(node.bytes)),
         Kind::Dependency => "a package outside the repository".to_string(),
         _ => match (&node.offered, &node.detail) {
             (Some(offered), _) if offered.signature.is_some() || offered.doc.is_some() => {

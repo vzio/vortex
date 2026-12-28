@@ -475,7 +475,6 @@ impl Codex {
             focus,
             cursor: focus,
             section: 0,
-            camera: None,
         });
         if symbol.is_none() {
             // once the symbols of its file are known

@@ -9,7 +9,7 @@ use arc_swap::ArcSwap;
 use parking_lot::Mutex;
 use vortex_codex::source::{Extent, Source};
 use vortex_codex::{syntax, words};
-use vortex_codex_layout::cards;
+use vortex_codex_layout::text;
 use vortex_core::syntax::{HighlightEvent, Loader};
 use vortex_core::Rope;
 use vortex_lsp::OffsetEncoding;
@@ -121,7 +121,7 @@ fn what_it_is(path: &Path) -> Thing {
         Some(ending) => format!("{ending} file, not text"),
         None => "not text".to_string(),
     };
-    said(format!("{what}, {}", cards::size(about.len())))
+    said(format!("{what}, {}", text::size(about.len())))
 }
 
 fn said(text: impl Into<String>) -> Thing {

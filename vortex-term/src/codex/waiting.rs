@@ -45,11 +45,6 @@ impl Waiting {
         let mut last = keys.take_while(|key| !matches!(key.code, KeyCode::Esc | KeyCode::Enter));
         last.any(|key| matches!(key.code, KeyCode::Char('s' | '/')))
     }
-
-    fn has_atlas_toggle(&self) -> bool {
-        let toggles = self.keys.iter();
-        toggles.filter(|key| key.code == KeyCode::Char('e')).count() % 2 == 1
-    }
 }
 
 /// Whether keys are kept.
@@ -63,7 +58,7 @@ pub(super) fn keep(editor: &mut Editor, screen: ScreenId, key: KeyEvent) -> bool
     let Some(codex) = editor.screens.state::<Codex>(screen) else {
         return false;
     };
-    let (shown, expanded) = (codex.takes_keys(), codex.expanded());
+    let shown = codex.takes_keys();
     let going = codex.is_searching() && !shown;
     let mut waiting = editor.extensions.remove::<Waiting>();
     waiting = waiting.filter(|waiting| waiting.screen == screen);
@@ -71,7 +66,6 @@ pub(super) fn keep(editor: &mut Editor, screen: ScreenId, key: KeyEvent) -> bool
         return false;
     }
     let plain = key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT;
-    let atlas = expanded != waiting.as_ref().is_some_and(Waiting::has_atlas_toggle);
     // (its `s` was pressed already, or is among them)
     let searches = waiting
         .as_ref()
@@ -85,9 +79,8 @@ pub(super) fn keep(editor: &mut Editor, screen: ScreenId, key: KeyEvent) -> bool
                 KeyCode::Enter => true,
                 KeyCode::Char('j' | 'k' | 'h' | 'l' | '0'..='9') => true,
                 KeyCode::Char('f' | 'b' | 'F' | 'U' | 'C' | 'O' | 'I') => true,
-                KeyCode::Char('H' | 'J' | 'K' | 'L' | '+' | '=' | '-' | 't' | 'c') => atlas,
-                // these need no Index: they wait only for their turn
-                KeyCode::Char('e' | 'a') => waiting.is_some(),
+                // it needs no Index: it waits only for its turn
+                KeyCode::Char('a') => waiting.is_some(),
                 // back out of where the keys before it lead, or out of Codex
                 KeyCode::Esc => waiting
                     .as_ref()

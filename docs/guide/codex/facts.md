@@ -80,9 +80,7 @@ not resolve all of them, the item has a ` ?` after its name, and the line at the
 `possibly incomplete (3 sites)`. The entries that are shown are still true; some may be missing.
 
 `Callers` says `none found` only when the language server has answered. Calls that it does not report
-are looked for [by the function's name](bibliography.md#calls-by-name). In the Atlas, a card says
-`0 callers` only when the server has answered that there are none. Before that, or when no server can
-answer, the card leaves the number out. The same holds for callees and importers.
+are looked for [by the function's name](bibliography.md#calls-by-name).
 
 How much a server resolves differs widely. Dependencies that are not installed are not found at all.
 
@@ -102,7 +100,5 @@ files.
   all.
 - `typescript-language-server` finds only a part of the calls, and can take half a minute for a
   large file.
-- A card in the Atlas lists the public functions of a file. In a language whose queries do not say
-  what is public, it lists those at the top level.
 - Public functions are not told apart from private ones in TSX, and the methods of a Java interface
   count as private.

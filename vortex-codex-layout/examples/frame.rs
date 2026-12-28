@@ -1,7 +1,5 @@
-//! Times drawing a frame (`render`) of the snapshot views of Vortex's own graph, the ten
-//! Atlas views, then the Index per keystroke at the root, a folder, a file and a function, of Vortex
-//! and of a big generated repository, then the frames of the animation (a glide of the Atlas, its
-//! forms held) on both:
+//! Times the Index per keystroke at the root, a folder, a file and a function, of Vortex and of a big
+//! generated repository:
 //!
 //! ```sh
 //! cargo run --release -p vortex-codex-layout --example frame
@@ -9,74 +7,21 @@
 
 use std::time::{Duration, Instant};
 
-use vortex_codex_layout::cards::Held;
-use vortex_codex_layout::glide::Glide;
 use vortex_codex_layout::index::{index, order, IndexView};
-use vortex_codex_layout::render::{render_held, weights};
-use vortex_codex_layout::{layout, render, Camera, EdgeKind, Facts, Graph, Kind, NodeId, View};
-
-const FOCI: &[&str] = &[
-    "vortex-term/src/codex/browse/load.rs",
-    "vortex-view/src/editor.rs",
-    "vortex-codex-layout/src/render.rs",
-];
+use vortex_codex_layout::{EdgeKind, Facts, Graph, Kind, NodeId};
 
 fn main() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/vortex.graph");
     let graph = Graph::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let world = layout(&graph);
-    let facts = Facts::new(&graph);
-    let (w, h) = (160, 48);
-    let mut all = Vec::new();
-    for (index, focus) in FOCI.iter().enumerate() {
-        let file = graph.find(focus).unwrap();
-        let folder = graph.node(file).parent.unwrap();
-        for (level, id, closest) in [
-            ("repo", Graph::ROOT, false),
-            ("folder", folder, false),
-            ("file", file, false),
-            ("closest", file, true),
-        ] {
-            // one view of the repository is enough
-            if index > 0 && level == "repo" {
-                continue;
-            }
-            let mut view = View::expanded(&world, id, w, h);
-            if closest {
-                view.camera = view.camera.zoomed(0.0, f64::MAX);
-            }
-            let runs = 30;
-            let mut times: Vec<Duration> = (0..runs)
-                .map(|_| {
-                    let start = Instant::now();
-                    std::hint::black_box(render(&graph, &world, &facts, &view));
-                    start.elapsed()
-                })
-                .collect();
-            times.sort();
-            let median = times[runs / 2];
-            all.push(median);
-            println!("{focus} {level} Atlas: {median:?}");
-        }
-    }
-    all.sort();
-    println!(
-        "median {:?}, max {:?}",
-        all[all.len() / 2],
-        all.last().unwrap()
-    );
-
-    // the Index, per keystroke, on Vortex and on a big generated repository
     let start = Instant::now();
     let big = big();
-    let big_world = layout(&big);
     println!(
-        "big: {} nodes, {} edges, made and laid out in {:?}",
+        "big: {} nodes, {} edges, made in {:?}",
         big.len(),
         big.edges().len(),
         start.elapsed()
     );
-    for (label, graph, world) in [("vortex", &graph, &world), ("big", &big, &big_world)] {
+    for (label, graph) in [("vortex", &graph), ("big", &big)] {
         let facts = Facts::new(graph);
         let heaviest = |id: NodeId, kind: Kind| {
             order(graph, &facts, id)
@@ -118,59 +63,7 @@ fn main() {
             times.sort();
             println!("index {label} {name:8} 200x50: {:?}", times[runs / 2]);
         }
-        animations(label, graph, world, &facts, folder);
     }
-}
-
-/// The frames of a glide of the Atlas (160 by 48) from the repository to a folder and back, each timed
-/// and drawn at its frame's camera with its forms held.
-fn animations(
-    label: &str,
-    graph: &Graph,
-    world: &vortex_codex_layout::Layout,
-    facts: &Facts,
-    folder: NodeId,
-) {
-    const FRAMES: usize = 15;
-    let report = |what: &str, mut times: Vec<Duration>| {
-        times.sort();
-        let median = times[times.len() / 2];
-        let max = *times.last().unwrap();
-        println!(
-            "frames {label} {what}: median {median:?}, max {max:?} ({:.0} frames a second at the slowest)",
-            1.0 / max.as_secs_f64()
-        );
-    };
-    // the Atlas: the weights made once per glide, as the screen does
-    let (w, h) = (160, 48);
-    let farthest = Camera::fit(world, Graph::ROOT, w, h).scale;
-    let mut times = Vec::new();
-    for (from, to) in [(Graph::ROOT, folder), (folder, Graph::ROOT)] {
-        let (a, b) = (
-            View::expanded(world, from, w, h),
-            View::expanded(world, to, w, h),
-        );
-        let glide = Glide::new(a.camera, b.camera, w, h, farthest);
-        let weights = weights(graph, facts, to);
-        let mut held = Held::default();
-        for i in 1..FRAMES {
-            let start = Instant::now();
-            let view = View {
-                camera: glide.at(i as f64 / FRAMES as f64),
-                ..b
-            };
-            std::hint::black_box(render_held(
-                graph,
-                world,
-                facts,
-                &weights,
-                &view,
-                Some(&mut held),
-            ));
-            times.push(start.elapsed());
-        }
-    }
-    report(&format!("Atlas {w}x{h}"), times);
 }
 
 /// A big repository: 40 top folders, 25 sub-folders each, 40 files each (40 000 files), five

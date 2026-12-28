@@ -35,7 +35,7 @@ uses no network.
 | Key or command | Where it opens |
 | --- | --- |
 | `:archive` | At HEAD |
-| `a` in the [Index](the-index.md) or the [Atlas](atlas.md) | At HEAD, with the map on the file or folder under the cursor |
+| `a` in the [Index](the-index.md) | At HEAD, with the map on the file or folder under the cursor |
 | `ga`, after leaving the Archive | At the commit where you left it, without playing |
 
 The Archive covers the window.
@@ -73,9 +73,20 @@ The graph has one row for each commit, the newest on top, with its hash and subj
 
 ## The map
 
-The map is that of [the Atlas](atlas.md), at the commit under the cursor. Files that did not exist
-at that commit are not drawn, and a file has the same place at every commit. A file that is too
-small for a card is a dot: `·`, or `:` for several.
+The map shows the folders and files of the repository at the commit under the cursor, each near the
+folder that holds it. It shows what is in what, not what imports or calls what: for that, see
+[The Bibliography](bibliography.md).
+
+- The item in the centre has a heavy border (`┏━┓`). Folders have rounded corners, files square
+  ones.
+- Dashed lines join a folder to what is in it.
+- Heavy items are cards: a folder says how many folders and files it holds, a file its size. Others
+  are a square with one line, such as `■ auth.rs - 14 KB`, or the square alone. A file that is too
+  small for a card is a dot: `·`, or `:` for several.
+- Each top folder has a tint, one of the scopes `ui.codex.tint.1` to `ui.codex.tint.6`.
+
+Files that did not exist at that commit are not drawn, and a file has the same place at every commit
+and at every zoom.
 
 The places are computed from the paths that are known after about half a second of reading, together
 with those of HEAD. A path that is found later takes the free room nearest to its folder. No file

@@ -1,5 +1,5 @@
-//! The map at a commit: the Atlas's layout, cards and painter over the paths there ever were,
-//! with the ones that aren't there at the commit absent.
+//! The map at a commit: the layout, cards and painter of `vortex_codex_layout::map` over the paths
+//! there ever were, with the ones that aren't there at the commit absent.
 //!
 //! - **Files too small for a card are dots**: a repository that grows is seen to, however far
 //!   out the map is.
@@ -16,14 +16,14 @@ use std::time::{Duration, Instant};
 use tui::buffer::Buffer as Surface;
 use vortex_codex::archive::{add_paths, Age, Did, Moment, UNKNOWN_SIZE};
 use vortex_codex_layout::{
-    describe, glide, nearest, next_group, render, zoom::STEP, Camera, Cell, Class, Direction,
-    Drawing, Facts, Form, Graph, Kind, Layout, NodeId, View, Weights,
+    describe, map::glide, map::zoom::STEP, nearest, next_group, render, Camera, Cell, Class,
+    Direction, Drawing, Facts, Form, Graph, Kind, Layout, NodeId, View, Weights,
 };
 use vortex_view::graphics::{Modifier, Rect, Style};
 use vortex_view::Theme;
 
+use super::motion::{Motion, GLIDE};
 use super::session::Past;
-use crate::codex::animate::{Motion, ATLAS};
 use crate::ui::diff_view::blend;
 
 /// How long a light takes to go out, once its commit is passed.
@@ -159,7 +159,7 @@ impl Map {
             .collect();
         self.graph.show(&new);
         let weights = Weights::by_size(&self.graph, &past.history.weights());
-        self.weights = weights.refocused(&self.graph, self.focus);
+        self.weights = weights.refocused(self.focus);
         self.layout.clone_from(&past.layout);
     }
 
@@ -299,7 +299,7 @@ impl Map {
     fn focus_on(&mut self, focus: NodeId) {
         self.focus = focus;
         self.camera = None;
-        self.weights = self.weights.refocused(&self.graph, focus);
+        self.weights = self.weights.refocused(focus);
     }
 
     /// Makes the picture for a map of `size` at `now`.
@@ -336,7 +336,7 @@ impl Map {
         self.camera = Some(rest);
         let frame = self
             .motion
-            .frame(rest, animated, now, ATLAS, size, whole.scale);
+            .frame(rest, animated, now, GLIDE, size, whole.scale);
         let (camera, held) = match frame {
             Some((camera, held)) => (camera, Some(held)),
             None => (rest, None),
@@ -360,14 +360,7 @@ impl Map {
             height,
             tree_lines: self.tree_lines,
         };
-        let drawing = render::render_held(
-            &self.graph,
-            &layout,
-            &Facts::default(),
-            &self.weights,
-            &view,
-            held,
-        );
+        let drawing = render(&self.graph, &layout, &self.weights, &view, held);
         self.picture = Some((drawn, Picture::new(drawing, &self.moment, &layout, camera)));
     }
 

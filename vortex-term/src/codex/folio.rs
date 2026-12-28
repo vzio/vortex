@@ -202,8 +202,7 @@ struct Unbound {
 }
 
 impl FolioState {
-    /// The items' nodes in the map's graph (those it has), for the marks in the Index and the
-    /// Atlas.
+    /// The items' nodes in the map's graph (those it has), for the marks in the Index.
     pub fn marks(&mut self, version: u64, graph: &Graph) -> &[GraphId] {
         let key = (version, self.version);
         if self.marks.as_ref().is_none_or(|(at, _)| *at != key) {
@@ -230,8 +229,8 @@ impl FolioState {
     }
 }
 
-/// The marks of the items on the Folio in `map`'s graph, if there is a Folio (for the Index
-/// and the Atlas). With the Folio's version.
+/// The marks of the items on the Folio in `map`'s graph, if there is a Folio (for the
+/// Index). With the Folio's version.
 pub fn marks(session: &mut Session) -> Option<(u64, Vec<GraphId>)> {
     let version = session.version;
     let (Some(state), Some(map)) = (session.folio.as_mut(), session.map.as_ref()) else {

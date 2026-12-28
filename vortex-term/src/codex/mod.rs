@@ -1,9 +1,8 @@
-//! Codex: the repository as an Atlas, from its folders down to one file's functions and their
+//! Codex: the repository as a list, from its folders down to one file's functions and their
 //! calls. Facts only: what the code and the language servers say, never a guess.
 //!
-//! - [`screen`]: the screen's state, its cursor, focus, zoom and keys; [`kind`], what the windows
+//! - [`screen`]: the screen's state, its cursor, focus and keys; [`kind`], what the windows
 //!   and the editor ask of it.
-//! - [`animate`]: the Atlas's camera gliding instead of snapping, its frames and its clock.
 //! - [`beside`]: what the cursor is on, read in the background to stand beside the Index's list.
 //! - [`session`]: what Codex knows, kept in memory for the session, invalidated per file.
 //! - [`opening`]: what is shown while it reads the repository for the first time: the book that
@@ -18,7 +17,6 @@
 //! editor's cursor), `Space V` (the file's folder), `:codex [path]`, the dashboard's `c`, and
 //! `vx --codex [path]`.
 
-pub mod animate;
 mod beside;
 pub mod folio;
 mod gather;

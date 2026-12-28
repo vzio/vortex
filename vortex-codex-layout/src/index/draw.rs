@@ -1,9 +1,10 @@
 //! Drawing the Index: the path and the list placed on a sheet.
 
-use crate::cards::{self, Facts};
+use crate::facts::Facts;
 use crate::graph::{Graph, Kind, NodeId};
-use crate::layout::Rect;
+use crate::rect::Rect;
 use crate::sections::{Section, SectionKind, Text};
+use crate::text;
 
 use super::{
     columns, digits, draft, fact, joined_cut, keep_visible, Column, Draft, Entry, Index, IndexView,
@@ -120,7 +121,7 @@ fn place_path(sheet: &mut Sheet, graph: &Graph, view: &IndexView, width: usize) 
     let mut line = |id: NodeId, y: usize, depth: usize| {
         let x = 1 + depth.min(3);
         let room = width.saturating_sub(x + 1);
-        let name = cards::cut(&cards::title(graph, id), room);
+        let name = text::cut(&text::title(graph, id), room);
         sheet.text(x, y, &name, room, name_paint(graph, id));
     };
     let mut y = 0;
@@ -140,7 +141,7 @@ fn place_path(sheet: &mut Sheet, graph: &Graph, view: &IndexView, width: usize) 
     if let Some(name) = field.filter(|_| y < sheet.height) {
         let x = 1 + count.min(3);
         let room = width.saturating_sub(x + 1);
-        sheet.text(x, y, &cards::cut(name, room), room, Paint::Text);
+        sheet.text(x, y, &text::cut(name, room), room, Paint::Text);
     }
     Column {
         role: Role::Crumbs,
@@ -266,7 +267,7 @@ fn row_of(
             let of = &list.sections[section];
             let mut at = left;
             let heading = of.heading().unwrap_or_default();
-            at += sheet.text(at, y, &cards::cut(heading, room), room, Paint::Heading);
+            at += sheet.text(at, y, &text::cut(heading, room), room, Paint::Heading);
             let note = list.notes[section].as_deref();
             let note = note.and_then(|note| note.lines().next());
             let said = match (of.is_empty(), note) {
@@ -277,14 +278,14 @@ fn row_of(
                 (false, Some(note)) => format!("{}  {note}", of.count()),
             };
             let room = (left + room).saturating_sub(at + 2);
-            sheet.text(at + 2, y, &cards::cut(&said, room), room, Paint::Text);
+            sheet.text(at + 2, y, &text::cut(&said, room), room, Paint::Text);
             return;
         }
         Entry::Note(section) => {
             let note = list.notes[section].as_deref();
             let note = note.and_then(|note| note.lines().next());
             let note = note.unwrap_or("none found");
-            sheet.text(left, y, &cards::cut(note, room), room, Paint::Text);
+            sheet.text(left, y, &text::cut(note, room), room, Paint::Text);
             return;
         }
         Entry::More(section, line) => {
@@ -293,7 +294,7 @@ fn row_of(
             sheet.text(
                 left + 2,
                 y,
-                &cards::cut(line, room.saturating_sub(2)),
+                &text::cut(line, room.saturating_sub(2)),
                 room.saturating_sub(2),
                 Paint::Text,
             );
@@ -326,10 +327,10 @@ fn row_of(
             true => 0,
             false => (text.line.chars().count() + 2).min(room - column),
         };
-        let name = cards::cut(&text.title, room - said);
+        let name = text::cut(&text.title, room - said);
         let written = sheet.text(left, y, &name, room, paint);
         let from = (written.max(column) + 2).min(room);
-        let line = cards::cut(&text.line, room - from);
+        let line = text::cut(&text.line, room - from);
         sheet.text(left + from, y, &line, room - from, Paint::Text);
         if of.len() > 1 {
             let number = (index + 1).to_string();
@@ -359,25 +360,25 @@ fn row_of(
                 Some(place) => Said::Place(place, label),
                 None => Said::Fact(label),
             };
-            (cards::title(graph, id), name_paint(graph, id), said)
+            (text::title(graph, id), name_paint(graph, id), said)
         }
         (None, None) => return,
     };
     let own_said = |id: &NodeId| of.said.get(id).filter(|_| of.texts.is_empty());
     if let Some(said) = of.items.get(index).and_then(own_said) {
         // the names in a column, what is said of them in the next one
-        let long = |id: &NodeId| cards::title(graph, *id).chars().count();
+        let long = |id: &NodeId| text::title(graph, *id).chars().count();
         let names = of.items.iter().filter(|id| own_said(id).is_some());
         let column = names.map(long).max().unwrap_or(0).min(room * 2 / 5);
-        let name = cards::cut(&title, column);
+        let name = text::cut(&title, column);
         sheet.text(left, y, &name, column, paint);
         let rest = room.saturating_sub(column + 2);
-        let said = cards::cut(said, rest);
+        let said = text::cut(said, rest);
         sheet.text(left + column + 2, y, &said, rest, Paint::Text);
         return;
     }
     // the name, whole if it can be; what is said of it in what is left
-    let name = cards::cut(&title, room);
+    let name = text::cut(&title, room);
     let written = sheet.text(left, y, &name, room, paint);
     let rest = room.saturating_sub(written + 1);
     if rest < 4 {
@@ -387,7 +388,7 @@ fn row_of(
     let said = match said {
         Said::Place(place, label) => joined_cut(place, label, rest),
         Said::Fact("") => own.map(|&id| fact(graph, id)).unwrap_or_default(),
-        Said::Fact(fact) => cards::cut(fact, rest),
+        Said::Fact(fact) => text::cut(fact, rest),
     };
     let length = said.chars().count();
     if length <= rest {
@@ -413,7 +414,7 @@ fn code_row(sheet: &mut Sheet, text: &Text, (x, y, width): (usize, usize, usize)
         at += 1;
     }
     if !text.line.is_empty() && at + 6 < end {
-        let line = cards::cut(&text.line, end + 1 - (at + 2));
+        let line = text::cut(&text.line, end + 1 - (at + 2));
         sheet.text(at + 2, y, &line, line.chars().count(), Paint::Text);
     }
 }

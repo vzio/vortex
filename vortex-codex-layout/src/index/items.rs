@@ -1,7 +1,8 @@
 //! The items of a level: their weight and order, and the text of a card.
 
-use crate::cards::{self, Facts, NOT_SCANNED};
+use crate::facts::Facts;
 use crate::graph::{Graph, Kind, NodeId};
+use crate::text::{self, NOT_SCANNED};
 
 /// A node's weight, with everything under it ([`crate::standing`]). Links out are import sites as
 /// tree-sitter counts them; links in are importers, as the language servers resolve the
@@ -97,7 +98,7 @@ pub(super) fn settled(
 }
 
 fn plural(n: u64, one: &str, many: &str) -> String {
-    format!("{} {}", cards::count(n), if n == 1 { one } else { many })
+    format!("{} {}", text::count(n), if n == 1 { one } else { many })
 }
 
 /// What the card of a file or a function says where the program starts.
@@ -109,7 +110,7 @@ const ENTRY: &str = "entry point";
 pub fn compact_line(graph: &Graph, id: NodeId) -> String {
     let node = graph.node(id);
     let mut parts = Vec::new();
-    let loc = |n: u64| format!("{} loc", cards::count(n));
+    let loc = |n: u64| format!("{} loc", text::count(n));
     if node.entry {
         parts.push(ENTRY.to_string());
     }
@@ -150,9 +151,9 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
                 parts.push(plural(types, "type", "types"));
             }
         }
-        Kind::File => parts.push(cards::size(node.bytes)),
+        Kind::File => parts.push(text::size(node.bytes)),
         Kind::Type => {
-            if let Some(holds) = cards::holds(graph, id) {
+            if let Some(holds) = text::holds(graph, id) {
                 parts.push(holds);
             } else if let Some(detail) = &node.detail {
                 parts.push(detail.clone());
@@ -164,7 +165,7 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
             }
         }
         Kind::Member => {
-            parts.push(cards::length(graph, id));
+            parts.push(text::length(graph, id));
             if let Some(detail) = &node.detail {
                 parts.push(detail.clone());
             }
@@ -177,27 +178,23 @@ pub fn compact_line(graph: &Graph, id: NodeId) -> String {
     parts.join(", ")
 }
 
-/// A full card's lines: what [`cards::contents`] says, but of a symbol only what the Index
-/// knows (its signature, methods and lines: calls are not gathered for it).
+/// What the Index knows of a package outside the repository, or of a symbol in one: its importers;
+/// its signature, methods and lines (calls are not gathered for it).
 pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
     let node = graph.node(id);
     let mut lines = Vec::new();
-    if node.entry {
-        lines.push(ENTRY.to_string());
-    }
-    if !node.kind.is_inside_file() {
-        let mut contents = cards::contents(graph, facts, id);
-        // a file's age beside its lines or its size
-        if let Some(first) = contents.first_mut().filter(|_| !node.age.is_empty()) {
-            *first += &format!(", {}", node.age);
+    if node.kind == Kind::Dependency {
+        lines.push("package".to_string());
+        let (importers, _) = facts.imports(id);
+        if importers > 0 {
+            lines.push(plural(importers as u64, "importer", "importers"));
         }
-        lines.extend(contents);
         return lines;
     }
     if let Some(detail) = &node.detail {
         lines.push(detail.clone());
     }
-    match cards::holds(graph, id) {
+    match text::holds(graph, id) {
         Some(holds) => lines.push(holds),
         None if node.detail.is_none() && !node.what.label().is_empty() => {
             lines.push(node.what.label().to_string())
@@ -205,7 +202,7 @@ pub fn full_lines_of(graph: &Graph, facts: &Facts, id: NodeId) -> Vec<String> {
         None => {}
     }
     if node.lines > 0 {
-        lines.push(cards::length(graph, id));
+        lines.push(text::length(graph, id));
     }
     lines
 }

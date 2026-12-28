@@ -203,7 +203,6 @@ then give the reason in the list.
 | `insert_mode_guard.rs` | A text buffer enters insert mode in one place, which refuses it on a past version | Call `enter_insert_mode` and stop when it returns `false` |
 | `status_line_guard.rs` | No key hints in the message area | Move the text into the UI. See [The status line](contributing.md#the-status-line) |
 | `name_guard.rs` | The name and binary of upstream Helix appear only where the text is about it | Write Vortex and `vx` |
-| `atlas_guard.rs` | The Atlas keeps its name in the text users read | Write "Atlas" |
 | `docs_guard.rs` | The documentation is true (see below) | Fix the page, or the code |
 | `every_command_of_the_default_keymap_is_taught` | Every bound command is in `:practice` or the tutor | [Teach it](practice-exercises.md#every-command-is-taught) |
 

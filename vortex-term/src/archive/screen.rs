@@ -14,7 +14,7 @@ use vortex_view::Editor;
 use super::play::Play;
 use super::session::{self, Lease, Past, Stage};
 use super::{graph, map::Map};
-use crate::codex::animate::{self, Wake};
+use crate::animate::{self, Wake};
 use crate::commands::git_log::Requests;
 
 /// The rows kept in sight around the cursor.

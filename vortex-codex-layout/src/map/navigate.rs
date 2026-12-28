@@ -1,22 +1,14 @@
-//! Moving over a drawing: the cursor goes from card to card, and says what is under it.
+//! Moving over a drawing: the cursor goes from card to card.
 //!
 //! - [`nearest`]: `h` `j` `k` `l`, the nearest card in a direction (within a cone around it,
 //!   widened when nothing is there), measured on screen (a row counts as two columns).
 //! - [`next_group`]: `H` `J` `K` `L`, the nearest card of another group (a node's group is its
 //!   parent's system: its siblings and their parent) in a direction, landing on that group's
 //!   parent when it is drawn.
-//! - [`describe`]: the info line of a node.
 
-use crate::cards::{count, plural, Facts, Placement};
-use crate::graph::{Graph, Kind, NodeId};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    Left,
-    Down,
-    Up,
-    Right,
-}
+use crate::graph::{Graph, NodeId};
+use crate::map::cards::Placement;
+use crate::rect::Direction;
 
 impl Direction {
     fn unit(self) -> (f64, f64) {
@@ -107,88 +99,11 @@ pub fn next_group(
     Some(found)
 }
 
-/// The info line of `id`: its name, path, lines of code (or size), its links, and how much it
-/// may be missing.
-pub fn describe(graph: &Graph, facts: &Facts, id: NodeId) -> String {
-    let node = graph.node(id);
-    let mut parts = vec![crate::cards::title(graph, id)];
-    let path = graph.path(id);
-    let path = path.trim_start_matches(" > ");
-    if !path.is_empty() && path != node.name {
-        parts.push(path.to_string());
-    }
-    match node.kind {
-        Kind::Folder if node.unscanned => {
-            parts.push(format!("{}: Enter scans it", crate::cards::NOT_SCANNED))
-        }
-        Kind::File if node.lines == 0 => parts.push(crate::cards::size(node.bytes)),
-        _ => {
-            let lines = graph.total_lines(id);
-            if lines > 0 {
-                parts.push(format!("{} loc", count(lines)));
-            }
-        }
-    }
-    if !node.age.is_empty() {
-        parts.push(node.age.clone());
-    }
-    if node.tests > 0 && !facts.standing.is_aside(id) {
-        // why it weighs less than its lines
-        parts.push(format!("{} loc of tests", count(node.tests as u64)));
-    }
-    if node.kind == Kind::File {
-        // the Bibliography's counts: distinct files, or the import sites until resolved
-        match crate::cards::import_links(graph, facts, id) {
-            (0, Ok(imports)) if imports > 0 && node.unasked.importers => {
-                parts.push(format!("imports {imports} out"))
-            }
-            (0, Err(sites)) if sites > 0 && node.unasked.importers => {
-                parts.push(plural(sites, "import site", "import sites"))
-            }
-            (importers, Ok(imports)) if imports + importers > 0 => {
-                parts.push(format!("imports {importers} in, {imports} out"))
-            }
-            (importers, Err(sites)) if sites + importers > 0 => parts.push(format!(
-                "{}, {}",
-                plural(sites, "import site", "import sites"),
-                plural(importers, "importer", "importers")
-            )),
-            _ => {}
-        }
-    } else {
-        let (imports_in, imports_out) = facts.imports(id);
-        if imports_in + imports_out > 0 {
-            parts.push(format!("imports {imports_in} in, {imports_out} out"));
-        }
-    }
-    if let Some(commits) = facts.standing.hot(graph, id) {
-        parts.push(format!("hot: {commits} commits in 90 days"));
-    }
-    let (callers, callees) = facts.calls(id);
-    if node.callable || callers + callees > 0 {
-        parts.extend(crate::cards::call_line(graph, facts, id));
-    }
-    match (&node.offered, &node.detail) {
-        (Some(_), _) => parts.extend(crate::index::offered_lines(graph, id)),
-        (None, Some(detail)) if node.kind.is_inside_file() => parts.push(detail.clone()),
-        _ => {}
-    }
-    if node.incomplete {
-        parts.push(match node.missing {
-            0 => "possibly incomplete".to_string(),
-            1 => "possibly incomplete (1 site)".to_string(),
-            n => format!("possibly incomplete ({n} sites)"),
-        });
-    }
-    parts.join("  ")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::{Card, Form};
-    use crate::graph::EdgeKind;
-    use crate::layout::Rect;
+    use crate::map::cards::{Card, Form};
+    use crate::rect::Rect;
     use std::collections::HashMap;
 
     fn placement(cards: &[(NodeId, Rect)]) -> Placement {
@@ -203,11 +118,7 @@ mod tests {
             .collect();
         let by_node: HashMap<NodeId, usize> =
             cards.iter().enumerate().map(|(i, c)| (c.id, i)).collect();
-        Placement {
-            cards,
-            by_node,
-            ..Default::default()
-        }
+        Placement { cards, by_node }
     }
 
     #[test]
@@ -245,39 +156,5 @@ mod tests {
         ]);
         assert_eq!(nearest(&p, a1, Direction::Right), Some(a2));
         assert_eq!(next_group(&graph, &p, a1, Direction::Right), Some(b));
-    }
-
-    #[test]
-    fn the_info_line_says_what_is_known() {
-        let mut graph = Graph::new("demo");
-        let a = graph.file("src/a.rs", 120);
-        let b = graph.file("src/b.rs", 40);
-        let run = graph.symbol(a, Kind::Member, "run", 12);
-        graph.set_callable(run, true);
-        graph.set_detail(run, Some("fn run()".into()));
-        graph.set_missing(run, 3);
-        graph.edge(a, b, EdgeKind::Imports, 2, false);
-        graph.edge(run, b, EdgeKind::Calls, 1, false);
-        let facts = Facts::new(&graph);
-        assert_eq!(
-            describe(&graph, &facts, a),
-            "a.rs  src/a.rs  120 loc  imports 0 in, 1 out  0 callers, 1 callee"
-        );
-        assert_eq!(
-            describe(&graph, &facts, run),
-            "run ?  src/a.rs > run  12 loc  imports 0 in, 0 out  0 callers, 1 callee  fn run()  possibly incomplete (3 sites)"
-                .replace("imports 0 in, 0 out  ", "")
-        );
-    }
-
-    #[test]
-    fn one_import_site_and_one_importer_are_singular() {
-        let mut graph = Graph::new("demo");
-        let a = graph.file("src/a.rs", 10);
-        let b = graph.file("src/b.rs", 10);
-        graph.set_sites(b, 1);
-        graph.edge(a, b, EdgeKind::Imports, 1, false);
-        let facts = Facts::new(&graph);
-        assert!(describe(&graph, &facts, b).ends_with("1 import site, 1 importer"));
     }
 }
