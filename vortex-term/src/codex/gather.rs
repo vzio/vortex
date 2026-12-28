@@ -39,6 +39,8 @@ use vortex_lsp::{
 
 use super::session::early::LOADING;
 
+pub mod does;
+mod files;
 pub mod life;
 mod named;
 
@@ -101,6 +103,31 @@ pub enum Job {
         is_type: bool,
         server: Option<usize>,
     },
+    /// What the function `name` at `at` does ([`does`]).
+    Does {
+        file: PathBuf,
+        generation: u64,
+        at: (u32, u32),
+        name: String,
+        server: Option<usize>,
+        /// The names of how many files are known: with more, more calls lead somewhere.
+        names: usize,
+    },
+    /// What the call whose name is at byte `at` leads to.
+    Opens {
+        file: PathBuf,
+        generation: u64,
+        at: usize,
+        server: Option<usize>,
+    },
+    /// When `sites` call the function `name` at `at`.
+    Ways {
+        file: PathBuf,
+        generation: u64,
+        at: (u32, u32),
+        name: String,
+        sites: Vec<does::Site>,
+    },
 }
 
 impl Job {
@@ -113,7 +140,10 @@ impl Job {
             | Job::Callers { file, .. }
             | Job::Related { file, .. }
             | Job::Named { file, .. }
-            | Job::Life { file, .. } => file,
+            | Job::Life { file, .. }
+            | Job::Does { file, .. }
+            | Job::Opens { file, .. }
+            | Job::Ways { file, .. } => file,
         }
     }
 
@@ -126,7 +156,10 @@ impl Job {
             | Job::Callers { generation, .. }
             | Job::Related { generation, .. }
             | Job::Named { generation, .. }
-            | Job::Life { generation, .. } => *generation,
+            | Job::Life { generation, .. }
+            | Job::Does { generation, .. }
+            | Job::Opens { generation, .. }
+            | Job::Ways { generation, .. } => *generation,
         }
     }
 
@@ -137,9 +170,12 @@ impl Job {
             | Job::Calls { server, .. }
             | Job::Callers { server, .. }
             | Job::Related { server, .. } => Some(*server),
-            Job::Symbols { server, .. } | Job::Named { server, .. } | Job::Life { server, .. } => {
-                *server
-            }
+            Job::Symbols { server, .. }
+            | Job::Named { server, .. }
+            | Job::Life { server, .. }
+            | Job::Does { server, .. }
+            | Job::Opens { server, .. } => *server,
+            Job::Ways { .. } => None,
         }
     }
 
@@ -149,6 +185,9 @@ impl Job {
             self,
             Job::Named { .. }
                 | Job::Life { .. }
+                | Job::Does { .. }
+                | Job::Opens { .. }
+                | Job::Ways { .. }
                 | Job::Related {
                     relation: Relation::References,
                     ..
@@ -181,6 +220,8 @@ pub struct Plan {
     pub aside: Arc<HashSet<PathBuf>>,
     /// The names that more than one type of the repository has.
     pub twins: Arc<HashSet<Box<str>>>,
+    /// Where the functions of the repository are, by their names.
+    pub functions: Arc<does::Defined>,
     /// The files whose imports are answered, of the files whose imports a server can answer:
     /// the plan holds only the next few (see [`super::session::IMPORTS_AHEAD`]).
     pub imports: (usize, usize),
@@ -223,6 +264,28 @@ pub enum Message {
         at: (u32, u32),
         told: life::Told,
     },
+    /// What the function at `at` does.
+    Does {
+        file: PathBuf,
+        generation: u64,
+        at: (u32, u32),
+        told: does::Told,
+    },
+    /// What the call at byte `at` leads to, and how many more there are.
+    Opened {
+        file: PathBuf,
+        generation: u64,
+        at: usize,
+        to: Vec<does::Opened>,
+        more: usize,
+    },
+    /// When each of `sites` calls the function at `at`.
+    Ways {
+        file: PathBuf,
+        at: (u32, u32),
+        sites: Vec<does::Site>,
+        ways: Vec<String>,
+    },
     /// The server that answers next about this file hasn't loaded the workspace (see
     /// [`super::session::early`]).
     Early(PathBuf, Arc<Settling>),
@@ -258,7 +321,9 @@ pub struct Gather {
     /// The packages' folders looked at, for the names of dependencies.
     pub folders: asks::Folders,
     /// The files read for the lives of types.
-    pub files: life::Files,
+    pub files: files::Files<vortex_codex::life::File>,
+    /// Those read for what their functions do.
+    pub steps: files::Files<vortex_codex::steps::File>,
 }
 
 impl Gather {
@@ -431,6 +496,8 @@ impl Gather {
             Job::Related { path, relation, .. } => (path, Asked::Related(*relation)),
             Job::Named { name, .. } => (name, Asked::Related(Relation::Named)),
             Job::Life { name, .. } => (name, Asked::Related(Relation::Life)),
+            // (they always say something)
+            Job::Does { .. } | Job::Opens { .. } | Job::Ways { .. } => return,
         };
         self.send(Message::Update(Update::Unanswered {
             file: job.file().to_path_buf(),
@@ -675,6 +742,9 @@ impl Gather {
             }
             Job::Named { .. } => return self.named(job, plan, attempt).await,
             Job::Life { .. } => return self.life(job, plan, attempt).await,
+            Job::Does { .. } => return self.does(job, plan, attempt).await,
+            Job::Opens { .. } => return self.opens(job, plan).await,
+            Job::Ways { .. } => return self.ways(job, plan).await,
         }
         Some(())
     }
@@ -765,8 +835,8 @@ impl Gather {
     pub async fn run(self, mut plans: watch::Receiver<Arc<Plan>>) {
         let gather = Arc::new(self);
         let mut done: HashSet<Job> = HashSet::new();
-        // the references in flight, beside the other jobs
-        let mut running: Option<Running> = None;
+        // the streamed jobs in flight, beside the others
+        let mut running: Vec<Running> = Vec::new();
         let mut symbols_of = HashMap::new();
         // the plan being worked through, and where in it the jobs before are all done (a plan
         // holds every file's imports: tens of thousands of jobs on a big repository)
@@ -779,24 +849,23 @@ impl Gather {
                 let next = plans.borrow_and_update().clone();
                 if next.round != plan.round {
                     done.clear();
-                    running = None;
+                    running.clear();
                 }
                 plan = next;
                 from = 0;
             }
-            // the references in flight: done when finished, cancelled when no longer planned
-            if let Some(Running(job, handle)) = &running {
+            // those in flight: done when finished, cancelled when no longer planned
+            running.retain(|Running(job, handle)| {
                 if handle.is_finished() {
                     done.insert(job.clone());
-                    running = None;
-                } else if !plan.jobs.contains(job) {
-                    running = None;
+                    return false;
                 }
-            }
-            let in_flight = running.as_ref().map(|Running(job, _)| job);
+                plan.jobs.contains(job)
+            });
+            let in_flight = |job: &Job| running.iter().any(|Running(one, _)| one == job);
             let next = plan.jobs[from..]
                 .iter()
-                .position(|job| !done.contains(job) && Some(job) != in_flight)
+                .position(|job| !done.contains(job) && !in_flight(job))
                 .map(|offset| from + offset);
             let Some(index) = next else {
                 if plans.changed().await.is_err() {
@@ -823,13 +892,15 @@ impl Gather {
             }
             log::debug!("codex: {job:?}");
             if job.is_streamed() {
-                // the one before is cancelled: one references request at a time
+                // of the relations one is asked at a time: the one before is cancelled
+                let is_relation = |job: &Job| matches!(job, Job::Related { .. });
+                running.retain(|Running(one, _)| !(is_relation(one) && is_relation(&job)));
                 let (gather, plan, streamed) = (gather.clone(), plan.clone(), job.clone());
                 let handle = tokio::spawn(async move {
                     gather.run_job(&streamed, &plan, &mut HashMap::new()).await;
                     gather.send(Message::Done(streamed, plan.round));
                 });
-                running = Some(Running(job, handle));
+                running.push(Running(job, handle));
                 continue;
             }
             gather.run_job(&job, &plan, &mut symbols_of).await;

@@ -137,6 +137,31 @@ pub(super) fn draft(
             }
         }
     }
+    if let Some(does) = view.does.as_ref().filter(|_| view.focus == id) {
+        for section in &mut sections {
+            match section.kind {
+                SectionKind::Callers if !section.is_empty() => {
+                    section.title = Some(does.called.clone());
+                    section.total = Some(0);
+                    if let Some(said) = &does.closed {
+                        let row = Text {
+                            sign: Some('▸'),
+                            ..Text::new(&does.called, said)
+                        };
+                        *section = Section::of_texts(SectionKind::Callers, vec![row]);
+                        section.title = Some(String::new());
+                    }
+                    section.said.extend(does.ways.iter().cloned());
+                }
+                SectionKind::Callees => {
+                    *section = Section::of_texts(SectionKind::Does, does.rows.clone());
+                    // (its rows are no places to count)
+                    section.total = Some(0);
+                }
+                _ => {}
+            }
+        }
+    }
     let named = sections.iter_mut().find(|s| s.kind == SectionKind::Named);
     if let Some(section) = named.filter(|section| !section.is_empty()) {
         let said = view.named.as_ref().filter(|(node, ..)| *node == id);

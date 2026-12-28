@@ -49,6 +49,7 @@ mod test {
     mod codex_beside;
     mod codex_bibliography;
     mod codex_cold;
+    mod codex_does;
     mod codex_facts;
     mod codex_folio;
     mod codex_folios_index;

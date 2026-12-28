@@ -602,7 +602,10 @@ impl Codex {
                 return subject;
             }
         }
-        if self.text.is_some() {
+        if let Some(subject) = self.step_subject(editor, session) {
+            return subject;
+        }
+        if self.text.is_some() && !self.is_on_steps() {
             if kind == Some(SectionKind::Named) {
                 return self.unknown_calls(editor, model, focus);
             }

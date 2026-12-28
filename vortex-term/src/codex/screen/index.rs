@@ -44,12 +44,14 @@ use super::{available, Codex, KeyResult, Place};
 use crate::folios::runs::store::{self, Store};
 use crate::folios::scan::Documents;
 
+mod does;
 mod enter;
 pub(super) mod lead;
 mod life;
 mod notes;
 mod wants;
 
+pub(super) use does::Doings;
 pub(super) use life::Lives;
 
 /// The settling of the middle column's order.
@@ -259,6 +261,7 @@ impl Codex {
         }
         let focus = Self::index_id(map, model, self.place.focus);
         let life = self.life_sections(session, editor);
+        let does = self.does_section(session, editor, width);
         // laid out again at once when it moved the cursor (onto the first item, when it waited
         // on the focus): the notes are the new cursor's
         let mut hovered = None;
@@ -275,13 +278,21 @@ impl Codex {
                     .map(|name| (name, Self::field_sections(map, model, self.place.focus)));
                 untold = *more && sections.is_empty();
             }
+            if let Some((does, note)) = &does {
+                (view.does, view.note) = (Some(does.clone()), note.clone());
+                untold =
+                    does.rows.is_empty() && session.steps_of(model, self.place.focus).is_none();
+            }
+            // (a page whose function the map doesn't have yet is its parent's meanwhile)
+            untold |= does.is_some() && !map.to_graph.contains_key(&self.place.focus);
             // (what a file defines comes first in its list, and often after its imports are known)
             view.waits = cursor == focus
                 && (self.want_section.is_some()
                     || untold
                     || Self::defines_later(map, model, self.place, behind));
             view.named = Self::named_row(editor, model, self.place.focus).map(|(title, open)| {
-                let open = open || self.named_open == Some(self.place.focus);
+                // (it stands over what the function does)
+                let open = (open && does.is_none()) || self.named_open == Some(self.place.focus);
                 (focus, title, open)
             });
             // the Folio documents: below the focus, and what they mention
@@ -315,6 +326,10 @@ impl Codex {
             let id = self.place.focus;
             if let Some(&graph) = map.to_graph.get(&id) {
                 for kind in sections::kinds(&map.graph, &map.facts, graph) {
+                    let kind = match kind {
+                        SectionKind::Callees if does.is_some() => SectionKind::Does,
+                        kind => kind,
+                    };
                     if let Some(note) = Self::section_note(session, editor, model, id, kind) {
                         view.notes.push((graph, kind, note));
                     }
@@ -384,10 +399,13 @@ impl Codex {
             vortex_event::request_redraw();
         }
         let info = match self.document(&docs, map) {
-            _ if self.is_on_life() => self.row_said(model).unwrap_or_else(|| {
-                let focus = Self::index_id(map, model, self.place.focus);
-                describe(&map.graph, &map.facts, focus)
-            }),
+            _ if self.is_on_row() => {
+                let said = self.row_said(model).or_else(|| self.step_said(model));
+                said.unwrap_or_else(|| {
+                    let focus = Self::index_id(map, model, self.place.focus);
+                    describe(&map.graph, &map.facts, focus)
+                })
+            }
             Some(at) => {
                 let entry = &docs.entries[at];
                 let path = entry.path.strip_prefix(&model.root).unwrap_or(&entry.path);
@@ -580,6 +598,13 @@ impl Codex {
                 self.lead(cx.editor, way == 'u');
                 KeyResult::Consumed
             }
+            KeyCode::Char('z') => {
+                let width = self.index.as_ref().map_or(0, |(_, view, _)| view.width);
+                if !self.unfold_all(width) {
+                    return None;
+                }
+                KeyResult::Consumed
+            }
             KeyCode::Tab => {
                 self.next_section(cx.editor);
                 KeyResult::Consumed
@@ -587,7 +612,7 @@ impl Codex {
             KeyCode::Esc => match self.is_at_top() {
                 true => KeyResult::Close,
                 false => {
-                    self.out(cx.editor);
+                    self.back(cx.editor);
                     KeyResult::Consumed
                 }
             },
@@ -647,9 +672,19 @@ impl Codex {
         }
     }
 
+    /// Whether the cursor is on a row of the life of something, or of what a function does.
+    pub(super) fn is_on_row(&self) -> bool {
+        self.is_on_life() || self.is_on_steps()
+    }
+
+    /// What the row under the cursor names, or what it is about, if it is on one.
+    pub(super) fn row_node(&self, model: &Model) -> Option<NodeId> {
+        self.life_node(model).or_else(|| self.step_node(model))
+    }
+
     /// The document the cursor is on, if it is on one: its index among `docs`.
     pub(super) fn document(&self, docs: &Documents, map: &Map) -> Option<usize> {
-        let (focus, _, index) = self.text.filter(|_| !self.is_on_life())?;
+        let (focus, _, index) = self.text.filter(|_| !self.is_on_row())?;
         let focus = map.to_graph.get(&focus)?;
         documents_below(docs, &map.graph, *focus)
             .get(index)

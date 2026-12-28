@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use futures_util::{stream, StreamExt};
 use parking_lot::Mutex;
@@ -21,8 +20,6 @@ use super::{Attempt, Gather, Job, Message, Plan};
 
 /// How many questions a server has at once.
 const AT_ONCE: usize = 8;
-/// The text of the files kept read, at the most.
-const KEPT: usize = 8 * 1024 * 1024;
 
 /// A life, as far as it is told.
 #[derive(Debug, Clone)]
@@ -38,31 +35,6 @@ pub struct Told {
     pub failed: usize,
     /// The server asked.
     pub server: Option<String>,
-}
-
-/// The files read lately, as they were on the disk.
-#[derive(Default)]
-pub struct Files(Mutex<HashMap<PathBuf, Read>>);
-
-/// When a file was written, and what is read of it, if its language has a query.
-type Read = (SystemTime, Option<Arc<File>>);
-
-impl Files {
-    fn get(&self, path: &Path, changed: SystemTime) -> Option<Option<Arc<File>>> {
-        let files = self.0.lock();
-        let (at, file) = files.get(path)?;
-        (*at == changed).then(|| file.clone())
-    }
-
-    fn keep(&self, path: PathBuf, changed: SystemTime, file: Option<Arc<File>>) {
-        let mut files = self.0.lock();
-        let size = |file: &Option<Arc<File>>| file.as_ref().map_or(0, |file| file.text.len());
-        let all: usize = files.values().map(|(_, file)| size(file)).sum();
-        if all + size(&file) > KEPT {
-            files.clear();
-        }
-        files.insert(path, (changed, file));
-    }
 }
 
 /// Stops the search when the task that waits for it is dropped.
@@ -182,39 +154,12 @@ impl Asker<'_> {
         if let Some(file) = self.read.lock().get(path) {
             return file.clone();
         }
-        let open = self.plan.texts.get(path).cloned();
-        let changed = match open {
-            Some(_) => None,
-            None => {
-                let data = tokio::fs::metadata(path).await.ok();
-                data.and_then(|data| data.modified().ok())
-            }
-        };
-        let kept = changed.and_then(|changed| self.gather.files.get(path, changed));
-        let file = match kept {
-            Some(file) => file,
-            None => {
-                let loader = self.gather.loader.clone();
-                let (path, aside) = (path.to_path_buf(), self.plan.aside.clone());
-                let read = tokio::task::spawn_blocking(move || {
-                    let text = match open {
-                        Some(text) => text,
-                        None => Rope::from(std::fs::read_to_string(&path).ok()?.as_str()),
-                    };
-                    let aside = aside.contains(&path);
-                    let file = File::read(&loader, &path, &text, aside).map(Arc::new);
-                    if let Some(changed) = changed {
-                        return Some((path, Some(changed), file));
-                    }
-                    Some((path, None, file))
-                });
-                let (path, changed, file) = read.await.ok()??;
-                if let Some(changed) = changed {
-                    self.gather.files.keep(path, changed, file.clone());
-                }
-                file
-            }
-        };
+        let (loader, aside) = (self.gather.loader.clone(), self.plan.aside.clone());
+        let files = &self.gather.files;
+        let file = files.read(path, &self.plan.texts, move |path, text| {
+            File::read(&loader, path, text, aside.contains(path))
+        });
+        let file = file.await;
         let mut read = self.read.lock();
         read.insert(path.to_path_buf(), file.clone());
         file

@@ -16,7 +16,7 @@ pub fn index(graph: &Graph, facts: &Facts, view: &IndexView) -> Index {
     let mut sheet = Sheet::new(width, height);
     let mut list = draft(graph, facts, view, view.focus, view.order.as_deref());
     list.marked = marked(&list, view);
-    let (path, list_width, beside) = columns(width, view.life.is_some());
+    let (path, list_width, beside) = columns(width, view.holds());
     let mut drawn = Vec::new();
     if path > 0 {
         drawn.push(place_path(&mut sheet, graph, view, path));
@@ -302,6 +302,15 @@ fn row_of(
         Entry::Item(section, index) => (section, index),
     };
     let of = &list.sections[section];
+    if let Some(text) = of.text(index).filter(|text| text.sign.is_some()) {
+        code_row(sheet, text, (x, y, width));
+        if of.len() > 1 {
+            let number = (index + 1).to_string();
+            let x = x + width - 1 - number.len();
+            sheet.text(x, y, &number, number.len(), Paint::Number);
+        }
+        return;
+    }
     if let (SectionKind::Life(_), Some(text)) = (of.kind, of.text(index)) {
         let paint = if text.by_name {
             Paint::Aside
@@ -354,6 +363,19 @@ fn row_of(
         }
         (None, None) => return,
     };
+    let own_said = |id: &NodeId| of.said.get(id).filter(|_| of.texts.is_empty());
+    if let Some(said) = of.items.get(index).and_then(own_said) {
+        // the names in a column, what is said of them in the next one
+        let long = |id: &NodeId| cards::title(graph, *id).chars().count();
+        let names = of.items.iter().filter(|id| own_said(id).is_some());
+        let column = names.map(long).max().unwrap_or(0).min(room * 2 / 5);
+        let name = cards::cut(&title, column);
+        sheet.text(left, y, &name, column, paint);
+        let rest = room.saturating_sub(column + 2);
+        let said = cards::cut(said, rest);
+        sheet.text(left + column + 2, y, &said, rest, Paint::Text);
+        return;
+    }
     // the name, whole if it can be; what is said of it in what is left
     let name = cards::cut(&title, room);
     let written = sheet.text(left, y, &name, room, paint);
@@ -370,6 +392,29 @@ fn row_of(
     let length = said.chars().count();
     if length <= rest {
         sheet.text(left + room - length, y, &said, length, Paint::Text);
+    }
+}
+
+/// A line of code, after the sign that says whether it opens.
+fn code_row(sheet: &mut Sheet, text: &Text, (x, y, width): (usize, usize, usize)) {
+    let from = x + text.depth * 2;
+    let end = (x + width).saturating_sub(4);
+    let sign = text.sign.unwrap_or(' ');
+    if sign != ' ' {
+        sheet.put(from, y, sign, Paint::Marker);
+    }
+    let mut at = from + 2;
+    for (place, ch) in text.title.char_indices().take_while(|_| end > from) {
+        if at > end {
+            break;
+        }
+        let paint = text.paints.iter().find(|(span, _)| span.contains(&place));
+        sheet.put(at, y, ch, paint.map_or(Paint::Name, |(_, paint)| *paint));
+        at += 1;
+    }
+    if !text.line.is_empty() && at + 6 < end {
+        let line = cards::cut(&text.line, end + 1 - (at + 2));
+        sheet.text(at + 2, y, &line, line.chars().count(), Paint::Text);
     }
 }
 

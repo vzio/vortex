@@ -47,9 +47,15 @@ pub const PATH_WIDTH: usize = 16;
 pub const PATH_FROM: usize = 100;
 /// The list's width, at least and at most.
 pub const LIST_WIDTH: (usize, usize) = (28, 56);
+/// The width of a list of code, at most.
+const CODE_LIST_WIDTH: usize = 72;
 /// The code beside a list of sentences keeps this width, from this width of the screen on.
 pub const CODE_WIDTH: usize = 60;
 pub const WIDE_FROM: usize = 120;
+/// The widths of a list of code, on a screen that is too narrow for the one above, in percent.
+const CODE_LIST: usize = 58;
+/// The least width of the screen with the path beside a list of code and the code.
+pub const CODE_PATH_FROM: usize = 136;
 /// The least room for what the cursor is on: with less, the list has the whole width.
 pub const BESIDE_LEAST: usize = 32;
 
@@ -83,6 +89,12 @@ pub enum Paint {
     Aside,
     /// The name of an item that is on the Folio.
     Folio,
+    /// What decides in a line of code: `if`, `for`.
+    Word,
+    /// A way out of a function: `return`.
+    Exit,
+    /// The name of something that a page can be opened of.
+    Link,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,6 +161,28 @@ impl Sheet {
     }
 }
 
+/// What a function does, and how its callers are said.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Does {
+    /// The heading of its callers: `Called at 7 places`.
+    pub called: String,
+    /// They are one closed row, that says so much more.
+    pub closed: Option<String>,
+    /// When each caller gets here.
+    pub ways: Vec<(NodeId, String)>,
+    pub rows: Vec<Text>,
+}
+
+/// What a list holds: it says how much room it gets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Holds {
+    Names,
+    /// What is done with something, in a few words each.
+    Sentences,
+    /// Lines of code.
+    Code,
+}
+
 /// What to draw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexView {
@@ -186,6 +220,8 @@ pub struct IndexView {
     /// The list is that of a field of the focus: its name, and its sections but its life. (The
     /// graph has no node for one.)
     pub field: Option<(String, Vec<Section>)>,
+    /// What the focus, a function, does, in the place of its callees.
+    pub does: Option<Does>,
     /// What is said over the list: that a server is still being asked, that there is none.
     pub note: Option<String>,
     /// The cursor on a text: entry `1` of section `0` of the middle column (then `cursor` is
@@ -196,6 +232,15 @@ pub struct IndexView {
 }
 
 impl IndexView {
+    /// What its list holds.
+    pub fn holds(&self) -> Holds {
+        match (&self.does, &self.life) {
+            (Some(_), _) => Holds::Code,
+            (None, Some(_)) => Holds::Sentences,
+            (None, None) => Holds::Names,
+        }
+    }
+
     pub fn new(focus: NodeId, width: usize, height: usize) -> Self {
         Self {
             focus,
@@ -212,6 +257,7 @@ impl IndexView {
             texts: Vec::new(),
             life: None,
             field: None,
+            does: None,
             note: None,
             text_cursor: None,
             in_folios: Vec::new(),
@@ -344,17 +390,34 @@ pub fn digits(n: usize) -> usize {
 }
 
 /// The widths of the path (0: none), the list and the room beside (0: none) on a screen `width`
-/// wide. `wide`: the rows of the list are sentences.
-pub fn columns(width: usize, wide: bool) -> (usize, usize, usize) {
-    let path = if width >= PATH_FROM { PATH_WIDTH } else { 0 };
-    let list = match wide {
-        true if width >= WIDE_FROM => width - path - CODE_WIDTH,
-        true => width * 45 / 100,
-        false => width * 3 / 10,
+/// wide.
+pub fn columns(width: usize, holds: Holds) -> (usize, usize, usize) {
+    let path_from = match holds {
+        Holds::Code => CODE_PATH_FROM,
+        _ => PATH_FROM,
     };
-    let list = list.clamp(LIST_WIDTH.0, LIST_WIDTH.1);
+    let path = if width >= path_from { PATH_WIDTH } else { 0 };
+    let list = match holds {
+        Holds::Names => width * 3 / 10,
+        _ if width >= WIDE_FROM => width - path - CODE_WIDTH,
+        Holds::Sentences => width * 45 / 100,
+        Holds::Code => width * CODE_LIST / 100,
+    };
+    let (least, most) = LIST_WIDTH;
+    let most = match holds {
+        Holds::Code => CODE_LIST_WIDTH,
+        _ => most,
+    };
+    let list = list.clamp(least, most);
     match width.checked_sub(path + list) {
         Some(beside) if beside >= BESIDE_LEAST => (path, list, beside),
         _ => (0, width, 0),
     }
+}
+
+/// How wide the rows of a list of code are, without their signs, on a screen `width` wide.
+pub fn code_room(width: usize) -> usize {
+    let (_, list, _) = columns(width, Holds::Code);
+    // (the sign and a cell before them, their numbers after them)
+    list.saturating_sub(2 + 3)
 }

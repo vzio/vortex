@@ -79,6 +79,9 @@ impl Codex {
         if matches!(model.node(focus).kind, NodeKind::Member { callable: true }) {
             wants.related.push((focus, Relation::Named));
         }
+        if session.tells_steps(model, focus) {
+            self.step_wants(&mut wants);
+        }
         let under = |folder: NodeId| model.root.join(model.path(folder));
         let focus_path = under(focus);
         let mut files: Vec<(bool, PathBuf, NodeId)> = model

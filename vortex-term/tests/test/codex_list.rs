@@ -168,25 +168,21 @@ async fn inside_a_file_the_list_has_symbols_imports_and_importers_each_numbered_
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn inside_a_function_the_list_has_callers_and_callees() {
+async fn inside_a_function_the_list_has_callers_and_what_it_does() {
     let (_dir, root) = repo();
     let mut session = open_index(&root, "src/net/http.rs", "src/net/http.rs > get").await;
     // the file's symbols, numbered from 1
     let row = item_row(index(&session), 0, 0);
     assert!(row.ends_with(" 1"), "{row}");
     session.keys("l").await;
-    wait_until(&mut session, "callers and callees headings", |session| {
+    wait_until(&mut session, "the headings", |session| {
         let text = index(session).sheet.to_text();
-        text.contains("Callers") && text.contains("Callees")
+        text.contains("Callers") && text.contains("What it does")
     })
     .await;
     assert_eq!(
         kinds_listed(index(&session)),
-        [
-            SectionKind::Callers,
-            SectionKind::Named,
-            SectionKind::Callees
-        ]
+        [SectionKind::Callers, SectionKind::Named, SectionKind::Does]
     );
 }
 
@@ -403,6 +399,11 @@ fn incoming(fixture: &Fixture) -> usize {
     fixture.log().count("callHierarchy/incomingCalls")
 }
 
+/// The callers of a function, closed in one row.
+fn callers_told(app: &Application) -> bool {
+    sheet_of(app).contains("▸ Called at 2 places  by ")
+}
+
 fn callers_listed(app: &Application) -> bool {
     middle_has(app, SectionKind::Callers, 2)
 }
@@ -421,6 +422,8 @@ async fn enter_on_a_caller_and_on_a_callee_goes_to_that_function() {
         })
     })
     .await;
+    fixture.keys("l").await;
+    until(&mut fixture, "that target is called", callers_told).await;
     fixture.keys("l").await;
     until(&mut fixture, "the callers of target", callers_listed).await;
     assert_eq!(
@@ -447,29 +450,25 @@ async fn enter_on_a_caller_and_on_a_callee_goes_to_that_function() {
         place_of(&fixture.harness.app),
         Some(("src/util.rs > target".to_string(), caller.clone()))
     );
-    // the callees of a caller: into it, down to its callee, Enter
+    // the callees of a caller: into it, and `d` on the call
     fixture.keys("<ret>").await;
     until(&mut fixture, "at the caller again", |app| {
         place_of(app) == Some(("src/lib.rs".to_string(), caller.clone()))
     })
     .await;
     fixture.keys("l").await;
-    until(&mut fixture, "the callee listed", |app| {
-        middle_has(app, SectionKind::Callees, 1)
+    until(&mut fixture, "what the caller does", |app| {
+        sheet_of(app).contains("util::target()")
     })
     .await;
-    fixture.keys("j").await;
-    until(&mut fixture, "the cursor on the callee", |app| {
-        place_of(app).is_some_and(|(_, cursor)| cursor == "src/util.rs > target")
+    // (no server says where the call leads: its name does, and one function has it)
+    until(&mut fixture, "that the call opens", |app| {
+        sheet_of(app).contains("▹ util::target()")
     })
     .await;
-    fixture.keys("<ret>").await;
-    until(&mut fixture, "at target among its siblings", |app| {
-        place_of(app)
-            == Some((
-                "src/util.rs".to_string(),
-                "src/util.rs > target".to_string(),
-            ))
+    fixture.keys("d").await;
+    until(&mut fixture, "at target", |app| {
+        place_of(app).is_some_and(|(focus, _)| focus == "src/util.rs > target")
     })
     .await;
     fixture.finish().await;
@@ -502,11 +501,11 @@ async fn callers_are_asked_once_the_function_is_shown_and_not_again() {
     })
     .await;
     fixture.keys("l").await;
-    until(&mut fixture, "the callers of target", callers_listed).await;
+    until(&mut fixture, "the callers of target", callers_told).await;
     let asked = incoming(&fixture);
     assert!(asked >= 1, "{:#?}", fixture.requests());
     let text = sheet_of(&fixture.harness.app);
-    assert!(text.contains("Callers") && text.contains("first"), "{text}");
+    assert!(text.contains("first"), "{text}");
     // away and back: the answer is kept
     fixture.keys("hhkjll").await;
     until(&mut fixture, "inside target again", |app| {
@@ -514,7 +513,7 @@ async fn callers_are_asked_once_the_function_is_shown_and_not_again() {
     })
     .await;
     fixture.harness.pump_for(Duration::from_millis(600)).await;
-    assert!(callers_listed(&fixture.harness.app));
+    assert!(callers_told(&fixture.harness.app));
     assert_eq!(incoming(&fixture), asked, "{:#?}", fixture.requests());
     fixture.finish().await;
 }
@@ -538,7 +537,7 @@ async fn the_callers_section_says_loading_until_the_server_answers() {
     })
     .await;
     assert!(!callers_listed(&fixture.harness.app));
-    until(&mut fixture, "the caller listed", callers_listed).await;
+    until(&mut fixture, "the callers told", callers_told).await;
     let text = sheet_of(&fixture.harness.app);
     assert!(
         text.contains("first") && !text.contains("loading..."),

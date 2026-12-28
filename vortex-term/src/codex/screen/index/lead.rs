@@ -60,11 +60,15 @@ impl Codex {
         }
     }
 
-    /// `h`: back to where one came from, else up a level, the cursor on where it was.
+    /// `h`: folds what the cursor is in, where something was unfolded; then [`Self::back`].
     pub(super) fn out(&mut self, editor: &Editor) {
-        if self.close_part() {
-            return;
+        if !self.close_part() && !self.fold() {
+            self.back(editor);
         }
+    }
+
+    /// `Esc`: back to where one came from, else up a level, the cursor on where it was.
+    pub(super) fn back(&mut self, editor: &Editor) {
         if let Some(step) = self.trail.pop() {
             if step.to == self.place.focus {
                 self.go(step.from);
@@ -96,6 +100,10 @@ impl Codex {
             if !self.open_part() {
                 self.follow_row(editor);
             }
+            return;
+        }
+        if self.is_on_steps() {
+            self.unfold();
             return;
         }
         if self.text.is_some() {
@@ -140,6 +148,15 @@ impl Codex {
             let page = self.lead_row(editor, users);
             if page {
                 self.leads = Some(users);
+            }
+            return;
+        }
+        if self.is_on_steps() {
+            // (of what the row calls; of the page itself where it calls nothing)
+            if self.follow_step(editor) {
+                self.leads = users.then_some(true);
+            } else if users {
+                self.open_callers();
             }
             return;
         }

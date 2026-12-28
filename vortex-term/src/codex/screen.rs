@@ -202,6 +202,8 @@ pub struct Codex {
     named_open: Option<NodeId>,
     /// The pages of types, fields and variables.
     lives: index::Lives,
+    /// The pages of functions.
+    does: index::Doings,
     /// What the cursor is on, beside the list, and what stands over it.
     beside: beside::Beside,
     /// The changes that aren't committed, marked in the Index.
@@ -260,6 +262,7 @@ impl Codex {
             trail: Vec::new(),
             named_open: None,
             lives: Default::default(),
+            does: Default::default(),
             beside: beside::Beside::default(),
             marks: marks::Marks::default(),
             atlas_motion: animate::Motion::default(),
@@ -820,7 +823,7 @@ impl Codex {
     /// What the Folio's commands send from Codex: the cursor's node, and the focus when the
     /// cursor is on an entry of its Bibliography (the other end of the relation).
     pub fn folio_target(&self) -> (NodeId, Option<NodeId>) {
-        if self.is_on_life() {
+        if self.is_on_row() {
             return (self.place.cursor, Some(self.place.focus));
         }
         let relation = !self.expanded
@@ -966,7 +969,7 @@ impl Codex {
     /// The file or the folder under the cursor, on disk; the file of a symbol. None on what the
     /// repository doesn't hold.
     pub fn path(&self, editor: &Editor) -> Option<PathBuf> {
-        if self.text.is_some() && !self.is_on_life() {
+        if self.text.is_some() && !self.is_on_row() {
             // a Folio document, listed beside the folders and files
             return session::with(editor, |session| {
                 let docs = session.folio_docs.clone()?;
@@ -1084,9 +1087,9 @@ pub fn help(expanded: bool) -> KeyHelp {
                 ("j k", "down, up; also gg ge C-f C-b; Tab: next section"),
                 ("0-9", "the item with that number in its section"),
                 ("C-d C-u", "the code beside, down and up"),
-                ("l h", "into the item under the cursor; back"),
-                ("u", "who calls it, imports it, names it"),
-                ("d", "what it calls, imports, holds"),
+                ("l h", "into the item, or open a row; fold it, or back"),
+                ("z", "in a function: open all, or fold all"),
+                ("u d", "who calls, imports, names it; what it does, holds"),
                 ("Enter", "the editor there; an entry of a section: go to it"),
                 ("space E L", "the item in the file tree; the file's commits"),
                 ("Esc", "drop the number; back; out at the top"),

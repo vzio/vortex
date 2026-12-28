@@ -74,6 +74,16 @@ impl Codex {
             | SectionKind::Folios
             | SectionKind::Life(_)
             | SectionKind::Outline => return None,
+            SectionKind::Does => match session.steps_of(model, id) {
+                Some(told) => {
+                    let of = told.file.as_ref().zip(told.function);
+                    if of.is_some_and(|(file, at)| !file.functions[at].steps.is_empty()) {
+                        return None;
+                    }
+                    "nothing: its body is empty".to_string()
+                }
+                None => loading,
+            },
             SectionKind::Imports => {
                 if !answers(Ask::Definition) {
                     no_server("imports")
