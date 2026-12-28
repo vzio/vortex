@@ -25,23 +25,19 @@
 //!   their direction and drawn with orthogonal lines.
 
 pub mod block;
-pub mod cards;
 pub mod commits;
 pub mod cycles;
 pub mod folio;
-pub mod glide;
 pub mod graph;
 pub mod index;
-pub mod layout;
-pub mod navigate;
-pub mod render;
+pub mod map;
 pub mod sections;
 pub mod standing;
-pub mod zoom;
 
-pub use cards::{Card, Facts, Form, Placement};
 pub use graph::{Edge, EdgeKind, Graph, Kind, Node, NodeId, Offered, SymbolKind, Unasked};
-pub use layout::{layout, Layout, Point, Rect};
-pub use navigate::{describe, nearest, next_group, Direction};
-pub use render::{render, render_with, Canvas, Cell, Class, Drawing, View};
-pub use zoom::{Camera, Weights};
+pub use map::cards::{Card, Facts, Form, Placement};
+pub use map::layout::{layout, Layout, Point, Rect};
+pub use map::navigate::{describe, nearest, next_group, Direction};
+pub use map::render::{render, render_with, Canvas, Cell, Class, Drawing, View};
+pub use map::zoom::{Camera, Weights};
+pub use map::{cards, glide, layout, navigate, render, zoom};
