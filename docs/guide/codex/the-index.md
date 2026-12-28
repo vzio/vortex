@@ -51,10 +51,11 @@ Session  src/session.rs > Session  5 loc  2 fields
 | --- | --- |
 | `j`, `k` | Moves down or up the list, from one section into the next |
 | `tab` | Goes to the first item of the next section, and from the last section to the first |
-| `l` | Goes into the item under the cursor |
+| `l` | Goes into the item under the cursor. On a row of [a function](bibliography.md#what-a-function-does), opens it in place |
 | `u` | Shows who calls the item, imports it or refers to it |
-| `d` | Shows what the item calls, imports or holds |
-| `h` | Goes back to where you came from, else up a level |
+| `d` | Shows what the item does, calls, imports or holds |
+| `z` | On the page of a function, opens all of its branches and loops; again, folds everything |
+| `h` | Folds what is open on the row, else goes back to where you came from, else up a level |
 | `ret` | On a file or a symbol, opens it in the editor at its line. On a folder, goes into it. On an entry of a section, see [The Bibliography](bibliography.md#going-to-an-entry) |
 | `gg`, `ge` | The first item, the last |
 | `C-d`, `C-u` | Moves what is beside the list, half a page down or up. Without room for it, moves in the list |
@@ -62,7 +63,7 @@ Session  src/session.rs > Session  5 loc  2 fields
 | `0` to `9` | Goes to the item with that number in the section of the cursor |
 | `space E` | Shows the item under the cursor in the [file tree](../file-tree.md), where `V` opens Codex on an entry |
 | `space L` | Lists the commits that changed the file under the cursor, its [file history](../git/line-and-file-history.md). `esc` returns to Codex |
-| `esc` | Drops the digits typed so far and goes back to where the cursor was, else does as `h`, and at the top leaves Codex |
+| `esc` | Drops the digits typed so far and goes back to where the cursor was. Else goes back as `h` does, without folding anything, and at the top leaves Codex |
 
 The mouse wheel moves what it is over: what is beside, or the cursor in the list.
 
@@ -76,8 +77,10 @@ The [keys of all of Codex](README.md#keys-everywhere-in-codex) work here too.
 | The list | The folders and files of a folder, or the sections of a file, a type, a function or a field |
 | Beside the list | What the cursor is on |
 
-The path is shown on a screen at least 100 columns wide. A narrower screen has the list and what is
-beside it, and one narrower than 60 columns has only the list.
+The path is shown on a screen at least 100 columns wide, and on the page of a function
+[with steps](bibliography.md#what-a-function-does) at least 136, so that the steps have room. A
+narrower screen has the list and what is beside it, and one narrower than 60 columns has only the
+list.
 
 The first line names the item whose contents the list shows. While Codex is still reading, it says
 what, such as `rust-analyzer is still loading`, `reading the code, 1204 of 3170 files` or
@@ -125,6 +128,7 @@ off here too.
 | Package outside the repository, or a part of one | What Codex knows of it |
 | A row of the [life](bibliography.md#the-life-of-a-type) of a type or a field | The code at the place that the row is about, with its line marked |
 | A closed row of a life | What is in it, with the places. Beside Has, the declaration of the type |
+| A step of [a function](bibliography.md#what-a-function-does) | The code at its line |
 
 Constants and other definitions of one line are not shown beside a file, which says how many there
 are: `and 3 more of one line`. A file without definitions is shown as its text.
@@ -151,15 +155,15 @@ shown in their place.
 
 ## Going in and back
 
-`l` goes into a folder, a file, a type or a function. On a function, the list has its
-[callers and callees](bibliography.md), and on a type its
+`l` goes into a folder, a file, a type or a function. On a function, the list has its callers and
+[what it does](bibliography.md#what-a-function-does), and on a type its
 [life](bibliography.md#the-life-of-a-type).
 
 `u` and `d` go into the item under the cursor at one of its sections:
 
 | Item | `u` | `d` |
 | --- | --- | --- |
-| Function or method | Callers | Callees |
+| Function or method | [Callers](bibliography.md#its-callers), listed | [What it does](bibliography.md#its-steps); Callees in a language [without steps](bibliography.md#languages-with-steps) |
 | File | Imported by | Imports |
 | Type | [Kept in](bibliography.md#who-keeps-it) | Has |
 | Field or variable | [Set](bibliography.md#the-life-of-a-field) | Type definition |
@@ -170,12 +174,13 @@ where the part is missing, the cursor goes to the first part after its place. In
 lives](bibliography.md#languages), `u` on a type goes to References and `d` to Members, else to
 Callees, and `u` on a field goes to References.
 
-On a row of a life, `u` and `d` act on what the row names; on a closed row, on the page itself.
+On a row of a life, `u` and `d` act on what the row names; on a closed row, on the page itself. On a
+[step of a function](bibliography.md#keys-on-the-page-of-a-function), they act on what it calls.
 
-`h` first closes a part of a life that you opened. Otherwise it goes back from where `l`, `u`, `d`
-or `ret` on an entry led you, to the same place with the
-cursor where it was, and from what a search led to. Where Codex opened, there is nowhere to go back
-to, and `h` goes up a level.
+`h` first closes a part of a life that you opened, or folds a step of a function. Otherwise it goes
+back from where `l`, `u`, `d` or `ret` on an entry led you, to the same place with the cursor where
+it was, and from what a search led to. Where Codex opened, there is nowhere to go back to, and `h`
+goes up a level.
 
 ## Order and numbers
 

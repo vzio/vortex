@@ -3,7 +3,9 @@
 The Bibliography is what a file or a symbol uses and is used by, as sections of numbered entries in
 the list of the [Index](the-index.md). Every entry is one `ret` away from being the item you look at.
 In [most languages](#languages), the sections of a type and of a field tell its
-[life](#the-life-of-a-type): where one is made, what keeps it and what changes it.
+[life](#the-life-of-a-type): where one is made, what keeps it and what changes it. In
+[most languages](#languages-with-steps), the page of a function tells [what it
+does](#what-a-function-does), and who calls it and when.
 
 With the cursor on `write`, the only function of `plain.rs`, the list has these sections, and the
 function is beside it:
@@ -32,7 +34,8 @@ write  src/render/plain.rs > write  5 loc  fn(text: &str, codes: (&str, &str))
 | Other file, such as Markdown or JSON | Changes with |
 | Type | [Its life](#the-life-of-a-type), Implementations (of an interface), Definition, Type definition |
 | Field, or variable or constant of a module | [Its life](#the-life-of-a-field), Definition, Type definition |
-| Function or method | Callers, Callees, Implementations (of a method of an interface), Definition, Type definition, References |
+| Function or method, in a language [with steps](#languages-with-steps) | [Callers](#its-callers), [What it does](#its-steps), Implementations (of a method of an interface), Definition, Type definition, References |
+| Function or method, in another language | Callers, Callees, Implementations (of a method of an interface), Definition, Type definition, References |
 | Type, in a language [without lives](#languages) | Members, Callers, Callees, Implementations (of an interface), Definition, Type definition, References |
 | Field or constant, in a language without lives | Definition, Type definition, References |
 | Package outside the repository | Imported by, Used, Available |
@@ -50,7 +53,9 @@ number of its entries, such as `Imports  3`. `tab` goes to the next section, and
 | Imports, Imported by | Files of the repository |
 | Dependencies | [Packages outside the repository](#dependencies) that the file imports, with the number of places in the file |
 | Changes with | [Files that change in the same commits](#files-that-change-together) |
-| Callers, Callees | The functions that call it, and those that it calls |
+| Callers | The functions that call it, and in a function [with steps](#its-callers) when each does |
+| Callees | The functions that it calls |
+| What it does | [Its steps](#its-steps), in the order of the code |
 | Implementations | What implements the interface or the method |
 | Definition, Type definition | Where it is defined, only when that is elsewhere, as with a type alias |
 | References | The functions, types or files that refer to it |
@@ -67,6 +72,130 @@ other, directly or through others.
 An entry of References is the innermost function or type around the reference, listed once:
 `line 42`, or `3 times, from line 42`. The heading counts the references, and says `loading...`
 while more arrive.
+
+## What a function does
+
+In a [language with steps](#languages-with-steps), the page of a function or a method says who calls
+it, and then what it does, step by step, in the order of the code. A step is quoted from the code
+and never put into other words: what the function calls, what it changes, where it decides and where
+it leaves. With the cursor on `main`:
+
+```text
+src/main.rs > main
+ Callers  none found                                         1  //! Reads who to greet and greets them.
+                                                             2
+ What it does                                                3  mod args;
+▸ let args = args::parse()                               1   4  mod render;
+▸ let mut session = session::Session::new(args.name)     2   5  mod session;
+▸ for _ in 0..args.times → session.greet()               3   6
+▹ #[cfg(feature = "loud")] → session.greet()             4   7  fn main() {
+                                                             8▌     let args = args::parse();
+ References  none found                                      9      let mut session = session::Session:
+                                                                      :new(args.name);
+                                                            10      for _ in 0..args.times {
+                                                            11          session.greet();
+                                                            12      }
+                                                            13      #[cfg(feature = "loud" 2 more: C-d
+src/main.rs:8
+ NOR  codex greeter                                                                    index, function
+```
+
+Beside the list is the code, at the line of the row. Without a language server, a line over the rows
+says `by name only: ` and why.
+
+### Its callers
+
+The callers are one closed row on top, such as
+`▸ Called at 2 places  +22 in tests  by pool_stream, pool_unwatched`. `l` on it, or `u` on a row
+that calls nothing of the repository, lists them under the heading `Called at 2 places`. While the
+server is still loading, the row says `so far`. Calls found only [by name](#calls-by-name) stay a
+row of their own under it, and a function without callers says `Callers  none found`.
+
+A caller says when it calls, with the nearest condition first, such as
+`if peer.is_ready(), for peer in pool.peers()`. Beside the list is the code at the call.
+
+| A caller says | The call runs |
+| --- | --- |
+| `if peer.is_ready(), for peer in pool.peers()` | When these hold, the nearest first |
+| `unless limit == 0` | Unless this holds, when something before the call would have left the function |
+| `unless left at line 13` | Unless something before the call has left, as it may at that line |
+| `maybe` | Only under a further condition, such as on the right side of `&&` |
+| `later: …` | In a function that is handed on: when it runs is not known. `later: go` and `later: defer` are of those statements |
+| Where the caller lives | Always: nothing decides it |
+| `2 ways: if async; …` | From two places of the same caller, each under other conditions. The first is said, and the code beside marks both |
+
+### Its steps
+
+A row that begins with a sign can be opened.
+
+| Sign | Meaning |
+| --- | --- |
+| `▸` | Closed: there is more in it |
+| `▾` | Open: its steps are the rows under it, further in |
+| `▹` | Closed, and what it leads to is known by name only: there is no server, or it says nothing of the call |
+| `→` | What a closed row leads to, or the value that a function or a branch is worth. Calls into the repository come first, then ways out and what can fail, then changes, then the rest |
+| `+7` | Seven more steps are in the row than it names |
+| `maybe`, `later:` | As for [a caller](#its-callers) |
+| `can fail` | Something in the row can end the function by failing: `?` in Rust, `try` in Swift and Zig |
+| `…` | Text is left out |
+
+Every `if`, `for`, `while`, `match`, `return`, `break`, assignment and call of the source has a row
+or is counted in one. Words that no step stands for, as in code that a macro takes apart, are said,
+such as ``not read: `if` in line 12``. When nearly all of a function is in one closed row, such as a
+loop, the page begins with that row open.
+
+`l` opens a row in place. A branch or a loop shows its steps. A row that calls something of the
+repository shows the steps of what is called, and a row with several calls lists them, each to be
+opened. Where several functions of the repository may be meant by name, they are listed with
+`by name: ` and each one's file and line. Here `message` has been opened in `greet`:
+
+```text
+src/session.rs > Session > greet
+▸ Called at 1 place  by main                                16
+ +1 by name, unconfirmed                                 1  17      /// Writes one greeting and counts
+                                                                      it.
+ What it does                                               18      pub fn greet(&mut self) {
+  self.greeted += 1                                      1  19          self.greeted += 1;
+▾ let text = message(&self.name, self.greeted)           2  20▌         let text = message(&self.name,
+  ▸ match count  2 cases → maybe format!  +1             3    ▌           self.greeted);
+▸ plain::write(&text, style(Style::Plain))               4  21          plain::write(&text, style(Style
+                                                                          ::Plain));
+ References  1                                              22      }
+ main                           .../src/main.rs, line 11 1  23  }
+                                                            24
+                                                            25  /// The words of the greeting number `
+                                                                  count`.
+                                                            26  fn message(name: &str, count: usize) ->
+                                                                   String {                6 more: C-d
+src/session.rs:20
+ NOR  codex greeter                                                                    index, function
+```
+
+A server is asked only for the page that is open: who calls the function, and where each of its
+calls leads. Opening a call asks for that call.
+
+### Keys on the page of a function
+
+| Key | What it does |
+| --- | --- |
+| `l` | Opens the row in place. On the closed row of the callers, lists them |
+| `h` | Folds the row that the cursor is on or in. When nothing is open, goes back |
+| `z` | Opens every branch and loop on the page, but no further call; pressed again, folds everything |
+| `d` | Goes to the page of what the row calls |
+| `u` | Shows who calls what the row calls. On a row that calls nothing of the repository, lists the callers of this function |
+| `ret` | Opens the editor at the line of a step |
+| `esc` | Goes back, whatever is open |
+| `f`, `b`, `a`, `space E`, `space L` | Act on what the row calls, else on the function of the page |
+
+What is open stays open when you come back to the page.
+
+### Languages with steps
+
+A function has steps in Rust, Go, TypeScript, TSX, JavaScript, JSX, Python, Java, Kotlin, C#, C,
+C++, Zig, Swift and PHP: the languages with a [steps query](../../reference/queries/steps.md). The
+page has the sections Callers and Callees instead in another language, such as Ruby, where a call
+without arguments looks like a variable, or Lua. So does a function that the grammar cannot read,
+such as one with a syntax error or with macros that take C apart.
 
 ## The life of a type
 
@@ -255,56 +384,54 @@ So there are two kinds of entry, and only one is confirmed:
 
 | Where | What it means |
 | --- | --- |
-| Under `Callers` | The language server says that this calls the function |
+| Among the callers | The language server says that this calls the function |
 | Under `+1 by name, unconfirmed` | Something of this name is called here. It may be this function, or another of the same name |
 
-The second kind is one row until you open it:
+The second kind is one row under the callers until you open it:
 
 ```text
 src/session.rs > Session > greet
- greeter         Callers  1                    Something called greet is called here too.
-  src/           main       .../src/main.rs 1  rust-analyzer doesn't say what it is: it may be this
-   session.rs    +1 by name, unconfirmed    1  one, or another with the same name.
-    Session
-    greet        Callees  3                    src/main.rs:14
-                 message .../src/session.rs 1
-                 style  .../render/style.rs 2
-                 write  .../render/plain.rs 3
+▸ Called at 1 place  by main                                Something called greet is called here too.
+ +1 by name, unconfirmed                                 1  rust-analyzer doesn't say what it is: it
+                                                            may be this one, or another with the same
+ What it does                                               name.
+  self.greeted += 1                                      1
+▸ let text = message(&self.name, self.greeted)           2  src/main.rs:14
+▸ plain::write(&text, style(Style::Plain))               3
 
-                 References  1
-                 main  .../main.rs, line 11 1
+ References  1
+ main                           .../src/main.rs, line 11 1
 
- NOR  codex greeter                                                                 index, function
+ NOR  codex greeter                                                                    index, function
 ```
 
 `l` or `ret` on the row lists the entries under it, and beside the list each is shown at its call:
 
 ```text
 src/session.rs > Session > greet
- greeter         Callers  1                     7  fn main() {
-  src/           main       .../src/main.rs 1   8      let args = args::parse();
-   session.rs                                   9      let mut session = session::Session::new(args.
-    Session      +1 by name, unconfirmed                 name);
-    greet        main  .../main.rs, line 14 1  10      for _ in 0..args.times {
-                                               11          session.greet();
-                 Callees  3                    12      }
-                 message .../src/session.rs 1  13      #[cfg(feature = "loud")]
-                 style  .../render/style.rs 2  14▌     session.greet();
-                 write  .../render/plain.rs 3  15  }
-
-                 References  1
-                 main  .../main.rs, line 11 1
+▸ Called at 1 place  by main                                 7  fn main() {
+                                                             8      let args = args::parse();
+ +1 by name, unconfirmed  1                                  9      let mut session = session::Session:
+ main                           .../src/main.rs, line 14 1            :new(args.name);
+                                                            10      for _ in 0..args.times {
+ What it does                                               11          session.greet();
+  self.greeted += 1                                      1  12      }
+▸ let text = message(&self.name, self.greeted)           2  13      #[cfg(feature = "loud")]
+▸ plain::write(&text, style(Style::Plain))               3  14▌     session.greet();
+                                                            15  }
+ References  1
+ main                           .../src/main.rs, line 11 1
 
 main  src/main.rs > main  9 loc  2 callees  fn()
- NOR  codex greeter                                                                 index, function
+ NOR  codex greeter                                                                    index, function
 ```
 
 While the server is loading, the row says `not checked yet`. Without a language server, nothing is
 confirmed, and the places are listed at once under `By name`. They are left out where the server
 tells of the function's references, which are the same places.
 
-`Callers` without an entry says `none found`, or `none confirmed` when there are calls that may be of
-this function:
+A function whose callers have no entry says `Callers  none found`, or `none confirmed` when there
+are calls that may be of this function:
 
 - `none confirmed`: there are places by name.
 - `none confirmed (2 call a namesake)`: the server says that the calls with this name are of another
@@ -314,7 +441,9 @@ this function:
 What can still be missing:
 
 - A call that is not written with the function's name, such as one through a variable that holds the
-  function, or under another name that it was imported as.
+  function. A file that gives the function another name with `as`, as in
+  `use l4::connect as l4_connect`, is searched for that name too; one that renames it in another way
+  is not.
 - When more than 40 places are left unaccounted for, the name is too common to say anything about this
   function, and none of them is shown.
 - Files larger than 2 MiB, and files of a language whose [tags
@@ -327,6 +456,7 @@ What can still be missing:
 | Entry | What `ret` does |
 | --- | --- |
 | An import, caller, callee, implementation or definition, a file that changes with this one, or an entry found by name | Goes to it in Codex, among its neighbours |
+| A step of [a function](#what-a-function-does) | Opens the editor at its line |
 | A reference | Opens the editor at the first reference in that entry |
 | A dependency | Goes into the package, as `l` does |
 | A used part of a package | Shows its documentation in a popup |
@@ -338,7 +468,8 @@ What can still be missing:
 On a row of a life, `l` goes to what the row names, and `u` and `d` go on from there as they [do in
 the list](the-index.md#going-in-and-back).
 
-`h` goes back to where you were, and `ga` to the last place in Codex.
+`h` goes back to where you were, unless there is something
+[to fold](#keys-on-the-page-of-a-function), and `ga` to the last place in Codex.
 
 The code beside the list shows a caller, a reference or an importer at the call, the reference or the
 import, so most entries need no `ret` to be read.
@@ -428,6 +559,12 @@ Implementations and References are left out altogether when no running server an
 - The sections are as complete as the answers of the language server, but for the [calls by
   name](#calls-by-name). See [Where the facts come
   from](facts.md#what-the-language-server-does-not-know).
+- The condition of a step or a caller is quoted, not evaluated. Steps follow the text of a function,
+  not its values: what the owner of a callback does with it is not known, and the row says `later:`.
+- The grammar misreads a `for` without braces whose body is on the next line in Kotlin, and
+  `if let x = try await f(y) {` in Swift. Such a function has its callees, or says `not read`.
+- Code in the arguments of a macro of Rust is read only as calls. Default values of parameters are
+  not steps, and what a label of `goto` groups is not nested under it.
 - Available lists what the server completes after the package's name in a file that imports it. A
   package whose modules are imported by strings of their own, such as the standard library of Go,
   lists only the modules that the repository imports, and says `only the imported`.
