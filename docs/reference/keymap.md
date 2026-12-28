@@ -793,6 +793,6 @@ there. They are listed on its page:
 | Worktrees | [Worktrees](../guide/git/worktrees.md) |
 | Terminals | [Terminals](../guide/terminals.md) |
 | The debug panel | [The debug panel](../guide/debugging/panel.md) |
-| Codex: the Index and the Atlas | [Codex](../guide/codex/README.md) |
+| Codex: the Index | [Codex](../guide/codex/README.md) |
 | The Archive | [The Archive](../guide/codex/archive.md) |
 | A Folio | [Folios](../guide/codex/folios.md) |

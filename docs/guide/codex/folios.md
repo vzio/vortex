@@ -91,7 +91,7 @@ What imports or calls is on the left, and what it uses on the right. Cards keep 
 you add others. A page that is larger than the window scrolls, with `> N more` and the like at the
 edges.
 
-Items that are on the Folio are bold in the Index and the Atlas.
+Items that are on the Folio are bold in the Index.
 
 A card says `not in the code now` when Codex does not find its symbol, for example after you deleted
 it. It stays, dimmed, until the symbol is back or you remove it. A card says `loading...` while Codex

@@ -207,7 +207,7 @@ pub struct Session {
     pub folio_docs: Option<std::sync::Arc<crate::folios::scan::Documents>>,
 }
 
-/// Who wants something asked: the Index (or the Atlas) of a Codex screen, the Folio, or
+/// Who wants something asked: the Index of a Codex screen, the Folio, or
 /// `:folio-repin` for a document's diagrams.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {

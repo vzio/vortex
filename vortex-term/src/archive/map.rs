@@ -1,5 +1,5 @@
-//! The map at a commit: the Atlas's layout, cards and painter over the paths there ever were,
-//! with the ones that aren't there at the commit absent.
+//! The map at a commit: the layout, cards and painter of `vortex_codex_layout::map` over the paths
+//! there ever were, with the ones that aren't there at the commit absent.
 //!
 //! - **Files too small for a card are dots**: a repository that grows is seen to, however far
 //!   out the map is.
