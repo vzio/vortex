@@ -82,6 +82,9 @@ impl Codex {
                 .patch(Style::default().add_modifier(Modifier::BOLD)),
             Paint::Aside => theme.codex_aside(),
             Paint::Folio => theme.codex_folio(),
+            Paint::Word => theme.get("keyword.control"),
+            Paint::Exit => theme.get("keyword.control.return"),
+            Paint::Link => theme.get("function"),
         }
     }
 

@@ -39,6 +39,7 @@ use super::gather::{life::Told, Gather, Job, Message, Plan};
 
 mod aside;
 pub mod available;
+pub mod does;
 pub mod early;
 mod history;
 pub mod lives;
@@ -186,6 +187,8 @@ pub struct Session {
     /// The lives told of types, fields and variables, the one told last at the end.
     lives: Vec<(Of, Told)>,
     twins: lives::Twins,
+    /// What functions do, as it was told.
+    steps: does::Known,
     /// Counts the times the screens must say again what they want: the task started again,
     /// or a screen's wants were dropped.
     pub restarts: u64,
@@ -441,6 +444,7 @@ impl Session {
             wants: [None, None, None],
             lives: Vec::new(),
             twins: Default::default(),
+            steps: Default::default(),
             restarts: 0,
             folio: None,
             folio_docs: None,
@@ -518,6 +522,7 @@ impl Session {
             sender: self.sender.clone(),
             folders: Default::default(),
             files: Default::default(),
+            steps: Default::default(),
         };
         let handle = tokio::spawn(gather.run(receiver));
         self.done.clear();
@@ -557,6 +562,7 @@ impl Session {
         if plan.jobs.iter().any(|job| matches!(job, Job::Life { .. })) {
             plan.twins = self.twins();
         }
+        self.plan_steps(editor, &merged, &mut plan);
         self.send_plan(plan);
     }
 
@@ -705,6 +711,7 @@ impl Session {
                     0
                 };
                 model.invalidate(path, Why::Edited { lines });
+                self.steps.forget(path);
                 self.dirty_nodes = true;
                 self.recount = true;
             }
@@ -748,6 +755,7 @@ impl Session {
                             continue;
                         }
                         model.invalidate(&path, why);
+                        self.steps.forget(&path);
                         if let (Some(file), Some(stamp)) = (model.file(&path), stamp) {
                             model.set_stamp(file, stamp);
                         }
@@ -794,9 +802,13 @@ impl Session {
                     let Some(model) = &mut self.model else {
                         continue;
                     };
+                    let is_callers = matches!(update, vortex_codex::model::Update::Callers { .. });
                     match model.apply(update) {
                         Changed::Nodes => self.dirty_nodes = true,
                         Changed::Edges => self.dirty_edges = true,
+                        // (the files that they are in have to be read before the map changes, and
+                        // the names compared)
+                        Changed::Nothing if is_callers => self.planned += 1,
                         Changed::Nothing => {}
                     }
                 }
@@ -806,6 +818,25 @@ impl Session {
                     at,
                     told,
                 } => self.told(&file, generation, at, told),
+                Message::Does {
+                    file,
+                    generation,
+                    at,
+                    told,
+                } => self.told_steps((file, at), generation, told),
+                Message::Opened {
+                    file,
+                    generation,
+                    at,
+                    to: functions,
+                    more,
+                } => self.told_opened((file, at), generation, does::To { functions, more }),
+                Message::Ways {
+                    file,
+                    at,
+                    sites,
+                    ways,
+                } => self.told_ways((file, at), sites, ways),
                 // one of an earlier round is to be done again
                 Message::Done(_, round) if round != self.plan.round => {}
                 Message::Done(job, _) => {
@@ -1116,7 +1147,10 @@ impl Session {
                 Job::Callers { .. }
                 | Job::Related { .. }
                 | Job::Named { .. }
-                | Job::Life { .. } => 2,
+                | Job::Life { .. }
+                | Job::Does { .. }
+                | Job::Opens { .. }
+                | Job::Ways { .. } => 2,
                 // counted over the whole repository: the plan holds only the next few
                 Job::Imports { .. } => continue,
             };

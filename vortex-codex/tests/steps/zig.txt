@@ -1,0 +1,216 @@
+== ledger/book.zig
+const std = @import("std");
+
+pub const Book = struct {
+    entries: std.ArrayList(Entry),
+    balance: i64 = 0,
+    sealed: bool,
+
+    pub fn load(alloc: std.mem.Allocator, path: []const u8) !Book {
+        var file = try std.fs.cwd().openFile(path, .{});
+        defer file.close();
+        var list = std.ArrayList(Entry).init(alloc);
+        errdefer list.deinit();
+        const text = file.readToEndAlloc(alloc, 1 << 20) catch |err| switch (err) {
+            error.FileTooBig => return error.BookTooLong,
+            else => return err,
+        };
+        defer alloc.free(text);
+        var lines = std.mem.splitScalar(u8, text, '\n');
+        while (lines.next()) |line| {
+            if (line.len == 0) continue;
+            const entry = parse(line) orelse return error.BadLine;
+            try list.append(entry);
+        }
+        const book: Book = .{ .entries = list, .sealed = false };
+        return book;
+    }
+
+    pub fn post(self: *Book, entry: Entry) PostError!void {
+        if (self.sealed) {
+            return error.Sealed;
+        } else if (entry.amount == 0 and entry.note == null) {
+            return;
+        }
+        const sign: i64 = if (entry.kind == .debit) -1 else 1;
+        self.balance += sign * entry.amount;
+        self.entries.append(entry) catch unreachable;
+    }
+
+    pub fn total(self: Book, account: u32) i64 {
+        var sum: i64 = 0;
+        for (self.entries.items, 0..) |entry, i| {
+            if (entry.account != account) continue;
+            switch (entry.kind) {
+                .debit => sum -= entry.amount,
+                .credit, .refund => sum += entry.amount,
+                .transfer => |to| {
+                    audit(i, to);
+                },
+                else => unreachable,
+            }
+        }
+        return sum;
+    }
+
+    pub fn reconcile(self: *Book, other: *const Book) bool {
+        var i: usize = 0;
+        const limit = @min(self.entries.items.len, other.entries.items.len);
+        const found = outer: while (i < limit) : (i += 1) {
+            const mine = self.entries.items[i];
+            for (other.entries.items) |theirs| {
+                if (mine.id == theirs.id) break :outer true;
+            }
+        } else false;
+        if (other.lock()) |guard| {
+            defer guard.release();
+            self.sealed = found;
+        } else |err| {
+            std.log.warn("no lock: {}", .{err});
+        }
+        comptime {
+            @compileLog("reconcile");
+        }
+        return found;
+    }
+};
+
+fn parse(line: []const u8) ?Entry {
+    const Field = struct { at: usize, len: usize };
+    var fields: [3]Field = undefined;
+    const count = split(line, &fields);
+    if (count < 3) return null;
+    return Entry.fromFields(line, fields[0..count]);
+}
+
+test "posting to a sealed book fails" {
+    var book = Book{ .entries = undefined, .sealed = true };
+    try std.testing.expectError(error.Sealed, book.post(.{}));
+}
+
+fn width(book: *const Book, wanted: ?u32) u32 {
+    const asked = asked: {
+        const value = wanted orelse break :asked 80;
+        if (value == 0) break :asked 80;
+        break :asked value;
+    };
+    book.fit(asked);
+    return asked;
+}
+
+--- load
+  9   var file = try std.fs.cwd().openFile(path, .{})
+ 10   defer file.close()
+ 11   var list = std.ArrayList(Entry).init(alloc)
+ 12   errdefer list.deinit()
+ 13 ▸ const text = file.readToEndAlloc(…) catch…  +3
+ 17   defer alloc.free(text)
+ 18   var lines = std.mem.splitScalar(u8, text, '\n')
+ 19 ▸ while (lines.next()) |line| → maybe continue  +5
+ 24   const book: Book = .{ .entries = list, .sealed = false }
+ 25   return book
+
+--- load open
+  9   var file = try std.fs.cwd().openFile(path, .{})
+ 10   defer file.close()
+ 11   var list = std.ArrayList(Entry).init(alloc)
+ 12   errdefer list.deinit()
+ 13 ▾ const text = file.readToEndAlloc(…) catch…
+ 13   ▾ file.readToEndAlloc(alloc, 1 << 20) catch |err|
+ 13     ▾ switch err  2 cases
+ 14         error.FileTooBig → return error.BookTooLong
+ 15         else → return err
+ 17   defer alloc.free(text)
+ 18   var lines = std.mem.splitScalar(u8, text, '\n')
+ 19 ▾ while (lines.next()) |line|
+ 20     if line.len == 0 → continue
+ 21   ▸ const entry = parse(line) orelse return error.BadLine
+ 22     try list.append(entry)
+ 24   const book: Book = .{ .entries = list, .sealed = false }
+ 25   return book
+
+--- load way to try list.append
+unless left at line 14
+in while (lines.next()) |line|
+not line.len == 0
+unless left at line 21
+
+--- post
+ 29   if self.sealed → return error.Sealed
+ 31   else if entry.amount == 0 and entry.note == null → return
+ 34   const sign: i64 = if (entry.kind == .debit) -1 else 1
+ 35   self.balance += sign * entry.amount
+ 36   self.entries.append(entry) catch → unreachable
+
+--- post way to self.balance +=
+not self.sealed
+not entry.amount == 0 and entry.note == null
+
+--- total
+ 40   var sum: i64 = 0
+ 41 ▾ for (self.entries.items, 0..) |entry, i|
+ 42     if entry.account != account → continue
+ 43   ▾ switch entry.kind  4 cases
+ 44       .debit → sum -= entry.amount
+ 45       .credit, .refund → sum += entry.amount
+ 46       .transfer → audit(i, to)
+ 49       else → unreachable
+ 52   return sum
+
+--- total open
+ 40   var sum: i64 = 0
+ 41 ▾ for (self.entries.items, 0..) |entry, i|
+ 42     if entry.account != account → continue
+ 43   ▾ switch entry.kind  4 cases
+ 44       .debit → sum -= entry.amount
+ 45       .credit, .refund → sum += entry.amount
+ 46       .transfer → audit(i, to)
+ 49       else → unreachable
+ 52   return sum
+
+--- total way to audit(
+in for (self.entries.items, 0..) |entry, i|
+not entry.account != account
+in switch (entry.kind): .transfer
+
+--- reconcile
+ 56   var i: usize = 0
+ 57   const limit = @min(self.entries.items.len, …)
+ 58 ▸ const found = outer: while (…) : (…) … el…  +6
+ 64 ▸ if (other.lock()) |guard| → self.sealed = found  +2
+ 67   else |err| → std.log.warn("no lock: {}", .{err})
+ 71   @compileLog("reconcile")
+ 73   return found
+
+--- reconcile open
+ 56   var i: usize = 0
+ 57   const limit = @min(self.entries.items.len, …)
+ 58 ▾ const found = outer: while (…) : (…) … el…
+ 58   ▾ outer: while (i < limit) : (i += 1)
+ 59       const mine = self.entries.items[i]
+ 60     ▾ for (other.entries.items) |theirs|
+ 61         if mine.id == theirs.id → break :outer true
+ 63     else → false
+ 64 ▾ if (other.lock()) |guard|
+ 65     defer guard.release()
+ 66     self.sealed = found
+ 67   else |err| → std.log.warn("no lock: {}", .{err})
+ 71   @compileLog("reconcile")
+ 73   return found
+
+--- parse
+ 78   const Field = struct { at: usize, len: usize }
+ 79   var fields: [3]Field = undefined
+ 80   const count = split(line, &fields)
+ 81   if count < 3 → return null
+ 82   return Entry.fromFields(line, fields[0..count])
+
+--- width
+ 91 ▾ const asked = asked: {…}
+ 92     const value = wanted orelse break :asked 80
+ 93     if value == 0 → break :asked 80
+ 94     break :asked value
+ 96   book.fit(asked)
+ 97   return asked
+
+--- width way to book.fit

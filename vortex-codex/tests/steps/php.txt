@@ -1,0 +1,180 @@
+== Billing/Ledger.php
+<?php
+
+namespace Billing;
+
+require_once __DIR__ . '/money.php';
+
+final class Ledger
+{
+    public function __construct(private Store $store, private int $limit = 100)
+    {
+        $this->entries = $store->load();
+    }
+
+    public function charge(Account $account, int $cents): Receipt
+    {
+        if ($cents <= 0) {
+            throw new InvalidAmount($cents);
+        } elseif ($account->closed() || $account->frozen) {
+            return Receipt::refused($account);
+        }
+        $rate = $account->rate ?? $this->defaultRate();
+        $label = $account->name ?: 'unnamed';
+        $fee = $cents > $this->limit ? $this->feeFor($cents) : 0;
+        $account?->owner?->notify($label);
+        static $seen = [];
+        $seen[] = $account->id;
+        return new Receipt($account, $cents + $fee * $rate);
+    }
+
+    public function settle(array $batch): int
+    {
+        $total = 0;
+        foreach ($batch as $id => $item) {
+            if ($item === null) {
+                continue;
+            }
+            switch ($item->kind) {
+                case 'skip':
+                    break;
+                case 'refund':
+                    $total -= $item->cents;
+                    break;
+                case 'fee':
+                    $this->audit($id);
+                case 'sale':
+                    $total += $item->cents;
+                    break;
+                default:
+                    throw new UnknownKind($item->kind);
+            }
+        }
+        for ($i = 0; $i < 3 && !$this->store->save($total); $i++) {
+            usleep(100);
+        }
+        do {
+            $pending = $this->store->flush();
+        } while ($pending > 0);
+        while ($line = $this->store->next()):
+            echo $line;
+        endwhile;
+        return $total;
+    }
+
+    public function export(string $path): void
+    {
+        $handle = fopen($path, 'w') or die('cannot open');
+        try {
+            fwrite($handle, $this->header());
+            foreach ($this->rows() as $row) {
+                yield $row;
+            }
+        } catch (IoError | DiskFull $e) {
+            $this->log->error($e);
+            throw new ExportFailed($path, previous: $e);
+        } finally {
+            fclose($handle);
+        }
+        usort($this->entries, fn ($a, $b) => $a->at <=> $b->at);
+        $total = function (array $rows) use ($path) {
+            return array_sum($rows);
+        };
+        $mode = match ($this->store->mode()) {
+            'fast', 'eager' => $this->warm(),
+            'slow' => 2,
+            default => exit(1),
+        };
+        unset($this->entries[$mode]);
+    }
+}
+
+--- __construct
+ 11   $this->entries = $store->load()
+
+--- charge
+ 16   if $cents <= 0 → throw new InvalidAmount($cents)
+ 18 ▸ elseif $account->closed() || $account->fr… → return …  +1
+ 21   $rate = $account->rate ?? $this->defaultRate()
+ 22   $label = $account->name ?: 'unnamed'
+ 23   $fee = $cents > $this->limit ? $this->feeFor($cents) : 0
+ 24   $account?->owner?->notify($label)
+ 25   $seen = []
+ 26   $seen[] = $account->id
+ 27   return new Receipt($account, $cents + $fee * $rate)
+
+--- charge open
+ 16   if $cents <= 0 → throw new InvalidAmount($cents)
+ 18 ▾ elseif $account->closed() || $account->frozen
+ 19     return Receipt::refused($account)
+ 21   $rate = $account->rate ?? $this->defaultRate()
+ 22   $label = $account->name ?: 'unnamed'
+ 23   $fee = $cents > $this->limit ? $this->feeFor($cents) : 0
+ 24   $account?->owner?->notify($label)
+ 25   $seen = []
+ 26   $seen[] = $account->id
+ 27   return new Receipt($account, $cents + $fee * $rate)
+
+--- charge way to Receipt::refused
+not $cents <= 0
+if $account->closed() || $account->frozen
+
+--- settle
+ 32   $total = 0
+ 33 ▸ foreach $batch as $id => $item → maybe continue  +10
+ 52 ▸ for $i = 0; $i < 3 && !$this->store->save… → usleep  +1
+ 55   do … while $pending > 0 → $pending = $this->store->flush()
+ 58   while $line = $this->store->next() → echo $line
+ 61   return $total
+
+--- settle open
+ 32   $total = 0
+ 33 ▾ foreach $batch as $id => $item
+ 34     if $item === null → continue
+ 37   ▾ switch $item->kind  5 cases
+ 38       case 'skip' → break
+ 40       case 'refund' → $total -= $item->cents, break
+ 43       case 'fee' → $this->audit($id)
+ 45       case 'sale' → $total += $item->cents, break
+ 48       default → throw new UnknownKind($item->kind)
+ 52 ▾ for $i = 0; $i < 3 && !$this->store->save($total); $i++
+ 53     usleep(100)
+ 55   do … while $pending > 0 → $pending = $this->store->flush()
+ 58   while $line = $this->store->next() → echo $line
+ 61   return $total
+
+--- settle way to $this->audit
+in foreach ($batch as $id => $item)
+not $item === null
+in switch ($item->kind): case 'fee'
+
+--- export
+ 66   $handle = fopen($path, 'w') or die('cannot open')
+ 67 ▸ try → fwrite, $this->header, maybe yield $row  +2
+ 72 ▸ catch IoError | DiskFull $e → throw …  +2
+ 75   finally → fclose($handle)
+ 78   usort($this->entries, fn ($a, $b) => $a->at <=> $b->at)
+ 79 ▸ $total = function (…) use ($path) → later: return …  +1
+ 82 ▸ $mode = match (…) { …, } → maybe $this->warm, maybe 2  +2
+ 87   unset($this->entries[$mode])
+
+--- export open
+ 66   $handle = fopen($path, 'w') or die('cannot open')
+ 67 ▾ try
+ 68     fwrite($handle, $this->header())
+ 69     foreach $this->rows() as $row → yield $row
+ 72 ▾ catch IoError | DiskFull $e
+ 73     $this->log->error($e)
+ 74     throw new ExportFailed($path, previous: $e)
+ 75   finally → fclose($handle)
+ 78   usort($this->entries, fn ($a, $b) => $a->at <=> $b->at)
+ 79 ▾ $total = function (array $rows) use ($path)
+ 80     return array_sum($rows)
+ 82 ▾ $mode = match (…) { …, }
+ 83     'fast', 'eager' → $this->warm()
+ 84     'slow' → 2
+ 85     default → exit(1)
+ 87   unset($this->entries[$mode])
+
+--- export way to new ExportFailed
+in catch (IoError | DiskFull $e)

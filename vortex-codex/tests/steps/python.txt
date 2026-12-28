@@ -1,0 +1,218 @@
+== library/importer.py
+from pathlib import Path
+
+SUPPORTED = {".jpg", ".png"}
+
+
+class Importer:
+    def __init__(self, store, log):
+        self.store = store
+        self.log = log
+        self.counts: dict[str, int] = {}
+        self.pending, self.failed = [], []
+
+    async def run(self, folder, *, dry_run=False):
+        """Takes in every photo under `folder` that isn't there yet."""
+        class Found(NamedTuple):
+            path: Path
+            size: int
+
+        seen = set()
+        async with self.store.lock(), open(folder / ".import", "w") as journal:
+            async for path in walk(folder):
+                if path.suffix not in SUPPORTED:
+                    continue
+                elif (digest := checksum(path)) in seen:
+                    self.counts["twice"] = self.counts.get("twice", 0) + 1
+                    continue
+                elif not dry_run and self.store.full():
+                    break
+                else:
+                    seen.add(digest)
+                try:
+                    photo = await self.read(path)
+                except (OSError, ValueError) as error:
+                    self.failed.append(path)
+                    raise ImportFailed(f"cannot read {path}") from error
+                except KeyError:
+                    pass
+                else:
+                    journal.write(photo.name or path.name)
+                finally:
+                    self.counts["read"] += 1
+                self.pending += [photo]
+            else:
+                self.log.info("walked all of %s", folder)
+        return await self.flush(dry_run)
+
+    async def flush(self, dry_run):
+        names = [p.name.lower() for p in self.pending if p.is_new()]
+        sizes = {p.name: measure(p) for p in self.pending}
+        total = sum(sizes[name] for name in names)
+        for tag in {tag for p in self.pending for tag in p.tags}:
+            self.store.tag(tag)
+
+        def order(photo):
+            return photo.taken, photo.name
+
+        newest = lambda photo: -photo.taken.timestamp()
+        self.pending.sort(key=order)
+        self.pending.sort(key=lambda photo: newest(photo))
+        while self.pending and not dry_run:
+            self.store.add(self.pending.pop(0))
+        del self.pending[:]
+        return total
+
+    async def read(self, path):
+        for reader in self.readers(path):
+            match reader.probe(path):
+                case None:
+                    continue
+                case ("raw", depth) if depth > 8:
+                    return await reader.develop(path, depth)
+                case {"kind": "jpg" | "png" as kind}:
+                    return reader.load(path, kind)
+                case found:
+                    raise ValueError(found)
+        return None
+
+    def readers(self, path):
+        assert path.exists(), path
+        with self.store.guard:
+            yield from self.store.plugins
+        for plugin in load_plugins():
+            yield plugin.reader()
+
+    def limit(self, asked):
+        found = self.store.limit() if asked is None else asked
+        self.counts["limit"]: int
+        return found
+
+--- __init__
+  8   self.store = store
+  9   self.log = log
+ 10   self.counts = {}
+ 11   self.pending, self.failed = [], []
+
+--- run
+ 19   seen = set()
+ 20 ▾ async with self.store.lock(), open(…) as journal
+ 21   ▾ async for path in walk(folder)
+ 22       if path.suffix not in SUPPORTED → continue
+ 24     ▸ elif (digest := checksum(…)) in seen → continue  +2
+ 27       elif not dry_run and self.store.full() → break
+ 29       else → seen.add(digest)
+ 31     ▸ try → photo = await self.read(path)
+ 33     ▸ except (OSError, ValueError) as error → raise …  +2
+ 36       except KeyError → pass
+ 38       else → journal.write(photo.name or path.name)
+ 40       finally → self.counts["read"] += 1
+ 42       self.pending += [photo]
+ 43     else → self.log.info("walked all of %s", folder)
+ 45 ▸ return await self.flush(dry_run)
+
+--- run open
+ 19   seen = set()
+ 20 ▾ async with self.store.lock(), open(…) as journal
+ 21   ▾ async for path in walk(folder)
+ 22       if path.suffix not in SUPPORTED → continue
+ 24     ▾ elif (digest := checksum(path)) in seen
+ 25         self.counts["twice"] = self.counts.get(…) + 1
+ 26         continue
+ 27       elif not dry_run and self.store.full() → break
+ 29       else → seen.add(digest)
+ 31     ▸ try → photo = await self.read(path)
+ 33     ▾ except (OSError, ValueError) as error
+ 34         self.failed.append(path)
+ 35         raise ImportFailed(f"cannot read {path}") from error
+ 36       except KeyError → pass
+ 38       else → journal.write(photo.name or path.name)
+ 40       finally → self.counts["read"] += 1
+ 42       self.pending += [photo]
+ 43     else → self.log.info("walked all of %s", folder)
+ 45 ▸ return await self.flush(dry_run)
+
+--- flush
+ 48 ▸ names = […] → maybe p.name.lower  +1
+ 49   sizes = {p.name: measure(p) for p in self.pending}
+ 50   total = sum(sizes[name] for name in names)
+ 51 ▸ for tag in {…} → self.store.tag
+ 54   def order(photo): → later: return photo.taken, photo.name
+ 57   newest = lambda photo: → later: -photo.taken.timestamp()
+ 58   self.pending.sort(key=order)
+ 59 ▸ self.pending.sort(key=lambda photo: newest(photo))
+ 60 ▸ while self.pending and not dry_run → self.store.add  +1
+ 62   del self.pending[:]
+ 63   return total
+
+--- flush open
+ 48 ▾ names = […]
+ 48   ▾ [ … for p in self.pending if p.is_new()
+ 48       p.name.lower()
+ 48       p.is_new()
+ 49   sizes = {p.name: measure(p) for p in self.pending}
+ 50   total = sum(sizes[name] for name in names)
+ 51 ▾ for tag in {tag for p in self.pending for tag in p.tags}
+ 52     self.store.tag(tag)
+ 54   def order(photo): → later: return photo.taken, photo.name
+ 57   newest = lambda photo: → later: -photo.taken.timestamp()
+ 58   self.pending.sort(key=order)
+ 59 ▾ self.pending.sort(key=lambda photo: newest(photo))
+ 59   ▸ key: lambda photo: → later: newest(photo)
+ 60 ▾ while self.pending and not dry_run
+ 61     self.store.add(self.pending.pop(0))
+ 62   del self.pending[:]
+ 63   return total
+
+--- read
+ 66 ▾ for reader in self.readers(path)
+ 66   ▸ self.readers(path)
+ 67   ▾ match reader.probe(path)  4 cases
+ 68       case None → continue
+ 70     ▸ case ("raw", depth) if depth > 8 → return …  +1
+ 72     ▸ case {"kind": "jpg" | "png" as kind} → return …  +1
+ 74       case found → raise ValueError(found)
+ 76   return None
+
+--- read open
+ 66 ▾ for reader in self.readers(path)
+ 66   ▸ self.readers(path)
+ 67   ▾ match reader.probe(path)  4 cases
+ 68       case None → continue
+ 70     ▾ case ("raw", depth) if depth > 8
+ 71         return await reader.develop(path, depth)
+ 72     ▾ case {"kind": "jpg" | "png" as kind}
+ 73         return reader.load(path, kind)
+ 74       case found → raise ValueError(found)
+ 76   return None
+
+--- readers
+ 79   assert path.exists(), path
+ 80   with self.store.guard → yield from self.store.plugins
+ 82   for plugin in load_plugins() → yield plugin.reader()
+
+--- order
+ 55   return photo.taken, photo.name
+
+--- run way to self.read
+in async for path in walk(folder)
+not path.suffix not in SUPPORTED
+not (digest := checksum(path)) in seen
+not not dry_run and self.store.full()
+
+--- run way to break
+in async for path in walk(folder)
+not path.suffix not in SUPPORTED
+not (digest := checksum(path)) in seen
+if not dry_run and self.store.full()
+
+--- read way to reader.develop
+in for reader in self.readers(path)
+in match reader.probe(path): case ("raw", depth) if depth > 8
+
+--- limit
+ 86 ▸ found = self.store.limit() if asked is None else asked
+ 88   return found
+
+--- limit way to self.store.limit
+if asked is None

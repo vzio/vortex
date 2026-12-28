@@ -26,6 +26,12 @@ pub struct Wants {
     pub imports: Vec<NodeId>,
     /// The relations of symbols the Bibliography shows (the focus's and the cursor's).
     pub related: Vec<(NodeId, Relation)>,
+    /// The function whose steps are shown.
+    pub does: Vec<NodeId>,
+    /// The calls that were opened in its steps.
+    pub opens: Vec<super::does::Call>,
+    /// The function whose callers say when they call it.
+    pub ways: Vec<NodeId>,
 }
 
 impl Wants {
@@ -44,6 +50,9 @@ impl Wants {
         join(&mut self.callers, other.callers);
         join(&mut self.imports, other.imports);
         join(&mut self.related, other.related);
+        join(&mut self.does, other.does);
+        join(&mut self.opens, other.opens);
+        join(&mut self.ways, other.ways);
     }
 
     /// What it asks of a language server: of what, and the request.
@@ -416,7 +425,7 @@ fn look_in(
 }
 
 /// The name in what a server calls a function: `(*Server).Run` is `Run`, `run(int)` is `run`.
-fn bare(name: &str) -> &str {
+pub(super) fn bare(name: &str) -> &str {
     let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
     let end = match name.rfind(").") {
         Some(at) => &name[at + 2..],

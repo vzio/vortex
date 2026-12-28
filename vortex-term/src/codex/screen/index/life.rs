@@ -151,6 +151,7 @@ fn text_of(line: &Line, short: bool) -> Text {
         title: line.name.clone(),
         line: said,
         by_name: line.by_name,
+        ..Text::default()
     }
 }
 
@@ -216,6 +217,7 @@ impl Lives {
                     title: spot.file.name_at(spot.at).to_string(),
                     line: format!("by name only: {}", spot.file.line_at(spot.at)),
                     by_name: true,
+                    ..Text::default()
                 });
                 let mut section = Section::of_texts(SectionKind::Life(part), texts.collect());
                 section.title = Some(format!("With this name, unknown to {server}"));
@@ -448,7 +450,11 @@ impl Codex {
         let Some(to) = to else {
             return false;
         };
-        let (path, at) = (to.file.path.clone(), to.file.place(to.at));
+        self.go_to_place(editor, to.file.path.clone(), to.file.place(to.at))
+    }
+
+    /// To the page of what is defined at `at` of `path`. Returns whether it is another one.
+    pub(super) fn go_to_place(&mut self, editor: &Editor, path: PathBuf, at: (u32, u32)) -> bool {
         let found = session::with(editor, |session| {
             let (model, map) = (session.model.as_ref()?, session.map.as_ref()?);
             let file = model.file(&path)?;
@@ -513,7 +519,7 @@ impl Codex {
 
     /// The node that the row under the cursor names, for the keys that take one: the Folio's, the
     /// Archive's. A row that names nothing of its own is about the page's.
-    pub(in crate::codex::screen) fn row_node(&self, model: &Model) -> Option<NodeId> {
+    pub(super) fn life_node(&self, model: &Model) -> Option<NodeId> {
         let (drawn, _) = self.lives.on(self.text)?;
         let to = self.lives.line(self.text).and_then(|line| line.to.as_ref());
         let node = to.and_then(|to| {

@@ -13,6 +13,8 @@
 //!   and **References**, grouped by file.
 //! - A **type**: its members, then the callers and callees of its methods from outside it, and
 //!   the same as a function from Implementations on.
+//! - A function whose language tells its steps has what it does ([`SectionKind::Does`]) in the place
+//!   of its callees.
 //! - A field or a constant: Definition, Type definition and References.
 //! - A type, a field or a variable whose language tells what is done with it: its life
 //!   ([`LifePart`]) in the place of its members, its calls and its references.
@@ -29,7 +31,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::cards::Facts;
 use crate::graph::{EdgeKind, Graph, Kind, NodeId, SymbolKind};
-use crate::index::{items_of, sort};
+use crate::index::{items_of, sort, Paint};
 
 /// What a section lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -51,6 +53,9 @@ pub enum SectionKind {
     /// what: by the name alone. One row until it is opened ([`crate::index::IndexView::named`]).
     Named,
     Callees,
+    /// What a function does, step by step: [`Text`]s given by the screen, in the place of the callees
+    /// ([`crate::index::IndexView::does`]).
+    Does,
     /// The types (or methods) implementing a trait or an interface (or one of its methods).
     Implementations,
     Definition,
@@ -158,6 +163,7 @@ impl SectionKind {
             SectionKind::Callers => "Callers",
             SectionKind::Named => "By name",
             SectionKind::Callees => "Callees",
+            SectionKind::Does => "What it does",
             SectionKind::Implementations => "Implementations",
             SectionKind::Definition => "Definition",
             SectionKind::TypeDefinition => "Type definition",
@@ -182,6 +188,7 @@ impl SectionKind {
                 | SectionKind::Available
                 | SectionKind::Folios
                 | SectionKind::Outline
+                | SectionKind::Does
                 | SectionKind::Life(_)
         )
     }
@@ -211,6 +218,7 @@ impl SectionKind {
             SectionKind::Callers => "callers",
             SectionKind::Named => "places",
             SectionKind::Callees => "callees",
+            SectionKind::Does => "rows",
             SectionKind::Implementations => "implementations",
             SectionKind::Definition => "definitions",
             SectionKind::TypeDefinition => "definitions",
@@ -240,6 +248,8 @@ pub struct Section {
     pub items: Vec<NodeId>,
     /// What an entry says after its name: `12 sites`, `7 of 12 commits`, `(cycle dependency)`.
     pub labels: HashMap<NodeId, String>,
+    /// What is said of an item in the place of where it lives: when a caller calls.
+    pub said: HashMap<NodeId, String>,
     /// What its heading counts when it isn't its entries (References: the places, not the
     /// symbols they are in).
     pub total: Option<usize>,
@@ -254,13 +264,19 @@ pub struct Section {
 
 /// An entry that isn't a node of the graph: a Folio document (`Auth flow`, `2 diagrams · 3
 /// snippets`), a line of its outline.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Text {
     pub title: String,
     /// What it says under its title (or after it, as a block); may be empty.
     pub line: String,
     /// It is known by its name only.
     pub by_name: bool,
+    /// The parts of its title that aren't painted as the rest.
+    pub paints: Vec<(std::ops::Range<usize>, Paint)>,
+    /// What stands before it, at the edge: that it opens (`▸`), that it is open.
+    pub sign: Option<char>,
+    /// The levels of rows that it is in.
+    pub depth: usize,
 }
 
 impl Text {
@@ -268,7 +284,7 @@ impl Text {
         Self {
             title: title.into(),
             line: line.into(),
-            by_name: false,
+            ..Self::default()
         }
     }
 }
@@ -279,6 +295,7 @@ impl Section {
             kind,
             items,
             labels: HashMap::new(),
+            said: HashMap::new(),
             total: None,
             texts: Vec::new(),
             title: None,
@@ -499,7 +516,7 @@ pub fn section(graph: &Graph, facts: &Facts, id: NodeId, kind: SectionKind) -> S
         SectionKind::Named => references(graph, facts, id, kind, EdgeKind::Named),
         SectionKind::Used => counted(graph, facts, kind, used(graph, facts, id), "place"),
         // given by the screen
-        SectionKind::Folios | SectionKind::Outline | SectionKind::Life(_) => {
+        SectionKind::Folios | SectionKind::Outline | SectionKind::Does | SectionKind::Life(_) => {
             Section::new(kind, Vec::new())
         }
     }

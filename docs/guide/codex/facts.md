@@ -10,7 +10,9 @@ Nothing is generated or guessed. This page says what comes from where, and what 
 | Folders, files, sizes, lines of code | The disk. Files that git ignores are left out | The same |
 | Types and functions of a file | The language server | The [tags query](../../reference/queries/tags.md) of the language |
 | Imports, importers, dependencies | The query finds the imports, and the server resolves them | Only the number of imports |
-| Callers, callees | The language server | None |
+| Callers, and the callees of a language without steps | The language server | None |
+| [What a function does](bibliography.md#what-a-function-does) | Tree-sitter and the [steps query](../../reference/queries/steps.md), over the file of the function and, for when they call it, those of its callers | The same |
+| Where a call of a step leads | The language server | By name |
 | [Calls by name](bibliography.md#calls-by-name) | The tags query finds where the name is called, and the server is asked about the places that it did not report | The places by name alone |
 | What is beside the list: code, comments and the words of folders and files | The disk, the open buffers and tree-sitter | The same |
 | References, implementations, definitions | The language server | None |
@@ -58,6 +60,7 @@ Codex has found is kept in memory until you quit, so opening it again is immedia
 | Reading the folders and files | When Codex first opens, and again for what has changed |
 | Resolving imports | In the background, for the whole repository, the files nearest the cursor first |
 | Symbols, callers, callees, references, lives | For the page that is open: the file, the type, the function or the field whose contents the list shows. Moving the cursor asks for nothing |
+| What a function does | For the page that is open: who calls it, and where each of its calls leads. Opening a call asks for that call |
 | What is beside the list | For the item under the cursor, in the background |
 | What a package offers | When its section is on the screen, one level at a time |
 | Reading the git history | When the Index first draws |
@@ -94,6 +97,9 @@ files.
 - Without a language server there are no importers, callers or references, and the order of the
   Index uses lines of code and the number of imports. The life of a type or a field is found by
   names.
+- What a function does is read from its text: a condition is quoted, not evaluated, and values are
+  not followed. The [Bibliography](bibliography.md#limitations) lists what is read wrong or not at
+  all.
 - `typescript-language-server` finds only a part of the calls, and can take half a minute for a
   large file.
 - A card in the Atlas lists the public functions of a file. In a language whose queries do not say

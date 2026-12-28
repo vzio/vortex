@@ -199,11 +199,11 @@ fn the_cursor_waits_for_a_life_that_is_not_told_yet() {
 
 #[test]
 fn the_path_the_list_and_the_room_beside_share_the_width() {
-    assert_eq!(columns(200, false), (16, 56, 128));
-    assert_eq!(columns(120, false), (16, 36, 68));
-    assert_eq!(columns(80, false), (0, 28, 52));
+    assert_eq!(columns(200, Holds::Names), (16, 56, 128));
+    assert_eq!(columns(120, Holds::Names), (16, 36, 68));
+    assert_eq!(columns(80, Holds::Names), (0, 28, 52));
     // with little room, the list has it all
-    assert_eq!(columns(50, false), (0, 50, 0));
+    assert_eq!(columns(50, Holds::Names), (0, 50, 0));
     let graph = files(4);
     let drawn = draw(&graph, "src", 120, 20);
     assert_eq!(drawn.beside, Some(Rect::new(52, 0, 68, 20)));
@@ -514,4 +514,89 @@ fn references_from_what_stands_aside_come_after_the_others() {
         .iter()
         .filter(|s| s.kind == SectionKind::References);
     assert_eq!(references.next().unwrap().items, [code, test]);
+}
+
+/// `run`, that `main` calls, on a page that says what it does; its callers closed or not.
+fn doing(closed: bool, width: usize) -> (Graph, Index) {
+    let mut graph = files(1);
+    let file = graph.find("src/f000.rs").unwrap();
+    let main = graph.symbol(file, Kind::Member, "main", 9);
+    let run = graph.symbol(file, Kind::Member, "run", 9);
+    graph.set_callable(main, true);
+    graph.set_callable(run, true);
+    graph.edge_at(main, run, EdgeKind::Calls, 4, 1);
+    let row = |sign, depth, title: &str, line: &str| Text {
+        sign: Some(sign),
+        depth,
+        paints: vec![(0..2, Paint::Word)],
+        ..Text::new(title, line)
+    };
+    let mut view = IndexView::new(run, width, 24);
+    view.does = Some(Does {
+        called: "Called at 1 place".into(),
+        closed: closed.then(|| "by main".to_string()),
+        ways: match closed {
+            true => Vec::new(),
+            false => vec![(main, "if ready, for each of them that is there".into())],
+        },
+        rows: vec![
+            row('▾', 0, "if peer.is_new()", ""),
+            row(' ', 1, "peer.greet()", ""),
+            row('▸', 0, "if last", "→ close  +2"),
+        ],
+    });
+    let drawn = index(&graph, &Facts::new(&graph), &view);
+    (graph, drawn)
+}
+
+#[test]
+fn a_function_says_what_it_does_under_the_row_of_its_callers() {
+    let (_, drawn) = doing(true, 120);
+    let text = drawn.sheet.to_text();
+    let rows: Vec<&str> = text.lines().map(|row| row.trim_end()).collect();
+    let at = |text: &str| rows.iter().position(|row| row.contains(text)).unwrap();
+    assert!(rows[at("Called at")].starts_with("▸ Called at 1 place  by main"));
+    let does = at("What it does");
+    assert!(at("Called at") < does, "{text}");
+    assert!(rows[does + 1].starts_with("▾ if peer.is_new()"), "{text}");
+    assert!(rows[does + 2].starts_with("    peer.greet()"), "{text}");
+    assert!(
+        rows[does + 3].starts_with("▸ if last  → close  +2"),
+        "{text}"
+    );
+    assert!(!text.contains("Callees"), "{text}");
+    // what decides is told apart, and so is what opens
+    let paint = |x: usize, y: usize| drawn.sheet.get(x, y).paint;
+    assert_eq!(paint(2, does + 1), Paint::Word);
+    assert_eq!(paint(0, does + 1), Paint::Marker);
+    assert_eq!(paint(8, does + 2), Paint::Name);
+}
+
+#[test]
+fn a_caller_says_when_it_calls_and_not_where_it_lives() {
+    let (_, drawn) = doing(false, 120);
+    let text = drawn.sheet.to_text();
+    assert!(text.contains(" Called at 1 place"), "{text}");
+    assert!(
+        text.contains(" main()  if ready, for each of them that is there"),
+        "{text}"
+    );
+    // cut off where there is less room, and it shows
+    let (_, drawn) = doing(false, 80);
+    let text = drawn.sheet.to_text();
+    assert!(
+        text.contains(" main()  if ready, for each of them"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_list_of_code_gets_its_room_and_leaves_some_to_the_code_beside() {
+    assert_eq!(columns(120, Holds::Code).0, 0);
+    let (path, list, beside) = columns(120, Holds::Code);
+    assert!(list >= 56 && beside >= 59, "{path} {list} {beside}");
+    let (_, list, beside) = columns(80, Holds::Code);
+    assert!(list >= 44 && beside >= 30, "{list} {beside}");
+    assert!(columns(160, Holds::Code).0 > 0);
+    assert_eq!(code_room(120), columns(120, Holds::Code).1 - 5);
 }

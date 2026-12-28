@@ -83,6 +83,17 @@ impl Model {
         files
     }
 
+    /// The functions (or the files) that are known to call `id`, but itself.
+    pub fn callers_of(&self, id: NodeId) -> Vec<NodeId> {
+        let edges = self.edges.iter();
+        let edges = edges.filter(|edge| edge.kind == EdgeKind::Calls && edge.to == id);
+        let mut callers: Vec<NodeId> = edges.map(|edge| edge.from).collect();
+        callers.sort();
+        callers.dedup();
+        callers.retain(|&caller| caller != id && !self.node(caller).gone);
+        callers
+    }
+
     /// Whether something is known to call `id`.
     pub fn is_called(&self, id: NodeId) -> bool {
         let mut edges = self.edges.iter();

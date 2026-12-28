@@ -1,0 +1,200 @@
+== library/catalog.cpp
+#include "catalog.h"
+
+#define CATALOG_LIMIT 512
+
+namespace library {
+
+class Catalog : public Store {
+ public:
+  Catalog(Index &index, std::size_t limit)
+      : Store(index), limit_{limit}, books_(), dirty_(false) {
+    reload();
+  }
+
+  ~Catalog() override {
+    if (dirty_) save();
+    delete cache_;
+  }
+
+  std::optional<Book> find(const Isbn &isbn) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto &[key, book] : books_) {
+      if (key == isbn) return book;
+    }
+    return std::nullopt;
+  }
+
+  bool full() const noexcept { return books_.size() >= limit_ || closed_; }
+
+ private:
+  Cache *cache_ = nullptr;
+};
+
+void Catalog::add(Book book) try {
+  if (full()) {
+    throw CatalogFull("no room for " + book.title);
+  } else if (auto it = books_.find(book.isbn); it != books_.end()) {
+    it->second.copies += book.copies;
+    return;
+  }
+  auto shelf = book.fiction ? Shelf::fiction : shelf_for(book);
+  books_.emplace(book.isbn, std::move(book));
+  dirty_ = true;
+  notify(shelf, [this](const Listener &l) { l.added(*this); });
+} catch (const std::bad_alloc &e) {
+  log(e.what());
+  throw;
+} catch (...) {
+  dirty_ = false;
+}
+
+int Catalog::remove_lost(std::vector<Isbn> lost) {
+  int removed = 0;
+  auto drop = [&](const Isbn &isbn) {
+    if (books_.erase(isbn) > 0) ++removed;
+  };
+  std::sort(lost.begin(), lost.end(),
+            [](const Isbn &a, const Isbn &b) { return a < b; });
+  auto seen = [] { return Clock::now(); }();
+  for (auto i = 0u; i < lost.size() and not closed_; ++i) {
+    switch (state_of(lost[i])) {
+      case State::Lost: {
+        drop(lost[i]);
+        break;
+      }
+      case State::Lent:
+        remind(lost[i], seen);
+        [[fallthrough]];
+      default:
+        continue;
+    }
+  }
+#ifdef LIBRARY_AUDIT
+  audit(removed);
+#else
+  (void)seen;
+#endif
+  return removed;
+}
+
+Task<Receipt> Catalog::checkout(Isbn isbn, Member &member) {
+  if constexpr (kOffline) co_return Receipt{};
+  auto book = find(isbn);
+  if (!book || !member.may_borrow()) co_return Receipt::refused();
+  do {
+    co_await ledger_.lend(*book, member);
+  } while (ledger_.busy());
+  auto *receipt = new Receipt(*book, member);
+  co_yield *receipt;
+  delete receipt;
+}
+
+}  // namespace library
+
+--- Catalog
+ 10   Store(index)
+ 10   limit_{limit}
+ 10   books_()
+ 10   dirty_(false)
+ 11   reload()
+
+--- ~Catalog
+ 15   if dirty_ → save()
+ 16   delete cache_
+
+--- find
+ 20   std::lock_guard<std::mutex> lock(mutex_)
+ 21 ▸ for const auto &[key, book] : books_ → maybe return …  +1
+ 24   return std::nullopt
+
+--- find way to return book
+in for (const auto &[key, book] : books_)
+if key == isbn
+
+--- full
+ 27   return books_.size() >= limit_ || closed_
+
+--- add
+ 33 ▾ try
+ 34   ▸ if full() → throw CatalogFull(…)
+ 36   ▸ else if auto it = books_.find(…); it !=… → return  +2
+ 40     auto shelf = book.fiction ? Shelf::fiction : shelf_for(…
+ 41     books_.emplace(book.isbn, std::move(book))
+ 42     dirty_ = true
+ 43     notify(shelf, [this](…) { l.added(*this); })
+ 44   catch const std::bad_alloc &e → log(e.what()), throw
+ 47   catch ... → dirty_ = false
+
+--- add open
+ 33 ▾ try
+ 34   ▾ if full()
+ 34     ▸ full()
+ 35       throw CatalogFull("no room for " + book.title)
+ 36   ▾ else if auto it = books_.find(…); it != books_.end()
+ 36     ▸ auto it = books_.find(book.isbn)
+ 37       it->second.copies += book.copies
+ 38       return
+ 40     auto shelf = book.fiction ? Shelf::fiction : shelf_for(…
+ 41     books_.emplace(book.isbn, std::move(book))
+ 42     dirty_ = true
+ 43     notify(shelf, [this](…) { l.added(*this); })
+ 44   catch const std::bad_alloc &e → log(e.what()), throw
+ 47   catch ... → dirty_ = false
+
+--- add way to books_.emplace
+not full()
+not auto it = books_.find(book.isbn); it != books_.end()
+
+--- remove_lost
+ 52   int removed = 0
+ 53 ▸ auto drop = [&](const Isbn &isbn)  +3
+ 56 ▸ std::sort(lost.begin(), lost.end(), …) → later: return …  +1
+ 58   auto seen = [] …() → return Clock::now()
+ 59 ▸ for auto i = 0u; i < lost.size() and not… → maybe drop  +7
+ 72   #ifdef LIBRARY_AUDIT → audit(removed)
+ 74   #else
+ 77   return removed
+
+--- remove_lost open
+ 52   int removed = 0
+ 53 ▾ auto drop = [&](const Isbn &isbn)
+ 54     if books_.erase(isbn) > 0 → ++removed
+ 56 ▾ std::sort(lost.begin(), lost.end(), …)
+ 57     [](const Isbn &a, const Isbn &b) → later: return a < b
+ 58   auto seen = [] …() → return Clock::now()
+ 59 ▾ for auto i = 0u; i < lost.size() and not closed_; ++i
+ 60   ▾ switch state_of(lost[i])  3 cases
+ 61     ▸ case State::Lost → drop(lost[i]), break
+ 65     ▾ case State::Lent
+ 66         remind(lost[i], seen)
+ 67         [[fallthrough]]
+ 68       default → continue
+ 72   #ifdef LIBRARY_AUDIT → audit(removed)
+ 74   #else
+ 77   return removed
+
+--- remove_lost way to drop(
+in for (auto i = 0u; i < lost.size() and not closed_; ++i)
+in switch (state_of(lost[i])): case State::Lost
+
+--- checkout
+ 81   if constexpr (kOffline) → co_return Receipt{}
+ 82 ▸ auto book = find(isbn)
+ 83 ▸ if !book || !member.may_borrow() → co_return …  +1
+ 84 ▸ do … while ledger_.busy() → ledger_.lend  +1
+ 87   auto *receipt = new Receipt(*book, member)
+ 88   co_yield *receipt
+ 89   delete receipt
+
+--- checkout open
+ 81   if constexpr (kOffline) → co_return Receipt{}
+ 82 ▸ auto book = find(isbn)
+ 83 ▾ if !book || !member.may_borrow()
+ 83     co_return Receipt::refused()
+ 84 ▾ do … while ledger_.busy()
+ 85     co_await ledger_.lend(*book, member)
+ 86     ledger_.busy()
+ 87   auto *receipt = new Receipt(*book, member)
+ 88   co_yield *receipt
+ 89   delete receipt

@@ -122,9 +122,9 @@ async fn codex_starts_the_server_of_a_language_no_buffer_has_and_its_sections_fi
             .any(|client| client.name() == "fake" && client.is_initialized())
     })
     .await;
-    // the server answers the calls: run's Calls section lists first
+    // the server answers the calls: what run does leads to first
     until_fixture(&mut fixture, "the calls answered", |fixture| {
-        fixture.log().count("callHierarchy/outgoingCalls") > 0 && screen_says(fixture, "first")
+        fixture.log().count("callHierarchy/incomingCalls") > 0 && screen_says(fixture, "first")
     })
     .await;
     assert!(!screen_says(&fixture, "no rust server"));

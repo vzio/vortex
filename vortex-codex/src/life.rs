@@ -26,6 +26,7 @@ mod whose;
 mod written;
 
 pub use known::{Answer, Ask, Known, Spot};
+pub(crate) use marks::units;
 pub use marks::File;
 pub use of_type::of_type;
 pub use of_value::of_value;

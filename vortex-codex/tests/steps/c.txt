@@ -1,0 +1,231 @@
+== spool/queue.c
+#include "queue.h"
+
+#define SPOOL_MAX 64
+
+struct queue {
+    struct job *head;
+    struct job *tail;
+    int length;
+    int closing;
+    pthread_mutex_t lock;
+    const struct queue_ops *ops;
+};
+
+static int next_id;
+
+static struct job *job_new(const char *name, int priority)
+{
+    struct job *job = calloc(1, sizeof(*job));
+    if (!job)
+        return NULL;
+    job->id = ++next_id;
+    job->priority = priority > 9 ? 9 : priority;
+    job->name = strdup(name ?: "unnamed");
+    return job;
+}
+
+int queue_push(struct queue *q, const char *name, int priority)
+{
+    struct job *job;
+    int err = 0;
+
+    pthread_mutex_lock(&q->lock);
+    if (q->closing) {
+        err = -ESHUTDOWN;
+        goto unlock;
+    } else if (q->length >= SPOOL_MAX && !queue_drop(q)) {
+        err = -ENOSPC;
+        goto unlock;
+    }
+    job = job_new(name, priority);
+    if (job == NULL || job->name == NULL) {
+        free(job);
+        err = -ENOMEM;
+        goto unlock;
+    }
+    if (q->tail)
+        q->tail->next = job;
+    else
+        q->head = job;
+    q->tail = job;
+    q->length++;
+#ifdef SPOOL_TRACE
+    trace("push %d %s", job->id, job->name);
+#elif defined(SPOOL_STATS)
+    stats_count(q, +1);
+#else
+    (void)q;
+#endif
+unlock:
+    pthread_mutex_unlock(&q->lock);
+    return err;
+}
+
+static int queue_drop(struct queue *q)
+{
+    struct job **link = &q->head;
+    for (; *link != NULL; link = &(*link)->next) {
+        struct job *job = *link;
+        if (job->priority > 0)
+            continue;
+        *link = job->next;
+        (*q->ops->release)(job);
+        q->length -= 1;
+        return 1;
+    }
+    return 0;
+}
+
+int queue_run(struct queue *q, int limit)
+{
+    struct job *job;
+    int done = 0, status;
+
+    while ((job = queue_pop(q)) != NULL && done < limit) {
+        switch (job->kind) {
+        case JOB_PRINT:
+        case JOB_SCAN:
+            status = q->ops->run(job);
+            break;
+        case JOB_PURGE:
+            queue_drop(q);
+            fallthrough;
+        default: {
+            log_warn("job %d: unknown kind", job->id);
+            status = -EINVAL;
+        }
+        }
+        do {
+            status = job_reap(job);
+        } while (status == -EINTR);
+        if (status < 0)
+            break;
+        done++;
+    }
+    return done;
+}
+
+void queue_close(struct queue *q)
+{
+    q->closing = 1;
+    for (int i = 0; i < q->length; i++) {
+        struct drain { struct job *job; int tries; } drain = { .job = queue_pop(q) };
+        while (drain.tries++ < 3 && job_cancel(drain.job))
+            usleep(100);
+        q->ops->release(drain.job);
+    }
+}
+
+--- job_new
+ 18   struct job *job = calloc(1, sizeof(*job))
+ 19   if !job → return NULL
+ 21   job->id = ++next_id
+ 22   job->priority = priority > 9 ? 9 : priority
+ 23   job->name = strdup(name ?: "unnamed")
+ 24   return job
+
+--- queue_push
+ 30   int err = 0
+ 32   pthread_mutex_lock(&q->lock)
+ 33   if q->closing → err = -ESHUTDOWN, goto unlock
+ 36 ▸ else if q->length >= SPOOL_MAX && !queue_… → goto …  +2
+ 40 ▸ job = job_new(name, priority)
+ 41 ▸ if job == NULL || job->name == NULL → goto unlock  +2
+ 46   if q->tail → q->tail->next = job
+ 48   else → q->head = job
+ 50   q->tail = job
+ 51   q->length++
+ 52 ▸ #ifdef SPOOL_TRACE → trace
+ 54   #elif defined(SPOOL_STATS) → stats_count(q, +1)
+ 56   #else
+ 59   unlock → pthread_mutex_unlock(&q->lock)
+ 61   return err
+
+--- queue_push open
+ 30   int err = 0
+ 32   pthread_mutex_lock(&q->lock)
+ 33   if q->closing → err = -ESHUTDOWN, goto unlock
+ 36 ▾ else if q->length >= SPOOL_MAX && !queue_drop(q)
+ 36   ▸ maybe queue_drop(q)
+ 37     err = -ENOSPC
+ 38     goto unlock
+ 40 ▸ job = job_new(name, priority)
+ 41 ▾ if job == NULL || job->name == NULL
+ 42     free(job)
+ 43     err = -ENOMEM
+ 44     goto unlock
+ 46   if q->tail → q->tail->next = job
+ 48   else → q->head = job
+ 50   q->tail = job
+ 51   q->length++
+ 52 ▾ #ifdef SPOOL_TRACE
+ 53     trace("push %d %s", job->id, job->name)
+ 54   #elif defined(SPOOL_STATS) → stats_count(q, +1)
+ 56   #else
+ 59   unlock → pthread_mutex_unlock(&q->lock)
+ 61   return err
+
+--- queue_push way to trace(
+not q->closing
+not q->length >= SPOOL_MAX && !queue_drop(q)
+not job == NULL || job->name == NULL
+in #ifdef SPOOL_TRACE
+
+--- queue_drop
+ 66   struct job **link = &q->head
+ 67 ▾ for ; *link != NULL; link = &(*link)->next
+ 68     struct job *job = *link
+ 69     if job->priority > 0 → continue
+ 71     *link = job->next
+ 72     (*q->ops->release)(job)
+ 73     q->length -= 1
+ 74     return 1
+ 76   return 0
+
+--- queue_drop way to q->length -= 1
+in for (; *link != NULL; link = &(*link)->next)
+not job->priority > 0
+
+--- queue_run
+ 82   int done = 0, status
+ 84 ▾ while (job = queue_pop(q)) != NULL && done < limit
+ 85   ▸ switch job->kind  4 cases → maybe break  +6
+ 98     do … while status == -EINTR → status = job_reap(job)
+101     if status < 0 → break
+103     done++
+105   return done
+
+--- queue_run open
+ 82   int done = 0, status
+ 84 ▾ while (job = queue_pop(q)) != NULL && done < limit
+ 85   ▾ switch job->kind  4 cases
+ 86       case JOB_PRINT → goes on into the next
+ 87       case JOB_SCAN → status = q->ops->run(job), break
+ 90     ▸ case JOB_PURGE → queue_drop(q), fallthrough
+ 93     ▾ default
+ 94         log_warn("job %d: unknown kind", job->id)
+ 95         status = -EINVAL
+ 98     do … while status == -EINTR → status = job_reap(job)
+101     if status < 0 → break
+103     done++
+105   return done
+
+--- queue_run way to job_reap
+in while ((job = queue_pop(q)) != NULL && done < limit)
+unless left at line 92
+
+--- queue_close
+110   q->closing = 1
+111 ▾ for int i = 0; i < q->length; i++
+112     struct drain {…} drain = { .job = queue_pop(q) }
+113   ▸ while drain.tries++ < 3 && job_cancel(…) → usleep
+115     q->ops->release(drain.job)
+
+--- queue_close open
+110   q->closing = 1
+111 ▾ for int i = 0; i < q->length; i++
+112     struct drain {…} drain = { .job = queue_pop(q) }
+113   ▾ while drain.tries++ < 3 && job_cancel(drain.job)
+114       usleep(100)
+115     q->ops->release(drain.job)

@@ -27,6 +27,9 @@ impl Codex {
         if self.is_on_life() {
             return self.enter_row();
         }
+        if self.is_on_steps() {
+            return self.enter_step();
+        }
         if self.text.is_some() && self.section_kind(self.place.section) == Some(SectionKind::Named)
         {
             self.down(cx.editor);

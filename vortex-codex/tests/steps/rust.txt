@@ -1,0 +1,180 @@
+== src/pool.rs
+use std::sync::Arc;
+
+pub struct Pool {
+    idle: Mutex<Vec<Conn>>,
+    limit: usize,
+}
+
+impl Pool {
+    pub async fn get(&self, peer: &Peer) -> Result<Conn, Error> {
+        // one that waits is as good as a new one
+        if let Some(conn) = self.idle.lock().unwrap().pop() {
+            if conn.is_open() && !conn.is_stale(peer.timeout) {
+                return Ok(conn);
+            } else if conn.is_open() {
+                conn.close();
+            }
+        }
+        let Some(address) = resolve(peer) else {
+            return Err(Error::Unresolved);
+        };
+        let mut tries: usize = 0;
+        let conn = loop {
+            tries += 1;
+            match dial(&address).await {
+                Ok(conn) => break conn,
+                Err(err) if tries < 3 => log::warn!("{address}: {err}, try {tries}"),
+                Err(err) => return Err(err.into()),
+            }
+        };
+        #[cfg(unix)]
+        conn.set_nodelay()?;
+        self.opened.fetch_add(1, Ordering::Relaxed);
+        Ok(conn)
+    }
+
+    pub fn close_idle(&self) {
+        struct Count(usize);
+        let mut count = Count(0);
+        let kept = |conn: &Conn| {
+            if conn.is_open() {
+                return true;
+            }
+            count.0 += 1;
+            false
+        };
+        self.idle.lock().unwrap().retain(kept);
+        let label = if count.0 > 1 { "connections" } else { "connection" };
+        unsafe {
+            libc::close(self.fd);
+        }
+        for listener in self.listeners.iter().filter(|it| it.wants(count.0)) {
+            tokio::spawn(async move {
+                listener.closed(label).await;
+            });
+        }
+    }
+
+    fn size(&self) -> Size {
+        match self.idle.lock().unwrap().len() {
+            0 => Size::Empty,
+            n if n >= self.limit => {
+                self.warn(n);
+                Size::Full
+            }
+            n => Size::Some(n),
+        }
+    }
+
+    fn warn(&self, n: usize) {}
+}
+
+fn resolve(peer: &Peer) -> Option<Address> {
+    let host = peer.host.as_deref()?;
+    let found = cached(host).or_else(|| ask(host)).filter(|address| !address.is_loopback())?;
+    Some(found)
+}
+
+fn cached(host: &str) -> Option<Address> {
+    None
+}
+
+fn ask(host: &str) -> Option<Address> {
+    let mut left = host;
+    while !left.is_empty() {
+        left = &left[1..];
+    }
+    None
+}
+
+async fn dial(address: &Address) -> Result<Conn, Error> {
+    TcpStream::connect((address.host.as_str(), address.port)).await?.into_conn(address)
+}
+
+--- get
+ 11 ▸ if let Some(…) = self.idle.lock().unwrap(…  +7
+ 18 ▸ let Some(address) = resolve(peer) else → return Err(…)
+ 21   let mut tries = 0
+ 22 ▸ let conn = loop … → maybe dial, maybe break conn  +5
+ 30   #[cfg(unix)] → conn.set_nodelay()?
+ 32   self.opened.fetch_add(1, Ordering::Relaxed)
+ 33   → Ok(conn)
+
+--- get open
+ 11 ▾ if let Some(conn) = self.idle.lock().unwrap().pop()
+ 12   ▾ if conn.is_open() && !conn.is_stale(peer.timeout)
+ 13       return Ok(conn)
+ 14     else if conn.is_open() → conn.close()
+ 18 ▾ let Some(address) = resolve(peer) else
+ 18   ▸ resolve(peer)
+ 19     return Err(Error::Unresolved)
+ 21   let mut tries = 0
+ 22 ▾ let conn = loop …
+ 22   ▾ loop
+ 23       tries += 1
+ 24     ▾ match dial(&address).await  3 cases
+ 25         Ok(conn) → break conn
+ 26       ▾ Err(err) if tries < 3
+ 26         ▸ → log::warn!("{address}: {err}, try {tries}")
+ 27         Err(err) → return Err(err.into())
+ 30   #[cfg(unix)] → conn.set_nodelay()?
+ 32   self.opened.fetch_add(1, Ordering::Relaxed)
+ 33   → Ok(conn)
+
+--- close_idle
+ 38   let mut count = Count(0)
+ 39 ▸ let kept = |conn: &Conn| → later: maybe return true  +4
+ 46   self.idle.lock().unwrap().retain(kept)
+ 47 ▸ let label = if count.0 > 1 {…} else {…}  +2
+ 48   unsafe → libc::close(self.fd)
+ 51 ▸ for listener in self.listeners.iter().fil…  +6
+
+--- close_idle open
+ 38   let mut count = Count(0)
+ 39 ▾ let kept = |conn: &Conn|
+ 40     if conn.is_open() → return true
+ 43     count.0 += 1
+ 44     → false
+ 46   self.idle.lock().unwrap().retain(kept)
+ 47 ▾ let label = if count.0 > 1 {…} else {…}
+ 47     if count.0 > 1 → "connections"
+ 47     else → "connection"
+ 48   unsafe → libc::close(self.fd)
+ 51 ▾ for listener in self.listeners.iter().filter(…)
+ 51     self.listeners.iter()
+ 51     ….filter(|it| it.wants(count.0))
+ 51     |it| → later: it.wants(count.0)
+ 52     tokio::spawn(async move …) → later: listener.closed
+
+--- size
+ 59 ▾ match self.idle.lock().unwrap().len()  3 cases
+ 60     0 → Size::Empty
+ 61   ▸ n if n >= self.limit → self.warn(n), Size::Full
+ 65     n → Size::Some(n)
+
+--- resolve
+ 73   let host = peer.host.as_deref()?
+ 74 ▾ let found = cached(…).or_else(…).filter(…
+ 74   ▸ cached(host)
+ 74     ….or_else(|| ask(host))
+ 74   ▸ || → later: ask(host)
+ 74     ….filter(|address| !address.is_loopback())
+ 74     |address| → later: !address.is_loopback()
+ 75   → Some(found)
+
+--- dial
+ 91 ▸ → TcpStream::connect((…)).await?.into_conn(address)  +1
+
+--- get way to fetch_add
+unless left at line 13
+not let Some(address) = resolve(peer) else
+unless left at line 27
+
+--- get way to conn.close()
+if let Some(conn) = self.idle.lock().unwrap().pop()
+not conn.is_open() && !conn.is_stale(peer.timeout)
+if conn.is_open()
+
+--- size way to self.warn
+in match self.idle.lock().unwrap().len(): n if n >= self.limit
