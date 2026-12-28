@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use vortex_codex::lsp as asks;
 use vortex_codex::model::{Caller, Place, Relation, Update};
+use vortex_codex::named;
 use vortex_core::Rope;
 use vortex_lsp::{Client, OffsetEncoding};
 
@@ -57,17 +58,31 @@ impl Gather {
         };
         let client = server.and_then(|server| plan.servers.get(server));
         let encoding = client.map_or(OffsetEncoding::Utf8, |client| client.offset_encoding());
-        let mut places = self.places(plan, name, encoding).await;
+        let calls = self.places(plan, name, encoding).await;
+        // (one that its file has under another name is of it, however common that is)
+        let (other, own): (Vec<_>, Vec<_>) = calls.into_iter().partition(|call| call.renamed);
+        let place = |call: named::Call| (call.path, call.at);
+        let mut places: Vec<_> = own.into_iter().map(place).collect();
+        let mut others: Vec<_> = other.into_iter().map(place).collect();
         // its own name, where the query takes a definition for a call, and what it calls itself
-        places.retain(|(path, place)| path != file || !(lines.0..=lines.1).contains(&place.0));
+        let outside = |(path, place): &(PathBuf, (u32, u32))| {
+            path != file || !(lines.0..=lines.1).contains(&place.0)
+        };
+        places.retain(outside);
+        others.retain(outside);
         let mut callers = Vec::new();
         let mut unsure = None;
         if let Some(client) = client {
-            places.retain(|(path, place)| !told.contains(&(path.clone(), place.0)));
+            let untold =
+                |(path, place): &(PathBuf, (u32, u32))| !told.contains(&(path.clone(), place.0));
+            places.retain(untold);
+            others.retain(untold);
+            others.truncate(ASKED);
             if places.len() > ASKED {
                 unsure = Some("a common name".to_string());
                 places.clear();
             }
+            places.append(&mut others);
             let mut open = Vec::new();
             let mut elsewhere = 0;
             for (path, place) in std::mem::take(&mut places) {
@@ -87,6 +102,7 @@ impl Gather {
                 unsure = Some(format!("{elsewhere} {calls} a namesake"));
             }
         }
+        places.append(&mut others);
         places.truncate(SHOWN);
         if !callers.is_empty() {
             self.send(Message::Update(Update::Callers {
@@ -118,12 +134,7 @@ impl Gather {
     }
 
     /// Every place in the plan's files where something called `name` is called.
-    async fn places(
-        &self,
-        plan: &Plan,
-        name: &str,
-        encoding: OffsetEncoding,
-    ) -> Vec<(PathBuf, (u32, u32))> {
+    async fn places(&self, plan: &Plan, name: &str, encoding: OffsetEncoding) -> Vec<named::Call> {
         let stop = Stop(Arc::default());
         let (stopped, loader) = (stop.0.clone(), self.loader.clone());
         let (files, texts, name) = (plan.files.clone(), plan.texts.clone(), name.to_string());
