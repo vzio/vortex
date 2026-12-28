@@ -3,7 +3,8 @@
 The Atlas is the whole repository in one picture: its folders, files and symbols as cards, each near
 the folder or file it belongs to. It gives you an idea of the shape and the size of a code base.
 
-Press `e` in the [Index](the-index.md) to open it, and `e` again to go back:
+Press `e` in the [Index](the-index.md) to open it at the item under the cursor, and `e` again to go
+back. It is drawn when it is opened:
 
 ```text
                                        ┌─────────┐
@@ -20,6 +21,13 @@ Press `e` in the [Index](the-index.md) to open it, and `e` again to go back:
     │ docs/  │                                ■ Session - 2 methods
     ╰────────╯
 ```
+
+On a row that names a symbol, such as a step of a function or a place that keeps a type, the Atlas
+opens at that symbol. What has no card of its own has that of what it belongs to: a field its type,
+and what a package offers the package.
+
+`e` goes back to the same page and the same row, with what was open there. If the cursor has moved
+in the Atlas, the Index shows the item that it is on.
 
 The Atlas shows only what belongs to what, not what imports or calls what. For those relations, see
 [The Bibliography](bibliography.md).
@@ -62,5 +70,7 @@ off. With `"auto"`, the default, it is off over SSH and on the Linux console.
 
 ## Limitations
 
+- In a repository of tens of thousands of files, the first drawing takes seconds. A line says so,
+  and `e` and `esc` go back meanwhile. The drawing is kept until Codex closes.
 - Going into a [submodule](facts.md#submodules) for the first time adds its files, and the cards
   move once to make room.
