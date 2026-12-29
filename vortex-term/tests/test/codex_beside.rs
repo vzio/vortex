@@ -35,7 +35,7 @@ const UTIL: &str = "// What the others share.\n\n/// Does the work.\npub fn targ
 
 /// `first`, `second` and `third` (src/lib.rs) call `target` (src/util.rs). The server knows of the
 /// first two calls, and tells of them; `lost` says how much of that it leaves out.
-async fn fixture(lost: impl Fn(Script) -> Script) -> Fixture {
+pub(super) async fn fixture(lost: impl Fn(Script) -> Script) -> Fixture {
     fixture_on("src/lib.rs", lost).await
 }
 

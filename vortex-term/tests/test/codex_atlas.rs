@@ -3,16 +3,16 @@
 
 use std::time::Duration;
 
-use vortex_codex_layout::sections::LifePart;
+use vortex_codex_layout::sections::{LifePart, SectionKind};
 use vortex_core::Position;
 use vortex_term::application::Application;
 use vortex_term::codex::{session, Codex};
 
 use super::codex_facts::Fixture;
-use super::codex_list::until;
+use super::codex_list::{middle_has, until};
 use super::codex_streaming::{codex_of, place_of};
 use super::git_log::screen_rows;
-use super::{codex_available, codex_does, codex_lives};
+use super::{codex_available, codex_beside, codex_does, codex_lives};
 
 const STORE: &str = "\
 pub struct Store {
@@ -94,10 +94,15 @@ async fn settled(fixture: &mut Fixture) {
     fixture.harness.pump_for(Duration::from_millis(100)).await;
 }
 
-/// Until the screen is `page` again.
+/// Until the screen is `page` again. The Atlas asks for the calls of what it shows: a function that
+/// the server has no answer for is marked as such from then on.
 async fn same_page(fixture: &mut Fixture, page: &str) {
     let what = format!("the page that was left:\n{page}\n");
-    until(fixture, &what, |app| screen(app) == page).await;
+    let unmarked = |page: &str| page.replace("() ? ", "()   ");
+    until(fixture, &what, |app| {
+        unmarked(&screen(app)) == unmarked(page)
+    })
+    .await;
 }
 
 /// `e` opens the Atlas at `focus` and `cursor`, `e` again gives the same screen back.
@@ -334,6 +339,41 @@ async fn e_from_the_life_of_a_type_and_of_a_field() {
     .await;
     // on a place that no symbol known holds: the file it is in
     there_and_back(&mut fixture, "src/transport.rs", "src/transport.rs").await;
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn e_from_pages_reached_with_u() {
+    // the callers of a function: the one that the cursor is on
+    let mut fixture = codex_beside::fixture(|script| script).await;
+    open(&mut fixture, "src/util.rs").await;
+    until(&mut fixture, "on target", |app| {
+        place_of(app).is_some_and(|(_, cursor)| cursor == "src/util.rs > target")
+    })
+    .await;
+    let from = place_of(&fixture.harness.app);
+    fixture.keys("u").await;
+    until(&mut fixture, "the three callers", |app| {
+        middle_has(app, SectionKind::Callers, 3)
+    })
+    .await;
+    let (focus, caller) = place_of(&fixture.harness.app).unwrap();
+    assert_eq!(focus, "src/util.rs > target");
+    there_and_back(&mut fixture, &caller, &caller).await;
+    // and still the way back
+    fixture.keys("h").await;
+    assert_eq!(place_of(&fixture.harness.app), from);
+    fixture.finish().await;
+
+    // the first that keeps a type: its file, whose symbols nobody asked for yet
+    let mut fixture = codex_lives::fixture(None).await;
+    codex_lives::open_page(&mut fixture).await;
+    fixture.keys("ggu").await;
+    until(&mut fixture, "on its first keeper", |app| {
+        screen(app).contains("src/check.rs:4  Checker.checks")
+    })
+    .await;
+    there_and_back(&mut fixture, "src/check.rs", "src/check.rs").await;
     fixture.finish().await;
 }
 
